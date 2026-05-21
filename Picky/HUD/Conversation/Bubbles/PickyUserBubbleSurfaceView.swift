@@ -73,6 +73,7 @@ final class PickyUserBubbleSurfaceNSView: NSView {
     private(set) var lastBubbleRect: NSRect = .zero
 
     override var isFlipped: Bool { true }
+    override var isOpaque: Bool { false }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -197,8 +198,8 @@ final class PickyUserBubbleSurfaceNSView: NSView {
     }
 
     private var bubbleFill: NSColor {
-        if isPiExtensionMessage { return NSColor(DS.Colors.surface2).withAlphaComponent(0.92) }
-        return NSColor(DS.Colors.accentSubtle).withAlphaComponent(0.95)
+        if isPiExtensionMessage { return NSColor(DS.Colors.surface2.opacity(0.92)) }
+        return NSColor(DS.Colors.accentSubtle.opacity(0.95))
     }
 
     private func measuredBubbleWidth(rootWidth: CGFloat) -> CGFloat {

@@ -10,9 +10,10 @@ import Testing
 @MainActor
 struct PickyTerminalCompletionReplayBudgetTests {
     // Pinned on the v2 replay shape: 11 transaction frames for the captured
-    // terminal burst. The retired v1 event burst published 59 for the same
-    // user-visible outcome.
-    private static let terminalBurstPublishBaseline = 35
+    // terminal burst: 11 registry relays plus done-flash and unread state.
+    // Unchanged disclosure choices do not publish. The retired v1 burst
+    // published 59 for the same user-visible outcome.
+    private static let terminalBurstPublishBaseline = 13
     private let events = PickyProjectionEventFixtures()
 
     @Test func terminalReplayPublishesThePinnedBaselineAndProjectsCompletion() {

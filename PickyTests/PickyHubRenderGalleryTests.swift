@@ -470,13 +470,14 @@ struct PickyHubRenderGalleryTests {
                 }
             }
         }
-        // The shipping guide catalog is currently empty. Exercise a populated
-        // production card separately without changing the shipped feed.
+        // A long title and missing media exercise the card's wrapping and
+        // placeholder without depending on the shipped feed.
         let guide = PickyHubGuideEntry(
             id: "component-audit", kind: .guide,
             title: .init(en: "A longer guide title that wraps without losing ZEBRA", ko: "긴 가이드 제목도 줄바꿈하여 끝까지 읽을 수 있어야 해요"),
-            summary: .init(en: "Read the guide, check its context, and then choose whether to play it.", ko: "가이드의 설명과 맥락을 충분히 읽고 영상을 재생할지 선택해요. 큰 글자에서도 내용이 잘리지 않아야 해요."),
-            publishedOn: "2026-09-10", youtubeVideoID: "component-audit", thumbnailURL: nil
+            summary: .init(en: "Read the guide, check its context, and then choose whether to open it.", ko: "가이드의 설명과 맥락을 충분히 읽고 열어 볼지 선택해요. 큰 글자에서도 내용이 잘리지 않아야 해요."),
+            publishedOn: "2026-09-10",
+            steps: [.init(media: .init(en: "missing.png", ko: "missing.png"), caption: .init(en: "Caption", ko: "설명"))]
         )
         fixture.fontScaleStore.setScale(1.3)
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
@@ -642,10 +643,11 @@ struct PickyHubRenderGalleryTests {
                 ),
             ]
         }
-        let dialogs = ["pluginDetail", "statisticsReset"].flatMap { dialog in
+        let dialogPages: [String: PickyHubPage] = ["pluginDetail": .plugins, "statisticsReset": .settings, "guideViewer": .guides]
+        let dialogs = ["pluginDetail", "statisticsReset", "guideViewer"].flatMap { dialog in
             [(Appearance.dark, "wide"), (.light, "wide"), (.dark, "narrow")].map { appearance, widthClass in
                 Scene(
-                    page: dialog == "pluginDetail" ? .plugins : .settings,
+                    page: dialogPages[dialog]!,
                     name: "hub-\(dialog)-\(widthClass)-\(appearance.rawValue).png",
                     appearance: appearance,
                     logicalSize: widthClass == "narrow" ? PickyHubTheme.Layout.minimumWindowSize : PickyHubTheme.Layout.defaultWindowSize,
@@ -686,6 +688,11 @@ struct PickyHubRenderGalleryTests {
                     confirmTitle: "hub.settings.statisticsReset.dialog.confirm",
                     onCancel: {}, onConfirm: {}
                 )
+            }
+        } else if scene.dialog == "guideViewer", let entry = PickyHubGuideCatalog.load().first {
+            // First step of the newest guide in the shipped feed.
+            host.present(width: 720, accessibilityLabel: entry.title.resolved(for: LocaleManager.shared.effectiveLocale)) {
+                PickyHubGuideViewerDialog(entry: entry)
             }
         }
         #expect(host.isPresenting == (scene.dialog != nil))

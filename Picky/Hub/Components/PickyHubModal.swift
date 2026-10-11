@@ -2,7 +2,7 @@
 //  PickyHubModal.swift
 //  Picky
 //
-//  Window-level modal presentation for the hub (video player, plugin detail,
+//  Window-level modal presentation for the hub (guide viewer, plugin detail,
 //  confirmations). One host per window: pages call `present`, the root view
 //  draws the backdrop + dialog above everything, and the page beneath is
 //  disabled so keyboard focus cannot escape the dialog. `Esc`, backdrop click,

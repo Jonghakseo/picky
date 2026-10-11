@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Renders the Hub guide feed (Picky/Resources/hub-guides.json + HubGuides/*.gif|png)
+# from production SwiftUI components with mock data. Links the existing Debug
+# module; it does not run xcodebuild, launch Picky, or connect to a daemon.
+#
+#   tools/hub-guides/render-hub-guides.sh            # ko and en
+#   tools/hub-guides/render-hub-guides.sh ko         # one language
+#   GUIDE_ONLY=voice,pickle tools/hub-guides/render-hub-guides.sh
+#
+# Needs Xcode 16.3, ffmpeg, and a current Debug build in /private/tmp/PickyAgentDD
+# (or PICKY_DERIVED_DATA_PATH). See tools/hub-guides/README.md.
+set -euo pipefail
+TOOL="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(git -C "$TOOL" rev-parse --show-toplevel)"
+LANGS=("$@")
+[ ${#LANGS[@]} -gt 0 ] || LANGS=(ko en)
+DD="${PICKY_DERIVED_DATA_PATH:-/private/tmp/PickyAgentDD}"
+PRODUCTS="$DD/Build/Products/Debug"
+APP="$PRODUCTS/Picky.app"
+BINARY="$APP/Contents/MacOS/Picky.debug.dylib"
+WORK="$ROOT/build/hub-guides"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+[[ "$(xcodebuild -version)" == Xcode\ 16.3$'\n'* ]] || { echo "Xcode 16.3 required" >&2; exit 1; }
+if pgrep -x xcodebuild >/dev/null; then echo "xcodebuild is running; wait for it" >&2; exit 1; fi
+command -v ffmpeg >/dev/null || { echo "ffmpeg required (brew install ffmpeg)" >&2; exit 1; }
+[ -f "$BINARY" ] || { echo "missing $BINARY; build the Picky scheme first" >&2; exit 1; }
+STALE="$(find "$ROOT/Picky" -name '*.swift' -newer "$BINARY" -print -quit)"
+[ -z "$STALE" ] || { echo "Debug build is older than $STALE; rebuild first" >&2; exit 1; }
+
+HARNESS_ROOT="$(mktemp -d /private/tmp/PickyGuideHarness.XXXXXX)"
+cleanup() {
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+    -u -R "$HARNESS_ROOT" >/dev/null 2>&1 || true
+  rm -rf "$HARNESS_ROOT"
+}
+trap cleanup EXIT
+HARNESS="$HARNESS_ROOT/Renderer.app"
+mkdir -p "$HARNESS/Contents/MacOS" "$HARNESS/Contents/Resources"
+cp -R "$APP/Contents/Resources/ko.lproj" "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/Assets.car" "$HARNESS/Contents/Resources/"
+cat > "$HARNESS/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.picky.guide-render</string>
+<key>CFBundleExecutable</key><string>Renderer</string>
+<key>CFBundleDevelopmentRegion</key><string>ko</string>
+</dict></plist>
+PLIST
+
+xcrun swiftc -parse-as-library -enable-testing -swift-version 5 -O \
+  -I "$PRODUCTS" -F "$PRODUCTS" "$BINARY" \
+  -Xlinker -rpath -Xlinker "$APP/Contents/MacOS" \
+  -Xlinker -rpath -Xlinker "$APP/Contents/Frameworks" \
+  "$TOOL"/Sources/Stage/*.swift "$TOOL"/Sources/Guides/*.swift \
+  "$ROOT/PickyTests/PickyRenderGalleryRasterizer.swift" \
+  "$ROOT/PickyTests/FakePickyAgentClient.swift" \
+  -o "$HARNESS/Contents/MacOS/Renderer"
+
+for lang in "${LANGS[@]}"; do
+  echo "== $lang"
+  # Test isolation keeps production singletons inert. No desktop opt-in.
+  GUIDE_LANG="$lang" \
+  XCTestConfigurationFilePath="$HARNESS_ROOT/offscreen-fixture" \
+  PICKY_PRE_PUSH_UI_EFFECT_TESTS=0 PICKY_UI_TEST_SESSION=offscreen \
+    "$HARNESS/Contents/MacOS/Renderer" "$ROOT/Picky/Resources" "$WORK/$lang"
+done

@@ -1,0 +1,108 @@
+// Renders the Hub guide media for one language and rewrites the catalog JSON.
+//   Renderer <resources-dir> <work-dir>
+import AppKit
+import SwiftUI
+@testable import Picky
+
+@MainActor
+enum GuideEncoder {
+    static let fps = 15
+    /// Pixel scale over the 960×600 logical frame.
+    static let gifScale: CGFloat = 1.25
+    static let stillScale: CGFloat = 1.5
+
+    static func image(_ frame: GuideFrame, scale: CGFloat) throws -> CGImage {
+        let renderer = ImageRenderer(content: GuideFrameView(frame: frame))
+        renderer.scale = scale
+        guard let image = renderer.cgImage else { throw StageError.bitmap("guide frame") }
+        return image
+    }
+
+    static func writePNG(_ image: CGImage, to url: URL) throws {
+        guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw StageError.bitmap(url.lastPathComponent)
+        }
+        try data.write(to: url, options: .atomic)
+    }
+
+    static func renderStill(_ clip: GuideClip, to url: URL) throws {
+        try writePNG(image(clip.frame(clip.stillTime ?? 0), scale: stillScale), to: url)
+    }
+
+    /// Renders frames to PNG, then lets ffmpeg build one palette for the clip.
+    /// The last frame holds a little longer before the loop restarts.
+    static func renderGIF(_ clip: GuideClip, to url: URL, work: URL) throws {
+        let frames = work.appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)
+        try? FileManager.default.removeItem(at: frames)
+        try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+        let count = Int(clip.duration * Double(fps))
+        for index in 0..<count {
+            let t = Double(index) / Double(fps)
+            try writePNG(image(clip.frame(t), scale: gifScale), to: frames.appendingPathComponent(String(format: "%04d.png", index)))
+        }
+        let ffmpeg = Process()
+        ffmpeg.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        ffmpeg.arguments = [
+            "ffmpeg", "-y", "-loglevel", "error", "-framerate", "\(fps)", "-i", frames.appendingPathComponent("%04d.png").path,
+            "-vf", "tpad=stop_mode=clone:stop_duration=1.2,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
+            "-loop", "0", url.path,
+        ]
+        try ffmpeg.run()
+        ffmpeg.waitUntilExit()
+        guard ffmpeg.terminationStatus == 0 else { throw StageError.encoder("ffmpeg exit \(ffmpeg.terminationStatus)") }
+    }
+
+    static func writeCatalog(to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var data = try encoder.encode(GuideCatalog.guides.map(\.entry))
+        data.append(0x0A)
+        try data.write(to: url, options: .atomic)
+    }
+}
+
+@main
+struct GuideRenderer {
+    @MainActor
+    static func main() throws {
+        let resources = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let work = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+        let only = ProcessInfo.processInfo.environment["GUIDE_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        let layers = work.appendingPathComponent("layers", isDirectory: true)
+        try FileManager.default.createDirectory(at: layers, withIntermediateDirectories: true)
+        StageLayers.directory = layers
+        try LocaleManager.shared.withTemporaryChoiceForTesting(StageLang.isEnglish ? .english : .korean) {
+            try StageLayerSet.renderAll()
+        }
+
+        let media = resources.appendingPathComponent("HubGuides", isDirectory: true)
+        try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
+        let english = StageLang.isEnglish
+        if only == nil {
+            // Drop this language's files so removed guides leave nothing behind.
+            let suffix = english ? "-en" : "-ko"
+            for file in try FileManager.default.contentsOfDirectory(atPath: media.path)
+            where file.hasPrefix("guide-") && (file as NSString).deletingPathExtension.hasSuffix(suffix) {
+                try FileManager.default.removeItem(at: media.appendingPathComponent(file))
+            }
+        }
+        for guide in GuideCatalog.guides where only?.contains(guide.id) ?? true {
+            for (index, step) in guide.steps.enumerated() {
+                let url = media.appendingPathComponent(guide.mediaName(step: index, english: english))
+                let started = Date()
+                if step.clip.stillTime != nil {
+                    try GuideEncoder.renderStill(step.clip, to: url)
+                } else {
+                    try GuideEncoder.renderGIF(step.clip, to: url, work: work.appendingPathComponent("frames", isDirectory: true))
+                }
+                let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+                print(String(format: "%@ %.0f KB (%.1fs)", url.lastPathComponent, Double(bytes) / 1024, Date().timeIntervalSince(started)))
+            }
+        }
+        try GuideEncoder.writeCatalog(to: resources.appendingPathComponent("hub-guides.json"))
+        print("Done. No Picky app launch or daemon connection.")
+    }
+}

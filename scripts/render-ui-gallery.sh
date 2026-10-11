@@ -143,6 +143,9 @@ if [ "$TARGET" = "hub" ]; then
     hub-statisticsReset-wide-dark.png
     hub-statisticsReset-wide-light.png
     hub-statisticsReset-narrow-dark.png
+    hub-guideViewer-wide-dark.png
+    hub-guideViewer-wide-light.png
+    hub-guideViewer-narrow-dark.png
     hub-remote-wide-dark.png
     hub-remote-wide-light.png
     hub-remote-narrow-dark.png

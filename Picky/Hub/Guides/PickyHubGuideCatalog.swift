@@ -2,8 +2,10 @@
 //  PickyHubGuideCatalog.swift
 //  Picky
 //
-//  Guides and product updates ship as a fixed JSON file in the app bundle
-//  (`hub-guides.json`); refreshing the feed is an app update. Both the
+//  Guides and product updates ship inside the app bundle: `hub-guides.json`
+//  plus the PNG/GIF files it names under `Picky/Resources/HubGuides/`.
+//  `tools/hub-guides/render-hub-guides.sh` renders both from production
+//  SwiftUI components, so refreshing the feed is an app update. The
 //  dashboard carousel and the Guides page read the same newest-first list.
 //
 
@@ -32,30 +34,22 @@ struct PickyHubGuideEntry: Codable, Identifiable, Equatable {
         }
     }
 
+    /// One screen of a guide: a still or animated image and the text under it.
+    struct Step: Codable, Equatable {
+        /// Bundle resource file names (`.png` or `.gif`) per language.
+        let media: LocalizedText
+        let caption: LocalizedText
+    }
+
     let id: String
     let kind: Kind
     let title: LocalizedText
     let summary: LocalizedText
     /// `yyyy-MM-dd`.
     let publishedOn: String
-    let youtubeVideoID: String
-    /// Optional override; defaults to the YouTube poster frame.
-    let thumbnailURL: String?
+    let steps: [Step]
 
     var publishedDate: Date? { PickyHubGuideCatalog.dayFormatter.date(from: publishedOn) }
-
-    var embedURL: URL? {
-        URL(string: "https://www.youtube-nocookie.com/embed/\(youtubeVideoID)?rel=0&autoplay=1&playsinline=1")
-    }
-
-    var watchURL: URL? {
-        URL(string: "https://www.youtube.com/watch?v=\(youtubeVideoID)")
-    }
-
-    var resolvedThumbnailURL: URL? {
-        if let thumbnailURL, let url = URL(string: thumbnailURL) { return url }
-        return URL(string: "https://i.ytimg.com/vi/\(youtubeVideoID)/hqdefault.jpg")
-    }
 }
 
 enum PickyHubGuideCatalog {
@@ -76,11 +70,22 @@ enum PickyHubGuideCatalog {
         return decode(data)
     }
 
+    /// Entries without steps have nothing to show and are dropped.
     static func decode(_ data: Data) -> [PickyHubGuideEntry] {
         guard let entries = try? JSONDecoder().decode([PickyHubGuideEntry].self, from: data) else { return [] }
-        return entries.sorted { lhs, rhs in
-            if lhs.publishedOn != rhs.publishedOn { return lhs.publishedOn > rhs.publishedOn }
-            return lhs.id < rhs.id
-        }
+        return entries
+            .filter { !$0.steps.isEmpty }
+            .sorted { lhs, rhs in
+                if lhs.publishedOn != rhs.publishedOn { return lhs.publishedOn > rhs.publishedOn }
+                return lhs.id < rhs.id
+            }
+    }
+
+    /// Resource folders are flattened into `Contents/Resources`, so media is
+    /// looked up by its file name alone.
+    static func mediaURL(named name: String, bundle: Bundle = .main) -> URL? {
+        let file = name as NSString
+        guard !file.pathExtension.isEmpty else { return nil }
+        return bundle.url(forResource: file.deletingPathExtension, withExtension: file.pathExtension)
     }
 }

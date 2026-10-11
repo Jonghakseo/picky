@@ -1,0 +1,188 @@
+// Production components rendered once to transparent 2x PNG layers, then
+// composited into guide frames. Adapted from the README promo renderer.
+import AppKit
+import SwiftUI
+@testable import Picky
+
+@MainActor
+enum StageLayers {
+    static var directory: URL!
+    static var images: [String: NSImage] = [:]
+    static let scale: CGFloat = 2
+
+    @discardableResult
+    static func render<V: View>(_ name: String, dark: Bool = true, size: CGSize? = nil, pad: CGFloat = 0,
+                                @ViewBuilder _ content: () -> V) throws -> NSImage {
+        let body = content()
+            .environment(\.pickyAppFontScale, 1)
+            .environment(\.locale, StageLang.locale)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .transaction { $0.animation = nil; $0.disablesAnimations = true }
+        let measured: CGSize
+        if let size { measured = size } else {
+            let host = NSHostingView(rootView: body.fixedSize())
+            host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            host.layoutSubtreeIfNeeded()
+            measured = host.fittingSize
+        }
+        guard measured.width > 0, measured.height > 0 else { throw StageError.empty(name) }
+        let logical = CGSize(width: ceil(measured.width + pad * 2), height: ceil(measured.height + pad * 2))
+        let framed = body.frame(width: measured.width, height: measured.height, alignment: .topLeading).padding(pad)
+        guard let bitmap = PickyRenderGalleryRasterizer.rasterize(framed, logicalSize: logical, scale: scale,
+                                                                 appearance: dark ? .darkAqua : .aqua),
+              let png = bitmap.representation(using: .png, properties: [:]) else { throw StageError.bitmap(name) }
+        try png.write(to: directory.appendingPathComponent("\(name).png"), options: .atomic)
+        let image = NSImage(size: logical)
+        image.addRepresentation(bitmap)
+        images[name] = image
+        return image
+    }
+
+    /// Pure-SwiftUI fixtures (blur needs ImageRenderer; the offscreen host drops it).
+    static func renderFixture<V: View>(_ name: String, size: CGSize, @ViewBuilder _ content: () -> V) throws {
+        let renderer = ImageRenderer(content: content().frame(width: size.width, height: size.height)
+            .environment(\.colorScheme, .dark))
+        renderer.scale = scale
+        guard let cg = renderer.cgImage else { throw StageError.bitmap(name) }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        rep.size = size
+        try rep.representation(using: .png, properties: [:])!.write(to: directory.appendingPathComponent("\(name).png"))
+        images[name] = nil
+    }
+
+    static func load(_ name: String) -> NSImage {
+        if let cached = images[name] { return cached }
+        let url = directory.appendingPathComponent("\(name).png")
+        guard let rep = NSImageRep(contentsOf: url) as? NSBitmapImageRep else { fatalError("missing layer \(name)") }
+        let size = CGSize(width: CGFloat(rep.pixelsWide) / scale, height: CGFloat(rep.pixelsHigh) / scale)
+        rep.size = size
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        images[name] = image
+        return image
+    }
+}
+
+enum StageError: Error { case empty(String), bitmap(String), encoder(String) }
+
+/// Desktop pieces and production components every guide clip draws from.
+@MainActor
+enum StageLayerSet {
+    static let cardWidth: CGFloat = PickyHUDDockLayout.detailWidth
+    static let cardHeight: CGFloat = 640
+
+    static func renderAll() throws {
+        let F = StageFixtures.self
+        let client = FakePickyAgentClient()
+        let commands = PickySessionListViewModel(client: client)
+
+        // Dock before and after a new Pickle joins, then once it finishes.
+        let group = { (members: [String]) in
+            PickyDockGroup(id: "launch", name: tr("출시 준비", "Launch prep"), color: .blue, memberSessionIDs: members, isCollapsed: false)
+        }
+        let existing = F.pickles.filter { $0.id != "login" }
+        let preLayout = PickyDockLayout(entries: [.session(id: "webhook"), .group(group(["copy", "report", "qa"])), .session(id: "deps")])
+        let layout = PickyDockLayout(entries: [.session(id: "login"), .session(id: "webhook"),
+                                                .group(group(["copy", "report", "qa"])), .session(id: "deps")])
+        try StageLayers.render("dock-pre", pad: 24) {
+            stageDockRail(sessions: existing.map { F.dockSession($0) }, layout: preLayout, openedSessionID: nil)
+        }
+        try StageLayers.render("dock-pre-collapsed", pad: 24) {
+            stageDockRail(sessions: existing.map { F.dockSession($0) }, layout: preLayout, openedSessionID: nil, expanded: false)
+        }
+        try StageLayers.render("dock-new", pad: 24) {
+            stageDockRail(sessions: F.pickles.map { F.dockSession($0) }, layout: layout, openedSessionID: nil)
+        }
+        try StageLayers.render("dock-new-collapsed", pad: 24) {
+            stageDockRail(sessions: F.pickles.map { F.dockSession($0) }, layout: layout, openedSessionID: nil, expanded: false)
+        }
+        try StageLayers.render("dock-open", pad: 24) {
+            stageDockRail(sessions: F.pickles.map { F.dockSession($0) }, layout: layout, openedSessionID: "login")
+        }
+        let doneSessions = F.pickles.map { F.dockSession($0, status: $0.id == "login" ? .completed : nil) }
+        try StageLayers.render("dock-done", pad: 24) {
+            stageDockRail(sessions: doneSessions, layout: layout, openedSessionID: "login")
+        }
+
+        // Conversation card, message by message, then completed.
+        for count in 1...F.loginMessages.count {
+            let store = F.loginSession(messageCount: count, running: true)
+            try StageLayers.render("card-\(count)", size: CGSize(width: cardWidth, height: cardHeight)) {
+                PickyConversationCardView(viewModel: commands, sessionStore: store, maxHeight: cardHeight,
+                                          width: cardWidth, fixedHeight: cardHeight)
+            }
+        }
+        do {
+            let store = F.loginSession(messageCount: F.loginDoneMessages.count, running: false, done: true)
+            try StageLayers.render("card-done", size: CGSize(width: cardWidth, height: cardHeight)) {
+                PickyConversationCardView(viewModel: commands, sessionStore: store, maxHeight: cardHeight,
+                                          width: cardWidth, fixedHeight: cardHeight)
+            }
+        }
+
+        // Screen annotations over the landing page.
+        try StageLayers.render("landing", dark: false, size: StageLandingPage.size) { StageLandingPage() }
+        for count in 1...StageLandingPage.blocks.count {
+            let frame = CGRect(origin: .zero, size: StageLandingPage.size)
+            try StageLayers.render("annot-\(count)", size: StageLandingPage.size) {
+                PickyAgentAnnotationOverlayView(screenFrame: frame, annotations: StageLandingPage.annotations(count: count))
+            }
+        }
+
+        // Cursor chrome.
+        for (name, state) in [("idle", StageCursorState.idle), ("listening", .listening),
+                              ("processing", .processing), ("responding", .responding)] {
+            try StageLayers.render("cursor-\(name)", pad: 12) { StageCursorMascot(state: state) }
+        }
+        for (name, text) in GuideCopy.voicePrompts {
+            for (n, prefix) in prefixes(of: text, words: false).enumerated() {
+                try StageLayers.render("\(name)-\(n + 1)", pad: 24) { StageVoicePromptBubble(text: prefix) }
+            }
+        }
+        for (name, text) in GuideCopy.replies {
+            for (n, prefix) in prefixes(of: text, words: true).enumerated() {
+                try StageLayers.render("\(name)-\(n + 1)", pad: 24) {
+                    PickyCursorResponseBubbleView(layout: PickyCursorResponseBubbleLayout(sourceText: prefix))
+                }
+            }
+        }
+        try StageLayers.render("chips-thinking", pad: 16) {
+            PickyMainActivityChipStackView(presentation: PickyMainActivityChipPresentation(
+                models: PickyMainActivityConcisePolicy.models(for: [PickyMainActivity(kind: .thinking, thinkingPreview: "")]),
+                isQuestionPending: false))
+        }
+        try StageLayers.render("statusbar-icon", size: CGSize(width: 18, height: 18)) {
+            Image("PickyStatusBarIcon").resizable().renderingMode(.template).foregroundStyle(Color.white).scaledToFit()
+        }
+
+        // Quick Input while typing.
+        for (n, prefix) in ([""] + prefixes(of: GuideCopy.quickInputDraft, words: false)).enumerated() {
+            let quick = QuickInputPanelViewModel()
+            quick.draftText = prefix
+            quick.beginPresentation()
+            try StageLayers.render("quick-input-\(n)", pad: 8) {
+                QuickInputPanelView(viewModel: quick, tasks: PickyMainTaskStore())
+            }
+        }
+
+        // Static desktop.
+        try StageLayers.renderFixture("wallpaper", size: DesktopState.size) { StageWallpaper() }
+        try StageLayers.renderFixture("menubar", size: CGSize(width: DesktopState.size.width, height: 26)) { StageMenuBar() }
+        try StageLayers.renderFixture("browser", size: CGSize(width: StageLandingPage.size.width + 80,
+                                                              height: StageLandingPage.size.height + DesktopState.browserToolbar + 80)) { StageBrowser() }
+        try StageLayers.render("capture-border", size: DesktopState.size) {
+            PickyCaptureContextBorderView(screenFrame: CGRect(origin: .zero, size: DesktopState.size))
+        }
+        precondition(client.sentCommands.isEmpty && client.submitted.isEmpty, "guides must not send runtime commands")
+    }
+
+    /// Growing prefixes: per character for typed or spoken input, per word for streamed replies.
+    static func prefixes(of text: String, words: Bool) -> [String] {
+        if words {
+            let parts = text.split(separator: " ", omittingEmptySubsequences: false)
+            return (1...parts.count).map { parts.prefix($0).joined(separator: " ") }
+        }
+        let chars = Array(text)
+        return (1...chars.count).map { String(chars.prefix($0)) }
+    }
+}

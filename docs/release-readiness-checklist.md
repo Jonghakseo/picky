@@ -19,7 +19,6 @@
 | 미정 | 최종 bundle ID와 appcast 저장소 소유자. 지금은 `com.jonghakseo.picky`와 `Jonghakseo/picky`다 | 출시 후에 바꾸면 TCC 권한, 키체인, 업데이트 피드가 끊기므로 출시 전에 확정 |
 | 미정 | Pi CLI가 필수인지. 일반 대화는 번들 SDK로 돌지만 Cron 설치에는 `pi` 바이너리가 필요하다 | README·매뉴얼 §1 수정, Cron 설치 전 `pi` 확인과 안내 문구 (2.2) |
 | 미정 | Intel Mac 지원 여부. 지금 Node는 arm64만 번들된다 | README 아키텍처 명시, Intel의 "재설치" 안내 수정 (2.2) |
-| 미정 | 가이드 콘텐츠를 채울지, 준비될 때까지 섹션을 숨길지 | `hub-guides.json` 채우기 또는 섹션 숨김 (2.6) |
 | 미정 | 오류 표시 UI 형태(토스트, 배너, 대시보드 카드 중) | 데몬 실패 상태 표시 (1.1 잔여), 세션 `lastError` 표시 (2.1), 재연결 문구 노출 |
 | 미정 | 로그인 시 자동 실행 방식(첫 실행에 묻기, 설정 토글, 또는 둘 다) | `SMAppService` 등록 로직 수정 (2.2) |
 | 미정 | 보존 기간: 턴 스크린샷, Task 기록, 세션 `.corrupt-<ts>` 사본 | 각 정리 로직 구현 (2.4, 5장) |
@@ -111,7 +110,7 @@
 
 ### 2.6 콘텐츠, 문구, 접근성
 
-- [ ] 가이드 피드를 채우거나 섹션을 숨긴다(`Picky/Resources/hub-guides.json`이 `[]`).
+- [x] 가이드 피드를 채운다. 번들 GIF·스크린샷 가이드 3개를 `tools/hub-guides/`로 렌더한다.
 - [x] 매뉴얼의 Memory Layer·Cron 설치 "보류" 설명을 현행 정책에 맞춘다(`docs/user-manual.md:99`, `agentd/src/domain/curated-package-safety.ts`). `f0cd87a03`
 - [x] 워치독 경고창을 현지화한다(`Picky/Watchdog/PickyWatchdogAlertHelper/main.swift:101-111`). `d20ca4d4f`
 - [x] 재연결 오류 문구를 현지화하고 내부 용어를 뺀다(`PickyCapabilityRegistrationCoordinator.swift:121`). `d20ca4d4f` (단, 이 문구를 보여 줄 오류 채널은 2.1 `lastError` 항목과 함께 결정 대기)

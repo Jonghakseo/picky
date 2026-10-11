@@ -229,7 +229,7 @@ struct PickyHubDashboardPage: View {
                                     accessibilityLabel: entry.title.resolved(for: LocaleManager.shared.effectiveLocale),
                                     onDismiss: { focusedDashboardControl = "guide.\(entry.id)" }
                                 ) {
-                                    PickyHubGuideVideoDialog(entry: entry)
+                                    PickyHubGuideViewerDialog(entry: entry)
                                 }
                             }
                             .id(index)
@@ -457,18 +457,7 @@ private struct PickyHubDashboardGuideCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                AsyncImage(url: entry.resolvedThumbnailURL) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    case .empty:
-                        PickyHubPlaceholderVisual(systemImage: "play.rectangle")
-                    case .failure:
-                        PickyHubPlaceholderVisual(systemImage: "photo")
-                    @unknown default:
-                        PickyHubPlaceholderVisual(systemImage: "photo")
-                    }
-                }
+                PickyHubGuideCoverImage(mediaName: entry.coverMediaName(for: locale))
                 .frame(height: 138)
                 .clipped()
                 VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {

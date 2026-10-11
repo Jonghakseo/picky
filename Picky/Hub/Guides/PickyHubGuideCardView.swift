@@ -16,7 +16,7 @@ struct PickyHubGuideCardView: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 thumbnail
-                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .aspectRatio(PickyHubGuideViewerDialog.mediaAspectRatio, contentMode: .fit)
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text(entry.title.resolved(for: LocaleManager.shared.effectiveLocale))
@@ -50,32 +50,14 @@ struct PickyHubGuideCardView: View {
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(Text("hub.guides.card.playHint"))
+        .accessibilityHint(Text("hub.guides.card.openHint"))
     }
 
-    @ViewBuilder
     private var thumbnail: some View {
-        AsyncImage(url: entry.resolvedThumbnailURL) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            case .empty:
-                PickyHubPlaceholderVisual(systemImage: nil)
-                    .overlay { ProgressView().controlSize(.small).tint(.white) }
-            case .failure:
-                PickyHubPlaceholderVisual(systemImage: "play.rectangle")
-            @unknown default:
-                PickyHubPlaceholderVisual(systemImage: "play.rectangle")
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .accessibilityHidden(true)
+        PickyHubGuideCoverImage(mediaName: entry.coverMediaName(for: LocaleManager.shared.effectiveLocale))
     }
 
     private var accessibilityLabel: Text {
-        Text("\(entry.title.resolved(for: LocaleManager.shared.effectiveLocale)), \(L10n.t("hub.guides.card.playHint"))")
+        Text("\(entry.title.resolved(for: LocaleManager.shared.effectiveLocale)), \(L10n.t("hub.guides.card.openHint"))")
     }
 }

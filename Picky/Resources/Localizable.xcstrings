@@ -19073,109 +19073,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Latest guides and update videos"
+            "value": "Latest guides and updates"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최신 가이드 및 업데이트 영상"
-          }
-        }
-      }
-    },
-    "hub.guides.card.playHint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Play video"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "영상 재생"
-          }
-        }
-      }
-    },
-    "hub.guides.video.loading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading video"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "영상을 불러오는 중"
-          }
-        }
-      }
-    },
-    "hub.guides.video.error.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The video could not be loaded"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "영상을 불러올 수 없어요"
-          }
-        }
-      }
-    },
-    "hub.guides.video.error.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check your internet connection, then try again or open the video on YouTube."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "인터넷 연결을 확인한 뒤 다시 시도하거나 YouTube에서 영상을 열어 주세요."
-          }
-        }
-      }
-    },
-    "hub.guides.video.retry": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try Again"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 시도"
-          }
-        }
-      }
-    },
-    "hub.guides.video.openYouTube": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open on YouTube"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "YouTube에서 열기"
+            "value": "최신 가이드 및 업데이트"
           }
         }
       }
@@ -35279,6 +35183,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 보고 있는 앱과 창 이름도 함께 보내기"
+          }
+        }
+      }
+    },
+    "hub.guides.card.openHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드 보기"
+          }
+        }
+      }
+    },
+    "hub.guides.viewer.progress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "hub.guides.viewer.previous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전"
+          }
+        }
+      }
+    },
+    "hub.guides.viewer.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음"
+          }
+        }
+      }
+    },
+    "hub.guides.viewer.play": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play animation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "애니메이션 재생"
+          }
+        }
+      }
+    },
+    "hub.guides.viewer.pause": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause animation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "애니메이션 일시 정지"
           }
         }
       }

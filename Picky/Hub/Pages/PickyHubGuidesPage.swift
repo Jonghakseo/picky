@@ -19,7 +19,7 @@ struct PickyHubGuidesPage: View {
 
             if entries.isEmpty {
                 PickyHubEmptyState(
-                    systemImage: "play.rectangle",
+                    systemImage: "book.closed",
                     title: "hub.guides.empty.title",
                     message: "hub.guides.empty.message"
                 )
@@ -59,7 +59,7 @@ struct PickyHubGuidesPage: View {
         modalHost.present(width: 720, accessibilityLabel: entry.title.resolved(for: LocaleManager.shared.effectiveLocale), onDismiss: {
             focusedGuideID = entry.id
         }) {
-            PickyHubGuideVideoDialog(entry: entry)
+            PickyHubGuideViewerDialog(entry: entry)
         }
     }
 }

@@ -1,0 +1,327 @@
+//
+//  PickyReviewFileTable.swift
+//  Picky
+//
+//  The file viewer: a whole file with line numbers and editor-style change
+//  markers from the selected diff scope. Comments work like in the diff and
+//  share the same anchors, so one comment shows in both viewers.
+//
+
+import AppKit
+import SwiftUI
+
+enum PickyReviewFileGutter {
+    static let markerBarWidth: CGFloat = 3
+    static var numberWidth: CGFloat { PickyReviewMetrics.numberColumnWidth + DS.Spacing.space1 }
+    static var affordanceX: CGFloat { markerBarWidth + numberWidth + DS.Spacing.space1 }
+    static var textX: CGFloat { affordanceX + PickyReviewMetrics.markerWidth }
+}
+
+final class PickyReviewFileLineCell: PickyReviewFlippedView {
+    private var number = 0
+    private var text = ""
+    private var mark: PickyReviewChangeMarks.Mark?
+    private var removedBefore = 0
+    var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
+
+    func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool) {
+        self.number = number
+        self.text = text
+        self.mark = mark
+        self.removedBefore = removedBefore
+        isHovered = hovered
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(PickyReviewFileLineAccessibility.label(number: number, text: text, mark: mark, removedBefore: removedBefore))
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if let mark {
+            (mark == .added ? PickyReviewPalette.successFill : PickyReviewPalette.warningFill).setFill()
+            NSRect(x: 0, y: 0, width: PickyReviewFileGutter.markerBarWidth, height: bounds.height).fill()
+        }
+        if removedBefore > 0 {
+            // A wedge on the top edge marks where lines were removed.
+            let side = DS.Spacing.space2
+            let wedge = NSBezierPath()
+            wedge.move(to: NSPoint(x: 0, y: 0))
+            wedge.line(to: NSPoint(x: side, y: 0))
+            wedge.line(to: NSPoint(x: 0, y: side))
+            wedge.close()
+            PickyReviewPalette.destructiveFill.setFill()
+            wedge.fill()
+        }
+        let numberAttributes: [NSAttributedString.Key: Any] = [
+            .font: PickyReviewFonts.lineNumber,
+            .foregroundColor: mark == nil ? PickyReviewPalette.textTertiary : PickyReviewPalette.textSecondary,
+        ]
+        let label = String(number) as NSString
+        let size = label.size(withAttributes: numberAttributes)
+        label.draw(
+            at: NSPoint(x: PickyReviewFileGutter.markerBarWidth + PickyReviewFileGutter.numberWidth - size.width - DS.Spacing.space1, y: (bounds.height - size.height) / 2),
+            withAttributes: numberAttributes
+        )
+        if isHovered {
+            PickyReviewLineGlyphs.drawCommentAffordance(at: NSPoint(x: PickyReviewFileGutter.affordanceX, y: bounds.midY))
+        }
+        let baseline = (bounds.height - PickyReviewMetrics.lineBoxHeight(PickyReviewFonts.code)) / 2
+        PickyReviewLineGlyphs.drawCode(text, at: NSPoint(x: PickyReviewFileGutter.textX, y: baseline))
+    }
+}
+
+enum PickyReviewFileLineAccessibility {
+    static func label(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int) -> String {
+        var label: String
+        switch mark {
+        case .added: label = L10n.t("hud.review.line.added", Int64(number), text)
+        case .modified: label = L10n.t("hud.review.line.modified", Int64(number), text)
+        case nil: label = L10n.t("hud.review.line.unchanged", Int64(number), text)
+        }
+        if removedBefore > 0 { label += ", " + L10n.t("hud.review.line.removedBefore", Int64(removedBefore)) }
+        return label
+    }
+}
+
+@MainActor
+final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    let store: PickyReviewStore
+    let scrollView = NSScrollView()
+    let tableView = PickyReviewLineTableView()
+    private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("file"))
+    private var renderedVersion = -1
+    private var renderedFontScale: CGFloat = 0
+    private var handledScrollToken = 0
+    private var lines: [String] = []
+    private var rowByLine: [Int: Int] = [:]
+    private var hasRestoredScroll = false
+
+    init(store: PickyReviewStore) {
+        self.store = store
+        super.init()
+        tableView.addTableColumn(column)
+        tableView.headerView = nil
+        tableView.style = .plain
+        tableView.intercellSpacing = .zero
+        tableView.gridStyleMask = []
+        tableView.backgroundColor = PickyReviewPalette.surface
+        tableView.allowsMultipleSelection = true
+        tableView.allowsEmptySelection = true
+        tableView.columnAutoresizingStyle = .noColumnAutoresizing
+        tableView.selectionHighlightStyle = .regular
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.setAccessibilityLabel(L10n.t("hud.review.files.accessibilityLabel"))
+        tableView.isLineRow = { [weak self] row in
+            guard let self, row >= 0, row < self.store.fileRows.count, case .line = self.store.fileRows[row] else { return false }
+            return true
+        }
+        tableView.groupOfRow = { [weak self] _ in self?.store.openFilePath }
+        tableView.onLineRange = { [weak self] rows in self?.openDraft(rows: rows) }
+        tableView.onCommentShortcut = { [weak self] in
+            guard let self else { return }
+            self.openDraft(rows: Array(self.tableView.selectedRowIndexes))
+        }
+        tableView.onCancelDraft = { [weak self] in self?.store.cancelDraft() }
+        tableView.onHoverChange = { [weak self] previous, next in
+            guard let self else { return }
+            for row in [previous, next].compactMap({ $0 }) where row < self.store.fileRows.count {
+                (self.tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PickyReviewFileLineCell)?.isHovered = row == next
+            }
+        }
+        scrollView.documentView = tableView
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = PickyReviewPalette.surface
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        scrollView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(clipBoundsChanged), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        NotificationCenter.default.addObserver(self, selector: #selector(scrollFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView)
+    }
+
+    func sync(fontScale: CGFloat) {
+        if store.fileRowsVersion != renderedVersion || fontScale != renderedFontScale {
+            renderedVersion = store.fileRowsVersion
+            renderedFontScale = fontScale
+            if case .loaded(.text(let loaded, _)) = store.openFile { lines = loaded } else { lines = [] }
+            rowByLine = [:]
+            for (row, item) in store.fileRows.enumerated() {
+                if case .line(let number) = item { rowByLine[number] = row }
+            }
+            updateColumnWidth()
+            tableView.reloadData()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.store.fileRows.isEmpty else { return }
+                // Coming back from Changes rebuilds this viewer; return to where the reviewer was.
+                if !self.hasRestoredScroll, self.store.fileScrollRequest == nil {
+                    self.hasRestoredScroll = true
+                    self.scroll(toLine: self.store.fileTopLine, contextLines: 0)
+                }
+                self.hasRestoredScroll = true
+                self.focusDraftIfNeeded()
+            }
+        }
+        if let request = store.fileScrollRequest, request.token != handledScrollToken, request.path == store.openFilePath, !store.fileRows.isEmpty {
+            handledScrollToken = request.token
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.hasRestoredScroll = true
+                self.scroll(toLine: request.line ?? 1)
+                self.store.consumeScrollRequest(token: request.token)
+            }
+        }
+    }
+
+    private func updateColumnWidth() {
+        let longest = lines.reduce(80) { max($0, min($1.utf16.count, PickyReviewDiffRowBuilder.maxDrawnCharacters)) }
+        let content = PickyReviewFileGutter.textX + CGFloat(longest + 4) * PickyReviewMetrics.codeCharacterWidth + PickyReviewMetrics.trailingInset
+        column.width = max(scrollView.contentSize.width, content)
+    }
+
+    private func scroll(toLine line: Int, contextLines: Int = 3) {
+        guard let row = rowByLine[max(1, line)] ?? rowByLine.keys.max().flatMap({ rowByLine[$0] }) else { return }
+        // Leave a few lines of context above a target the reviewer jumped to.
+        let y = max(0, tableView.rect(ofRow: row).minY - PickyReviewMetrics.lineHeight * CGFloat(contextLines))
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        updateTopLine()
+    }
+
+    private func focusDraftIfNeeded() {
+        guard store.pendingDraftFocus, store.draft?.origin == .files else { return }
+        store.pendingDraftFocus = false
+        guard let row = store.fileRows.firstIndex(of: .draft) else { return }
+        tableView.scrollRowToVisible(row)
+        (tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? PickyReviewDraftCell)?.focus()
+    }
+
+    @objc private func scrollFrameChanged() {
+        updateColumnWidth()
+        let commentRows = IndexSet(store.fileRows.indices.filter {
+            if case .comment = store.fileRows[$0] { return true }
+            return false
+        })
+        if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
+    }
+
+    @objc private func clipBoundsChanged() {
+        updateTopLine()
+    }
+
+    private func updateTopLine() {
+        guard hasRestoredScroll else { return }
+        let bounds = scrollView.contentView.bounds
+        var row = tableView.row(at: NSPoint(x: bounds.minX + 1, y: bounds.minY + 1))
+        while row >= 0, row < store.fileRows.count {
+            if case .line(let number) = store.fileRows[row] {
+                store.fileTopLine = number
+                return
+            }
+            row += 1
+        }
+    }
+
+    private func openDraft(rows: [Int]) {
+        let numbers: [Int] = rows.sorted().compactMap { row in
+            guard row < store.fileRows.count, case .line(let number) = store.fileRows[row] else { return nil }
+            return number
+        }
+        tableView.deselectAll(nil)
+        guard let path = store.openFilePath, let start = numbers.min(), let end = numbers.max() else { return }
+        let anchor = PickyReviewLineAnchor(path: path, side: .new, startLine: start, endLine: end)
+        let excerpt = numbers.prefix(3).compactMap { number in
+            lines.indices.contains(number - 1) ? lines[number - 1].trimmingCharacters(in: .whitespaces) : nil
+        }.joined(separator: "\n")
+        if !store.beginDraft(anchor: anchor, excerpt: excerpt, origin: .files) {
+            NSSound.beep()
+            focusDraftIfNeeded()
+        }
+    }
+
+    // MARK: Data source and delegate
+
+    func numberOfRows(in tableView: NSTableView) -> Int { store.fileRows.count }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        switch store.fileRows[row] {
+        case .line: PickyReviewMetrics.lineHeight
+        case .comment(let index):
+            PickyReviewCommentLayout.height(
+                for: store.comments[index].text,
+                cardWidth: PickyReviewCommentLayout.cardWidth(leading: PickyReviewFileGutter.textX, visibleWidth: scrollView.contentSize.width)
+            ) + DS.Spacing.space2
+        case .draft: PickyReviewDraftCell.height
+        }
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        if case .line = store.fileRows[row] { return true }
+        return false
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = tableView.pickyReviewReuse("file-row") { PickyReviewRowView() }
+        view.style = .plain
+        view.isInDraftRange = false
+        if case .line(let number) = store.fileRows[row], let anchor = store.draft?.anchor,
+           anchor.path == store.openFilePath, anchor.side == .new, (anchor.startLine...anchor.endLine).contains(number) {
+            view.isInDraftRange = true
+        }
+        return view
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        switch store.fileRows[row] {
+        case .line(let number):
+            let cell = tableView.pickyReviewReuse("file-line") { PickyReviewFileLineCell() }
+            let marks = store.openFileMarks
+            cell.configure(
+                number: number,
+                text: lines.indices.contains(number - 1) ? lines[number - 1] : "",
+                mark: marks.marks[number],
+                removedBefore: marks.removalsBefore[number] ?? 0,
+                hovered: self.tableView.hoveredRow == row
+            )
+            return cell
+        case .comment(let index):
+            let comment = store.comments[index]
+            let cell = tableView.pickyReviewReuse("file-comment") { PickyReviewCommentCell() }
+            cell.configure(comment, leading: PickyReviewFileGutter.textX - DS.Spacing.space2)
+            let id = comment.id
+            cell.onDelete = { [weak self] in self?.store.deleteComment(id: id) }
+            cell.onEdit = { [weak self] in
+                guard let self else { return }
+                if !self.store.beginEditing(commentID: id, origin: .files) {
+                    NSSound.beep()
+                    self.focusDraftIfNeeded()
+                }
+            }
+            return cell
+        case .draft:
+            let cell = tableView.pickyReviewReuse("file-draft") { PickyReviewDraftCell() }
+            if let draft = store.draft {
+                cell.configure(
+                    label: PickyReviewCommentPresentation.lineLabel(draft.anchor),
+                    body: store.draftText,
+                    isEditing: draft.editingCommentID != nil,
+                    leading: PickyReviewFileGutter.textX - DS.Spacing.space2
+                )
+            }
+            cell.onTextChange = { [weak self] text in self?.store.draftText = text }
+            cell.onSubmit = { [weak self] text in self?.store.submitDraft(text: text) }
+            cell.onCancel = { [weak self] in self?.store.cancelDraft() }
+            return cell
+        }
+    }
+}
+
+struct PickyReviewFileTableRepresentable: NSViewRepresentable {
+    @ObservedObject var store: PickyReviewStore
+    @Environment(\.pickyAppFontScale) private var fontScale
+
+    func makeCoordinator() -> PickyReviewFileTableController { PickyReviewFileTableController(store: store) }
+    func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
+    func updateNSView(_ nsView: NSScrollView, context: Context) { context.coordinator.sync(fontScale: fontScale) }
+}

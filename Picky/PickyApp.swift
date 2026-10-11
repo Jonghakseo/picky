@@ -378,6 +378,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // level (⌘+ / ⌘- / ⌘0) round-trips through the same settings file.
         PickyReportViewerPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
         PickyToolHistoryPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
+        PickyReviewWindowPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
         let hubDependencies = PickyHubDependencies(
             companionManager: companionManager,
             sessionListViewModel: hudSessionViewModel,

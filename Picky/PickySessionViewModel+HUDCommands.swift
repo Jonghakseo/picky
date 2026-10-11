@@ -5,7 +5,7 @@
 
 import Foundation
 
-extension PickySessionListViewModel: PickyGitChipActionViewModelDispatch, PickySessionCommands, PickyHUDSessionLifecycle {
+extension PickySessionListViewModel: PickySessionCommands, PickyHUDSessionLifecycle {
     func unreadFocusShortcutTargetSessionID() -> String? {
         PickyUnreadFocusTargetPolicy.targetSessionID(
             layout: dockLayout,

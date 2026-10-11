@@ -1,0 +1,302 @@
+//
+//  PickyReviewStoreTests.swift
+//  PickyTests
+//
+//  Review window state through its public commands: where an entry point
+//  lands, how comments are added, edited, protected, and sent.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyReviewStoreTests {
+    private static let repository = PickyReviewRepository(
+        root: "/repo",
+        isGitRepository: true,
+        branchName: "feature",
+        baseRef: "origin/main",
+        baseCommit: "abc123"
+    )
+
+    private static let changedFile = PickyReviewFileDiff(
+        path: "Sources/App.swift",
+        status: .modified,
+        hunks: [PickyReviewHunk(header: "@@ -1,2 +1,2 @@", lines: [
+            PickyReviewDiffLine(kind: .deletion, oldNumber: 1, newNumber: 0, text: "old"),
+            PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: "new"),
+            PickyReviewDiffLine(kind: .context, oldNumber: 2, newNumber: 2, text: "same"),
+        ])]
+    )
+
+    private static let lockfile = PickyReviewFileDiff(
+        path: "pnpm-lock.yaml",
+        status: .modified,
+        hunks: [PickyReviewHunk(header: "@@ -1 +1 @@", lines: [
+            PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: "lock"),
+        ])]
+    )
+
+    private func makeStore(
+        loader: any PickyReviewLoading,
+        cwd: String? = "/repo",
+        isRunning: Bool = false,
+        send: @escaping (String) async throws -> Void = { _ in }
+    ) -> PickyReviewStore {
+        PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: cwd, isRunning: { isRunning }, send: send),
+            loader: loader
+        )
+    }
+
+    // MARK: Entry
+
+    @Test func theHeaderButtonLandsOnTheBranchWhenNothingIsUncommitted() async {
+        let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [], .branch: [Self.changedFile]])
+        let store = makeStore(loader: loader)
+
+        await store.open(.automatic).value
+
+        #expect(store.mode == .changes)
+        #expect(store.scope == .branch)
+        #expect(store.diffFiles.map(\.path) == ["Sources/App.swift"])
+    }
+
+    @Test func theHeaderButtonLandsOnTheFileTreeWhenNothingChanged() async {
+        let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [], .branch: []])
+        let store = makeStore(loader: loader)
+
+        await store.open(.automatic).value
+
+        #expect(store.mode == .files)
+        #expect(store.listing.value?.paths == ["README.md", "Sources/App.swift"])
+    }
+
+    @Test func aFolderOutsideGitOpensTheFileTree() async {
+        let folder = PickyReviewRepository(root: "/notes", isGitRepository: false, branchName: nil, baseRef: nil, baseCommit: nil)
+        let store = makeStore(loader: FakeReviewLoader(repository: folder, diffs: [:]))
+
+        await store.open(.changes(.uncommitted)).value
+
+        #expect(store.mode == .changes)
+        #expect(store.loadedRepository?.isGitRepository == false)
+        #expect(store.listing.value != nil)
+    }
+
+    @Test func theChipOpensUncommittedChangesWithGeneratedFilesCollapsed() async {
+        let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile, Self.lockfile], .branch: []])
+        let store = makeStore(loader: loader)
+
+        await store.open(.changes(.uncommitted)).value
+
+        #expect(store.scope == .uncommitted)
+        #expect(store.collapsedPaths == ["pnpm-lock.yaml"])
+        #expect(store.diffRows.contains(.notice(file: 1)))
+    }
+
+    @Test func markingAFileViewedCollapsesItAndUnmarkingExpandsIt() async {
+        let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]])
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+
+        store.toggleViewed(path: Self.changedFile.path)
+        #expect(store.diffRows == [.fileHeader(file: 0), .fileGap(file: 0)])
+
+        store.toggleViewed(path: Self.changedFile.path)
+        #expect(store.diffRows.contains(.hunkHeader(file: 0, hunk: 0)))
+    }
+
+    @Test func aViewedFileComesBackWhenThePickleChangesItAgain() async {
+        let loader = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        store.toggleViewed(path: Self.changedFile.path)
+
+        // Same content after a refresh: still viewed and collapsed.
+        await store.refresh().value
+        #expect(store.viewedPaths == [Self.changedFile.path])
+        #expect(store.collapsedPaths.contains(Self.changedFile.path))
+
+        // New edits to the same file: it needs another look.
+        loader.files = [PickyReviewFileDiff(path: Self.changedFile.path, status: .modified, hunks: [PickyReviewHunk(header: "@@ -1 +1 @@", lines: [
+            PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: "newer"),
+        ])])]
+        await store.refresh().value
+        #expect(store.viewedPaths.isEmpty)
+        #expect(!store.collapsedPaths.contains(Self.changedFile.path))
+    }
+
+    @Test func clickingTheChipAgainReadsTheCurrentChanges() async {
+        let loader = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+
+        loader.files = [Self.changedFile, Self.lockfile]
+        await store.open(.changes(.uncommitted)).value
+
+        #expect(store.diffFiles.map(\.path) == [Self.changedFile.path, Self.lockfile.path])
+    }
+
+    // MARK: Comments
+
+    @Test func savedCommentsCanBeEditedAndEmptyingAnEditKeepsTheOriginal() async throws {
+        let store = makeStore(loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]))
+        await store.open(.changes(.uncommitted)).value
+        let anchor = PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1)
+
+        #expect(store.beginDraft(anchor: anchor, excerpt: "new", origin: .changes))
+        store.submitDraft(text: "  First thought  ")
+        let comment = try #require(store.comments.first)
+        #expect(comment.text == "First thought")
+
+        #expect(store.beginEditing(commentID: comment.id, origin: .files))
+        #expect(store.draftText == "First thought")
+        store.submitDraft(text: "Second thought")
+        #expect(store.comments.map(\.text) == ["Second thought"])
+
+        #expect(store.beginEditing(commentID: comment.id, origin: .changes))
+        store.submitDraft(text: "   ")
+        #expect(store.comments.map(\.text) == ["Second thought"])
+
+        store.deleteComment(id: comment.id)
+        #expect(store.comments.isEmpty)
+    }
+
+    @Test func aCommentOnRemovedLinesRemembersWhichScopeNumberedThem() async throws {
+        let store = makeStore(loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile], .branch: [Self.changedFile]]))
+        await store.open(.changes(.branch)).value
+
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .old, startLine: 1, endLine: 1), excerpt: "old", origin: .changes)
+        store.submitDraft(text: "Why remove this?")
+
+        #expect(store.comments.first?.anchor.baseScope == .branch)
+        #expect(store.diffRows.contains(.comment(index: 0)))
+        await store.select(scope: .uncommitted)?.value
+        #expect(!store.diffRows.contains(.comment(index: 0)))
+    }
+
+    @Test func aNewDraftNeverReplacesUnsentTextInTheOpenEditor() async {
+        let store = makeStore(loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]))
+        await store.open(.changes(.uncommitted)).value
+        let first = PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1)
+        let second = PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 2, endLine: 2)
+
+        store.beginDraft(anchor: first, excerpt: "", origin: .changes)
+        store.draftText = "half-written note"
+
+        #expect(!store.beginDraft(anchor: second, excerpt: "", origin: .changes))
+        #expect(store.draft?.anchor == first)
+        #expect(store.draftText == "half-written note")
+    }
+
+    // MARK: Sending
+
+    @Test func anOverallNoteAloneCanBeSentAndClearsAfterDelivery() async throws {
+        let sent = SentMessages()
+        let store = makeStore(loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]), send: { sent.append($0) })
+        await store.open(.changes(.uncommitted)).value
+        #expect(!store.canSend)
+
+        store.overallComment = "Looks good, ship it"
+        #expect(store.canSend)
+        await store.send()
+
+        #expect(sent.messages.count == 1)
+        #expect(sent.messages.first?.contains("Looks good, ship it") == true)
+        #expect(store.overallComment.isEmpty)
+        #expect(store.sendState == .idle)
+    }
+
+    @Test func deliveredCommentsAreMarkedSentAndAFailedSendKeepsThemPending() async throws {
+        let store = makeStore(
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            send: { _ in throw FakeSendError.offline }
+        )
+        await store.open(.changes(.uncommitted)).value
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1), excerpt: "new", origin: .changes)
+        store.submitDraft(text: "Please rename")
+
+        await store.send()
+
+        #expect(store.pendingCommentCount == 1)
+        if case .failed = store.sendState {} else { Issue.record("expected a failed send state") }
+
+        let sent = SentMessages()
+        let delivering = makeStore(
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            send: { sent.append($0) }
+        )
+        await delivering.open(.changes(.uncommitted)).value
+        delivering.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1), excerpt: "new", origin: .changes)
+        delivering.submitDraft(text: "Please rename")
+        await delivering.send()
+
+        #expect(sent.messages.first?.contains("Please rename") == true)
+        #expect(sent.messages.first?.contains("> new") == true)
+        #expect(delivering.pendingCommentCount == 0)
+        #expect(delivering.comments.first?.isSent == true)
+        #expect(!delivering.beginEditing(commentID: try #require(delivering.comments.first?.id), origin: .changes))
+    }
+}
+
+private enum FakeSendError: Error {
+    case offline
+}
+
+@MainActor
+private final class SentMessages {
+    private(set) var messages: [String] = []
+    func append(_ message: String) { messages.append(message) }
+}
+
+private struct FakeReviewLoader: PickyReviewLoading {
+    let repository: PickyReviewRepository?
+    let diffs: [PickyReviewScope: [PickyReviewFileDiff]]
+
+    func probe(cwd: String) async -> PickyReviewRepository? { repository }
+
+    func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
+        guard repository.isGitRepository else { throw PickyReviewLoadError.notGitRepository }
+        return PickyReviewDiff(scope: scope, files: diffs[scope] ?? [])
+    }
+
+    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing {
+        PickyReviewFileListing(paths: ["README.md", "Sources/App.swift"], isTruncated: false)
+    }
+
+    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
+        .text(lines: ["new", "same"], isTruncated: false)
+    }
+}
+
+/// Loader whose working tree the test changes between loads.
+private final class MutableReviewLoader: PickyReviewLoading, @unchecked Sendable {
+    let repository: PickyReviewRepository
+    private let lock = NSLock()
+    private var storedFiles: [PickyReviewFileDiff]
+
+    init(repository: PickyReviewRepository, files: [PickyReviewFileDiff]) {
+        self.repository = repository
+        storedFiles = files
+    }
+
+    var files: [PickyReviewFileDiff] {
+        get { lock.withLock { storedFiles } }
+        set { lock.withLock { storedFiles = newValue } }
+    }
+
+    func probe(cwd: String) async -> PickyReviewRepository? { repository }
+
+    func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
+        PickyReviewDiff(scope: scope, files: files)
+    }
+
+    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing {
+        PickyReviewFileListing(paths: files.map(\.path), isTruncated: false)
+    }
+
+    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
+        .text(lines: [], isTruncated: false)
+    }
+}

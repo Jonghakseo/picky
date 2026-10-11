@@ -1,0 +1,621 @@
+//
+//  PickyReviewStore.swift
+//  Picky
+//
+//  State for one Pickle's review window. Git and file reads run on a
+//  background queue; this store only publishes their results, the user's
+//  view state, and the review comments shared by the diff and file viewers.
+//
+
+import Combine
+import Foundation
+
+/// Blocking reads behind the review window, injectable for tests.
+protocol PickyReviewLoading: Sendable {
+    func probe(cwd: String) async -> PickyReviewRepository?
+    func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff
+    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing
+    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent
+}
+
+nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
+    /// Separate from the HUD probe and push/pull queues so a large review load
+    /// never delays chip refreshes or a command the user just clicked.
+    private static let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "com.jonghakseo.picky.review-git"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 2
+        return queue
+    }()
+
+    private func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+        await withCheckedContinuation { continuation in
+            Self.queue.addOperation { continuation.resume(returning: work()) }
+        }
+    }
+
+    func probe(cwd: String) async -> PickyReviewRepository? {
+        await perform { PickyReviewGitService.probe(cwd: cwd) }
+    }
+
+    func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
+        let result: Result<PickyReviewDiff, PickyReviewLoadError> = await perform {
+            do { return .success(try PickyReviewGitService.loadDiff(repository: repository, scope: scope)) } catch let error as PickyReviewLoadError {
+                return .failure(error)
+            } catch {
+                return .failure(.gitFailed(error.localizedDescription))
+            }
+        }
+        return try result.get()
+    }
+
+    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing {
+        await perform { PickyReviewGitService.listFiles(repository: repository) }
+    }
+
+    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
+        await perform { PickyReviewGitService.readFile(repository: repository, path: path) }
+    }
+}
+
+/// How the window reaches the Pickle that owns it.
+struct PickyReviewSessionContext {
+    let sessionID: String
+    let title: String
+    let cwd: String?
+    /// Read at send time to tell the user when the message will be delivered.
+    let isRunning: () -> Bool
+    /// Delivers the review as a follow-up: queued behind a running response,
+    /// or started right away when the Pickle is idle.
+    let send: (String) async throws -> Void
+}
+
+@MainActor
+final class PickyReviewStore: ObservableObject {
+    enum Phase<Value: Equatable>: Equatable {
+        case idle
+        case loading
+        case loaded(Value)
+        case failed(String)
+
+        var value: Value? {
+            if case .loaded(let value) = self { return value }
+            return nil
+        }
+    }
+
+    enum SendState: Equatable {
+        case idle
+        case sending
+        case failed(String)
+    }
+
+    struct ScrollRequest: Equatable {
+        let path: String
+        /// New-side line to reveal; nil scrolls to the file's first line.
+        let line: Int?
+        let token: Int
+    }
+
+    let sessionID: String
+    let cwd: String?
+    @Published private(set) var title: String
+    @Published private(set) var mode: PickyReviewMode = .changes
+    @Published private(set) var scope: PickyReviewScope = .uncommitted
+    @Published private(set) var repository: Phase<PickyReviewRepository?> = .idle
+    @Published private(set) var diff: Phase<PickyReviewDiff> = .idle
+    @Published private(set) var listing: Phase<PickyReviewFileListing> = .idle
+    @Published private(set) var openFilePath: String?
+    @Published private(set) var openFile: Phase<PickyReviewFileContent> = .idle
+    @Published private(set) var collapsedPaths = Set<String>()
+    @Published private(set) var viewedPaths = Set<String>()
+    @Published private(set) var comments: [PickyReviewComment] = []
+    @Published private(set) var draft: PickyReviewDraft?
+    @Published var overallComment = ""
+    @Published private(set) var sendState: SendState = .idle
+    /// The diff file at the top of the viewport, highlighted in the sidebar.
+    @Published var currentDiffPath: String?
+    @Published private(set) var diffRowsVersion = 0
+    @Published private(set) var fileRowsVersion = 0
+    @Published private(set) var diffScrollRequest: ScrollRequest?
+    /// Where the diff was scrolled, restored when the Changes view mounts again.
+    var diffScrollOffset: CGPoint?
+    @Published private(set) var fileScrollRequest: ScrollRequest?
+
+    private(set) var diffRows: [PickyReviewDiffRow] = []
+    private(set) var diffHeaderRows: [Int: Int] = [:]
+    private(set) var diffMaxLineLength = 80
+    private(set) var fileRows: [PickyReviewFileRow] = []
+    private(set) var openFileMarks = PickyReviewChangeMarks.none
+    /// Unsent text in the inline editor. Not published: typing must not rebuild rows.
+    var draftText = ""
+    var pendingDraftFocus = false
+    /// First line visible in the file viewer, for next/previous change navigation.
+    var fileTopLine = 1
+
+    private var context: PickyReviewSessionContext
+    private let loader: PickyReviewLoading
+    private var diffsByScope: [PickyReviewScope: PickyReviewDiff] = [:]
+    private var sessionToken = 0
+    private var viewedFingerprints: [String: Int] = [:]
+    private var isLoadingSession = false
+    private var lastLoadedAt: Date?
+    private var treeCache: [String: [PickyReviewTreeNode]] = [:] {
+        didSet { if treeCache.isEmpty { defaultCollapsedFoldersCache = nil } }
+    }
+    private var defaultCollapsedFoldersCache: Set<String>?
+    private var diffToken = 0
+    private var fileToken = 0
+    private var scrollToken = 0
+
+    init(context: PickyReviewSessionContext, loader: PickyReviewLoading = PickyReviewLiveLoader()) {
+        self.context = context
+        self.sessionID = context.sessionID
+        self.cwd = context.cwd
+        self.title = context.title
+        self.loader = loader
+    }
+
+    func update(context: PickyReviewSessionContext) {
+        self.context = context
+        if title != context.title { title = context.title }
+    }
+
+    // MARK: - Derived
+
+    var loadedRepository: PickyReviewRepository? { repository.value ?? nil }
+    var diffFiles: [PickyReviewFileDiff] { diff.value?.files ?? [] }
+    var pendingCommentCount: Int { comments.filter { !$0.isSent }.count }
+    var hasOverallComment: Bool { !overallComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canSend: Bool { (pendingCommentCount > 0 || hasOverallComment) && sendState != .sending }
+    var isPickleRunning: Bool { context.isRunning() }
+    var hasUnsavedDraftText: Bool {
+        draft != nil && !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var changedPaths: Set<String> { Set(diffFiles.map(\.path)) }
+
+    func diffFile(path: String) -> PickyReviewFileDiff? { diff.value?.file(path: path) }
+
+    func commentCount(path: String) -> Int {
+        comments.reduce(0) { $0 + ($1.anchor.path == path ? 1 : 0) }
+    }
+
+    func scopeDescription(_ scope: PickyReviewScope) -> String {
+        switch scope {
+        case .uncommitted:
+            return L10n.t("hud.review.scope.uncommitted.detail")
+        case .branch:
+            let base = loadedRepository?.baseRef ?? "origin"
+            return L10n.t("hud.review.scope.branch.detail", base)
+        }
+    }
+
+    // MARK: - Loading
+
+    /// First load for a new window, or a new request for an open one. Every
+    /// request reads Git again: the files may have changed since the window
+    /// last loaded, and the chip that was clicked shows current numbers.
+    @discardableResult
+    func open(_ request: PickyReviewOpenRequest) -> Task<Void, Never> {
+        sessionToken += 1
+        let token = sessionToken
+        diffsByScope = [:]
+        return Task { await load(request: request, token: token, keepingMode: nil) }
+    }
+
+    /// Reloads when the window comes back to the front after files may have
+    /// changed, without stacking on a load that is still running.
+    func refreshIfStale(minimumAge: TimeInterval = 5) {
+        guard !isLoadingSession, let lastLoadedAt, Date().timeIntervalSince(lastLoadedAt) >= minimumAge else { return }
+        _ = refresh()
+    }
+
+    @discardableResult
+    func refresh() -> Task<Void, Never> {
+        sessionToken += 1
+        let token = sessionToken
+        diffsByScope = [:]
+        return Task { await load(request: .changes(scope), token: token, keepingMode: mode) }
+    }
+
+    private func load(request: PickyReviewOpenRequest, token: Int, keepingMode: PickyReviewMode?) async {
+        isLoadingSession = true
+        defer {
+            if token == sessionToken {
+                isLoadingSession = false
+                lastLoadedAt = Date()
+            }
+        }
+        guard let cwd, !cwd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            repository = .loaded(nil)
+            mode = .files
+            listing = .loaded(PickyReviewFileListing(paths: [], isTruncated: false))
+            return
+        }
+        if repository.value == nil { repository = .loading }
+        let probed = await loader.probe(cwd: cwd)
+        guard token == sessionToken else { return }
+        repository = .loaded(probed)
+        guard let probed else {
+            mode = .files
+            listing = .loaded(PickyReviewFileListing(paths: [], isTruncated: false))
+            return
+        }
+
+        switch request {
+        case .changes(let requested):
+            scope = PickyReviewEntryPolicy.effectiveScope(requested, repository: probed)
+            mode = keepingMode ?? .changes
+        case .automatic:
+            switch await resolveAutomaticDestination(repository: probed) {
+            case .changes(let resolved):
+                scope = resolved
+                mode = .changes
+            case .files:
+                mode = .files
+            }
+            guard token == sessionToken else { return }
+        }
+        if probed.isGitRepository { await loadDiff(scope: scope, repository: probed) }
+        guard token == sessionToken else { return }
+        await loadListing(repository: probed, token: token)
+        if let path = openFilePath {
+            await loadOpenFile(path: path, repository: probed)
+        } else if mode == .files, let first = currentDiffPath {
+            openFile(path: first, line: nil)
+        }
+    }
+
+    private func resolveAutomaticDestination(repository: PickyReviewRepository) async -> PickyReviewEntryPolicy.Destination {
+        guard repository.isGitRepository else { return .files }
+        let uncommitted = try? await loader.loadDiff(repository: repository, scope: .uncommitted)
+        if let uncommitted { diffsByScope[.uncommitted] = uncommitted }
+        var branch: PickyReviewDiff?
+        if uncommitted?.isEmpty != false, repository.supportsBranchScope {
+            branch = try? await loader.loadDiff(repository: repository, scope: .branch)
+            if let branch { diffsByScope[.branch] = branch }
+        }
+        return PickyReviewEntryPolicy.automaticDestination(
+            isGitRepository: true,
+            uncommittedIsEmpty: uncommitted?.isEmpty,
+            supportsBranchScope: repository.supportsBranchScope,
+            branchIsEmpty: branch?.isEmpty
+        )
+    }
+
+    private func loadDiff(scope: PickyReviewScope, repository: PickyReviewRepository) async {
+        diffToken += 1
+        let token = diffToken
+        if let cached = diffsByScope[scope] {
+            apply(diff: cached)
+            return
+        }
+        if diff.value?.scope != scope { diff = .loading }
+        do {
+            let loaded = try await loader.loadDiff(repository: repository, scope: scope)
+            guard token == diffToken else { return }
+            diffsByScope[scope] = loaded
+            apply(diff: loaded)
+        } catch {
+            guard token == diffToken else { return }
+            diff = .failed(Self.message(for: error))
+            rebuildDiffRows()
+            recomputeOpenFileMarks()
+        }
+    }
+
+    private func apply(diff loaded: PickyReviewDiff) {
+        let previousPaths = Set(diffFiles.map(\.path))
+        // A viewed file whose diff changed since it was marked needs another look.
+        for file in loaded.files where viewedPaths.contains(file.path) {
+            if viewedFingerprints[file.path] != PickyReviewViewedPolicy.fingerprint(file, scope: loaded.scope) {
+                viewedPaths.remove(file.path)
+                viewedFingerprints[file.path] = nil
+                collapsedPaths.remove(file.path)
+            }
+        }
+        for file in loaded.files where !previousPaths.contains(file.path) {
+            if PickyReviewCollapsePolicy.startsCollapsed(file) || viewedPaths.contains(file.path) {
+                collapsedPaths.insert(file.path)
+            }
+        }
+        diff = .loaded(loaded)
+        treeCache = [:]
+        if currentDiffPath.flatMap(loaded.file(path:)) == nil {
+            currentDiffPath = loaded.files.first?.path
+        }
+        rebuildDiffRows()
+        recomputeOpenFileMarks()
+        rebuildFileRows()
+    }
+
+    private func loadListing(repository: PickyReviewRepository, token: Int) async {
+        if listing.value == nil { listing = .loading }
+        let loaded = await loader.listFiles(repository: repository)
+        guard token == sessionToken else { return }
+        listing = .loaded(loaded)
+        treeCache = [:]
+    }
+
+    private func loadOpenFile(path: String, repository: PickyReviewRepository) async {
+        fileToken += 1
+        let token = fileToken
+        if openFile.value == nil { openFile = .loading }
+        let content = await loader.readFile(repository: repository, path: path)
+        guard token == fileToken, openFilePath == path else { return }
+        openFile = .loaded(content)
+        recomputeOpenFileMarks()
+        rebuildFileRows()
+    }
+
+    static func message(for error: Error) -> String {
+        switch error as? PickyReviewLoadError {
+        case .notGitRepository: return L10n.t("hud.changes.notGitRepository")
+        case .noBranchBase: return L10n.t("hud.review.scope.branch.unavailable")
+        case .gitFailed(let message): return L10n.t("hud.changes.error", message)
+        case nil: return L10n.t("hud.changes.error", error.localizedDescription)
+        }
+    }
+
+    /// Sidebar tree for a mode, memoized per filter so scrolling (which
+    /// republishes the current file) never rebuilds a large tree.
+    func treeNodes(mode: PickyReviewMode, query: String, changedOnly: Bool) -> [PickyReviewTreeNode] {
+        let key = "\(mode.rawValue)|\(changedOnly)|\(query)"
+        if let cached = treeCache[key] { return cached }
+        var paths: [String]
+        if mode == .changes || changedOnly {
+            paths = diffFiles.map(\.path)
+        } else {
+            paths = listing.value?.paths ?? []
+            // Deleted files are not on disk but still belong in the tree.
+            let listed = Set(paths)
+            paths += diffFiles.map(\.path).filter { !listed.contains($0) }
+        }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { paths = paths.filter { $0.localizedCaseInsensitiveContains(trimmed) } }
+        let nodes = PickyReviewTreeBuilder.build(paths: paths)
+        if treeCache.count > 24 { treeCache = [:] }
+        treeCache[key] = nodes
+        return nodes
+    }
+
+    /// Folders the full repository tree starts with collapsed: every folder
+    /// that holds no changed file. Memoized with the tree.
+    func defaultCollapsedFileFolders() -> Set<String> {
+        if let cached = defaultCollapsedFoldersCache { return cached }
+        let result = PickyReviewTreeBuilder.foldersWithout(changedPaths, in: treeNodes(mode: .files, query: "", changedOnly: false))
+        defaultCollapsedFoldersCache = result
+        return result
+    }
+
+    // MARK: - Navigation
+
+    func select(mode next: PickyReviewMode) {
+        guard mode != next else { return }
+        mode = next
+        if next == .files, openFilePath == nil, let first = currentDiffPath ?? diffFiles.first?.path {
+            openFile(path: first, line: nil)
+        }
+    }
+
+    @discardableResult
+    func select(scope next: PickyReviewScope) -> Task<Void, Never>? {
+        guard scope != next, let repository = loadedRepository,
+              PickyReviewEntryPolicy.effectiveScope(next, repository: repository) == next else { return nil }
+        scope = next
+        diffScrollOffset = nil
+        return Task { await loadDiff(scope: next, repository: repository) }
+    }
+
+    /// Scrolls the diff to `path`, expanding it when it is collapsed.
+    func revealInChanges(path: String, line: Int? = nil) {
+        mode = .changes
+        if collapsedPaths.contains(path) {
+            collapsedPaths.remove(path)
+            rebuildDiffRows()
+        }
+        scrollToken += 1
+        diffScrollRequest = ScrollRequest(path: path, line: line, token: scrollToken)
+    }
+
+    func openFile(path: String, line: Int?) {
+        mode = .files
+        if openFilePath != path {
+            openFilePath = path
+            openFile = .loading
+            recomputeOpenFileMarks()
+            rebuildFileRows()
+            if let repository = loadedRepository {
+                Task { await loadOpenFile(path: path, repository: repository) }
+            }
+        }
+        scrollToken += 1
+        fileScrollRequest = ScrollRequest(path: path, line: line ?? openFileMarks.blockStarts.first, token: scrollToken)
+    }
+
+    /// The viewers call this once they have scrolled, so a viewer rebuilt later
+    /// restores the reviewer's own position instead of replaying the request.
+    func consumeScrollRequest(token: Int) {
+        if diffScrollRequest?.token == token { diffScrollRequest = nil }
+        if fileScrollRequest?.token == token { fileScrollRequest = nil }
+    }
+
+    func scrollOpenFile(toLine line: Int) {
+        guard let path = openFilePath else { return }
+        scrollToken += 1
+        fileScrollRequest = ScrollRequest(path: path, line: line, token: scrollToken)
+    }
+
+    // MARK: - Collapse and viewed
+
+    func toggleCollapsed(path: String) {
+        if collapsedPaths.contains(path) { collapsedPaths.remove(path) } else { collapsedPaths.insert(path) }
+        rebuildDiffRows()
+    }
+
+    func setAllCollapsed(_ collapsed: Bool) {
+        collapsedPaths = collapsed ? Set(diffFiles.map(\.path)) : []
+        rebuildDiffRows()
+    }
+
+    /// Marking a file as viewed collapses it; unmarking expands it again.
+    /// The mark lasts only while the file's diff stays the same.
+    func toggleViewed(path: String) {
+        if viewedPaths.contains(path) {
+            viewedPaths.remove(path)
+            viewedFingerprints[path] = nil
+            collapsedPaths.remove(path)
+        } else if let file = diffFile(path: path) {
+            viewedPaths.insert(path)
+            viewedFingerprints[path] = PickyReviewViewedPolicy.fingerprint(file, scope: scope)
+            collapsedPaths.insert(path)
+        }
+        rebuildDiffRows()
+    }
+
+    // MARK: - Comments
+
+    /// Opens the inline editor under the last selected line. Returns false when
+    /// another editor still holds unsent text, which must never be discarded.
+    @discardableResult
+    func beginDraft(anchor: PickyReviewLineAnchor, excerpt: String, origin: PickyReviewMode) -> Bool {
+        guard !hasUnsavedDraftText else {
+            pendingDraftFocus = true
+            return false
+        }
+        let anchor = anchor.side == .old ? anchor.removed(in: scope) : anchor
+        draft = PickyReviewDraft(editingCommentID: nil, anchor: anchor, excerpt: excerpt, origin: origin)
+        draftText = ""
+        pendingDraftFocus = true
+        rebuildRows()
+        return true
+    }
+
+    @discardableResult
+    func beginEditing(commentID: UUID, origin: PickyReviewMode) -> Bool {
+        guard let comment = comments.first(where: { $0.id == commentID }), !comment.isSent else { return false }
+        if hasUnsavedDraftText, draft?.editingCommentID != commentID {
+            pendingDraftFocus = true
+            return false
+        }
+        draft = PickyReviewDraft(editingCommentID: commentID, anchor: comment.anchor, excerpt: comment.excerpt, origin: origin)
+        draftText = comment.text
+        pendingDraftFocus = true
+        rebuildRows()
+        return true
+    }
+
+    func submitDraft(text: String) {
+        guard let draft else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let editingID = draft.editingCommentID, let index = comments.firstIndex(where: { $0.id == editingID }) {
+            // An emptied edit keeps the original; deleting is an explicit action.
+            if !trimmed.isEmpty { comments[index].text = trimmed }
+        } else if !trimmed.isEmpty {
+            comments.append(PickyReviewComment(anchor: draft.anchor, excerpt: draft.excerpt, text: trimmed))
+        }
+        self.draft = nil
+        draftText = ""
+        rebuildRows()
+    }
+
+    func cancelDraft() {
+        guard draft != nil else { return }
+        draft = nil
+        draftText = ""
+        rebuildRows()
+    }
+
+    func deleteComment(id: UUID) {
+        guard let index = comments.firstIndex(where: { $0.id == id }), !comments[index].isSent else { return }
+        comments.remove(at: index)
+        if draft?.editingCommentID == id {
+            draft = nil
+            draftText = ""
+        }
+        rebuildRows()
+    }
+
+    // MARK: - Sending
+
+    var sendSummary: String {
+        PickyReviewPromptBuilder.summary(pendingCount: pendingCommentCount, hasOverallComment: hasOverallComment)
+    }
+
+    func pendingMessage() -> String? {
+        PickyReviewPromptBuilder.message(
+            scopeDescription: scopeDescription(scope),
+            comments: comments,
+            overallComment: overallComment
+        )
+    }
+
+    func send() async {
+        guard canSend, let message = pendingMessage() else { return }
+        sendState = .sending
+        do {
+            try await context.send(message)
+            for index in comments.indices { comments[index].isSent = true }
+            overallComment = ""
+            sendState = .idle
+            rebuildRows()
+        } catch {
+            sendState = .failed(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Rows
+
+    private func rebuildRows() {
+        rebuildDiffRows()
+        rebuildFileRows()
+    }
+
+    private func rebuildDiffRows() {
+        let output = PickyReviewDiffRowBuilder.build(
+            files: diffFiles,
+            scope: diff.value?.scope ?? scope,
+            collapsedPaths: collapsedPaths,
+            comments: comments,
+            draft: draft
+        )
+        diffRows = output.rows
+        diffHeaderRows = output.headerRowByFile
+        diffMaxLineLength = output.maxLineLength
+        diffRowsVersion += 1
+    }
+
+    private func rebuildFileRows() {
+        guard let path = openFilePath, case .loaded(.text(let lines, _)) = openFile else {
+            if !fileRows.isEmpty {
+                fileRows = []
+                fileRowsVersion += 1
+            }
+            return
+        }
+        fileRows = PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, comments: comments, draft: draft)
+        fileRowsVersion += 1
+    }
+
+    private func recomputeOpenFileMarks() {
+        openFileMarks = PickyReviewChangeMarks.compute(openFilePath.flatMap(diffFile(path:)))
+    }
+
+    /// Drops loaded diffs and file text when the window closes; comments,
+    /// viewed files, and the overall note stay for the next time it opens.
+    func releaseLoadedContent() {
+        sessionToken += 1
+        diffToken += 1
+        fileToken += 1
+        diffsByScope = [:]
+        diff = .idle
+        listing = .idle
+        openFile = .idle
+        diffRows = []
+        fileRows = []
+        diffRowsVersion += 1
+        fileRowsVersion += 1
+    }
+}

@@ -1,0 +1,128 @@
+//
+//  PickyReviewWindowPresenter.swift
+//  Picky
+//
+//  Opens one review window per Pickle. Closing the window drops loaded diffs
+//  and file text but keeps the review itself (comments, viewed files, the
+//  overall note) until the app quits, so reopening resumes the review.
+//
+
+import AppKit
+import SwiftUI
+
+@MainActor
+protocol PickyReviewPresenting: AnyObject {
+    func openReview(context: PickyReviewSessionContext, request: PickyReviewOpenRequest)
+}
+
+@MainActor
+final class PickyReviewWindowPresenter: PickyReviewPresenting {
+    static let shared = PickyReviewWindowPresenter()
+
+    private struct Record {
+        let window: PickyReportPanel
+        let delegate: PickyReviewWindowDelegate
+        let frameAutosaver: PickyDetachedPanelFrameAutosaver
+    }
+
+    private var appearanceStore = PickyAppearanceStore()
+    private var fontScaleStore = PickyAppFontScaleStore()
+    private var settingsStore = PickySettingsStore()
+    private var stores: [String: PickyReviewStore] = [:]
+    private var windows: [String: Record] = [:]
+
+    private init() {}
+
+    /// Wires the live appearance and font scale. Called once at startup.
+    func configure(appearanceStore: PickyAppearanceStore, fontScaleStore: PickyAppFontScaleStore, settingsStore: PickySettingsStore) {
+        self.appearanceStore = appearanceStore
+        self.fontScaleStore = fontScaleStore
+        self.settingsStore = settingsStore
+    }
+
+    func openReview(context: PickyReviewSessionContext, request: PickyReviewOpenRequest) {
+        let store = stores[context.sessionID] ?? PickyReviewStore(context: context)
+        store.update(context: context)
+        stores[context.sessionID] = store
+
+        if let record = windows[context.sessionID] {
+            record.window.title = L10n.t("hud.review.window.title", context.title)
+            store.open(request)
+            present(record.window)
+            return
+        }
+
+        // Same panel setup as the report and tool history viewers: it stays
+        // over the HUD, follows the user across Spaces, and survives deactivation.
+        let window = PickyReportPanel(
+            contentRect: initialFrame(),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = L10n.t("hud.review.window.title", context.title)
+        window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.isExcludedFromWindowsMenu = true
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.minSize = NSSize(width: 760, height: 480)
+        window.backgroundColor = PickyAppearancePanelChrome.windowBackground()
+        window.identifier = NSUserInterfaceItemIdentifier("PickyReviewWindow")
+        let frameAutosaver = PickyDetachedPanelFrameAutosaver(
+            panel: window,
+            persister: PickyDetachedPanelFramePersister.backed(by: settingsStore, kind: .reviewWindow)
+        )
+
+        let rootView = PickyAppFontScaleRoot(store: fontScaleStore) {
+            PickyReviewWindowView(store: store)
+                .environmentObject(self.appearanceStore)
+                .modifier(PickyPreferredColorSchemeModifier(store: self.appearanceStore))
+        }
+        let hostingView = NSHostingView(rootView: LocalizedHostingRoot { rootView })
+        hostingView.frame = NSRect(origin: .zero, size: window.frame.size)
+        hostingView.autoresizingMask = [.width, .height]
+        window.contentView = hostingView
+
+        let sessionID = context.sessionID
+        let delegate = PickyReviewWindowDelegate(
+            onClose: { [weak self] in self?.closed(sessionID: sessionID) },
+            onBecomeKey: { [weak store] in store?.refreshIfStale() }
+        )
+        window.delegate = delegate
+        windows[sessionID] = Record(window: window, delegate: delegate, frameAutosaver: frameAutosaver)
+        store.open(request)
+        present(window)
+    }
+
+    private func present(_ window: NSWindow) {
+        NSApp.activate(ignoringOtherApps: true)
+        window.orderFrontRegardless()
+        window.makeKey()
+    }
+
+    private func closed(sessionID: String) {
+        windows[sessionID] = nil
+        stores[sessionID]?.releaseLoadedContent()
+    }
+
+    private func initialFrame() -> NSRect {
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+        let width = min(CGFloat(1_180), visible.width - DS.Spacing.space8)
+        let height = min(CGFloat(760), visible.height - DS.Spacing.space8)
+        return NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height)
+    }
+}
+
+final class PickyReviewWindowDelegate: NSObject, NSWindowDelegate {
+    private let onClose: () -> Void
+    private let onBecomeKey: () -> Void
+
+    init(onClose: @escaping () -> Void, onBecomeKey: @escaping () -> Void) {
+        self.onClose = onClose
+        self.onBecomeKey = onBecomeKey
+    }
+
+    func windowWillClose(_ notification: Notification) { onClose() }
+    func windowDidBecomeKey(_ notification: Notification) { onBecomeKey() }
+}

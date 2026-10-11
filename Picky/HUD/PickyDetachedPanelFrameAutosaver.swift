@@ -26,6 +26,7 @@ enum PickyDetachedPanelKind: String {
     case reportViewer = "PickyReportViewer"
     case toolHistoryViewer = "PickyToolHistoryViewer"
     case hubWindow = "PickyHubWindow"
+    case reviewWindow = "PickyReviewWindow"
 }
 
 /// Window-scoped persistence hook for a single detached panel's frame.

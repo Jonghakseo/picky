@@ -4435,6 +4435,35 @@ struct PickySessionViewModelTests {
         #expect(viewModel.sessions.first?.lastRequestText == "continue from pinned card")
     }
 
+    @MainActor @Test func openReviewHandsTheReviewWindowTheFolderAndAFollowUpSender() async throws {
+        let client = FakePickyAgentClient()
+        let presenter = RecordingReviewPresenter()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(
+            id: "review-pickle",
+            title: "Review me",
+            status: "running",
+            cwd: "/tmp/review-pickle"
+        ))))
+
+        viewModel.openReview(sessionID: "review-pickle", request: .changes(.branch), presenter: presenter)
+        viewModel.openReview(sessionID: "unknown-pickle", request: .automatic, presenter: presenter)
+
+        #expect(presenter.opened.count == 1)
+        let opened = try #require(presenter.opened.first)
+        #expect(opened.request == .changes(.branch))
+        #expect(opened.context.sessionID == "review-pickle")
+        #expect(opened.context.cwd == "/tmp/review-pickle")
+        #expect(opened.context.title == "Review me")
+        #expect(opened.context.isRunning())
+
+        try await opened.context.send("Please address the review")
+
+        #expect(client.sentCommands.last?.type == .followUp)
+        #expect(client.sentCommands.last?.sessionId == "review-pickle")
+        #expect(client.sentCommands.last?.text == "Please address the review")
+    }
+
     @Test func slashCommandAutocompleteRequestsCachesAndFiltersCommands() async throws {
         let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
@@ -6421,5 +6450,14 @@ private extension PickyAgentSession {
             updatedAt: Date(timeIntervalSince1970: 1_800_000_100),
             lastSummary: lastSummary, logs: [], tools: tools, artifacts: [], changedFiles: [], pendingExtensionUiRequest: nil
         )
+    }
+}
+
+@MainActor
+private final class RecordingReviewPresenter: PickyReviewPresenting {
+    private(set) var opened: [(context: PickyReviewSessionContext, request: PickyReviewOpenRequest)] = []
+
+    func openReview(context: PickyReviewSessionContext, request: PickyReviewOpenRequest) {
+        opened.append((context, request))
     }
 }

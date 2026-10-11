@@ -168,6 +168,8 @@ export const PickyToolActivitySchema = z.object({
   subagentSummary: PickySubagentToolSummarySchema.optional(),
   startedAt: isoTimestamp.optional(),
   endedAt: isoTimestamp.optional(),
+  /** Execution time Pi measured with a monotonic clock; preferred over `endedAt - startedAt`. */
+  durationMs: z.number().int().nonnegative().optional(),
 });
 export type PickyToolActivity = z.infer<typeof PickyToolActivitySchema>;
 export const PickyMainActivitySchema = z.object({

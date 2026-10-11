@@ -596,9 +596,12 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
 `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. 세션 파일 버전과 제거·이름 변경된 공개 API는 없다.
 
 - `agent_settled`에 `aborted`, `tool_execution_end`와 tool render context에 `durationMs`가 추가됐다.
-  둘 다 추가 필드라 `pi-event-normalizer.ts`, `async-task-model-fence.ts`,
-  `pi-sdk-runtime-session.ts`는 그대로 둔다. Picky가 취소된 run을 구분하거나 도구 실행 시간을
-  보여 주려면 이 필드를 쓸 수 있지만 이번 bump 범위에서는 적용하지 않는다.
+  둘 다 추가 필드라 bump 자체는 코드 변경 없이 들어왔다. 이후 `pi-event-normalizer.ts`가
+  `tool_execution_end.durationMs`를 `PickyToolActivity.durationMs`로 옮기고, HUD 도구 기록은
+  이 값을 `endedAt - startedAt`보다 먼저 쓴다. 이 필드가 없는 예전 기록과 mock runtime은
+  계속 타임스탬프 차이로 계산한다. abort 억제는 `agent_settled.aborted`로 바꾸지 않는다.
+  `pendingAbortAcknowledgements`는 다음 `agent_start`까지 옛 turn의 이벤트를 모두 막는
+  용도라서 판정 대상이 다르다.
 - `--tools`의 `+name`/`-name`, OSC 7501 program status, `outputPad`, Claude Haiku 5.5,
   GPT-6 Luna·llama.cpp classifier는 CLI·TUI·모델 카탈로그 기능이라 따로 대응하지 않는다.
 - MCP OAuth sign-in 취소·타임아웃과 종료 시 refresh 대기 제거(#10565)는 upstream에서 상속한다.

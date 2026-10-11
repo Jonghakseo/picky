@@ -132,7 +132,7 @@ enum PickyToolHistoryRenderer {
             name: tool.name,
             category: category,
             status: status,
-            durationMs: durationMs(start: tool.startedAt, end: tool.endedAt),
+            durationMs: tool.durationMs ?? durationMs(start: tool.startedAt, end: tool.endedAt),
             startedAt: tool.startedAt,
             detail: detail,
             result: result

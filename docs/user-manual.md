@@ -29,6 +29,7 @@ Setup actions shown in Hub include:
 
 - **Grant**: requests or opens the matching macOS permission pane.
 - **Find App**: reveals Picky in Finder and opens Accessibility settings, useful for unsigned/dev builds.
+- **Open Picky at login**: on by default for a new install; switch it off here or later in Settings > General.
 
 When all prerequisites are satisfied, Picky shows Hub's Dashboard and its nine-page sidebar.
 
@@ -817,6 +818,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The catego
 | Setting | Values | Notes |
 | --- | --- | --- |
 | App language | System default, English, 한국어 | Most UI retranslates immediately. Some macOS-owned surfaces require relaunch. |
+| Open Picky at login | Toggle | On by default for a new install, and also shown in the first-run checklist. Shows the state in System Settings > General > Login Items; Picky never turns it back on after you switch it off there or here. |
 | Appearance | Light or Dark | Also available from the sidebar footer. |
 | Hub font scale | 90%–130% | Changes Hub controls and text. Report and terminal font scales are separate. |
 | Update channel preference | Stable or Beta | Kept for settings-file compatibility. The installed app bundle determines which updates are eligible, so this setting does not move an installed app between release channels. |

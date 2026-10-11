@@ -35794,6 +35794,86 @@
           }
         }
       }
+    },
+    "settings.general.openAtLogin.toggle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Picky at login"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인할 때 Picky 열기"
+          }
+        }
+      }
+    },
+    "settings.general.openAtLogin.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky opens automatically when you log in to your Mac. You can also change this in System Settings > General > Login Items."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에 로그인하면 Picky가 자동으로 열려요. 시스템 설정 > 일반 > 로그인 항목에서도 바꿀 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.general.openAtLogin.requiresApproval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Picky in System Settings > General > Login Items to finish turning this on."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정 > 일반 > 로그인 항목에서 Picky를 허용해야 켜져요."
+          }
+        }
+      }
+    },
+    "settings.general.openAtLogin.openLoginItems": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Login Items"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 항목 열기"
+          }
+        }
+      }
+    },
+    "settings.general.openAtLogin.error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the login item. %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 항목을 바꾸지 못했어요. %1$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

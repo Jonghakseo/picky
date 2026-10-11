@@ -17,7 +17,8 @@ struct PickyHubDashboardPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shellCommandStatus: ShellCommandInstaller.InstallStatus = .notInstalled
     @State private var guides = PickyHubGuideCatalog.load()
-    @State private var guideIndex = 0
+    @State private var guideFrames: [Int: CGRect] = [:]
+    @State private var guideViewportWidth: CGFloat = 0
     @State private var shareFeedback: String?
     @FocusState private var focusedDashboardControl: String?
 
@@ -222,6 +223,10 @@ struct PickyHubDashboardPage: View {
         }
     }
 
+    /// Cards report their frames in the scroll viewport, so the arrows follow
+    /// what is actually on screen: Previous while the first card is cut off,
+    /// Next while the last one is. `onAppear` cannot do this; several cards
+    /// appear at once and the last one to appear wins.
     private var guideCarousel: some View {
         ScrollViewReader { proxy in
             ZStack(alignment: .center) {
@@ -241,14 +246,20 @@ struct PickyHubDashboardPage: View {
                                 }
                             }
                             .id(index)
-                            .onAppear { guideIndex = index }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.guideCarouselSpace)) } action: { frame in
+                                guideFrames[index] = frame
+                            }
+                            .onDisappear { guideFrames[index] = nil }
                         }
                     }
                     .scrollTargetLayout()
                     .padding(.horizontal, 2)
                 }
                 .scrollTargetBehavior(.viewAligned)
-                .focusable()
+                .coordinateSpace(name: Self.guideCarouselSpace)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { guideViewportWidth = $0 }
+                // Cards take focus themselves; the scroll view only handles arrow keys
+                // for its focused card, so it draws no focus ring of its own.
                 .onMoveCommand { direction in
                     switch direction {
                     case .left: moveGuide(by: -1, proxy: proxy)
@@ -257,14 +268,14 @@ struct PickyHubDashboardPage: View {
                     }
                 }
 
-                if guideIndex > 0 {
+                if guideCarouselPage.canGoBack {
                     carouselButton(systemImage: "chevron.left", label: "hub.dashboard.guides.previous") {
                         moveGuide(by: -1, proxy: proxy)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .offset(x: 8)
                 }
-                if guideIndex < guides.count - 1 {
+                if guideCarouselPage.canGoForward {
                     carouselButton(systemImage: "chevron.right", label: "hub.dashboard.guides.next") {
                         moveGuide(by: 1, proxy: proxy)
                     }
@@ -273,6 +284,12 @@ struct PickyHubDashboardPage: View {
                 }
             }
         }
+    }
+
+    private static let guideCarouselSpace = "hub.dashboard.guideCarousel"
+
+    private var guideCarouselPage: PickyHubGuideCarouselPage {
+        PickyHubGuideCarouselPage(frames: guideFrames, viewportWidth: guideViewportWidth, count: guides.count)
     }
 
     private func carouselButton(systemImage: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
@@ -287,11 +304,12 @@ struct PickyHubDashboardPage: View {
     }
 
     private func moveGuide(by offset: Int, proxy: ScrollViewProxy) {
-        let next = min(max(guideIndex + offset, 0), guides.count - 1)
-        guard next != guideIndex else { return }
-        guideIndex = next
+        guard let target = guideCarouselPage.target(movingBy: offset) else { return }
         withAnimation(reduceMotion ? nil : PickyHubTheme.Motion.page) {
-            proxy.scrollTo(next, anchor: .leading)
+            proxy.scrollTo(target, anchor: .leading)
+        }
+        if focusedDashboardControl?.hasPrefix("guide.") == true {
+            focusedDashboardControl = "guide.\(guides[target].id)"
         }
     }
 
@@ -657,5 +675,33 @@ enum PickyHubShareLinks {
         var components = URLComponents(string: base)!
         components.queryItems = items + [URLQueryItem(name: "url", value: homepage.absoluteString)]
         return components.url!
+    }
+}
+
+/// Which guide cards are fully on screen, from their frames in the carousel
+/// viewport, and where Previous / Next should scroll.
+struct PickyHubGuideCarouselPage: Equatable {
+    let frames: [Int: CGRect]
+    let viewportWidth: CGFloat
+    let count: Int
+
+    private static let tolerance: CGFloat = 1
+
+    private func isFullyVisible(_ index: Int) -> Bool {
+        guard let frame = frames[index] else { return false }
+        return frame.minX >= -Self.tolerance && frame.maxX <= viewportWidth + Self.tolerance
+    }
+
+    private var fullyVisible: [Int] { frames.keys.filter(isFullyVisible).sorted() }
+
+    var canGoBack: Bool { count > 0 && viewportWidth > 0 && !isFullyVisible(0) }
+    var canGoForward: Bool { count > 0 && viewportWidth > 0 && !isFullyVisible(count - 1) }
+
+    /// The card to align to the leading edge: one before the first fully
+    /// visible card, or one after it. nil at either end.
+    func target(movingBy offset: Int) -> Int? {
+        guard offset != 0, let first = fullyVisible.first ?? frames.keys.min() else { return nil }
+        if offset < 0 { return canGoBack ? max(first + offset, 0) : nil }
+        return canGoForward ? min(first + offset, count - 1) : nil
     }
 }

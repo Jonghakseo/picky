@@ -448,6 +448,20 @@ The context line can show:
 - Pull request status.
 - Link badges from artifacts, such as GitHub, Slack, Notion, Jira, Linear, or generic links. Generic web links display the site's favicon when it is available; otherwise they use the standard link icon.
 
+### Review window
+
+Each Pickle can open a separate window for reviewing its folder:
+
+- The `+N −M` chip opens the uncommitted changes (working tree against `HEAD`, untracked files included), the same set the chip counts.
+- The branch label in the details popover opens everything the branch changed since it forked from `origin/HEAD`, `origin/main`, or `origin/master`, working tree included.
+- The **View changes and files** button in the card header is always available. It opens uncommitted changes when there are any, then the whole branch, and otherwise the file tree.
+
+**Changes** shows every changed file in one continuous list with sticky file headers. Diffs over 800 changed lines, lockfiles, string catalogs, and other generated files start collapsed; binary files show a notice instead of lines. Marking a file **Viewed** collapses it and counts toward the review progress in the sidebar.
+
+**Files** shows the whole repository tree (or the folder, outside Git) and opens any file with line numbers. Changed lines from the selected scope are marked in the gutter: green for added, amber for modified, and a red wedge where lines were removed. The previous/next arrows jump between changes.
+
+Click or drag over lines in either view to open an inline comment editor right below them. `⌘↩` adds the comment and `esc` cancels. Saved comments can be edited or deleted until they are sent; a comment on a line that exists in both views shows in both. **Send to Pickle** sends all unsent comments, with the commented lines quoted, plus the optional overall comment as one follow-up. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Closing the window keeps unsent comments until Picky quits.
+
 Interactions:
 
 - Click working folder to open Finder.
@@ -908,7 +922,7 @@ An archived or detached Pickle can be renamed without resuming it. If Picky cann
 | `notifications.newPicklesNotifyMainOnCompletion` | bool, read-only | New-Pickle default for reporting completion to Main Picky; change it in Settings. |
 | `notifications.newPicklesNotifyMacOSOnCompletion` | bool, read-only | New-Pickle default for macOS completion notifications; change it in Settings. |
 
-`settings-list` prints each key's type, allowed values, and current value; `--json` returns the full catalog for scripting. `settings-set` responses distinguish `persisted` (written to `settings.json`) from `applied` (live in the running app/daemon). API keys, git chip actions, and other sensitive fields are intentionally not exposed through the CLI.
+`settings-list` prints each key's type, allowed values, and current value; `--json` returns the full catalog for scripting. `settings-set` responses distinguish `persisted` (written to `settings.json`) from `applied` (live in the running app/daemon). API keys and other sensitive fields are intentionally not exposed through the CLI.
 
 The Picky main agent can also run these commands itself: asking Picky to "hide the dock", "turn off the cursor", or "switch the model" changes the setting through the same allowlist. The agent is instructed to change settings only when you explicitly ask.
 
@@ -975,7 +989,6 @@ To run Picky with a completely different persona or workflow set, change **Hub �
 | Default cwd | Default working directory for new Pickles. Must be an existing directory. |
 | Pickle model | Automatic or pinned initial model for newly-created Pickles. |
 | Reasoning level | Automatic, Off, Minimal, Low, Medium, High, Extra High, Maximum. Applies as the initial setting for new Pickles; Maximum requires a Pi model that supports it. |
-| Git chip actions | Optional command bound to the diff and branch chips on each Pickle card. Each slot picks a kind (Pi or shell) and a command string; empty commands leave the chip unconfigured. |
 | Archived sessions | Footer disclosure (hidden when empty). Expands to the same restore/delete list available from the HUD, so you can manage archives without leaving Settings. |
 
 New Pickles created through the CLI also use the current Pickle model and reasoning defaults. Resumed Pickles keep the settings saved in their transcript. Running Pickles can still cycle model/thinking independently from these defaults.

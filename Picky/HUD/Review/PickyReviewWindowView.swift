@@ -1,0 +1,531 @@
+//
+//  PickyReviewWindowView.swift
+//  Picky
+//
+//  SwiftUI chrome of the review window: toolbar, sidebar, the changes or
+//  files viewer, and the bar that sends the review to the Pickle.
+//
+
+import AppKit
+import SwiftUI
+
+struct PickyReviewWindowView: View {
+    @ObservedObject var store: PickyReviewStore
+    @State private var isSendSheetPresented = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PickyReviewToolbar(store: store)
+            Divider()
+            HStack(spacing: 0) {
+                PickyReviewSidebar(store: store)
+                Divider()
+                VStack(spacing: 0) {
+                    switch store.mode {
+                    case .changes: PickyReviewChangesPane(store: store)
+                    case .files: PickyReviewFilesPane(store: store)
+                    }
+                    Divider()
+                    PickyReviewSendBar(store: store, onSend: { isSendSheetPresented = true })
+                }
+            }
+        }
+        .background(DS.Colors.surface1)
+        .sheet(isPresented: $isSendSheetPresented) {
+            PickyReviewSendSheet(store: store, isPresented: $isSendSheetPresented)
+        }
+    }
+}
+
+// MARK: - Toolbar
+
+struct PickyReviewToolbar: View {
+    @ObservedObject var store: PickyReviewStore
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.space3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(locationTitle)
+                    .font(PickyHUDTypography.bodySemibold)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(locationDetail)
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: DS.Spacing.space3)
+            PickyReviewSegmentedControl(
+                segments: [
+                    .init(id: PickyReviewMode.changes.rawValue, title: L10n.t("hud.review.mode.changes")),
+                    .init(id: PickyReviewMode.files.rawValue, title: L10n.t("hud.review.mode.files")),
+                ],
+                selectedID: store.mode.rawValue,
+                accessibilityLabel: L10n.t("hud.review.mode.accessibilityLabel"),
+                onSelect: { id in
+                    if let mode = PickyReviewMode(rawValue: id) { store.select(mode: mode) }
+                }
+            )
+            if store.loadedRepository?.isGitRepository == true {
+                PickyReviewSegmentedControl(
+                    segments: [
+                        .init(id: PickyReviewScope.uncommitted.rawValue, title: L10n.t("hud.review.scope.uncommitted")),
+                        .init(
+                            id: PickyReviewScope.branch.rawValue,
+                            title: L10n.t("hud.review.scope.branch"),
+                            isEnabled: store.loadedRepository?.supportsBranchScope == true,
+                            help: store.loadedRepository?.supportsBranchScope == true ? nil : L10n.t("hud.review.scope.branch.unavailable")
+                        ),
+                    ],
+                    selectedID: store.scope.rawValue,
+                    accessibilityLabel: L10n.t("hud.review.scope.accessibilityLabel"),
+                    onSelect: { id in
+                        if let scope = PickyReviewScope(rawValue: id) { store.select(scope: scope) }
+                    }
+                )
+            }
+            Button(action: { store.refresh() }) {
+                Image(systemName: "arrow.clockwise")
+                    .font(PickyHUDTypography.supportingSemibold)
+                    .frame(width: PickyComposerToolbarMetrics.controlSize, height: PickyComposerToolbarMetrics.controlSize)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PickyReviewSidebarRowStyle(isSelected: false))
+            .foregroundColor(DS.Colors.textSecondary)
+            .help(L10n.t("hud.review.refresh"))
+            .accessibilityLabel(L10n.t("hud.review.refresh"))
+        }
+        .padding(.horizontal, DS.Spacing.space4)
+        .padding(.vertical, DS.Spacing.space2)
+        .background(DS.Colors.surface2)
+    }
+
+    private var locationTitle: String {
+        guard let repository = store.loadedRepository else { return store.cwd.map { ($0 as NSString).lastPathComponent } ?? store.title }
+        let name = (repository.root as NSString).lastPathComponent
+        guard let branch = repository.branchName else { return name }
+        return "\(name) \u{00B7} \(branch)"
+    }
+
+    private var locationDetail: String {
+        guard let repository = store.loadedRepository, repository.isGitRepository else {
+            return store.cwd ?? ""
+        }
+        return store.scopeDescription(store.scope)
+    }
+}
+
+struct PickyReviewSegmentedControl: View {
+    struct Segment: Identifiable {
+        let id: String
+        let title: String
+        var isEnabled = true
+        var help: String?
+    }
+
+    let segments: [Segment]
+    let selectedID: String
+    let accessibilityLabel: String
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(segments) { segment in
+                let isSelected = segment.id == selectedID
+                Button(action: { onSelect(segment.id) }) {
+                    Text(segment.title)
+                        .font(PickyHUDTypography.supportingMedium)
+                        .foregroundColor(isSelected ? DS.Colors.textPrimary : DS.Colors.textSecondary)
+                        .padding(.horizontal, DS.Spacing.space3)
+                        .frame(height: PickyComposerToolbarMetrics.controlSize - DS.Spacing.space1)
+                        .background(
+                            RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
+                                .fill(isSelected ? DS.Colors.surface1 : .clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!segment.isEnabled)
+                .opacity(segment.isEnabled ? 1 : 0.45)
+                .help(segment.help ?? segment.title)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .hoverAffordance()
+            }
+        }
+        .padding(2) // design-token-exception: 2pt track inset keeps the selected segment inside the control-radius track
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface3))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+// MARK: - Panes
+
+struct PickyReviewChangesPane: View {
+    @ObservedObject var store: PickyReviewStore
+
+    var body: some View {
+        Group {
+            if store.repository == .loaded(nil) || store.loadedRepository?.isGitRepository == false {
+                PickyReviewEmptyState(
+                    systemImage: "folder",
+                    title: L10n.t("hud.changes.notGitRepository"),
+                    detail: L10n.t("hud.review.notGitRepository.detail"),
+                    actionTitle: L10n.t("hud.review.mode.files"),
+                    action: { store.select(mode: .files) }
+                )
+            } else {
+                switch store.diff {
+                case .idle, .loading:
+                    PickyReviewLoadingState()
+                case .failed(let message):
+                    PickyReviewEmptyState(
+                        systemImage: "exclamationmark.triangle",
+                        title: L10n.t("hud.review.error.title"),
+                        detail: message,
+                        actionTitle: L10n.t("hud.review.refresh"),
+                        action: { store.refresh() }
+                    )
+                case .loaded(let diff) where diff.isEmpty:
+                    if diff.scope == .uncommitted, store.loadedRepository?.supportsBranchScope == true {
+                        PickyReviewEmptyState(
+                            systemImage: "checkmark.circle",
+                            title: L10n.t("hud.review.empty.uncommitted"),
+                            detail: store.scopeDescription(diff.scope),
+                            actionTitle: L10n.t("hud.review.empty.showBranch"),
+                            action: { store.select(scope: .branch) }
+                        )
+                    } else {
+                        PickyReviewEmptyState(
+                            systemImage: "checkmark.circle",
+                            title: L10n.t(diff.scope == .branch ? "hud.review.empty.branch" : "hud.review.empty.uncommitted"),
+                            detail: store.scopeDescription(diff.scope),
+                            actionTitle: L10n.t("hud.review.mode.files"),
+                            action: { store.select(mode: .files) }
+                        )
+                    }
+                case .loaded:
+                    PickyReviewDiffTableRepresentable(store: store)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct PickyReviewFilesPane: View {
+    @ObservedObject var store: PickyReviewStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let path = store.openFilePath {
+                PickyReviewFileHeader(store: store, path: path)
+                Divider()
+                content(path: path)
+            } else {
+                PickyReviewEmptyState(
+                    systemImage: "sidebar.left",
+                    title: L10n.t("hud.review.file.noSelection"),
+                    detail: nil,
+                    actionTitle: nil,
+                    action: nil
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func content(path: String) -> some View {
+        switch store.openFile {
+        case .idle, .loading:
+            PickyReviewLoadingState()
+        case .failed(let message):
+            PickyReviewEmptyState(systemImage: "exclamationmark.triangle", title: L10n.t("hud.review.file.unreadable"), detail: message, actionTitle: nil, action: nil)
+        case .loaded(.text(let lines, let isTruncated)):
+            if isTruncated {
+                PickyReviewInlineNotice(text: L10n.t("hud.review.file.truncated", ByteCountFormatter.string(fromByteCount: Int64(PickyReviewGitService.maxFileBytes), countStyle: .file)))
+            }
+            if lines.isEmpty {
+                PickyReviewEmptyState(systemImage: "doc", title: L10n.t("hud.review.file.empty"), detail: nil, actionTitle: nil, action: nil)
+            } else {
+                PickyReviewFileTableRepresentable(store: store)
+            }
+        case .loaded(.binary):
+            PickyReviewEmptyState(systemImage: "doc.badge.ellipsis", title: L10n.t("hud.review.file.binary"), detail: nil, actionTitle: nil, action: nil)
+        case .loaded(.missing):
+            PickyReviewEmptyState(
+                systemImage: "trash",
+                title: L10n.t("hud.review.file.missing"),
+                detail: nil,
+                actionTitle: store.diffFile(path: path) == nil ? nil : L10n.t("hud.review.openInChanges"),
+                action: { store.revealInChanges(path: path) }
+            )
+        case .loaded(.unreadable):
+            PickyReviewEmptyState(systemImage: "exclamationmark.triangle", title: L10n.t("hud.review.file.unreadable"), detail: nil, actionTitle: nil, action: nil)
+        }
+    }
+}
+
+struct PickyReviewFileHeader: View {
+    @ObservedObject var store: PickyReviewStore
+    let path: String
+
+    var body: some View {
+        let diffFile = store.diffFile(path: path)
+        let marks = store.openFileMarks
+        HStack(spacing: DS.Spacing.space2) {
+            if let diffFile {
+                Image(systemName: PickyReviewStatusSymbol.name(diffFile.status))
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundColor(Color(nsColor: PickyReviewPalette.statusText(diffFile.status)))
+                    .accessibilityLabel(L10n.t("hud.review.status.\(diffFile.status.rawValue)"))
+            }
+            Text(path)
+                .font(PickyHUDTypography.supportingMonospacedSemibold)
+                .foregroundColor(DS.Colors.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.head)
+                .textSelection(.enabled)
+            if case .loaded(.text(let lines, _)) = store.openFile {
+                Text(L10n.t("hud.review.file.lineCount", Int64(lines.count)))
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.textTertiary)
+            }
+            Spacer(minLength: DS.Spacing.space2)
+            if !marks.blockStarts.isEmpty {
+                headerButton("chevron.up", help: L10n.t("hud.review.file.previousChange")) {
+                    if let line = marks.previousBlock(before: store.fileTopLine + 3) ?? marks.blockStarts.last { store.scrollOpenFile(toLine: line) }
+                }
+                headerButton("chevron.down", help: L10n.t("hud.review.file.nextChange")) {
+                    if let line = marks.nextBlock(after: store.fileTopLine + 3) ?? marks.blockStarts.first { store.scrollOpenFile(toLine: line) }
+                }
+            }
+            if diffFile != nil {
+                Button(L10n.t("hud.review.openInChanges")) { store.revealInChanges(path: path, line: store.fileTopLine) }
+                    .buttonStyle(PickyReviewTextButtonStyle())
+            }
+            headerButton("arrow.up.forward.app", help: L10n.t("hud.review.file.openInDefaultApp")) { openInDefaultApp() }
+        }
+        .padding(.horizontal, DS.Spacing.space3)
+        .frame(height: PickyReviewMetrics.fileHeaderHeight)
+        .background(DS.Colors.surface2)
+    }
+
+    private func headerButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(PickyHUDTypography.supportingSemibold)
+                .frame(width: DS.Spacing.space6, height: DS.Spacing.space6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PickyReviewSidebarRowStyle(isSelected: false))
+        .foregroundColor(DS.Colors.textSecondary)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func openInDefaultApp() {
+        guard let root = store.loadedRepository?.root,
+              let url = PickyReviewGitService.resolvedURL(root: root, relativePath: path) else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
+
+struct PickyReviewTextButtonStyle: ButtonStyle {
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(PickyHUDTypography.labelMedium)
+            .foregroundColor(DS.Colors.accentText)
+            .padding(.horizontal, DS.Spacing.space2)
+            .frame(height: DS.Spacing.space6)
+            .background(
+                RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
+                    .fill(configuration.isPressed ? DS.Colors.surface4 : isHovered ? DS.Colors.surface3 : .clear)
+            )
+            .onHover { isHovered = $0 }
+    }
+}
+
+struct PickyReviewLoadingState: View {
+    var body: some View {
+        ProgressView(L10n.t("hud.review.loading"))
+            .controlSize(.small)
+            .font(PickyHUDTypography.supporting)
+            .foregroundColor(DS.Colors.textSecondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct PickyReviewInlineNotice: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.space2) {
+            Image(systemName: "info.circle")
+                .accessibilityHidden(true)
+            Text(text)
+            Spacer(minLength: 0)
+        }
+        .font(PickyHUDTypography.labelMedium)
+        .foregroundColor(DS.Colors.textSecondary)
+        .padding(.horizontal, DS.Spacing.space3)
+        .frame(height: DS.Spacing.space8 - DS.Spacing.space1)
+        .background(DS.Colors.surface2)
+    }
+}
+
+struct PickyReviewEmptyState: View {
+    let systemImage: String
+    let title: String
+    let detail: String?
+    let actionTitle: String?
+    let action: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: DS.Spacing.space2) {
+            Image(systemName: systemImage)
+                .font(PickyHUDTypography.heading(level: 1))
+                .foregroundColor(DS.Colors.textTertiary)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(PickyHUDTypography.bodySemibold)
+                .foregroundColor(DS.Colors.textPrimary)
+                .multilineTextAlignment(.center)
+            if let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+            }
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(PickyReviewTextButtonStyle())
+                    .padding(.top, DS.Spacing.space1)
+            }
+        }
+        .padding(DS.Spacing.space6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Sending
+
+struct PickyReviewSendBar: View {
+    @ObservedObject var store: PickyReviewStore
+    let onSend: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+            HStack(spacing: DS.Spacing.space2) {
+                Label(store.sendSummary, systemImage: "text.bubble")
+                    .font(PickyHUDTypography.supportingMedium)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .fixedSize()
+                PickyReviewFilterField(text: $store.overallComment, placeholderKey: "hud.review.overall.placeholder", systemImage: nil)
+                PickyReviewSendButton(isEnabled: store.canSend, action: onSend)
+            }
+            if case .failed(let message) = store.sendState {
+                Text(L10n.t("hud.review.send.failed", message))
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.destructiveText)
+            } else {
+                Text(L10n.t("hud.review.hint"))
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.textTertiary)
+            }
+        }
+        .padding(.horizontal, DS.Spacing.space4)
+        .padding(.vertical, DS.Spacing.space2)
+        .background(DS.Colors.surface1)
+    }
+}
+
+/// Mirrors the composer's send control: 28pt, radius.compact, Action Blue
+/// fill, white `arrow.up`, and `surface3` at reduced opacity when disabled.
+struct PickyReviewSendButton: View {
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: DS.Spacing.space1 + 2) {
+                Image(systemName: "arrow.up")
+                    .pickyFont(size: 11, weight: .semibold)
+                Text(L10n.t("hud.review.send"))
+                    .font(PickyHUDTypography.labelSemibold)
+            }
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, DS.Spacing.space3)
+            .frame(height: PickyComposerToolbarMetrics.controlSize)
+            .background(isEnabled ? DS.Colors.accent : DS.Colors.surface3)
+            .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .keyboardShortcut(.return, modifiers: [.command, .shift])
+        .help(L10n.t("hud.review.send.help"))
+        .hoverAffordance()
+    }
+}
+
+struct PickyReviewSendSheet: View {
+    @ObservedObject var store: PickyReviewStore
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        let message = store.pendingMessage() ?? ""
+        VStack(alignment: .leading, spacing: DS.Spacing.space3) {
+            Text(L10n.t("hud.review.send.confirm.title"))
+                .font(PickyHUDTypography.title)
+                .foregroundColor(DS.Colors.textPrimary)
+            Text(L10n.t(store.isPickleRunning ? "hud.review.send.confirm.running" : "hud.review.send.confirm.idle"))
+                .font(PickyHUDTypography.supporting)
+                .foregroundColor(DS.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                Text(message)
+                    .font(PickyHUDTypography.supportingMonospaced)
+                    .foregroundColor(DS.Colors.textBody)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(DS.Spacing.space3)
+            }
+            .frame(minHeight: 160, maxHeight: 320)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
+            if case .failed(let error) = store.sendState {
+                Text(L10n.t("hud.review.send.failed", error))
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.destructiveText)
+            }
+            HStack(spacing: DS.Spacing.space2) {
+                Spacer()
+                Button(L10n.t("hud.review.draft.cancel")) { isPresented = false }
+                    .keyboardShortcut(.cancelAction)
+                Button(confirmTitle) {
+                    Task {
+                        await store.send()
+                        if store.sendState == .idle { isPresented = false }
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!store.canSend)
+            }
+        }
+        .padding(DS.Spacing.space5)
+        .frame(width: 560)
+    }
+
+    private var confirmTitle: String {
+        store.pendingCommentCount > 0
+            ? L10n.t("hud.review.send.confirm.comments", Int64(store.pendingCommentCount))
+            : L10n.t("hud.review.send.confirm.overall")
+    }
+}

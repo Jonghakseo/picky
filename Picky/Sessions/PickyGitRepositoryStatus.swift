@@ -194,10 +194,16 @@ struct PickyGitRepositoryStatus: Equatable {
     }
 
     private static func branchBaseCommit(cwd: String) -> String? {
+        branchBase(cwd: cwd)?.commit
+    }
+
+    /// The ref and merge-base commit the branch total is measured from. The
+    /// review window uses the same lookup so its branch diff matches the chip.
+    static func branchBase(cwd: String) -> (ref: String, commit: String)? {
         for ref in branchBaseRefCandidates {
             let base = git(["merge-base", ref, "HEAD"], cwd: cwd, allowsFailure: true)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !base.isEmpty { return base }
+            if !base.isEmpty { return (ref, base) }
         }
         return nil
     }

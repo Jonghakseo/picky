@@ -145,6 +145,11 @@ enum DS {
         /// Success text — darker on light surfaces, brighter on dark for contrast.
         static let successText = Color(light: Color(hex: "#047857"), dark: Color(hex: "#34D399"))
 
+        /// Review window diff rows: added and removed lines. Low-opacity status
+        /// tints keep code readable on both surfaces (design/TOKENS.md, Diff review).
+        static let diffAdditionBackground = Color(light: success.opacity(0.16), dark: success.opacity(0.13))
+        static let diffDeletionBackground = Color(light: destructive.opacity(0.13), dark: destructive.opacity(0.15))
+
         /// Warning — caution messages, manual verification failure explanations.
         static let warning = Color(hex: "#FFB224")            // Radix Amber 9
 

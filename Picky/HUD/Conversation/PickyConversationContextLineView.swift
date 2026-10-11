@@ -525,7 +525,7 @@ struct PickyConversationContextLineView: View {
             counts
         )
 
-        return Button(action: runDiffChipAction) {
+        return Button(action: openUncommittedReview) {
             HStack(spacing: DS.Spacing.space1) {
                 if let insertionsText = presentation.insertionsText {
                     Text(insertionsText)
@@ -542,9 +542,9 @@ struct PickyConversationContextLineView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PickyHUDCompactChipButtonStyle())
-        .help(uncommittedDiffActionHelp(lineCount: lineCount))
+        .help(L10n.t("hud.context.diff.open.help", Int64(lineCount)))
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(uncommittedDiffActionHelp(lineCount: lineCount))
+        .accessibilityHint(L10n.t("hud.context.diff.open.help", Int64(lineCount)))
     }
 
     @ViewBuilder
@@ -942,7 +942,7 @@ struct PickyConversationContextLineView: View {
     }
 
     private func branchLabel(status: PickyGitRepositoryStatus) -> some View {
-        Button(action: { runBranchChipAction() }) {
+        Button(action: openBranchReview) {
             HStack(spacing: 4) {
                 Image(systemName: "point.3.connected.trianglepath.dotted")
                 Text(status.branchDisplayName)
@@ -954,7 +954,8 @@ struct PickyConversationContextLineView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(branchChipHelp(branch: status.branchName))
+        .help(L10n.t("hud.context.branch.open.help", status.branchName))
+        .accessibilityHint(L10n.t("hud.context.branch.open.help", status.branchName))
         .hoverAffordance()
     }
 
@@ -1083,55 +1084,15 @@ struct PickyConversationContextLineView: View {
             .foregroundColor(color.opacity(0.92))
     }
 
-    /// Click handler for the `+N` / `-N` chips. Reads the latest settings on
-    /// every click so changes made in Settings → Pickle take effect without
-    /// a relaunch.
-    private func runDiffChipAction() {
-        runChipAction(
-            slot: PickySettingsStore().load().gitChipActions.diffAction,
-            kindFallback: .pi
-        )
+    /// The `+N −M` chip opens the uncommitted changes, matching its numbers.
+    private func openUncommittedReview() {
+        commands.openReview(sessionID: session.id, request: .changes(.uncommitted))
     }
 
-    /// Click handler for the branch label.
-    private func runBranchChipAction() {
-        runChipAction(
-            slot: PickySettingsStore().load().gitChipActions.branchAction,
-            kindFallback: .pi
-        )
-    }
-
-    private func runChipAction(slot: PickyGitChipAction?, kindFallback: PickyGitChipActionKind) {
-        guard let action = slot, action.isConfigured else {
-            // Unconfigured chip — surface the Pickle settings so the user can
-            // wire up the click. Mirrors how `picky://` markdown links route
-            // through the same dispatcher.
-            if let url = URL(string: "picky://settings/pickle") {
-                PickyDeepLinkDispatcher.shared.handle(url)
-            }
-            return
-        }
-        let sessionID = session.id
-        let status = session.status
-        let cwd = session.cwd
-        Task { @MainActor in
-            await PickyGitChipActionRunner.run(
-                action: action,
-                sessionID: sessionID,
-                status: status,
-                cwd: cwd,
-                viewModel: commands
-            )
-        }
-    }
-
-    private func uncommittedDiffActionHelp(lineCount: Int) -> String {
-        let configured = PickySettingsStore().load().gitChipActions.diffAction?.command
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if configured.isEmpty {
-            return L10n.t("hud.context.diff.configure.help", Int64(lineCount))
-        }
-        return L10n.t("hud.context.diff.action.help", configured, Int64(lineCount))
+    /// The branch label opens everything the branch changed since it forked.
+    private func openBranchReview() {
+        isDetailsPresented = false
+        commands.openReview(sessionID: session.id, request: .changes(.branch))
     }
 
     private func diffMetricsAccessibilityLabel(_ presentation: PickyGitChangeMetricsPresentation) -> String {
@@ -1155,15 +1116,6 @@ struct PickyConversationContextLineView: View {
         case .pull:
             return L10n.t("hud.context.remote.pull.help", Int64(count))
         }
-    }
-
-    private func branchChipHelp(branch: String) -> String {
-        let configured = PickySettingsStore().load().gitChipActions.branchAction?.command
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if configured.isEmpty {
-            return L10n.t("hud.context.branch.configure.help", branch)
-        }
-        return L10n.t("hud.context.branch.action.help", configured, branch)
     }
 
     private func runRemoteAction(_ action: GitRemoteAction) {

@@ -12,7 +12,7 @@ import CoreGraphics
 import Foundation
 
 @MainActor
-protocol PickySessionCommands: AnyObject, PickyGitChipActionViewModelDispatch {
+protocol PickySessionCommands: AnyObject {
     /// Reports a failed HUD-started action for the error toast. Remote and Hub callers must not use it.
     func reportActionFailure(_ action: PickySessionFailedAction, error: Error)
     var screenContextTargetSessionID: String? { get }

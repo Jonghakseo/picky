@@ -368,11 +368,6 @@ struct CompanionPanelSettingsView: View {
                 Divider()
                     .background(DS.Colors.borderSubtle.opacity(0.3))
 
-                gitChipActionsGroup
-
-                Divider()
-                    .background(DS.Colors.borderSubtle.opacity(0.3))
-
                 archivedPickleAutoDeleteToggle
 
                 if !archiveMembership.archivedSessionIDs.isEmpty {
@@ -424,91 +419,6 @@ struct CompanionPanelSettingsView: View {
             }
         }
         .disclosureGroupStyle(PickySettingsDisclosureStyle())
-    }
-
-    private var gitChipActionsGroup: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-            fieldLabel("settings.pickle.gitChipActions.title")
-            gitChipActionEditor(
-                label: "settings.pickle.gitChipActions.diffLabel",
-                action: gitChipDiffBinding
-            )
-            gitChipActionEditor(
-                label: "settings.pickle.gitChipActions.branchLabel",
-                action: gitChipBranchBinding
-            )
-        }
-    }
-
-    /// Single slot editor: kind picker + command text field. Empty command
-    /// stays as `nil` in the source-of-truth binding so the chip click handler
-    /// can tell "unconfigured" from "empty draft about to be filled".
-    @ViewBuilder
-    private func gitChipActionEditor(
-        label: String,
-        action: Binding<PickyGitChipAction?>
-    ) -> some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            fieldLabel(LocalizedStringKey(label))
-            if presentation.showsNavigationChrome {
-                gitChipKindSegment(label: label, action: action)
-                gitChipCommandField(action: action)
-            } else {
-                HStack(spacing: PickyHubTheme.Spacing.related) {
-                    gitChipCommandField(action: action)
-                    PickyHubMenuPicker(
-                        title: L10n.t(label),
-                        selection: PickyGitChipActionBindings.kind(action),
-                        options: [
-                            .init(value: .pi, title: L10n.t("settings.pickle.gitChipActions.kindPi")),
-                            .init(value: .shell, title: L10n.t("settings.pickle.gitChipActions.kindShell")),
-                        ]
-                    )
-                    .frame(width: 112)
-                }
-            }
-        }
-    }
-
-    private func gitChipKindSegment(label: String, action: Binding<PickyGitChipAction?>) -> some View {
-        Picker(L10n.t(label), selection: PickyGitChipActionBindings.kind(action)) {
-            Text("settings.pickle.gitChipActions.kindPi").tag(PickyGitChipActionKind.pi)
-            Text("settings.pickle.gitChipActions.kindShell").tag(PickyGitChipActionKind.shell)
-        }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .controlSize(.regular)
-        .frame(maxWidth: embeddedMenuMaximumWidth, alignment: .leading)
-    }
-
-    private func gitChipCommandField(action: Binding<PickyGitChipAction?>) -> some View {
-        TextField(
-            "settings.pickle.gitChipActions.commandPlaceholder",
-            text: PickyGitChipActionBindings.command(action)
-        )
-        .textFieldStyle(.roundedBorder)
-        .controlSize(presentation.showsNavigationChrome ? .small : .regular)
-        .onSubmit { saveImmediately(for: .pickle) }
-    }
-
-    private var gitChipDiffBinding: Binding<PickyGitChipAction?> {
-        Binding(
-            get: { viewModel.settings.gitChipActions.diffAction },
-            set: { newValue in
-                viewModel.settings.gitChipActions.diffAction = newValue
-                saveImmediately(for: .pickle)
-            }
-        )
-    }
-
-    private var gitChipBranchBinding: Binding<PickyGitChipAction?> {
-        Binding(
-            get: { viewModel.settings.gitChipActions.branchAction },
-            set: { newValue in
-                viewModel.settings.gitChipActions.branchAction = newValue
-                saveImmediately(for: .pickle)
-            }
-        )
     }
 
     /// Combined page that replaced the standalone `cursorBubblesSection` and

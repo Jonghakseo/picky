@@ -114,6 +114,7 @@ When the user asks about a feature, start here before broad searching:
 - Persisted dock layout model (groups, entries, colors; also mutated by the Picky CLI): `Picky/Sessions/Dock/PickyDockLayout.swift`
 - Tool history / tool activity rendering: `Picky/HUD/ToolHistory/`
 - Session archive UI: `Picky/HUD/Archive/`
+- Review window (continuous diff, file tree and file viewer, line comments sent as one follow-up; opened from the git chip, the branch label, and the card header): `Picky/HUD/Review/`. Diffs come from the same app-side Git helpers and base-ref lookup as the HUD chip (`Picky/Sessions/PickyGitRepositoryStatus.swift`)
 - HUD presentation policies (status tone, artifact badges, slash-command autocomplete): `Picky/HUD/PickySessionStatusPresentation.swift`, `Picky/HUD/Artifacts/PickyArtifactPresentation.swift`, `Picky/HUD/PickySlashCommandAutocompletePolicy.swift`
 - Conversation card UI: `Picky/HUD/Conversation/`, particularly `PickyConversationCardView`, `PickyConversationListView`, `PickyConversationComposerView`, `PickyConversationMenu`
 - Conversation bubble components: `Picky/HUD/Conversation/Bubbles/`

@@ -806,11 +806,6 @@ struct PickySettings: Codable, Equatable {
     /// Last user-selected outline visibility for detached markdown report viewers.
     /// Shared across reports so each newly opened viewer restores the most recent choice.
     var reportViewerOutlinePresented: Bool
-    /// User-configured click actions for the git chips (insertions/deletions
-    /// and branch label) rendered on the Pickle conversation card. Empty
-    /// actions mean "no action wired yet"; the chip click handler deep-links
-    /// to Settings → Pickle for configuration.
-    var gitChipActions: PickyGitChipActions
     /// Persisted dock layout for user-created Pickle groups. Source of truth
     /// for top-level icon/group order; ungrouped sessions live as
     /// `.session(id)` entries and groups as `.group(PickyDockGroup)` with
@@ -920,7 +915,6 @@ struct PickySettings: Codable, Equatable {
         pinnedPickleCwds: [String] = [],
         detachedPanelFrames: [String: PickyDetachedPanelFrame] = [:],
         reportViewerOutlinePresented: Bool = false,
-        gitChipActions: PickyGitChipActions = .empty,
         dockLayout: PickyDockLayout = .empty,
         remoteAccess: PickyRemoteAccessSettings = .defaults
     ) {
@@ -1004,7 +998,6 @@ struct PickySettings: Codable, Equatable {
         self.recentPickleCwds = PickySettings.normalizedRecentPickleCwds(recentPickleCwds, excluding: normalizedPinnedPickleCwds)
         self.detachedPanelFrames = detachedPanelFrames
         self.reportViewerOutlinePresented = reportViewerOutlinePresented
-        self.gitChipActions = gitChipActions
         self.dockLayout = dockLayout
         self.remoteAccess = remoteAccess
     }
@@ -1105,7 +1098,6 @@ struct PickySettings: Codable, Equatable {
             pinnedPickleCwds: [],
             detachedPanelFrames: [:],
             reportViewerOutlinePresented: false,
-            gitChipActions: .empty,
             dockLayout: .empty,
             remoteAccess: .defaults
         )
@@ -1244,7 +1236,6 @@ struct PickySettings: Codable, Equatable {
         case pinnedPickleCwds
         case detachedPanelFrames
         case reportViewerOutlinePresented
-        case gitChipActions
         case dockLayout
         case remoteAccess
     }
@@ -1343,7 +1334,6 @@ struct PickySettings: Codable, Equatable {
         )
         detachedPanelFrames = try container.decodeIfPresent([String: PickyDetachedPanelFrame].self, forKey: .detachedPanelFrames) ?? defaults.detachedPanelFrames
         reportViewerOutlinePresented = try container.decodeIfPresent(Bool.self, forKey: .reportViewerOutlinePresented) ?? defaults.reportViewerOutlinePresented
-        gitChipActions = try container.decodeIfPresent(PickyGitChipActions.self, forKey: .gitChipActions) ?? defaults.gitChipActions
         // Missing dockLayout means the user is on a pre-grouping build. Decode
         // as empty and let `PickySessionListViewModel` rehydrate from the
         // legacy manualOrder UserDefaults so existing reorders survive the

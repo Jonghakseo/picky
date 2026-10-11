@@ -90,6 +90,15 @@ GitHub 상태색은 foreground-grade다. 칩에서는 텍스트/아이콘 색으
 
 사용자 설정값으로 저장된 hex(예: 블루 커서 색상 설정)를 런타임에 렌더링하는 경우는 토큰 대상이 아니다.
 
+### Diff review
+
+리뷰 창의 diff 줄 배경은 상태색을 낮은 농도로 깐 component token이다. 코드 가독성을 위해 light/dark 농도를 따로 둔다. 상태(추가·삭제)를 색만으로 표현하지 않도록 줄 앞의 `+`/`−` 표시와 함께 쓴다.
+
+| 토큰 | Light | Dark | 용도 |
+|---|---:|---:|---|
+| `DS.Colors.diffAdditionBackground` | success 16% | success 13% | 추가된 줄 배경 |
+| `DS.Colors.diffDeletionBackground` | destructive 13% | destructive 15% | 삭제된 줄 배경 |
+
 ## Typography
 
 Picky는 macOS HUD이므로 Apple 웹 레퍼런스의 17–56px 마케팅 스케일을 사용하지 않는다.

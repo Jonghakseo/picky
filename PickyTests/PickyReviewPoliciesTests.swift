@@ -1,0 +1,291 @@
+//
+//  PickyReviewPoliciesTests.swift
+//  PickyTests
+//
+//  Contracts of the review window: what starts collapsed, where comments and
+//  the inline editor appear, which view a HUD entry lands on, gutter markers
+//  in the file viewer, and the message sent to the Pickle.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+struct PickyReviewPoliciesTests {
+    // MARK: Fixtures
+
+    private static func line(_ kind: PickyReviewLineKind, old: Int = 0, new: Int = 0, _ text: String = "x") -> PickyReviewDiffLine {
+        PickyReviewDiffLine(kind: kind, oldNumber: old, newNumber: new, text: text)
+    }
+
+    /// One hunk: context 10, removed 11, added 11–12, context 12/13.
+    private static let editedFile = PickyReviewFileDiff(
+        path: "Sources/App.swift",
+        status: .modified,
+        hunks: [PickyReviewHunk(header: "@@ -10,3 +10,4 @@", lines: [
+            line(.context, old: 10, new: 10),
+            line(.deletion, old: 11),
+            line(.addition, new: 11),
+            line(.addition, new: 12),
+            line(.context, old: 12, new: 13),
+        ])]
+    )
+
+    private static func file(_ path: String, changedLines: Int, isBinary: Bool = false) -> PickyReviewFileDiff {
+        let lines = (0..<changedLines).map { line(.addition, new: $0 + 1) }
+        return PickyReviewFileDiff(
+            path: path,
+            status: .added,
+            isBinary: isBinary,
+            hunks: lines.isEmpty ? [] : [PickyReviewHunk(header: "@@", lines: lines)]
+        )
+    }
+
+    // MARK: Collapse
+
+    @Test func largeAndGeneratedFilesStartCollapsedButSmallAndBinaryFilesDoNot() {
+        #expect(PickyReviewCollapsePolicy.startsCollapsed(Self.file("big.swift", changedLines: 801)))
+        #expect(!PickyReviewCollapsePolicy.startsCollapsed(Self.file("medium.swift", changedLines: 800)))
+        #expect(PickyReviewCollapsePolicy.startsCollapsed(Self.file("agentd/pnpm-lock.yaml", changedLines: 3)))
+        #expect(PickyReviewCollapsePolicy.startsCollapsed(Self.file("Picky/Resources/Localizable.xcstrings", changedLines: 3)))
+        #expect(PickyReviewCollapsePolicy.startsCollapsed(Self.file("web/dist/index.js", changedLines: 3)))
+        #expect(!PickyReviewCollapsePolicy.startsCollapsed(Self.file("logo.png", changedLines: 0, isBinary: true)))
+        #expect(PickyReviewCollapsePolicy.reason(for: Self.file("logo.png", changedLines: 0, isBinary: true)) == .binary)
+    }
+
+    @Test func collapsedAndBinaryFilesShowANoticeInsteadOfLines() {
+        let output = PickyReviewDiffRowBuilder.build(
+            files: [Self.file("agentd/pnpm-lock.yaml", changedLines: 5), Self.file("logo.png", changedLines: 0, isBinary: true)],
+            scope: .uncommitted,
+            collapsedPaths: ["agentd/pnpm-lock.yaml"],
+            comments: [],
+            draft: nil
+        )
+
+        #expect(output.rows == [
+            .fileHeader(file: 0), .notice(file: 0), .fileGap(file: 0),
+            .fileHeader(file: 1), .notice(file: 1), .fileGap(file: 1),
+        ])
+        #expect(output.headerRowByFile == [0: 0, 1: 3])
+    }
+
+    @Test func aFileCollapsedByTheReviewerHasNoNotice() {
+        let output = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [Self.editedFile.path], comments: [], draft: nil)
+
+        #expect(output.rows == [.fileHeader(file: 0), .fileGap(file: 0)])
+    }
+
+    // MARK: Comments in the diff
+
+    @Test func commentsFollowTheLastLineTheyCoverOnTheRightSide() {
+        let newSide = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .new, startLine: 11, endLine: 12),
+            excerpt: "",
+            text: "new"
+        )
+        let oldSide = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .old, startLine: 11, endLine: 11),
+            excerpt: "",
+            text: "old"
+        )
+        let otherFile = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: "Other.swift", side: .new, startLine: 12, endLine: 12),
+            excerpt: "",
+            text: "elsewhere"
+        )
+
+        let rows = PickyReviewDiffRowBuilder.build(
+            files: [Self.editedFile],
+            scope: .uncommitted,
+            collapsedPaths: [],
+            comments: [newSide, oldSide, otherFile],
+            draft: nil
+        ).rows
+
+        #expect(rows == [
+            .fileHeader(file: 0),
+            .hunkHeader(file: 0, hunk: 0),
+            .line(PickyReviewLineRef(file: 0, hunk: 0, line: 0)),
+            .line(PickyReviewLineRef(file: 0, hunk: 0, line: 1)),
+            .comment(index: 1),
+            .line(PickyReviewLineRef(file: 0, hunk: 0, line: 2)),
+            .line(PickyReviewLineRef(file: 0, hunk: 0, line: 3)),
+            .comment(index: 0),
+            .line(PickyReviewLineRef(file: 0, hunk: 0, line: 4)),
+            .fileGap(file: 0),
+        ])
+    }
+
+    @Test func aCommentOnRemovedLinesOnlyShowsInTheScopeWhoseBaseNumberedThem() {
+        let removed = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .old, startLine: 11, endLine: 11, baseScope: .uncommitted),
+            excerpt: "",
+            text: "why remove?"
+        )
+        let added = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .new, startLine: 12, endLine: 12),
+            excerpt: "",
+            text: "nice"
+        )
+
+        let sameScope = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [], comments: [removed, added], draft: nil).rows
+        let otherScope = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .branch, collapsedPaths: [], comments: [removed, added], draft: nil).rows
+
+        #expect(sameScope.contains(.comment(index: 0)))
+        #expect(sameScope.contains(.comment(index: 1)))
+        // Line 11 of the merge-base is a different line; new-side comments still match.
+        #expect(!otherScope.contains(.comment(index: 0)))
+        #expect(otherScope.contains(.comment(index: 1)))
+    }
+
+    @Test func theEditorAppearsOnlyInTheViewerThatOpenedItAndReplacesTheEditedComment() {
+        let anchor = PickyReviewLineAnchor(path: Self.editedFile.path, side: .new, startLine: 13, endLine: 13)
+        let comment = PickyReviewComment(anchor: anchor, excerpt: "", text: "saved")
+        let editing = PickyReviewDraft(editingCommentID: comment.id, anchor: anchor, excerpt: "", origin: .changes)
+
+        let diffRows = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [], comments: [comment], draft: editing).rows
+        #expect(diffRows.filter { $0 == .draft }.count == 1)
+        #expect(!diffRows.contains(.comment(index: 0)))
+        #expect(diffRows.firstIndex(of: .draft) == diffRows.firstIndex(of: .line(PickyReviewLineRef(file: 0, hunk: 0, line: 4))).map { $0 + 1 })
+
+        let fileRows = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, comments: [comment], draft: editing)
+        #expect(!fileRows.contains(.draft))
+        #expect(!fileRows.contains(.comment(index: 0)))
+
+        let filesDraft = PickyReviewDraft(editingCommentID: nil, anchor: anchor, excerpt: "", origin: .files)
+        let rowsWithFilesDraft = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, comments: [comment], draft: filesDraft)
+        #expect(rowsWithFilesDraft[12...15] == [.line(13), .comment(index: 0), .draft, .line(14)])
+        #expect(!PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [], comments: [], draft: filesDraft).rows.contains(.draft))
+    }
+
+    @Test func aSelectionWithNewLinesAnchorsOnTheNewSideSoItAlsoShowsInTheFileViewer() {
+        let mixed = PickyReviewDraftAnchor.anchor(path: "a", lines: [Self.line(.deletion, old: 11), Self.line(.addition, new: 11), Self.line(.addition, new: 12)])
+        #expect(mixed == PickyReviewLineAnchor(path: "a", side: .new, startLine: 11, endLine: 12))
+
+        let removedOnly = PickyReviewDraftAnchor.anchor(path: "a", lines: [Self.line(.deletion, old: 4), Self.line(.deletion, old: 5)])
+        #expect(removedOnly == PickyReviewLineAnchor(path: "a", side: .old, startLine: 4, endLine: 5))
+    }
+
+    // MARK: File viewer markers
+
+    @Test func changeMarksPlaceAddedModifiedAndRemovedLinesInTheWholeFile() {
+        let file = PickyReviewFileDiff(path: "a.swift", status: .modified, hunks: [
+            PickyReviewHunk(header: "@@ -1,6 +1,7 @@", lines: [
+                Self.line(.context, old: 1, new: 1),
+                Self.line(.addition, new: 2),
+                Self.line(.context, old: 2, new: 3),
+                Self.line(.deletion, old: 3),
+                Self.line(.addition, new: 4),
+                Self.line(.context, old: 4, new: 5),
+                Self.line(.deletion, old: 5),
+                Self.line(.context, old: 6, new: 6),
+            ]),
+            PickyReviewHunk(header: "@@ -20,1 +21,0 @@", lines: [
+                Self.line(.deletion, old: 20),
+            ]),
+        ])
+
+        let marks = PickyReviewChangeMarks.compute(file)
+
+        #expect(marks.marks == [2: .added, 4: .modified])
+        // The removal-only hunk `+21,0` removed lines after line 21.
+        #expect(marks.removalsBefore == [6: 1, 22: 1])
+        #expect(marks.blockStarts == [2, 4, 6, 22])
+        #expect(marks.nextBlock(after: 4) == 6)
+        #expect(marks.previousBlock(before: 4) == 2)
+        #expect(PickyReviewChangeMarks.compute(nil) == .none)
+    }
+
+    // MARK: Entry
+
+    @Test func theHeaderButtonOpensWhateverHasSomethingToShow() {
+        #expect(PickyReviewEntryPolicy.automaticDestination(isGitRepository: false, uncommittedIsEmpty: nil, supportsBranchScope: false, branchIsEmpty: nil) == .files)
+        #expect(PickyReviewEntryPolicy.automaticDestination(isGitRepository: true, uncommittedIsEmpty: false, supportsBranchScope: true, branchIsEmpty: nil) == .changes(.uncommitted))
+        #expect(PickyReviewEntryPolicy.automaticDestination(isGitRepository: true, uncommittedIsEmpty: true, supportsBranchScope: true, branchIsEmpty: false) == .changes(.branch))
+        #expect(PickyReviewEntryPolicy.automaticDestination(isGitRepository: true, uncommittedIsEmpty: true, supportsBranchScope: true, branchIsEmpty: true) == .files)
+        #expect(PickyReviewEntryPolicy.automaticDestination(isGitRepository: true, uncommittedIsEmpty: true, supportsBranchScope: false, branchIsEmpty: nil) == .files)
+    }
+
+    @Test func aBranchRequestWithoutABaseFallsBackToUncommittedChanges() {
+        let withBase = PickyReviewRepository(root: "/r", isGitRepository: true, branchName: "f", baseRef: "origin/main", baseCommit: "abc")
+        let withoutBase = PickyReviewRepository(root: "/r", isGitRepository: true, branchName: "f", baseRef: nil, baseCommit: nil)
+
+        #expect(PickyReviewEntryPolicy.effectiveScope(.branch, repository: withBase) == .branch)
+        #expect(PickyReviewEntryPolicy.effectiveScope(.branch, repository: withoutBase) == .uncommitted)
+        #expect(PickyReviewEntryPolicy.effectiveScope(.uncommitted, repository: withBase) == .uncommitted)
+    }
+
+    @Test func aQueuedOrRunningPickleReceivesTheReviewAfterItsCurrentResponse() {
+        #expect(PickyReviewDeliveryPolicy.isRunning(.running))
+        #expect(PickyReviewDeliveryPolicy.isRunning(.queued))
+        #expect(!PickyReviewDeliveryPolicy.isRunning(.completed))
+        #expect(!PickyReviewDeliveryPolicy.isRunning(.waiting_for_input))
+        #expect(!PickyReviewDeliveryPolicy.isRunning(nil))
+    }
+
+    // MARK: Message
+
+    @Test func nothingIsSentWithoutCommentsOrAnOverallNote() {
+        let sent = PickyReviewComment(anchor: PickyReviewLineAnchor(path: "a", side: .new, startLine: 1, endLine: 1), excerpt: "", text: "done", isSent: true)
+
+        #expect(PickyReviewPromptBuilder.message(scopeDescription: "scope", comments: [sent], overallComment: "   ") == nil)
+    }
+
+    @Test func theMessageQuotesUnsentCommentsGroupedByFileAndAddsTheOverallNote() throws {
+        let first = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: "b.swift", side: .new, startLine: 3, endLine: 4),
+            excerpt: "let x = 1\nlet y = 2",
+            text: "Rename these"
+        )
+        let second = PickyReviewComment(anchor: PickyReviewLineAnchor(path: "a.swift", side: .old, startLine: 9, endLine: 9), excerpt: "oldCall()", text: "Why remove?")
+        let third = PickyReviewComment(anchor: PickyReviewLineAnchor(path: "b.swift", side: .new, startLine: 20, endLine: 20), excerpt: "", text: "Typo")
+        let alreadySent = PickyReviewComment(anchor: PickyReviewLineAnchor(path: "c.swift", side: .new, startLine: 1, endLine: 1), excerpt: "", text: "Sent before", isSent: true)
+
+        let message = try #require(PickyReviewPromptBuilder.message(
+            scopeDescription: "SCOPE-DETAIL",
+            comments: [first, second, third, alreadySent],
+            overallComment: "  Looks good otherwise  "
+        ))
+
+        #expect(message.contains("SCOPE-DETAIL"))
+        let bIndex = try #require(message.range(of: "## b.swift")).lowerBound
+        let aIndex = try #require(message.range(of: "## a.swift")).lowerBound
+        #expect(bIndex < aIndex)
+        #expect(message.contains("Rename these"))
+        #expect(message.contains("  > let x = 1\n  > let y = 2"))
+        #expect(message.contains("Why remove?"))
+        #expect(message.contains("Typo"))
+        #expect(!message.contains("Sent before"))
+        #expect(message.contains("Looks good otherwise"))
+        #expect(!message.contains("  Looks good otherwise  "))
+    }
+
+    @Test func anOverallNoteAloneIsAReview() throws {
+        let message = try #require(PickyReviewPromptBuilder.message(scopeDescription: "scope", comments: [], overallComment: "Ship it"))
+
+        #expect(message.contains("Ship it"))
+        #expect(!message.contains("##"))
+    }
+
+    // MARK: Tree
+
+    @Test func singleChildFoldersCompactAndFoldersSortBeforeFiles() {
+        let nodes = PickyReviewTreeBuilder.build(paths: [
+            "agentd/src/domain/git-diff.ts",
+            "Picky/HUD/Review/A.swift",
+            "Picky/HUD/B.swift",
+            "README.md",
+        ])
+
+        #expect(nodes.map(\.name) == ["agentd/src/domain", "Picky/HUD", "README.md"])
+        let picky = nodes[1]
+        #expect(picky.children.map(\.name) == ["Review", "B.swift"])
+        #expect(picky.filePaths.sorted() == ["Picky/HUD/B.swift", "Picky/HUD/Review/A.swift"])
+
+        let collapsed = PickyReviewTreeBuilder.foldersWithout(["Picky/HUD/B.swift"], in: nodes)
+        #expect(collapsed.contains(nodes[0].id))
+        #expect(collapsed.contains(picky.children[0].id))
+        #expect(!collapsed.contains(picky.id))
+        #expect(PickyReviewTreeBuilder.ancestorFolderIDs(of: "Picky/HUD/Review/A.swift").contains(picky.children[0].id))
+    }
+}

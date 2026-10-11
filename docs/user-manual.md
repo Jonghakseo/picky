@@ -61,19 +61,19 @@ The top of **Statistics → AI usage** shows a **Plan limits** card for each Cla
 - Picky checks every 5 minutes; **Refresh** checks immediately. If a check fails, the card keeps the last values dimmed and says how old they are.
 - **Show in menu bar** adds that provider to a single usage item right of the Picky icon, showing each pinned logo with its remaining session and weekly share. Clicking anywhere on the item opens Plan limits.
 - The limits come from the providers' undocumented usage endpoints and may show **No data** if a provider changes them.
-- **Guides & Updates**: step-by-step guides and release updates bundled with the app, so they work offline. Opening a card steps through its animations and screenshots with **Previous** and **Next** (or the arrow keys). Animations play unless Reduce Motion is on; the play button switches them either way.
+- **Guides**: step-by-step guides and release updates bundled with the app, so they work offline. Opening a card steps through its animations and screenshots with **Previous** and **Next** (or the arrow keys). Animations play unless Reduce Motion is on; the play button switches them either way.
 - **Quick Start**: four guided flows: build a landing page, build a native app, learn an app, or organize files. Building and organizing open a new Pickle that interviews you first and confirms where to save before creating files; start in the default working directory or choose a folder. If a previous launch is still recoverable, resume it instead of creating a duplicate Pickle. **Learn an app** runs in the Picky conversation instead: bring the app to the front and talk to Picky with push-to-talk or quick input so it can see the screen and point at controls.
-- **Scheduled jobs**: a read-only calendar of schedules registered with the Cron plugin. It opens on **By job**, one row per job with a status mark for each day; click a mark to see that day's runs. **Month** lists one-time jobs in each day and folds recurring jobs into one **N repeating** line that opens their list; **Week** shows runs by hour. Every view shows recorded runs and dashed projections for recurring jobs, a summary bar with the next run and the number of runs in the shown period, an agenda list, and filters; click a day entry to read or copy the instructions of that run. Create or manage schedules on the Plugins page by talking to Picky.
+- **Schedule**: a read-only calendar of schedules registered with the Cron plugin. It opens on **By job**, one row per job with a status mark for each day; click a mark to see that day's runs. **Month** lists one-time jobs in each day and folds recurring jobs into one **N repeating** line that opens their list; **Week** shows runs by hour. Every view shows recorded runs and dashed projections for recurring jobs, a summary bar with the next run and the number of runs in the shown period, an agenda list, and filters; click a day entry to read or copy the instructions of that run. Create or manage schedules on the Plugins page by talking to Picky.
 - **Plugins**: three tabs. **Extensions** and **Skills** list the curated Pi plugin catalog by type; search or filter by category, view details, then install, update, remove, or set up supported plugins. **MCP servers** manages MCP servers. Changes apply to main Picky and live Pickles automatically.
-- **Recent Conversation**: the Picky main-agent timeline and composer.
+- **Conversation**: the Picky main-agent timeline and composer.
 - **Web access**: opens Picky in a browser on this Mac and pairs your phone to the same sessions. See [15](#15-web-access-this-macs-browser-and-your-phone).
 - **Settings**: grouped controls for Picky's behavior, accounts, local data, and diagnostics.
 
 Closing a guide, plugin detail, or settings confirmation returns keyboard focus to the control that opened it. With macOS **Keyboard navigation** enabled, press Space to activate that control again.
 
-### 2.3 Recent Conversation
+### 2.3 Conversation
 
-**Recent Conversation** is the Picky main-agent chat. You can review Markdown-rendered prompts and replies, send a direct message from the bottom composer, or start a **New session**. Direct messages capture current desktop context through the same local-first flow as voice and Quick Input.
+**Conversation** is the Picky main-agent chat. You can review Markdown-rendered prompts and replies, send a direct message from the bottom composer, or start a **New session**. Direct messages capture current desktop context through the same local-first flow as voice and Quick Input.
 
 Picky's background Tasks and its questions about handing work to a Pickle appear inside the conversation, in the turn where they started (see [5.2](#52-tasks-and-pickle-choices)). A Task block follows the reply in which Picky started it; a question follows what Picky said right before asking. When a waiting question has scrolled out of view, a bar above the composer shows it with **Answer**, which scrolls back to it.
 
@@ -165,7 +165,7 @@ Basic flow:
 3. Optionally draw on screen while holding the shortcut.
 4. Release the shortcut.
 5. Picky transcribes speech, captures context, and sends the request to Pi.
-6. Replies appear in the Picky cursor bubble, **Hub → Recent Conversation**, or the Pickle HUD depending on routing.
+6. Replies appear in the Picky cursor bubble, **Hub → Conversation**, or the Pickle HUD depending on routing.
 7. If TTS is enabled, Picky also reads replies aloud.
 
 > **Clamshell mode:** Apple silicon and T2-equipped Mac laptops hardware-disconnect the built-in microphone when the lid closes ([Apple Platform Security](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web)). Select an external microphone in **System Settings → Sound → Input** before using Push-to-Talk with the lid closed. If Azure STT receives only digital silence, Picky skips the network request and reports that no speech was detected instead of accepting a fabricated transcript.
@@ -209,7 +209,7 @@ Default shortcut: double-tap Control.
 Behavior:
 
 1. Trigger Quick Input.
-2. A compact pill composer appears near the cursor. For main-agent input, recent main-session messages appear in a lightweight history card above it; scrolling the history makes the card solid until the next presentation. Picky's Tasks show there as one status line each. A question about handing work to a Pickle has the same **Hand to Pickle**, **Don't hand off**, and **Cancel request** buttons as in Recent Conversation; when it belongs to your latest request, the card opens on it. An answered question stays as one line, with **Open Pickle** when it created one.
+2. A compact pill composer appears near the cursor. For main-agent input, recent main-session messages appear in a lightweight history card above it; scrolling the history makes the card solid until the next presentation. Picky's Tasks show there as one status line each. A question about handing work to a Pickle has the same **Hand to Pickle**, **Don't hand off**, and **Cancel request** buttons as in Conversation; when it belongs to your latest request, the card opens on it. An answered question stays as one line, with **Open Pickle** when it created one.
 3. Type a message.
 4. Press Return or click the up-arrow send button.
 5. Press Escape or click `x` to close.
@@ -234,12 +234,12 @@ Picky decides how to handle each request you send it:
 
 - Translations, short checks, and other quick questions get an answer right away.
 - Multi-step work, such as finding and editing files, researching several sources, or running a one-off script, runs as a **Task** in the background. Picky says it started and keeps talking with you meanwhile.
-- Production code work (a product bug fix, a feature, a refactor, or building a product project) starts with a question: **Hand to Pickle** or **Don't hand off**. If you don't hand it off, Picky does it here as a Task. Nothing starts until you answer. If you close the question, it stays pending until you answer it in **Recent Conversation** or cancel it.
+- Production code work (a product bug fix, a feature, a refactor, or building a product project) starts with a question: **Hand to Pickle** or **Don't hand off**. If you don't hand it off, Picky does it here as a Task. Nothing starts until you answer. If you close the question, it stays pending until you answer it in **Conversation** or cancel it.
 - When you ask for a Pickle directly, such as "hand this to a Pickle", Picky creates one without asking.
 
 A Task belongs to the main conversation. Its result arrives once Picky is not busy with your current request or a question; if you asked by voice, the short summary is spoken. Interrupting Picky's reply with Push-to-Talk or **Stop** does not stop Tasks. Stop a Task from its block or ask Picky to stop it; stopping does not undo files the Task already changed.
 
-In **Recent Conversation**, each Task is a block that keeps its place while its state changes; while it runs, it shows the elapsed time. Next to its title, the block shows the level Picky picked for it (**Fast**, **Balanced**, or **Powerful**), which decides its model; set the model for each level in **Task models** (see [13.3](#133-main-agent-accounts-and-agents)). **Details** shows the instructions, the result summary, files, the checks that actually ran (**No verification run** when none did), what is blocking it, the model and reasoning level it ran on, and the working folder. **Stop** ends a running Task and its background jobs; **Continue** resumes a stopped, failed, blocked, or interrupted Task in the same worker session. A waiting question offers **Cancel request**, **Don't hand off** (Picky does the work here), and **Hand to Pickle**; if creating the Pickle fails, **Retry** appears with the error. Once answered, the question stays as one line saying what you chose, with **Open Pickle** when it created one. Finished Tasks and answered questions leave the conversation with the messages around them; work still running and questions still waiting stay. A new session starts without earlier results.
+In **Conversation**, each Task is a block that keeps its place while its state changes; while it runs, it shows the elapsed time. Next to its title, the block shows the level Picky picked for it (**Fast**, **Balanced**, or **Powerful**), which decides its model; set the model for each level in **Task models** (see [13.3](#133-main-agent-accounts-and-agents)). **Details** shows the instructions, the result summary, files, the checks that actually ran (**No verification run** when none did), what is blocking it, the model and reasoning level it ran on, and the working folder. **Stop** ends a running Task and its background jobs; **Continue** resumes a stopped, failed, blocked, or interrupted Task in the same worker session. A waiting question offers **Cancel request**, **Don't hand off** (Picky does the work here), and **Hand to Pickle**; if creating the Pickle fails, **Retry** appears with the error. Once answered, the question stays as one line saying what you chose, with **Open Pickle** when it created one. Finished Tasks and answered questions leave the conversation with the messages around them; work still running and questions still waiting stay. A new session starts without earlier results.
 
 If a Task finds that the work needs production code changes, it pauses and Picky asks the same question. **Hand to Pickle** passes the Task's findings and changed files to a new Pickle; **Don't hand off** lets the same Task continue. When Picky quits, running Tasks are marked interrupted. The next time Picky starts, it tells you once which work stopped and offers to continue it. Resume them from their row or ask Picky; they never restart on their own.
 
@@ -736,7 +736,7 @@ From a Pickle card:
 2. Paste it into your own terminal and work in the Pi TUI.
 3. Card menu → **Sync from Pi session** pulls the new transcript back into the HUD card. Picky reports how many messages were imported, and the card status updates with them.
 
-From the always-on Picky main agent, use **Hub → Recent Conversation → Copy resume command**.
+From the always-on Picky main agent, use **Hub → Conversation → Copy resume command**.
 
 Both actions need a Pi session file, so they stay disabled until the daemon reports one.
 
@@ -1179,7 +1179,7 @@ To experiment without touching the default, point **Hub → Settings → Account
 
 ### 14.8 Resume the main Picky session in a real Pi terminal
 
-1. Open **Hub → Recent Conversation**.
+1. Open **Hub → Conversation**.
 2. Click **Copy resume command** and paste `pi --session ...` into your own shell.
 3. Work directly in the Pi TUI. Hub keeps following the same session file.
 

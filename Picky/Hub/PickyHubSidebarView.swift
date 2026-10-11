@@ -89,7 +89,9 @@ private struct PickyHubNavRow: View {
                 Text(page.titleKey)
                     .pickyFont(size: PickyHubTheme.Typography.nav, weight: isSelected ? .semibold : .regular)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    // No minimumScaleFactor: rows must share one size. Labels are kept short
+                    // enough to fit; a longer translation truncates and keeps the tooltip.
+                    .truncationMode(.tail)
                     .help(page.title)
                 Spacer(minLength: 0)
             }

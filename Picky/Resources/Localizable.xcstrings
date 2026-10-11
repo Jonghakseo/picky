@@ -16833,7 +16833,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guides & Updates"
+            "value": "Guides"
           }
         },
         "ko": {
@@ -16881,7 +16881,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recent Conversation"
+            "value": "Conversation"
           }
         },
         "ko": {
@@ -21810,7 +21810,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scheduled jobs"
+            "value": "Schedule"
           }
         },
         "ko": {

@@ -231,7 +231,8 @@ struct PickyHubSettingsPage: View {
             archiveMembership: dependencies.sessionListViewModel.sessionRegistry,
             archiveCommands: dependencies.sessionListViewModel,
             route: .constant(route),
-            presentation: presentation
+            presentation: presentation,
+            loginItemController: dependencies.loginItemController
         )
 
         if route == .mainAgent, presentation == .embedded {

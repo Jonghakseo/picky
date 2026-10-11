@@ -116,6 +116,10 @@ struct PickyHubDashboardPage: View {
             if !permissions.allGranted {
                 CompanionPanelPrerequisitesCopyView()
                 CompanionPanelPrerequisitesView(permissions: permissions)
+                // First-run choice: on by default for a new install, switchable before setup ends.
+                if let loginItemController = dependencies.loginItemController {
+                    PickyLoginItemSettingRow(controller: loginItemController, style: .hubChecklist)
+                }
             }
         }
         .padding(PickyHubTheme.Spacing.cardInset)

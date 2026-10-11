@@ -82,7 +82,7 @@
 - [x] (결정에 따라 대체) Cron이 번들 Pi로 돈다: agentd가 `<appSupport>/bin/picky-pi` 래퍼를 쓰고 LaunchAgent가 이를 실행한다. 이전에 사용자 `pi`로 설치된 Cron은 업데이트를 막지 않고 다음 Set up 때 옮긴다. 원래 항목: Cron 설치 전에 `pi` 바이너리를 확인하고 사용자용 문구를 보여 준다(`agentd/src/application/cron-package-lifecycle.ts:96-98`, `Picky/App/PickyCuratedPluginInstaller.swift:61-69`).
 - [ ] 화면 기록 허용이 감지되면 "다시 시작" 버튼을 띄운다(`PickyRelauncher` 재사용, `Picky/App/Settings/PickyRestartRequirement.swift`).
 - [ ] 화면 기록 false negative 보정 함수를 실제 게이트에 연결하거나 제거한다(`Picky/App/WindowPositionManager.swift:87-112`, 호출처는 테스트뿐).
-- [ ] 로그인 시 자동 실행: 동의를 받거나 설정 토글을 둔다. 사용자가 끈 상태를 다시 켜지 않는다(`Picky/PickyApp.swift:911-921`).
+- [x] 로그인 시 자동 실행: 동의를 받거나 설정 토글을 둔다. 사용자가 끈 상태를 다시 켜지 않는다. 새 설치 첫 실행에만 기본 등록하고, 첫 실행 체크리스트와 설정 > 일반에 스위치를 둔다. 이전 빌드에서 업데이트한 경우 현재 상태를 유지(`PickyLoginItemController`).
 - [x] 지원 아키텍처를 README에 명시한다. Intel에서 나오는 "재설치" 안내를 고친다(`PickyAgentDaemonLauncher.swift:970-983`). 프로젝트 레벨 `ARCHS = arm64`로 앱을 arm64 전용으로 고정해 Intel에서는 macOS가 실행 전에 막는다. 런처 문구까지 갈 일이 없어 그대로 둔다. README·매뉴얼 §1에 명시
 
 ### 2.3 빌드와 배포

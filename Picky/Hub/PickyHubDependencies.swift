@@ -32,6 +32,8 @@ struct PickyHubDependencies {
     var usageLimitsStore: PickyUsageLimitsStore? = nil
     /// Primary daemon health. Absent under unit tests, which hides the card.
     var daemonHealthStore: PickyDaemonHealthStore? = nil
+    /// Open-at-login switch. Absent under unit tests, which hides it.
+    var loginItemController: PickyLoginItemController? = nil
 
     var permissions: PickyPermissionMonitor { companionManager.permissions }
 }

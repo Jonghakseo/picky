@@ -7,7 +7,6 @@
 //
 
 import AppKit
-import ServiceManagement
 import UserNotifications
 
 @main
@@ -38,6 +37,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: PickyStatusItemController?
     private var hubWindowController: PickyHubWindowController?
     private let settingsStore = PickySettingsStore()
+    /// Captured before anything can write settings: no settings file means this is
+    /// the first launch of a new install, the only time open-at-login defaults on.
+    private let isFreshInstall: Bool
+    private lazy var loginItemController = PickyLoginItemController(settingsStore: settingsStore)
     private lazy var settingsPersistence = PickySettingsPersistenceCoordinator.shared(for: settingsStore)
     private let settingsTerminationDrain = PickySettingsTerminationDrain()
     private lazy var settingsMutationCoordinator = PickySettingsMutationCoordinator(
@@ -227,6 +230,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private let debugInstanceID = UUID().uuidString
 
     override init() {
+        self.isFreshInstall = !FileManager.default.fileExists(atPath: settingsStore.url.path)
         self.appActivationRouter = PickyAppActivationRouter()
         self.appearanceStore = PickyAppearanceStore(settingsStore: settingsStore)
         self.hudVisibilityStore = PickyHUDVisibilityStore(settingsStore: settingsStore)
@@ -414,7 +418,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             ),
             remoteAccess: remoteAccessController,
             usageLimitsStore: Self.isRunningUnitTests ? nil : usageLimitsStore,
-            daemonHealthStore: Self.isRunningUnitTests ? nil : daemonHealthStore
+            daemonHealthStore: Self.isRunningUnitTests ? nil : daemonHealthStore,
+            loginItemController: Self.isRunningUnitTests ? nil : loginItemController
         )
         let hubWindowController = PickyHubWindowController(
             dependencies: hubDependencies,
@@ -445,7 +450,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         if !companionManager.permissions.allGranted {
             statusItemController?.showHubOnLaunch()
         }
-        registerAsLoginItemIfNeeded()
+        if !Self.isRunningUnitTests {
+            loginItemController.applyLaunchPolicy(isFreshInstall: isFreshInstall)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -905,9 +912,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         mainThreadWatchdogResponder = nil
     }
 
-    /// Registers the app as a login item so it launches automatically on
-    /// startup. Uses SMAppService which shows the app in System Settings >
-    /// General > Login Items, letting the user toggle it off if they want.
     private static var isRunningUnitTests: Bool {
         PickyRuntimeEnvironment.isRunningUnitTests
     }
@@ -937,18 +941,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 NSWorkspace.shared.activateFileViewerSelecting([stderrLog])
             } else {
                 NSWorkspace.shared.open(logs)
-            }
-        }
-    }
-
-    private func registerAsLoginItemIfNeeded() {
-        let loginItemService = SMAppService.mainApp
-        if loginItemService.status != .enabled {
-            do {
-                try loginItemService.register()
-                print("🎯 Picky: Registered as login item")
-            } catch {
-                print("⚠️ Picky: Failed to register as login item: \(error)")
             }
         }
     }

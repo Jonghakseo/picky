@@ -21,6 +21,7 @@ struct CompanionPanelSettingsView: View {
     /// Hub owns page and group headings, so embedded routes keep only their
     /// controls and save/error affordances instead of nesting panel navigation.
     let presentation: CompanionPanelSettingsPresentation
+    let loginItemController: PickyLoginItemController?
     @State private var mainAgentCwdDraft: String = ""
     @State private var piBinaryPathDraft: String = ""
     @State private var piCodingAgentDirDraft: String = ""
@@ -70,8 +71,10 @@ struct CompanionPanelSettingsView: View {
         archiveMembership: any PickySessionArchiveMembership,
         archiveCommands: any PickySessionArchiveCommands,
         route: Binding<CompanionPanelSettingsRoute>,
-        presentation: CompanionPanelSettingsPresentation = .navigation
+        presentation: CompanionPanelSettingsPresentation = .navigation,
+        loginItemController: PickyLoginItemController? = nil
     ) {
+        self.loginItemController = loginItemController
         self.viewModel = viewModel
         self.companionManager = companionManager
         self.mainConversation = mainConversation
@@ -847,6 +850,10 @@ struct CompanionPanelSettingsView: View {
                         .foregroundColor(supportingTextColor)
                         .fixedSize(horizontal: false, vertical: true)
                         .pickyHubSelectableText()
+                }
+
+                if let loginItemController {
+                    PickyLoginItemSettingRow(controller: loginItemController, noteColor: supportingTextColor)
                 }
 
                 if presentation.includesShellCommandControl {

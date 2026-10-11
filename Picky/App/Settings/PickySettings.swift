@@ -779,6 +779,10 @@ struct PickySettings: Codable, Equatable {
     /// more than 30 days ago each time it starts. Passed to every daemon launch
     /// as `PICKY_ARCHIVED_PICKLE_AUTO_DELETE`.
     var archivedPickleAutoDeleteEnabled: Bool
+    /// Set once the open-at-login choice exists (default on a fresh install, an
+    /// explicit switch, or an upgrade keeping its state). After that Picky never
+    /// registers the login item on its own; macOS holds the current on/off state.
+    var loginItemChoiceRecorded: Bool
     /// User-facing chrome language. `.system` follows whatever language macOS
     /// surfaces via `Locale.preferredLanguages`; the explicit cases pin the
     /// app even when the OS is set to something else. Adding a language is
@@ -905,6 +909,7 @@ struct PickySettings: Codable, Equatable {
         shellCommandAutoInstallOptedOut: Bool = false,
         mainThreadWatchdogEnabled: Bool = true,
         archivedPickleAutoDeleteEnabled: Bool = true,
+        loginItemChoiceRecorded: Bool = false,
         appLanguage: PickyLanguage = .system,
         recentPickleCwds: [String] = [],
         pinnedPickleCwds: [String] = [],
@@ -986,6 +991,7 @@ struct PickySettings: Codable, Equatable {
         self.shellCommandAutoInstallOptedOut = shellCommandAutoInstallOptedOut
         self.mainThreadWatchdogEnabled = mainThreadWatchdogEnabled
         self.archivedPickleAutoDeleteEnabled = archivedPickleAutoDeleteEnabled
+        self.loginItemChoiceRecorded = loginItemChoiceRecorded
         self.appLanguage = appLanguage
         let normalizedPinnedPickleCwds = PickySettings.normalizedPinnedPickleCwds(pinnedPickleCwds)
         self.pinnedPickleCwds = normalizedPinnedPickleCwds
@@ -1086,6 +1092,7 @@ struct PickySettings: Codable, Equatable {
             shellCommandAutoInstallOptedOut: false,
             mainThreadWatchdogEnabled: true,
             archivedPickleAutoDeleteEnabled: true,
+            loginItemChoiceRecorded: false,
             appLanguage: .system,
             recentPickleCwds: [],
             pinnedPickleCwds: [],
@@ -1223,6 +1230,7 @@ struct PickySettings: Codable, Equatable {
         case shellCommandAutoInstallOptedOut
         case mainThreadWatchdogEnabled
         case archivedPickleAutoDeleteEnabled
+        case loginItemChoiceRecorded
         case appLanguage
         case recentPickleCwds
         case pinnedPickleCwds
@@ -1314,6 +1322,7 @@ struct PickySettings: Codable, Equatable {
         shellCommandAutoInstallOptedOut = try container.decodeIfPresent(Bool.self, forKey: .shellCommandAutoInstallOptedOut) ?? defaults.shellCommandAutoInstallOptedOut
         mainThreadWatchdogEnabled = try container.decodeIfPresent(Bool.self, forKey: .mainThreadWatchdogEnabled) ?? defaults.mainThreadWatchdogEnabled
         archivedPickleAutoDeleteEnabled = try container.decodeIfPresent(Bool.self, forKey: .archivedPickleAutoDeleteEnabled) ?? defaults.archivedPickleAutoDeleteEnabled
+        loginItemChoiceRecorded = try container.decodeIfPresent(Bool.self, forKey: .loginItemChoiceRecorded) ?? defaults.loginItemChoiceRecorded
         // Existing installs that predate localization decode as `.system` —
         // they'll follow whatever language they were already comfortable with
         // (the OS preference) without any visible change.

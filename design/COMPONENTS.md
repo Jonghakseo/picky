@@ -86,6 +86,18 @@
 
 앱의 팝오버는 `pickyInstantPopover` (`Picky/App/PickyInstantPopover.swift`)를 사용한다. 표시 전에 네이티브 `NSPopover`의 `animates = false`를 설정한다. 내용 갱신, 앵커 방향, 포커스, 바깥 클릭과 Escape로 닫기, 동적 크기, 호출부의 `Binding`을 보존해야 한다. 아키텍처 가드는 SwiftUI `.popover` 직접 호출과 다른 곳에서의 `NSPopover` 생성을 막는다. AppKit은 `animates`를 힌트로 취급하므로 어댑터를 변경하면 서명된 앱에서 실제 전환을 확인한다.
 
+### HUD toast
+
+화면 가장자리에 잠깐 떠서 방금 일어난 일을 알리는 알림이다. 공용 뷰는 `PickyHUDToastView` (`Picky/HUD/Toast/PickyHUDToast.swift`)이고, 호출부가 패널·위치·표시 시간을 소유한다. 보관 취소 토스트(`Picky/HUD/Archive/PickyHUDArchiveUndoToast.swift`)가 패널 팩토리, 오른쪽 아래 배치, 6초 표시의 기준 구현이다.
+
+- 목적: 사용자가 방금 한 행동의 결과를 알리고, 필요하면 행동 하나를 제공한다. 해결될 때까지 남아야 하는 상태(데몬 실패, 권한 누락)는 토스트가 아니라 배너나 카드에 둔다.
+- 정보 순서: 아이콘, 제목(무엇이 일어났는지), 보조 줄(대상 이름 또는 원인), 행동 하나, 닫기.
+- tone: `notice`는 되돌릴 수 있는 완료(보관), `error`는 요청한 작업이 이뤄지지 않은 경우다. tone은 아이콘 색만 바꾸고 제목이 의미를 전달한다. 진행 중 상태는 토스트로 알리지 않는다.
+- 문구: 오류 제목은 실패한 작업을 쓴다(`Pickle 이름을 바꾸지 못했어요`). 원인은 보조 줄에 두고 최대 두 줄에서 자른다. 원인 문자열만 제목으로 올리지 않는다.
+- 크기와 토큰: radius 15, `PickyHUDMaterialFill`과 `DS.Colors.surface1`/`borderSubtle`, 제목 11.5pt semibold rounded, 보조 줄 10pt medium `textTertiary`, 행동은 Action Blue capsule. 행동이 있으면 `textMaxWidth`로 텍스트 열을 제한한다.
+- 상호작용: 행동 버튼은 capsule 전체가 hit target이다. 닫기는 `common.dismiss` 접근성 라벨을 가진다. 패널은 비활성 패널이므로 포커스를 빼앗지 않는다.
+- 쓰지 말 것: 한 화면에 토스트를 여러 개 쌓기(새 토스트가 이전 것을 바꾼다), 행동 버튼 두 개 이상, 경고·확인이 필요한 결정.
+
 ### HUD Dock
 
 주요 구현:

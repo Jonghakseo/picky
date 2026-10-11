@@ -614,6 +614,8 @@ Answered or cancelled question bubbles collapse but can be expanded for review.
 
 The footer above the composer shows the number of running tasks. Expand it to see their names and elapsed times; when the card is compact, the list opens in a popover. Subagent work shows agent types when available. The conversation does not repeat subagent launches or `bash_async` completion notifications. Use **Tool History** to inspect the recorded calls and results.
 
+After a response is stopped, a Pickle with only unprocessed background results waits for input instead of showing **Running**. The footer reads **Awaiting resume**. The results stay available for a follow-up message to resume processing. Active background tasks and automatic result delivery after a normal response keep their existing behavior.
+
 When background tasks are running, Stop lets you end only the current response or stop everything. Stopping only the response leaves those tasks running. During automatic retries, the presence line stays visible and shows the attempt and the provider's error.
 
 ### 8.12 Extension message bubbles

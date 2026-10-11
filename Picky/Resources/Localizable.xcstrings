@@ -2454,6 +2454,22 @@
         }
       }
     },
+    "hud.asyncTasks.result.awaitingResume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awaiting resume"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재개 대기"
+          }
+        }
+      }
+    },
     "hud.asyncTasks.result.failed": {
       "localizations": {
         "en": {

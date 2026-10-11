@@ -31,7 +31,13 @@ struct PickyRunningTaskFooterView: View {
                 guard case .loaded(let value) = store.subagentStore.runsState else { return [] }
                 return value
             },
-            runtimeInstanceId: metadata.agentCycle?.runtimeInstanceId)
+            runtimeInstanceId: metadata.agentCycle?.runtimeInstanceId,
+            sessionStatus: metadata.status,
+            // An unknown question state is treated as a question: the wait is not proven to be a resume wait.
+            extensionQuestionPending: {
+                guard case .loaded(nil) = store.extensionUiStore.requestState else { return true }
+                return false
+            }())
     }
 
     var body: some View {

@@ -98,3 +98,51 @@ it("keeps the settled episode identity across queued preflight until a real new 
   const next = aggregateAsyncWork(queued, { ...queued, agentCycle: { ...queued.agentCycle!, cycleId: "next-cycle", phase: "responding" } }, { ...idle, runtimeBusy: true });
   expect(next.asyncWorkSummary?.episode).toEqual({ id: "next-cycle", settled: false });
 });
+
+function cancelledWithResult() {
+  const session = finishedResponse();
+  session.agentCycle = { ...session.agentCycle!, outcome: "cancelled" };
+  session.asyncWorkSummary!.episode = { ...session.asyncWorkSummary!.episode!, outcome: "cancelled" };
+  session.completionTickets = session.completionTickets!.map(ticket => ({ ...ticket, target: "model", state: "pending" }));
+  return session;
+}
+
+it.each(["pending", "submitted", "observed"] as const)("keeps a cancelled %s result for explicit input without claiming execution", (state) => {
+  const session = cancelledWithResult();
+  session.completionTickets = session.completionTickets!.map(ticket => ({ ...ticket, state }));
+  const waiting = aggregateAsyncWork(session, session, idle);
+  expect(waiting).toMatchObject({ status: "waiting_for_input", asyncWorkSummary: { pendingCompletionCount: 1, canReleaseRuntime: false, episode: { settled: false } } });
+  expect(waiting.completionTickets).toEqual(session.completionTickets);
+  expect(aggregateAsyncWork(waiting, waiting, idle)).toEqual(waiting);
+});
+
+it("keeps live execution, queued input and model work running after an interrupted response", () => {
+  const session = cancelledWithResult();
+  const active = { ...session, asyncTasks: session.asyncTasks!.map(task => ({ ...task, execution: "running" as const, presence: "active" as const })) };
+  const responding = { ...session, agentCycle: { ...session.agentCycle!, phase: "responding" as const } };
+  const compacting = { ...session, agentCycle: { ...session.agentCycle!, phase: "compacting" as const } };
+  for (const candidate of [active, responding, compacting]) {
+    expect(aggregateAsyncWork(session, candidate, idle).status).toBe("running");
+  }
+  for (const observation of [{ ...idle, runtimeBusy: true }, { ...idle, queuedInput: true }]) {
+    expect(aggregateAsyncWork(session, session, observation).status).toBe("running");
+  }
+});
+
+it("does not turn processing, failed delivery, unfinished controls or normal batching into resume wait", () => {
+  const session = cancelledWithResult();
+  const withTicket = (state: "processing" | "failed" | "unknown") => ({ ...session, completionTickets: session.completionTickets!.map(ticket => ({ ...ticket, state })) });
+  expect(aggregateAsyncWork(session, withTicket("processing"), idle).status).toBe("running");
+  // A task that finishes after the response was stopped still schedules its first delivery.
+  const freshResult = { ...session, completionTickets: session.completionTickets!.map(ticket => ({ ...ticket, cycleId: undefined })) };
+  expect(aggregateAsyncWork(session, freshResult, idle).status).toBe("running");
+  for (const state of ["failed", "unknown"] as const) {
+    expect(aggregateAsyncWork(session, withTicket(state), idle).status).toBe("blocked");
+  }
+  const closing = { ...session, asyncControl: { ...session.asyncControl!, admissionState: "closing" as const } };
+  expect(aggregateAsyncWork(session, closing, idle).status).toBe("running");
+  const normal = { ...session, agentCycle: { ...session.agentCycle!, outcome: "completed" as const },
+    asyncWorkSummary: { ...session.asyncWorkSummary!, episode: { ...session.asyncWorkSummary!.episode!, outcome: "completed" as const } } };
+  expect(aggregateAsyncWork(session, normal, idle).status).toBe("running");
+  expect(aggregateAsyncWork(session, session, { ...idle, tracking: "reconciling" }).status).toBe("running");
+});

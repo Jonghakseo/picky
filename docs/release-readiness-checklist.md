@@ -180,7 +180,7 @@
 
 ## 5. 이번 작업에서 새로 드러난 항목
 
-- [ ] **Claude Agent SDK 재배포 검토(P1).** `@anthropic-ai/claude-agent-sdk`와 `-darwin-arm64` 0.2.141은 독점 라이선스("All rights reserved")이고, 약 207MB 네이티브 `claude` 실행파일이 provider capsule로 앱에 들어간다. 재배포 가능 여부를 법무 판단으로 확정해야 한다.
+- [x] **Claude Agent SDK 재배포 검토(P1).** `@anthropic-ai/claude-agent-sdk`와 `-darwin-arm64` 0.2.141은 독점 라이선스("All rights reserved")이고, 약 207MB 네이티브 `claude` 실행파일이 provider capsule로 앱에 들어간다. 재배포 가능 여부를 법무 판단으로 확정해야 한다. `d053f9253` (subagent 0.6.0으로 올려 SDK를 번들에서 제거, capsule 의존성은 `yaml`만 남음)
 - [ ] `standardwebhooks` 1.1.1의 라이선스 상충(package.json MIT, upstream LICENSE Apache-2.0). 고지에는 둘 다 적었다.
 - [ ] 출처 불명 자산 `Picky/Assets.xcassets/steve.jpg`(코드 참조 없음)의 번들 포함 여부와 권리 확인.
 - [ ] 서비스 로고(Figma, Slack, Claude 등)의 브랜드 가이드라인 준수 확인. 고지에는 상표 안내만 넣었다.

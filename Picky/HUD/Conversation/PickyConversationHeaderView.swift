@@ -152,7 +152,6 @@ struct PickyConversationHeaderView: View {
                 sessionMetaControls()
                     .fixedSize(horizontal: true, vertical: false)
             }
-            PickyConversationReviewButton(onOpen: openReview)
             PickyConversationArchiveButton(
                 onArchive: { onArchiveSession(session.id) },
                 isCommandShortcutHintVisible: isCommandShortcutHintVisible
@@ -163,12 +162,6 @@ struct PickyConversationHeaderView: View {
                 isCommandShortcutHintVisible: isCommandShortcutHintVisible
             )
         }
-    }
-
-    /// Opens the review window on whatever has something to show: uncommitted
-    /// changes, then the branch, then the file tree.
-    private func openReview() {
-        commands.openReview(sessionID: session.id, request: .automatic)
     }
 
     private func headerLeadingContent(prefersMiddleTruncation: Bool) -> some View {
@@ -660,27 +653,6 @@ private struct PickyConversationArchiveButtonStyle: ButtonStyle {
         if isPressed { return DS.Colors.surface4 }
         if isHovered { return DS.Colors.surface3 }
         return .clear
-    }
-}
-
-/// Always available entry to the review window (changes and the file tree),
-/// independent of whether the git chips are showing anything.
-struct PickyConversationReviewButton: View {
-    static var helpText: String { L10n.t("hud.header.review.help") }
-
-    let onOpen: () -> Void
-
-    var body: some View {
-        Button(action: onOpen) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .pickyFont(size: 11, weight: .semibold)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PickyConversationCloseButtonStyle())
-        .help(Self.helpText)
-        .accessibilityLabel(Self.helpText)
-        .accessibilityHint(L10n.t("hud.header.review.accessibilityHint"))
     }
 }
 

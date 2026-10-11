@@ -35713,38 +35713,6 @@
         }
       }
     },
-    "hud.header.review.help": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View changes and files"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경사항과 파일 보기"
-          }
-        }
-      }
-    },
-    "hud.header.review.accessibilityHint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens this Pickle's changes and files in a separate window"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 Pickle 폴더의 변경사항과 파일을 별도 창에서 열어요"
-          }
-        }
-      }
-    },
     "hud.review.window.title": {
       "comment": "Review window title. %1$@: the Pickle's title.",
       "localizations": {
@@ -37471,6 +37439,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "변경사항 배치"
+          }
+        }
+      }
+    },
+    "hud.context.review.help": {
+      "comment": "Tooltip and VoiceOver label for the icon beside the details chevron on a Pickle card's context line; opens the review window.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View changes and files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경사항과 파일 보기"
+          }
+        }
+      }
+    },
+    "hud.context.review.accessibilityHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens this Pickle's changes and files in a separate window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Pickle 폴더의 변경사항과 파일을 별도 창에서 열어요"
           }
         }
       }

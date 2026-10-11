@@ -52,7 +52,7 @@ struct PickyReviewStoreTests {
 
     // MARK: Entry
 
-    @Test func theHeaderButtonLandsOnTheBranchWhenNothingIsUncommitted() async {
+    @Test func anAutomaticOpenLandsOnTheBranchWhenNothingIsUncommitted() async {
         let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [], .branch: [Self.changedFile]])
         let store = makeStore(loader: loader)
 
@@ -63,7 +63,7 @@ struct PickyReviewStoreTests {
         #expect(store.diffFiles.map(\.path) == ["Sources/App.swift"])
     }
 
-    @Test func theHeaderButtonLandsOnTheFileTreeWhenNothingChanged() async {
+    @Test func anAutomaticOpenLandsOnTheFileTreeWhenNothingChanged() async {
         let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [], .branch: []])
         let store = makeStore(loader: loader)
 

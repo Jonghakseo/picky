@@ -93,22 +93,34 @@ export class CronPackageLifecycle {
         : { ok: false, errorMessage: lifecycleFailureMessage("uninstall", run) };
     }
 
-    const piBinaryPath = environment.PICKY_PI_BINARY_PATH ?? environment.PI_CRON_PI_BIN;
-    if (!piBinaryPath || !(await (this.dependencies.isExecutable ?? executableFile)(piBinaryPath))) {
-      return { ok: false, errorMessage: "Cron setup requires an executable Pi binary path (PI_CRON_PI_BIN)" };
+    const candidates = await this.executablePiCandidates(environment);
+    const piBinaryPath = candidates[0];
+    if (!piBinaryPath) {
+      return { ok: false, errorMessage: "Cron setup could not find Picky's bundled Pi runtime. Relaunch Picky and try again." };
     }
-    const alreadyInstalled = await this.isInstalled(plistPath, daemonPath, piBinaryPath, input.agentDir);
     if (input.forceCommand) {
+      // An update must not migrate a working LaunchAgent. One installed before Picky
+      // bundled its Pi runtime keeps the user's `pi` until the next explicit setup.
+      for (const candidate of candidates) {
+        if (await this.isInstalled(plistPath, daemonPath, candidate, input.agentDir)) {
+          return await this.updateInstalledRuntime({
+            alreadyInstalled: true, plistPath, daemonPath, agentDir: input.agentDir, extensionPath, piBinaryPath: candidate, environment,
+          });
+        }
+      }
+      const matchingCandidate = await this.firstMatchingPlistCandidate(plistPath, daemonPath, candidates, input.agentDir);
       return await this.updateInstalledRuntime({
-        alreadyInstalled,
+        alreadyInstalled: false,
         plistPath,
         daemonPath,
         agentDir: input.agentDir,
         extensionPath,
-        piBinaryPath,
+        piBinaryPath: matchingCandidate ?? piBinaryPath,
         environment,
       });
     }
+    // Setup (re)writes the LaunchAgent, so it always targets the bundled runtime.
+    const alreadyInstalled = await this.isInstalled(plistPath, daemonPath, piBinaryPath, input.agentDir);
     if (alreadyInstalled) return { ok: true };
     const run = await this.safeRun({
       agentDir: input.agentDir,
@@ -192,6 +204,29 @@ export class CronPackageLifecycle {
         extensionErrors: [],
       };
     }
+  }
+
+  /**
+   * Pi executables Cron may run, best first: Picky's bundled wrapper, then a Pi
+   * the user configured (kept only so an older LaunchAgent stays updatable).
+   */
+  private async executablePiCandidates(environment: NodeJS.ProcessEnv): Promise<string[]> {
+    const isExecutable = this.dependencies.isExecutable ?? executableFile;
+    const paths = [environment.PICKY_BUNDLED_PI_BIN, environment.PICKY_PI_BINARY_PATH ?? environment.PI_CRON_PI_BIN]
+      .filter((path): path is string => Boolean(path));
+    const executable: string[] = [];
+    for (const path of new Set(paths)) {
+      if (await isExecutable(path)) executable.push(path);
+    }
+    return executable;
+  }
+
+  private async firstMatchingPlistCandidate(plistPath: string, daemonPath: string, candidates: string[], agentDir: string): Promise<string | undefined> {
+    for (const piBinaryPath of candidates) {
+      const matches = await this.probe().isMatchingPlist({ plistPath, daemonPath, piBinaryPath, agentDir }).catch(() => false);
+      if (matches) return piBinaryPath;
+    }
+    return undefined;
   }
 
   private probe(): CronLifecycleProbe {

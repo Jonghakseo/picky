@@ -6,6 +6,7 @@ import { logAgentd } from "./local-log.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS } from "./domain/shutdown-policy.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
+import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli } from "./runtime/bundled-pi-cli.js";
 
 // pi extensions run in-process within agentd. A throw from a passive hook
 // (e.g. an idle-timer screensaver calling `ctx.ui.custom`, or an extension
@@ -21,6 +22,8 @@ const config = parseAgentdConfig(process.env);
 // Child daemons do not inherit the primary's mutated PATH. Publish its shared
 // CLI location before loading any resumed sessions, without rewriting the wrapper.
 exposeInternalPickyCli(config.appSupportDir);
+// Children use the primary-owned wrapper; the Cron lifecycle checks it is executable before use.
+process.env[BUNDLED_PI_BIN_ENV] ??= bundledPiWrapperPath(config.appSupportDir);
 logAgentd("startup", {
   mode: config.mode,
   port: config.port,
@@ -65,6 +68,13 @@ if (config.mode === "primary") {
   logAgentd("connection info written", { path: connectionInfoPath });
   const cliPath = await installInternalPickyCli({ appSupportDir: config.appSupportDir });
   logAgentd("main-agent picky CLI installed", { path: cliPath });
+  try {
+    const piPath = await installBundledPiCli({ appSupportDir: config.appSupportDir });
+    logAgentd("bundled Pi CLI wrapper installed", { path: piPath });
+  } catch (error) {
+    // Only Cron setup depends on it, and it reports its own failure; never block startup.
+    logAgentd("bundled Pi CLI wrapper unavailable", { error: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 console.log(`picky-agentd listening on 127.0.0.1:${boundPort}`);

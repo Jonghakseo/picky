@@ -78,8 +78,8 @@
 ### 2.2 첫 실행과 온보딩
 
 - [ ] 온보딩에 AI 계정 연결 단계와 상태 확인을 추가한다(`Picky/Hub/Pages/PickyHubDashboardPage.swift:96-115`). 인증 없이 보내면 첫 모델로 폴백하는 동작(`agentd/src/runtime/pi-model-resolution.ts:132-137`)도 검토한다.
-- [ ] README와 매뉴얼 §1의 Pi 요구사항을 실제 동작에 맞춘다(`README.md:82`, `docs/user-manual.md:13-32`).
-- [ ] Cron 설치 전에 `pi` 바이너리를 확인하고 사용자용 문구를 보여 준다(`agentd/src/application/cron-package-lifecycle.ts:96-98`, `Picky/App/PickyCuratedPluginInstaller.swift:61-69`).
+- [x] README와 매뉴얼 §1의 Pi 요구사항을 실제 동작에 맞춘다. Pi 별도 설치 불필요로 명시, 없는 Install/Recheck 설명 삭제.(`README.md:82`, `docs/user-manual.md:13-32`).
+- [x] (결정에 따라 대체) Cron이 번들 Pi로 돈다: agentd가 `<appSupport>/bin/picky-pi` 래퍼를 쓰고 LaunchAgent가 이를 실행한다. 이전에 사용자 `pi`로 설치된 Cron은 업데이트를 막지 않고 다음 Set up 때 옮긴다. 원래 항목: Cron 설치 전에 `pi` 바이너리를 확인하고 사용자용 문구를 보여 준다(`agentd/src/application/cron-package-lifecycle.ts:96-98`, `Picky/App/PickyCuratedPluginInstaller.swift:61-69`).
 - [ ] 화면 기록 허용이 감지되면 "다시 시작" 버튼을 띄운다(`PickyRelauncher` 재사용, `Picky/App/Settings/PickyRestartRequirement.swift`).
 - [ ] 화면 기록 false negative 보정 함수를 실제 게이트에 연결하거나 제거한다(`Picky/App/WindowPositionManager.swift:87-112`, 호출처는 테스트뿐).
 - [ ] 로그인 시 자동 실행: 동의를 받거나 설정 토글을 둔다. 사용자가 끈 상태를 다시 켜지 않는다(`Picky/PickyApp.swift:911-921`).

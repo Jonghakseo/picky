@@ -12,11 +12,12 @@ Picky runs on Apple Silicon Macs with macOS 14.2 or later. Intel Macs are not su
 
 If setup is incomplete, Picky opens Hub automatically and shows the required prerequisites on the Dashboard.
 
+Picky includes its own Pi runtime, so you do not need to install Pi separately. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings.
+
 Required items:
 
 | Item | Why Picky needs it |
 | --- | --- |
-| Pi runtime | Runs local Pi/Pickle sessions. |
 | Microphone | Captures Push-to-Talk voice input. |
 | Accessibility | Enables global shortcuts and capture interactions. |
 | Screen Recording | Captures screenshots for context. |
@@ -26,8 +27,6 @@ Speech Recognition is not part of the initial setup gate. If you use Apple Speec
 
 Setup actions shown in Hub include:
 
-- **Install**: opens `https://pi.dev` when Pi is missing.
-- **Recheck**: reruns the local Pi runtime probe.
 - **Grant**: requests or opens the matching macOS permission pane.
 - **Find App**: reveals Picky in Finder and opens Accessibility settings, useful for unsigned/dev builds.
 
@@ -87,7 +86,7 @@ For every curated plugin, Hub shows its category, provider, use cases, descripti
 
 The catalog includes tools such as `/diff-review` for native diff review, `ask_user_question` for structured clarification forms, generative UI, delayed actions, local memory, clipboard access, and cross-agent bridges. It also includes:
 
-- **Cron** schedules local Pi jobs and configures a persistent macOS LaunchAgent during installation or explicit setup. The patched update path lets active jobs finish before replacing an outdated running scheduler; it does not reinstall the LaunchAgent or start a stopped scheduler. A changed package path or agent directory requires a separate migration after work stops. An installed row provides **View jobs**, a read-only list of schedule and run status that never opens prompt contents, working directories, or run logs. Use **Set up** only when installation or an explicit migration requires LaunchAgent configuration. Removal asks for confirmation, runs Cron's uninstall command, verifies that the LaunchAgent is unloaded, and only then removes the npm package.
+- **Cron** schedules local Pi jobs and configures a persistent macOS LaunchAgent during installation or explicit setup. Scheduled jobs run on Picky's bundled Pi runtime, so no separate Pi install is needed. A scheduler set up before this keeps using the Pi it was set up with until you run **Set up** again. The patched update path lets active jobs finish before replacing an outdated running scheduler; it does not reinstall the LaunchAgent or start a stopped scheduler. A changed package path or agent directory requires a separate migration after work stops. An installed row provides **View jobs**, a read-only list of schedule and run status that never opens prompt contents, working directories, or run logs. Use **Set up** only when installation or an explicit migration requires LaunchAgent configuration. Removal asks for confirmation, runs Cron's uninstall command, verifies that the LaunchAgent is unloaded, and only then removes the npm package.
 - **Memory Layer** — adds local `remember`, `recall`, `memory_list`, and `forget` tools so Pi can reuse durable memories across sessions.
 - **Web Access** (`web_search`, `fetch_content`), **VCC Compaction**, **Bash Async** (`bash_async`), and skill packages: **Skill Creator**, **Excalidraw**, **tmux Terminal**, **Chrome DevTools**, and **A4 Word**. Skills install as npm Pi packages. Some depend on local tools such as tmux or Chrome; their detail dialog lists what to set up the first time. Pickles always use the Bash Async version built into Picky; installing the plugin adds it to main Picky and Pi terminals.
 

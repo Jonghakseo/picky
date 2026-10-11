@@ -191,7 +191,7 @@ You can explicitly arm a Pickle as the target for the next Picky screen-context 
 
 1. Open a Pickle card.
 2. Click the Pickle/Pi badge in the header, or press `Cmd + K`.
-3. The composer shows: “Next Picky screen input will go to this Pickle”.
+3. The composer shows: “The next Picky voice or quick text input goes to this Pickle”.
 4. To keep targeting the Pickle until you clear it, press and hold that badge for about one second, or right-click / Control-click its Dock icon and choose **Pin Picky Input to This Pickle**.
 5. Use Push-to-Talk or Quick Input.
 6. The next screen-context input is sent directly to that Pickle.
@@ -225,7 +225,7 @@ Quick Input is suppressed while Push-to-Talk or dictation is active, and also wh
 
 While the main Picky agent is working, compact activity chips near the cursor show only readable progress: the title of a shell command, memory lookups and saves, web search queries, and **{server} MCP** for any MCP call. Thinking shows as **Thinking…** without its content. Other tools stay behind a single **Working** chip until the reply ends. If the agent calls `ask_user_question`, Picky opens an interactive cursor-side form. Multi-question requests advance one step at a time; radio and checkbox questions can offer an **Other** response, and text questions accept free-form input.
 
-An active main turn also shows a **Stop** pill near the cursor. Click it to abort the current turn, or press Escape twice within the confirmation window. Picky suppresses this shortcut while another visible panel owns Escape for its own close/cancel action. During Korean or other IME composition in the question form, Escape is first passed to the input method so it can cancel the marked text instead of dismissing the form.
+An active main turn also shows a **Stop** pill at the top center of the screen under the pointer. Click it to abort the current turn, or press Escape twice within the confirmation window. Picky suppresses this shortcut while another visible panel owns Escape for its own close/cancel action. During Korean or other IME composition in the question form, Escape is first passed to the input method so it can cancel the marked text instead of dismissing the form.
 
 ### 5.2 Tasks and Pickle choices
 
@@ -260,7 +260,7 @@ Details:
 - A click without movement becomes a dot-shaped click mark; dragging turns it into a freehand stroke.
 - The app underneath does not receive mouse events while Picky owns ink capture. The Quick Input panel and the HUD card stay click-through during **Quick Input** ink capture so you can still interact with them; Push-to-Talk ink capture blocks every surface, Picky's own panels included.
 - Marks are neutral context; Picky does not infer workflows from them.
-- Any display whose pixels are about to be sent as context shows a subtle blue edge glow and a **This screen is being shared as context** capsule while you record or type, so you always know which screens are captured. Use the capsule's action to exclude that display, or include a display that is currently omitted. Only the visible capsule is interactive; its transparent panel area does not block the app underneath.
+- Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you always know which screens are captured. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath.
 - The included display set is frozen when you release Push-to-Talk or submit Quick Input. Moving the pointer or changing display topology afterward cannot silently add another screen to that submission.
 - With **Focused screen only** scope, drawing on a second monitor also pulls that monitor into the context for this turn (its edge glow appears as soon as your mark lands on it), so a highlight on a non-focused display is never lost.
 - If **Send screenshots only when drawn** (**Hub → Settings → Accounts and agents → Main Agent**) is enabled, a display's screenshot is sent only after you actually draw on that display — the edge glow follows the same rule and appears only once you start drawing. Displays you did not draw on send only the transcript and non-visual context fields; screen capture still runs locally so the ink overlay can render.
@@ -384,7 +384,7 @@ If a Pickle has unfinished background work or its status cannot be verified, arc
 After archiving:
 
 - The Pickle leaves the active dock.
-- A screen-level **Session archived** toast appears.
+- A screen-level **Pickle archived** toast appears.
 - Click **Undo** within the toast window to restore it.
 
 Restore paths after archiving:
@@ -579,12 +579,12 @@ Behavior:
 
 ### 8.9 Notify on completion
 
-The composer bottom action row includes two independent controls for successful completion:
+The composer settings chip (it shows the model, such as `opus-5-5 · medium`) opens **Pickle settings**, whose **When done** section holds two independent toggles for successful completion:
 
-- **Picky icon**: report completion to Main Picky.
-- **Bell**: show a macOS completion notification. `Cmd + N` toggles only this channel.
+- **Report to Main Picky**: report completion to Main Picky.
+- **Send a macOS notification**: show a macOS completion notification. `Cmd + N` toggles only this channel.
 
-Enable either channel, both, or neither for each Pickle. The conversation menu exposes the same two toggles, and `picky pickle-notify` reads or changes them from the CLI. **Hub → Settings → Notifications, permissions, and privacy** supplies defaults only when a new Pickle is created; changing those defaults does not change existing Pickles.
+Enable either channel, both, or neither for each Pickle. The conversation menu exposes the same two toggles (**Report completion to Main Picky** and **Notify in macOS when complete**), and `picky pickle-notify` reads or changes them from the CLI. **Hub → Settings → Notifications, permissions, and privacy** supplies defaults only when a new Pickle is created; changing those defaults does not change existing Pickles.
 
 Both defaults are off on a fresh install, so background work stays quiet until you enable a channel. Whether macOS notifications remain in Notification Center follows **System Settings → Notifications → Picky**. Clicking a notification opens that Pickle in the HUD without opening Hub; reopening Picky from its Dock icon still brings Hub forward.
 

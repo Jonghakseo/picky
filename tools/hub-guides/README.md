@@ -53,3 +53,14 @@ The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Inte
 5. Run `PickyHubGuideCatalogTests`. It fails when the shipped JSON does not decode in full or names a file missing from the bundle.
 
 Keep the frame 960×600 (16:10), which the Hub viewer and cards assume (`PickyHubGuideViewerDialog.mediaAspectRatio`). Watch the bundle size reported per file.
+
+If other `xcodebuild` runs keep the shared DerivedData busy, render from a frozen copy and unregister it afterwards:
+
+```bash
+SNAP="$(mktemp -d /private/tmp/PickyGuideDD.XXXXXX)"
+mkdir -p "$SNAP/Build/Products" && cp -cR /private/tmp/PickyAgentDD/Build/Products/Debug "$SNAP/Build/Products/"
+PICKY_DERIVED_DATA_PATH="$SNAP" GUIDE_ALLOW_STALE=1 tools/hub-guides/render-hub-guides.sh
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u -R "$SNAP"; rm -rf "$SNAP"
+```
+
+Copy only while no build is running, and check that the copy matches your checkout.

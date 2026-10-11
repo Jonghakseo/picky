@@ -604,7 +604,12 @@ enum PickyHubDashboardPresentation {
         let subtitle: String
     }
 
-    static func greeting(date: Date, locale: Locale, name: String = NSFullUserName(), calendar: Calendar = .current) -> Greeting {
+    /// The macOS account name the greeting uses. Offscreen renderers that
+    /// produce shipped images (tools/hub-guides) replace it so the local
+    /// user's name never lands in an asset.
+    static var userName: () -> String = { NSFullUserName() }
+
+    static func greeting(date: Date, locale: Locale, name: String = userName(), calendar: Calendar = .current) -> Greeting {
         let hour = calendar.component(.hour, from: date)
         let isKorean = locale.language.languageCode?.identifier == "ko"
         let firstName = name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""

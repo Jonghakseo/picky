@@ -21,7 +21,11 @@ BINARY="$APP/Contents/MacOS/Picky.debug.dylib"
 WORK="$ROOT/build/hub-guides"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 [[ "$(xcodebuild -version)" == Xcode\ 16.3$'\n'* ]] || { echo "Xcode 16.3 required" >&2; exit 1; }
-if pgrep -x xcodebuild >/dev/null; then echo "xcodebuild is running; wait for it" >&2; exit 1; fi
+# The shared DerivedData may be rewritten by a running build. A private copy
+# (PICKY_DERIVED_DATA_PATH) is safe to read while other builds run.
+if [ -z "${PICKY_DERIVED_DATA_PATH:-}" ] && pgrep -x xcodebuild >/dev/null; then
+  echo "xcodebuild is running; wait for it or set PICKY_DERIVED_DATA_PATH to a copy" >&2; exit 1
+fi
 command -v ffmpeg >/dev/null || { echo "ffmpeg required (brew install ffmpeg)" >&2; exit 1; }
 [ -f "$BINARY" ] || { echo "missing $BINARY; build the Picky scheme first" >&2; exit 1; }
 # A fresh git worktree has new mtimes but may match the build exactly; set

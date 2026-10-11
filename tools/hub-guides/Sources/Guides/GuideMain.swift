@@ -69,6 +69,8 @@ struct GuideRenderer {
         let work = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         let only = ProcessInfo.processInfo.environment["GUIDE_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         _ = NSApplication.shared
+        // Guides ship in the app; keep this Mac's account name out of them.
+        PickyHubDashboardPresentation.userName = { "" }
         NSApp.setActivationPolicy(.prohibited)
 
         let layers = work.appendingPathComponent("layers", isDirectory: true)

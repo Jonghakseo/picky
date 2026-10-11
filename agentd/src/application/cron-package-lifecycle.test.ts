@@ -155,9 +155,66 @@ describe("CronPackageLifecycle", () => {
 
     await expect(subject.reconcile({ source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed" })).resolves.toMatchObject({
       ok: false,
-      errorMessage: "Cron setup requires an executable Pi binary path (PI_CRON_PI_BIN)",
+      errorMessage: "Cron setup could not find Picky's bundled Pi runtime. Relaunch Picky and try again.",
     });
     expect(runCommand).not.toHaveBeenCalled();
+  });
+
+  it("sets Cron up on Picky's bundled Pi even when the user also has a Pi installed", async () => {
+    let installed = false;
+    const runCommand = vi.fn(async (input: { environment: NodeJS.ProcessEnv }) => {
+      installed = true;
+      expect(input.environment.PI_CRON_PI_BIN).toBe("/tmp/app-support/bin/picky-pi");
+      return { ok: true, stderr: "", notifications: [], extensionErrors: [] };
+    });
+    const subject = lifecycle({
+      environment: {
+        PICKY_BUNDLED_PI_BIN: "/tmp/app-support/bin/picky-pi",
+        PICKY_PI_BINARY_PATH: "/opt/homebrew/bin/pi",
+        PI_CRON_LAUNCHD_PLIST_PATH: "/tmp/dev.pi.cron.plist",
+      },
+      runCommand,
+      probe: probe({ isInstalled: async (input) => installed && input.piBinaryPath === "/tmp/app-support/bin/picky-pi" }),
+    });
+
+    await expect(subject.reconcile({ source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed" })).resolves.toEqual({ ok: true });
+    expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({ command: "install" }));
+  });
+
+  it("sets Cron up without any user-installed Pi", async () => {
+    const runCommand = vi.fn(async () => ({ ok: true, stderr: "", notifications: [], extensionErrors: [] }));
+    let installed = false;
+    runCommand.mockImplementation(async () => { installed = true; return { ok: true, stderr: "", notifications: [], extensionErrors: [] }; });
+    const subject = lifecycle({
+      environment: { PICKY_BUNDLED_PI_BIN: "/tmp/app-support/bin/picky-pi", PI_CRON_LAUNCHD_PLIST_PATH: "/tmp/dev.pi.cron.plist" },
+      isExecutable: vi.fn(async (path: string) => path === "/tmp/app-support/bin/picky-pi"),
+      runCommand,
+      probe: probe({ isInstalled: async () => installed }),
+    });
+
+    await expect(subject.reconcile({ source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed" })).resolves.toEqual({ ok: true });
+  });
+
+  it("updates a LaunchAgent that still runs the user's Pi instead of blocking it as a migration", async () => {
+    const runCommand = vi.fn(async (input: { command: string; environment: NodeJS.ProcessEnv }) => {
+      expect(input.command).toBe("update");
+      expect(input.environment.PI_CRON_PI_BIN).toBe("/opt/homebrew/bin/pi");
+      return { ok: true, stderr: "", notifications: [], extensionErrors: [] };
+    });
+    const subject = lifecycle({
+      environment: {
+        PICKY_BUNDLED_PI_BIN: "/tmp/app-support/bin/picky-pi",
+        PICKY_PI_BINARY_PATH: "/opt/homebrew/bin/pi",
+        PI_CRON_LAUNCHD_PLIST_PATH: "/tmp/dev.pi.cron.plist",
+      },
+      runCommand,
+      probe: probe({ isInstalled: async (input) => input.piBinaryPath === "/opt/homebrew/bin/pi" }),
+    });
+
+    await expect(subject.reconcile({
+      source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed", forceCommand: true,
+    })).resolves.toEqual({ ok: true });
+    expect(runCommand).toHaveBeenCalledTimes(1);
   });
 
   it("accepts the desired durable state after an ambiguous RPC acknowledgement loss", async () => {

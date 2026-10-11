@@ -20,10 +20,10 @@ Hub → **가이드 및 업데이트**에 들어가는 GIF·스크린샷 가이�
 
 ## 3. 제작
 
-1. 레벨 파일(`tools/hub-guides/Sources/Guides/Levels/<Level>.swift`)에 정의·클립·전용 레이어를 추가한다. 여러 사람이 동시에 만들면 레벨 파일 단위로 나눠 맡고, 공용 스테이지(`Sources/Stage/`) 수정은 한 사람이 모아서 한다.
+1. 제목·요약·단계별 캡션과 미디어 링크는 `docs/guides/ko/<id>.md`, `docs/guides/en/<id>.md`에 작성하고 언어별 `README.md` 목차에 연결한다. 레벨 Swift 파일(`tools/hub-guides/Sources/Guides/Levels/<Level>.swift`)에는 가이드 ID·클립·전용 레이어만 둔다. 여러 사람이 동시에 만들면 가이드 또는 레벨 단위로 나눠 맡고, 공용 스테이지(`Sources/Stage/`) 수정은 한 사람이 모아서 한다.
 2. Picky 화면은 production 컴포넌트를 목 데이터로 렌더한 레이어만 쓴다. 비슷하게 다시 그린 UI는 쓰지 않는다. 배경화면·브라우저·터미널·폰 베젤·키캡처럼 Picky 밖의 것만 연출한다.
 3. `GUIDE_ONLY=<id>`로 그 가이드만 렌더하고, `build/hub-guides/<lang>/frames/`에서 핵심 프레임을 직접 열어 본다. GIF는 8초 안팎, 장면 하나에 동작 하나만 담는다.
-4. 한국어와 영어를 모두 렌더한다. 한 화면에 두 언어가 섞이면 안 된다(연출상 원문 페이지는 예외).
+4. 한국어와 영어를 모두 렌더한다. 한 화면에 두 언어가 섞이면 안 된다(연출상 원문 페이지는 예외). 이미지 밖의 문구만 바꾸면 `python3 tools/hub-guides/catalog.py`로 앱 카탈로그만 갱신하며, GIF를 다시 만들 필요는 없다.
 
 ## 4. 자체 검수
 
@@ -35,7 +35,7 @@ Hub → **가이드 및 업데이트**에 들어가는 GIF·스크린샷 가이�
 | 화면 | 잘림, 겹침, 빈 레이어, 다른 언어 섞임, 커서가 엉뚱한 곳을 누르는 장면이 없다. |
 | 흐름 | 단계 순서대로 보면 사용자가 그대로 따라 할 수 있다. 캡션이 장면보다 앞서가지 않는다. |
 | 용량 | 렌더 로그의 파일 크기를 확인한다. GIF 하나가 1.5MB를 넘으면 길이·카메라·프레임 수를 줄인다. |
-| 계약 | `PickyHubGuideCatalogTests`가 통과한다(JSON 전체 디코딩, 모든 미디어 번들 포함). |
+| 계약 | `python3 tools/hub-guides/catalog.py --check`로 Markdown·JSON·미디어 연결을 확인하고 `PickyHubGuideCatalogTests`가 통과한다(JSON 전체 디코딩, 모든 미디어 번들 포함). |
 
 ## 5. 사용자 검수
 

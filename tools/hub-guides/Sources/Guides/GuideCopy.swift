@@ -1,5 +1,5 @@
 // Text that appears inside guide frames (spoken requests, replies, typed
-// input). Catalog titles and captions live in `GuideCatalog.swift`.
+// input). Catalog titles and captions live in `docs/guides/{ko,en}/`.
 import Foundation
 
 enum GuideCopy {

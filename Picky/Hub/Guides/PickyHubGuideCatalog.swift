@@ -4,9 +4,9 @@
 //
 //  Guides and product updates ship inside the app bundle: `hub-guides.json`
 //  plus the PNG/GIF files it names under `Picky/Resources/HubGuides/`.
-//  `tools/hub-guides/render-hub-guides.sh` renders both from production
-//  SwiftUI components, so refreshing the feed is an app update. The
-//  dashboard carousel and the Guides page read the same newest-first list.
+//  `tools/hub-guides/catalog.py` compiles docs/guides/{ko,en} Markdown into
+//  the catalog; render-hub-guides.sh renders media from production SwiftUI.
+//  Both surfaces read this bundled feed; refreshing it takes an app update.
 //
 
 import Foundation

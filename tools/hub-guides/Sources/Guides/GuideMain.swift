@@ -1,5 +1,7 @@
-// Renders the Hub guide media for one language and rewrites the catalog JSON.
+// Renders the Hub guide media for one language. The catalog JSON comes from
+// `tools/hub-guides/catalog.py`; this tool only checks it against the clips.
 //   Renderer <resources-dir> <work-dir>
+//   Renderer --validate-catalog <resources-dir>   (checks only, writes nothing)
 import AppKit
 import SwiftUI
 @testable import Picky
@@ -51,22 +53,33 @@ enum GuideEncoder {
         ffmpeg.waitUntilExit()
         guard ffmpeg.terminationStatus == 0 else { throw StageError.encoder("ffmpeg exit \(ffmpeg.terminationStatus)") }
     }
-
-    static func writeCatalog(to url: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        var data = try encoder.encode(GuideCatalog.guides.map(\.entry))
-        data.append(0x0A)
-        try data.write(to: url, options: .atomic)
-    }
 }
 
 @main
 struct GuideRenderer {
     @MainActor
     static func main() async throws {
-        let resources = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        let work = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        let validateOnly = arguments.first == "--validate-catalog"
+        if validateOnly { arguments.removeFirst() }
+        guard arguments.count == (validateOnly ? 1 : 2) else {
+            FileHandle.standardError.write(Data("usage: Renderer <resources-dir> <work-dir> | --validate-catalog <resources-dir>\n".utf8))
+            exit(2)
+        }
+        let resources = URL(fileURLWithPath: arguments[0], isDirectory: true)
+        // Fail before any fixture, render, or media change if the generated
+        // catalog and the clips disagree.
+        do {
+            try GuideCatalog.validate(entries: GuideCatalog.loadEntries(resources: resources))
+        } catch {
+            FileHandle.standardError.write(Data("\(error)\n".utf8))
+            exit(1)
+        }
+        if validateOnly {
+            print("Catalog OK: \(GuideCatalog.guides.count) guides match hub-guides.json.")
+            return
+        }
+        let work = URL(fileURLWithPath: arguments[1], isDirectory: true)
         let only = ProcessInfo.processInfo.environment["GUIDE_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         _ = NSApplication.shared
         // Guides ship in the app; keep this Mac's account name out of them.
@@ -118,7 +131,6 @@ struct GuideRenderer {
                 print(String(format: "%@ %.0f KB (%.1fs)", url.lastPathComponent, Double(bytes) / 1024, Date().timeIntervalSince(started)))
             }
         }
-        try GuideEncoder.writeCatalog(to: resources.appendingPathComponent("hub-guides.json"))
         print("Done. No Picky app launch or daemon connection.")
     }
 }

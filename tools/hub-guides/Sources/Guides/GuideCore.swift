@@ -1,5 +1,5 @@
 // Shared pieces for guide clips: the frame model, keycap overlay, frame view,
-// and the catalog entry each guide declares.
+// and the clip list each guide declares.
 import AppKit
 import SwiftUI
 @testable import Picky
@@ -28,38 +28,20 @@ struct GuideFrame {
     var overlays: [StageOverlay] = []
 }
 
+/// The motion half of a guide. Title, summary, level, date, and captions live
+/// in `docs/guides/{ko,en}/<id>.md`; `catalog.py` compiles them into
+/// `hub-guides.json`, which the renderer reads and checks against these clips.
 struct GuideDefinition {
     struct Step {
         let clip: GuideClip
-        let caption: (ko: String, en: String)
     }
 
     let id: String
-    var kind: PickyHubGuideEntry.Kind = .guide
-    let level: PickyHubGuideEntry.Level?
-    let title: (ko: String, en: String)
-    let summary: (ko: String, en: String)
-    /// `yyyy-MM-dd`. Orders updates; guides keep catalog order within a level.
-    var publishedOn = "2026-10-12"
     let steps: [Step]
 
     func mediaName(step index: Int, english: Bool) -> String {
         let ext = steps[index].clip.stillTime == nil ? "gif" : "png"
         return "guide-\(id)-\(index + 1)-\(english ? "en" : "ko").\(ext)"
-    }
-
-    var entry: PickyHubGuideEntry {
-        PickyHubGuideEntry(
-            id: id, kind: kind,
-            title: .init(en: title.en, ko: title.ko),
-            summary: .init(en: summary.en, ko: summary.ko),
-            level: level,
-            publishedOn: publishedOn,
-            steps: steps.indices.map { index in
-                .init(media: .init(en: mediaName(step: index, english: true), ko: mediaName(step: index, english: false)),
-                      caption: .init(en: steps[index].caption.en, ko: steps[index].caption.ko))
-            }
-        )
     }
 }
 

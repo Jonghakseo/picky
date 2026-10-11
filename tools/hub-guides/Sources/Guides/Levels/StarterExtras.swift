@@ -11,65 +11,31 @@ extension StarterGuides {
     static var extraGuides: [GuideDefinition] { [
         GuideDefinition(
             id: "ink-mark",
-            level: .starter,
-            title: (ko: "화면에 표시하며 묻기", en: "Mark the screen while you ask"),
-            summary: (ko: "물어보는 동안 화면에 점이나 동그라미를 그려서 어디를 말하는지 알려줘요.",
-                      en: "Draw a dot or a circle while you ask, so Picky knows exactly where you mean."),
             steps: [
-                .init(clip: inkDraw, caption: (
-                    ko: "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 말하면서 화면을 표시해요. 클릭하면 점이, 드래그하면 자유 곡선이 남아요. 빠른 입력 중에도 똑같이 그릴 수 있어요.",
-                    en: "Hold the Push-to-Talk shortcut (Control + Option by default), talk, and mark the screen. A click leaves a dot; a drag draws a freehand stroke. You can draw the same way while Quick Input is open.")),
-                .init(clip: inkReply, caption: (
-                    ko: "손을 떼면 표시한 곳이 스크린샷에 맞춰져 요청과 함께 가요. 답이 표시한 곳을 직접 가리킬 수 있어요.",
-                    en: "Let go and your marks are mapped onto the screenshot and sent with the request. The answer can point right at the area you marked.")),
+                .init(clip: inkDraw),
+                .init(clip: inkReply),
             ]
         ),
         GuideDefinition(
             id: "screen-context",
-            level: .starter,
-            title: (ko: "어떤 화면이 같이 가는지", en: "See which screen is shared"),
-            summary: (ko: "요청에 담길 화면은 파란 테두리로 보여요. 보내고 싶지 않으면 뺄 수 있어요.",
-                      en: "A blue edge marks the screen that goes with your request. Leave it out if you prefer."),
             steps: [
-                .init(clip: ctxShown, caption: (
-                    ko: "눌러서 말하는 동안이나 빠른 입력을 열어 둔 동안, 요청에 담길 화면의 가장자리가 파랗게 빛나요. 위쪽 캡슐에는 ‘다음 요청에 이 화면을 포함해요’가 떠요.",
-                    en: "While you hold Push-to-Talk or have Quick Input open, the edge of every screen that goes with your request glows blue. A capsule at the top reads “Include this screen with the next request.”")),
-                .init(clip: ctxToggle, caption: (
-                    ko: "캡슐의 ‘취소’를 누르면 이 화면은 이번 요청에서 빠지고 파란 테두리도 사라져요. ‘포함’을 누르면 다시 넣어요. 화면이 여러 개면 화면마다 캡슐이 따로 떠요.",
-                    en: "Click Cancel on the capsule to leave this screen out of the request; the blue edge goes away. Click Include to put it back. With several displays, each one gets its own capsule.")),
+                .init(clip: ctxShown),
+                .init(clip: ctxToggle),
             ]
         ),
         GuideDefinition(
             id: "clear-stop",
-            level: .starter,
-            title: (ko: "답 지우고 멈추기", en: "Clear a drawing or stop a reply"),
-            summary: (ko: "화면에 남은 그림은 지우고, 진행 중인 답변은 중간에 멈춰요.",
-                      en: "Clear drawings left on screen, or stop an answer while it is in progress."),
             steps: [
-                .init(clip: clearDrawing, caption: (
-                    ko: "답이 끝난 뒤에도 화면에 그림이 남아 있으면 아래쪽 가운데에 ‘낙서 지우기’가 떠요. 누르면 그림이 사라져요.",
-                    en: "If drawings stay on screen after the reply, “Clear drawing” appears at the lower center. Click it to remove them.")),
-                .init(clip: stopClick, caption: (
-                    ko: "Picky가 답하는 동안 화면 위쪽에 ‘응답 중지’가 떠요. 누르면 지금 답변을 멈춰요. 이미 Pickle에 넘긴 일은 멈추지 않아요.",
-                    en: "While Picky is answering, “Stop” appears at the top of the screen. Click it to stop the current answer. Work already handed to a Pickle keeps going.")),
-                .init(clip: stopEsc, caption: (
-                    ko: "키보드로는 Esc를 두 번 눌러요. 첫 번째에 ‘한 번 더 눌러서 중지’로 바뀌고, 0.8초 안에 한 번 더 누르면 ‘중지됨’이 떠요.",
-                    en: "From the keyboard, press Escape twice. The first press changes the pill to “press once more to stop”; press again within 0.8 seconds and it reads “Stopped.”")),
+                .init(clip: clearDrawing),
+                .init(clip: stopClick),
+                .init(clip: stopEsc),
             ]
         ),
         GuideDefinition(
             id: "hub-tour",
-            level: .starter,
-            title: (ko: "Hub 둘러보기", en: "Tour the Hub"),
-            summary: (ko: "메뉴 막대에서 Hub를 열고 대시보드와 최근 대화를 살펴봐요.",
-                      en: "Open Hub from the menu bar and look at the Dashboard and Recent Conversation."),
             steps: [
-                .init(clip: hubOpen, caption: (
-                    ko: "메뉴 막대의 Picky 아이콘을 누르면 Hub가 창으로 열려요. 창을 닫아도 Picky와 Pickle은 그대로 실행돼요. 닫을 때는 Cmd + W를 눌러요.",
-                    en: "Click the Picky icon in the menu bar to open Hub in its own window. Closing it does not quit Picky or stop your Pickles. Press Cmd + W to close it.")),
-                .init(clip: hubConversation, caption: (
-                    ko: "왼쪽 목록에서 페이지를 골라요. 대시보드에서는 Picky와 함께한 날과 가이드, 빠른 시작을 보고, ‘최근 대화’에서는 Picky와 나눈 대화를 봐요. 아래 입력창으로 바로 메시지도 보낼 수 있어요.",
-                    en: "Pick a page in the sidebar. The Dashboard shows your days with Picky, guides, and Quick Start; Conversation shows your chat with Picky. You can send a message right from the composer at the bottom.")),
+                .init(clip: hubOpen),
+                .init(clip: hubConversation),
             ]
         ),
     ] }

@@ -8,107 +8,49 @@ enum AdvancedGuides {
     static var all: [GuideDefinition] { [
         GuideDefinition(
             id: "teach-rules",
-            level: .advanced,
-            title: (ko: "Picky에게 규칙 가르치기", en: "Teach Picky a rule"),
-            summary: (ko: "계속 지켜 줬으면 하는 규칙을 말하면 Picky가 AGENTS.md에 적어 둬요.",
-                      en: "Tell Picky a rule to keep, and it writes the rule into AGENTS.md."),
             steps: [
-                .init(clip: ruleSpeak, caption: (
-                    ko: "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채, 계속 지켜 줬으면 하는 규칙을 말해요. 예를 들면 \"앞으로 picky 레포 얘기하면 ~/Projects/picky에서 Pickle 시작해줘\"처럼요.",
-                    en: "Hold the Push-to-Talk shortcut (Control + Option by default) and say a rule you want kept, such as \"From now on, when I mention the picky repo, start the Pickle in ~/Projects/picky\".")),
-                .init(clip: ruleReply, caption: (
-                    ko: "Picky는 이번 요청에 규칙을 따르면서 AGENTS.md에 규칙을 적고, 어느 섹션을 바꿨는지 알려줘요. Pickle을 어떻게 돌릴지에 관한 규칙은 Pickle execution 섹션에 들어가요.",
-                    en: "Picky follows the rule for this request, writes it into AGENTS.md, and tells you which section changed. Rules about how to run a Pickle go under the Pickle execution section.")),
-                .init(clip: ruleFile, caption: (
-                    ko: "규칙은 Picky 작업 폴더의 AGENTS.md(기본 위치 ~/Library/Application Support/Picky/Workspace)에 남고, 다음 메인 세션부터 자동으로 적용돼요. 이 파일은 직접 열어 고쳐도 돼요.",
-                    en: "The rule stays in AGENTS.md in Picky's workspace (~/Library/Application Support/Picky/Workspace by default) and applies from the next main session. You can also open and edit the file yourself.")),
+                .init(clip: ruleSpeak),
+                .init(clip: ruleReply),
+                .init(clip: ruleFile),
             ]
         ),
         GuideDefinition(
             id: "terminal-resume",
-            level: .advanced,
-            title: (ko: "터미널로 이어가기", en: "Continue in your terminal"),
-            summary: (ko: "Pickle의 Pi 세션을 내 터미널에서 이어 쓰고, 한 일을 카드로 가져와요.",
-                      en: "Continue a Pickle's Pi session in your own terminal, then bring the work back to its card."),
             steps: [
-                .init(clip: resumeCopy, caption: (
-                    ko: "Pickle 카드 오른쪽 위의 ⋯ 메뉴에서 재개 명령 복사를 눌러요. Pi 세션 파일이 있는 Pickle이면 `cd <작업 폴더> && pi --session <파일>` 명령이 클립보드에 복사돼요.",
-                    en: "Open the ⋯ menu at the top right of the Pickle card and choose Copy resume command. For a Pickle with a Pi session file, `cd <working folder> && pi --session <file>` goes to your clipboard.")),
-                .init(clip: resumeTerminal, caption: (
-                    ko: "복사한 명령을 터미널에 붙여 넣으면 같은 Pi 세션을 Pi TUI에서 이어서 쓸 수 있어요.",
-                    en: "Paste the command into your own terminal to keep working in the same Pi session in the Pi TUI.")),
-                .init(clip: resumeSync, caption: (
-                    ko: "다시 카드로 돌아와 ⋯ 메뉴의 Pi 세션에서 동기화를 눌러요. 터미널에서 나눈 대화가 카드로 들어오고, 몇 개를 가져왔는지 알려줘요.",
-                    en: "Back on the card, choose Sync from Pi session in the ⋯ menu. The conversation from the terminal comes into the card, and Picky says how many messages it added.")),
+                .init(clip: resumeCopy),
+                .init(clip: resumeTerminal),
+                .init(clip: resumeSync),
             ]
         ),
         GuideDefinition(
             id: "scheduled-jobs",
-            level: .advanced,
-            title: (ko: "예약 작업", en: "Scheduled jobs"),
-            summary: (ko: "반복 일정을 말로 만들고, Hub 캘린더에서 실행 기록과 예정을 확인해요.",
-                      en: "Create a recurring job by asking, then check its runs and plan in the Hub calendar."),
             steps: [
-                .init(clip: scheduleAsk, caption: (
-                    ko: "Cron 플러그인이 설치돼 있으면 Picky에게 반복 일정을 말이나 글로 알려 주세요. 예약 작업은 대화로 만들고 관리해요.",
-                    en: "With the Cron plugin installed, tell Picky a recurring schedule by voice or text. You create and manage scheduled jobs by talking to Picky.")),
-                .init(clip: scheduleCalendar, caption: (
-                    ko: "Hub의 예약 캘린더를 열어요. 기본 화면 작업별은 작업마다 한 줄씩 보여줘요. 실행한 기록은 날짜 칸에 색으로 남고, 다음 예약은 파란 테두리, 그 뒤의 예상 실행은 점선 칸으로 보여요.",
-                    en: "Open Schedule in Hub. The default By job view shows one row per job. Recorded runs are colored on each day, the next scheduled run has a blue outline, and later estimated runs are dashed.")),
-                .init(clip: scheduleDetail, caption: (
-                    ko: "칸을 누르면 그날의 실행 기록이 열리고, 항목을 누르면 그 실행의 작업 지침을 읽고 복사할 수 있어요. 이 캘린더는 읽기 전용이라 일정은 Picky에게 말해서 바꿔요.",
-                    en: "Click a mark to see that day's runs, then click an entry to read and copy that run's instructions. The calendar is read-only, so ask Picky to change a schedule.")),
+                .init(clip: scheduleAsk),
+                .init(clip: scheduleCalendar),
+                .init(clip: scheduleDetail),
             ]
         ),
         GuideDefinition(
             id: "mcp-servers",
-            level: .advanced,
-            title: (ko: "MCP 서버 연결", en: "Connect an MCP server"),
-            summary: (ko: "MCP 서버를 추가하고, 메인 Picky만 쓰게 할지 정해요.",
-                      en: "Add an MCP server and choose whether only main Picky can use it."),
             steps: [
-                .init(clip: mcpList, caption: (
-                    ko: "Hub의 플러그인에서 MCP 서버 탭을 열고 서버 추가를 눌러요. 서버 항목 하나와 이름을 넣거나, 다른 앱의 mcpServers 블록을 통째로 붙여 넣을 수 있어요.",
-                    en: "In Hub, open Plugins, then the MCP servers tab, and press Add server. Enter one server entry and a name, or paste a whole mcpServers block from another app.")),
-                .init(clip: mcpAdded, caption: (
-                    ko: "추가한 서버는 연결 상태와 도구 수와 함께 목록에 나타나요. 사용 범위를 메인 Picky만으로 바꾸면 Pickle에서는 이 서버를 쓰지 않아요. 변경은 실행 중인 세션에 자동으로 적용돼요.",
-                    en: "The new server appears with its connection state and tool count. Set Available to → Main Picky only and Pickles won't use it. Changes apply to live sessions automatically.")),
+                .init(clip: mcpList),
+                .init(clip: mcpAdded),
             ]
         ),
         GuideDefinition(
             id: "phone-access",
-            level: .advanced,
-            title: (ko: "폰에서 이어가기", en: "Continue on your phone"),
-            summary: (ko: "웹 접속을 켜고 폰을 연결해, 자리를 비운 사이에도 Pickle을 확인해요.",
-                      en: "Turn on web access and pair your phone to check on Pickles while you're away."),
             steps: [
-                .init(clip: phoneSetup, caption: (
-                    ko: "Hub의 웹 접속에서 웹 접속 사용을 켜고, 원격 접속에서 폰이 Mac에 닿는 방법을 골라요. Tailscale Serve나 Cloudflare Tunnel처럼 직접 마련한 경로만 쓸 수 있어요.",
-                    en: "In Hub, open Web access, turn on Use web access, and choose how your phone reaches this Mac under Remote access. Only a path you set up yourself works: Tailscale Serve or Cloudflare Tunnel.")),
-                .init(clip: phonePair, caption: (
-                    ko: "기기 연결을 누르면 QR 코드와 연결 코드가 나와요. 폰 브라우저에서 주소를 열어 홈 화면에 추가하고, 그 앱에서 QR 코드를 스캔하거나 코드를 입력해요. 연결한 기기는 목록에 보여요.",
-                    en: "Press Connect a device to get a QR code and a pairing code. On the phone, open the address, add it to the Home Screen, then scan the QR code or type the code in that app. Paired devices are listed below.")),
-                .init(clip: phoneUse, caption: (
-                    ko: "폰에서는 목록에서 Pickle을 열어요. Mac의 대화 카드와 비슷하게 보이고, 입력을 기다리는 질문에는 버튼으로 바로 답할 수 있어요.",
-                    en: "On the phone, open a Pickle from the list. It looks like the card on your Mac, and you can answer a question it is waiting on with a tap.")),
+                .init(clip: phoneSetup),
+                .init(clip: phonePair),
+                .init(clip: phoneUse),
             ]
         ),
         GuideDefinition(
             id: "pi-handoff",
-            level: .advanced,
-            title: (ko: "Pi에서 Picky로 넘기기", en: "Hand a Pi session to Picky"),
-            summary: (ko: "Pi 터미널에서 하던 일을 새 Pickle로 넘겨 이어가요.",
-                      en: "Hand the work from a Pi terminal to a new Pickle and keep going."),
             steps: [
-                .init(clip: handoffType, caption: (
-                    ko: "Pi 터미널에서 작업하다가 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 `continue`가 전달돼요. Hub의 플러그인에서 'Pi 대화 가져오기 명령'을 설치하고, Pi에서 `/reload`를 한 번 실행해 두어야 해요.",
-                    en: "While working in a Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, `continue` is sent. Install \"Pi conversation handoff\" from Hub → Plugins first and run `/reload` in Pi once.")),
-                .init(clip: handoffDock, caption: (
-                    ko: "Pi가 작업 중이면 그 턴을 멈추고, Picky가 새 Pickle을 만들어 Dock에 추가해요. Pi에는 새 Pickle의 제목이 알림으로 나와요. Pi가 쉬는 중이면 새 작업을 시작하지 않고 완료된 Pickle 카드로 Dock에 고정해요.",
-                    en: "If Pi is mid-turn, it stops that turn and Picky creates a new Pickle in the Dock. Pi prints the new Pickle's title. If Pi is idle, nothing new runs: Picky pins a completed Pickle card in the Dock instead.")),
-                .init(clip: handoffCard, caption: (
-                    ko: "Dock에서 새 Pickle을 열면 방금 입력한 지시가 첫 메시지로 들어 있고 작업이 바로 이어져요. Pi 세션 파일과 작업 폴더, 최근 대화가 맥락으로 함께 넘어가요.",
-                    en: "Open the new Pickle from the Dock: your instruction is its first message and the work continues right away. The Pi session file, working folder, and recent messages come along as context.")),
+                .init(clip: handoffType),
+                .init(clip: handoffDock),
+                .init(clip: handoffCard),
             ]
         ),
     ] }

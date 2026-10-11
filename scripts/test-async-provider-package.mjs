@@ -22,7 +22,7 @@ try {
     await mkdir(dir, { recursive: true });
     const name = `@ryan_nookpi/pi-extension-${id}`;
     const tool = id === "bash-async" ? "bash_async" : "subagent";
-    const imports = id === "subagent" ? `import YAML from 'yaml'; import { query } from '@anthropic-ai/claude-agent-sdk'; if (!YAML || !query) throw new Error('Dependency not loaded');\n` : "";
+    const imports = id === "subagent" ? `import YAML from 'yaml'; if (!YAML) throw new Error('Dependency not loaded');\n` : "";
     await writeFile(join(dir, "index.ts"), `${imports}export default function(pi) { pi.registerTool({name:${JSON.stringify(tool)},label:'Packed',description:'Packed',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'packed-ready'}]})}); }\n`);
     await writeFile(join(dir, "package.json"), JSON.stringify({ name, version, type: "module", pi: { extensions: ["./index.ts"] } }));
     const files = {};
@@ -45,7 +45,7 @@ try {
   const loaded = services.resourceLoader.getExtensions();
   assert.deepEqual(loaded.errors, [], "Standalone provider extensions must load without errors");
   assert.deepEqual(loaded.extensions.flatMap((extension) => [...extension.tools.keys()]).sort(), ["bash_async", "subagent"]);
-  for (const dep of ["yaml", "@anthropic-ai/claude-agent-sdk"]) {
+  for (const dep of ["yaml"]) {
     const path = await realpath(join(runtime, "async-task-providers/node_modules", dep));
     assert.ok(path.startsWith(runtime), `Dependency escaped standalone runtime: ${path}`);
   }

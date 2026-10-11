@@ -30,7 +30,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SubagentAsyncTasks } from "./async-task-lifecycle.js";
 import { HANG_CHECK_INTERVAL_MS } from "./constants.js";
+import { guardQueuedDeliveries } from "./delivery-guard.js";
 import { SUBAGENT_COMMANDS, SUBAGENT_SHORTCUTS, type SubagentCommandName } from "./registration-manifest.js";
+import { handleRunningReminderContext, ReminderAnchors } from "./running-reminder.js";
 
 interface SubagentCore {
 	store: import("./store.js").SubagentStore;
@@ -40,7 +42,9 @@ interface SubagentCore {
 	lifecycle: typeof import("./lifecycle.js");
 }
 
-export default function (pi: ExtensionAPI) {
+export default function (host: ExtensionAPI) {
+	// Completions are queued while the agent is busy; the guard restores any the queue drops on Escape.
+	const pi = guardQueuedDeliveries(host);
 	const asyncTasks = new SubagentAsyncTasks(pi);
 	let core: SubagentCore | null = null;
 	let corePromise: Promise<SubagentCore> | null = null;
@@ -120,9 +124,11 @@ export default function (pi: ExtensionAPI) {
 
 	let hangCheckTimer: ReturnType<typeof setInterval> | undefined;
 	let sessionGeneration = 0;
+	const reminderAnchors = new ReminderAnchors();
 
 	pi.on("session_start", (_event, ctx) => {
 		const generation = ++sessionGeneration;
+		reminderAnchors.clear();
 		const sessionId = ctx.sessionManager.getSessionId();
 		// Fence tool admission synchronously, before lazy lifecycle work can yield.
 		try {
@@ -148,6 +154,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_shutdown", async (event) => {
 		++sessionGeneration;
+		reminderAnchors.clear();
 		asyncTasks.shutdown();
 		if (hangCheckTimer) {
 			clearInterval(hangCheckTimer);
@@ -166,6 +173,21 @@ export default function (pi: ExtensionAPI) {
 		const c = await loadCore();
 		await chain;
 		return c.commands.handleBeforeAgentStart(event, ctx, c.store);
+	});
+
+	// before_agent_start misses turns started by a delivered completion or a steer; context covers every
+	// LLM call, including the ones inside a tool loop. Reminders are pinned to the message they were first
+	// rendered after, so mid-turn requests keep them without moving the cached prefix.
+	// No core means no run was ever started, so there is nothing to wait for.
+	pi.on("context", (event, ctx) => {
+		if (!core || core.store.disposed) return;
+		let sessionFile: string | undefined;
+		try {
+			sessionFile = ctx.sessionManager.getSessionFile?.();
+		} catch {
+			sessionFile = undefined;
+		}
+		return handleRunningReminderContext(reminderAnchors, event.messages, core.store, sessionFile);
 	});
 
 	// If input arrives while the core is still loading, awaiting here lets the

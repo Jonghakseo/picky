@@ -165,7 +165,7 @@ describe("composeAgentdServices", () => {
       writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@ryan_nookpi/pi-extension-${id}`, version, pi: { extensions: ["./index.ts"] } }));
       lock.packages[id!] = { name: `@ryan_nookpi/pi-extension-${id}`, version: version!, files: Object.fromEntries(["index.ts", "package.json"].map((name) => [name, createHash("sha256").update(readFileSync(join(dir, name))).digest("hex")])) };
     }
-    for (const name of ["yaml", "@anthropic-ai/claude-agent-sdk"]) {
+    for (const name of ["yaml"]) {
       const dir = join(root, "node_modules", name);
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "package.json"), JSON.stringify({ name, main: "index.js" }));

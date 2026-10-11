@@ -51,7 +51,6 @@ export function qualifyAsyncProviders(root = join(agentdRoot, "async-task-provid
       if (id === "subagent") {
         const require = createRequire(entry);
         require.resolve("yaml");
-        require.resolve("@anthropic-ai/claude-agent-sdk");
       }
       return entry;
     });

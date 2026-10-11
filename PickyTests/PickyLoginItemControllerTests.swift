@@ -3,7 +3,9 @@
 //  PickyTests
 //
 //  Open-at-login: on by default only for a new install, and never turned back
-//  on after the user switched it off.
+//  on after the user switched it off. A fresh install's default registration is
+//  offered on the Hub dashboard until the user has seen or changed it, whether
+//  or not any permission is missing.
 //
 
 import Foundation
@@ -39,7 +41,11 @@ struct PickyLoginItemControllerTests {
         return PickySettingsStore(url: root.appendingPathComponent("Picky/settings.json"))
     }
 
-    @Test func aNewInstallOpensAtLoginByDefaultAndDoesNotReRegisterAfterTheUserTurnsItOff() {
+    private func settle(_ store: PickySettingsStore) async {
+        await PickySettingsPersistenceCoordinator.shared(for: store).flush()
+    }
+
+    @Test func aNewInstallOpensAtLoginByDefaultAndDoesNotReRegisterAfterTheUserTurnsItOff() async {
         let store = makeStore()
         let service = FakeLoginItemService(status: .disabled)
 
@@ -51,6 +57,7 @@ struct PickyLoginItemControllerTests {
         // The first-run checklist switch.
         firstLaunch.setOpenAtLogin(false)
         #expect(service.status == .disabled)
+        await settle(store)
 
         // Even if the next launch still looked fresh, the recorded choice wins.
         let nextLaunch = PickyLoginItemController(service: service, settingsStore: store)
@@ -59,10 +66,11 @@ struct PickyLoginItemControllerTests {
         #expect(!nextLaunch.isOn)
     }
 
-    @Test func turningItOffInSystemSettingsIsRespectedOnLaterLaunches() {
+    @Test func turningItOffInSystemSettingsIsRespectedOnLaterLaunches() async {
         let store = makeStore()
         let service = FakeLoginItemService(status: .disabled)
         PickyLoginItemController(service: service, settingsStore: store).applyLaunchPolicy(isFreshInstall: true)
+        await settle(store)
 
         service.status = .disabled // switched off in System Settings > Login Items
         let later = PickyLoginItemController(service: service, settingsStore: store)
@@ -72,15 +80,74 @@ struct PickyLoginItemControllerTests {
         #expect(!later.isOn)
     }
 
-    @Test func anUpgradeKeepsTheLoginItemStateFromTheEarlierBuild() {
+    @Test func anUpgradeKeepsTheLoginItemStateFromTheEarlierBuild() async {
         // Earlier builds registered on every launch; a disabled item means the user turned it off.
         let store = makeStore()
         let service = FakeLoginItemService(status: .disabled)
 
-        PickyLoginItemController(service: service, settingsStore: store).applyLaunchPolicy(isFreshInstall: false)
+        let controller = PickyLoginItemController(service: service, settingsStore: store)
+        controller.applyLaunchPolicy(isFreshInstall: false)
+        await settle(store)
 
         #expect(service.registerCount == 0)
         #expect(store.load().loginItemChoiceRecorded)
+        // The first-run row is only for the install that registered by default.
+        #expect(!controller.needsFirstRunReview)
+        #expect(!store.load().loginItemFirstRunReviewPending)
+    }
+
+    @Test func aFreshInstallKeepsOfferingTheChoiceAcrossRelaunchesUntilTheUserHasSeenIt() async {
+        let store = makeStore()
+        let service = FakeLoginItemService(status: .disabled)
+
+        let firstLaunch = PickyLoginItemController(service: service, settingsStore: store)
+        firstLaunch.applyLaunchPolicy(isFreshInstall: true)
+        #expect(firstLaunch.needsFirstRunReview)
+        await settle(store)
+
+        // The app quit before the dashboard was ever shown.
+        let relaunch = PickyLoginItemController(service: service, settingsStore: store)
+        relaunch.applyLaunchPolicy(isFreshInstall: false)
+        #expect(relaunch.needsFirstRunReview)
+        #expect(service.registerCount == 1)
+
+        relaunch.acknowledgeFirstRunChoice()
+        #expect(!relaunch.needsFirstRunReview)
+        await settle(store)
+
+        let laterLaunch = PickyLoginItemController(service: service, settingsStore: store)
+        laterLaunch.applyLaunchPolicy(isFreshInstall: false)
+        #expect(!laterLaunch.needsFirstRunReview)
+        #expect(service.registerCount == 1)
+    }
+
+    @Test func switchingTheLoginItemEndsTheFirstRunReview() async {
+        let store = makeStore()
+        let service = FakeLoginItemService(status: .disabled)
+        let controller = PickyLoginItemController(service: service, settingsStore: store)
+        controller.applyLaunchPolicy(isFreshInstall: true)
+
+        controller.setOpenAtLogin(false)
+        await settle(store)
+
+        #expect(!controller.needsFirstRunReview)
+        #expect(!PickyLoginItemController(service: service, settingsStore: store).needsFirstRunReview)
+    }
+
+    @Test func theChoiceShowsOnThePermissionChecklistOrAloneButNotOnceAcknowledged() {
+        // Permissions missing: the checklist hosts it, as before.
+        #expect(PickyLoginItemChoicePlacement.resolve(permissionsGranted: false, firstRunReviewPending: true) == .setupChecklist)
+        #expect(PickyLoginItemChoicePlacement.resolve(permissionsGranted: false, firstRunReviewPending: false) == .setupChecklist)
+        // Reinstall with surviving permissions: still offered on its own.
+        #expect(PickyLoginItemChoicePlacement.resolve(permissionsGranted: true, firstRunReviewPending: true) == .standalone)
+        #expect(PickyLoginItemChoicePlacement.resolve(permissionsGranted: true, firstRunReviewPending: false) == .hidden)
+    }
+
+    @Test func settingsFromEarlierBuildsDoNotPretendAFirstRunReviewIsPending() throws {
+        let legacy = Data(#"{"loginItemChoiceRecorded": true}"#.utf8)
+        let decoded = try JSONDecoder().decode(PickySettings.self, from: legacy)
+        #expect(decoded.loginItemChoiceRecorded)
+        #expect(!decoded.loginItemFirstRunReviewPending)
     }
 
     @Test func aFailedChangeIsShownAndTheSwitchKeepsMacOSState() {

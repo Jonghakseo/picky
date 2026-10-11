@@ -8,6 +8,8 @@ This document describes the current user-facing behavior: menu bar usage, shortc
 
 Picky is menu-bar-first. On launch, click the Picky icon in the macOS menu bar to open Picky Hub, its regular macOS workspace window. Picky appears in the Dock and app switcher only while that Hub window is open.
 
+Picky runs on Apple Silicon Macs with macOS 14.2 or later. Intel Macs are not supported.
+
 If setup is incomplete, Picky opens Hub automatically and shows the required prerequisites on the Dashboard.
 
 Required items:

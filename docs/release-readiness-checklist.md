@@ -83,7 +83,7 @@
 - [ ] 화면 기록 허용이 감지되면 "다시 시작" 버튼을 띄운다(`PickyRelauncher` 재사용, `Picky/App/Settings/PickyRestartRequirement.swift`).
 - [ ] 화면 기록 false negative 보정 함수를 실제 게이트에 연결하거나 제거한다(`Picky/App/WindowPositionManager.swift:87-112`, 호출처는 테스트뿐).
 - [ ] 로그인 시 자동 실행: 동의를 받거나 설정 토글을 둔다. 사용자가 끈 상태를 다시 켜지 않는다(`Picky/PickyApp.swift:911-921`).
-- [ ] 지원 아키텍처를 README에 명시한다. Intel에서 나오는 "재설치" 안내를 고친다(`PickyAgentDaemonLauncher.swift:970-983`).
+- [x] 지원 아키텍처를 README에 명시한다. Intel에서 나오는 "재설치" 안내를 고친다(`PickyAgentDaemonLauncher.swift:970-983`). 프로젝트 레벨 `ARCHS = arm64`로 앱을 arm64 전용으로 고정해 Intel에서는 macOS가 실행 전에 막는다. 런처 문구까지 갈 일이 없어 그대로 둔다. README·매뉴얼 §1에 명시
 
 ### 2.3 빌드와 배포
 

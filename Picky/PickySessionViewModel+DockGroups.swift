@@ -175,7 +175,7 @@ extension PickySessionListViewModel {
             Task { @MainActor in
                 do {
                     _ = try await self.manageDockGroups(.init(action: .archiveGroup, groupId: id, name: nil, sessionIds: []))
-                } catch { self.lastError = error.localizedDescription }
+                } catch { self.reportActionFailure(.archiveGroup, error: error) }
             }
         }
     }

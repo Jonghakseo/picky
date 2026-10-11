@@ -55,6 +55,26 @@ final class PickyHUDOverlayManager {
 
     var panelsByDisplayID: [CGDirectDisplayID: PanelEntry] = [:]
     private var archiveUndoToastsByDisplayID: [CGDirectDisplayID: ArchiveUndoToastEntry] = [:]
+    private var actionFailureCancellable: AnyCancellable?
+    private var daemonHealthCancellable: AnyCancellable?
+    private var daemonHealthStore: PickyDaemonHealthStore?
+    private var onShowDaemonHealthDetails: (() -> Void)?
+    private lazy var noticePanels = PickyHUDNoticePanelsController(environment: .init(
+        makeHostingView: { [weak self] content in
+            guard let self else { return NSView() }
+            let root = PickyAppFontScaleRoot(store: self.fontScaleStore) {
+                content
+                    .environmentObject(self.appearanceStore)
+                    .modifier(PickyPreferredColorSchemeModifier(store: self.appearanceStore))
+            }
+            return NSHostingView(rootView: LocalizedHostingRoot { root })
+        },
+        isDockVisible: { [weak self] in self?.visibilityStore.isVisible(for: $0) ?? false },
+        screen: { [weak self] in self?.screen(for: $0) },
+        hudDisplayIDs: { [weak self] in (self?.panelsByDisplayID.keys).map { $0.sorted() } ?? [] },
+        onHealthAction: { [weak self] in self?.daemonHealthStore?.perform($0) },
+        onShowHealthDetails: { [weak self] in self?.onShowDaemonHealthDetails?() }
+    ))
     private var screenParametersObserver: NSObjectProtocol?
     private var settingsObserver: NSObjectProtocol?
     private var defaultDockSizePreset: PickyHUDDockSizePreset
@@ -230,6 +250,24 @@ final class PickyHUDOverlayManager {
             }
         startScreenParametersObserver()
         startSettingsObserver()
+        actionFailureCancellable = viewModel.actionFailures
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] failure in
+                guard let self else { return }
+                let displayID = self.displayID(at: NSEvent.mouseLocation)
+                if let displayID { self.hideArchiveUndoToast(displayID: displayID) }
+                self.noticePanels.showError(failure, preferredDisplayID: displayID)
+            }
+    }
+
+    /// Mirrors the primary daemon's health in a persistent HUD panel. `onShowDetails`
+    /// opens the Hub dashboard, which keeps the full recovery actions.
+    func attachDaemonHealth(_ store: PickyDaemonHealthStore, onShowDetails: @escaping () -> Void) {
+        daemonHealthStore = store
+        onShowDaemonHealthDetails = onShowDetails
+        daemonHealthCancellable = store.$presentation
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] presentation in self?.noticePanels.setHealth(presentation) }
     }
 
     /// Opens the given session in the HUD dock. Used when the user taps a macOS
@@ -291,6 +329,7 @@ final class PickyHUDOverlayManager {
     func stop() {
         visibilityCancellable = nil
         dockSnapshotCancellable = nil
+        actionFailureCancellable = nil
         stopScreenParametersObserver()
         stopSettingsObserver()
         viewModel.stop()
@@ -307,6 +346,7 @@ final class PickyHUDOverlayManager {
                 entry.panel.orderOut(nil)
             }
         }
+        noticePanels.sync()
     }
 
     private func tearDownPanels() {
@@ -323,6 +363,7 @@ final class PickyHUDOverlayManager {
         panelsByDisplayID.removeAll()
         actualPanelVisibilityStore.removeAllPanels()
         archiveUndoToastsByDisplayID.removeAll()
+        noticePanels.tearDown()
     }
 
     // MARK: - Panel sync
@@ -373,6 +414,7 @@ final class PickyHUDOverlayManager {
                 }
             )
         )
+        noticePanels.sync()
     }
 
     func makePanelEntry(displayID: CGDirectDisplayID) -> PanelEntry {
@@ -668,7 +710,7 @@ final class PickyHUDOverlayManager {
         // window frame is already an accurate content bound.
         return archiveUndoToastsByDisplayID.values.contains {
             $0.panel.isVisible && $0.panel.frame.contains(screenPoint)
-        }
+        } || noticePanels.contains(screenPoint)
     }
 
     private func resizePanel(
@@ -874,6 +916,8 @@ final class PickyHUDOverlayManager {
     func showArchiveUndoToast(displayID: CGDirectDisplayID, sessionID: String, title: String) {
         guard visibilityStore.isVisible(for: displayID), screen(for: displayID) != nil else { return }
         let toast = PickyHUDArchiveUndoToast(sessionID: sessionID, title: title)
+        // Both toasts share the bottom-right slot; the newer one replaces the older.
+        noticePanels.hideError(on: displayID)
         var entry = archiveUndoToastsByDisplayID[displayID] ?? makeArchiveUndoToastEntry()
         entry.dismissTask?.cancel()
         entry.toast = toast

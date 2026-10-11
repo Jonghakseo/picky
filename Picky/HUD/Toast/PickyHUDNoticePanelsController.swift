@@ -1,0 +1,211 @@
+//
+//  PickyHUDNoticePanelsController.swift
+//  Picky
+//
+//  Owns the HUD's notice panels that are not tied to a single session card:
+//  the transient session-action error toast and the persistent daemon health
+//  panel. The overlay manager forwards visibility, screen, and teardown events;
+//  this type decides which display shows what.
+//
+
+import AppKit
+import SwiftUI
+
+@MainActor
+final class PickyHUDNoticePanelsController {
+    struct Environment {
+        /// Wraps notice content with the HUD's appearance, font scale, and localization.
+        let makeHostingView: (AnyView) -> NSView
+        let isDockVisible: (CGDirectDisplayID) -> Bool
+        let screen: (CGDirectDisplayID) -> NSScreen?
+        /// Displays that currently have a HUD panel, in a stable order.
+        let hudDisplayIDs: () -> [CGDirectDisplayID]
+        let onHealthAction: (PickyDaemonHealthAction) -> Void
+        let onShowHealthDetails: () -> Void
+    }
+
+    static let errorToastDurationNanoseconds = PickyHUDArchiveUndoToastPolicy.durationNanoseconds
+    static let errorToastContentWidth: CGFloat = 308
+    static let errorToastInset: CGFloat = 16
+
+    private struct ErrorToastEntry {
+        let panel: PickyHUDPanel
+        var dismissTask: Task<Void, Never>?
+        var failure: PickySessionActionFailure
+    }
+
+    private let environment: Environment
+    private var errorToastsByDisplayID: [CGDirectDisplayID: ErrorToastEntry] = [:]
+    private var healthPanelsByDisplayID: [CGDirectDisplayID: PickyHUDPanel] = [:]
+    private var healthPresentation: PickyDaemonHealthPresentation?
+    /// The presentation the user closed. A different presentation (new cause,
+    /// restarting after failure) shows again; the Hub card keeps showing it.
+    private var dismissedHealthPresentation: PickyDaemonHealthPresentation?
+
+    init(environment: Environment) {
+        self.environment = environment
+    }
+
+    // MARK: - Session action error toast
+
+    /// Shows on the display under the pointer when the dock is visible there,
+    /// otherwise on the first display with a visible dock. A newer toast replaces
+    /// an older one; toasts never stack.
+    func showError(_ failure: PickySessionActionFailure, preferredDisplayID: CGDirectDisplayID?) {
+        let visible = environment.hudDisplayIDs().filter(environment.isDockVisible)
+        guard let displayID = preferredDisplayID.flatMap({ visible.contains($0) ? $0 : nil }) ?? visible.first,
+              let screen = environment.screen(displayID) else { return }
+        for other in errorToastsByDisplayID.keys where other != displayID { hideError(on: other) }
+
+        let panel = errorToastsByDisplayID[displayID]?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
+        errorToastsByDisplayID[displayID]?.dismissTask?.cancel()
+        let content = PickyHUDToastView(
+            tone: .error,
+            systemImage: "exclamationmark.circle.fill",
+            title: Text(L10n.t(failure.action.titleKey)),
+            detail: Text(verbatim: failure.reason),
+            detailLineLimit: 2,
+            onDismiss: { [weak self] in self?.hideError(on: displayID, expectedID: failure.id) }
+        )
+        .help(failure.reason)
+        .accessibilityElement(children: .combine)
+        .frame(width: Self.errorToastContentWidth)
+        .padding(Self.errorToastInset)
+        let hostingView = environment.makeHostingView(AnyView(content))
+        let size = CGSize(width: Self.errorToastContentWidth + Self.errorToastInset * 2, height: ceil(hostingView.fittingSize.height))
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+        panel.setFrame(PickyHUDArchiveUndoToastLayout.panelFrame(visibleFrame: screen.visibleFrame, panelSize: size), display: true)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = PickyHUDExpansion.duration
+            panel.animator().alphaValue = 1
+        }
+        let task = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.errorToastDurationNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.hideError(on: displayID, expectedID: failure.id)
+        }
+        errorToastsByDisplayID[displayID] = ErrorToastEntry(panel: panel, dismissTask: task, failure: failure)
+    }
+
+    /// Hides the error toast on `displayID`. Used when the archive undo toast takes the same slot.
+    func hideError(on displayID: CGDirectDisplayID, expectedID: UUID? = nil) {
+        guard let entry = errorToastsByDisplayID[displayID] else { return }
+        if let expectedID, entry.failure.id != expectedID { return }
+        entry.dismissTask?.cancel()
+        errorToastsByDisplayID.removeValue(forKey: displayID)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = PickyHUDExpansion.duration
+            entry.panel.animator().alphaValue = 0
+        } completionHandler: { [weak self, weak panel = entry.panel] in
+            Task { @MainActor in
+                // A replacement toast on the same display reuses nothing from this panel.
+                guard let panel, self?.errorToastsByDisplayID[displayID]?.panel !== panel else { return }
+                panel.orderOut(nil)
+                panel.contentView = nil
+            }
+        }
+    }
+
+    // MARK: - Daemon health panel
+
+    func setHealth(_ presentation: PickyDaemonHealthPresentation?) {
+        healthPresentation = presentation
+        if presentation == nil { dismissedHealthPresentation = nil }
+        rebuildHealthPanels()
+    }
+
+    private func dismissHealth() {
+        dismissedHealthPresentation = healthPresentation
+        rebuildHealthPanels()
+    }
+
+    private var visibleHealthPresentation: PickyDaemonHealthPresentation? {
+        guard let healthPresentation, healthPresentation != dismissedHealthPresentation else { return nil }
+        return healthPresentation
+    }
+
+    private func rebuildHealthPanels() {
+        for panel in healthPanelsByDisplayID.values {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+        healthPanelsByDisplayID.removeAll()
+        guard let presentation = visibleHealthPresentation else { return }
+        for displayID in environment.hudDisplayIDs() {
+            let panel = PickyHUDArchiveUndoToastPanelFactory.makePanel()
+            let content = PickyHUDDaemonHealthPanelRoot(
+                presentation: presentation,
+                onAction: { [weak self] in self?.environment.onHealthAction($0) },
+                onShowDetails: { [weak self] in self?.environment.onShowHealthDetails() },
+                onDismiss: { [weak self] in self?.dismissHealth() }
+            )
+            let hostingView = environment.makeHostingView(AnyView(content))
+            let size = CGSize(width: PickyHUDDaemonHealthPanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
+            hostingView.frame = NSRect(origin: .zero, size: size)
+            hostingView.autoresizingMask = [.width, .height]
+            panel.contentView = hostingView
+            healthPanelsByDisplayID[displayID] = panel
+        }
+        sync()
+    }
+
+    // MARK: - Overlay manager hooks
+
+    /// Repositions panels and follows dock visibility. Drops panels for displays that went away.
+    func sync() {
+        let live = Set(environment.hudDisplayIDs())
+        for displayID in errorToastsByDisplayID.keys where !live.contains(displayID) {
+            errorToastsByDisplayID.removeValue(forKey: displayID).map {
+                $0.dismissTask?.cancel()
+                $0.panel.orderOut(nil)
+            }
+        }
+        for (displayID, entry) in errorToastsByDisplayID {
+            guard let screen = environment.screen(displayID) else { continue }
+            entry.panel.setFrame(PickyHUDArchiveUndoToastLayout.panelFrame(visibleFrame: screen.visibleFrame, panelSize: entry.panel.frame.size), display: true)
+            if environment.isDockVisible(displayID) { entry.panel.orderFrontRegardless() } else { entry.panel.orderOut(nil) }
+        }
+        if Set(healthPanelsByDisplayID.keys) != live, visibleHealthPresentation != nil {
+            rebuildHealthPanels()
+            return
+        }
+        for (displayID, panel) in healthPanelsByDisplayID {
+            guard let screen = environment.screen(displayID) else { continue }
+            let frame = PickyHUDDaemonHealthPanelLayout.panelFrame(
+                visibleFrame: screen.visibleFrame,
+                panelSize: panel.contentView?.frame.size ?? panel.frame.size
+            )
+            if panel.frame.integral != frame.integral { panel.setFrame(frame, display: true) }
+            if environment.isDockVisible(displayID) { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+        }
+    }
+
+    func tearDown() {
+        for entry in errorToastsByDisplayID.values {
+            entry.dismissTask?.cancel()
+            entry.panel.orderOut(nil)
+            entry.panel.contentView = nil
+        }
+        errorToastsByDisplayID.removeAll()
+        for panel in healthPanelsByDisplayID.values {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+        healthPanelsByDisplayID.removeAll()
+    }
+
+    /// Notice panels are sized to their visible chrome, so the window frame is the content bound.
+    func contains(_ screenPoint: CGPoint) -> Bool {
+        errorToastsByDisplayID.values.contains { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) }
+            || healthPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
+    }
+
+    // MARK: - Test inspection
+
+    var visibleErrorToastDisplayIDs: Set<CGDirectDisplayID> { Set(errorToastsByDisplayID.keys) }
+    var healthPanelDisplayIDs: Set<CGDirectDisplayID> { Set(healthPanelsByDisplayID.keys) }
+}

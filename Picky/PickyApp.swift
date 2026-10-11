@@ -95,6 +95,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         )
     }()
     private lazy var daemonLauncher = PickyAgentDaemonLauncher(configuration: daemonConfiguration)
+    /// Daemon restart/failure state for the HUD status panel and the Hub dashboard card.
+    private lazy var daemonHealthStore = PickyDaemonHealthStore(launcher: daemonLauncher)
     private lazy var updaterController: PickyUpdaterController = {
         let settings = settingsStore.load()
         let controller = PickyUpdaterController(
@@ -411,7 +413,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 bundled: PickyExtensionsSectionViewModel()
             ),
             remoteAccess: remoteAccessController,
-            usageLimitsStore: Self.isRunningUnitTests ? nil : usageLimitsStore
+            usageLimitsStore: Self.isRunningUnitTests ? nil : usageLimitsStore,
+            daemonHealthStore: Self.isRunningUnitTests ? nil : daemonHealthStore
         )
         let hubWindowController = PickyHubWindowController(
             dependencies: hubDependencies,
@@ -434,6 +437,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         }
         if !Self.isRunningUnitTests {
             startUsageLimits(hubWindowController: hubWindowController)
+            wireDaemonHealth()
         }
         companionManager.start()
         // Auto-open the hub only when the user still needs to finish macOS
@@ -906,6 +910,35 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// General > Login Items, letting the user toggle it off if they want.
     private static var isRunningUnitTests: Bool {
         PickyRuntimeEnvironment.isRunningUnitTests
+    }
+
+    private func wireDaemonHealth() {
+        daemonHealthStore.actionHandler = { [weak self] action in
+            self?.performDaemonHealthAction(action)
+        }
+        hudOverlayManager.attachDaemonHealth(daemonHealthStore) { [weak self] in
+            self?.statusItemController?.showHub()
+            self?.hubNavigator.select(.dashboard)
+        }
+    }
+
+    private func performDaemonHealthAction(_ action: PickyDaemonHealthAction) {
+        switch action {
+        case .retry:
+            daemonLauncher.retryAfterFailure()
+        case .openDownloadPage:
+            NSWorkspace.shared.open(PickyDaemonHealthPresentation.downloadPageURL)
+        case .reportProblem:
+            statusItemController?.showFeedback()
+        case .viewLogs:
+            let logs = daemonConfiguration.appSupportRoot.appendingPathComponent("Logs", isDirectory: true)
+            let stderrLog = logs.appendingPathComponent("agentd.stderr.log")
+            if FileManager.default.fileExists(atPath: stderrLog.path) {
+                NSWorkspace.shared.activateFileViewerSelecting([stderrLog])
+            } else {
+                NSWorkspace.shared.open(logs)
+            }
+        }
     }
 
     private func registerAsLoginItemIfNeeded() {

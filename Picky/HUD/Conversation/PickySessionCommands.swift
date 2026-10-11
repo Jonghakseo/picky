@@ -13,6 +13,8 @@ import Foundation
 
 @MainActor
 protocol PickySessionCommands: AnyObject, PickyGitChipActionViewModelDispatch {
+    /// Reports a failed HUD-started action for the error toast. Remote and Hub callers must not use it.
+    func reportActionFailure(_ action: PickySessionFailedAction, error: Error)
     var screenContextTargetSessionID: String? { get }
     var screenContextTargetSticky: Bool { get }
     var slashCommandsBySessionID: [String: [PickySlashCommand]] { get }
@@ -137,6 +139,8 @@ protocol PickySessionCommands: AnyObject, PickyGitChipActionViewModelDispatch {
 @MainActor
 protocol PickyHUDSessionLifecycle: PickySessionCommands {
     var dockState: PickyHUDDockState { get }
+    /// HUD-started actions that failed; the overlay manager shows them as error toasts.
+    var actionFailures: PassthroughSubject<PickySessionActionFailure, Never> { get }
     func unreadFocusShortcutTargetSessionID() -> String?
     func start()
     func stop()

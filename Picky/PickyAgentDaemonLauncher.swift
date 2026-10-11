@@ -866,6 +866,16 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         launch()
     }
 
+    /// User-requested recovery after the launcher gave up (port taken, restart
+    /// limit, launch error). Begins a fresh run with the restart counter reset.
+    /// Does nothing while the daemon is still running or restarting on its own.
+    func retryAfterFailure() {
+        guard case .failedToStart = state else { return }
+        pickyDaemonLog("retry requested after terminal failure")
+        stop()
+        start()
+    }
+
     /// Stops without waiting for Node to exit, so callers on the main actor
     /// stay responsive. Use `stopAndWaitForExit()` when the process must be gone
     /// before the caller continues (app quit, bundle replacement).

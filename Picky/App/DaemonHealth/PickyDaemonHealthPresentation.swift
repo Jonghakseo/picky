@@ -1,0 +1,137 @@
+//
+//  PickyDaemonHealthPresentation.swift
+//  Picky
+//
+//  What the HUD status panel and the Hub dashboard card say when the local
+//  picky-agentd service is restarting or has stopped for good. Pure policy over
+//  the launcher's published state so both surfaces show the same cause, copy,
+//  and recovery actions.
+//
+
+import Foundation
+
+enum PickyDaemonHealthAction: String, Equatable, CaseIterable {
+    /// Stop the failed launcher and start a fresh run (restart counter reset).
+    case retry
+    /// Bundle files are missing; reinstalling is the only fix.
+    case openDownloadPage
+    case reportProblem
+    case viewLogs
+
+    var titleKey: String { "daemonHealth.action.\(rawValue)" }
+}
+
+struct PickyDaemonHealthPresentation: Equatable {
+    enum Kind: Equatable {
+        /// Informational. The launcher is still trying; no action is offered.
+        case restarting
+        /// Final. The launcher stopped trying until the user acts.
+        case failed
+    }
+
+    let kind: Kind
+    let title: String
+    let detail: String
+    /// One technical line for the Hub card (port, exit code, path). Never the only explanation.
+    let technicalDetail: String?
+    let primaryAction: PickyDaemonHealthAction?
+    let secondaryActions: [PickyDaemonHealthAction]
+
+    var allActions: [PickyDaemonHealthAction] { (primaryAction.map { [$0] } ?? []) + secondaryActions }
+
+    static let downloadPageURL = URL(string: "https://github.com/Jonghakseo/picky/releases/latest")!
+
+    /// The first restart usually completes within a second, so showing it only
+    /// flashes a panel. The panel appears from the second consecutive restart.
+    static let firstVisibleRestartAttempt = 2
+
+    static func make(
+        state: PickyDaemonLifecycleState,
+        terminalFailure: PickyDaemonTerminalFailure?,
+        nodeSource: PickyNodeSource
+    ) -> PickyDaemonHealthPresentation? {
+        switch state {
+        case .restarting(let attempt, _):
+            guard attempt >= firstVisibleRestartAttempt else { return nil }
+            return PickyDaemonHealthPresentation(
+                kind: .restarting,
+                title: L10n.t("daemonHealth.restarting.title"),
+                detail: L10n.t("daemonHealth.restarting.detail"),
+                technicalDetail: nil,
+                primaryAction: nil,
+                secondaryActions: []
+            )
+        case .failedToStart(let message):
+            let failure = terminalFailure
+                ?? PickyDaemonTerminalFailure(cause: .launchFailed, message: message)
+            return failed(failure, nodeSource: nodeSource)
+        case .stopped, .starting, .running, .crashed:
+            return nil
+        }
+    }
+
+    private static func failed(_ failure: PickyDaemonTerminalFailure, nodeSource: PickyNodeSource) -> PickyDaemonHealthPresentation {
+        let attempts = failure.restartAttempts > 0
+            ? L10n.t("daemonHealth.meta.attempts", failure.restartAttempts)
+            : nil
+        switch failure.cause {
+        case .portInUse:
+            // Ports and exit codes are identifiers: pass them as strings so no locale adds digit grouping.
+            let port = String(failure.port ?? 0)
+            return PickyDaemonHealthPresentation(
+                kind: .failed,
+                title: L10n.t("daemonHealth.portInUse.title", port),
+                detail: L10n.t("daemonHealth.portInUse.detail"),
+                technicalDetail: join(L10n.t("daemonHealth.meta.port", port), attempts),
+                primaryAction: .retry,
+                secondaryActions: [.viewLogs]
+            )
+        case .repeatedCrash:
+            let exitCode = failure.lastExitCode.map { L10n.t("daemonHealth.meta.exitCode", String($0)) }
+            return PickyDaemonHealthPresentation(
+                kind: .failed,
+                title: L10n.t("daemonHealth.repeatedCrash.title"),
+                detail: L10n.t("daemonHealth.repeatedCrash.detail", failure.restartAttempts),
+                technicalDetail: join(exitCode, attempts),
+                primaryAction: .retry,
+                secondaryActions: [.reportProblem, .viewLogs]
+            )
+        case .nodeMissing, .nodeUnsupported, .agentdMissing:
+            // Only the shipped bundle can be repaired by reinstalling. A developer
+            // override (PICKY_NODE_PATH, PATH node, source checkout) gets the
+            // launcher's own message, which names the variable or version to fix.
+            if nodeSource == .bundled || (failure.cause == .agentdMissing && nodeSource != .override) {
+                return PickyDaemonHealthPresentation(
+                    kind: .failed,
+                    title: L10n.t("daemonHealth.reinstall.title"),
+                    detail: L10n.t("daemonHealth.reinstall.detail"),
+                    technicalDetail: nil,
+                    primaryAction: .openDownloadPage,
+                    secondaryActions: [.viewLogs]
+                )
+            }
+            return PickyDaemonHealthPresentation(
+                kind: .failed,
+                title: L10n.t("daemonHealth.developerNode.title"),
+                detail: L10n.t("daemonHealth.developerNode.detail"),
+                technicalDetail: failure.message,
+                primaryAction: nil,
+                secondaryActions: [.viewLogs]
+            )
+        case .launchFailed:
+            return PickyDaemonHealthPresentation(
+                kind: .failed,
+                title: L10n.t("daemonHealth.launchFailed.title"),
+                detail: L10n.t("daemonHealth.launchFailed.detail"),
+                technicalDetail: attempts,
+                primaryAction: .retry,
+                secondaryActions: [.reportProblem, .viewLogs]
+            )
+        }
+    }
+
+    private static func join(_ parts: String?...) -> String? {
+        let present = parts.compactMap { $0 }
+        return present.isEmpty ? nil : present.joined(separator: " · ")
+    }
+}

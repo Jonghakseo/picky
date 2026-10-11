@@ -397,6 +397,100 @@ struct PickyAgentDaemonLauncherTests {
         launcher.stop()
     }
 
+    @Test func healthStoreHidesTheFirstRestartThenOffersRetryAfterTheLimit() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        try makeAgentdPackage(at: temp)
+        let runner = FakeProcessRunner()
+        let configuration = PickyAgentDaemonConfiguration(
+            port: 19036, token: "token-123", appSupportRoot: temp, defaultCwd: "/tmp", runtime: nil,
+            workingDirectory: temp, executableURL: URL(fileURLWithPath: "/usr/bin/env"), arguments: ["pnpm", "dev"]
+        )
+        let scheduler = ManualRestartDelayScheduler()
+        let launcher = PickyAgentDaemonLauncher(
+            configuration: configuration,
+            runner: runner,
+            logDirectory: temp.appendingPathComponent("Logs"),
+            maxRestartAttempts: 2,
+            restartSleep: { await scheduler.sleep(for: $0) }
+        )
+        let store = PickyDaemonHealthStore(launcher: launcher)
+
+        launcher.start()
+        #expect(store.presentation == nil)
+
+        // A single restart usually finishes within a second; showing it would only flash.
+        runner.crash(code: 3)
+        try await waitForState(of: launcher, matching: isRestarting)
+        await drainMainActorHops()
+        #expect(store.presentation == nil)
+        scheduler.resumeNext()
+        try await waitForState(of: launcher) { $0 == .running }
+
+        runner.crash(code: 3)
+        try await waitForState(of: launcher, matching: isRestarting)
+        await drainMainActorHops()
+        #expect(store.presentation?.kind == .restarting)
+        #expect(store.presentation?.allActions.isEmpty == true)
+        scheduler.resumeNext()
+        try await waitForState(of: launcher) { $0 == .running }
+
+        runner.crash(code: 3)
+        try await waitForState(of: launcher) { if case .failedToStart = $0 { true } else { false } }
+        await drainMainActorHops()
+        #expect(store.presentation?.kind == .failed)
+        #expect(store.presentation?.primaryAction == .retry)
+        #expect(store.presentation?.secondaryActions == [.reportProblem, .viewLogs])
+
+        // Retry is the user's explicit restart: a fresh launch, and the notice clears.
+        let launchesBeforeRetry = runner.launchCount
+        launcher.retryAfterFailure()
+        await drainMainActorHops()
+        #expect(runner.launchCount == launchesBeforeRetry + 1)
+        #expect(launcher.state == .running)
+        #expect(store.presentation == nil)
+        launcher.stop()
+        scheduler.resumeAll()
+    }
+
+    @Test func retryAfterFailureIgnoresALauncherThatIsStillRunning() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        try makeAgentdPackage(at: temp)
+        let runner = FakeProcessRunner()
+        let configuration = PickyAgentDaemonConfiguration(
+            port: 19037, token: "token-123", appSupportRoot: temp, defaultCwd: "/tmp", runtime: nil,
+            workingDirectory: temp, executableURL: URL(fileURLWithPath: "/usr/bin/env"), arguments: ["pnpm", "dev"]
+        )
+        let launcher = PickyAgentDaemonLauncher(configuration: configuration, runner: runner, logDirectory: temp.appendingPathComponent("Logs"))
+
+        launcher.start()
+        launcher.retryAfterFailure()
+        #expect(runner.launchCount == 1, "retry must not kill a healthy daemon")
+        launcher.stop()
+    }
+
+    @Test func missingNodeRecoveryDependsOnWhereNodeCameFrom() {
+        let failure = PickyDaemonTerminalFailure(cause: .nodeMissing, message: "PICKY_NODE_PATH=/opt/node is not executable.")
+        let shipped = PickyDaemonHealthPresentation.make(state: .failedToStart(failure.message), terminalFailure: failure, nodeSource: .bundled)
+        let developer = PickyDaemonHealthPresentation.make(state: .failedToStart(failure.message), terminalFailure: failure, nodeSource: .override)
+
+        // Retrying cannot restore files missing from the bundle; only reinstalling can.
+        #expect(shipped?.primaryAction == .openDownloadPage)
+        #expect(shipped?.allActions.contains(.retry) == false)
+        // A developer override is fixed by changing it, so the launcher's own message is shown.
+        #expect(developer?.primaryAction == nil)
+        #expect(developer?.technicalDetail == failure.message)
+    }
+
+    @Test func portConflictNoticeNamesThePortAndOffersRetry() throws {
+        let failure = PickyDaemonTerminalFailure(cause: .portInUse, message: "", port: 17631, restartAttempts: 5)
+        let presentation = try #require(PickyDaemonHealthPresentation.make(
+            state: .failedToStart(""), terminalFailure: failure, nodeSource: .bundled
+        ))
+        #expect(presentation.title.contains("17631"))
+        #expect(presentation.technicalDetail?.contains("17631") == true)
+        #expect(presentation.primaryAction == .retry)
+    }
+
     @Test func archivedPickleAutoDeleteEnvironmentFollowsTheCurrentSettingOnEveryLaunch() throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }

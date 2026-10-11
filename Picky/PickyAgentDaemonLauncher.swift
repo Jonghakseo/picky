@@ -58,6 +58,11 @@ struct PickyAgentDaemonConfiguration: Equatable {
     var executableURL: URL
     var arguments: [String]
     var nodeSource: PickyNodeSource = .absent
+    /// The app bundle ships its own Node runtime (`agentd-runtime`), so a launch
+    /// that fell back to PATH node means the shipped runtime is broken, not that
+    /// this is a developer setup. Packages built with `PICKY_SKIP_NODE_BUNDLE=1`
+    /// carry no such directory.
+    var bundleShipsNodeRuntime = false
     var requiredExecutableName: String? = nil
     var requiredAgentdEntryPoint: String? = nil
     var missingAgentdPackageMessage: String? = nil
@@ -197,6 +202,7 @@ struct PickyAgentDaemonConfiguration: Equatable {
                 executableURL: command.0,
                 arguments: command.1,
                 nodeSource: command.3,
+                bundleShipsNodeRuntime: shipsNodeRuntime(bundleResourceURL: bundleResourceURL, fileManager: fileManager),
                 requiredExecutableName: command.2,
                 requiredAgentdEntryPoint: "dist/index.js"
             )
@@ -422,6 +428,15 @@ struct PickyAgentDaemonConfiguration: Equatable {
         case .bundled:
             return .bundled
         }
+    }
+
+    /// The packaging script creates `Resources/agentd-runtime` only when it bundles Node.
+    static func shipsNodeRuntime(bundleResourceURL: URL?, fileManager: FileManager = .default) -> Bool {
+        guard let bundleResourceURL else { return false }
+        var isDirectory: ObjCBool = false
+        return fileManager.fileExists(
+            atPath: bundleResourceURL.appendingPathComponent("agentd-runtime").path, isDirectory: &isDirectory
+        ) && isDirectory.boolValue
     }
 
     static func resolveNodeExecutable(

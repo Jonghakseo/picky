@@ -11,6 +11,32 @@
 import AppKit
 import SwiftUI
 
+/// Which displays carry notices. A failed daemon or action must reach the user
+/// even when every dock is hidden, so notices fall back to one display instead
+/// of disappearing with the dock.
+enum PickyHUDNoticeDisplayPolicy {
+    /// Displays with a visible dock. With none, the display under the pointer,
+    /// else the first HUD display, so the notice never has nowhere to go.
+    static func noticeDisplays(
+        hudDisplayIDs: [CGDirectDisplayID],
+        isDockVisible: (CGDirectDisplayID) -> Bool,
+        pointerDisplayID: CGDirectDisplayID?
+    ) -> [CGDirectDisplayID] {
+        let visible = hudDisplayIDs.filter(isDockVisible)
+        if !visible.isEmpty { return visible }
+        if let pointerDisplayID, hudDisplayIDs.contains(pointerDisplayID) { return [pointerDisplayID] }
+        return hudDisplayIDs.first.map { [$0] } ?? []
+    }
+
+    /// The preferred display when it carries notices, otherwise the first one that does.
+    static func errorToastDisplay(
+        preferredDisplayID: CGDirectDisplayID?,
+        noticeDisplays: [CGDirectDisplayID]
+    ) -> CGDirectDisplayID? {
+        preferredDisplayID.flatMap { noticeDisplays.contains($0) ? $0 : nil } ?? noticeDisplays.first
+    }
+}
+
 @MainActor
 final class PickyHUDNoticePanelsController {
     struct Environment {
@@ -20,6 +46,8 @@ final class PickyHUDNoticePanelsController {
         let screen: (CGDirectDisplayID) -> NSScreen?
         /// Displays that currently have a HUD panel, in a stable order.
         let hudDisplayIDs: () -> [CGDirectDisplayID]
+        /// Display under the pointer (main display when none contains it).
+        let pointerDisplayID: () -> CGDirectDisplayID?
         let onHealthAction: (PickyDaemonHealthAction) -> Void
         let onShowHealthDetails: () -> Void
     }
@@ -48,13 +76,13 @@ final class PickyHUDNoticePanelsController {
 
     // MARK: - Session action error toast
 
-    /// Shows on the display under the pointer when the dock is visible there,
-    /// otherwise on the first display with a visible dock. A newer toast replaces
-    /// an older one; toasts never stack.
+    /// Shows on the display under the pointer when it carries notices, otherwise
+    /// on the first display that does (see `PickyHUDNoticeDisplayPolicy`). A newer
+    /// toast replaces an older one; toasts never stack.
     func showError(_ failure: PickySessionActionFailure, preferredDisplayID: CGDirectDisplayID?) {
-        let visible = environment.hudDisplayIDs().filter(environment.isDockVisible)
-        guard let displayID = preferredDisplayID.flatMap({ visible.contains($0) ? $0 : nil }) ?? visible.first,
-              let screen = environment.screen(displayID) else { return }
+        guard let displayID = PickyHUDNoticeDisplayPolicy.errorToastDisplay(
+            preferredDisplayID: preferredDisplayID, noticeDisplays: noticeDisplayIDs()
+        ), let screen = environment.screen(displayID) else { return }
         for other in errorToastsByDisplayID.keys where other != displayID { hideError(on: other) }
 
         let panel = errorToastsByDisplayID[displayID]?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
@@ -77,6 +105,7 @@ final class PickyHUDNoticePanelsController {
         hostingView.autoresizingMask = [.width, .height]
         panel.contentView = hostingView
         panel.setFrame(PickyHUDArchiveUndoToastLayout.panelFrame(visibleFrame: screen.visibleFrame, panelSize: size), display: true)
+        Self.claimOnlyVisibleChrome(of: panel, inset: Self.errorToastInset)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
@@ -158,6 +187,8 @@ final class PickyHUDNoticePanelsController {
     /// Repositions panels and follows dock visibility. Drops panels for displays that went away.
     func sync() {
         let live = Set(environment.hudDisplayIDs())
+        let notice = Set(noticeDisplayIDs())
+        let anyDockVisible = live.contains(where: environment.isDockVisible)
         for displayID in errorToastsByDisplayID.keys where !live.contains(displayID) {
             errorToastsByDisplayID.removeValue(forKey: displayID).map {
                 $0.dismissTask?.cancel()
@@ -167,7 +198,9 @@ final class PickyHUDNoticePanelsController {
         for (displayID, entry) in errorToastsByDisplayID {
             guard let screen = environment.screen(displayID) else { continue }
             entry.panel.setFrame(PickyHUDArchiveUndoToastLayout.panelFrame(visibleFrame: screen.visibleFrame, panelSize: entry.panel.frame.size), display: true)
-            if environment.isDockVisible(displayID) { entry.panel.orderFrontRegardless() } else { entry.panel.orderOut(nil) }
+            Self.claimOnlyVisibleChrome(of: entry.panel, inset: Self.errorToastInset)
+            // A toast already on screen stays put while no dock is visible anywhere.
+            if anyDockVisible || notice.contains(displayID) { entry.panel.orderFrontRegardless() } else { entry.panel.orderOut(nil) }
         }
         if Set(healthPanelsByDisplayID.keys) != live, visibleHealthPresentation != nil {
             rebuildHealthPanels()
@@ -180,7 +213,8 @@ final class PickyHUDNoticePanelsController {
                 panelSize: panel.contentView?.frame.size ?? panel.frame.size
             )
             if panel.frame.integral != frame.integral { panel.setFrame(frame, display: true) }
-            if environment.isDockVisible(displayID) { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+            Self.claimOnlyVisibleChrome(of: panel, inset: PickyHUDDaemonHealthPanelPolicy.inset)
+            if notice.contains(displayID) { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
         }
     }
 
@@ -202,6 +236,25 @@ final class PickyHUDNoticePanelsController {
     func contains(_ screenPoint: CGPoint) -> Bool {
         errorToastsByDisplayID.values.contains { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) }
             || healthPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
+    }
+
+    private func noticeDisplayIDs() -> [CGDirectDisplayID] {
+        PickyHUDNoticeDisplayPolicy.noticeDisplays(
+            hudDisplayIDs: environment.hudDisplayIDs(),
+            isDockVisible: environment.isDockVisible,
+            pointerDisplayID: environment.pointerDisplayID()
+        )
+    }
+
+    /// Notice panels pad their chrome with transparent space for the shadow. Only
+    /// the chrome takes clicks; the padding passes them through to the app below.
+    static func claimOnlyVisibleChrome(of panel: PickyHUDPanel, inset: CGFloat) {
+        panel.ownsEntireFrameForPointer = false
+        let size = panel.frame.size
+        panel.visibleChromeFrames = [CGRect(
+            x: inset, y: inset,
+            width: max(0, size.width - inset * 2), height: max(0, size.height - inset * 2)
+        )]
     }
 
     // MARK: - Test inspection

@@ -32,7 +32,8 @@ extension PickySessionListViewModel {
             try await client.rewindSession(sessionId: sessionID, entryId: entryId)
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            // Applied from the HUD rewind picker after it has closed, so nothing else shows this.
+            reportActionFailure(.rewind, error: error)
         }
     }
 

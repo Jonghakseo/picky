@@ -35,6 +35,9 @@ final class PickySessionListViewModel: ObservableObject {
     /// invalidate every conversation bubble observing this view model. The active composer
     /// filters this stream by session, generation, request id, draft revision, and cursor.
     let autocompleteEvents = PassthroughSubject<PickyAutocompleteClientEvent, Never>()
+    /// HUD-started actions that failed. A one-shot event rather than published
+    /// state, so reporting a failure never invalidates session-list observers.
+    let actionFailures = PassthroughSubject<PickySessionActionFailure, Never>()
     /// Session-projection transitions for surfaces outside the session stack.
     let sessionProjectionTransitions = PickySessionProjectionTransitionPublisher()
     /// Per-session TODO expansion choice survives Conversation Card teardown while the HUD is closed.
@@ -490,7 +493,7 @@ final class PickySessionListViewModel: ObservableObject {
                 self.recentPickleCwds = recent
                 self.lastError = nil
             case .failure(let error):
-                self.lastError = error.localizedDescription
+                self.reportActionFailure(.updateFolderList, error: error)
             }
         }
     }
@@ -504,7 +507,7 @@ final class PickySessionListViewModel: ObservableObject {
                 self.recentPickleCwds = updated.recent
                 self.lastError = nil
             case .failure(let error):
-                self.lastError = error.localizedDescription
+                self.reportActionFailure(.updateFolderList, error: error)
             }
         }
     }
@@ -518,7 +521,7 @@ final class PickySessionListViewModel: ObservableObject {
                 self.recentPickleCwds = updated.recent
                 self.lastError = nil
             case .failure(let error):
-                self.lastError = error.localizedDescription
+                self.reportActionFailure(.updateFolderList, error: error)
             }
         }
     }
@@ -531,7 +534,7 @@ final class PickySessionListViewModel: ObservableObject {
                 self.pinnedPickleCwds = pinned
                 self.lastError = nil
             case .failure(let error):
-                self.lastError = error.localizedDescription
+                self.reportActionFailure(.updateFolderList, error: error)
             }
         }
     }
@@ -560,7 +563,8 @@ final class PickySessionListViewModel: ObservableObject {
             try await client.send(PickyCommandEnvelope(type: .duplicatePickleSession, sessionId: sessionID))
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            // Both callers (conversation menu, runtime recovery banner) are HUD controls.
+            reportActionFailure(.duplicate, error: error)
             throw error
         }
     }
@@ -991,8 +995,27 @@ final class PickySessionListViewModel: ObservableObject {
             lastError = nil
         } catch {
             lastError = Self.renameFailureMessage(for: error)
+            // The only caller is the conversation header's inline title editor.
+            actionFailures.send(PickySessionActionFailure(action: .rename, reason: Self.renameFailureReason(for: error)))
             throw error
         }
+    }
+
+    /// The cause line of the rename toast; the title already says the rename failed.
+    static func renameFailureReason(for error: Error) -> String {
+        switch error as? PickyCliSessionError {
+        case .invalidPickleTitle, .renameOwnerUnavailable, .renameOutcomeUnconfirmed, .sessionOperationBusy:
+            renameFailureMessage(for: error)
+        default:
+            error.localizedDescription
+        }
+    }
+
+    /// Records a failed HUD-started action for the error toast. Keep `lastError`
+    /// in sync for diagnostics and existing readers.
+    func reportActionFailure(_ action: PickySessionFailedAction, error: Error) {
+        lastError = error.localizedDescription
+        actionFailures.send(PickySessionActionFailure(action: action, reason: error.localizedDescription))
     }
 
     /// The CLI-facing messages stay in English on the wire. What the HUD shows

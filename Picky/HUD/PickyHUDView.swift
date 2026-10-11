@@ -735,8 +735,9 @@ struct PickyHUDView: View {
                     requestManualAutoOpen(sessionID: sessionID)
                 }
             } catch {
-                // `createEmptyPickleSession` already surfaces the error through the shared
-                // view model; keep the currently-open card untouched when creation fails.
+                // Keep the currently-open card untouched when creation fails. Report here,
+                // not in the view model: Hub Quick Start and remote callers show their own errors.
+                await MainActor.run { viewModel.reportActionFailure(.createPickle, error: error) }
             }
         }
     }

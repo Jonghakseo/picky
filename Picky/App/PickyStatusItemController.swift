@@ -182,6 +182,11 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openFeedback() {
+        showFeedback()
+    }
+
+    /// Opens the Hub with the feedback dialog. Also used by daemon failure recovery.
+    func showFeedback() {
         showHub()
         let viewModel = settingsViewModel
         modalHost.present(width: 480, accessibilityLabel: L10n.t("settings.section.feedback.title")) {

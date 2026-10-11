@@ -30,6 +30,8 @@ struct PickyHubDependencies {
     let remoteAccess: PickyRemoteAccessController?
     /// Subscription plan limits. Absent under unit tests, which hides the section.
     var usageLimitsStore: PickyUsageLimitsStore? = nil
+    /// Primary daemon health. Absent under unit tests, which hides the card.
+    var daemonHealthStore: PickyDaemonHealthStore? = nil
 
     var permissions: PickyPermissionMonitor { companionManager.permissions }
 }

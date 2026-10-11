@@ -36,6 +36,10 @@ struct PickyHubDashboardPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 greetingCard
 
+                if let daemonHealthStore = dependencies.daemonHealthStore {
+                    PickyHubDaemonHealthSection(store: daemonHealthStore)
+                }
+
                 PickyHubDashboardUpdateCard(updaterController: dependencies.updaterController)
                 .padding(.top, PickyHubTheme.Spacing.field)
 

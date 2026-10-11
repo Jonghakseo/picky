@@ -336,10 +336,17 @@ struct PickySessionViewModelTests {
         let client = FakePickyAgentClient()
         client.renameError = RenameRejected()
         let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        var failures: [PickySessionActionFailure] = []
+        let subscription = viewModel.actionFailures.sink { failures.append($0) }
+        defer { subscription.cancel() }
 
         await #expect(throws: RenameRejected.self) {
             try await viewModel.renameSession(sessionID: "session-1", title: "Research results")
         }
+        // The header editor swallows the error, so the HUD error toast is the only
+        // place the user learns the rename failed: the action and the owner's reason.
+        #expect(failures.map(\.action) == [.rename])
+        #expect(failures.first?.reason == "Pickle owner is unavailable")
         // The HUD message is localized, but it must keep the owner's reason
         // instead of replacing it with a generic failure.
         #expect(viewModel.lastError?.contains("Pickle owner is unavailable") == true)
@@ -436,9 +443,16 @@ struct PickySessionViewModelTests {
             recentPickleFolderStore: recentStore
         )
 
+        var failures: [PickySessionActionFailure] = []
+        let subscription = viewModel.actionFailures.sink { failures.append($0) }
+        defer { subscription.cancel() }
+
         await #expect(throws: PickySessionListViewModelError.pickleRuntimeUnavailable) {
             _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
         }
+        // Hub Quick Start and the phone call this too and show their own errors;
+        // a remote action must not pop a toast on the Mac.
+        #expect(failures.isEmpty)
         #expect(recentStore.recorded.isEmpty)
         #expect(viewModel.recentPickleCwds.isEmpty)
     }

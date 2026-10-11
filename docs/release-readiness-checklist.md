@@ -62,7 +62,7 @@
 - [x] 메인 에이전트 이벤트 처리 격리. `agentd/src/application/main-agent-coordinator.ts:925`의 `void this.applyMainRuntimeEvent(...)`에 catch가 없다. `picky.json` 쓰기가 실패하면 `agentd/src/extension-crash-guard.ts:100`이 다시 던져 데몬이 종료된다. `90f8d53e1` (Pickle 런타임 이벤트 구독부의 같은 패턴도 함께 막음)
 - [x] 시작 시 세션 복원을 세션 단위로 격리(`agentd/src/session-supervisor.ts:255`, `agentd/src/main.ts:48`). 실패한 세션만 blocked로 둔다. `90f8d53e1`
 - [x] 런처 재시작 횟수에 상한을 둔다(`Picky/PickyAgentDaemonLauncher.swift:1011-1023`). `601f3fca3` (연속 5회, 30초 넘게 살면 리셋)
-- [ ] (부분) 데몬 상태(기동 실패, 재시작 중, 크래시)를 Hub와 HUD에 표시하고 원인별 복구 안내를 붙인다. 대상: Node 없음·구버전(`:955-960`, `:1043-1053`), 포트 17631 점유(`:1055`). 지금은 이 상태를 구독하는 UI가 없다(`Picky/PickyApp.swift:312`). `601f3fca3`에서 원인별 `terminalFailure`를 공개했고, 표시 UI 형태는 결정 대기다.
+- [x] 데몬 상태(기동 실패, 재시작 중, 크래시)를 Hub와 HUD에 표시하고 원인별 복구 안내를 붙인다. HUD 오른쪽 위 상태 패널과 Hub 대시보드 카드(`PickyDaemonHealthPresentation`). 재시작은 두 번째부터 표시, 설치 파일 누락은 다운로드 페이지로 안내. 대상: Node 없음·구버전(`:955-960`, `:1043-1053`), 포트 17631 점유(`:1055`). 지금은 이 상태를 구독하는 UI가 없다(`Picky/PickyApp.swift:312`). `601f3fca3`에서 원인별 `terminalFailure`를 공개했고, 표시 UI 형태는 결정 대기다.
 - [x] 회귀 테스트: 상태 파일 쓰기 실패와 손상 세션 하나가 있어도 데몬이 살아 있고 나머지 세션이 복원되는지 `90f8d53e1`
 
 ## 2. P1: 출시 전 권장
@@ -72,7 +72,7 @@
 - [x] 손상된 `picky.json`을 빈 상태로 덮어쓰지 않게 한다. 원본을 `.corrupt-<ts>`로 옮겨 둔다(`agentd/src/session-store.ts:104-111`). `90f8d53e1`
 - [x] 스키마 검증에 실패한 세션 파일이 독에서 조용히 사라지지 않게 한다. 파일을 보존하고 진단을 남긴다(`session-store.ts:199-213`). `90f8d53e1` (`.corrupt-<ts>`로 보존, UI 안내는 없음)
 - [ ] 과거 버전 세션 JSON 픽스처로 마이그레이션 회귀 테스트를 추가한다.
-- [ ] 세션 쪽 오류를 사용자에게 보여 줄 채널을 만든다. `PickySessionViewModel.lastError`는 약 50곳에서 쓰는데 읽는 곳이 없다. 이름 변경, Rewind, 그룹 작업, 재연결 오류가 모두 화면에 나오지 않는다.
+- [x] 세션 쪽 오류를 사용자에게 보여 줄 채널을 만든다. HUD에서 시작한 Pickle 생성·이름 변경·복제·되돌리기·그룹 보관·폴더 목록 실패를 오류 토스트(`PickyHUDToastView`)로 보여 준다. 진행 안내(재연결 중)와 Hub·폰에서 시작한 작업은 제외. `PickySessionViewModel.lastError`는 약 50곳에서 쓰는데 읽는 곳이 없다. 이름 변경, Rewind, 그룹 작업, 재연결 오류가 모두 화면에 나오지 않는다.
 - [ ] 중단된 작업이 unknown 상태로 남아 런타임 해제를 막는 문제를 확인한다. HUD에서 사용자가 정리할 경로가 있는지 본다(관련 커밋 `cbedb577f`, `537b2ab3f`, `50a8561ba`).
 
 ### 2.2 첫 실행과 온보딩

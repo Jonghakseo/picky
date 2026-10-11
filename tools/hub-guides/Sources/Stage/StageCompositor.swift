@@ -85,6 +85,14 @@ struct DesktopState {
     var cardMix: Double = 1
     var cardIn: Double = 1
     var quickInput: Double = 0
+    /// Extra production layers placed on the desktop, in desktop points.
+    /// `windows` sit under the browser, `belowHUD`/`aboveHUD` around the Dock
+    /// and card, `top` over everything including the pointer.
+    var windows: [StageOverlay] = []
+    var showBrowser = true
+    var belowHUD: [StageOverlay] = []
+    var aboveHUD: [StageOverlay] = []
+    var top: [StageOverlay] = []
     var quickInputLayer = "quick-input-0"
     var dim: Double = 0
     var clickRipple: (CGPoint, Double)? = nil
@@ -108,7 +116,8 @@ struct StageDesktopView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             LayerImage(name: "wallpaper")
-            browser
+            ForEach(Array(state.windows.enumerated()), id: \.offset) { _, overlay in StageOverlayView(overlay: overlay) }
+            if state.showBrowser { browser }
             if let annotations = state.annotations {
                 ZStack(alignment: .topLeading) {
                     if let previous = state.annotationsPrevious { LayerImage(name: previous).opacity(1 - state.annotationsMix) }
@@ -117,11 +126,14 @@ struct StageDesktopView: View {
                 .opacity(state.annotationsOpacity)
                 .at(DesktopState.landingOrigin)
             }
+            ForEach(Array(state.belowHUD.enumerated()), id: \.offset) { _, overlay in StageOverlayView(overlay: overlay) }
             hud
+            ForEach(Array(state.aboveHUD.enumerated()), id: \.offset) { _, overlay in StageOverlayView(overlay: overlay) }
             Color.black.opacity(state.dim).frame(width: DesktopState.size.width, height: DesktopState.size.height)
             LayerImage(name: "menubar")
             if state.captureBorder > 0 { LayerImage(name: "capture-border").opacity(state.captureBorder) }
             cursorChrome
+            ForEach(Array(state.top.enumerated()), id: \.offset) { _, overlay in StageOverlayView(overlay: overlay) }
         }
         .frame(width: DesktopState.size.width, height: DesktopState.size.height, alignment: .topLeading)
         .clipped()
@@ -343,5 +355,23 @@ struct DesktopViewport: View {
             .offset(x: ox, y: oy)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
+    }
+}
+
+/// A rendered layer placed at `origin` (its top-leading corner) on the desktop.
+struct StageOverlay {
+    var name: String
+    var origin: CGPoint
+    var opacity: Double = 1
+    var scale: Double = 1
+}
+
+struct StageOverlayView: View {
+    let overlay: StageOverlay
+    var body: some View {
+        LayerImage(name: overlay.name)
+            .scaleEffect(overlay.scale, anchor: .topLeading)
+            .opacity(overlay.opacity)
+            .at(overlay.origin)
     }
 }

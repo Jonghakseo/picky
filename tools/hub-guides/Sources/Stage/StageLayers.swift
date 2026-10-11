@@ -50,11 +50,18 @@ enum StageLayers {
         images[name] = nil
     }
 
+    /// PWA captures from `pwa/pwa-shots.mjs` (3x), named `pwa-*`.
+    static var pwaDirectory: URL?
+
     static func load(_ name: String) -> NSImage {
         if let cached = images[name] { return cached }
-        let url = directory.appendingPathComponent("\(name).png")
-        guard let rep = NSImageRep(contentsOf: url) as? NSBitmapImageRep else { fatalError("missing layer \(name)") }
-        let size = CGSize(width: CGFloat(rep.pixelsWide) / scale, height: CGFloat(rep.pixelsHigh) / scale)
+        let isPWA = name.hasPrefix("pwa-")
+        let url = isPWA
+            ? (pwaDirectory ?? directory).appendingPathComponent("\(name).png")
+            : directory.appendingPathComponent("\(name).png")
+        guard let rep = NSImageRep(contentsOf: url) as? NSBitmapImageRep else { fatalError("missing layer \(name) at \(url.path)") }
+        let factor: CGFloat = isPWA ? 3 : scale
+        let size = CGSize(width: CGFloat(rep.pixelsWide) / factor, height: CGFloat(rep.pixelsHigh) / factor)
         rep.size = size
         let image = NSImage(size: size)
         image.addRepresentation(rep)
@@ -184,5 +191,26 @@ enum StageLayerSet {
         }
         let chars = Array(text)
         return (1...chars.count).map { String(chars.prefix($0)) }
+    }
+}
+
+extension StageLayers {
+    /// The production Hub window at its default size, showing `page`.
+    /// `dark: false` renders the light appearance. Present a modal through
+    /// `hub.dependencies.modalHost` before calling to capture a dialog.
+    @discardableResult
+    static func renderHub(_ name: String, hub: StageHubFixture, page: PickyHubPage, dark: Bool = true,
+                          size: CGSize = PickyHubTheme.Layout.defaultWindowSize) throws -> NSImage {
+        hub.navigator.select(page)
+        return try render(name, dark: dark, size: size) {
+            PickyAppFontScaleRoot(store: hub.fontScaleStore) {
+                PickyHubRootView(dependencies: hub.dependencies, dockDisplayIDProvider: { nil })
+                    .environmentObject(hub.appearanceStore)
+                    .environmentObject(hub.hudVisibilityStore)
+                    .environmentObject(hub.updaterController)
+                    .environmentObject(hub.pluginReloadController)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
     }
 }

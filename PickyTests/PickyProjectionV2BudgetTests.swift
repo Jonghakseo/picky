@@ -14,9 +14,11 @@ struct PickyProjectionV2BudgetTests {
     // Deterministic W7 pins. The retired v1 path measured 1,054 publications
     // for the same bootstrap corpus and 62 for the terminal burst.
     private static let bootstrapPublishBudget = 95
-    private static let messageOnlyV2PublishBudget = 3
+    // Unchanged disclosure state does not publish. Only the registry relay
+    // remains for messages; terminal transitions also publish flash and unread state.
+    private static let messageOnlyV2PublishBudget = 1
     private static let messageOnlyDockPublishBudget = 0
-    private static let terminalV2PublishBudget = 5
+    private static let terminalV2PublishBudget = 3
     private static let terminalDockPublishBudget = 1
     private static let metaPatchByteBudget = 4 * 1_024
     private static let transactionMaterializedCardBudget = 94

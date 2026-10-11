@@ -40,10 +40,8 @@ final class PickySessionListViewModel: ObservableObject {
     let actionFailures = PassthroughSubject<PickySessionActionFailure, Never>()
     /// Session-projection transitions for surfaces outside the session stack.
     let sessionProjectionTransitions = PickySessionProjectionTransitionPublisher()
-    /// Per-session TODO expansion choice survives Conversation Card teardown while the HUD is closed.
-    @Published private(set) var todoProgressExpandedBySessionID: [String: Bool] = [:]
-    /// Per-invocation expansion survives conversation-card teardown while the HUD is closed.
-    @Published private(set) var subagentInvocationExpandedBySessionID: [String: [String: Bool]] = [:]
+    /// TODO and subagent expansion choices survive Conversation Card teardown while the HUD is closed.
+    @Published private(set) var disclosureState = PickySessionDisclosureState()
     @Published private(set) var pendingDoneFlashSessionIDs: Set<String> = [] {
         didSet { publishDockStateImmediately() }
     }
@@ -855,29 +853,26 @@ final class PickySessionListViewModel: ObservableObject {
     }
 
     func isTodoProgressExpanded(sessionID: String, isComplete: Bool) -> Bool {
-        PickyTodoProgressExpansionPolicy.isExpanded(
-            savedValue: todoProgressExpandedBySessionID[sessionID],
-            isComplete: isComplete
-        )
+        disclosureState.isTodoProgressExpanded(sessionID: sessionID, isComplete: isComplete)
     }
 
     func setTodoProgressExpanded(_ isExpanded: Bool, sessionID: String) {
-        guard todoProgressExpandedBySessionID[sessionID] != isExpanded else { return }
-        todoProgressExpandedBySessionID[sessionID] = isExpanded
+        mutateDisclosureState { $0.setTodoProgressExpanded(isExpanded, sessionID: sessionID) }
     }
 
     func isSubagentInvocationExpanded(invocationID: String, sessionID: String, isComplete: Bool) -> Bool {
-        PickySubagentInvocationExpansionPolicy.isExpanded(
-            savedValue: subagentInvocationExpandedBySessionID[sessionID]?[invocationID],
-            isComplete: isComplete
-        )
+        disclosureState.isSubagentInvocationExpanded(invocationID: invocationID, sessionID: sessionID, isComplete: isComplete)
     }
 
     func setSubagentInvocationExpanded(_ isExpanded: Bool, invocationID: String, sessionID: String) {
-        guard subagentInvocationExpandedBySessionID[sessionID]?[invocationID] != isExpanded else { return }
-        var values = subagentInvocationExpandedBySessionID[sessionID] ?? [:]
-        values[invocationID] = isExpanded
-        subagentInvocationExpandedBySessionID[sessionID] = values
+        mutateDisclosureState { $0.setSubagentInvocationExpanded(isExpanded, invocationID: invocationID, sessionID: sessionID) }
+    }
+
+    /// Publishes only when a choice actually changed, so repeated identical writes do not re-render the HUD.
+    private func mutateDisclosureState(_ change: (inout PickySessionDisclosureState) -> Void) {
+        var next = disclosureState
+        change(&next)
+        if next != disclosureState { disclosureState = next }
     }
 
     func markDoneFlashConsumed(sessionID: String) {
@@ -1634,8 +1629,7 @@ final class PickySessionListViewModel: ObservableObject {
         unreadSessionIDs.remove(sessionID)
         pendingDoneFlashSessionIDs.remove(sessionID)
         notificationController.clearTerminalNotifications(sessionID: sessionID)
-        todoProgressExpandedBySessionID.removeValue(forKey: sessionID)
-        subagentInvocationExpandedBySessionID.removeValue(forKey: sessionID)
+        mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         syncSlashCommands()
         if screenContextTargetSessionID == sessionID {
@@ -1698,8 +1692,7 @@ final class PickySessionListViewModel: ObservableObject {
         unreadSessionIDs.remove(sessionID)
         pendingDoneFlashSessionIDs.remove(sessionID)
         notificationController.forgetSession(sessionID: sessionID)
-        todoProgressExpandedBySessionID.removeValue(forKey: sessionID)
-        subagentInvocationExpandedBySessionID.removeValue(forKey: sessionID)
+        mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         composerDraftController.clearDraft(sessionID: sessionID)
         pendingDockGroupAssignments.removeValue(forKey: sessionID)
@@ -1958,28 +1951,8 @@ final class PickySessionListViewModel: ObservableObject {
         slashCommandController.refreshIfStillLoading(sessionID: sessionID)
     }
 
-    func reconcileTodoProgressExpansion(
-        sessionID: String,
-        previousState: PickyTodoState?,
-        currentState: PickyTodoState?
-    ) {
-        guard let currentPresentation = PickyTodoProgressPresentation(state: currentState) else {
-            todoProgressExpandedBySessionID.removeValue(forKey: sessionID)
-            return
-        }
-
-        let previousIsComplete = PickyTodoProgressPresentation(state: previousState)?.isComplete
-        let isTransitioningToIncomplete = previousIsComplete == true && !currentPresentation.isComplete
-
-        if isTransitioningToIncomplete {
-            todoProgressExpandedBySessionID.removeValue(forKey: sessionID)
-        }
-
-        guard PickyTodoProgressExpansionPolicy.shouldCollapse(
-            previousIsComplete: previousIsComplete,
-            currentIsComplete: currentPresentation.isComplete
-        ) else { return }
-        setTodoProgressExpanded(false, sessionID: sessionID)
+    func reconcileTodoProgressExpansion(sessionID: String, previousState: PickyTodoState?, currentState: PickyTodoState?) {
+        mutateDisclosureState { $0.reconcileTodoProgress(sessionID: sessionID, previousState: previousState, currentState: currentState) }
     }
 
     func reconcileSubagentInvocationExpansion(
@@ -1988,34 +1961,8 @@ final class PickySessionListViewModel: ObservableObject {
         previousRuns: [PickySubagentRun],
         currentRuns: [PickySubagentRun]
     ) {
-        let invocations = messages.compactMap { message -> (PickySubagentInvocation, Date)? in
-            guard message.kind == .subagentInvocation, let invocation = message.subagentInvocation else { return nil }
-            return (invocation, message.createdAt)
-        }
-        guard !invocations.isEmpty else {
-            subagentInvocationExpandedBySessionID.removeValue(forKey: sessionID)
-            return
-        }
-        for (invocation, createdAt) in invocations {
-            let previousIsComplete = PickySubagentInvocationPresentation(
-                invocation: invocation,
-                runs: previousRuns,
-                createdAt: createdAt
-            )?.isComplete
-            guard let current = PickySubagentInvocationPresentation(
-                invocation: invocation,
-                runs: currentRuns,
-                createdAt: createdAt
-            ) else { continue }
-            if previousIsComplete == true && !current.isComplete {
-                subagentInvocationExpandedBySessionID[sessionID]?[invocation.invocationId] = nil
-            }
-            if PickySubagentInvocationExpansionPolicy.shouldCollapse(
-                previousIsComplete: previousIsComplete,
-                currentIsComplete: current.isComplete
-            ) {
-                setSubagentInvocationExpanded(false, invocationID: invocation.invocationId, sessionID: sessionID)
-            }
+        mutateDisclosureState {
+            $0.reconcileSubagentInvocations(sessionID: sessionID, messages: messages, previousRuns: previousRuns, currentRuns: currentRuns)
         }
     }
 
@@ -2023,8 +1970,7 @@ final class PickySessionListViewModel: ObservableObject {
         slashCommandController.prune(knownSessionIDs: knownSessionIDs)
         syncSlashCommands()
         composerDraftController.prune(knownSessionIDs: knownSessionIDs)
-        todoProgressExpandedBySessionID = todoProgressExpandedBySessionID.filter { knownSessionIDs.contains($0.key) }
-        subagentInvocationExpandedBySessionID = subagentInvocationExpandedBySessionID.filter { knownSessionIDs.contains($0.key) }
+        mutateDisclosureState { $0.prune(knownSessionIDs: knownSessionIDs) }
         pendingDoneFlashSessionIDs = pendingDoneFlashSessionIDs.filter { knownSessionIDs.contains($0) }
         unreadSessionIDs = unreadSessionIDs.filter { knownSessionIDs.contains($0) }
         releasedArchivedChildSessionIDs = releasedArchivedChildSessionIDs.filter { knownSessionIDs.contains($0) }

@@ -261,33 +261,50 @@ private struct PickyHubUsageSummaryCards: View {
 
 private struct PickyHubModelUsageTable: View {
     let models: [PickyHubModelUsage]
+    @State private var viewportHeight = PickyHubTheme.Layout.tableViewportMaxHeight
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PickyHubSubsectionTitle(title: "hub.stats.usage.models.title")
-            ScrollView(.horizontal, showsIndicators: true) {
-                Grid(alignment: .leading, horizontalSpacing: DS.Spacing.space4, verticalSpacing: 0) {
-                    GridRow {
-                        heading("hub.stats.usage.models.model", width: 180)
-                        heading("hub.stats.usage.models.provider", width: 135)
-                        heading("hub.stats.usage.models.input", width: 100, number: true)
-                        heading("hub.stats.usage.models.output", width: 120, number: true)
-                        heading("hub.stats.usage.models.cache", width: 100, number: true)
-                    }
-                    Divider().gridCellColumns(5).overlay(PickyHubTheme.Colors.borderSoft)
-                    ForEach(models) { model in
-                        GridRow {
-                            cell(model.model, width: 180, primary: true)
-                            cell(model.provider, width: 135)
-                            cell(PickyHubTokenFormatter.string(model.inputTokens), width: 100, number: true)
-                            cell(PickyHubTokenFormatter.string(model.outputTokens), width: 120, number: true)
-                            cell(PickyHubTokenFormatter.string(model.cacheTokens), width: 100, number: true)
+            ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        ForEach(models) { model in
+                            VStack(spacing: 0) {
+                                HStack(spacing: DS.Spacing.space4) {
+                                    cell(model.model, width: 180, primary: true)
+                                    cell(model.provider, width: 135)
+                                    cell(PickyHubTokenFormatter.string(model.inputTokens), width: 100, number: true)
+                                    cell(PickyHubTokenFormatter.string(model.outputTokens), width: 120, number: true)
+                                    cell(PickyHubTokenFormatter.string(model.cacheTokens), width: 100, number: true)
+                                }
+                                if model.id != models.last?.id { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
+                            }
                         }
-                        if model.id != models.last?.id { Divider().gridCellColumns(5).overlay(PickyHubTheme.Colors.borderSoft) }
+                    } header: {
+                        VStack(spacing: 0) {
+                            HStack(spacing: DS.Spacing.space4) {
+                                heading("hub.stats.usage.models.model", width: 180)
+                                heading("hub.stats.usage.models.provider", width: 135)
+                                heading("hub.stats.usage.models.input", width: 100, number: true)
+                                heading("hub.stats.usage.models.output", width: 120, number: true)
+                                heading("hub.stats.usage.models.cache", width: 100, number: true)
+                            }
+                            Divider().overlay(PickyHubTheme.Colors.borderSoft)
+                        }
+                        .background(PickyHubTheme.Colors.surface)
                     }
                 }
+                .frame(width: 180 + 135 + 100 + 120 + 100 + DS.Spacing.space4 * 4)
                 .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
+                // Clamp before observing: lazy height estimates may change as
+                // rows mount, but a full viewport must not invalidate on scroll.
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    min(proxy.size.height, PickyHubTheme.Layout.tableViewportMaxHeight)
+                } action: { viewportHeight = $0 }
             }
+            .frame(height: viewportHeight)
+            .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(radius: PickyHubTheme.Radius.card)
         }
     }

@@ -389,3 +389,40 @@ Local evidence for this run is under `build/perf/hub-dock-open/`, including
 `manual-focus.trace`, `manual-focus-fixed.trace`, and `comparison.json`. Raw
 traces can include process environment values; keep them local and do not commit
 or upload them as an unreviewed diagnostic bundle.
+
+## Case study: 2026-10 Hub work-history scrolling
+
+A 20-second sample while scrolling the work-record table (Debug build
+`fd0d2d879`, macOS 27.0.1) put 28.2% of main-thread samples under
+`NSWindow._resetDragMarginsIfNeeded`, 20.7% under
+`NSHostingView.didRequestHoverUpdate`, and 4.4% under tracking-area updates.
+These are sample proportions, not frame times. Grid layout, record-body
+construction, and date formatting were not the steady-scroll bottleneck.
+An earlier mixed-tab capture included an Accessibility inspection; do not use
+its localization costs as the scrolling baseline.
+
+The work table eagerly mounted six selectable, tooltip-bearing cells per row.
+Merely replacing `Grid` with `LazyVStack` inside the horizontal-only scroll view
+still mounted all 300 rows in a production-page fixture: the horizontal scroll
+view needed the full height. The work and model-usage tables now own bounded
+vertical/horizontal viewports, with unchanged columns, wrapping, selection,
+tooltips, and data order. Short tables use their measured natural height,
+including wrapped titles. Geometry observation clamps the height at 480pt
+before comparing values, so large-table scroll estimates do not invalidate
+the view. Column headings remain pinned during internal scrolling. This
+intentionally makes long tables scroll inside the page; it does not discard
+records or paginate the data.
+
+`PickyHubStatisticsScrollTests` exercises the production page through its real
+statistics store and native clip-view scrolling in an unshown window. The
+initial work-table experiment went from 300 mounted selectable title fields to
+10. This proves bounded mounting, not live wheel/trackpad latency, momentum
+handoff to the containing page, or VoiceOver operation. Compare a fresh live
+scroll trace after the user applies the build before claiming a frame-rate gain.
+
+Two related invalidation sources were also narrowed without removing retained
+pages: permission polling publishes only changed public flags (the per-probe
+accessibility event still fires), and Settings stores raw scroll geometry in its
+existing non-observable coordinator. Only the derived active category remains
+rendered state. Settings deep links, pinned-header clearance, scroll reset, and
+retained-page identity remain covered by their existing runtime contracts.

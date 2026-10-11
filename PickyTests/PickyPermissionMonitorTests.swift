@@ -72,6 +72,95 @@ struct PickyPermissionMonitorTests {
         #expect(monitor.hasScreenContent)
     }
 
+    @Test func unchangedRefreshDoesNotInvalidateObserversButStillEmitsAccessibilityProbe() {
+        let (monitor, state) = makeMonitor()
+        state.accessibility = true
+        state.screenRecording = true
+        state.microphone = true
+        state.persistedScreenContent = true
+        monitor.refresh()
+
+        var invalidations = 0
+        var probed: [Bool] = []
+        var fired = 0
+        let willChange = monitor.objectWillChange.sink { invalidations += 1 }
+        let probe = monitor.accessibilityProbed.sink { probed.append($0) }
+        let allGranted = monitor.becameAllGranted.sink { fired += 1 }
+        defer {
+            willChange.cancel()
+            probe.cancel()
+            allGranted.cancel()
+        }
+
+        monitor.refresh()
+        monitor.refresh()
+
+        #expect(invalidations == 0)
+        #expect(probed == [true, true])
+        #expect(fired == 0)
+        #expect(monitor.allGranted)
+    }
+
+    @Test func realPermissionChangesStillPublishOnlyTheChangedField() {
+        let (monitor, state) = makeMonitor()
+        monitor.refresh()
+
+        var invalidations = 0
+        var microphoneValues: [Bool] = []
+        var accessibilityValues: [Bool] = []
+        let willChange = monitor.objectWillChange.sink { invalidations += 1 }
+        let microphone = monitor.$hasMicrophone.dropFirst().sink { microphoneValues.append($0) }
+        let accessibility = monitor.$hasAccessibility.dropFirst().sink { accessibilityValues.append($0) }
+        defer {
+            willChange.cancel()
+            microphone.cancel()
+            accessibility.cancel()
+        }
+
+        state.microphone = true
+        monitor.refresh()
+        #expect(invalidations == 1)
+        #expect(microphoneValues == [true])
+        #expect(accessibilityValues.isEmpty)
+
+        state.microphone = false
+        monitor.refresh()
+        #expect(invalidations == 2)
+        #expect(microphoneValues == [true, false])
+        #expect(!monitor.hasMicrophone)
+    }
+
+    @Test func forceMissingNeverPublishesRealGrantsAndStaysQuiet() {
+        let (monitor, state) = makeMonitor(forceMissing: true)
+        var invalidations = 0
+        var accessibilityValues: [Bool] = []
+        var probed: [Bool] = []
+        var fired = 0
+        let willChange = monitor.objectWillChange.sink { invalidations += 1 }
+        let accessibility = monitor.$hasAccessibility.dropFirst().sink { accessibilityValues.append($0) }
+        let probe = monitor.accessibilityProbed.sink { probed.append($0) }
+        let allGranted = monitor.becameAllGranted.sink { fired += 1 }
+        defer {
+            willChange.cancel()
+            accessibility.cancel()
+            probe.cancel()
+            allGranted.cancel()
+        }
+
+        state.accessibility = true
+        state.screenRecording = true
+        state.microphone = true
+        state.persistedScreenContent = true
+        monitor.refresh()
+        monitor.refresh()
+
+        #expect(invalidations == 0)
+        #expect(accessibilityValues.isEmpty)
+        #expect(probed == [true, true])
+        #expect(fired == 0)
+        #expect(!monitor.hasScreenContent)
+    }
+
     @Test func forceMissingReportsFalseButStillProbesRealState() {
         let (monitor, state) = makeMonitor(forceMissing: true)
         var probed: [Bool] = []

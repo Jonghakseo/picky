@@ -122,8 +122,15 @@ loads it through the real statistics store with an in-memory transport. It rende
 the production Dashboard, work statistics, and usage statistics at 1020pt in dark
 and light appearance and at 760pt/130% text in dark appearance, in Korean. Tall
 viewports reveal sections below the normal scroll fold without moving a real
-window. Table height grows with the record/model count. An input with no visible
-work or usage is rejected instead of certifying an empty state as a chart audit.
+window. Statistics tables keep their bounded internal viewport even in a tall
+page render, so these images do not show every record/model. The
+`PickyHubStatisticsScrollTests` suite scrolls both production tables to their
+last row and checks selection, long-title wrapping, pinned headings, horizontal
+scrolling, and work-history filtering at normal and enlarged font sizes. It also
+checks that short tables fit wrapped rows without vertical overflow. When the existing
+`.hub-output-path` request is present, it also writes first/last viewport PNGs
+under `statistics-scroll/`. An input with no visible work or usage is rejected
+instead of certifying an empty state as a chart audit.
 Choose an empty output directory on each run; inspect the nine PNGs, including
 their lower sections, not just the manifest.
 

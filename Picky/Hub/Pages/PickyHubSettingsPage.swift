@@ -16,8 +16,6 @@ struct PickyHubSettingsPage: View {
     @State private var settingsNavigationState = PickyHubSettingsNavigationState()
     @State private var pendingDisclosureScrollTarget: String?
     @State private var activeSettingsGroup: PickyHubSettingsGroup = .general
-    @State private var settingsGroupOffsets: [String: CGFloat] = [:]
-    @State private var pinnedNavigationHeight: CGFloat = 0
     @State private var pendingGroupScrollTarget: String?
     @State private var scrollCoordinator = PickyHubSettingsScrollCoordinator()
     @FocusState private var focusedSettingsControl: String?
@@ -117,14 +115,14 @@ struct PickyHubSettingsPage: View {
                     resetScrollIfRequested(request)
                 }
                 .onPreferenceChange(PickyHubSettingsGroupOffsetPreference.self) { offsets in
-                    settingsGroupOffsets = offsets
+                    scrollCoordinator.groupOffsets = offsets
                     updateActiveSettingsGroup()
                     applyPendingGroupScrollAdjustment(using: offsets)
                 }
                 .onPreferenceChange(PickyHubSettingsNavigationHeightPreference.self) { height in
-                    pinnedNavigationHeight = height
+                    scrollCoordinator.pinnedNavigationHeight = height
                     updateActiveSettingsGroup()
-                    applyPendingGroupScrollAdjustment(using: settingsGroupOffsets)
+                    applyPendingGroupScrollAdjustment(using: scrollCoordinator.groupOffsets)
                 }
             }
             // The full-size transparent titlebar lets scroll content underlap its
@@ -280,10 +278,10 @@ struct PickyHubSettingsPage: View {
     private func applyPendingGroupScrollAdjustment(using offsets: [String: CGFloat]) {
         guard let target = pendingGroupScrollTarget,
               let targetOffset = offsets[target],
-              pinnedNavigationHeight > 0
+              scrollCoordinator.pinnedNavigationHeight > 0
         else { return }
 
-        let clearance = pinnedNavigationHeight + PickyHubTheme.Spacing.field
+        let clearance = scrollCoordinator.pinnedNavigationHeight + PickyHubTheme.Spacing.field
         if targetOffset >= clearance - 0.5 {
             pendingGroupScrollTarget = nil
             return
@@ -293,10 +291,10 @@ struct PickyHubSettingsPage: View {
     }
 
     private func updateActiveSettingsGroup() {
-        guard !settingsGroupOffsets.isEmpty else { return }
-        let activationLine = pinnedNavigationHeight + PickyHubTheme.Spacing.field
+        guard !scrollCoordinator.groupOffsets.isEmpty else { return }
+        let activationLine = scrollCoordinator.pinnedNavigationHeight + PickyHubTheme.Spacing.field
         let orderedOffsets = PickyHubSettingsGroup.allCases.compactMap { group in
-            settingsGroupOffsets[group.id].map { (group: group, offset: $0) }
+            scrollCoordinator.groupOffsets[group.id].map { (group: group, offset: $0) }
         }
         let nextGroup = orderedOffsets
             .filter { $0.offset <= activationLine }
@@ -508,6 +506,10 @@ private struct PickyHubSettingsGroupBadge: View {
 
 @MainActor
 private final class PickyHubSettingsScrollCoordinator {
+    // Geometry is input to navigation, not rendered state. Keep each scroll
+    // tick out of SwiftUI; only a changed active group invalidates the badges.
+    var groupOffsets: [String: CGFloat] = [:]
+    var pinnedNavigationHeight: CGFloat = 0
     private weak var scrollView: NSScrollView?
 
     func attach(to scrollView: NSScrollView) {

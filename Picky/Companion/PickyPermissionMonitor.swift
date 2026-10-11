@@ -63,37 +63,44 @@ final class PickyPermissionMonitor: ObservableObject {
         let previouslyHadMicrophone = hasMicrophone
         let previouslyHadAll = allGranted
 
-        hasAccessibility = probes.accessibility()
-        accessibilityProbed.send(hasAccessibility)
-        hasScreenRecording = probes.screenRecording()
-        hasMicrophone = probes.microphone()
+        // Probe into locals and assign once at the end. Polling runs every
+        // 1.5s, and a `@Published` assignment invalidates every observer
+        // (including hidden Hub pages) even when the value is unchanged.
+        let probedAccessibility = probes.accessibility()
+        accessibilityProbed.send(probedAccessibility)
+        let probedScreenRecording = probes.screenRecording()
+        let probedMicrophone = probes.microphone()
 
-        if previouslyHadAccessibility != hasAccessibility
-            || previouslyHadScreenRecording != hasScreenRecording
-            || previouslyHadMicrophone != hasMicrophone {
-            print("🔑 Permissions — accessibility: \(hasAccessibility), screen: \(hasScreenRecording), mic: \(hasMicrophone), screenContent: \(hasScreenContent)")
+        if previouslyHadAccessibility != probedAccessibility
+            || previouslyHadScreenRecording != probedScreenRecording
+            || previouslyHadMicrophone != probedMicrophone {
+            print("🔑 Permissions — accessibility: \(probedAccessibility), screen: \(probedScreenRecording), mic: \(probedMicrophone), screenContent: \(hasScreenContent)")
         }
 
-        if !previouslyHadAccessibility && hasAccessibility {
+        if !previouslyHadAccessibility && probedAccessibility {
             PickyAnalytics.trackPermissionGranted(permission: "accessibility")
         }
-        if !previouslyHadScreenRecording && hasScreenRecording {
+        if !previouslyHadScreenRecording && probedScreenRecording {
             PickyAnalytics.trackPermissionGranted(permission: "screen_recording")
         }
-        if !previouslyHadMicrophone && hasMicrophone {
+        if !previouslyHadMicrophone && probedMicrophone {
             PickyAnalytics.trackPermissionGranted(permission: "microphone")
         }
         // The SCShareableContent picker grant is persisted; never re-probe it.
-        if !hasScreenContent {
-            hasScreenContent = probes.persistedScreenContent()
+        var probedScreenContent = hasScreenContent
+        if !probedScreenContent {
+            probedScreenContent = probes.persistedScreenContent()
         }
 
-        if forceMissing {
-            hasAccessibility = false
-            hasScreenRecording = false
-            hasMicrophone = false
-            hasScreenContent = false
-        }
+        // Publish the final public values only, so forceMissing never flashes
+        // the real value (true) before the forced one (false).
+        let published = forceMissing
+            ? (accessibility: false, screenRecording: false, microphone: false, screenContent: false)
+            : (accessibility: probedAccessibility, screenRecording: probedScreenRecording, microphone: probedMicrophone, screenContent: probedScreenContent)
+        if hasAccessibility != published.accessibility { hasAccessibility = published.accessibility }
+        if hasScreenRecording != published.screenRecording { hasScreenRecording = published.screenRecording }
+        if hasMicrophone != published.microphone { hasMicrophone = published.microphone }
+        if hasScreenContent != published.screenContent { hasScreenContent = published.screenContent }
 
         if !previouslyHadAll && allGranted {
             PickyAnalytics.trackAllPermissionsGranted()

@@ -89,6 +89,9 @@ enum PickyHubTheme {
         static let defaultWindowSize = CGSize(width: 1020, height: 720)
         /// Main column measure. Content is centered and never wider than this.
         static let contentMaxWidth: CGFloat = 780
+        /// Long statistics tables scroll locally so offscreen interactive cells
+        /// are not all mounted in the Hub's window responder tree.
+        static let tableViewportMaxHeight: CGFloat = 480
         static let contentHorizontalPadding: CGFloat = 30
         static let contentTopPadding: CGFloat = 32
         static let contentBottomPadding: CGFloat = 60

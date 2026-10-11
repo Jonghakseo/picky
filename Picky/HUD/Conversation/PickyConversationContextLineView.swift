@@ -482,6 +482,10 @@ struct PickyConversationContextLineView: View {
                     .layoutPriority(2)
             }
 
+            if hasFolder {
+                reviewButton
+            }
+
             Button(action: { isDetailsPresented.toggle() }) {
                 Image(systemName: "chevron.down")
                     .font(PickyHUDTypography.metaSemibold)
@@ -494,6 +498,28 @@ struct PickyConversationContextLineView: View {
             .accessibilityHidden(true)
             .hoverAffordance()
         }
+    }
+
+    private var hasFolder: Bool {
+        session.cwd?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    /// Always-available entry to the review window: uncommitted changes when
+    /// there are any, then the whole branch, otherwise the folder's files.
+    /// It sits beside the details chevron in the same quiet icon grammar, so
+    /// its position does not move when the git chips come and go.
+    private var reviewButton: some View {
+        Button(action: { commands.openReview(sessionID: session.id, request: .automatic) }) {
+            Image(systemName: "doc.text.magnifyingglass")
+                .font(PickyHUDTypography.metaSemibold)
+                .frame(width: DS.Spacing.space6, height: DS.Spacing.space6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.t("hud.context.review.help"))
+        .accessibilityLabel(L10n.t("hud.context.review.help"))
+        .accessibilityHint(L10n.t("hud.context.review.accessibilityHint"))
+        .hoverAffordance()
     }
 
     private var contextSummaryPresentation: PickyConversationContextSummaryPresentation {

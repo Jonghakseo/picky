@@ -83,8 +83,8 @@ struct PickyHUDToastView: View {
                     Text(action.title)
                         .pickyFont(size: 10.5, weight: .semibold, design: .rounded)
                         .foregroundColor(DS.Colors.accentText)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, DS.Spacing.space2)
+                        .padding(.vertical, DS.Spacing.space1)
                         .background(
                             Capsule(style: .continuous)
                                 .fill(DS.Colors.accentText.opacity(0.12))
@@ -109,16 +109,16 @@ struct PickyHUDToastView: View {
                 .accessibilityLabel(L10n.t("common.dismiss"))
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, PickyHUDNoticeMetrics.horizontalInset)
+        .padding(.vertical, PickyHUDNoticeMetrics.toastVerticalInset)
         .background(
             PickyHUDMaterialFill(
-                    shape: RoundedRectangle(cornerRadius: 15, style: .continuous),
+                    shape: RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous),
                     fallback: DS.Colors.surface1
                 )
-                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(DS.Colors.surface1.opacity(0.28)))
-                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.8))
+                .overlay(RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous).fill(DS.Colors.surface1.opacity(0.28)))
+                .overlay(RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous).strokeBorder(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.8))
         )
-        .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 8)
+        .shadow(color: Color.black.opacity(PickyHUDNoticeMetrics.shadowOpacity), radius: PickyHUDNoticeMetrics.shadowRadius, y: PickyHUDNoticeMetrics.shadowYOffset)
     }
 }

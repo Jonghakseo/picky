@@ -79,16 +79,16 @@ struct PickyHUDDaemonHealthPanelView: View {
                 .padding(.leading, 31) // design-token-exception: aligns pills with the text column (22pt icon + 9pt gap)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, PickyHUDNoticeMetrics.horizontalInset)
+        .padding(.vertical, PickyHUDNoticeMetrics.statusVerticalInset)
         .frame(width: PickyHUDDaemonHealthPanelPolicy.contentWidth, alignment: .leading)
         .background(
-            PickyHUDMaterialFill(shape: RoundedRectangle(cornerRadius: 15, style: .continuous), fallback: DS.Colors.surface1)
-                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(DS.Colors.surface1.opacity(0.28)))
-                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
+            PickyHUDMaterialFill(shape: RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous), fallback: DS.Colors.surface1)
+                .overlay(RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous).fill(DS.Colors.surface1.opacity(0.28)))
+                .overlay(RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous)
                     .strokeBorder((isRestarting ? DS.Colors.borderSubtle : DS.Colors.warningText).opacity(0.55), lineWidth: 0.8))
         )
-        .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 8)
+        .shadow(color: Color.black.opacity(PickyHUDNoticeMetrics.shadowOpacity), radius: PickyHUDNoticeMetrics.shadowRadius, y: PickyHUDNoticeMetrics.shadowYOffset)
         .accessibilityElement(children: .contain)
     }
 
@@ -114,8 +114,8 @@ struct PickyHUDDaemonHealthPanelView: View {
             Text(title)
                 .pickyFont(size: 10.5, weight: .semibold, design: .rounded)
                 .foregroundColor(prominent ? DS.Colors.accentText : DS.Colors.textSecondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .padding(.horizontal, DS.Spacing.space2)
+                .padding(.vertical, DS.Spacing.space1)
                 .background(
                     Capsule(style: .continuous)
                         .fill(prominent ? DS.Colors.accentText.opacity(0.12) : DS.Colors.surface2.opacity(0.6))

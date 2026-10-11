@@ -54,6 +54,8 @@ The sidebar contains these nine destinations:
 - **Dashboard**: an update card when a new Picky version is ready, setup and shell-command status, **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link), guide previews, Quick Start shortcuts, up to four recommended plugins (plugins you have not installed yet come first), and feedback entry points.
 - **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 24 badges earned from your whole history, with progress toward challenge milestones. Earned badges stay unlocked even if older history is no longer available. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and the last 30 days of token usage. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
 
+Long work-history and model-usage tables scroll within their own area. Scroll inside a table to reach later rows; wide tables also scroll horizontally. Filtering, row order, and text selection are unchanged.
+
 ### 2.2 Plan limits
 
 The top of **Statistics → AI usage** shows a **Plan limits** card for each Claude or ChatGPT subscription Picky is signed in to through Pi. Signed-out providers and free plans do not appear.

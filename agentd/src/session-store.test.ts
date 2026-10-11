@@ -509,3 +509,29 @@ describe("SessionStore corrupt data preservation", () => {
     expect(readdirSync(join(root, "sessions")).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 });
+
+describe("corrupt copy retention", () => {
+  it("removes quarantined copies older than 30 days and keeps newer ones and real session files", async () => {
+    const root = tmpRoot();
+    const now = Date.parse("2026-11-20T00:00:00.000Z");
+    const day = 24 * 60 * 60 * 1000;
+    const sessions = join(root, "sessions");
+    mkdirSync(join(sessions, "nested-1"), { recursive: true });
+    const oldStamp = now - 31 * day;
+    const newStamp = now - 2 * day;
+    const files = {
+      oldState: join(root, `picky.json.corrupt-${oldStamp}`),
+      newState: join(root, `picky.json.corrupt-${newStamp}`),
+      oldFlat: join(sessions, `a.json.corrupt-${oldStamp}`),
+      oldNested: join(sessions, "nested-1", `b.json.corrupt-${oldStamp}`),
+      session: join(sessions, "c.json"),
+    };
+    for (const file of Object.values(files)) writeFileSync(file, "{");
+
+    const removed = await new SessionStore(root).pruneCorruptCopies(now);
+
+    expect(removed.sort()).toEqual([files.oldFlat, files.oldNested, files.oldState].sort());
+    expect(existsSync(files.newState)).toBe(true);
+    expect(existsSync(files.session)).toBe(true);
+  });
+});

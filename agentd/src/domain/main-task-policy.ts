@@ -225,3 +225,39 @@ export function deriveTaskTitle(title: string | undefined, instruction: string):
   const firstLine = instruction.trim().split("\n")[0] ?? "";
   return clip(firstLine.replace(/\s+/g, " "), 80) || "Task";
 }
+
+/** Same window as archived Pickles: Tasks follow the "Delete archived Pickles automatically" setting. */
+export const SETTLED_TASK_RETENTION_DAYS = 30;
+const SETTLED_TASK_RETENTION_MS = SETTLED_TASK_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether a Task's record and private folder (context, child session) may be deleted at startup.
+ * Only finished Tasks whose outcome already reached the main agent qualify; an undelivered result
+ * or an interruption notice the main agent has not seen is kept regardless of age.
+ */
+export function shouldPurgeSettledTask(
+  record: Pick<TaskRecord, "status" | "updatedAt" | "completionDelivered" | "interruptionNotified">,
+  now: number,
+): boolean {
+  switch (record.status) {
+    case "completed":
+    case "failed":
+    case "blocked":
+      if (record.completionDelivered !== true) return false;
+      break;
+    case "interrupted":
+      if (record.interruptionNotified !== true) return false;
+      break;
+    case "cancelled":
+      // A user stop has no completion to deliver.
+      break;
+    case "queued":
+    case "evaluating":
+    case "running":
+    case "waiting":
+    case "stopping":
+      return false;
+  }
+  const updatedAt = new Date(record.updatedAt).getTime();
+  return Number.isFinite(updatedAt) && now - updatedAt >= SETTLED_TASK_RETENTION_MS;
+}

@@ -172,6 +172,44 @@ export class SessionStore {
     await this.persistValueAtPath(record.path, { ...record.raw, ...patch, id: sessionId });
   }
 
+  /**
+   * Deletes `.corrupt-<timestamp>` copies older than `CORRUPT_COPY_RETENTION_DAYS`. They exist only
+   * so a bad file can be inspected or sent with feedback; after that window nobody reads them.
+   * Scoped (child) stores skip this so only the primary daemon touches shared folders.
+   */
+  async pruneCorruptCopies(now: number = Date.now()): Promise<string[]> {
+    if (this.scopeSessionId) return [];
+    const directories = [this.appSupportDir, this.sessionsDir];
+    try {
+      for (const entry of await readdir(this.sessionsDir, { withFileTypes: true })) {
+        if (entry.isDirectory()) directories.push(join(this.sessionsDir, entry.name));
+      }
+    } catch {
+      // No sessions folder yet.
+    }
+    const removed: string[] = [];
+    for (const directory of directories) {
+      let names: string[];
+      try {
+        names = await readdir(directory);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        const quarantinedAt = corruptCopyTimestamp(name);
+        if (quarantinedAt === undefined || now - quarantinedAt < CORRUPT_COPY_RETENTION_MS) continue;
+        const path = join(directory, name);
+        try {
+          await rm(path, { force: true });
+          removed.push(path);
+        } catch (error) {
+          console.warn(`Could not remove old corrupt copy ${path}: ${messageOf(error)}`);
+        }
+      }
+    }
+    return removed;
+  }
+
   async loadAll(): Promise<PickyAgentSession[]> {
     let entries: Dirent[];
     try {
@@ -264,6 +302,17 @@ async function writeAndRename(tempPath: string, targetPath: string, data: string
     await rm(tempPath, { force: true }).catch(() => undefined);
     throw error;
   }
+}
+
+export const CORRUPT_COPY_RETENTION_DAYS = 30;
+const CORRUPT_COPY_RETENTION_MS = CORRUPT_COPY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+/** The quarantine time encoded by `quarantineCorruptFile`, or undefined for any other file. */
+function corruptCopyTimestamp(name: string): number | undefined {
+  const match = /\.corrupt-(\d{10,})$/.exec(name);
+  if (!match) return undefined;
+  const value = Number(match[1]);
+  return Number.isSafeInteger(value) ? value : undefined;
 }
 
 /** Moves an unreadable file to `<name>.corrupt-<timestamp>` (never matches `*.json`). Best effort. */

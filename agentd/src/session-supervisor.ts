@@ -252,6 +252,9 @@ export class SessionSupervisor extends EventEmitter {
   async load(): Promise<void> {
     await this.mainAgent.load();
     const persisted = await this.store.loadAll();
+    // Load first: it may quarantine a new bad file, which this then leaves alone for 30 days.
+    const prunedCorruptCopies = await this.store.pruneCorruptCopies().catch(() => []);
+    if (prunedCorruptCopies.length > 0) logAgentd("old corrupt session copies removed", { count: prunedCorruptCopies.length });
     logAgentd("sessions loading", { count: persisted.length });
     for (const persistedSession of persisted) {
       try {

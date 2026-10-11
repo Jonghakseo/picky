@@ -315,6 +315,7 @@ function createMainTaskBundle(
   const service = new MainTaskService({
     directory: join(config.appSupportDir, "main-tasks"),
     maxConcurrency: MAIN_TASK_MAX_CONCURRENCY,
+    purgeSettledTasks: config.purgeStaleArchivedSessions !== false,
     createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin") }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     createPickle: async (request) => {

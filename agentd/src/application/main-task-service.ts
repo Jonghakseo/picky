@@ -14,6 +14,8 @@ import {
   projectMainTasksSnapshot,
   type DelegationChoice,
   type DelegationDecisionRecord,
+  SETTLED_TASK_RETENTION_DAYS,
+  shouldPurgeSettledTask,
 } from "../domain/main-task-policy.js";
 import { buildContextSnapshot, type TaskRequestContext } from "../runtime/task/context.js";
 import { TaskManager } from "../runtime/task/manager.js";
@@ -51,6 +53,9 @@ export interface MainTaskServiceDependencies {
   createPickle(request: { title: string; instructions: string; cwd?: string; context?: PickyContextPacket }): Promise<{ sessionId: string }>;
   defaultCwd(): string;
   log(message: string, fields?: Record<string, string | number | boolean | undefined>): void;
+  /** Follows the "Delete archived Pickles automatically" setting. Defaults to keeping everything. */
+  purgeSettledTasks?: boolean;
+  now?: () => number;
 }
 
 export interface CreateMainTaskInput {
@@ -104,6 +109,22 @@ export class MainTaskService {
       },
       onChange: () => this.scheduleChange(),
     });
+    if (deps.purgeSettledTasks) this.purgeSettledTasks();
+  }
+
+  private purgeSettledTasks(): void {
+    const now = (this.deps.now ?? Date.now)();
+    // A decision still waiting for the user's answer must be able to read its Task.
+    const referenced = new Set<string>();
+    for (const decision of this.decisions.values()) {
+      if (!isOpenDecision(decision)) continue;
+      if (decision.fromTaskId) referenced.add(decision.fromTaskId);
+      if (decision.taskId) referenced.add(decision.taskId);
+    }
+    const removed = this.manager.purge((record) => !referenced.has(record.id) && shouldPurgeSettledTask(record, now));
+    if (removed.length > 0) {
+      this.deps.log("settled main tasks purged", { count: removed.length, retentionDays: SETTLED_TASK_RETENTION_DAYS });
+    }
   }
 
   attachMainAgent(host: MainAgentTaskHost): void {

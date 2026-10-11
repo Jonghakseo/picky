@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { TaskContextSnapshot, TaskRecord, TaskStatus } from "./types.js";
 
@@ -75,6 +75,12 @@ export class TaskStore {
 
   save(records: Iterable<TaskRecord>): void {
     writePrivateJson(this.file, [...records]);
+  }
+
+  /** Deletes the Task's private folder (context snapshot and child session). Never touches user files. */
+  removeTaskFiles(id: string): void {
+    if (!TASK_ID.test(id)) throw new Error("Invalid Task ID");
+    rmSync(path.join(this.directory, id), { recursive: true, force: true });
   }
 
   writeContext(id: string, snapshot: TaskContextSnapshot): void {

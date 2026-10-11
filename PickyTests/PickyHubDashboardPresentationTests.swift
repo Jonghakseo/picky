@@ -3,6 +3,7 @@
 //  PickyTests
 //
 
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Picky
@@ -36,5 +37,46 @@ struct PickyHubDashboardPresentationTests {
 
     private func date(_ string: String) -> Date {
         ISO8601DateFormatter().date(from: string)!
+    }
+}
+
+/// Five 246pt cards with 16pt gaps in a 780pt viewport show three at a time.
+struct PickyHubGuideCarouselPageTests {
+    private func page(scrolledBy offset: CGFloat, count: Int = 5) -> PickyHubGuideCarouselPage {
+        var frames: [Int: CGRect] = [:]
+        for index in 0..<count {
+            let frame = CGRect(x: CGFloat(index) * 262 - offset, y: 0, width: 246, height: 200)
+            // Lazy stacks only report cards that are at least partly on screen.
+            if frame.maxX > 0 && frame.minX < 780 { frames[index] = frame }
+        }
+        return PickyHubGuideCarouselPage(frames: frames, viewportWidth: 780, count: count)
+    }
+
+    @Test func atTheStartOnlyNextIsOfferedEvenThoughThreeCardsAppear() {
+        let start = page(scrolledBy: 0)
+        #expect(!start.canGoBack)
+        #expect(start.canGoForward)
+        #expect(start.target(movingBy: -1) == nil)
+        #expect(start.target(movingBy: 1) == 1)
+    }
+
+    @Test func previousScrollsToAnEarlierCardNotALaterOne() {
+        let middle = page(scrolledBy: 262)
+        #expect(middle.canGoBack)
+        #expect(middle.target(movingBy: -1) == 0)
+    }
+
+    @Test func atTheEndOnlyPreviousIsOffered() {
+        let end = page(scrolledBy: 262 * 2)
+        #expect(end.canGoBack)
+        #expect(!end.canGoForward)
+        #expect(end.target(movingBy: 1) == nil)
+        #expect(end.target(movingBy: -1) == 1)
+    }
+
+    @Test func aFeedThatFitsOffersNoArrows() {
+        let fits = page(scrolledBy: 0, count: 2)
+        #expect(!fits.canGoBack)
+        #expect(!fits.canGoForward)
     }
 }

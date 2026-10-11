@@ -10,6 +10,13 @@
 
 import Foundation
 
+/// The process listening on the daemon's port when Picky could not bind it.
+struct PickyPortOwner: Equatable {
+    let pid: Int32
+    /// App name for GUI apps, otherwise the executable name.
+    let name: String
+}
+
 enum PickyDaemonHealthAction: String, Equatable, CaseIterable {
     /// Stop the failed launcher and start a fresh run (restart counter reset).
     case retry
@@ -48,7 +55,8 @@ struct PickyDaemonHealthPresentation: Equatable {
     static func make(
         state: PickyDaemonLifecycleState,
         terminalFailure: PickyDaemonTerminalFailure?,
-        nodeSource: PickyNodeSource
+        nodeSource: PickyNodeSource,
+        portOwner: PickyPortOwner? = nil
     ) -> PickyDaemonHealthPresentation? {
         switch state {
         case .restarting(let attempt, _):
@@ -64,13 +72,13 @@ struct PickyDaemonHealthPresentation: Equatable {
         case .failedToStart(let message):
             let failure = terminalFailure
                 ?? PickyDaemonTerminalFailure(cause: .launchFailed, message: message)
-            return failed(failure, nodeSource: nodeSource)
+            return failed(failure, nodeSource: nodeSource, portOwner: portOwner)
         case .stopped, .starting, .running, .crashed:
             return nil
         }
     }
 
-    private static func failed(_ failure: PickyDaemonTerminalFailure, nodeSource: PickyNodeSource) -> PickyDaemonHealthPresentation {
+    private static func failed(_ failure: PickyDaemonTerminalFailure, nodeSource: PickyNodeSource, portOwner: PickyPortOwner?) -> PickyDaemonHealthPresentation {
         let attempts = failure.restartAttempts > 0
             ? L10n.t("daemonHealth.meta.attempts", failure.restartAttempts)
             : nil
@@ -81,7 +89,9 @@ struct PickyDaemonHealthPresentation: Equatable {
             return PickyDaemonHealthPresentation(
                 kind: .failed,
                 title: L10n.t("daemonHealth.portInUse.title", port),
-                detail: L10n.t("daemonHealth.portInUse.detail"),
+                // Naming the process lets the user find and quit it instead of guessing.
+                detail: portOwner.map { L10n.t("daemonHealth.portInUse.detailWithOwner", $0.name, String($0.pid)) }
+                    ?? L10n.t("daemonHealth.portInUse.detail"),
                 technicalDetail: join(L10n.t("daemonHealth.meta.port", port), attempts),
                 primaryAction: .retry,
                 secondaryActions: [.viewLogs]

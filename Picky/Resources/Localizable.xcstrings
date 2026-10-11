@@ -35778,6 +35778,22 @@
           }
         }
       }
+    },
+    "daemonHealth.portInUse.detailWithOwner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local Picky service couldn't start. Quit %1$@ (PID %2$@), then try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 로컬 서비스를 시작하지 못했어요. %1$@ (PID %2$@) 앱을 종료한 뒤 다시 시도해 주세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -69,7 +69,7 @@ extension StarterGuides {
                     en: "Click the Picky icon in the menu bar to open Hub in its own window. Closing it does not quit Picky or stop your Pickles. Press Cmd + W to close it.")),
                 .init(clip: hubConversation, caption: (
                     ko: "왼쪽 목록에서 페이지를 골라요. 대시보드에서는 Picky와 함께한 날과 가이드, 빠른 시작을 보고, ‘최근 대화’에서는 Picky와 나눈 대화를 봐요. 아래 입력창으로 바로 메시지도 보낼 수 있어요.",
-                    en: "Pick a page in the sidebar. The Dashboard shows your days with Picky, guides, and Quick Start; Recent Conversation shows your chat with Picky. You can send a message right from the composer at the bottom.")),
+                    en: "Pick a page in the sidebar. The Dashboard shows your days with Picky, guides, and Quick Start; Conversation shows your chat with Picky. You can send a message right from the composer at the bottom.")),
             ]
         ),
     ] }

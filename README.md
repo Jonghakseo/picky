@@ -79,7 +79,7 @@ Enable **Web access** in the Hub and pair your phone over your own Tailscale or 
 
 ## Getting started
 
-You need macOS 14.2 or later and Pi installed locally. Download Picky from [Releases](https://github.com/Jonghakseo/picky/releases/latest) or build it from source.
+You need a Mac with Apple Silicon running macOS 14.2 or later, and Pi installed locally. Intel Macs are not supported. Download Picky from [Releases](https://github.com/Jonghakseo/picky/releases/latest) or build it from source.
 
 On first launch, follow the setup checklist for macOS permissions. See the [User Manual](docs/user-manual.md) for setup and usage.
 

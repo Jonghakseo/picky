@@ -79,7 +79,7 @@ Hub의 **웹 접속**을 켜고 사용자의 Tailscale 또는 Cloudflare 연결�
 
 ## 시작하기
 
-macOS 14.2 이상과 로컬에 설치된 Pi가 필요합니다. [Releases](https://github.com/Jonghakseo/picky/releases/latest)에서 Picky를 내려받거나 소스에서 직접 빌드하세요.
+macOS 14.2 이상을 쓰는 Apple Silicon Mac과 로컬에 설치된 Pi가 필요합니다. Intel Mac은 지원하지 않습니다. [Releases](https://github.com/Jonghakseo/picky/releases/latest)에서 Picky를 내려받거나 소스에서 직접 빌드하세요.
 
 처음 실행하면 설정 체크리스트에 따라 macOS 권한을 설정하세요. 자세한 사용법은 [사용자 매뉴얼](docs/user-manual.md)을 참고하세요.
 

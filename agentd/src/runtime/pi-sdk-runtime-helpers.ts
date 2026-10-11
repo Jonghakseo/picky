@@ -177,12 +177,6 @@ export function lastAssistantStopReason(messages: unknown): string | undefined {
   return undefined;
 }
 
-export function isAbortedTerminalPiEvent(record: Record<string, unknown>): boolean {
-  if (record.type === "turn_end") return stringValue(asRecord(record.message).stopReason) === "aborted";
-  if (record.type === "agent_end") return lastAssistantStopReason(record.messages) === "aborted";
-  return false;
-}
-
 export function repairDanglingToolCalls(session: AgentSession): string | undefined {
   const messages = (session.state.messages ?? []) as unknown[];
   const repair = repairDanglingToolCallsInMessages(messages);

@@ -69,8 +69,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Ask Picky to hand something to a Pickle and it creates a new Pickle in the Dock. For longer work like code changes, Picky asks first whether to hand it off.",
-          "ko" : "Pickle에게 맡겨 달라고 하면 Picky가 새 Pickle을 만들어 Dock에 추가해요. 코드 수정처럼 오래 걸리는 일은 Picky가 먼저 맡길지 물어봐요."
+          "en" : "Ask Picky to hand something to a Pickle and it creates a new Pickle in the Dock. For changes to product code, Picky asks first whether to hand it off.",
+          "ko" : "Pickle에게 맡겨 달라고 하면 Picky가 새 Pickle을 만들어 Dock에 추가해요. 제품 코드를 고치는 일은 Picky가 먼저 맡길지 물어봐요."
         },
         "media" : {
           "en" : "guide-pickle-1-en.gif",
@@ -243,7 +243,7 @@
       },
       {
         "caption" : {
-          "en" : "Pick a page in the sidebar. The Dashboard shows your days with Picky, guides, and Quick Start; Recent Conversation shows your chat with Picky. You can send a message right from the composer at the bottom.",
+          "en" : "Pick a page in the sidebar. The Dashboard shows your days with Picky, guides, and Quick Start; Conversation shows your chat with Picky. You can send a message right from the composer at the bottom.",
           "ko" : "왼쪽 목록에서 페이지를 골라요. 대시보드에서는 Picky와 함께한 날과 가이드, 빠른 시작을 보고, ‘최근 대화’에서는 Picky와 나눈 대화를 봐요. 아래 입력창으로 바로 메시지도 보낼 수 있어요."
         },
         "media" : {
@@ -269,8 +269,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "While a Pickle is working, Return sends guidance to the current task (steer). Your message stays dimmed until the Pickle takes it, and you can edit it or cancel the send.",
-          "ko" : "Pickle이 일하는 동안 Return을 누르면 진행 중인 작업에 지시를 보내요(steer). 보낸 말풍선은 Pickle이 받을 때까지 흐리게 보이고, 수정하거나 전송을 취소할 수 있어요."
+          "en" : "While a Pickle is working, Return sends guidance into the current task right away. Your message stays dimmed until the Pickle takes it, and you can cancel the send, or edit it when no screen is attached.",
+          "ko" : "Pickle이 일하는 동안 Return을 누르면 진행 중인 작업에 바로 지시를 보내요. 보낸 말풍선은 Pickle이 받을 때까지 흐리게 보이고, 전송을 취소할 수 있어요. 화면이 함께 가지 않은 메시지는 수정도 할 수 있어요."
         },
         "media" : {
           "en" : "guide-follow-up-steer-1-en.gif",
@@ -315,8 +315,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "When a Pickle is waiting for input, its Dock icon gets a dot: blue while unread, then a status-colored dot once you've seen it. Click the Pickle to open its card.",
-          "ko" : "Pickle이 입력을 기다리면 Dock 아이콘에 점이 붙어요. 아직 안 읽었으면 파란 점이고, 읽은 뒤에는 상태 색 점이 남아요. Pickle을 누르면 카드가 열려요."
+          "en" : "When a Pickle is waiting for input, a dot appears at the end of its Dock row: blue while unread, then a status-colored dot once you've seen it. Click the Pickle to open its card.",
+          "ko" : "Pickle이 입력을 기다리면 Dock 줄 끝에 점이 붙어요. 아직 안 읽었으면 파란 점이고, 읽은 뒤에는 상태 색 점이 남아요. Pickle을 누르면 카드가 열려요."
         },
         "media" : {
           "en" : "guide-answer-question-1-en.gif",
@@ -335,7 +335,7 @@
       }
     ],
     "summary" : {
-      "en" : "When a Pickle asks something, its Dock icon gets a dot. Answer right in its card.",
+      "en" : "When a Pickle asks something, a dot appears at the end of its Dock row. Answer right in its card.",
       "ko" : "Pickle이 물어보면 Dock에 점이 붙어요. 카드 안 질문에서 바로 골라 답해요."
     },
     "title" : {
@@ -417,8 +417,8 @@
       },
       {
         "caption" : {
-          "en" : "The Focus Pickle shortcut (Left Command + Right Command by default) opens the first unread Pickle in the Dock on the display your cursor is on. If none is unread, it opens the one you opened last.",
-          "ko" : "Pickle 열기 단축키(기본값 왼쪽 Command + 오른쪽 Command)는 커서가 있는 화면에서 Dock 맨 위쪽의 읽지 않은 Pickle을 열어요. 읽지 않은 Pickle이 없으면 마지막으로 연 Pickle을 열어요."
+          "en" : "The Focus Pickle shortcut (Left Command + Right Command by default) opens the first unread Pickle in the Dock on the display your cursor is on. If none is unread, it opens the one you opened last, or the top one if there is none.",
+          "ko" : "Pickle 열기 단축키(기본값 왼쪽 Command + 오른쪽 Command)는 커서가 있는 화면에서 Dock 맨 위쪽의 읽지 않은 Pickle을 열어요. 읽지 않은 Pickle이 없으면 마지막으로 연 Pickle을, 그것도 없으면 맨 위 Pickle을 열어요."
         },
         "media" : {
           "en" : "guide-shortcuts-3-en.gif",
@@ -555,8 +555,8 @@
       },
       {
         "caption" : {
-          "en" : "Type / to see slash commands from Pi and its extensions, plus Picky's own such as /tree. Choose with Up and Down, insert with Tab or Return, and dismiss with Escape.",
-          "ko" : "/를 치면 Pi와 확장이 제공하는 슬래시 명령 제안이 떠요. Picky 자체 명령(예: /tree)도 함께 보여요. 위·아래 키로 고르고 Tab이나 Return으로 넣고, Esc로 닫아요."
+          "en" : "Type / to see slash commands from Pi and its extensions, plus Picky's own, such as /tree once the Pickle has a Pi session file. Choose with Up and Down, insert with Tab or Return, and dismiss with Escape.",
+          "ko" : "/를 치면 Pi와 확장이 제공하는 슬래시 명령 제안이 떠요. Picky 자체 명령(Pi 세션 파일이 생기면 보이는 /tree 등)도 함께 보여요. 위·아래 키로 고르고 Tab이나 Return으로 넣고, Esc로 닫아요."
         },
         "media" : {
           "en" : "guide-attach-mention-3-en.gif",
@@ -673,8 +673,8 @@
       },
       {
         "caption" : {
-          "en" : "Click Install. Before it installs, Hub checks whether a tool or skill with the same name already exists.",
-          "ko" : "'설치'를 누르면 설치돼요. 설치하기 전에 Hub가 같은 이름의 도구나 스킬이 이미 있는지 확인해요."
+          "en" : "Click Install. If a tool or skill with the same name already exists, Hub flags the duplicate and offers Remove duplicates instead of Install.",
+          "ko" : "'설치'를 누르면 설치돼요. 같은 이름의 도구나 스킬이 이미 있으면 설치 대신 '중복' 표시와 '중복 제거' 버튼이 떠요."
         },
         "media" : {
           "en" : "guide-plugins-2-en.gif",
@@ -811,7 +811,7 @@
       },
       {
         "caption" : {
-          "en" : "Open Scheduled jobs in Hub. The default By job view shows one row per job. Recorded runs are colored on each day, the next scheduled run has a blue outline, and later estimated runs are dashed.",
+          "en" : "Open Schedule in Hub. The default By job view shows one row per job. Recorded runs are colored on each day, the next scheduled run has a blue outline, and later estimated runs are dashed.",
           "ko" : "Hub의 예약 캘린더를 열어요. 기본 화면 작업별은 작업마다 한 줄씩 보여줘요. 실행한 기록은 날짜 칸에 색으로 남고, 다음 예약은 파란 테두리, 그 뒤의 예상 실행은 점선 칸으로 보여요."
         },
         "media" : {
@@ -857,7 +857,7 @@
       },
       {
         "caption" : {
-          "en" : "The new server appears with its connection state and tool count. Set Available to Main Picky only and Pickles won't use it. Changes apply to live sessions automatically.",
+          "en" : "The new server appears with its connection state and tool count. Set Available to → Main Picky only and Pickles won't use it. Changes apply to live sessions automatically.",
           "ko" : "추가한 서버는 연결 상태와 도구 수와 함께 목록에 나타나요. 사용 범위를 메인 Picky만으로 바꾸면 Pickle에서는 이 서버를 쓰지 않아요. 변경은 실행 중인 세션에 자동으로 적용돼요."
         },
         "media" : {
@@ -929,8 +929,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "While working in a Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, `continue` is sent. Install Handoff from Hub → Plugins first and run `/reload` in Pi once.",
-          "ko" : "Pi 터미널에서 작업하다가 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 `continue`가 전달돼요. Hub의 플러그인에서 Handoff를 설치하고, Pi에서 `/reload`를 한 번 실행해 두어야 해요."
+          "en" : "While working in a Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, `continue` is sent. Install \"Pi conversation handoff\" from Hub → Plugins first and run `/reload` in Pi once.",
+          "ko" : "Pi 터미널에서 작업하다가 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 `continue`가 전달돼요. Hub의 플러그인에서 'Pi 대화 가져오기 명령'을 설치하고, Pi에서 `/reload`를 한 번 실행해 두어야 해요."
         },
         "media" : {
           "en" : "guide-pi-handoff-1-en.gif",

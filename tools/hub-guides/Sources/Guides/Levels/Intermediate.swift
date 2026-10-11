@@ -43,8 +43,8 @@ enum IntermediateGuides {
                     ko: "입력창에 @를 치면 이 Pickle의 작업 폴더 기준 파일 제안이 떠요. 위·아래 키로 고르고 Tab이나 Return으로 넣어요. 파일 검색에는 fd가 필요해요.",
                     en: "Type @ in the composer to see files relative to the Pickle's working folder. Move with Up and Down, then press Tab or Return to insert one. File search needs fd.")),
                 .init(clip: attachSlash, caption: (
-                    ko: "/를 치면 Pi와 확장이 제공하는 슬래시 명령 제안이 떠요. Picky 자체 명령(예: /tree)도 함께 보여요. 위·아래 키로 고르고 Tab이나 Return으로 넣고, Esc로 닫아요.",
-                    en: "Type / to see slash commands from Pi and its extensions, plus Picky's own such as /tree. Choose with Up and Down, insert with Tab or Return, and dismiss with Escape.")),
+                    ko: "/를 치면 Pi와 확장이 제공하는 슬래시 명령 제안이 떠요. Picky 자체 명령(Pi 세션 파일이 생기면 보이는 /tree 등)도 함께 보여요. 위·아래 키로 고르고 Tab이나 Return으로 넣고, Esc로 닫아요.",
+                    en: "Type / to see slash commands from Pi and its extensions, plus Picky's own, such as /tree once the Pickle has a Pi session file. Choose with Up and Down, insert with Tab or Return, and dismiss with Escape.")),
             ]
         ),
         GuideDefinition(
@@ -91,8 +91,8 @@ enum IntermediateGuides {
                     ko: "Hub의 플러그인 페이지에서 필요한 기능을 찾아요. 이름이나 명령으로 검색하고 분류로 걸러낼 수 있어요. 카드의 '상세 보기'를 누르면 설명과 사용 예가 열려요.",
                     en: "Find a capability on the Plugins page in Hub. Search by name or command, or filter by category. Click \"View details\" on a card to see what it does and when to use it.")),
                 .init(clip: pluginInstall, caption: (
-                    ko: "'설치'를 누르면 설치돼요. 설치하기 전에 Hub가 같은 이름의 도구나 스킬이 이미 있는지 확인해요.",
-                    en: "Click Install. Before it installs, Hub checks whether a tool or skill with the same name already exists.")),
+                    ko: "'설치'를 누르면 설치돼요. 같은 이름의 도구나 스킬이 이미 있으면 설치 대신 '중복' 표시와 '중복 제거' 버튼이 떠요.",
+                    en: "Click Install. If a tool or skill with the same name already exists, Hub flags the duplicate and offers Remove duplicates instead of Install.")),
                 .init(clip: pluginDone, caption: (
                     ko: "설치가 끝나면 카드에 '설치됨'이 떠요. 변경은 Picky와 실행 중인 모든 Pickle에 자동으로 적용돼요. 일하는 중인 세션은 현재 응답이 끝난 뒤에 적용돼서 작업이 끊기지 않아요.",
                     en: "When it finishes, the card shows \"Installed\". The change applies to Picky and every live Pickle automatically. A session that is working picks it up when its current turn ends, so no work is aborted.")),

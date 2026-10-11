@@ -54,7 +54,7 @@ enum AdvancedGuides {
                     en: "With the Cron plugin installed, tell Picky a recurring schedule by voice or text. You create and manage scheduled jobs by talking to Picky.")),
                 .init(clip: scheduleCalendar, caption: (
                     ko: "Hub의 예약 캘린더를 열어요. 기본 화면 작업별은 작업마다 한 줄씩 보여줘요. 실행한 기록은 날짜 칸에 색으로 남고, 다음 예약은 파란 테두리, 그 뒤의 예상 실행은 점선 칸으로 보여요.",
-                    en: "Open Scheduled jobs in Hub. The default By job view shows one row per job. Recorded runs are colored on each day, the next scheduled run has a blue outline, and later estimated runs are dashed.")),
+                    en: "Open Schedule in Hub. The default By job view shows one row per job. Recorded runs are colored on each day, the next scheduled run has a blue outline, and later estimated runs are dashed.")),
                 .init(clip: scheduleDetail, caption: (
                     ko: "칸을 누르면 그날의 실행 기록이 열리고, 항목을 누르면 그 실행의 작업 지침을 읽고 복사할 수 있어요. 이 캘린더는 읽기 전용이라 일정은 Picky에게 말해서 바꿔요.",
                     en: "Click a mark to see that day's runs, then click an entry to read and copy that run's instructions. The calendar is read-only, so ask Picky to change a schedule.")),
@@ -72,7 +72,7 @@ enum AdvancedGuides {
                     en: "In Hub, open Plugins, then the MCP servers tab, and press Add server. Enter one server entry and a name, or paste a whole mcpServers block from another app.")),
                 .init(clip: mcpAdded, caption: (
                     ko: "추가한 서버는 연결 상태와 도구 수와 함께 목록에 나타나요. 사용 범위를 메인 Picky만으로 바꾸면 Pickle에서는 이 서버를 쓰지 않아요. 변경은 실행 중인 세션에 자동으로 적용돼요.",
-                    en: "The new server appears with its connection state and tool count. Set Available to Main Picky only and Pickles won't use it. Changes apply to live sessions automatically.")),
+                    en: "The new server appears with its connection state and tool count. Set Available to → Main Picky only and Pickles won't use it. Changes apply to live sessions automatically.")),
             ]
         ),
         GuideDefinition(
@@ -101,8 +101,8 @@ enum AdvancedGuides {
                       en: "Hand the work from a Pi terminal to a new Pickle and keep going."),
             steps: [
                 .init(clip: handoffType, caption: (
-                    ko: "Pi 터미널에서 작업하다가 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 `continue`가 전달돼요. Hub의 플러그인에서 Handoff를 설치하고, Pi에서 `/reload`를 한 번 실행해 두어야 해요.",
-                    en: "While working in a Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, `continue` is sent. Install Handoff from Hub → Plugins first and run `/reload` in Pi once.")),
+                    ko: "Pi 터미널에서 작업하다가 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 `continue`가 전달돼요. Hub의 플러그인에서 'Pi 대화 가져오기 명령'을 설치하고, Pi에서 `/reload`를 한 번 실행해 두어야 해요.",
+                    en: "While working in a Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, `continue` is sent. Install \"Pi conversation handoff\" from Hub → Plugins first and run `/reload` in Pi once.")),
                 .init(clip: handoffDock, caption: (
                     ko: "Pi가 작업 중이면 그 턴을 멈추고, Picky가 새 Pickle을 만들어 Dock에 추가해요. Pi에는 새 Pickle의 제목이 알림으로 나와요. Pi가 쉬는 중이면 새 작업을 시작하지 않고 완료된 Pickle 카드로 Dock에 고정해요.",
                     en: "If Pi is mid-turn, it stops that turn and Picky creates a new Pickle in the Dock. Pi prints the new Pickle's title. If Pi is idle, nothing new runs: Picky pins a completed Pickle card in the Dock instead.")),

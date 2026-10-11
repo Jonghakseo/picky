@@ -14,8 +14,8 @@ enum BeginnerGuides {
                       en: "While a Pickle is working, Return steers it now and Option + Return queues a follow-up for after its reply."),
             steps: [
                 .init(clip: steerClip, caption: (
-                    ko: "Pickle이 일하는 동안 Return을 누르면 진행 중인 작업에 지시를 보내요(steer). 보낸 말풍선은 Pickle이 받을 때까지 흐리게 보이고, 수정하거나 전송을 취소할 수 있어요.",
-                    en: "While a Pickle is working, Return sends guidance to the current task (steer). Your message stays dimmed until the Pickle takes it, and you can edit it or cancel the send.")),
+                    ko: "Pickle이 일하는 동안 Return을 누르면 진행 중인 작업에 바로 지시를 보내요. 보낸 말풍선은 Pickle이 받을 때까지 흐리게 보이고, 전송을 취소할 수 있어요. 화면이 함께 가지 않은 메시지는 수정도 할 수 있어요.",
+                    en: "While a Pickle is working, Return sends guidance into the current task right away. Your message stays dimmed until the Pickle takes it, and you can cancel the send, or edit it when no screen is attached.")),
                 .init(clip: followClip, caption: (
                     ko: "Option + Return은 응답이 끝난 뒤에 보내는 후속 요청이에요. 입력창 위 예약 메시지 줄에 쌓이고, 펼치면 지금 보내기·수정·삭제를 고를 수 있어요.",
                     en: "Option + Return sends a follow-up after the current reply. It waits in the scheduled bar above the composer; open the bar to Send now, Edit, or Delete.")),
@@ -29,11 +29,11 @@ enum BeginnerGuides {
             level: .beginner,
             title: (ko: "Pickle 질문에 답하기", en: "Answer a Pickle's question"),
             summary: (ko: "Pickle이 물어보면 Dock에 점이 붙어요. 카드 안 질문에서 바로 골라 답해요.",
-                      en: "When a Pickle asks something, its Dock icon gets a dot. Answer right in its card."),
+                      en: "When a Pickle asks something, a dot appears at the end of its Dock row. Answer right in its card."),
             steps: [
                 .init(clip: questionOpenClip, caption: (
-                    ko: "Pickle이 입력을 기다리면 Dock 아이콘에 점이 붙어요. 아직 안 읽었으면 파란 점이고, 읽은 뒤에는 상태 색 점이 남아요. Pickle을 누르면 카드가 열려요.",
-                    en: "When a Pickle is waiting for input, its Dock icon gets a dot: blue while unread, then a status-colored dot once you've seen it. Click the Pickle to open its card.")),
+                    ko: "Pickle이 입력을 기다리면 Dock 줄 끝에 점이 붙어요. 아직 안 읽었으면 파란 점이고, 읽은 뒤에는 상태 색 점이 남아요. Pickle을 누르면 카드가 열려요.",
+                    en: "When a Pickle is waiting for input, a dot appears at the end of its Dock row: blue while unread, then a status-colored dot once you've seen it. Click the Pickle to open its card.")),
                 .init(clip: questionAnswerClip, caption: (
                     ko: "카드의 질문 말풍선에서 옵션을 누르면 답이 Pickle에게 가요. 답한 말풍선은 '답변 완료'로 접혀요. 답하고 싶지 않으면 건너뛰기를 눌러요.",
                     en: "Click an option in the question bubble and your answer goes to the Pickle. The bubble collapses to “Answered”. To pass, click Skip.")),
@@ -71,8 +71,8 @@ enum BeginnerGuides {
                     ko: "Command + 숫자를 누르면 그 번호 행의 Pickle 카드가 열리거나 닫혀요.",
                     en: "Press Command + a number to open or close the Pickle in that row.")),
                 .init(clip: focusClip, caption: (
-                    ko: "Pickle 열기 단축키(기본값 왼쪽 Command + 오른쪽 Command)는 커서가 있는 화면에서 Dock 맨 위쪽의 읽지 않은 Pickle을 열어요. 읽지 않은 Pickle이 없으면 마지막으로 연 Pickle을 열어요.",
-                    en: "The Focus Pickle shortcut (Left Command + Right Command by default) opens the first unread Pickle in the Dock on the display your cursor is on. If none is unread, it opens the one you opened last.")),
+                    ko: "Pickle 열기 단축키(기본값 왼쪽 Command + 오른쪽 Command)는 커서가 있는 화면에서 Dock 맨 위쪽의 읽지 않은 Pickle을 열어요. 읽지 않은 Pickle이 없으면 마지막으로 연 Pickle을, 그것도 없으면 맨 위 Pickle을 열어요.",
+                    en: "The Focus Pickle shortcut (Left Command + Right Command by default) opens the first unread Pickle in the Dock on the display your cursor is on. If none is unread, it opens the one you opened last, or the top one if there is none.")),
             ]
         ),
         GuideDefinition(

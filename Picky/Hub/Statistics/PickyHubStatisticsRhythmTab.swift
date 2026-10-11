@@ -505,35 +505,54 @@ private struct PickyHubWorkDistribution: View {
 
 private struct PickyHubPickleRecordsTable: View {
     let records: [PickyHubPickleRecord]
+    @State private var viewportHeight = PickyHubTheme.Layout.tableViewportMaxHeight
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PickyHubSubsectionTitle(title: "hub.stats.work.records.title")
-            ScrollView(.horizontal, showsIndicators: true) {
-                Grid(alignment: .leading, horizontalSpacing: DS.Spacing.space4, verticalSpacing: 0) {
-                    GridRow {
-                        heading("hub.stats.work.records.task", width: 210)
-                        heading("hub.stats.work.records.project", width: 105)
-                        heading("hub.stats.work.records.followUp", width: 85, number: true)
-                        heading("hub.stats.work.records.delegation", width: 85, number: true)
-                        heading("hub.stats.work.records.review", width: 70, number: true)
-                        heading("hub.stats.work.records.activity", width: 120)
-                    }
-                    Divider().gridCellColumns(6).overlay(PickyHubTheme.Colors.borderSoft)
-                    ForEach(records) { record in
-                        GridRow {
-                            cell(record.title, width: 210, primary: true)
-                            cell(record.project, width: 105)
-                            cell("\(record.followUpCount)", width: 85, number: true)
-                            cell("\(record.delegationCount)", width: 85, number: true)
-                            cell("\(record.reviewCount)", width: 70, number: true)
-                            cell(PickyHubStatisticsPresentation.relativeActivity(record.lastActivityAt), width: 120)
+            ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                // A bounded vertical viewport is required: a horizontal-only
+                // scroll view measures every lazy row to find its own height.
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        ForEach(records) { record in
+                            VStack(spacing: 0) {
+                                HStack(spacing: DS.Spacing.space4) {
+                                    cell(record.title, width: 210, primary: true)
+                                    cell(record.project, width: 105)
+                                    cell("\(record.followUpCount)", width: 85, number: true)
+                                    cell("\(record.delegationCount)", width: 85, number: true)
+                                    cell("\(record.reviewCount)", width: 70, number: true)
+                                    cell(PickyHubStatisticsPresentation.relativeActivity(record.lastActivityAt), width: 120)
+                                }
+                                if record.id != records.last?.id { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
+                            }
                         }
-                        if record.id != records.last?.id { Divider().gridCellColumns(6).overlay(PickyHubTheme.Colors.borderSoft) }
+                    } header: {
+                        VStack(spacing: 0) {
+                            HStack(spacing: DS.Spacing.space4) {
+                                heading("hub.stats.work.records.task", width: 210)
+                                heading("hub.stats.work.records.project", width: 105)
+                                heading("hub.stats.work.records.followUp", width: 85, number: true)
+                                heading("hub.stats.work.records.delegation", width: 85, number: true)
+                                heading("hub.stats.work.records.review", width: 70, number: true)
+                                heading("hub.stats.work.records.activity", width: 120)
+                            }
+                            Divider().overlay(PickyHubTheme.Colors.borderSoft)
+                        }
+                        .background(PickyHubTheme.Colors.surface)
                     }
                 }
+                .frame(width: 210 + 105 + 85 + 85 + 70 + 120 + DS.Spacing.space4 * 5)
                 .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
+                // Clamp before observing: lazy height estimates may change as
+                // rows mount, but a full viewport must not invalidate on scroll.
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    min(proxy.size.height, PickyHubTheme.Layout.tableViewportMaxHeight)
+                } action: { viewportHeight = $0 }
             }
+            .frame(height: viewportHeight)
+            .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(radius: PickyHubTheme.Radius.card)
             Text("hub.stats.work.records.caption")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)

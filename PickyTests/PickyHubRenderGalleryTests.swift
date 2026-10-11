@@ -578,10 +578,9 @@ struct PickyHubRenderGalleryTests {
                 fixture.fontScaleStore.setScale(fontScale)
                 for surface in ["dashboard", "statistics", "usage"] {
                     let page: PickyHubPage = surface == "dashboard" ? .dashboard : .statistics
-                    let rowCount = surface == "statistics" ? records.count : (surface == "usage" ? usage.models.count : 0)
-                    // 64pt bounds either table's 42/48pt row plus divider; reserve
-                    // 1600pt for filters, summary cards, charts, and the footer.
-                    let height = max(3600, Double(rowCount) * 64 + 1600)
+                    // Tables own bounded viewports. A taller page reveals the
+                    // surrounding sections, not additional table rows.
+                    let height = 3600.0
                     let scene = Scene(page: page,
                         name: "audit-\(surface)-\(Int(width))-\(appearance.rawValue)-\(Int(fontScale * 100)).png",
                         appearance: appearance, logicalSize: CGSize(width: width, height: height), widthClass: "full-page")

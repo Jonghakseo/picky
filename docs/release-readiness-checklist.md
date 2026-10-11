@@ -16,13 +16,13 @@
 
 | 상태 | 결정 | 결정 후 풀리는 작업 |
 |---|---|---|
-| 미정 | 최종 bundle ID와 appcast 저장소 소유자. 지금은 `com.jonghakseo.picky`와 `Jonghakseo/picky`다 | 출시 후에 바꾸면 TCC 권한, 키체인, 업데이트 피드가 끊기므로 출시 전에 확정 |
-| 미정 | Pi CLI가 필수인지. 일반 대화는 번들 SDK로 돌지만 Cron 설치에는 `pi` 바이너리가 필요하다 | README·매뉴얼 §1 수정, Cron 설치 전 `pi` 확인과 안내 문구 (2.2) |
-| 미정 | Intel Mac 지원 여부. 지금 Node는 arm64만 번들된다 | README 아키텍처 명시, Intel의 "재설치" 안내 수정 (2.2) |
-| 미정 | 오류 표시 UI 형태(토스트, 배너, 대시보드 카드 중) | 데몬 실패 상태 표시 (1.1 잔여), 세션 `lastError` 표시 (2.1), 재연결 문구 노출 |
-| 미정 | 로그인 시 자동 실행 방식(첫 실행에 묻기, 설정 토글, 또는 둘 다) | `SMAppService` 등록 로직 수정 (2.2) |
-| 미정 | 보존 기간: 턴 스크린샷, Task 기록, 세션 `.corrupt-<ts>` 사본 | 각 정리 로직 구현 (2.4, 5장) |
-| 미정 | Claude Agent SDK 재배포 가능 여부(법무 판단) | 번들 유지 또는 제외 (5장) |
+| 결정 | 최종 bundle ID와 appcast 저장소 소유자. **현재 값(`com.jonghakseo.picky`, `Jonghakseo/picky`)을 유지한다** | 변경 작업 없음 |
+| 결정 | Pi CLI 필수 여부. **필수가 아니다. Cron도 번들 런타임으로 돌게 고치고, 매뉴얼과 온보딩에서 Pi 로컬 설치 요구를 뺀다** | Cron의 `pi` 바이너리 의존 제거(`cron-package-lifecycle.ts:96-98`), README·매뉴얼 §1·온보딩 수정 (2.2) |
+| 결정 | Intel Mac 지원 여부. **Apple Silicon 전용** | README에 명시, Intel에서는 "재설치" 대신 미지원 안내, 가능하면 설치 단계에서 차단 (2.2) |
+| 결정 | 오류 표시 UI 형태. **나눠서 표시한다. 데몬 실패는 해결될 때까지 남는 배너(HUD 상단과 Hub 대시보드 카드, 원인별 복구 버튼), 세션 작업 실패는 몇 초 뒤 사라지는 토스트** | 데몬 실패 상태 표시 (1.1 잔여), 세션 `lastError` 표시 (2.1), 재연결 문구 노출 |
+| 결정 | 로그인 시 자동 실행 방식. **첫 실행 체크리스트에서 묻고(기본 체크), Hub 설정 토글도 둔다. 그 뒤로는 자동으로 다시 등록하지 않는다** | `SMAppService` 등록 로직 수정 (2.2) |
+| 결정 | 보존 기간. **턴 스크린샷은 지금처럼 macOS 임시 폴더 정리에 맡긴다. Task 기록은 "보관한 Pickle 자동 삭제" 설정과 같은 규칙을 따른다. 세션 `.corrupt-<ts>` 사본은 30일 뒤 삭제한다** | Task 기록·`.corrupt` 정리 로직 구현 (2.4, 5장). 스크린샷은 작업 없음 |
+| 결정 | Claude Agent SDK 번들. **subagent provider의 `runtime: claude` 에이전트 기능을 제거하고, 번들에서도 SDK를 뺀다** | `vendor/async-task-providers/packages/subagent`의 claude 런타임 제거, `async-task-provider-deps`와 고지에서 SDK 삭제 (5장) |
 
 결정이 나면 상태를 "결정"으로 바꾸고 결정 내용을 같은 행에 적는다.
 
@@ -39,8 +39,8 @@
 - `PickyProcessRunner`의 EOF 핸들러 분리, 라이선스 고지 재생성 스크립트 (5장)
 - P2 중 기계적인 것: oxlint `correctness`, 미사용 키 113개 확인, `compacting` 문자열 판별 제거, 다음 행동이 없는 오류 문구 보강 (3장)
 
-**B. 0장 결정 대기**
-- 0장 표 오른쪽 열의 작업 전부
+**B. 0장 결정으로 풀린 작업**
+- 0장 표 오른쪽 열의 작업 전부(모두 결정됨)
 
 **C. 측정·실기기 확인 필요**
 - Remote 실기기 6항목, Task 라우팅 실모델 검증과 패키지 앱 smoke (2.5)

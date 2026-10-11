@@ -481,6 +481,66 @@ struct PickyAgentDaemonLauncherTests {
         #expect(developer?.technicalDetail == failure.message)
     }
 
+    @Test func portConflictNoticeNamesTheProcessHoldingThePort() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        try makeAgentdPackage(at: temp)
+        let runner = FakeProcessRunner()
+        let configuration = PickyAgentDaemonConfiguration(
+            port: 17631, token: "token-123", appSupportRoot: temp, defaultCwd: "/tmp", runtime: nil,
+            workingDirectory: temp, executableURL: URL(fileURLWithPath: "/usr/bin/env"), arguments: ["pnpm", "dev"]
+        )
+        let launcher = PickyAgentDaemonLauncher(
+            configuration: configuration, runner: runner, logDirectory: temp.appendingPathComponent("Logs"), maxRestartAttempts: 0
+        )
+        let lookedUpPorts = LockedPorts()
+        let store = PickyDaemonHealthStore(launcher: launcher) { port in
+            await lookedUpPorts.append(port)
+            return PickyPortOwner(pid: 4821, name: "Docker Desktop")
+        }
+
+        launcher.start()
+        runner.emitStderr("Error: listen EADDRINUSE: address already in use 127.0.0.1:17631\n")
+        runner.crash(code: 1)
+        try await waitForState(of: launcher) { if case .failedToStart = $0 { true } else { false } }
+        for _ in 0..<50 where store.presentation?.detail.contains("Docker Desktop") != true { await Task.yield() }
+
+        #expect(await lookedUpPorts.values == [17631])
+        #expect(store.presentation?.detail.contains("Docker Desktop") == true)
+        #expect(store.presentation?.detail.contains("4821") == true)
+        launcher.stop()
+        #expect(store.presentation == nil)
+    }
+
+    @Test func portOwnerLookupFindsTheProcessListeningOnAPort() async throws {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        #expect(fd >= 0)
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        #expect(bound == 0)
+        #expect(listen(fd, 1) == 0)
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+        }
+        let port = Int(UInt16(bigEndian: address.sin_port))
+
+        let owner = await PickyPortOwnerLookup.listeningProcess(port)
+
+        #expect(owner?.pid == getpid())
+        #expect(owner?.name.isEmpty == false)
+    }
+
+    private actor LockedPorts {
+        var values: [Int] = []
+        func append(_ port: Int) { values.append(port) }
+    }
+
     @Test func portConflictNoticeNamesThePortAndOffersRetry() throws {
         let failure = PickyDaemonTerminalFailure(cause: .portInUse, message: "", port: 17631, restartAttempts: 5)
         let presentation = try #require(PickyDaemonHealthPresentation.make(

@@ -1,6 +1,6 @@
 import { summaryFromFinalAnswer } from "./session-summary.js";
 import type { PickyAgentSession } from "../protocol.js";
-import type { AsyncTask, AsyncWorkSummary } from "./async-task-contract.js";
+import type { AsyncTask, AsyncWorkSummary, CompletionTicket } from "./async-task-contract.js";
 
 type Episode = NonNullable<AsyncWorkSummary["episode"]>;
 export interface AsyncWorkObservation {
@@ -29,7 +29,8 @@ export function aggregateAsyncWork(before: PickyAgentSession, proposed: PickyAge
   // A settled episode is historical until a real new cycle is admitted. Queued/preflight input
   // must not erase that marker and accidentally reuse the previous notification identity.
   if (episode && workSettled && !episode.settled) episode = { ...episode, settled: true };
-  const status = aggregateStatus(proposed, attentionCount, executionPending, episode);
+  const awaitingResume = awaitsResultResume(proposed, observation, counts.activeRootCount, pending, controls.pending, episode);
+  const status = aggregateStatus(proposed, attentionCount, executionPending, episode, awaitingResume);
   const summary: AsyncWorkSummary = {
     tracking: observation.tracking, ...counts, pendingCompletionCount: pending.length, attentionCount,
     canReleaseRuntime: quiescent, workRevision: before.asyncWorkSummary?.workRevision ?? 0,
@@ -70,6 +71,20 @@ function summaryAfterRecovery(before: PickyAgentSession, proposed: PickyAgentSes
 function hasUnfinishedWork(session: PickyAgentSession, observation: AsyncWorkObservation, activeRoots: number, pendingTickets: number, pendingControl = false): boolean {
   return activeRoots > 0 || pendingTickets > 0 || pendingControl || observation.runtimeBusy || observation.queuedInput
     || session.agentCycle?.phase === "responding" || session.agentCycle?.phase === "compacting";
+}
+
+// A cancelled response can leave a retained result in Pi's transcript/queue without
+// another turn scheduled. Keep the obligation (and release fence), not a running badge.
+function awaitsResultResume(session: PickyAgentSession, observation: AsyncWorkObservation, activeRoots: number,
+  pending: readonly CompletionTicket[], pendingControl: boolean, episode: Episode | undefined): boolean {
+  return observation.tracking === "ready" && episode?.outcome === "cancelled"
+    && responseFinalized(session, episode) && !pendingControl
+    && !hasUnfinishedWork(session, observation, activeRoots, 0)
+    // A fresh pending ticket still belongs to the provider's automatic batching timer.
+    // Only a submitted result or one returned by this cancelled cycle needs a new input.
+    && pending.length > 0 && pending.every((ticket) => ticket.target === "model"
+      && (["submitted", "observed"].includes(ticket.state)
+        || ticket.state === "pending" && ticket.cycleId === episode.finalizedCycleId));
 }
 
 export function shouldIgnoreAsyncCycleTerminal(session: PickyAgentSession, cycleId: string | undefined): boolean {
@@ -143,9 +158,9 @@ function responseFinalized(session: PickyAgentSession, episode: Episode | undefi
   return episode?.finalizedCycleId === session.agentCycle.cycleId;
 }
 
-function aggregateStatus(session: PickyAgentSession, attentionCount: number, executionPending: boolean, episode: Episode | undefined): PickyAgentSession["status"] {
+function aggregateStatus(session: PickyAgentSession, attentionCount: number, executionPending: boolean, episode: Episode | undefined, awaitingResume: boolean): PickyAgentSession["status"] {
   if (attentionCount) return "blocked";
-  if (session.pendingExtensionUiRequest) return "waiting_for_input";
+  if (session.pendingExtensionUiRequest || awaitingResume) return "waiting_for_input";
   if (executionPending || !responseFinalized(session, episode)) return "running";
   // Provider negotiation and control-only admission closure fence release, not a new turn.
   return episode?.outcome ?? (!session.agentCycle && session.status === "running" ? "waiting_for_input" : session.status);

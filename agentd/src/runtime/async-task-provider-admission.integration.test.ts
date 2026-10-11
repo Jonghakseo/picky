@@ -60,7 +60,7 @@ const AFTER_IDLE = "sleep 0.3; ";
 type ToolInput = { name: string; arguments: ToolCall["arguments"] };
 // A function receives the 1-based model request number and returns that request's tool calls.
 type ToolPlan = ToolInput | ToolInput[] | ((request: number) => ToolInput[]);
-async function fixture(tool: ToolPlan, includeBuiltinTools = false) {
+async function fixture(tool: ToolPlan, includeBuiltinTools = false, pausedRequest?: number) {
   expect(VERSION).toBe("1.1.0");
   const extensionRoot = providerPackageRoot();
   const root = await mkdtemp(join(tmpdir(), "picky-w0b-provider-"));
@@ -116,13 +116,23 @@ setTimeout(() => process.exit(70), 15000);
     resourceLoaderOptions: { additionalExtensionPaths: ["bash-async", "subagent"].map(name => join(root, "packages", name, "index.ts")), noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi) => {
       api = pi;
       pi.events.on(ASYNC_TASK_CONTRACT, (data) => { frames.push(structuredClone(data) as AsyncTaskHostMessage); });
-      pi.registerProvider("w0b-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "w0b-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context) {
+      pi.registerProvider("w0b-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "w0b-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context, options) {
         requests.push(JSON.parse(JSON.stringify(context)));
         const stream = createAssistantMessageEventStream();
         const calls = typeof tool === "function" ? tool(requests.length) : requests.length === 1 ? (Array.isArray(tool) ? tool : [tool]) : [];
         const toolCall = calls.length > 0;
         const message: AssistantMessage = { role: "assistant", content: toolCall ? calls.map((item, index) => ({ type: "toolCall" as const, id: `actual-provider-call-${index}`, name: item.name, arguments: item.arguments })) : [{ type: "text", text: "W0B acknowledged actual result" }], api: model.api, provider: model.provider, model: model.id, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: toolCall ? "toolUse" : "stop", timestamp: Date.now() };
         stream.push({ type: "start", partial: message });
+        if (requests.length === pausedRequest) {
+          // Hold only the external model response; SDK cancellation and provider delivery stay real.
+          const abort = () => {
+            stream.push({ type: "error", reason: "aborted", error: { ...message, stopReason: "aborted" } });
+            stream.end();
+          };
+          if (options?.signal?.aborted) abort();
+          else options?.signal?.addEventListener("abort", abort, { once: true });
+          return stream;
+        }
         stream.push({ type: "done", reason: toolCall ? "toolUse" : "stop", message });
         stream.end(); return stream;
       } });
@@ -1003,3 +1013,79 @@ it.each([undefined, "continue"] as const)("commits %s archive before queued actu
     await Promise.allSettled([archive, direct].filter((promise): promise is Promise<unknown> => promise !== undefined));
   }
 }, 25000);
+
+
+it.each([
+  { pausedRequest: 2, beforeStop: "pending", afterStop: "submitted" },
+  { pausedRequest: 3, beforeStop: "processing", afterStop: "pending" },
+] as const)("waits for user input after stopping a response with a $beforeStop bash result", async ({ pausedRequest, beforeStop, afterStop }) => {
+  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: `${AFTER_IDLE}printf RESUME_RESULT`, timeout: 5 } }, false, pausedRequest);
+  await f.supervisor.followUp("session-sdk", "Run a finite job");
+  await vi.waitFor(() => {
+    expect(f.requests).toHaveLength(pausedRequest);
+    expect(f.handle.asyncTasks!.snapshot().tickets[0]?.state).toBe(beforeStop);
+  }, { timeout: 5000 });
+
+  await f.supervisor.abortResponse("session-sdk");
+  await f.session.waitForIdle();
+  await vi.waitFor(async () => {
+    await f.drainEvents();
+    expect(await f.store.loadReadOnly("session-sdk")).toMatchObject({
+      status: "waiting_for_input",
+      asyncTasks: [{ execution: "succeeded", presence: "settled" }],
+      completionTickets: [{ state: afterStop }],
+      asyncWorkSummary: { activeRootCount: 0, pendingCompletionCount: 1, canReleaseRuntime: false, episode: { settled: false } },
+    });
+    expect(f.supervisor.get("session-sdk")?.status).toBe("waiting_for_input");
+    expect(f.projections.at(-1)?.status).toBe("waiting_for_input");
+  }, { timeout: 5000 });
+  expect(f.session.isIdle).toBe(true);
+  // The retained result is not an instruction to undo the user interruption.
+  expect(f.requests).toHaveLength(pausedRequest);
+  expect(f.notifications).toEqual([]);
+
+  await f.supervisor.followUp("session-sdk", "Process the remaining result");
+  await vi.waitFor(async () => {
+    await f.drainEvents();
+    expect(await f.store.loadReadOnly("session-sdk")).toMatchObject({
+      status: "completed", completionTickets: [{ state: "handled" }],
+      asyncWorkSummary: { pendingCompletionCount: 0, canReleaseRuntime: true, episode: { settled: true } },
+    });
+  }, { timeout: 5000 });
+  expect(JSON.stringify(f.requests.slice(pausedRequest))).toContain("RESUME_RESULT");
+  expect(f.projections.at(-1)?.status).toBe("completed");
+  expect(f.frames.filter(frame => frame.type === "completion-observed")).toHaveLength(1);
+  expect(f.notifications).toHaveLength(1);
+}, 15000);
+
+it("automatically delivers a still-running background job after stopping only the response", async () => {
+  const f = await fixture({ name: "bash_async", arguments: {
+    action: "start", command: "while [ ! -f release-job ]; do sleep 0.01; done; printf LATER_RESULT", timeout: 5,
+  } }, false, 2);
+  await f.supervisor.followUp("session-sdk", "Start a job that outlives this response");
+  await vi.waitFor(() => {
+    expect(f.requests).toHaveLength(2);
+    expect(f.handle.asyncTasks!.snapshot().tasks[0]?.presence).toBe("active");
+  });
+  await f.supervisor.abortResponse("session-sdk");
+  await f.session.waitForIdle(); await f.drainEvents();
+  expect(f.supervisor.get("session-sdk")).toMatchObject({ status: "running", asyncWorkSummary: { activeRootCount: 1 } });
+
+  await writeFile(join(f.root, "release-job"), "finish");
+  await vi.waitFor(async () => {
+    expect(await f.store.loadReadOnly("session-sdk")).toMatchObject({
+      status: "running", completionTickets: [{ state: "pending" }],
+      asyncWorkSummary: { activeRootCount: 0, pendingCompletionCount: 1 },
+    });
+  }, { interval: 5 });
+  // Its first delivery is automatic; unlike an interrupted result, it needs no follow-up.
+  await vi.waitFor(async () => {
+    await f.drainEvents();
+    expect(await f.store.loadReadOnly("session-sdk")).toMatchObject({
+      status: "completed", completionTickets: [{ state: "handled" }],
+      asyncWorkSummary: { canReleaseRuntime: true },
+    });
+  }, { timeout: 5000 });
+  expect(JSON.stringify(f.requests.at(-1))).toContain("LATER_RESULT");
+  expect(f.notifications).toHaveLength(1);
+}, 10000);

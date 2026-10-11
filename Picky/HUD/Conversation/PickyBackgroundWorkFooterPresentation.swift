@@ -79,7 +79,9 @@ enum PickyBackgroundWorkState: String {
 /// Result delivery is separate from execution: a successful run can still fail
 /// to reach the agent, and an unverified ticket is not a confirmed failure.
 enum PickyBackgroundWorkResult: String {
-    case pending, processing, failed, unverified
+    /// `awaitingResume` is a pending delivery that nothing will consume until the
+    /// person sends a follow-up (see `awaitsResume`); it never comes from tickets alone.
+    case pending, awaitingResume, processing, failed, unverified
 
     init?(tickets: [PickyCompletionTicket]) {
         if tickets.contains(where: { $0.state == .failed }) { self = .failed }
@@ -92,6 +94,7 @@ enum PickyBackgroundWorkResult: String {
     var labelKey: String {
         switch self {
         case .pending: "hud.asyncTasks.result.pending"
+        case .awaitingResume: "hud.asyncTasks.result.awaitingResume"
         case .processing: "hud.asyncTasks.result.processing"
         case .failed: "hud.asyncTasks.result.failed"
         case .unverified: "hud.asyncTasks.result.unknown"
@@ -184,22 +187,27 @@ enum PickyBackgroundWorkFooterPresentation {
     static func model(summary: PickyAsyncWorkSummary,
                       detail: PickyProjectionSectionState<PickyAsyncTaskDetail>,
                       runs: () -> [PickySubagentRun],
-                      runtimeInstanceId: String?) -> PickyBackgroundWorkFooterModel? {
+                      runtimeInstanceId: String?,
+                      sessionStatus: PickySessionStatus? = nil,
+                      extensionQuestionPending: Bool = false) -> PickyBackgroundWorkFooterModel? {
+        let awaitingResume = awaitsResume(summary: summary, sessionStatus: sessionStatus,
+                                          extensionQuestionPending: extensionQuestionPending)
         guard case .loaded(let value) = detail else {
             // Omitted detail is unavailable, not empty: canonical counts still report work.
-            guard let status = canonicalStatus(summary) else { return nil }
+            guard let status = canonicalStatus(summary, awaitingResume: awaitingResume) else { return nil }
             return PickyBackgroundWorkFooterModel(groups: [], status: status, note: .detailUnavailable)
         }
         let roots = PickyAsyncTaskShelfPresentation.roots(in: value).filter { isCurrent($0, in: value) }
         let resolvedRuns = roots.contains { subagentKinds.contains($0.kind) } ? runs() : []
         let groups = roots.map { group($0, in: value, runs: resolvedRuns, summary: summary,
-                                      runtimeInstanceId: runtimeInstanceId) }
+                                      runtimeInstanceId: runtimeInstanceId, awaitingResume: awaitingResume) }
         let footerNote = note(for: groups, summary: summary)
         let progress = status(for: groups)
         // Canonical attention the groups cannot explain stays in the collapsed
         // summary, even while other work is still running.
-        let canonical = footerNote == .attention ? canonicalStatus(summary) : nil
-        guard let status = merge(canonical, progress) ?? canonicalStatus(summary) else { return nil }
+        let canonical = footerNote == .attention ? canonicalStatus(summary, awaitingResume: awaitingResume) : nil
+        guard let status = merge(canonical, progress)
+                ?? canonicalStatus(summary, awaitingResume: awaitingResume) else { return nil }
         return PickyBackgroundWorkFooterModel(groups: groups, status: status, note: footerNote)
     }
 
@@ -213,6 +221,19 @@ enum PickyBackgroundWorkFooterPresentation {
         return tickets.contains { $0.state != .handled && $0.state != .suppressed }
     }
 
+    /// A cancelled response can leave model-bound results that no turn will consume.
+    /// The daemon reports that state as `waiting_for_input` with a cancelled episode
+    /// and nothing running; only a follow-up resumes the agent and consumes them. The
+    /// canonical session status gates this, so a follow-up that is already responding
+    /// (or an open question, which is a different wait) keeps the ordinary label.
+    static func awaitsResume(summary: PickyAsyncWorkSummary, sessionStatus: PickySessionStatus?,
+                             extensionQuestionPending: Bool) -> Bool {
+        sessionStatus == .waiting_for_input && !extensionQuestionPending
+            && summary.episode?.outcome == .cancelled
+            && summary.pendingCompletionCount > 0 && summary.activeRootCount == 0
+            && summary.attentionCount == 0 && summary.uncertainExecutionCount == 0
+    }
+
     private static func hasWork(_ task: PickyAsyncTask) -> Bool {
         task.presence != .settled || [.queued, .running, .cancelling].contains(task.execution)
             || [.reserved, .approved].contains(task.registration)
@@ -220,7 +241,7 @@ enum PickyBackgroundWorkFooterPresentation {
 
     private static func group(_ root: PickyAsyncTask, in detail: PickyAsyncTaskDetail,
                               runs: [PickySubagentRun], summary: PickyAsyncWorkSummary,
-                              runtimeInstanceId: String?) -> PickyBackgroundWorkGroup {
+                              runtimeInstanceId: String?, awaitingResume: Bool) -> PickyBackgroundWorkGroup {
         let isSubagent = subagentKinds.contains(root.kind)
         let children = PickyAsyncTaskShelfPresentation.members(of: root, in: detail)
             .filter { $0.taskId != root.taskId }
@@ -249,7 +270,8 @@ enum PickyBackgroundWorkFooterPresentation {
                 ? timing(for: root, run: nil, state: rootState, presence: root.presence) : .none,
             children: children,
             result: PickyBackgroundWorkResult(
-                tickets: PickyAsyncTaskShelfPresentation.tickets(for: root, in: detail)))
+                tickets: PickyAsyncTaskShelfPresentation.tickets(for: root, in: detail))
+                .map { $0 == .pending && awaitingResume ? .awaitingResume : $0 })
     }
 
     /// The run metadata belongs to this invocation only; an older invocation can
@@ -351,6 +373,8 @@ enum PickyBackgroundWorkFooterPresentation {
             segments.append(.init(text: L10n.t("hud.asyncTasks.execution.queued.short"), state: .queued))
         } else if results.contains(.processing) {
             segments.append(.init(text: L10n.t("hud.asyncTasks.result.processing"), state: .running))
+        } else if results.contains(.awaitingResume) {
+            segments.append(.init(text: L10n.t("hud.asyncTasks.result.awaitingResume"), state: .queued))
         } else if results.contains(.pending) {
             segments.append(.init(text: L10n.t("hud.asyncTasks.result.pending"), state: .queued))
         }
@@ -367,7 +391,8 @@ enum PickyBackgroundWorkFooterPresentation {
     /// Counts alone never prove a failure: `attentionCount` also sums uncertain
     /// executions and unverified deliveries. Without detail the footer reports
     /// that the state has to be checked; a red state needs a task that failed.
-    private static func canonicalStatus(_ summary: PickyAsyncWorkSummary) -> PickyBackgroundWorkStatus? {
+    private static func canonicalStatus(_ summary: PickyAsyncWorkSummary,
+                                        awaitingResume: Bool = false) -> PickyBackgroundWorkStatus? {
         if summary.uncertainExecutionCount > 0 {
             return .init(text: L10n.t("hud.backgroundWork.statusUnknown"), state: .unknown)
         }
@@ -378,7 +403,8 @@ enum PickyBackgroundWorkFooterPresentation {
             return .init(text: L10n.t("hud.asyncTasks.execution.running.short"), state: .running)
         }
         if summary.pendingCompletionCount > 0 {
-            return .init(text: L10n.t("hud.asyncTasks.result.pending"), state: .queued)
+            let key = awaitingResume ? "hud.asyncTasks.result.awaitingResume" : "hud.asyncTasks.result.pending"
+            return .init(text: L10n.t(key), state: .queued)
         }
         return nil
     }

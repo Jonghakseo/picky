@@ -311,6 +311,75 @@ struct PickyRunningTaskFooterTests {
         }
     }
 
+    /// A cancelled response can leave model-bound results that only a follow-up
+    /// consumes. The wait is named "resume" only while the canonical status says
+    /// the session is waiting; everything else keeps the ordinary pending label.
+    @Test func cancelledResponseWithPendingResultsAwaitsResumeOnlyWhileTheSessionWaits() throws {
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            @MainActor func status(_ session: PickySessionStatus, outcome: PickyAgentCycle.Outcome? = .cancelled,
+                        pending: Int = 1, active: Int = 0, attention: Int = 0, question: Bool = false,
+                        ticket: PickyCompletionState = .pending, detailOmitted: Bool = false) throws -> String {
+                var summary = PickyAsyncTaskShelfFixtures.summary(active: active, pending: pending, attention: attention)
+                summary.episode = outcome.map { .init(id: "episode", settled: false, finalizedCycleId: "cycle", outcome: $0) }
+                let task = PickyAsyncTaskShelfFixtures.task("bash",
+                    execution: active > 0 ? .running : .succeeded,
+                    presence: active > 0 ? .active : .settled)
+                let detail: PickyProjectionSectionState<PickyAsyncTaskDetail> = detailOmitted ? .unavailable
+                    : .loaded(PickyAsyncTaskDetail(tasks: [task],
+                        tickets: [PickyAsyncTaskShelfFixtures.ticket(task, state: ticket)]))
+                return try #require(PickyBackgroundWorkFooterPresentation.model(
+                    summary: summary, detail: detail, runs: { [] }, runtimeInstanceId: "runtime",
+                    sessionStatus: session, extensionQuestionPending: question)).status.text
+            }
+            for omitted in [false, true] {
+                #expect(try status(.waiting_for_input, detailOmitted: omitted) == "Awaiting resume")
+                // A follow-up already responding, a question, a finished episode and
+                // live work are not resume waits, even with the old cancelled episode.
+                #expect(try status(.running, detailOmitted: omitted) == "Result awaiting handling")
+                #expect(try status(.waiting_for_input, question: true, detailOmitted: omitted) == "Result awaiting handling")
+                #expect(try status(.waiting_for_input, outcome: .completed, detailOmitted: omitted) == "Result awaiting handling")
+                #expect(try status(.waiting_for_input, outcome: nil, detailOmitted: omitted) == "Result awaiting handling")
+            }
+            #expect(try status(.waiting_for_input, active: 1) == "Running")
+            // Failures keep priority over the quiet resume label.
+            let failed = try status(.waiting_for_input, attention: 1, ticket: .failed)
+            #expect(failed.contains("Result delivery failed"), "\(failed)")
+            #expect(!failed.contains("Awaiting resume"), "\(failed)")
+        }
+    }
+
+    @Test func expandedResultRowNamesTheResumeWait() throws {
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            let fixture = Fixture(routesProtocolEvents: true)
+            let task = PickyAsyncTaskShelfFixtures.task("bash", execution: .succeeded, presence: .settled)
+            fixture.session.asyncTasks = [task]
+            fixture.session.completionTickets = [PickyAsyncTaskShelfFixtures.ticket(task, state: .pending)]
+            var summary = PickyAsyncTaskShelfFixtures.summary(active: 0, pending: 1)
+            summary.episode = .init(id: "episode", settled: false, finalizedCycleId: "cycle", outcome: .cancelled)
+            fixture.session.asyncWorkSummary = summary
+            try fixture.publish()
+            let host = makeExpandedHost(fixture)
+
+            // Real v2 metadata transactions update the same mounted footer.
+            try fixture.routeStatus(.waiting_for_input)
+            let waiting = try renderedLines(host).joined(separator: "\n")
+            #expect(waiting.localizedCaseInsensitiveContains("resume"), "Rendered rows: \(waiting)")
+            #expect(!waiting.localizedCaseInsensitiveContains("handling"), "Rendered rows: \(waiting)")
+
+            try fixture.routeStatus(.running)
+            let responding = try renderedLines(host).joined(separator: "\n")
+            #expect(responding.localizedCaseInsensitiveContains("handling"), "Rendered rows: \(responding)")
+            #expect(!responding.localizedCaseInsensitiveContains("resume"), "Rendered rows: \(responding)")
+
+            fixture.session.completionTickets = [PickyAsyncTaskShelfFixtures.ticket(task, state: .handled)]
+            try fixture.routeDetail()
+            try fixture.routeSummary(PickyAsyncTaskShelfFixtures.summary(active: 0))
+            try fixture.routeStatus(.completed)
+            host.layoutSubtreeIfNeeded()
+            #expect(host.fittingSize.height == 0, "Handled results leave no resume prompt")
+        }
+    }
+
     private func makeExpandedHost(_ fixture: Fixture) -> NSHostingView<some View> {
         let host = makeHost(PickyRunningTaskFooterView(store: fixture.store,
             maxListHeight: 180, initiallyExpanded: true).frame(width: 422))
@@ -403,6 +472,11 @@ struct PickyRunningTaskFooterTests {
         func routeSummary(_ summary: PickyAsyncWorkSummary) throws {
             session.asyncWorkSummary = summary
             try route([PickyProjectionEventFixtures.asyncWorkSummaryPatchMutation(summary)])
+        }
+
+        func routeStatus(_ status: PickySessionStatus) throws {
+            session.status = status
+            try route([PickyProjectionEventFixtures.metaPatchMutation("\"status\":\"\(status.rawValue)\"")])
         }
 
         private func route(_ mutations: [String]) throws {

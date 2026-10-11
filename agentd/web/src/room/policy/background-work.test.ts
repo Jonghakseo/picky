@@ -79,4 +79,48 @@ describe("background work footer", () => {
     ], { attentionCount: 1 }), NOW);
     expect(model?.status).toEqual({ text: "hud.backgroundWork.needsAttention · hud.asyncTasks.execution.running.short", state: "failed" });
   });
+
+  describe("after an interrupted response left a result for a follow-up", () => {
+    const delivered = (state: string) => ({ ...owner, completionId: `k-${state}`, rootTaskId: "t1", target: "model", controlGeneration: 0, cycleId: "cycle", state });
+    const resumeSession = (state: string, summary: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, tasks: unknown[] | undefined = [task("t1", { execution: "succeeded", presence: "settled" })]) =>
+      session(tasks, { activeRootCount: 0, pendingCompletionCount: 1, episode: { id: "episode", finalizedCycleId: "cycle", outcome: "cancelled", settled: false }, ...summary }, {
+        status: "waiting_for_input",
+        ...(tasks ? { completionTickets: [delivered(state)] } : {}),
+        ...extra,
+      });
+
+    it.each(["pending", "submitted", "observed"])("says a %s result awaits resume instead of delivery", (state) => {
+      const model = backgroundWorkModel(resumeSession(state), NOW);
+      expect(model?.status).toEqual({ text: "hud.asyncTasks.result.awaitingResume", state: "queued" });
+      expect(model?.groups[0]?.result).toBe("awaitingResume");
+    });
+
+    it("says the same when the task list was omitted", () => {
+      expect(backgroundWorkModel(resumeSession("pending", {}, { asyncTasks: undefined, completionTickets: undefined }), NOW)).toEqual({
+        groups: [],
+        status: { text: "hud.asyncTasks.result.awaitingResume", state: "queued" },
+        note: "detailUnavailable",
+      });
+    });
+
+    it.each([
+      ["a follow-up already responding", { status: "running" }, {}],
+      ["an open question", { pendingExtensionUiRequest: { id: "q1" } }, {}],
+      ["a normally finished response", {}, { episode: { outcome: "completed", settled: false } }],
+      ["running work", {}, { activeRootCount: 1 }],
+      ["canonical attention", {}, { attentionCount: 1 }],
+      ["an uncertain execution", {}, { uncertainExecutionCount: 1 }],
+    ] as const)("keeps the ordinary pending label with %s", (_name, extra, summary) => {
+      const model = backgroundWorkModel(resumeSession("pending", summary, extra), NOW);
+      expect(model?.groups[0]?.result).toBe("pending");
+      expect(model?.status.text).not.toContain("awaitingResume");
+    });
+
+    it("keeps processing and failed deliveries ahead of the resume wait", () => {
+      expect(backgroundWorkModel(resumeSession("processing"), NOW)?.status).toEqual({ text: "hud.asyncTasks.result.processing", state: "running" });
+      const failed = backgroundWorkModel(resumeSession("failed", { attentionCount: 1 }), NOW);
+      expect(failed?.groups[0]?.result).toBe("failed");
+      expect(failed?.status.state).toBe("failed");
+    });
+  });
 });

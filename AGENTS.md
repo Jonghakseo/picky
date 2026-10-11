@@ -91,7 +91,7 @@ After restarting Pi or running `/reload`, use:
 /handoff-to-picky continue this investigation in Picky and produce a final report
 ```
 
-If Pi is mid-turn, the command first aborts the current turn and waits for it to settle. It then creates a new visible Pickle in Picky seeded with the current Pi session file, cwd, and recent branch excerpt as neutral context, and sends the kickoff instruction (defaults to `continue` when no argument is given) as the first user message so the Pickle resumes the work automatically.
+If Pi is mid-turn, the command first aborts the current turn and waits for it to settle. It then creates a new visible Pickle in Picky seeded with the current Pi session file, cwd, and recent branch excerpt as neutral context, and sends the kickoff instruction (defaults to `continue` when no argument is given) as the first user message so the Pickle resumes the work automatically. If Pi is idle, nothing new runs: the command pins the finished task to the Picky dock as a completed Pickle card.
 
 ## Code navigation index
 

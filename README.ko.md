@@ -34,6 +34,8 @@ Picky는 로컬 Pi 세션의 클라이언트 레이어이며 별도의 텔레메
 
 ## 둘러보기
 
+[GIF·스크린샷으로 보는 단계별 가이드](docs/guides/ko/README.md)에서 처음 사용부터 고급 기능까지 살펴보세요. Picky Hub에 들어 있는 가이드와 같은 자료입니다.
+
 <table>
   <tr>
     <td width="50%" valign="top">

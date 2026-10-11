@@ -34,6 +34,8 @@ Picky is the client layer for local Pi sessions and sends no separate telemetry.
 
 ## A quick tour
 
+[Step-by-step guides with GIFs and screenshots](docs/guides/en/README.md), from first use to advanced workflows. These are the same guides included in Picky Hub.
+
 <table>
   <tr>
     <td width="50%" valign="top">

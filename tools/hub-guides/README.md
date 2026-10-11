@@ -1,17 +1,19 @@
 # Hub guides
 
-Hub → **Guides & Updates** shows step-by-step guides made of GIFs and screenshots. They ship in the app bundle, so the feed works offline and changes only with an app update.
+Hub → **Guides** shows step-by-step guides made of GIFs and screenshots. [Markdown guides](../../docs/guides/README.md) are the source for their copy and can be read directly on GitHub. The generated catalog and media ship in the app bundle, so the feed works offline and changes only with an app update.
 
 | Path | Role |
 |---|---|
-| `Sources/Guides/Levels/<Level>.swift` | Guides of one level (starter, beginner, intermediate, advanced): definitions, captions (ko/en), clips, and layers only they use. Catalog order inside a level is the reading order. |
+| `docs/guides/<ko\|en>/<id>.md` | Canonical title, summary, level, date, reading order, captions, and media links. Paths are relative to the repository root. |
+| `catalog.py` | Compiles paired Markdown sources into the app catalog. `--check` rejects stale JSON, invalid sources, or missing media. |
+| `Sources/Guides/Levels/<Level>.swift` | Guide IDs, clips, and layers only they use. No duplicate titles or captions. |
 | `Sources/Guides/GuideCatalog.swift` | Joins the levels into the feed. |
-| `Sources/Guides/GuideCore.swift` | `GuideClip`, `GuideFrame`, `GuideDefinition`, keycaps, and timeline helpers. |
+| `Sources/Guides/GuideCore.swift` | `GuideClip`, `GuideFrame`, media-only `GuideDefinition`, keycaps, and timeline helpers. |
 | `Sources/Guides/GuideCopy.swift` | Text inside shared frames: spoken requests, replies, typed input. |
 | `Sources/Stage/` | Staged desktop, mock data, and the Hub fixture, copied from the README promo renderer (`build/promo`). `StageLayers.renderHub` renders a Hub page; `DesktopState.windows/belowHUD/aboveHUD/top` place extra layers. |
 | `pwa/` | Headless Chrome capture of the phone web app in demo mode. |
 | `preview.py` | Writes `build/hub-guides/preview.html` for review. |
-| `Picky/Resources/hub-guides.json` | Generated catalog. Do not edit by hand. |
+| `Picky/Resources/hub-guides.json` | Generated from Markdown by `catalog.py`. Do not edit by hand. |
 | `Picky/Resources/HubGuides/` | Generated media, `guide-<id>-<step>-<ko\|en>.gif\|png`. |
 
 The review workflow (propose, check behavior, render, self-review, user review, commit) is in [runbook/hub-guides.md](../../runbook/hub-guides.md).
@@ -21,6 +23,42 @@ The review workflow (propose, check behavior, render, self-review, user review, 
 Picky surfaces are production SwiftUI components rendered offscreen with mock data and `FakePickyAgentClient`: the Dock, conversation card, screen annotations, cursor reply bubble, activity chips, Quick Input, and capture border. The wallpaper, menu bar, browser window, landing page, macOS pointer, and keycaps are staged. The cursor mascot and voice prompt bubble are private views in `BlueCursorView`, so the stage redraws them with the same assets, colors, and sizes.
 
 Frames are static renders. Hover, real transition timing, and material/vibrancy can differ from the running app.
+
+## Edit copy without rendering
+
+Edit both `docs/guides/ko/<id>.md` and `docs/guides/en/<id>.md`, then run from the repository root:
+
+```bash
+python3 tools/hub-guides/catalog.py
+python3 tools/hub-guides/catalog.py --check
+python3 -m unittest discover -s scripts/tests -p 'test_hub_guide_markdown.py'
+```
+
+No Xcode build or GIF generation is needed for title, summary, or caption edits. Text inside an image is still defined by the Swift stage and needs a re-render. Update each language's `README.md` index when adding, removing, or renaming a guide.
+
+### Markdown format
+
+```markdown
+---
+id: voice
+kind: guide
+level: starter
+publishedOn: 2026-10-12
+order: 1
+---
+
+# Ask by voice
+
+Ask out loud about what is on screen.
+
+## 1
+
+Hold the Push-to-Talk shortcut and talk.
+
+![Ask by voice (1)](../../../Picky/Resources/HubGuides/guide-voice-1-en.gif)
+```
+
+Keep metadata identical across languages. `order` is a unique positive reading-order number; `level` is `starter`, `beginner`, `intermediate`, or `advanced` (omit it for an `update`). The body is intentionally small: one title, a plain-text summary, numbered `## 1`, `## 2` steps, one plain-text caption and one local GIF/PNG per step. This is not MDX or an arbitrary Markdown-to-SwiftUI renderer. JSX, embedded HTML, and rich-text formatting in app captions are not supported. Media links point to the existing resources, so images are not duplicated in docs.
 
 ## Re-render
 
@@ -32,6 +70,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath /private/tmp/PickyAgentDD build
 
+tools/hub-guides/render-hub-guides.sh --validate-catalog # compile/check clips, no rendering
 tools/hub-guides/render-hub-guides.sh          # ko and en
 GUIDE_ONLY=pickle tools/hub-guides/render-hub-guides.sh ko
 
@@ -47,10 +86,10 @@ The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Inte
 ## Adding a guide
 
 1. Check the behavior in `docs/user-manual.md` and the code. Captions must describe what the app does now. Name shortcuts as the setting plus its default (for example "the Push-to-Talk shortcut (Control + Option by default)") because users can change them.
-2. Render layers the guide needs in its level's `renderLayers(hub:)`.
-3. Add a `GuideClip` to the level enum. A clip with `stillTime` becomes a PNG; otherwise a looping GIF of `duration` seconds at 15 fps. Keep GIFs under about 8 seconds.
-4. Add the guide to the level's `all` and render.
-5. Run `PickyHubGuideCatalogTests`. It fails when the shipped JSON does not decode in full or names a file missing from the bundle.
+2. Add paired Markdown files and links in `docs/guides/<ko|en>/README.md`.
+3. Render layers the guide needs in its level's `renderLayers(hub:)`. Add a `GuideClip` to the level enum. A clip with `stillTime` becomes a PNG; otherwise a looping GIF of `duration` seconds at 15 fps. Keep GIFs under about 8 seconds.
+4. Add the media-only guide definition to the level's `all` and render. The renderer verifies IDs, step counts, and media names against the Markdown-generated catalog before replacing media.
+5. Run `catalog.py --check` and `PickyHubGuideCatalogTests`. These verify source/catalog agreement, full app decoding, and every media file in the bundle.
 
 Keep the frame 960×600 (16:10), which the Hub viewer and cards assume (`PickyHubGuideViewerDialog.mediaAspectRatio`). Watch the bundle size reported per file.
 

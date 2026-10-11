@@ -8,89 +8,41 @@ enum BeginnerGuides {
     static var all: [GuideDefinition] { [
         GuideDefinition(
             id: "follow-up-steer",
-            level: .beginner,
-            title: (ko: "후속 요청과 끼어들기", en: "Follow up or steer a running Pickle"),
-            summary: (ko: "Pickle이 일하는 중에는 Return으로 지시를 바꾸고, Option + Return으로 응답이 끝난 뒤에 이어서 시켜요.",
-                      en: "While a Pickle is working, Return steers it now and Option + Return queues a follow-up for after its reply."),
             steps: [
-                .init(clip: steerClip, caption: (
-                    ko: "Pickle이 일하는 동안 Return을 누르면 진행 중인 작업에 바로 지시를 보내요. 보낸 말풍선은 Pickle이 받을 때까지 흐리게 보이고, 전송을 취소할 수 있어요. 화면이 함께 가지 않은 메시지는 수정도 할 수 있어요.",
-                    en: "While a Pickle is working, Return sends guidance into the current task right away. Your message stays dimmed until the Pickle takes it, and you can cancel the send, or edit it when no screen is attached.")),
-                .init(clip: followClip, caption: (
-                    ko: "Option + Return은 응답이 끝난 뒤에 보내는 후속 요청이에요. 입력창 위 예약 메시지 줄에 쌓이고, 펼치면 지금 보내기·수정·삭제를 고를 수 있어요.",
-                    en: "Option + Return sends a follow-up after the current reply. It waits in the scheduled bar above the composer; open the bar to Send now, Edit, or Delete.")),
-                .init(clip: afterDoneClip, caption: (
-                    ko: "Pickle이 일을 끝낸 뒤에는 Return만 눌러도 후속 요청이 돼요. 같은 Pickle에서 대화를 이어가요.",
-                    en: "Once a Pickle has finished, plain Return sends a follow-up in the same Pickle.")),
+                .init(clip: steerClip),
+                .init(clip: followClip),
+                .init(clip: afterDoneClip),
             ]
         ),
         GuideDefinition(
             id: "answer-question",
-            level: .beginner,
-            title: (ko: "Pickle 질문에 답하기", en: "Answer a Pickle's question"),
-            summary: (ko: "Pickle이 물어보면 Dock에 점이 붙어요. 카드 안 질문에서 바로 골라 답해요.",
-                      en: "When a Pickle asks something, a dot appears at the end of its Dock row. Answer right in its card."),
             steps: [
-                .init(clip: questionOpenClip, caption: (
-                    ko: "Pickle이 입력을 기다리면 Dock 줄 끝에 점이 붙어요. 아직 안 읽었으면 파란 점이고, 읽은 뒤에는 상태 색 점이 남아요. Pickle을 누르면 카드가 열려요.",
-                    en: "When a Pickle is waiting for input, a dot appears at the end of its Dock row: blue while unread, then a status-colored dot once you've seen it. Click the Pickle to open its card.")),
-                .init(clip: questionAnswerClip, caption: (
-                    ko: "카드의 질문 말풍선에서 옵션을 누르면 답이 Pickle에게 가요. 답한 말풍선은 '답변 완료'로 접혀요. 답하고 싶지 않으면 건너뛰기를 눌러요.",
-                    en: "Click an option in the question bubble and your answer goes to the Pickle. The bubble collapses to “Answered”. To pass, click Skip.")),
+                .init(clip: questionOpenClip),
+                .init(clip: questionAnswerClip),
             ]
         ),
         GuideDefinition(
             id: "dock-organize",
-            level: .beginner,
-            title: (ko: "Dock 정리하기", en: "Organize your Dock"),
-            summary: (ko: "Pickle을 그룹으로 묶고, 필요 없는 Pickle은 꾹 눌러 보관해요. 실수하면 바로 되돌릴 수 있어요.",
-                      en: "Group related Pickles, and press and hold one to archive it. Undo is one click away."),
             steps: [
-                .init(clip: createGroupClip, caption: (
-                    ko: "Dock 아래쪽 + 슬롯을 눌러 새 그룹…을 고르면, 그룹 이름을 적고 함께 둘 Pickle을 고를 수 있어요.",
-                    en: "Click the + slot at the bottom of the Dock and choose New Group… to name a group and pick which Pickles go in.")),
-                .init(clip: dragIntoGroupClip, caption: (
-                    ko: "Pickle을 그룹으로 끌어다 놓으면 손을 떼는 순간 그룹으로 옮겨져요. 비어 있는 그룹에는 'Pickle을 끌어다 놓으세요'가 보여요.",
-                    en: "Drag a Pickle onto a group and it moves in when you release. An empty group shows “Drop a Pickle here”.")),
-                .init(clip: archiveClip, caption: (
-                    ko: "Dock에서 Pickle을 1.2초쯤 꾹 누르고 있으면 보관돼요. 화면 오른쪽 아래에 알림이 뜨고, 6초 안에 되돌리기를 누르면 Dock으로 돌아와요.",
-                    en: "Press and hold a Pickle in the Dock for about 1.2 seconds to archive it. A toast appears at the bottom right; click Undo within 6 seconds to bring it back.")),
+                .init(clip: createGroupClip),
+                .init(clip: dragIntoGroupClip),
+                .init(clip: archiveClip),
             ]
         ),
         GuideDefinition(
             id: "shortcuts",
-            level: .beginner,
-            title: (ko: "단축키로 빠르게 이동", en: "Move fast with shortcuts"),
-            summary: (ko: "Command를 길게 누르면 Dock에 번호가 떠요. 번호로 Pickle을 열고, 안 읽은 Pickle은 단축키 하나로 열어요.",
-                      en: "Hold Command to see numbers in the Dock. Open a Pickle by number, or jump to an unread one with a single shortcut."),
             steps: [
-                .init(clip: hintClip, caption: (
-                    ko: "Dock이나 Pickle 카드가 활성일 때 Command를 1초쯤 누르고 있으면 Dock 행마다 번호가 떠요. 번호는 위에서부터 9개까지, 펼친 그룹 안 Pickle도 세요.",
-                    en: "With the Dock or a Pickle card active, hold Command for about a second and each Dock row shows a number. Numbers cover the first 9 rows from the top, including Pickles inside expanded groups.")),
-                .init(clip: numberClip, caption: (
-                    ko: "Command + 숫자를 누르면 그 번호 행의 Pickle 카드가 열리거나 닫혀요.",
-                    en: "Press Command + a number to open or close the Pickle in that row.")),
-                .init(clip: focusClip, caption: (
-                    ko: "Pickle 열기 단축키(기본값 왼쪽 Command + 오른쪽 Command)는 커서가 있는 화면에서 Dock 맨 위쪽의 읽지 않은 Pickle을 열어요. 읽지 않은 Pickle이 없으면 마지막으로 연 Pickle을, 그것도 없으면 맨 위 Pickle을 열어요.",
-                    en: "The Focus Pickle shortcut (Left Command + Right Command by default) opens the first unread Pickle in the Dock on the display your cursor is on. If none is unread, it opens the one you opened last, or the top one if there is none.")),
+                .init(clip: hintClip),
+                .init(clip: numberClip),
+                .init(clip: focusClip),
             ]
         ),
         GuideDefinition(
             id: "notify-done",
-            level: .beginner,
-            title: (ko: "끝나면 알림 받기", en: "Get notified when it's done"),
-            summary: (ko: "Pickle마다 완료 알림을 켜 두면 일이 끝났을 때 macOS 알림으로 알려줘요.",
-                      en: "Turn on completion alerts per Pickle and macOS tells you when the work is done."),
             steps: [
-                .init(clip: notifyToggleClip, caption: (
-                    ko: "카드 아래 설정 칩(모델·생각 수준)을 열면 '완료되면' 항목이 있어요. 'macOS 알림 보내기'를 켜면 이 Pickle이 끝날 때 알림이 와요. 'Main Picky에 보고'는 완료를 Main Picky에게 전해요. 기본은 둘 다 꺼져 있어요.",
-                    en: "Open the settings chip (model and thinking level) under the card to find “When done”. Turn on “Send a macOS notification” and you get an alert when this Pickle finishes; “Report to Main Picky” tells Main Picky instead. Both are off by default.")),
-                .init(clip: notifyDoneClip, caption: (
-                    ko: "Pickle이 끝나면 Dock 아이콘이 완료 상태로 바뀌고 읽지 않은 파란 점이 붙어요. macOS 알림을 켜 둔 Pickle은 카드가 닫혀 있을 때 알림 배너도 떠요.",
-                    en: "When a Pickle finishes, its Dock icon switches to the completed state with a blue unread dot. If macOS notifications are on for it, a banner also appears while its card is closed.")),
-                .init(clip: notifyOpenClip, caption: (
-                    ko: "알림을 누르면 Hub를 열지 않고 그 Pickle 카드가 바로 열려요.",
-                    en: "Click the notification to open that Pickle's card right away, without opening Hub.")),
+                .init(clip: notifyToggleClip),
+                .init(clip: notifyDoneClip),
+                .init(clip: notifyOpenClip),
             ]
         ),
     ] }

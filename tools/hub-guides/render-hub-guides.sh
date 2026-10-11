@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Renders the Hub guide feed (Picky/Resources/hub-guides.json + HubGuides/*.gif|png)
-# from production SwiftUI components with mock data. Links the existing Debug
-# module; it does not run xcodebuild, launch Picky, or connect to a daemon.
+# Renders the Hub guide media (Picky/Resources/HubGuides/*.gif|png) from
+# production SwiftUI components with mock data. Captions and metadata come from
+# docs/guides/*.md via catalog.py, which writes Picky/Resources/hub-guides.json
+# first; the renderer then checks that JSON against the clips before touching
+# any media. Links the existing Debug module; it does not run xcodebuild,
+# launch Picky, or connect to a daemon.
 #
 #   tools/hub-guides/render-hub-guides.sh            # ko and en
 #   tools/hub-guides/render-hub-guides.sh ko         # one language
 #   GUIDE_ONLY=voice,pickle tools/hub-guides/render-hub-guides.sh
+#   tools/hub-guides/render-hub-guides.sh --validate-catalog   # compile and check only
 #
 # Needs Xcode 16.3, ffmpeg, and a current Debug build in /private/tmp/PickyAgentDD
 # (or PICKY_DERIVED_DATA_PATH). See tools/hub-guides/README.md.
 set -euo pipefail
 TOOL="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(git -C "$TOOL" rev-parse --show-toplevel)"
+VALIDATE_ONLY=0
+if [ "${1:-}" = "--validate-catalog" ]; then VALIDATE_ONLY=1; shift; fi
 LANGS=("$@")
 [ ${#LANGS[@]} -gt 0 ] || LANGS=(ko en)
 DD="${PICKY_DERIVED_DATA_PATH:-/private/tmp/PickyAgentDD}"
@@ -26,13 +32,20 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 if [ -z "${PICKY_DERIVED_DATA_PATH:-}" ] && pgrep -x xcodebuild >/dev/null; then
   echo "xcodebuild is running; wait for it or set PICKY_DERIVED_DATA_PATH to a copy" >&2; exit 1
 fi
-command -v ffmpeg >/dev/null || { echo "ffmpeg required (brew install ffmpeg)" >&2; exit 1; }
+[ "$VALIDATE_ONLY" = 1 ] || command -v ffmpeg >/dev/null || { echo "ffmpeg required (brew install ffmpeg)" >&2; exit 1; }
 [ -f "$BINARY" ] || { echo "missing $BINARY; build the Picky scheme first" >&2; exit 1; }
 # A fresh git worktree has new mtimes but may match the build exactly; set
 # GUIDE_ALLOW_STALE=1 there after checking `git diff <build-commit> -- Picky`.
 if [ "${GUIDE_ALLOW_STALE:-0}" != 1 ]; then
   STALE="$(find "$ROOT/Picky" -name '*.swift' -newer "$BINARY" -print -quit)"
   [ -z "$STALE" ] || { echo "Debug build is older than $STALE; rebuild first" >&2; exit 1; }
+fi
+
+if [ "$VALIDATE_ONLY" = 1 ]; then
+  python3 "$TOOL/catalog.py" --check
+else
+  # New guide media may not exist until the rendering pass below.
+  python3 "$TOOL/catalog.py" --allow-missing-media
 fi
 
 HARNESS_ROOT="$(mktemp -d /private/tmp/PickyGuideHarness.XXXXXX)"
@@ -64,6 +77,15 @@ xcrun swiftc -parse-as-library -enable-testing -swift-version 5 -O \
   "$ROOT/PickyTests/FakePickyAgentClient.swift" \
   -o "$HARNESS/Contents/MacOS/Renderer"
 
+if [ "$VALIDATE_ONLY" = 1 ]; then
+  # Checks the generated catalog against the clips, then exits before any
+  # fixture, render, or media change.
+  XCTestConfigurationFilePath="$HARNESS_ROOT/offscreen-fixture" \
+  PICKY_PRE_PUSH_UI_EFFECT_TESTS=0 PICKY_UI_TEST_SESSION=offscreen \
+    "$HARNESS/Contents/MacOS/Renderer" --validate-catalog "$ROOT/Picky/Resources"
+  exit 0
+fi
+
 for lang in "${LANGS[@]}"; do
   echo "== $lang"
   # Test isolation keeps production singletons inert. No desktop opt-in.
@@ -72,5 +94,12 @@ for lang in "${LANGS[@]}"; do
   PICKY_PRE_PUSH_UI_EFFECT_TESTS=0 PICKY_UI_TEST_SESSION=offscreen \
     "$HARNESS/Contents/MacOS/Renderer" "$ROOT/Picky/Resources" "$WORK/$lang"
 done
+
+# A full render must leave every media file the catalog names in place.
+if [ -z "${GUIDE_ONLY:-}" ] && [[ " ${LANGS[*]} " == *" ko "* && " ${LANGS[*]} " == *" en "* ]]; then
+  python3 "$TOOL/catalog.py" --check
+else
+  echo "Partial render; run 'python3 tools/hub-guides/catalog.py --check' once all media exists."
+fi
 
 python3 "$TOOL/preview.py"

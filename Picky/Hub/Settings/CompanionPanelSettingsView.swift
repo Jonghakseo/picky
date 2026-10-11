@@ -458,7 +458,7 @@ struct CompanionPanelSettingsView: View {
                     gitChipCommandField(action: action)
                     PickyHubMenuPicker(
                         title: L10n.t(label),
-                        selection: gitChipKindBinding(action),
+                        selection: PickyGitChipActionBindings.kind(action),
                         options: [
                             .init(value: .pi, title: L10n.t("settings.pickle.gitChipActions.kindPi")),
                             .init(value: .shell, title: L10n.t("settings.pickle.gitChipActions.kindShell")),
@@ -471,7 +471,7 @@ struct CompanionPanelSettingsView: View {
     }
 
     private func gitChipKindSegment(label: String, action: Binding<PickyGitChipAction?>) -> some View {
-        Picker(L10n.t(label), selection: gitChipKindBinding(action)) {
+        Picker(L10n.t(label), selection: PickyGitChipActionBindings.kind(action)) {
             Text("settings.pickle.gitChipActions.kindPi").tag(PickyGitChipActionKind.pi)
             Text("settings.pickle.gitChipActions.kindShell").tag(PickyGitChipActionKind.shell)
         }
@@ -484,7 +484,7 @@ struct CompanionPanelSettingsView: View {
     private func gitChipCommandField(action: Binding<PickyGitChipAction?>) -> some View {
         TextField(
             "settings.pickle.gitChipActions.commandPlaceholder",
-            text: gitChipCommandBinding(action)
+            text: PickyGitChipActionBindings.command(action)
         )
         .textFieldStyle(.roundedBorder)
         .controlSize(presentation.showsNavigationChrome ? .small : .regular)
@@ -507,43 +507,6 @@ struct CompanionPanelSettingsView: View {
             set: { newValue in
                 viewModel.settings.gitChipActions.branchAction = newValue
                 saveImmediately(for: .pickle)
-            }
-        )
-    }
-
-    /// Kind picker writes through to the slot binding, defaulting to `.pi`
-    /// when the slot was previously nil (the user is starting to configure a
-    /// brand new action).
-    private func gitChipKindBinding(_ action: Binding<PickyGitChipAction?>) -> Binding<PickyGitChipActionKind> {
-        Binding(
-            get: { action.wrappedValue?.kind ?? .pi },
-            set: { newKind in
-                if var current = action.wrappedValue {
-                    current.kind = newKind
-                    action.wrappedValue = current
-                } else {
-                    action.wrappedValue = PickyGitChipAction(kind: newKind, command: "")
-                }
-            }
-        )
-    }
-
-    /// Command field writes through to the slot binding. Empty text leaves
-    /// the slot in place with whatever kind was selected so the picker does
-    /// not flicker back to ".pi" while the user is still editing. The chip
-    /// click handler treats empty `command` as "not configured" via
-    /// `PickyGitChipAction.isConfigured`, so persisting `{kind, command: ""}`
-    /// is safe.
-    private func gitChipCommandBinding(_ action: Binding<PickyGitChipAction?>) -> Binding<String> {
-        Binding(
-            get: { action.wrappedValue?.command ?? "" },
-            set: { newValue in
-                if var current = action.wrappedValue {
-                    current.command = newValue
-                    action.wrappedValue = current
-                } else {
-                    action.wrappedValue = PickyGitChipAction(kind: .pi, command: newValue)
-                }
             }
         )
     }

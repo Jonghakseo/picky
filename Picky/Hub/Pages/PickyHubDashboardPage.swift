@@ -694,8 +694,12 @@ struct PickyHubGuideCarouselPage: Equatable {
 
     private var fullyVisible: [Int] { frames.keys.filter(isFullyVisible).sorted() }
 
-    var canGoBack: Bool { count > 0 && viewportWidth > 0 && !isFullyVisible(0) }
-    var canGoForward: Bool { count > 0 && viewportWidth > 0 && !isFullyVisible(count - 1) }
+    /// Until cards report where they are, nothing is known to be cut off:
+    /// show no arrows rather than ones that cannot move anywhere.
+    private var isMeasured: Bool { count > 0 && viewportWidth > 0 && !frames.isEmpty }
+
+    var canGoBack: Bool { isMeasured && !isFullyVisible(0) }
+    var canGoForward: Bool { isMeasured && !isFullyVisible(count - 1) }
 
     /// The card to align to the leading edge: one before the first fully
     /// visible card, or one after it. nil at either end.

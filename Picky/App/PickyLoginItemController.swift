@@ -59,20 +59,47 @@ enum PickyLoginItemLaunchPolicy {
     }
 }
 
+/// Where the first-run "open at login" choice shows on the Hub dashboard.
+enum PickyLoginItemChoicePlacement: Equatable {
+    /// Inside the setup checklist, next to the missing permissions.
+    case setupChecklist
+    /// Its own card, for a fresh install whose permissions are already granted
+    /// (a reinstall keeps the macOS permission grants but not Picky's settings).
+    case standalone
+    case hidden
+
+    /// Missing permissions keep the switch in the checklist as before. With every
+    /// permission granted, the default registration still needs to be shown once.
+    static func resolve(permissionsGranted: Bool, firstRunReviewPending: Bool) -> Self {
+        if !permissionsGranted { return .setupChecklist }
+        return firstRunReviewPending ? .standalone : .hidden
+    }
+}
+
 @MainActor
 final class PickyLoginItemController: ObservableObject {
     @Published private(set) var status: PickyLoginItemStatus
     @Published private(set) var lastError: String?
+    /// True while a default registration on a fresh install has not been seen or
+    /// changed by the user yet.
+    @Published private(set) var needsFirstRunReview: Bool
 
     private let service: PickyLoginItemService
     private let settingsStore: PickySettingsStore
+    private let persistence: PickySettingsPersistenceCoordinator
 
     /// `service` defaults to `SMAppService.mainApp`; tests pass a fake.
-    init(service: PickyLoginItemService? = nil, settingsStore: PickySettingsStore) {
+    init(
+        service: PickyLoginItemService? = nil,
+        settingsStore: PickySettingsStore,
+        persistence: PickySettingsPersistenceCoordinator? = nil
+    ) {
         let service = service ?? PickyMainAppLoginItemService()
         self.service = service
         self.settingsStore = settingsStore
+        self.persistence = persistence ?? .shared(for: settingsStore)
         self.status = service.status
+        self.needsFirstRunReview = settingsStore.load().loginItemFirstRunReviewPending
     }
 
     var isOn: Bool { status != .disabled }
@@ -90,8 +117,9 @@ final class PickyLoginItemController: ObservableObject {
             } catch {
                 print("⚠️ Picky: Failed to register as login item: \(error)")
             }
+            needsFirstRunReview = true
         }
-        if !settings.loginItemChoiceRecorded { recordChoice() }
+        if !settings.loginItemChoiceRecorded { recordChoice(firstRunReviewPending: action == .registerByDefault) }
         refresh()
     }
 
@@ -103,8 +131,16 @@ final class PickyLoginItemController: ObservableObject {
         } catch {
             lastError = error.localizedDescription
         }
-        recordChoice()
+        recordChoice(firstRunReviewPending: false)
+        acknowledgeFirstRunChoice()
         refresh()
+    }
+
+    /// The first-run row has been shown, or the user acted on it: stop offering it.
+    func acknowledgeFirstRunChoice() {
+        guard needsFirstRunReview else { return }
+        needsFirstRunReview = false
+        persistence.enqueue { $0.loginItemFirstRunReviewPending = false }
     }
 
     /// Re-reads macOS's state, for example after the user returns from System Settings.
@@ -117,10 +153,13 @@ final class PickyLoginItemController: ObservableObject {
         SMAppService.openSystemSettingsLoginItems()
     }
 
-    private func recordChoice() {
-        var settings = settingsStore.load()
-        guard !settings.loginItemChoiceRecorded else { return }
-        settings.loginItemChoiceRecorded = true
-        try? settingsStore.save(settings)
+    /// Goes through the shared settings writer so it is ordered with other writes;
+    /// the coordinator logs a failed write instead of dropping it silently.
+    private func recordChoice(firstRunReviewPending: Bool) {
+        persistence.enqueue { settings in
+            guard !settings.loginItemChoiceRecorded else { return }
+            settings.loginItemChoiceRecorded = true
+            settings.loginItemFirstRunReviewPending = firstRunReviewPending
+        }
     }
 }

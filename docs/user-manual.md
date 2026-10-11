@@ -29,7 +29,7 @@ Setup actions shown in Hub include:
 
 - **Grant**: requests or opens the matching macOS permission pane.
 - **Find App**: reveals Picky in Finder and opens Accessibility settings, useful for unsigned/dev builds.
-- **Open Picky at login**: on by default for a new install; switch it off here or later in Settings > General.
+- **Open Picky at login**: on by default for a new install; switch it off here or later in Settings > General. If every permission is already granted (for example after a reinstall), the same switch appears on its own card on the Dashboard until you have seen it.
 
 When all prerequisites are satisfied, Picky shows Hub's Dashboard and its nine-page sidebar.
 

@@ -49,6 +49,10 @@ struct PickyHubDashboardPage: View {
                         .padding(.top, PickyHubTheme.Layout.sectionSpacing)
                 }
 
+                if let loginItemController = dependencies.loginItemController {
+                    PickyHubLoginItemFirstRunCard(controller: loginItemController, permissionsGranted: permissions.allGranted)
+                }
+
                 activityHabitSection
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
                 guidesSection
@@ -120,6 +124,7 @@ struct PickyHubDashboardPage: View {
                 // First-run choice: on by default for a new install, switchable before setup ends.
                 if let loginItemController = dependencies.loginItemController {
                     PickyLoginItemSettingRow(controller: loginItemController, style: .hubChecklist)
+                        .onDisappear { loginItemController.acknowledgeFirstRunChoice() }
                 }
             }
         }
@@ -707,5 +712,36 @@ struct PickyHubGuideCarouselPage: Equatable {
         guard offset != 0, let first = fullyVisible.first ?? frames.keys.min() else { return nil }
         if offset < 0 { return canGoBack ? max(first + offset, 0) : nil }
         return canGoForward ? min(first + offset, count - 1) : nil
+    }
+}
+
+/// First-run "open at login" choice for a fresh install whose permissions are
+/// already granted, so the setup checklist (which hosts the same switch while a
+/// permission is missing) never appears. It goes away once the user has seen or
+/// changed the switch.
+private struct PickyHubLoginItemFirstRunCard: View {
+    @ObservedObject var controller: PickyLoginItemController
+    let permissionsGranted: Bool
+    /// Keeps the card on screen while the user flips the switch; it goes away the
+    /// next time the dashboard is shown.
+    @State private var shownThisVisit = false
+
+    private var isPending: Bool {
+        PickyLoginItemChoicePlacement.resolve(
+            permissionsGranted: permissionsGranted,
+            firstRunReviewPending: controller.needsFirstRunReview
+        ) == .standalone
+    }
+
+    var body: some View {
+        if isPending || shownThisVisit {
+            PickyLoginItemSettingRow(controller: controller, style: .hubChecklist)
+                .onAppear { shownThisVisit = true }
+                .onDisappear { controller.acknowledgeFirstRunChoice() }
+                .padding(PickyHubTheme.Spacing.cardInset)
+                .pickyHubCard(radius: PickyHubTheme.Radius.card)
+                .accessibilityElement(children: .contain)
+                .padding(.top, PickyHubTheme.Layout.sectionSpacing)
+        }
     }
 }

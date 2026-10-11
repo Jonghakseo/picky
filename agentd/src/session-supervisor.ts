@@ -94,7 +94,7 @@ export class SessionSupervisor extends EventEmitter {
   private sessionSeq = new Map<string, number>();
   private readonly sessionProjectionEpoch = randomUUID();
   private queueUpdateChains = new Map<string, Promise<void>>();
-  private activityUpdateChains = new Map<string, Promise<void>>();
+  private readonly activityUpdates = new KeyedSerialQueue();
   private turnActivity = new Map<string, PickyActivitySummary>();
   private runtimeEventChains = new Map<string, Promise<void>>();
   private emitChains = new Map<string, Promise<void>>();
@@ -1508,10 +1508,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   private async incrementActivity(sessionId: string, category: ToolCategory): Promise<void> {
-    const previous = this.activityUpdateChains.get(sessionId) ?? Promise.resolve();
-    const next = previous.then(() => this.incrementActivityNow(sessionId, category));
-    this.activityUpdateChains.set(sessionId, next.catch(() => undefined));
-    await next;
+    await this.activityUpdates.run(sessionId, () => this.incrementActivityNow(sessionId, category));
   }
 
   private async incrementActivityNow(sessionId: string, category: ToolCategory): Promise<void> {
@@ -1532,10 +1529,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   private async commitTurnActivity(sessionId: string): Promise<void> {
-    const previous = this.activityUpdateChains.get(sessionId) ?? Promise.resolve();
-    const next = previous.then(() => this.commitTurnActivityNow(sessionId));
-    this.activityUpdateChains.set(sessionId, next.catch(() => undefined));
-    await next;
+    await this.activityUpdates.run(sessionId, () => this.commitTurnActivityNow(sessionId));
   }
 
   private async commitTurnActivityNow(sessionId: string): Promise<void> {

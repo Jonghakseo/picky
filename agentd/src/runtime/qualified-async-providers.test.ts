@@ -36,7 +36,7 @@ async function capsule() {
     for (const file of ["index.ts", "package.json"]) metadata.files[file] = createHash("sha256").update(await readFile(join(dir, file))).digest("hex");
   }
   // External dependency boundary; no user home or developer checkout is consulted.
-  for (const module of ["yaml", "@anthropic-ai/claude-agent-sdk"]) {
+  for (const module of ["yaml"]) {
     const dir = join(packageRoot, "node_modules", module);
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "package.json"), JSON.stringify({ name: module, main: "index.js" }));

@@ -16,7 +16,7 @@ const lock = resolve(lockArg);
 const dependencies = resolve(dependenciesArg);
 const { qualifyAsyncProviders } = await import(pathToFileURL(join(runtime, "dist/runtime/qualified-async-providers.js")).href);
 // No unresolved checkout link can enter the bundle. qualifyAsyncProviders
-// checks every regular file, package identity, and both dependency imports.
+// checks every regular file, package identity, and the subagent yaml import.
 if (process.env.PICKY_ASYNC_PROVIDER_VERIFY_ONLY !== "1") {
   for (const name of ["bash-async", "subagent"]) {
     await mkdir(join(capsule, "packages"), { recursive: true });

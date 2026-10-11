@@ -1397,9 +1397,9 @@ struct PickySessionProjectionV2ApplicationTests {
             """
         ), to: viewModel)
 
-        // One façade relay plus the existing terminal attention/UI-state
-        // boundaries. This is intentionally pinned against the v1 baseline (62).
-        #expect(publishCount == 5)
+        // One facade relay plus done-flash and unread publications. Unchanged
+        // disclosure choices no longer publish (the retired v1 baseline was 62).
+        #expect(publishCount == 3)
         #expect(viewModel.pendingDoneFlashSessionIDs.contains(PickyProjectionReplayFixtures.terminalSessionID))
         #expect(viewModel.unreadSessionIDs.contains(PickyProjectionReplayFixtures.terminalSessionID))
         withExtendedLifetime(cancellable) {}

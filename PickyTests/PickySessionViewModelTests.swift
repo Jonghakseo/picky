@@ -647,7 +647,7 @@ struct PickySessionViewModelTests {
         viewModel.setTodoProgressExpanded(true, sessionID: "session-1")
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionTodoStateUpdated(seq: 2, cleared: true))))
 
-        #expect(viewModel.todoProgressExpandedBySessionID["session-1"] == nil)
+        #expect(!viewModel.isTodoProgressExpanded(sessionID: "session-1", isComplete: true))
     }
 
     /// Cancellation-then-resume regression test. Reducer-direct: the legacy

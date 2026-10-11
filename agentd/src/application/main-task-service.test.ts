@@ -277,11 +277,11 @@ describe("settled Task retention", () => {
     writeFileSync(path.join(root, "decisions.json"), JSON.stringify(decisions));
   }
 
-  function open(root: string, purgeSettledTasks: boolean) {
+  function open(root: string, purgeSettledTasks: boolean, at = now) {
     const service = new MainTaskService({
       directory: root, maxConcurrency: 4, createWorker: (o, e) => new FakeWorker(o, e), evaluate: async () => choice,
       createPickle: async () => ({ sessionId: "p" }), defaultCwd: () => defaultFolder, log: () => {},
-      purgeSettledTasks, now: () => now,
+      purgeSettledTasks, now: () => at,
     });
     services.push(service);
     return service;
@@ -309,6 +309,53 @@ describe("settled Task retention", () => {
     expect(existsSync(path.join(root, id(1)))).toBe(false);
     expect(existsSync(path.join(root, id(4)))).toBe(false);
     expect(existsSync(path.join(root, id(2), "session.jsonl"))).toBe(true);
+  });
+
+  it("keeps a Task whose stop never confirmed, even when its last update is older than the retention window", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "main-task-retention-"));
+    roots.push(root);
+    seed(root, [{ id: id(1), status: "stopping", updatedAt: old }]);
+
+    const service = open(root, true);
+
+    expect(service.listTasks()).toMatchObject([{ id: id(1), status: "cancelled", cleanup: "uncertain" }]);
+    expect(existsSync(path.join(root, id(1), "session.jsonl"))).toBe(true);
+  });
+
+  it("keeps a Task interrupted by a restart resumable for the full window, counted from the restart", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "main-task-retention-"));
+    roots.push(root);
+    seed(root, [{ id: id(1), status: "running", updatedAt: old }]);
+
+    // First restart: the running Task becomes interrupted and the main agent is told about it.
+    const first = open(root, true);
+    expect(first.listTasks()).toMatchObject([{ id: id(1), status: "interrupted" }]);
+    first.markCompletionDelivered({ taskId: id(1), revision: 1, interruption: true });
+    await first.close();
+
+    // The next restart comes a day later: the notice was seen, but the Task is only a day old.
+    const second = open(root, true, now + DAY);
+    expect(second.listTasks()).toMatchObject([{ id: id(1), status: "interrupted" }]);
+    expect(existsSync(path.join(root, id(1), "session.jsonl"))).toBe(true);
+    await second.close();
+
+    // Once the window has passed since the interruption, it is finally removed.
+    const third = open(root, true, now + 32 * DAY);
+    expect(third.listTasks()).toEqual([]);
+    expect(existsSync(path.join(root, id(1)))).toBe(false);
+  });
+
+  it("counts retention for an old interruption from the moment the main agent is told", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "main-task-retention-"));
+    roots.push(root);
+    seed(root, [{ id: id(1), status: "interrupted", updatedAt: old, interruptionNotified: false }]);
+
+    const first = open(root, true);
+    first.markCompletionDelivered({ taskId: id(1), revision: 1, interruption: true });
+    await first.close();
+
+    const second = open(root, true, now + DAY);
+    expect(second.listTasks().map((task) => task.id)).toEqual([id(1)]);
   });
 
   it("keeps every Task when automatic deletion is turned off", () => {

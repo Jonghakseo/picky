@@ -80,54 +80,14 @@ struct PickyHUDArchiveUndoToastView: View {
     let onUndo: () -> Void
 
     var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "archivebox.fill")
-                .pickyFont(size: 11, weight: .semibold)
-                .foregroundColor(DS.Colors.warningText)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(DS.Colors.warning.opacity(0.15)))
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("hud.archiveToast.title")
-                    .pickyFont(size: 11.5, weight: .semibold, design: .rounded)
-                    .foregroundColor(DS.Colors.textPrimary)
-                Text(toast.title)
-                    .pickyFont(size: 10, weight: .medium, design: .rounded)
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .frame(maxWidth: 128, alignment: .leading)
-
-            // Padding and capsule live inside the label so the whole visible
-            // pill is the hit target, not only the text glyphs.
-            Button(action: onUndo) {
-                Text("hud.archiveToast.undo")
-                    .pickyFont(size: 10.5, weight: .semibold, design: .rounded)
-                    .foregroundColor(DS.Colors.accentText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(DS.Colors.accentText.opacity(0.12))
-                            .overlay(Capsule(style: .continuous).strokeBorder(DS.Colors.accentText.opacity(0.24), lineWidth: 0.7))
-                    )
-                    .contentShape(Capsule(style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .hoverAffordance()
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            PickyHUDMaterialFill(
-                    shape: RoundedRectangle(cornerRadius: 15, style: .continuous),
-                    fallback: DS.Colors.surface1
-                )
-                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(DS.Colors.surface1.opacity(0.28)))
-                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.8))
+        PickyHUDToastView(
+            tone: .notice,
+            systemImage: "archivebox.fill",
+            title: Text("hud.archiveToast.title"),
+            detail: Text(toast.title),
+            textMaxWidth: 128,
+            action: .init(title: "hud.archiveToast.undo", perform: onUndo)
         )
-        .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(L10n.t("dock.archive.undo.accessibility"))
     }

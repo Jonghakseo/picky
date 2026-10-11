@@ -94,7 +94,7 @@
 - 정보 순서: 아이콘, 제목(무엇이 일어났는지), 보조 줄(대상 이름 또는 원인), 행동 하나, 닫기.
 - tone: `notice`는 되돌릴 수 있는 완료(보관), `error`는 요청한 작업이 이뤄지지 않은 경우다. tone은 아이콘 색만 바꾸고 제목이 의미를 전달한다. 진행 중 상태는 토스트로 알리지 않는다.
 - 문구: 오류 제목은 실패한 작업을 쓴다(`Pickle 이름을 바꾸지 못했어요`). 원인은 보조 줄에 두고 최대 두 줄에서 자른다. 원인 문자열만 제목으로 올리지 않는다.
-- 크기와 토큰: radius 15, `PickyHUDMaterialFill`과 `DS.Colors.surface1`/`borderSubtle`, 제목 11.5pt semibold rounded, 보조 줄 10pt medium `textTertiary`, 행동은 Action Blue capsule. 행동이 있으면 `textMaxWidth`로 텍스트 열을 제한한다.
+- 크기와 토큰: `PickyHUDNoticeMetrics`가 토스트와 데몬 상태 패널의 radius 15, 가로 여백 10, 그림자(opacity 0.18, radius 12, y 8)를 공유한다. 세로 여백은 토스트 8, 행동 줄이 쌓이는 데몬 패널 9다. 버튼 여백은 `DS.Spacing.space2`/`space1`을 쓴다. `PickyHUDMaterialFill`과 `DS.Colors.surface1`/`borderSubtle`, 제목 11.5pt semibold rounded, 보조 줄 10pt medium `textTertiary`, 행동은 Action Blue capsule. 행동이 있으면 `textMaxWidth`로 텍스트 열을 제한한다.
 - 상호작용: 행동 버튼은 capsule 전체가 hit target이다. 닫기는 `common.dismiss` 접근성 라벨을 가진다. 패널은 비활성 패널이므로 포커스를 빼앗지 않는다.
 - 쓰지 말 것: 한 화면에 토스트를 여러 개 쌓기(새 토스트가 이전 것을 바꾼다), 행동 버튼 두 개 이상, 경고·확인이 필요한 결정.
 

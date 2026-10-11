@@ -975,13 +975,13 @@ function checkFileSizeRatchet() {
     ts: 1500,
   };
   const allowlist = new Map([
-    ["Picky/PickySessionViewModel.swift", 2255],
+    ["Picky/PickySessionViewModel.swift", 2215],
     ["Picky/Companion/CompanionManager.swift", 2370],
     ["Picky/Interaction/PickyInteractionReducer.swift", 1370],
-    ["Picky/Hub/Settings/CompanionPanelSettingsView.swift", 1923],
+    ["Picky/Hub/Settings/CompanionPanelSettingsView.swift", 1895],
     ["Picky/Overlay/BlueCursorView.swift", 1700],
     ["Picky/Protocol/PickyAgentProtocol.swift", 1326],
-    ["agentd/src/session-supervisor.ts", 1992],
+    ["agentd/src/session-supervisor.ts", 1990],
     // `agentd/src/runtime/pi-sdk-runtime.ts` kept a 1539 pin until its adapters
     // moved out; at 301 lines it is back under the plain threshold, so the
     // exception is gone rather than parked.
@@ -1019,7 +1019,7 @@ function swiftTypeGroupStem(relativePath) {
 
 const SWIFT_TYPE_GROUP_RATCHET = new Map([
   ["CompanionManager", 3817],
-  ["PickySessionViewModel", 2980],
+  ["PickySessionViewModel", 2950],
   ["PickyHUDOverlayManager", 2442],
   ["PickyHUDDockRailView", 1553],
   // Already under the 1500 group threshold. The pin stays so the group cannot

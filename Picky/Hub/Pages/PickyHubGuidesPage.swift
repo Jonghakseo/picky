@@ -53,16 +53,20 @@ struct PickyHubGuidesPage: View {
     }
 
     /// Updates first, then one section per guide level, in catalog order.
+    /// Sections follow `kind`; a guide without a level gets an untitled
+    /// section at the end instead of passing for an update.
     private var sections: [Section] {
         var result: [Section] = []
-        let updates = entries.filter { $0.level == nil }
+        let updates = entries.filter { $0.kind == .update }
         if !updates.isEmpty {
             result.append(Section(id: "updates", titleKey: "hub.guides.section.updates", entries: updates))
         }
         for level in PickyHubGuideEntry.Level.allCases {
-            let items = entries.filter { $0.level == level }
+            let items = entries.filter { $0.kind == .guide && $0.level == level }
             if !items.isEmpty { result.append(Section(id: level.rawValue, titleKey: level.titleKey, entries: items)) }
         }
+        let unleveled = entries.filter { $0.kind == .guide && $0.level == nil }
+        if !unleveled.isEmpty { result.append(Section(id: "guides", titleKey: nil, entries: unleveled)) }
         return result
     }
 

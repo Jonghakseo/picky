@@ -74,6 +74,15 @@ struct PickyHubGuideCarouselPageTests {
         #expect(end.target(movingBy: -1) == 1)
     }
 
+    /// First layout pass, or the carousel scrolled out of the dashboard and back:
+    /// no card has reported a frame yet.
+    @Test func beforeCardsReportFramesNoArrowsAreOffered() {
+        let unmeasured = PickyHubGuideCarouselPage(frames: [:], viewportWidth: 780, count: 5)
+        #expect(!unmeasured.canGoBack)
+        #expect(!unmeasured.canGoForward)
+        #expect(unmeasured.target(movingBy: 1) == nil)
+    }
+
     @Test func aFeedThatFitsOffersNoArrows() {
         let fits = page(scrolledBy: 0, count: 2)
         #expect(!fits.canGoBack)

@@ -22,7 +22,11 @@ struct PickyHubGuideViewerDialog: View {
     /// Media aspect ratio produced by `tools/hub-guides`.
     static let mediaAspectRatio: CGFloat = 16 / 10
 
-    private var step: PickyHubGuideEntry.Step { entry.steps[min(index, entry.steps.count - 1)] }
+    /// nil only for an entry with no steps; the catalog drops those, but the
+    /// dialog takes any entry.
+    private var step: PickyHubGuideEntry.Step? {
+        entry.steps.isEmpty ? nil : entry.steps[min(index, entry.steps.count - 1)]
+    }
     private var isLastStep: Bool { index >= entry.steps.count - 1 }
     private var isPlaying: Bool { playbackChoice ?? !reduceMotion }
 
@@ -37,7 +41,7 @@ struct PickyHubGuideViewerDialog: View {
             media
                 .padding(.top, PickyHubTheme.Spacing.field)
 
-            Text(step.caption.resolved(for: locale))
+            Text(step?.caption.resolved(for: locale) ?? "")
                 .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -60,8 +64,7 @@ struct PickyHubGuideViewerDialog: View {
 
     @ViewBuilder
     private var media: some View {
-        let name = step.media.resolved(for: locale)
-        let image = PickyHubGuideMediaStore.image(named: name)
+        let image = step.flatMap { PickyHubGuideMediaStore.image(named: $0.media.resolved(for: locale)) }
         ZStack(alignment: .bottomTrailing) {
             if let image {
                 PickyHubGuideAnimatedImage(image: image, isPlaying: isPlaying)

@@ -9,8 +9,9 @@ import Testing
 @testable import Picky
 
 struct PickyHubGuideCatalogTests {
-    private static func entry(_ id: String, date: String, steps: String = #"[{"media":{"en":"a-en.png","ko":"a-ko.png"},"caption":{"en":"Caption","ko":"설명"}}]"#) -> String {
-        #"{"id":"\#(id)","kind":"guide","title":{"en":"Title \#(id)","ko":"제목 \#(id)"},"summary":{"en":"Summary","ko":"요약"},"publishedOn":"\#(date)","steps":\#(steps)}"#
+    /// Without a level an entry is an update unless `kind` says otherwise.
+    private static func entry(_ id: String, date: String, kind: String = "update", steps: String = #"[{"media":{"en":"a-en.png","ko":"a-ko.png"},"caption":{"en":"Caption","ko":"설명"}}]"#) -> String {
+        #"{"id":"\#(id)","kind":"\#(kind)","title":{"en":"Title \#(id)","ko":"제목 \#(id)"},"summary":{"en":"Summary","ko":"요약"},"publishedOn":"\#(date)","steps":\#(steps)}"#
     }
 
     @Test func decodesAndSortsGuidesNewestFirstWithStableIDs() {
@@ -29,7 +30,7 @@ struct PickyHubGuideCatalogTests {
     /// catalog order inside a level, so a level reads as a sequence.
     @Test func updatesLeadAndGuidesFollowLevelThenCatalogOrder() {
         func leveled(_ id: String, _ level: String, date: String = "2026-01-01") -> String {
-            Self.entry(id, date: date).replacingOccurrences(of: #""kind":"guide","#, with: #""kind":"guide","level":"\#(level)","#)
+            Self.entry(id, date: date, kind: "guide").replacingOccurrences(of: #""kind":"guide","#, with: #""kind":"guide","level":"\#(level)","#)
         }
         let json = [
             leveled("adv", "advanced"),
@@ -39,11 +40,16 @@ struct PickyHubGuideCatalogTests {
             leveled("mid", "intermediate"),
             Self.entry("new-update", date: "2026-03-01"),
             leveled("basic", "beginner"),
+            Self.entry("no-level", date: "2026-12-01", kind: "guide"),
+            Self.entry("leveled-update", date: "2026-01-15")
+                .replacingOccurrences(of: #""kind":"update","#, with: #""kind":"update","level":"starter","#),
         ].joined(separator: ",")
 
         let entries = PickyHubGuideCatalog.decode(Data("[\(json)]".utf8))
 
-        #expect(entries.map(\.id) == ["new-update", "old-update", "start-b", "start-a", "basic", "mid", "adv"])
+        // Kind decides update vs guide: a guide without a level is not an update,
+        // and an update with a level still leads.
+        #expect(entries.map(\.id) == ["new-update", "old-update", "leveled-update", "start-b", "start-a", "basic", "mid", "adv", "no-level"])
         #expect(entries.first { $0.id == "adv" }?.level == .advanced)
     }
 

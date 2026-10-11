@@ -358,13 +358,6 @@ struct PickyHubRenderGalleryTests {
         let fixture = try PickyHubRenderGalleryFixture()
         defer { fixture.removeTemporaryState() }
 
-        let didRegisterThumbnailBlocker = URLProtocol.registerClass(PickyHubRenderGalleryThumbnailBlocker.self)
-        defer {
-            if didRegisterThumbnailBlocker {
-                URLProtocol.unregisterClass(PickyHubRenderGalleryThumbnailBlocker.self)
-            }
-        }
-
         fixture.statisticsStore.filter.period = .all
         fixture.statisticsStore.refresh()
         try await waitUntilLoaded(fixture.statisticsStore)
@@ -574,8 +567,6 @@ struct PickyHubRenderGalleryTests {
         let packages = try config.packages.map { try Data(contentsOf: URL(fileURLWithPath: $0)) }
         let fixture = try PickyHubRenderGalleryFixture(snapshot: snapshot, packageSettings: packages)
         defer { fixture.removeTemporaryState() }
-        let blocked = URLProtocol.registerClass(PickyHubRenderGalleryThumbnailBlocker.self)
-        defer { if blocked { URLProtocol.unregisterClass(PickyHubRenderGalleryThumbnailBlocker.self) } }
         fixture.statisticsStore.filter.period = .all
         fixture.statisticsStore.refresh()
         try await waitUntilLoaded(fixture.statisticsStore)
@@ -1150,20 +1141,6 @@ private final class PickyHubRenderGalleryAttachmentStore: PickyComposerAttachmen
     func attachmentPaths(for sessionID: String) -> [String] { values[sessionID] ?? [] }
     func setAttachmentPaths(_ paths: [String], for sessionID: String) { values[sessionID] = paths }
     func prune(knownSessionIDs: Set<String>) { values = values.filter { knownSessionIDs.contains($0.key) } }
-}
-
-private final class PickyHubRenderGalleryThumbnailBlocker: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool {
-        request.url?.host?.hasSuffix("ytimg.com") == true
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
-    }
-
-    override func stopLoading() {}
 }
 
 /// Reports the gateway as running the moment it is started, without a process.

@@ -84,13 +84,17 @@ const send = (method, params = {}) => new Promise((done, fail) => { const id = n
 
 try {
   await send("Page.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true, screenWidth: 390, screenHeight: 844 });
+  // iPhone 18 Pro: 402×874 points at 3x. PhoneFrame adds the staged
+  // 62-point status bar and 34-point home indicator outside this viewport.
+  await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 778, deviceScaleFactor: 3, mobile: true, screenWidth: 402, screenHeight: 874 });
   await send("Emulation.setLocaleOverride", { locale: LANG }).catch(() => {});
   for (const scheme of DUMP ? ["dark"] : ["dark", "light"]) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     for (const [name, path] of SHOTS) {
       await send("Page.navigate", { url: `http://127.0.0.1:${port}${path}` });
       await sleep(1500);
+      const ready = await send("Runtime.evaluate", { expression: "Boolean(document.querySelector('#app')?.children.length)", returnByValue: true });
+      if (!ready.result.value) throw new Error(`PWA did not render at ${path}; check the web build and its asset URLs`);
       if (DUMP) {
         const r = await send("Runtime.evaluate", { expression: DUMP_SCRIPT, returnByValue: true });
         console.log(JSON.stringify({ page: name, strings: r.result.value }));

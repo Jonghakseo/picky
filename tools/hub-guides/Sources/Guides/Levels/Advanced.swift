@@ -378,7 +378,7 @@ enum AdvancedGuides {
         let list = "pwa-rooms-dark", room = "pwa-room-deploy-dark"
         let mix = easeInOut(prog(t, 1.7, 0.5))
         var taps: [AdvPhoneScene.Tap] = []
-        // CSS pixel positions inside the 390x844 web app.
+        // CSS pixel positions inside the 402×778 web viewport.
         if t >= 1.4 && t < 1.9 { taps.append(.init(point: CGPoint(x: 190, y: 462), progress: prog(t, 1.4, 0.5))) }
         if t >= 4.6 && t < 5.1 { taps.append(.init(point: CGPoint(x: 201, y: 259), progress: prog(t, 4.6, 0.5))) }
         let scene = AdvPhoneScene(screen: t < 1.7 ? list : room, previous: t >= 1.7 && mix < 1 ? list : nil, mix: mix, taps: taps)
@@ -447,7 +447,7 @@ struct AdvCrop: View {
     }
 }
 
-/// A phone bezel on a dark backdrop with optional touch ripples (PWA captures are staged chrome).
+/// A phone bezel on the shared wallpaper with optional touch ripples (PWA captures are staged chrome).
 struct AdvPhoneScene: View {
     struct Tap { let point: CGPoint; let progress: Double }
 
@@ -455,21 +455,23 @@ struct AdvPhoneScene: View {
     var previous: String? = nil
     var mix: Double = 1
     var taps: [Tap] = []
-    static let phoneHeight: CGFloat = 700
+    static let phoneHeight: CGFloat = 544
     static let phoneTop: CGFloat = 28
 
     var body: some View {
         let height = Self.phoneHeight
-        let unit = height / 844
-        let width = height * 390 / 844
-        let origin = CGPoint(x: GuideFrameView.size.width / 2 - width / 2, y: Self.phoneTop)
+        let unit = PhoneFrame.screenScale(height: height)
+        let width = PhoneFrame.screenSize.width * unit
+        let displayInset = (height - PhoneFrame.screenSize.height * unit) / 2
+        let origin = CGPoint(x: GuideFrameView.size.width / 2 - width / 2, y: Self.phoneTop + displayInset)
         ZStack(alignment: .topLeading) {
-            LinearGradient(colors: [StagePalette.navy2, StagePalette.navy], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(nsImage: StageLayers.load("wallpaper")).resizable().interpolation(.high)
+                .frame(width: GuideFrameView.size.width, height: GuideFrameView.size.height)
             PhoneFrame(screen: screen, previous: previous, mix: mix, height: height)
                 .frame(width: GuideFrameView.size.width, height: GuideFrameView.size.height)
                 .offset(y: Self.phoneTop + height / 2 - GuideFrameView.size.height / 2)
             ForEach(Array(taps.enumerated()), id: \.offset) { _, tap in
-                let p = CGPoint(x: origin.x + tap.point.x * unit, y: origin.y + (50 + tap.point.y) * unit)
+                let p = CGPoint(x: origin.x + tap.point.x * unit, y: origin.y + (PhoneFrame.statusHeight + tap.point.y) * unit)
                 Circle().fill(Color.white.opacity(0.35 * (1 - tap.progress)))
                     .overlay(Circle().stroke(Color.white.opacity(0.85 * (1 - tap.progress)), lineWidth: 2))
                     .frame(width: 22 + 30 * tap.progress, height: 22 + 30 * tap.progress)

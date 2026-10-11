@@ -254,15 +254,17 @@ struct TrafficLights: View {
 
 struct StageWallpaper: View {
     var body: some View {
+        // Aqua-deep-2: keep Action Blue at the dark end of the staged wallpaper.
         ZStack {
-            LinearGradient(colors: [Color(red: 0.10, green: 0.17, blue: 0.42), Color(red: 0.33, green: 0.25, blue: 0.62),
-                                    Color(red: 0.86, green: 0.50, blue: 0.55)],
+            LinearGradient(colors: [Color(red: 86 / 255, green: 153 / 255, blue: 243 / 255),
+                                    Color(red: 62 / 255, green: 126 / 255, blue: 238 / 255),
+                                    Color(red: 37 / 255, green: 99 / 255, blue: 235 / 255)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            Ellipse().fill(Color(red: 0.36, green: 0.55, blue: 1.0).opacity(0.55))
-                .frame(width: 900, height: 520).blur(radius: 120).offset(x: -380, y: -240)
-            Ellipse().fill(Color(red: 1.0, green: 0.62, blue: 0.48).opacity(0.5))
-                .frame(width: 820, height: 480).blur(radius: 130).offset(x: 460, y: 300)
-            Ellipse().fill(Color(red: 0.62, green: 0.40, blue: 0.95).opacity(0.45))
+            Ellipse().fill(Color(red: 86 / 255, green: 153 / 255, blue: 243 / 255).opacity(0.45))
+                .frame(width: 900, height: 520).blur(radius: 130).offset(x: -420, y: -260)
+            Ellipse().fill(Color(red: 29 / 255, green: 78 / 255, blue: 216 / 255).opacity(0.4))
+                .frame(width: 820, height: 480).blur(radius: 130).offset(x: 480, y: 320)
+            Ellipse().fill(Color(red: 62 / 255, green: 126 / 255, blue: 238 / 255).opacity(0.4))
                 .frame(width: 700, height: 420).blur(radius: 110).offset(x: 300, y: -260)
         }
         .frame(width: DesktopState.size.width, height: DesktopState.size.height)

@@ -24,6 +24,8 @@ Picky surfaces are production SwiftUI components rendered offscreen with mock da
 
 Frames are static renders. Hover, real transition timing, and material/vibrancy can differ from the running app.
 
+The desktop and phone backdrops use the approved Aqua-deep-2 wallpaper in `StageWallpaper`: `#5699F3 → #3E7EEE → #2563EB`, from top-left to bottom-right. The dark end keeps Picky Action Blue; the blurred ellipses soften the transition. The local, untracked README renderer (`build/promo/src/PromoCompositor.swift`) uses the same wallpaper for both the desktop and outer backdrop. Re-render both languages when changing it.
+
 ## Edit copy without rendering
 
 Edit both `docs/guides/ko/<id>.md` and `docs/guides/en/<id>.md`, then run from the repository root:
@@ -75,13 +77,15 @@ tools/hub-guides/render-hub-guides.sh          # ko and en
 GUIDE_ONLY=pickle tools/hub-guides/render-hub-guides.sh ko
 
 # Phone web app captures for phone guides (once per language)
-node agentd/web/build.mjs --out /private/tmp/picky-guides-web
+node agentd/web/build.mjs --demo --out /private/tmp/picky-guides-web
 node tools/hub-guides/pwa/pwa-shots.mjs /private/tmp/picky-guides-web build/hub-guides/pwa/ko
 PWA_LANG=en PWA_MAP=tools/hub-guides/pwa/pwa-demo-en.json \
   node tools/hub-guides/pwa/pwa-shots.mjs /private/tmp/picky-guides-web build/hub-guides/pwa/en
 ```
 
 The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Intermediate layers and frames go to `build/hub-guides/<lang>/`; check a single frame there before committing a long GIF. A full run deletes and rewrites that language's `guide-*` files; `GUIDE_ONLY` rewrites only the listed guides.
+
+Phone frames use the [iPhone 18 Pro specifications](https://www.apple.com/iphone-18-pro/specs/): a 71.9×150 mm body and a 1206×2622-pixel display at 460 ppi (402×874 points at 3x). The staged status bar and home indicator reserve 62 and 34 points, leaving a 402×778 web viewport. `PhoneFrame.height` is the outer device height; keep paired phones at the same height and top edge. Chrome captures must be regenerated when these dimensions change. Corners and system chrome are approximations, not an iOS simulator capture.
 
 ## Adding a guide
 

@@ -35668,33 +35668,47 @@
       }
     },
     "hud.context.branch.open.help": {
+      "comment": "Tooltip on the branch label in a Pickle card's details. %1$@: branch name.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "View everything changed on %@"
+            "value": "View everything changed on %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 브랜치에서 바뀐 내용 전체 보기"
+            "value": "%1$@ 브랜치에서 바뀐 내용 전체 보기"
           }
         }
       }
     },
     "hud.context.diff.open.help": {
+      "comment": "Tooltip on the +N/-N chip in a Pickle card. %1$lld: number of changed lines.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View uncommitted changes (%lld lines changed)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "View uncommitted changes (%1$lld line changed)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "View uncommitted changes (%1$lld lines changed)"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋하지 않은 변경사항 보기 (바뀐 줄 %lld개)"
+            "value": "커밋하지 않은 변경사항 보기 (바뀐 줄 %1$lld개)"
           }
         }
       }
@@ -35732,17 +35746,18 @@
       }
     },
     "hud.review.window.title": {
+      "comment": "Review window title. %1$@: the Pickle's title.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · Changes and Files"
+            "value": "%1$@ · Changes and Files"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · 변경사항과 파일"
+            "value": "%1$@ · 변경사항과 파일"
           }
         }
       }
@@ -35860,17 +35875,18 @@
       }
     },
     "hud.review.scope.branch.detail": {
+      "comment": "Describes the whole-branch scope. %1$@: base branch ref, such as origin/main.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes since branching from %@"
+            "value": "Changes since branching from %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에서 갈라진 뒤 바뀐 내용"
+            "value": "%1$@에서 갈라진 뒤 바뀐 내용"
           }
         }
       }
@@ -36036,17 +36052,30 @@
       }
     },
     "hud.review.collapsed.lines": {
+      "comment": "Detail on a collapsed file in the diff. %1$lld: number of changed lines.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld lines changed"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld line changed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld lines changed"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld줄 바뀜"
+            "value": "%1$lld줄 바뀜"
           }
         }
       }
@@ -36196,17 +36225,30 @@
       }
     },
     "hud.review.file.lineCount": {
+      "comment": "File viewer header. %1$lld: number of lines in the file.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld lines"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld lines"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld줄"
+            "value": "%1$lld줄"
           }
         }
       }
@@ -36260,17 +36302,18 @@
       }
     },
     "hud.review.file.truncated": {
+      "comment": "Notice above a large file. %1$@: size shown, such as 2 MB.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Large file: showing the first %@"
+            "value": "Large file: showing the first %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일이 커서 앞부분 %@만 보여요"
+            "value": "파일이 커서 앞부분 %1$@만 보여요"
           }
         }
       }
@@ -36372,81 +36415,98 @@
       }
     },
     "hud.review.line.added": {
+      "comment": "VoiceOver label for a diff line. %1$lld: line number. %2$@: the line's code.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Line %lld added: %@"
+            "value": "Line %1$lld added: %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld번째 줄 추가: %@"
+            "value": "%1$lld번째 줄 추가: %2$@"
           }
         }
       }
     },
     "hud.review.line.removed": {
+      "comment": "VoiceOver label for a diff line. %1$lld: line number. %2$@: the line's code.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Line %lld removed: %@"
+            "value": "Line %1$lld removed: %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld번째 줄 삭제: %@"
+            "value": "%1$lld번째 줄 삭제: %2$@"
           }
         }
       }
     },
     "hud.review.line.modified": {
+      "comment": "VoiceOver label for a file line. %1$lld: line number. %2$@: the line's code.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Line %lld modified: %@"
+            "value": "Line %1$lld modified: %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld번째 줄 수정: %@"
+            "value": "%1$lld번째 줄 수정: %2$@"
           }
         }
       }
     },
     "hud.review.line.unchanged": {
+      "comment": "VoiceOver label for a diff line. %1$lld: line number. %2$@: the line's code.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Line %lld: %@"
+            "value": "Line %1$lld: %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld번째 줄: %@"
+            "value": "%1$lld번째 줄: %2$@"
           }
         }
       }
     },
     "hud.review.line.removedBefore": {
+      "comment": "Appended to a file line's VoiceOver label. %1$lld: number of lines removed just above it.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld lines removed above"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld line removed above"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld lines removed above"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "바로 위에서 %lld줄 삭제됨"
+            "value": "바로 위에서 %1$lld줄 삭제됨"
           }
         }
       }
@@ -36468,22 +36528,24 @@
       }
     },
     "hud.review.comment.line": {
+      "comment": "Line a review comment refers to. %1$lld: line number.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Line %lld"
+            "value": "Line %1$lld"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld번째 줄"
+            "value": "%1$lld번째 줄"
           }
         }
       }
     },
     "hud.review.comment.lines": {
+      "comment": "Line range a review comment refers to. %1$lld: first line. %2$lld: last line.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -36500,17 +36562,18 @@
       }
     },
     "hud.review.comment.removedLines": {
+      "comment": "Marks a comment on removed lines. %1$@: the line label, such as Line 3.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ (removed)"
+            "value": "%1$@ (removed)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ (삭제된 줄)"
+            "value": "%1$@ (삭제된 줄)"
           }
         }
       }
@@ -36564,33 +36627,35 @@
       }
     },
     "hud.review.draft.newTitle": {
+      "comment": "Title of the inline comment editor. %1$@: the line label, such as Line 3.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comment on %@"
+            "value": "Comment on %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에 코멘트"
+            "value": "%1$@에 코멘트"
           }
         }
       }
     },
     "hud.review.draft.editTitle": {
+      "comment": "Title of the inline comment editor when editing. %1$@: the line label, such as Line 3.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit comment on %@"
+            "value": "Edit comment on %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 코멘트 수정"
+            "value": "%1$@ 코멘트 수정"
           }
         }
       }
@@ -36788,33 +36853,59 @@
       }
     },
     "hud.review.send.summary.comments": {
+      "comment": "Bottom bar of the review window. %1$lld: unsent comments.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld comments to send"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comment to send"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comments to send"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보낼 코멘트 %lld개"
+            "value": "보낼 코멘트 %1$lld개"
           }
         }
       }
     },
     "hud.review.send.summary.commentsAndOverall": {
+      "comment": "Bottom bar of the review window. %1$lld: unsent comments; an overall comment is also written.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld comments + overall comment"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comment + overall comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comments + overall comment"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "코멘트 %lld개 + 전체 의견"
+            "value": "코멘트 %1$lld개 + 전체 의견"
           }
         }
       }
@@ -36868,17 +36959,30 @@
       }
     },
     "hud.review.send.confirm.comments": {
+      "comment": "Confirm button in the send sheet. %1$lld: comments to send.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send %lld Comments"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send %1$lld Comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send %1$lld Comments"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "코멘트 %lld개 보내기"
+            "value": "코멘트 %1$lld개 보내기"
           }
         }
       }
@@ -36900,38 +37004,53 @@
       }
     },
     "hud.review.send.failed": {
+      "comment": "Shown when sending the review fails. %1$@: the error message.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't send: %@"
+            "value": "Couldn't send: %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보내지 못했어요: %@"
+            "value": "보내지 못했어요: %1$@"
           }
         }
       }
     },
     "hud.review.prompt.commentsIntro": {
+      "comment": "First line of the message sent to the Pickle. %1$lld: number of comments.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Here are %lld review comments on the changes. Please address each one."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Here is %1$lld review comment on the changes. Please address it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Here are %1$lld review comments on the changes. Please address each one."
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "변경사항 검토 코멘트 %lld개예요. 각 코멘트를 반영해 주세요."
+            "value": "변경사항 검토 코멘트 %1$lld개예요. 각 코멘트를 반영해 주세요."
           }
         }
       }
     },
     "hud.review.prompt.overallIntro": {
+      "comment": "First line of the message sent to the Pickle when it carries only an overall comment.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -36948,54 +37067,70 @@
       }
     },
     "hud.review.prompt.scope": {
+      "comment": "Line of the message sent to the Pickle. %1$@: what was reviewed, such as changes since the last commit.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reviewed: %@"
+            "value": "Reviewed: %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "검토 범위: %@"
+            "value": "검토 범위: %1$@"
           }
         }
       }
     },
     "hud.review.prompt.overall": {
+      "comment": "Line of the message sent to the Pickle. %1$@: the reviewer's overall comment.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Overall: %@"
+            "value": "Overall: %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 의견: %@"
+            "value": "전체 의견: %1$@"
           }
         }
       }
     },
     "hud.review.sidebar.fileCount": {
+      "comment": "Review window sidebar header. %1$lld: number of files.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld files"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld files"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일 %lld개"
+            "value": "파일 %1$lld개"
           }
         }
       }
     },
     "hud.review.sidebar.viewedProgress": {
+      "comment": "Review progress. %1$lld: files marked viewed. %2$lld: changed files.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -37092,33 +37227,59 @@
       }
     },
     "hud.review.sidebar.comments": {
+      "comment": "VoiceOver label for a sidebar comment count. %1$lld: number of comments.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld comments"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comments"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "코멘트 %lld개"
+            "value": "코멘트 %1$lld개"
           }
         }
       }
     },
     "hud.review.sidebar.folderChanges": {
+      "comment": "Tooltip on a folder in the file tree. %1$lld: changed files in it.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld changed files"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld changed file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld changed files"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "바뀐 파일 %lld개"
+            "value": "바뀐 파일 %1$lld개"
           }
         }
       }
@@ -37156,17 +37317,30 @@
       }
     },
     "hud.review.sidebar.truncated": {
+      "comment": "Shown under a file tree that was cut short. %1$lld: the maximum number of files listed.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Showing the first %lld files"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Showing the first %1$lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Showing the first %1$lld files"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일이 많아 %lld개까지만 보여요"
+            "value": "파일이 많아 %1$lld개까지만 보여요"
           }
         }
       }
@@ -37247,6 +37421,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "브랜치 전체 보기"
+          }
+        }
+      }
+    },
+    "hud.review.layout.unified": {
+      "comment": "Tooltip and VoiceOver label for the one-column diff layout button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 열로 보기"
+          }
+        }
+      }
+    },
+    "hud.review.layout.split": {
+      "comment": "Tooltip and VoiceOver label for the side-by-side diff layout button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "좌우로 나눠 보기"
+          }
+        }
+      }
+    },
+    "hud.review.layout.accessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diff layout"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경사항 배치"
           }
         }
       }

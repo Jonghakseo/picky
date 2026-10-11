@@ -22,10 +22,12 @@ final class PickyReviewFileLineCell: PickyReviewFlippedView {
     private var text = ""
     private var mark: PickyReviewChangeMarks.Mark?
     private var removedBefore = 0
+    private var spans: [PickyReviewSyntaxSpan]?
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
 
-    func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool) {
+    func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool, spans: [PickyReviewSyntaxSpan]?) {
         self.number = number
+        self.spans = spans
         self.text = text
         self.mark = mark
         self.removedBefore = removedBefore
@@ -66,7 +68,13 @@ final class PickyReviewFileLineCell: PickyReviewFlippedView {
             PickyReviewLineGlyphs.drawCommentAffordance(at: NSPoint(x: PickyReviewFileGutter.affordanceX, y: bounds.midY))
         }
         let baseline = (bounds.height - PickyReviewMetrics.lineBoxHeight(PickyReviewFonts.code)) / 2
-        PickyReviewLineGlyphs.drawCode(text, at: NSPoint(x: PickyReviewFileGutter.textX, y: baseline))
+        PickyReviewLineGlyphs.drawCode(text, spans: spans, at: NSPoint(x: PickyReviewFileGutter.textX, y: baseline))
+    }
+
+    func setSpans(_ spans: [PickyReviewSyntaxSpan]?) {
+        guard spans != self.spans else { return }
+        self.spans = spans
+        needsDisplay = true
     }
 }
 
@@ -91,9 +99,12 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("file"))
     private var renderedVersion = -1
     private var renderedFontScale: CGFloat = 0
+    private var renderedLocale = ""
     private var handledScrollToken = 0
     private var lines: [String] = []
     private var rowByLine: [Int: Int] = [:]
+    private var syntaxLanguage: PickyReviewSyntaxLanguage?
+    private var syntaxKey: Int?
     private var hasRestoredScroll = false
 
     init(store: PickyReviewStore) {
@@ -112,12 +123,12 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         tableView.dataSource = self
         tableView.delegate = self
         tableView.setAccessibilityLabel(L10n.t("hud.review.files.accessibilityLabel"))
-        tableView.isLineRow = { [weak self] row in
+        tableView.isLineRow = { [weak self] row, _ in
             guard let self, row >= 0, row < self.store.fileRows.count, case .line = self.store.fileRows[row] else { return false }
             return true
         }
         tableView.groupOfRow = { [weak self] _ in self?.store.openFilePath }
-        tableView.onLineRange = { [weak self] rows in self?.openDraft(rows: rows) }
+        tableView.onLineRange = { [weak self] rows, _ in self?.openDraft(rows: rows) }
         tableView.onCommentShortcut = { [weak self] in
             guard let self else { return }
             self.openDraft(rows: Array(self.tableView.selectedRowIndexes))
@@ -129,6 +140,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 (self.tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PickyReviewFileLineCell)?.isHovered = row == next
             }
         }
+        store.syntax.onFileReady = { [weak self] key in self?.applySyntax(fileKey: key) }
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
@@ -141,11 +153,18 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         NotificationCenter.default.addObserver(self, selector: #selector(scrollFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView)
     }
 
-    func sync(fontScale: CGFloat) {
-        if store.fileRowsVersion != renderedVersion || fontScale != renderedFontScale {
+    func sync(fontScale: CGFloat, locale: String) {
+        if store.fileRowsVersion != renderedVersion || fontScale != renderedFontScale || locale != renderedLocale {
             renderedVersion = store.fileRowsVersion
             renderedFontScale = fontScale
+            renderedLocale = locale
+            tableView.setAccessibilityLabel(L10n.t("hud.review.files.accessibilityLabel"))
+            let previousLines = lines
             if case .loaded(.text(let loaded, _)) = store.openFile { lines = loaded } else { lines = [] }
+            if lines != previousLines || syntaxKey == nil {
+                syntaxLanguage = store.openFilePath.flatMap(PickyReviewSyntaxLanguage.language(forPath:))
+                syntaxKey = syntaxLanguage.map { PickyReviewSyntaxService.fileKey(path: store.openFilePath ?? "", lines: lines, language: $0) }
+            }
             rowByLine = [:]
             for (row, item) in store.fileRows.enumerated() {
                 if case .line(let number) = item { rowByLine[number] = row }
@@ -223,6 +242,20 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         }
     }
 
+    /// Colors for one line (one-based), requesting the file when they are not ready yet.
+    private func syntaxSpans(line number: Int) -> [PickyReviewSyntaxSpan]? {
+        guard let syntaxLanguage, let syntaxKey, !lines.isEmpty else { return nil }
+        return store.syntax.fileSpans(key: syntaxKey, lines: lines, language: syntaxLanguage)?[number - 1]
+    }
+
+    private func applySyntax(fileKey key: Int) {
+        guard key == syntaxKey else { return }
+        tableView.enumerateAvailableRowViews { rowView, row in
+            guard row < self.store.fileRows.count, case .line(let number) = self.store.fileRows[row] else { return }
+            (rowView.view(atColumn: 0) as? PickyReviewFileLineCell)?.setSpans(self.syntaxSpans(line: number))
+        }
+    }
+
     private func openDraft(rows: [Int]) {
         let numbers: [Int] = rows.sorted().compactMap { row in
             guard row < store.fileRows.count, case .line(let number) = store.fileRows[row] else { return nil }
@@ -282,13 +315,14 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 text: lines.indices.contains(number - 1) ? lines[number - 1] : "",
                 mark: marks.marks[number],
                 removedBefore: marks.removalsBefore[number] ?? 0,
-                hovered: self.tableView.hoveredRow == row
+                hovered: self.tableView.hoveredRow == row,
+                spans: syntaxSpans(line: number)
             )
             return cell
         case .comment(let index):
             let comment = store.comments[index]
             let cell = tableView.pickyReviewReuse("file-comment") { PickyReviewCommentCell() }
-            cell.configure(comment, leading: PickyReviewFileGutter.textX - DS.Spacing.space2)
+            cell.configure(comment, placement: .fixed(leading: PickyReviewFileGutter.textX - DS.Spacing.space2))
             let id = comment.id
             cell.onDelete = { [weak self] in self?.store.deleteComment(id: id) }
             cell.onEdit = { [weak self] in
@@ -306,7 +340,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                     label: PickyReviewCommentPresentation.lineLabel(draft.anchor),
                     body: store.draftText,
                     isEditing: draft.editingCommentID != nil,
-                    leading: PickyReviewFileGutter.textX - DS.Spacing.space2
+                    placement: .fixed(leading: PickyReviewFileGutter.textX - DS.Spacing.space2)
                 )
             }
             cell.onTextChange = { [weak self] text in self?.store.draftText = text }
@@ -320,8 +354,12 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 struct PickyReviewFileTableRepresentable: NSViewRepresentable {
     @ObservedObject var store: PickyReviewStore
     @Environment(\.pickyAppFontScale) private var fontScale
+    /// Read so a runtime language switch reloads the AppKit-drawn rows.
+    @Environment(\.locale) private var locale
 
     func makeCoordinator() -> PickyReviewFileTableController { PickyReviewFileTableController(store: store) }
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
-    func updateNSView(_ nsView: NSScrollView, context: Context) { context.coordinator.sync(fontScale: fontScale) }
+    func updateNSView(_ nsView: NSScrollView, context: Context) {
+        context.coordinator.sync(fontScale: fontScale, locale: locale.identifier)
+    }
 }

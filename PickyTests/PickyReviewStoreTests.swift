@@ -138,6 +138,48 @@ struct PickyReviewStoreTests {
         #expect(store.diffFiles.map(\.path) == [Self.changedFile.path, Self.lockfile.path])
     }
 
+    // MARK: Layout
+
+    @Test func choosingSideBySideRebuildsTheRowsAndSavesTheChoice() async {
+        let saved = SavedLayouts()
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            layoutPreference: PickyReviewLayoutPreference(load: { .unified }, save: { saved.values.append($0) })
+        )
+        await store.open(.changes(.uncommitted)).value
+        #expect(store.diffRows.contains(.line(PickyReviewLineRef(file: 0, hunk: 0, line: 0))))
+
+        store.select(layout: .split)
+
+        #expect(saved.values == [.split])
+        #expect(store.diffRows.contains(.splitLine(PickyReviewSplitRef(file: 0, hunk: 0, left: 0, right: 1))))
+        #expect(store.diffRows.contains(.splitLine(PickyReviewSplitRef(file: 0, hunk: 0, left: 2, right: 2))))
+        #expect(!store.diffRows.contains { if case .line = $0 { return true } else { return false } })
+    }
+
+    @Test func theLayoutChoiceLivesInSettingsAndAnUnknownValueFallsBack() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("picky-review-layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("settings.json")
+        let settingsStore = PickySettingsStore(url: url)
+
+        #expect(PickyReviewLayoutPreference.backed(by: settingsStore).load() == .unified)
+        PickyReviewLayoutPreference.backed(by: settingsStore).save(.split)
+        await PickySettingsPersistenceCoordinator.shared(for: settingsStore).flush()
+        #expect(PickyReviewLayoutPreference.backed(by: settingsStore).load() == .split)
+
+        // A value written by a newer build must not reset the rest of the file.
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        json["reviewDiffLayout"] = "threePane"
+        json["reportViewerOutlinePresented"] = true
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+        #expect(settingsStore.load().reviewDiffLayout == .unified)
+        #expect(settingsStore.load().reportViewerOutlinePresented)
+    }
+
+    // MARK: Comments
     // MARK: Comments
 
     @Test func savedCommentsCanBeEditedAndEmptyingAnEditKeepsTheOriginal() async throws {
@@ -242,6 +284,11 @@ struct PickyReviewStoreTests {
 
 private enum FakeSendError: Error {
     case offline
+}
+
+@MainActor
+private final class SavedLayouts {
+    var values: [PickyReviewDiffLayout] = []
 }
 
 @MainActor

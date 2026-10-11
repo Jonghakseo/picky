@@ -81,12 +81,22 @@ nonisolated struct PickyReviewLineRef: Hashable, Sendable {
     let line: Int
 }
 
+/// One side-by-side row: line indexes in the hunk for each side. Nil leaves
+/// that side empty; an unchanged line uses the same index on both sides.
+nonisolated struct PickyReviewSplitRef: Hashable, Sendable {
+    let file: Int
+    let hunk: Int
+    let left: Int?
+    let right: Int?
+}
+
 nonisolated enum PickyReviewDiffRow: Equatable, Sendable {
     case fileHeader(file: Int)
     /// Why a file shows no lines: collapsed (large/generated) or binary.
     case notice(file: Int)
     case hunkHeader(file: Int, hunk: Int)
     case line(PickyReviewLineRef)
+    case splitLine(PickyReviewSplitRef)
     case comment(index: Int)
     case draft
     case fileGap(file: Int)
@@ -105,6 +115,7 @@ enum PickyReviewDiffRowBuilder {
     static func build(
         files: [PickyReviewFileDiff],
         scope: PickyReviewScope,
+        layout: PickyReviewDiffLayout = .unified,
         collapsedPaths: Set<String>,
         comments: [PickyReviewComment],
         draft: PickyReviewDraft?
@@ -129,18 +140,38 @@ enum PickyReviewDiffRowBuilder {
                 rows.append(.fileGap(file: fileIndex))
                 continue
             }
+            // Comments and the editor follow the last line they cover, on the
+            // side they belong to. An unchanged line exists on both sides.
+            func attach(side: PickyReviewLineSide, number: Int) {
+                for commentIndex in commentsByAnchor.comments(endingAt: .init(path: file.path, side: side, line: number)) {
+                    rows.append(.comment(index: commentIndex))
+                }
+                if let changesDraft, changesDraft.anchor.side == side, changesDraft.anchor.endLine == number,
+                   changesDraft.anchor.covers(path: file.path, side: side, line: number, scope: scope) {
+                    rows.append(.draft)
+                }
+            }
             for (hunkIndex, hunk) in file.hunks.enumerated() {
                 rows.append(.hunkHeader(file: fileIndex, hunk: hunkIndex))
-                for (lineIndex, line) in hunk.lines.enumerated() {
-                    widest = max(widest, min(line.text.utf16.count, maxDrawnCharacters))
-                    rows.append(.line(PickyReviewLineRef(file: fileIndex, hunk: hunkIndex, line: lineIndex)))
-                    let key = PickyReviewCommentIndex.Key(path: file.path, side: line.anchorSide, line: line.anchorNumber)
-                    for commentIndex in commentsByAnchor.comments(endingAt: key) {
-                        rows.append(.comment(index: commentIndex))
+                switch layout {
+                case .unified:
+                    for (lineIndex, line) in hunk.lines.enumerated() {
+                        widest = max(widest, min(line.text.utf16.count, maxDrawnCharacters))
+                        rows.append(.line(PickyReviewLineRef(file: fileIndex, hunk: hunkIndex, line: lineIndex)))
+                        if line.kind != .addition { attach(side: .old, number: line.oldNumber) }
+                        if line.kind != .deletion { attach(side: .new, number: line.newNumber) }
                     }
-                    if let changesDraft, changesDraft.anchor.endLine == line.anchorNumber,
-                       changesDraft.anchor.covers(path: file.path, side: line.anchorSide, line: line.anchorNumber, scope: scope) {
-                        rows.append(.draft)
+                case .split:
+                    for pair in PickyReviewLinePairing.splitRows(hunk) {
+                        rows.append(.splitLine(PickyReviewSplitRef(file: fileIndex, hunk: hunkIndex, left: pair.left, right: pair.right)))
+                        if let left = pair.left {
+                            widest = max(widest, min(hunk.lines[left].text.utf16.count, maxDrawnCharacters))
+                            attach(side: .old, number: hunk.lines[left].oldNumber)
+                        }
+                        if let right = pair.right {
+                            widest = max(widest, min(hunk.lines[right].text.utf16.count, maxDrawnCharacters))
+                            attach(side: .new, number: hunk.lines[right].newNumber)
+                        }
                     }
                 }
             }
@@ -172,6 +203,150 @@ nonisolated struct PickyReviewCommentIndex {
 
     func comments(endingAt key: Key) -> [Int] {
         byKey[key] ?? []
+    }
+}
+
+// MARK: - Side by side
+
+nonisolated enum PickyReviewLinePairing {
+    struct Pair: Equatable {
+        let left: Int?
+        let right: Int?
+    }
+
+    /// Side-by-side rows for a hunk. Unchanged lines show on both sides; in a
+    /// change block, removed and added lines pair up in order and the shorter
+    /// side gets empty rows.
+    static func splitRows(_ hunk: PickyReviewHunk) -> [Pair] {
+        var rows: [Pair] = []
+        rows.reserveCapacity(hunk.lines.count)
+        var removed: [Int] = []
+        var added: [Int] = []
+        func flush() {
+            for offset in 0..<max(removed.count, added.count) {
+                rows.append(Pair(
+                    left: offset < removed.count ? removed[offset] : nil,
+                    right: offset < added.count ? added[offset] : nil
+                ))
+            }
+            removed.removeAll(keepingCapacity: true)
+            added.removeAll(keepingCapacity: true)
+        }
+        for (index, line) in hunk.lines.enumerated() {
+            switch line.kind {
+            case .deletion: removed.append(index)
+            case .addition: added.append(index)
+            case .context:
+                flush()
+                rows.append(Pair(left: index, right: index))
+            }
+        }
+        flush()
+        return rows
+    }
+
+    /// Removed line ↔ added line partners in both directions: the lines the
+    /// side-by-side layout shows next to each other.
+    static func partners(_ hunk: PickyReviewHunk) -> [Int: Int] {
+        var result: [Int: Int] = [:]
+        for pair in splitRows(hunk) {
+            guard let left = pair.left, let right = pair.right, left != right else { continue }
+            result[left] = right
+            result[right] = left
+        }
+        return result
+    }
+}
+
+/// The words that changed between a removed line and the added line paired
+/// with it, so a one-word edit reads as one word instead of two whole lines.
+nonisolated enum PickyReviewInlineDiff {
+    struct Changes: Equatable {
+        let old: [NSRange]
+        let new: [NSRange]
+    }
+
+    static let maximumLength = 1_000
+    /// Below this share of unchanged text the lines are rewrites, and
+    /// emphasizing almost every word would only add noise.
+    static let minimumSimilarity = 0.4
+
+    static func changes(old: String, new: String) -> Changes? {
+        let oldLength = (old as NSString).length
+        let newLength = (new as NSString).length
+        guard oldLength + newLength > 0, oldLength <= maximumLength, newLength <= maximumLength else { return nil }
+        let oldTokens = tokens(old)
+        let newTokens = tokens(new)
+        var removed = IndexSet()
+        var inserted = IndexSet()
+        for change in newTokens.map(\.text).difference(from: oldTokens.map(\.text)) {
+            switch change {
+            case .remove(let offset, _, _): removed.insert(offset)
+            case .insert(let offset, _, _): inserted.insert(offset)
+            }
+        }
+        let removedLength = removed.reduce(0) { $0 + oldTokens[$1].range.length }
+        let unchanged = oldLength - removedLength
+        guard Double(2 * unchanged) / Double(oldLength + newLength) >= minimumSimilarity else { return nil }
+        return Changes(old: ranges(removed, in: oldTokens), new: ranges(inserted, in: newTokens))
+    }
+
+    struct Token: Equatable {
+        let text: Substring
+        let range: NSRange
+
+        var isSpace: Bool { text.allSatisfy(\.isWhitespace) }
+    }
+
+    /// Words, runs of spaces, and single symbols, with UTF-16 ranges.
+    static func tokens(_ text: String) -> [Token] {
+        enum Kind { case word, space, symbol }
+        func kind(_ character: Character) -> Kind {
+            if character.isLetter || character.isNumber || character == "_" { return .word }
+            return character.isWhitespace ? .space : .symbol
+        }
+        var tokens: [Token] = []
+        var index = text.startIndex
+        var offset = 0
+        while index < text.endIndex {
+            let start = index
+            let current = kind(text[index])
+            var length = text[index].utf16.count
+            index = text.index(after: index)
+            if current != .symbol {
+                while index < text.endIndex, kind(text[index]) == current {
+                    length += text[index].utf16.count
+                    index = text.index(after: index)
+                }
+            }
+            tokens.append(Token(text: text[start..<index], range: NSRange(location: offset, length: length)))
+            offset += length
+        }
+        return tokens
+    }
+
+    /// Changed tokens as ranges. Runs separated only by unchanged spaces join
+    /// (`{ css }` reads as one change), and each run drops spaces at its ends
+    /// unless it is nothing but spaces (an indentation change).
+    private static func ranges(_ indexes: IndexSet, in tokens: [Token]) -> [NSRange] {
+        var runs: [ClosedRange<Int>] = []
+        for run in indexes.rangeView {
+            let current = run.lowerBound...(run.upperBound - 1)
+            if let last = runs.last, (last.upperBound + 1..<current.lowerBound).allSatisfy({ tokens[$0].isSpace }) {
+                runs[runs.count - 1] = last.lowerBound...current.upperBound
+            } else {
+                runs.append(current)
+            }
+        }
+        return runs.map { run in
+            var lower = run.lowerBound
+            var upper = run.upperBound
+            while lower < upper, tokens[lower].isSpace { lower += 1 }
+            while upper > lower, tokens[upper].isSpace { upper -= 1 }
+            let first = tokens[lower].range
+            let last = tokens[upper].range
+            return NSRange(location: first.location, length: NSMaxRange(last) - first.location)
+        }
     }
 }
 

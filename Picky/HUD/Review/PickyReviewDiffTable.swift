@@ -16,14 +16,25 @@ enum PickyReviewDiffGutter {
     static var textX: CGFloat { markerX + PickyReviewMetrics.markerWidth }
 }
 
+/// One half of a side-by-side row: a single line-number column, then code.
+enum PickyReviewSplitGutter {
+    static var numberWidth: CGFloat { PickyReviewMetrics.numberColumnWidth }
+    static var markerX: CGFloat { numberWidth + DS.Spacing.space1 }
+    static var textX: CGFloat { markerX + PickyReviewMetrics.markerWidth }
+}
+
 // MARK: - Cells
 
 final class PickyReviewDiffLineCell: PickyReviewFlippedView {
     private var line: PickyReviewDiffLine?
+    private var spans: [PickyReviewSyntaxSpan]?
+    private var emphasis: [NSRange] = []
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
 
-    func configure(_ line: PickyReviewDiffLine, hovered: Bool) {
+    func configure(_ line: PickyReviewDiffLine, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, emphasis: [NSRange]) {
         self.line = line
+        self.spans = spans
+        self.emphasis = emphasis
         isHovered = hovered
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
@@ -45,7 +56,19 @@ final class PickyReviewDiffLineCell: PickyReviewFlippedView {
             let color = line.kind == .addition ? PickyReviewPalette.successText : PickyReviewPalette.destructiveText
             (marker as NSString).draw(at: NSPoint(x: PickyReviewDiffGutter.markerX, y: baseline), withAttributes: [.font: codeFont, .foregroundColor: color])
         }
-        PickyReviewLineGlyphs.drawCode(line.text, at: NSPoint(x: PickyReviewDiffGutter.textX, y: baseline))
+        PickyReviewLineGlyphs.drawCode(
+            line.text,
+            spans: spans,
+            emphasis: PickyReviewLineGlyphs.emphasis(emphasis, kind: line.kind),
+            at: NSPoint(x: PickyReviewDiffGutter.textX, y: baseline),
+            rowHeight: bounds.height
+        )
+    }
+
+    func setSpans(_ spans: [PickyReviewSyntaxSpan]?) {
+        guard spans != self.spans else { return }
+        self.spans = spans
+        needsDisplay = true
     }
 
     private func drawNumber(_ value: Int, maxX: CGFloat, attributes: [NSAttributedString.Key: Any]) {
@@ -67,28 +90,146 @@ enum PickyReviewLineGlyphs {
             .draw(in: circle.insetBy(dx: side * 0.22, dy: side * 0.22))
     }
 
-    /// Draws one line of code. Very long lines (minified bundles) are cut so a
-    /// single row never lays out thousands of glyphs.
-    static func drawCode(_ text: String, at origin: NSPoint) {
-        let limit = PickyReviewDiffRowBuilder.maxDrawnCharacters
-        let utf16 = text.utf16
-        var visible = text
-        if utf16.count > limit {
-            let nsText = text as NSString
-            let cut = nsText.rangeOfComposedCharacterSequence(at: limit).location
-            visible = nsText.substring(to: cut) + " \u{2026}"
+    struct Emphasis {
+        let ranges: [NSRange]
+        let color: NSColor
+    }
+
+    /// Changed words get the stronger tint of their line's kind.
+    static func emphasis(_ ranges: [NSRange], kind: PickyReviewLineKind) -> Emphasis? {
+        guard !ranges.isEmpty else { return nil }
+        switch kind {
+        case .addition: return Emphasis(ranges: ranges, color: PickyReviewPalette.additionEmphasis)
+        case .deletion: return Emphasis(ranges: ranges, color: PickyReviewPalette.deletionEmphasis)
+        case .context: return nil
         }
-        (visible as NSString).draw(at: origin, withAttributes: [.font: PickyReviewFonts.code, .foregroundColor: PickyReviewPalette.textBody])
+    }
+
+    /// Draws one line of code with its syntax colors and changed-word tint.
+    /// Very long lines (minified bundles) are cut so a single row never lays
+    /// out thousands of glyphs.
+    static func drawCode(_ text: String, spans: [PickyReviewSyntaxSpan]?, emphasis: Emphasis? = nil, at origin: NSPoint, rowHeight: CGFloat = 0) {
+        let string = codeString(text, spans: spans)
+        if let emphasis, rowHeight > 0 {
+            let line = CTLineCreateWithAttributedString(string)
+            let limit = min((text as NSString).length, PickyReviewDiffRowBuilder.maxDrawnCharacters)
+            emphasis.color.setFill()
+            for range in emphasis.ranges {
+                let visible = NSIntersectionRange(range, NSRange(location: 0, length: limit))
+                guard visible.length > 0 else { continue }
+                let start = CTLineGetOffsetForStringIndex(line, visible.location, nil)
+                let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(visible), nil)
+                NSRect(x: origin.x + start, y: 0, width: max(1, end - start), height: rowHeight).fill(using: .sourceOver)
+            }
+        }
+        string.draw(at: origin)
+    }
+
+    static func codeString(_ text: String, spans: [PickyReviewSyntaxSpan]?) -> NSAttributedString {
+        let limit = PickyReviewDiffRowBuilder.maxDrawnCharacters
+        let nsText = text as NSString
+        var visible = text
+        var colored = nsText.length
+        if nsText.length > limit {
+            colored = nsText.rangeOfComposedCharacterSequence(at: limit).location
+            visible = nsText.substring(to: colored) + " \u{2026}"
+        }
+        let string = NSMutableAttributedString(
+            string: visible,
+            attributes: [.font: PickyReviewFonts.code, .foregroundColor: PickyReviewPalette.textBody]
+        )
+        for span in spans ?? [] {
+            let range = NSIntersectionRange(span.range, NSRange(location: 0, length: colored))
+            guard range.length > 0, let color = PickyReviewPalette.syntaxColors[span.token] else { continue }
+            string.addAttribute(.foregroundColor, value: color, range: range)
+        }
+        return string
     }
 }
 
 enum PickyReviewLineAccessibility {
+    /// An unchanged line on the left side is described by its old number.
+    static func label(for line: PickyReviewDiffLine, side: PickyReviewLineSide) -> String {
+        if line.kind == .context, side == .old {
+            return L10n.t("hud.review.line.unchanged", Int64(line.oldNumber), line.text)
+        }
+        return label(for: line)
+    }
+
     static func label(for line: PickyReviewDiffLine) -> String {
         switch line.kind {
         case .addition: L10n.t("hud.review.line.added", Int64(line.newNumber), line.text)
         case .deletion: L10n.t("hud.review.line.removed", Int64(line.oldNumber), line.text)
         case .context: L10n.t("hud.review.line.unchanged", Int64(line.newNumber), line.text)
         }
+    }
+}
+
+/// A side-by-side row: the old line on the left, the new line on the right.
+/// Gutters stay pinned to the visible halves; code scrolls sideways together.
+final class PickyReviewSplitLineCell: PickyReviewFlippedView {
+    struct Side {
+        let line: PickyReviewDiffLine
+        let spans: [PickyReviewSyntaxSpan]?
+        let emphasis: [NSRange]
+    }
+
+    private var left: Side?
+    private var right: Side?
+    var hoveredSide: PickyReviewLineSide? { didSet { if oldValue != hoveredSide { needsDisplay = true } } }
+
+    func configure(left: Side?, right: Side?, hoveredSide: PickyReviewLineSide?) {
+        self.left = left
+        self.right = right
+        self.hoveredSide = hoveredSide
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        let labels = [left.map { PickyReviewLineAccessibility.label(for: $0.line, side: .old) },
+                      right.map { PickyReviewLineAccessibility.label(for: $0.line, side: .new) }]
+        setAccessibilityLabel(labels.compactMap { $0 }.joined(separator: "; "))
+        needsDisplay = true
+    }
+
+    func setSpans(left leftSpans: [PickyReviewSyntaxSpan]?, right rightSpans: [PickyReviewSyntaxSpan]?) {
+        if let current = left { left = Side(line: current.line, spans: leftSpans, emphasis: current.emphasis) }
+        if let current = right { right = Side(line: current.line, spans: rightSpans, emphasis: current.emphasis) }
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let halves = PickyReviewRowView.halfRects(visible: visibleRect, height: bounds.height)
+        // Code keeps a fixed x in row coordinates so it scrolls with the table;
+        // everything else is drawn relative to the visible half.
+        if let left { draw(left, side: .old, pinned: halves.left, codeX: PickyReviewSplitGutter.textX) }
+        if let right { draw(right, side: .new, pinned: halves.right, codeX: halves.left.width + PickyReviewSplitGutter.textX) }
+    }
+
+    private func draw(_ content: Side, side: PickyReviewLineSide, pinned half: NSRect, codeX: CGFloat) {
+        let line = content.line
+        let codeFont = PickyReviewFonts.code
+        let baseline = (bounds.height - PickyReviewMetrics.lineBoxHeight(codeFont)) / 2
+        let numberAttributes: [NSAttributedString.Key: Any] = [.font: PickyReviewFonts.lineNumber, .foregroundColor: PickyReviewPalette.textTertiary]
+        let number = String(side == .old ? line.oldNumber : line.newNumber) as NSString
+        let size = number.size(withAttributes: numberAttributes)
+        number.draw(at: NSPoint(x: half.minX + PickyReviewSplitGutter.numberWidth - size.width - DS.Spacing.space1, y: (bounds.height - size.height) / 2), withAttributes: numberAttributes)
+        if hoveredSide == side {
+            PickyReviewLineGlyphs.drawCommentAffordance(at: NSPoint(x: half.minX + PickyReviewSplitGutter.markerX, y: bounds.midY))
+        } else if line.kind != .context {
+            let marker = line.kind == .addition ? "+" : "\u{2212}"
+            let color = line.kind == .addition ? PickyReviewPalette.successText : PickyReviewPalette.destructiveText
+            (marker as NSString).draw(at: NSPoint(x: half.minX + PickyReviewSplitGutter.markerX, y: baseline), withAttributes: [.font: codeFont, .foregroundColor: color])
+        }
+        let codeArea = NSRect(x: half.minX + PickyReviewSplitGutter.textX, y: 0, width: max(0, half.width - PickyReviewSplitGutter.textX), height: bounds.height)
+        NSGraphicsContext.saveGraphicsState()
+        codeArea.clip()
+        PickyReviewLineGlyphs.drawCode(
+            line.text,
+            spans: content.spans,
+            emphasis: PickyReviewLineGlyphs.emphasis(content.emphasis, kind: line.kind),
+            at: NSPoint(x: codeX, y: baseline),
+            rowHeight: bounds.height
+        )
+        NSGraphicsContext.restoreGraphicsState()
     }
 }
 
@@ -104,8 +245,8 @@ final class PickyReviewHunkCell: PickyReviewFlippedView {
         let font = PickyReviewFonts.code
         let y = (bounds.height - PickyReviewMetrics.lineBoxHeight(font)) / 2
         pickyReviewSymbol("ellipsis", pointSize: PickyHUDTypography.Size.meta, color: PickyReviewPalette.textTertiary)?
-            .draw(in: NSRect(x: PickyReviewDiffGutter.numberWidth - DS.Spacing.space2, y: bounds.midY - 3, width: DS.Spacing.space4, height: 6))
-        (header as NSString).draw(at: NSPoint(x: PickyReviewDiffGutter.textX, y: y), withAttributes: [.font: font, .foregroundColor: PickyReviewPalette.textTertiary])
+            .draw(in: NSRect(x: visibleRect.minX + PickyReviewDiffGutter.numberWidth - DS.Spacing.space2, y: bounds.midY - 3, width: DS.Spacing.space4, height: 6))
+        (header as NSString).draw(at: NSPoint(x: visibleRect.minX + PickyReviewDiffGutter.textX, y: y), withAttributes: [.font: font, .foregroundColor: PickyReviewPalette.textTertiary])
     }
 }
 
@@ -306,10 +447,17 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("diff"))
     private var renderedVersion = -1
     private var renderedFontScale: CGFloat = 0
+    private var renderedLocale = ""
     private var handledScrollToken = 0
     private var lastClipX: CGFloat = 0
+    private var languageByFile: [Int: PickyReviewSyntaxLanguage?] = [:]
+    private var partnersByHunk: [PickyReviewHunkRef: [Int: Int]] = [:]
+    private var emphasisByLine: [PickyReviewLineRef: [NSRange]] = [:]
     private var hasRestoredScroll = false
     private var renderedScope: PickyReviewScope?
+    private var renderedLayout: PickyReviewDiffLayout?
+
+    private var isSplit: Bool { store.layout == .split }
 
     init(store: PickyReviewStore) {
         self.store = store
@@ -328,27 +476,47 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         tableView.selectionHighlightStyle = .regular
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.setAccessibilityLabel(L10n.t("hud.review.changes.accessibilityLabel"))
-        tableView.isLineRow = { [weak self] row in
-            guard let self, row >= 0, row < self.store.diffRows.count, case .line = self.store.diffRows[row] else { return false }
-            return true
+        tableView.sideAtPoint = { [weak self] point in
+            guard let self, self.isSplit else { return nil }
+            let halves = PickyReviewRowView.halfRects(visible: self.tableView.visibleRect, height: 0)
+            return point.x < halves.right.minX ? .old : .new
+        }
+        tableView.isLineRow = { [weak self] row, side in
+            guard let self, row >= 0, row < self.store.diffRows.count else { return false }
+            switch self.store.diffRows[row] {
+            case .line: return side == nil
+            case .splitLine(let ref):
+                switch side {
+                case .old: return ref.left != nil
+                case .new: return ref.right != nil
+                case nil: return false
+                }
+            default: return false
+            }
         }
         tableView.groupOfRow = { [weak self] row in
-            guard let self, row >= 0, row < self.store.diffRows.count, case .line(let ref) = self.store.diffRows[row] else { return nil }
-            return self.store.diffFiles[ref.file].path
+            guard let self, row >= 0, row < self.store.diffRows.count else { return nil }
+            switch self.store.diffRows[row] {
+            case .line(let ref): return self.store.diffFiles[ref.file].path
+            case .splitLine(let ref): return self.store.diffFiles[ref.file].path
+            default: return nil
+            }
         }
-        tableView.onLineRange = { [weak self] rows in self?.openDraft(rows: rows) }
+        tableView.onLineRange = { [weak self] rows, side in self?.openDraft(rows: rows, side: side) }
         tableView.onCommentShortcut = { [weak self] in
             guard let self else { return }
-            self.openDraft(rows: Array(self.tableView.selectedRowIndexes))
+            self.openDraft(rows: Array(self.tableView.selectedRowIndexes), side: self.isSplit ? self.tableView.selectionSide ?? .new : nil)
         }
         tableView.onCancelDraft = { [weak self] in self?.store.cancelDraft() }
         tableView.onHoverChange = { [weak self] previous, next in
             guard let self else { return }
             for row in [previous, next].compactMap({ $0 }) where row < self.store.diffRows.count {
-                (self.tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PickyReviewDiffLineCell)?.isHovered = row == next
+                let cell = self.tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
+                (cell as? PickyReviewDiffLineCell)?.isHovered = row == next
+                (cell as? PickyReviewSplitLineCell)?.hoveredSide = row == next ? self.tableView.hoveredSide : nil
             }
         }
+        store.syntax.onHunkReady = { [weak self] key in self?.applySyntax(hunkKey: key) }
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
@@ -362,19 +530,27 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         NotificationCenter.default.addObserver(self, selector: #selector(scrollFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView)
     }
 
-    func sync(fontScale: CGFloat) {
-        if store.diffRowsVersion != renderedVersion || fontScale != renderedFontScale {
+    func sync(fontScale: CGFloat, locale: String) {
+        if store.diffRowsVersion != renderedVersion || fontScale != renderedFontScale || locale != renderedLocale {
             renderedVersion = store.diffRowsVersion
             renderedFontScale = fontScale
+            renderedLocale = locale
+            languageByFile = [:]
+            partnersByHunk = [:]
+            emphasisByLine = [:]
+            tableView.setAccessibilityLabel(L10n.t("hud.review.changes.accessibilityLabel"))
             let scope = store.diff.value?.scope
             let scopeChanged = renderedScope != nil && scope != renderedScope
             renderedScope = scope
+            let layoutChanged = renderedLayout != nil && store.layout != renderedLayout
+            renderedLayout = store.layout
+            tableView.deselectAll(nil)
             updateColumnWidth()
             tableView.reloadData()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                if scopeChanged {
-                    // Another scope is another list; keeping the old offset lands mid-list.
+                if scopeChanged || layoutChanged, self.store.diffScrollRequest == nil {
+                    // Another scope or layout is another list; an old offset lands mid-list.
                     self.hasRestoredScroll = true
                     self.scrollView.contentView.scroll(to: .zero)
                     self.scrollView.reflectScrolledClipView(self.scrollView.contentView)
@@ -408,8 +584,15 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     private func updateColumnWidth() {
-        let content = PickyReviewDiffGutter.textX + CGFloat(store.diffMaxLineLength + 4) * PickyReviewMetrics.codeCharacterWidth + PickyReviewMetrics.trailingInset
-        column.width = max(scrollView.contentSize.width, content)
+        let visible = scrollView.contentSize.width
+        let codeWidth = CGFloat(store.diffMaxLineLength + 4) * PickyReviewMetrics.codeCharacterWidth
+        if isSplit {
+            // Both halves stay on screen; the extra width only scrolls the code.
+            let codeArea = (visible / 2).rounded(.down) - PickyReviewSplitGutter.textX - PickyReviewMetrics.trailingInset
+            column.width = visible + max(0, codeWidth - codeArea)
+        } else {
+            column.width = max(visible, PickyReviewDiffGutter.textX + codeWidth + PickyReviewMetrics.trailingInset)
+        }
     }
 
     private func scroll(to request: PickyReviewStore.ScrollRequest) {
@@ -417,13 +600,19 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
               let headerRow = store.diffHeaderRows[fileIndex] else { return }
         var target = headerRow
         if let line = request.line {
-            for row in headerRow..<store.diffRows.count {
-                guard case .line(let ref) = store.diffRows[row] else {
-                    if case .fileHeader(let file) = store.diffRows[row], file != fileIndex { break }
-                    continue
+            rows: for row in headerRow..<store.diffRows.count {
+                let candidate: PickyReviewDiffLine?
+                switch store.diffRows[row] {
+                case .line(let ref):
+                    candidate = store.diffFiles[ref.file].hunks[ref.hunk].lines[ref.line]
+                case .splitLine(let ref):
+                    candidate = ref.right.map { store.diffFiles[ref.file].hunks[ref.hunk].lines[$0] }
+                case .fileHeader(let file) where file != fileIndex:
+                    break rows
+                default:
+                    candidate = nil
                 }
-                let diffLine = store.diffFiles[ref.file].hunks[ref.hunk].lines[ref.line]
-                if diffLine.kind != .deletion, diffLine.newNumber >= line {
+                if let candidate, candidate.kind != .deletion, candidate.newNumber >= line {
                     target = row
                     break
                 }
@@ -451,6 +640,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             return false
         })
         if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
+        if isSplit { redrawPinnedContent(includingLines: true) }
     }
 
     @objc private func clipBoundsChanged() {
@@ -458,14 +648,24 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         if hasRestoredScroll { store.diffScrollOffset = clip.origin }
         if clip.minX != lastClipX {
             lastClipX = clip.minX
-            // Header, notice, and comment cells pin content to the visible edges.
-            tableView.enumerateAvailableRowViews { rowView, row in
-                guard row < self.store.diffRows.count else { return }
-                if case .line = self.store.diffRows[row] { return }
-                rowView.subviews.forEach { $0.needsDisplay = true }
-            }
+            // Headers, notices, and comments pin content to the visible edges;
+            // side-by-side rows pin everything except their code.
+            redrawPinnedContent(includingLines: isSplit)
         }
         updateCurrentPath()
+    }
+
+    private func redrawPinnedContent(includingLines: Bool) {
+        tableView.enumerateAvailableRowViews { rowView, row in
+            guard row < self.store.diffRows.count else { return }
+            if case .line = self.store.diffRows[row] { return }
+            if case .splitLine = self.store.diffRows[row], !includingLines { return }
+            rowView.needsDisplay = true
+            rowView.subviews.forEach {
+                $0.needsDisplay = true
+                $0.needsLayout = true
+            }
+        }
     }
 
     private func updateCurrentPath() {
@@ -480,6 +680,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         switch store.diffRows[row] {
         case .fileHeader(let file), .notice(let file), .hunkHeader(let file, _), .fileGap(let file): return file
         case .line(let ref): return ref.file
+        case .splitLine(let ref): return ref.file
         case .comment(let index):
             let path = store.comments[index].anchor.path
             return store.diffFiles.firstIndex { $0.path == path }
@@ -490,17 +691,30 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     /// Turns the selected rows into a comment anchor and opens the editor
-    /// under the last selected line.
-    private func openDraft(rows: [Int]) {
-        let refs: [PickyReviewLineRef] = rows.sorted().compactMap { row in
-            guard row < store.diffRows.count, case .line(let ref) = store.diffRows[row] else { return nil }
-            return ref
+    /// under the last selected line. `side` is the half the selection started
+    /// in (side-by-side layout) or nil (single column).
+    private func openDraft(rows: [Int], side: PickyReviewLineSide?) {
+        var fileIndex: Int?
+        var lines: [PickyReviewDiffLine] = []
+        for row in rows.sorted() where row < store.diffRows.count {
+            let entry: (file: Int, hunk: Int, line: Int)?
+            switch store.diffRows[row] {
+            case .line(let ref) where side == nil:
+                entry = (ref.file, ref.hunk, ref.line)
+            case .splitLine(let ref):
+                entry = (side == .old ? ref.left : ref.right).map { (ref.file, ref.hunk, $0) }
+            default:
+                entry = nil
+            }
+            guard let entry, entry.file == (fileIndex ?? entry.file) else { continue }
+            fileIndex = entry.file
+            lines.append(store.diffFiles[entry.file].hunks[entry.hunk].lines[entry.line])
         }
         tableView.deselectAll(nil)
-        guard let first = refs.first else { return }
-        let file = store.diffFiles[first.file]
-        let lines = refs.filter { $0.file == first.file }.map { file.hunks[$0.hunk].lines[$0.line] }
-        guard let anchor = PickyReviewDraftAnchor.anchor(path: file.path, lines: lines) else { return }
+        guard let fileIndex, !lines.isEmpty else { return }
+        let path = store.diffFiles[fileIndex].path
+        let anchor = side.map { PickyReviewDraftAnchor.anchor(path: path, lines: lines, side: $0) } ?? PickyReviewDraftAnchor.anchor(path: path, lines: lines)
+        guard let anchor else { return }
         let excerpt = lines.prefix(3).map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
         if !store.beginDraft(anchor: anchor, excerpt: excerpt, origin: .changes) {
             NSSound.beep()
@@ -509,20 +723,96 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         }
     }
 
+    // MARK: Syntax and changed words
+
+    private func language(forFile index: Int) -> PickyReviewSyntaxLanguage? {
+        if let known = languageByFile[index] { return known }
+        let language = PickyReviewSyntaxLanguage.language(forPath: store.diffFiles[index].path)
+        languageByFile[index] = .some(language)
+        return language
+    }
+
+    /// Colors for one line, requesting its hunk when they are not ready yet.
+    private func syntaxSpans(file: Int, hunk: Int, line: Int) -> [PickyReviewSyntaxSpan]? {
+        guard let language = language(forFile: file) else { return nil }
+        return store.syntax.hunkSpans(store.diffFiles[file].hunks[hunk], language: language)?[line]
+    }
+
+    /// Changed words in a removed or added line, compared with its partner.
+    private func emphasis(file: Int, hunk: Int, line: Int) -> [NSRange] {
+        let ref = PickyReviewLineRef(file: file, hunk: hunk, line: line)
+        if let known = emphasisByLine[ref] { return known }
+        let hunkRef = PickyReviewHunkRef(file: file, hunk: hunk)
+        let value = store.diffFiles[file].hunks[hunk]
+        let partners = partnersByHunk[hunkRef] ?? PickyReviewLinePairing.partners(value)
+        partnersByHunk[hunkRef] = partners
+        guard let partner = partners[line] else {
+            emphasisByLine[ref] = []
+            return []
+        }
+        let (removed, added) = value.lines[line].kind == .deletion ? (line, partner) : (partner, line)
+        let changes = PickyReviewInlineDiff.changes(old: value.lines[removed].text, new: value.lines[added].text)
+        emphasisByLine[PickyReviewLineRef(file: file, hunk: hunk, line: removed)] = changes?.old ?? []
+        emphasisByLine[PickyReviewLineRef(file: file, hunk: hunk, line: added)] = changes?.new ?? []
+        return emphasisByLine[ref] ?? []
+    }
+
+    private func splitSide(file: Int, hunk: Int, line: Int?) -> PickyReviewSplitLineCell.Side? {
+        guard let line else { return nil }
+        return PickyReviewSplitLineCell.Side(
+            line: store.diffFiles[file].hunks[hunk].lines[line],
+            spans: syntaxSpans(file: file, hunk: hunk, line: line),
+            emphasis: emphasis(file: file, hunk: hunk, line: line)
+        )
+    }
+
+    /// A hunk's colors arrived: repaint only the visible rows that show it.
+    private func applySyntax(hunkKey key: Int) {
+        tableView.enumerateAvailableRowViews { rowView, row in
+            guard row < self.store.diffRows.count else { return }
+            let file: Int
+            let hunk: Int
+            switch self.store.diffRows[row] {
+            case .line(let ref): (file, hunk) = (ref.file, ref.hunk)
+            case .splitLine(let ref): (file, hunk) = (ref.file, ref.hunk)
+            default: return
+            }
+            guard let language = self.language(forFile: file),
+                  PickyReviewSyntaxService.hunkKey(self.store.diffFiles[file].hunks[hunk], language: language) == key else { return }
+            switch self.store.diffRows[row] {
+            case .line(let ref):
+                (rowView.view(atColumn: 0) as? PickyReviewDiffLineCell)?.setSpans(self.syntaxSpans(file: file, hunk: hunk, line: ref.line))
+            case .splitLine(let ref):
+                (rowView.view(atColumn: 0) as? PickyReviewSplitLineCell)?.setSpans(
+                    left: ref.left.flatMap { self.syntaxSpans(file: file, hunk: hunk, line: $0) },
+                    right: ref.right.flatMap { self.syntaxSpans(file: file, hunk: hunk, line: $0) }
+                )
+            default:
+                break
+            }
+        }
+    }
+
     // MARK: Data source and delegate
 
     func numberOfRows(in tableView: NSTableView) -> Int { store.diffRows.count }
+
+    private func cardPlacement(for side: PickyReviewLineSide) -> PickyReviewCardPlacement {
+        isSplit
+            ? .half(side, inset: PickyReviewSplitGutter.textX - DS.Spacing.space2)
+            : .fixed(leading: PickyReviewDiffGutter.textX - DS.Spacing.space2)
+    }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch store.diffRows[row] {
         case .fileHeader: PickyReviewMetrics.fileHeaderHeight
         case .notice: PickyReviewMetrics.noticeHeight
         case .hunkHeader: PickyReviewMetrics.hunkHeight
-        case .line: PickyReviewMetrics.lineHeight
+        case .line, .splitLine: PickyReviewMetrics.lineHeight
         case .comment(let index):
             PickyReviewCommentLayout.height(
                 for: store.comments[index].text,
-                cardWidth: PickyReviewCommentLayout.cardWidth(leading: PickyReviewDiffGutter.textX, visibleWidth: scrollView.contentSize.width)
+                cardWidth: cardPlacement(for: store.comments[index].anchor.side).width(visibleWidth: scrollView.contentSize.width)
             ) + DS.Spacing.space2
         case .draft: PickyReviewDraftCell.height
         case .fileGap: PickyReviewMetrics.gapHeight
@@ -535,13 +825,18 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        if case .line = store.diffRows[row] { return true }
-        return false
+        switch store.diffRows[row] {
+        case .line, .splitLine: true
+        default: false
+        }
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = tableView.pickyReviewReuse("diff-row") { PickyReviewRowView() }
         view.isInDraftRange = false
+        view.halves = nil
+        view.draftHalf = nil
+        let scope = store.diff.value?.scope ?? store.scope
         switch store.diffRows[row] {
         case .fileHeader:
             view.style = .header
@@ -555,9 +850,24 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             case .deletion: view.style = .deletion
             case .context: view.style = .plain
             }
-            if let anchor = store.draft?.anchor,
-               anchor.covers(path: file.path, side: line.anchorSide, line: line.anchorNumber, scope: store.diff.value?.scope ?? store.scope) {
-                view.isInDraftRange = true
+            if let anchor = store.draft?.anchor {
+                let coversOld = line.kind != .addition && anchor.covers(path: file.path, side: .old, line: line.oldNumber, scope: scope)
+                let coversNew = line.kind != .deletion && anchor.covers(path: file.path, side: .new, line: line.newNumber, scope: scope)
+                view.isInDraftRange = coversOld || coversNew
+            }
+        case .splitLine(let ref):
+            let file = store.diffFiles[ref.file]
+            let lines = file.hunks[ref.hunk].lines
+            let left = ref.left.map { lines[$0] }
+            let right = ref.right.map { lines[$0] }
+            view.style = .plain
+            view.halves = (Self.halfStyle(left), Self.halfStyle(right))
+            if let anchor = store.draft?.anchor {
+                if let left, anchor.covers(path: file.path, side: .old, line: left.oldNumber, scope: scope) {
+                    view.draftHalf = .old
+                } else if let right, anchor.covers(path: file.path, side: .new, line: right.newNumber, scope: scope) {
+                    view.draftHalf = .new
+                }
             }
         case .comment, .draft, .fileGap:
             view.style = .plain
@@ -565,11 +875,33 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         return view
     }
 
+    private static func halfStyle(_ line: PickyReviewDiffLine?) -> PickyReviewRowView.HalfStyle {
+        switch line?.kind {
+        case nil: .empty
+        case .context: .plain
+        case .addition: .addition
+        case .deletion: .deletion
+        }
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         switch store.diffRows[row] {
         case .line(let ref):
             let cell = tableView.pickyReviewReuse("diff-line") { PickyReviewDiffLineCell() }
-            cell.configure(store.diffFiles[ref.file].hunks[ref.hunk].lines[ref.line], hovered: self.tableView.hoveredRow == row)
+            cell.configure(
+                store.diffFiles[ref.file].hunks[ref.hunk].lines[ref.line],
+                hovered: self.tableView.hoveredRow == row,
+                spans: syntaxSpans(file: ref.file, hunk: ref.hunk, line: ref.line),
+                emphasis: emphasis(file: ref.file, hunk: ref.hunk, line: ref.line)
+            )
+            return cell
+        case .splitLine(let ref):
+            let cell = tableView.pickyReviewReuse("diff-split") { PickyReviewSplitLineCell() }
+            cell.configure(
+                left: splitSide(file: ref.file, hunk: ref.hunk, line: ref.left),
+                right: splitSide(file: ref.file, hunk: ref.hunk, line: ref.right),
+                hoveredSide: self.tableView.hoveredRow == row ? self.tableView.hoveredSide : nil
+            )
             return cell
         case .hunkHeader(let file, let hunk):
             let cell = tableView.pickyReviewReuse("diff-hunk") { PickyReviewHunkCell() }
@@ -608,7 +940,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         case .comment(let index):
             let comment = store.comments[index]
             let cell = tableView.pickyReviewReuse("diff-comment") { PickyReviewCommentCell() }
-            cell.configure(comment, leading: PickyReviewDiffGutter.textX - DS.Spacing.space2)
+            cell.configure(comment, placement: cardPlacement(for: comment.anchor.side))
             let id = comment.id
             cell.onDelete = { [weak self] in self?.store.deleteComment(id: id) }
             cell.onEdit = { [weak self] in self?.beginEditing(id) }
@@ -620,7 +952,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
                     label: PickyReviewCommentPresentation.lineLabel(draft.anchor),
                     body: store.draftText,
                     isEditing: draft.editingCommentID != nil,
-                    leading: PickyReviewDiffGutter.textX - DS.Spacing.space2
+                    placement: cardPlacement(for: draft.anchor.side)
                 )
             }
             cell.onTextChange = { [weak self] text in self?.store.draftText = text }
@@ -640,10 +972,27 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 }
 
-/// The anchor for a set of selected lines in one file. Any line that exists
-/// on the new side anchors there, so the comment also shows in the file
-/// viewer; a selection of removed lines only anchors on the old side.
+nonisolated struct PickyReviewHunkRef: Hashable {
+    let file: Int
+    let hunk: Int
+}
+
+/// The anchor for a set of selected lines in one file. In the single-column
+/// layout any line that exists on the new side anchors there, so the comment
+/// also shows in the file viewer; a selection of removed lines anchors on the
+/// old side. In the side-by-side layout the half the selection started in decides.
 enum PickyReviewDraftAnchor {
+    static func anchor(path: String, lines: [PickyReviewDiffLine], side: PickyReviewLineSide) -> PickyReviewLineAnchor? {
+        let numbers = lines.compactMap { line -> Int? in
+            switch side {
+            case .old: line.kind == .addition ? nil : line.oldNumber
+            case .new: line.kind == .deletion ? nil : line.newNumber
+            }
+        }
+        guard let start = numbers.min(), let end = numbers.max() else { return nil }
+        return PickyReviewLineAnchor(path: path, side: side, startLine: start, endLine: end)
+    }
+
     static func anchor(path: String, lines: [PickyReviewDiffLine]) -> PickyReviewLineAnchor? {
         let newNumbers = lines.filter { $0.kind != .deletion }.map(\.newNumber)
         if let start = newNumbers.min(), let end = newNumbers.max() {
@@ -658,8 +1007,12 @@ enum PickyReviewDraftAnchor {
 struct PickyReviewDiffTableRepresentable: NSViewRepresentable {
     @ObservedObject var store: PickyReviewStore
     @Environment(\.pickyAppFontScale) private var fontScale
+    /// Read so a runtime language switch reloads the AppKit-drawn rows.
+    @Environment(\.locale) private var locale
 
     func makeCoordinator() -> PickyReviewDiffTableController { PickyReviewDiffTableController(store: store) }
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
-    func updateNSView(_ nsView: NSScrollView, context: Context) { context.coordinator.sync(fontScale: fontScale) }
+    func updateNSView(_ nsView: NSScrollView, context: Context) {
+        context.coordinator.sync(fontScale: fontScale, locale: locale.identifier)
+    }
 }

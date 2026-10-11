@@ -37,7 +37,19 @@ enum PickyReviewPalette {
     static let accentSubtle = NSColor(DS.Colors.accentSubtle)
     static let additionBackground = NSColor(DS.Colors.diffAdditionBackground)
     static let deletionBackground = NSColor(DS.Colors.diffDeletionBackground)
+    static let additionEmphasis = NSColor(DS.Colors.diffAdditionEmphasis)
+    static let deletionEmphasis = NSColor(DS.Colors.diffDeletionEmphasis)
     static let textOnAccent = NSColor.white
+
+    static let syntaxColors: [PickyReviewSyntaxToken: NSColor] = [
+        .keyword: NSColor(DS.Syntax.keyword),
+        .string: NSColor(DS.Syntax.string),
+        .comment: NSColor(DS.Syntax.comment),
+        .constant: NSColor(DS.Syntax.constant),
+        .type: NSColor(DS.Syntax.type),
+        .function: NSColor(DS.Syntax.function),
+        .tag: NSColor(DS.Syntax.tag),
+    ]
 
     static func statusText(_ status: PickyReviewFileStatus) -> NSColor {
         switch status {
@@ -162,13 +174,44 @@ final class PickyReviewRowView: NSTableRowView {
         case header
     }
 
+    enum HalfStyle {
+        case plain
+        case addition
+        case deletion
+        /// No line on this side of a side-by-side row.
+        case empty
+    }
+
     var style: Style = .plain { didSet { if oldValue != style { needsDisplay = true } } }
     /// Lines covered by the open comment editor stay highlighted, like a code host.
     var isInDraftRange = false { didSet { if oldValue != isInDraftRange { needsDisplay = true } } }
+    /// Side-by-side rows color each half on its own; nil for every other row.
+    var halves: (left: HalfStyle, right: HalfStyle)? { didSet { needsDisplay = true } }
+    /// The half that holds the open comment editor's range in a side-by-side row.
+    var draftHalf: PickyReviewLineSide? { didSet { if oldValue != draftHalf { needsDisplay = true } } }
+
+    /// The two halves of the visible width. Side-by-side content is pinned to
+    /// the visible area, so these move with horizontal scrolling.
+    static func halfRects(visible: NSRect, height: CGFloat) -> (left: NSRect, right: NSRect) {
+        let middle = (visible.minX + visible.width / 2).rounded(.down)
+        return (
+            NSRect(x: visible.minX, y: 0, width: middle - visible.minX, height: height),
+            NSRect(x: middle, y: 0, width: visible.maxX - middle, height: height)
+        )
+    }
 
     override func drawBackground(in dirtyRect: NSRect) {
         PickyReviewPalette.surface.setFill()
         dirtyRect.fill()
+        if let halves {
+            let rects = Self.halfRects(visible: visibleRect, height: bounds.height)
+            fill(rects.left, with: halves.left)
+            fill(rects.right, with: halves.right)
+            if let draftHalf { drawRangeHighlight(in: draftHalf == .old ? rects.left : rects.right) }
+            PickyReviewPalette.separator.setFill()
+            NSRect(x: rects.right.minX, y: 0, width: 1, height: bounds.height).fill()
+            return
+        }
         switch style {
         case .header, .hunk:
             PickyReviewPalette.surfaceControl.setFill()
@@ -187,18 +230,37 @@ final class PickyReviewRowView: NSTableRowView {
             NSRect(x: dirtyRect.minX, y: 0, width: dirtyRect.width, height: 1).fill()
             NSRect(x: dirtyRect.minX, y: bounds.maxY - 1, width: dirtyRect.width, height: 1).fill()
         }
-        if isInDraftRange { drawRangeHighlight(in: dirtyRect) }
+        if isInDraftRange { drawRangeHighlight(in: NSRect(x: visibleRect.minX, y: 0, width: visibleRect.width, height: bounds.height)) }
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        drawRangeHighlight(in: dirtyRect)
+        if halves != nil, let side = (superview as? PickyReviewLineTableView)?.selectionSide {
+            let rects = Self.halfRects(visible: visibleRect, height: bounds.height)
+            drawRangeHighlight(in: side == .old ? rects.left : rects.right)
+            return
+        }
+        drawRangeHighlight(in: NSRect(x: visibleRect.minX, y: 0, width: visibleRect.width, height: bounds.height))
     }
 
-    private func drawRangeHighlight(in dirtyRect: NSRect) {
+    private func fill(_ rect: NSRect, with style: HalfStyle) {
+        switch style {
+        case .plain:
+            return
+        case .addition:
+            PickyReviewPalette.additionBackground.setFill()
+        case .deletion:
+            PickyReviewPalette.deletionBackground.setFill()
+        case .empty:
+            PickyReviewPalette.surfaceControl.setFill()
+        }
+        rect.fill(using: .sourceOver)
+    }
+
+    private func drawRangeHighlight(in rect: NSRect) {
         PickyReviewPalette.accentSubtle.setFill()
-        dirtyRect.fill(using: .sourceOver)
+        rect.fill(using: .sourceOver)
         PickyReviewPalette.accent.setFill()
-        NSRect(x: visibleRect.minX, y: 0, width: 3, height: bounds.height).fill()
+        NSRect(x: rect.minX, y: 0, width: 3, height: bounds.height).fill()
     }
 
     override var isEmphasized: Bool {
@@ -211,15 +273,22 @@ final class PickyReviewRowView: NSTableRowView {
 
 /// One row per line. Clicking or dragging over lines selects a range and asks
 /// for a comment editor on mouse-up; hovering a line shows the `+` affordance.
+/// In the side-by-side layout the half under the pointer is the side.
 final class PickyReviewLineTableView: NSTableView {
-    var isLineRow: (Int) -> Bool = { _ in false }
+    /// The half a point (in table coordinates) falls in, or nil in single-column layouts.
+    var sideAtPoint: (NSPoint) -> PickyReviewLineSide? = { _ in nil }
+    /// Whether a row has a line on a side (nil side: single-column layouts).
+    var isLineRow: (Int, PickyReviewLineSide?) -> Bool = { _, _ in false }
     /// Rows in different groups (files) never join one selection.
     var groupOfRow: (Int) -> String? = { _ in nil }
-    var onLineRange: (([Int]) -> Void)?
-    var onHoverChange: ((Int?, Int?) -> Void)?
+    var onLineRange: (([Int], PickyReviewLineSide?) -> Void)?
+    var onHoverChange: ((_ previous: Int?, _ next: Int?) -> Void)?
     var onCancelDraft: (() -> Void)?
     var onCommentShortcut: (() -> Void)?
     private(set) var hoveredRow: Int?
+    private(set) var hoveredSide: PickyReviewLineSide?
+    /// The side of the current selection in the side-by-side layout.
+    private(set) var selectionSide: PickyReviewLineSide?
     private var hoverArea: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -232,48 +301,56 @@ final class PickyReviewLineTableView: NSTableView {
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        setHovered(lineRow(at: event.locationInWindow))
+        let point = convert(event.locationInWindow, from: nil)
+        let side = sideAtPoint(point)
+        setHovered(lineRow(at: point, side: side), side: side)
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        setHovered(nil)
+        setHovered(nil, side: nil)
     }
 
-    func setHovered(_ row: Int?) {
-        guard row != hoveredRow else { return }
+    func setHovered(_ row: Int?, side: PickyReviewLineSide? = nil) {
+        let nextSide = row == nil ? nil : side
+        guard row != hoveredRow || nextSide != hoveredSide else { return }
         let previous = hoveredRow
         hoveredRow = row
+        hoveredSide = nextSide
         onHoverChange?(previous, row)
     }
 
-    private func lineRow(at windowPoint: NSPoint) -> Int? {
-        let row = row(at: convert(windowPoint, from: nil))
-        return row >= 0 && isLineRow(row) ? row : nil
+    private func lineRow(at point: NSPoint, side: PickyReviewLineSide?) -> Int? {
+        let row = row(at: point)
+        return row >= 0 && isLineRow(row, side) ? row : nil
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard let start = lineRow(at: event.locationInWindow) else {
+        let point = convert(event.locationInWindow, from: nil)
+        let side = sideAtPoint(point)
+        guard let start = lineRow(at: point, side: side) else {
             super.mouseDown(with: event)
             return
         }
         window?.makeFirstResponder(self)
+        selectionSide = side
         let group = groupOfRow(start)
         var end = start
-        selectLines(from: start, to: end, group: group)
+        selectLines(from: start, to: end, group: group, side: side)
         while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             if next.type == .leftMouseUp { break }
             autoscroll(with: next)
-            if let row = lineRow(at: next.locationInWindow), groupOfRow(row) == group, row != end {
+            let location = convert(next.locationInWindow, from: nil)
+            if let row = lineRow(at: location, side: side), groupOfRow(row) == group, row != end {
                 end = row
-                selectLines(from: start, to: end, group: group)
+                selectLines(from: start, to: end, group: group, side: side)
             }
         }
-        onLineRange?(selectedRowIndexes.filter { isLineRow($0) })
+        onLineRange?(selectedRowIndexes.filter { isLineRow($0, side) }, side)
     }
 
-    private func selectLines(from start: Int, to end: Int, group: String?) {
-        let rows = (min(start, end)...max(start, end)).filter { isLineRow($0) && groupOfRow($0) == group }
+    private func selectLines(from start: Int, to end: Int, group: String?, side: PickyReviewLineSide?) {
+        let rows = (min(start, end)...max(start, end)).filter { isLineRow($0, side) && groupOfRow($0) == group }
         selectRowIndexes(IndexSet(rows), byExtendingSelection: false)
     }
 
@@ -292,9 +369,40 @@ final class PickyReviewLineTableView: NSTableView {
 
 // MARK: - Comment card
 
+/// Where a comment card or the inline editor sits in its row.
+enum PickyReviewCardPlacement: Equatable {
+    /// At a fixed x in the row: the single-column diff and the file viewer.
+    case fixed(leading: CGFloat)
+    /// Under the code of one half, pinned to the visible width like the
+    /// side-by-side rows themselves.
+    case half(PickyReviewLineSide, inset: CGFloat)
+
+    /// Card origin x (row coordinates) and width for a row's visible rect.
+    func frame(in visible: NSRect) -> (x: CGFloat, width: CGFloat) {
+        switch self {
+        case .fixed(let leading):
+            return (leading, PickyReviewCommentLayout.cardWidth(leading: leading, visibleWidth: visible.width))
+        case .half(let side, let inset):
+            let halves = PickyReviewRowView.halfRects(visible: visible, height: 0)
+            let half = side == .old ? halves.left : halves.right
+            return (half.minX + inset, PickyReviewCommentLayout.halfCardWidth(inset: inset, halfWidth: half.width))
+        }
+    }
+
+    /// Card width for a visible width, without a row (used for row heights).
+    func width(visibleWidth: CGFloat) -> CGFloat {
+        frame(in: NSRect(x: 0, y: 0, width: visibleWidth, height: 0)).width
+    }
+}
+
 enum PickyReviewCommentLayout {
     static func cardWidth(leading: CGFloat, visibleWidth: CGFloat) -> CGFloat {
         max(280, min(PickyReviewMetrics.commentCardMaxWidth, visibleWidth - leading - PickyReviewMetrics.trailingInset))
+    }
+
+    /// A half is narrower, so the card may shrink further before it overflows.
+    static func halfCardWidth(inset: CGFloat, halfWidth: CGFloat) -> CGFloat {
+        max(160, min(PickyReviewMetrics.commentCardMaxWidth, halfWidth - inset - PickyReviewMetrics.trailingInset))
     }
 
     static func textWidth(cardWidth: CGFloat) -> CGFloat { cardWidth - DS.Spacing.space3 * 2 }
@@ -312,21 +420,22 @@ enum PickyReviewCommentLayout {
 
 final class PickyReviewCommentCell: PickyReviewInteractiveCell {
     private var comment: PickyReviewComment?
-    private var leading: CGFloat = 0
+    private var placement = PickyReviewCardPlacement.fixed(leading: 0)
     var onEdit: (() -> Void)?
     var onDelete: (() -> Void)?
 
-    func configure(_ comment: PickyReviewComment, leading: CGFloat) {
+    func configure(_ comment: PickyReviewComment, placement: PickyReviewCardPlacement) {
         self.comment = comment
-        self.leading = leading
+        self.placement = placement
         needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
         resetRegions()
         guard let comment else { return }
-        let width = PickyReviewCommentLayout.cardWidth(leading: leading, visibleWidth: visibleRect.width)
-        let card = NSRect(x: leading, y: DS.Spacing.space1, width: width, height: bounds.height - DS.Spacing.space2)
+        let frame = placement.frame(in: visibleRect)
+        let width = frame.width
+        let card = NSRect(x: frame.x, y: DS.Spacing.space1, width: width, height: bounds.height - DS.Spacing.space2)
         let path = NSBezierPath(roundedRect: card, xRadius: DS.CornerRadius.surface, yRadius: DS.CornerRadius.surface)
         PickyReviewPalette.surface.setFill()
         path.fill()
@@ -491,7 +600,7 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
     let textView = PickyReviewCommentTextView()
     private let addButton = PickyReviewActionButton(title: "", kind: .primary)
     private let cancelButton = PickyReviewActionButton(title: L10n.t("hud.review.draft.cancel"), kind: .secondary)
-    private var leading: CGFloat = 0
+    private var placement = PickyReviewCardPlacement.fixed(leading: 0)
     private var wantsFocus = false
     var onSubmit: ((String) -> Void)?
     var onCancel: (() -> Void)?
@@ -534,8 +643,8 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
         fatalError("init(coder:) is not supported")
     }
 
-    func configure(label text: String, body: String, isEditing: Bool, leading: CGFloat) {
-        self.leading = leading
+    func configure(label text: String, body: String, isEditing: Bool, placement: PickyReviewCardPlacement) {
+        self.placement = placement
         label.font = PickyReviewFonts.meta
         hint.font = PickyReviewFonts.meta
         textView.font = PickyReviewFonts.commentBody
@@ -543,6 +652,9 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
         hint.stringValue = L10n.t(isEditing ? "hud.review.draft.hint.save" : "hud.review.draft.hint.add")
         addButton.title = L10n.t(isEditing ? "hud.review.draft.save" : "hud.review.draft.add")
         addButton.needsDisplay = true
+        cancelButton.title = L10n.t("hud.review.draft.cancel")
+        cancelButton.needsDisplay = true
+        textView.setAccessibilityLabel(L10n.t("hud.review.draft.accessibilityLabel"))
         if textView.string != body { textView.string = body }
         needsLayout = true
         needsDisplay = true
@@ -550,8 +662,9 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
     }
 
     private var cardRect: NSRect {
-        let width = PickyReviewCommentLayout.cardWidth(leading: leading, visibleWidth: visibleRect.width > 0 ? visibleRect.width : bounds.width)
-        return NSRect(x: leading, y: DS.Spacing.space2, width: width, height: bounds.height - DS.Spacing.space3)
+        let visible = visibleRect.width > 0 ? visibleRect : bounds
+        let frame = placement.frame(in: visible)
+        return NSRect(x: frame.x, y: DS.Spacing.space2, width: frame.width, height: bounds.height - DS.Spacing.space3)
     }
 
     override func layout() {

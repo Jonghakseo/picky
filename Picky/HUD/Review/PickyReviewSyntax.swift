@@ -1,0 +1,322 @@
+//
+//  PickyReviewSyntax.swift
+//  Picky
+//
+//  Syntax colors for the review window. The PickySyntax package parses code
+//  with tree-sitter; this file decides which files get colors, splits a hunk
+//  into its old and new text so each side parses as real code, and caches
+//  results by content so a refresh that leaves a hunk unchanged reuses them.
+//
+
+import Foundation
+import PickySyntax
+
+nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
+    case swift
+    case javascript
+    case typescript
+    case tsx
+    case json
+    case bash
+
+    /// The grammar for a file, by extension or well-known name. Nil keeps the
+    /// file in the plain text color.
+    static func language(forPath path: String) -> PickyReviewSyntaxLanguage? {
+        let name = (path as NSString).lastPathComponent.lowercased()
+        switch name {
+        case "package.resolved": return .json
+        case ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile": return .bash
+        default: break
+        }
+        switch (name as NSString).pathExtension {
+        case "swift": return .swift
+        case "js", "mjs", "cjs", "jsx": return .javascript
+        case "ts", "mts", "cts": return .typescript
+        case "tsx": return .tsx
+        case "json", "xcstrings": return .json
+        case "sh", "bash", "zsh": return .bash
+        default: return nil
+        }
+    }
+
+    fileprivate var engineLanguage: PickySyntaxLanguage {
+        switch self {
+        case .swift: .swift
+        case .javascript: .javascript
+        case .typescript: .typescript
+        case .tsx: .tsx
+        case .json: .json
+        case .bash: .bash
+        }
+    }
+}
+
+nonisolated enum PickyReviewSyntaxToken: UInt8, Sendable {
+    case keyword
+    case string
+    case comment
+    case constant
+    case type
+    case function
+    case tag
+}
+
+/// A colored range. In per-line results the range is relative to the line.
+nonisolated struct PickyReviewSyntaxSpan: Equatable, Sendable {
+    let range: NSRange
+    let token: PickyReviewSyntaxToken
+}
+
+// MARK: - Engine
+
+/// The tree-sitter highlighter, confined to one serial queue shared by every
+/// review window so each grammar's query is compiled once per app run.
+nonisolated final class PickyReviewSyntaxEngine: @unchecked Sendable {
+    static let shared = PickyReviewSyntaxEngine()
+    /// Larger texts stay plain: parsing them would delay every other request.
+    static let maximumLength = 1_500_000
+
+    let queue = DispatchQueue(label: "com.jonghakseo.picky.review-syntax", qos: .userInitiated)
+    private var highlighter: PickySyntaxHighlighter?
+
+    /// Call on `queue` only.
+    func highlight(_ text: String, language: PickyReviewSyntaxLanguage) -> [PickyReviewSyntaxSpan] {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard (text as NSString).length <= Self.maximumLength else { return [] }
+        let engine = highlighter ?? PickySyntaxHighlighter()
+        highlighter = engine
+        return engine.highlight(text, language: language.engineLanguage).map {
+            PickyReviewSyntaxSpan(range: NSRange(location: $0.location, length: $0.length), token: Self.token($0.token))
+        }
+    }
+
+    private static func token(_ token: PickySyntaxToken) -> PickyReviewSyntaxToken {
+        switch token {
+        case .keyword: .keyword
+        case .string: .string
+        case .comment: .comment
+        case .constant: .constant
+        case .type: .type
+        case .function: .function
+        case .tag: .tag
+        }
+    }
+}
+
+// MARK: - Hunks and files
+
+nonisolated enum PickyReviewSyntaxLayout {
+    struct Side: Equatable {
+        let text: String
+        /// Line index in the hunk (or file) and that line's UTF-16 range in `text`.
+        let lines: [(index: Int, range: NSRange)]
+
+        static func == (lhs: Side, rhs: Side) -> Bool {
+            lhs.text == rhs.text && lhs.lines.map(\.index) == rhs.lines.map(\.index)
+                && lhs.lines.map(\.range) == rhs.lines.map(\.range)
+        }
+    }
+
+    /// One hunk as two texts: the old side (context and removed lines) and
+    /// the new side (context and added lines). Each parses as real code, so a
+    /// string or comment that spans lines keeps its color.
+    static func sides(of hunk: PickyReviewHunk) -> (old: Side, new: Side) {
+        (side(of: hunk, excluding: .addition), side(of: hunk, excluding: .deletion))
+    }
+
+    private static func side(of hunk: PickyReviewHunk, excluding excluded: PickyReviewLineKind) -> Side {
+        joined(hunk.lines.enumerated().compactMap { index, line in line.kind == excluded ? nil : (index, line.text) })
+    }
+
+    static func joined(_ lines: [(index: Int, text: String)]) -> Side {
+        var text = ""
+        var ranges: [(index: Int, range: NSRange)] = []
+        ranges.reserveCapacity(lines.count)
+        var offset = 0
+        for (index, line) in lines {
+            let length = (line as NSString).length
+            ranges.append((index, NSRange(location: offset, length: length)))
+            text += line
+            text += "\n"
+            offset += length + 1
+        }
+        return Side(text: text, lines: ranges)
+    }
+
+    /// Splits spans over the lines they touch, relative to each line. Spans
+    /// keep their order, so a nested span still draws after its parent.
+    static func distribute(_ spans: [PickyReviewSyntaxSpan], over lines: [(index: Int, range: NSRange)]) -> [Int: [PickyReviewSyntaxSpan]] {
+        guard !lines.isEmpty else { return [:] }
+        var result: [Int: [PickyReviewSyntaxSpan]] = [:]
+        for span in spans where span.range.length > 0 {
+            // Last line that starts at or before the span.
+            var low = 0
+            var high = lines.count - 1
+            var first = 0
+            while low <= high {
+                let middle = (low + high) / 2
+                if lines[middle].range.location <= span.range.location {
+                    first = middle
+                    low = middle + 1
+                } else {
+                    high = middle - 1
+                }
+            }
+            let end = NSMaxRange(span.range)
+            var position = first
+            while position < lines.count, lines[position].range.location < end {
+                let line = lines[position]
+                let overlap = NSIntersectionRange(span.range, line.range)
+                if overlap.length > 0 {
+                    result[line.index, default: []].append(PickyReviewSyntaxSpan(
+                        range: NSRange(location: overlap.location - line.range.location, length: overlap.length),
+                        token: span.token
+                    ))
+                }
+                position += 1
+            }
+        }
+        return result
+    }
+
+    /// Per-line spans for a hunk: added and unchanged lines from the new
+    /// side, removed lines from the old side.
+    static func hunkLineSpans(_ hunk: PickyReviewHunk, highlight: (String) -> [PickyReviewSyntaxSpan]) -> [Int: [PickyReviewSyntaxSpan]] {
+        let (old, new) = sides(of: hunk)
+        var result: [Int: [PickyReviewSyntaxSpan]] = [:]
+        if hunk.lines.contains(where: { $0.kind != .deletion }) {
+            result = distribute(highlight(new.text), over: new.lines)
+        }
+        let removed = old.lines.filter { hunk.lines[$0.index].kind == .deletion }
+        if !removed.isEmpty {
+            for (index, spans) in distribute(highlight(old.text), over: removed) {
+                result[index] = spans
+            }
+        }
+        return result
+    }
+}
+
+// MARK: - Per-window service
+
+/// Highlights what the viewers ask for, newest request first, and caches the
+/// results by content. Viewers draw plain text until their colors arrive.
+@MainActor
+final class PickyReviewSyntaxService {
+    private struct Request {
+        let key: Int
+        let isFile: Bool
+        let work: @Sendable () -> PickyReviewSyntaxResult
+    }
+
+    private let engine: PickyReviewSyntaxEngine
+    private var hunks: [Int: [Int: [PickyReviewSyntaxSpan]]] = [:]
+    private var hunkOrder: [Int] = []
+    private var files: [Int: [Int: [PickyReviewSyntaxSpan]]] = [:]
+    private var fileOrder: [Int] = []
+    private var queued: [Request] = []
+    private var requested = Set<Int>()
+    private var isRunning = false
+
+    static let maximumCachedHunks = 4_000
+    static let maximumCachedFiles = 12
+
+    /// A hunk's colors arrived; the key is `hunkKey(_:language:)`.
+    var onHunkReady: ((Int) -> Void)?
+    /// A file's colors arrived; the key is `fileKey(path:lines:language:)`.
+    var onFileReady: ((Int) -> Void)?
+
+    init(engine: PickyReviewSyntaxEngine = .shared) {
+        self.engine = engine
+    }
+
+    static func hunkKey(_ hunk: PickyReviewHunk, language: PickyReviewSyntaxLanguage) -> Int {
+        var hasher = Hasher()
+        hasher.combine(hunk.contentID)
+        hasher.combine(language)
+        return hasher.finalize()
+    }
+
+    static func fileKey(path: String, lines: [String], language: PickyReviewSyntaxLanguage) -> Int {
+        var hasher = Hasher()
+        hasher.combine(path)
+        hasher.combine(language)
+        hasher.combine(lines)
+        return hasher.finalize()
+    }
+
+    /// Colors for a hunk's lines, or nil while they are being computed.
+    func hunkSpans(_ hunk: PickyReviewHunk, language: PickyReviewSyntaxLanguage) -> [Int: [PickyReviewSyntaxSpan]]? {
+        let key = Self.hunkKey(hunk, language: language)
+        if let cached = hunks[key] { return cached }
+        enqueue(key: key, isFile: false) { [engine] in
+            .hunk(PickyReviewSyntaxLayout.hunkLineSpans(hunk) { engine.highlight($0, language: language) })
+        }
+        return nil
+    }
+
+    /// Colors for a whole file's lines (zero-based), or nil while they are being computed.
+    func fileSpans(key: Int, lines: [String], language: PickyReviewSyntaxLanguage) -> [Int: [PickyReviewSyntaxSpan]]? {
+        if let cached = files[key] { return cached }
+        enqueue(key: key, isFile: true) { [engine] in
+            let side = PickyReviewSyntaxLayout.joined(lines.enumerated().map { ($0.offset, $0.element) })
+            return .file(PickyReviewSyntaxLayout.distribute(engine.highlight(side.text, language: language), over: side.lines))
+        }
+        return nil
+    }
+
+    private func enqueue(key: Int, isFile: Bool, work: @escaping @Sendable () -> PickyReviewSyntaxResult) {
+        guard !requested.contains(key) else {
+            // Already waiting: move it to the front so what is on screen goes first.
+            if let index = queued.firstIndex(where: { $0.key == key }) {
+                queued.append(queued.remove(at: index))
+            }
+            return
+        }
+        requested.insert(key)
+        queued.append(Request(key: key, isFile: isFile, work: work))
+        runNext()
+    }
+
+    private func runNext() {
+        guard !isRunning, let request = queued.popLast() else { return }
+        isRunning = true
+        let work = request.work
+        engine.queue.async { [weak self] in
+            let result = work()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isRunning = false
+                    self.store(result, key: request.key)
+                    self.runNext()
+                }
+            }
+        }
+    }
+
+    private func store(_ result: PickyReviewSyntaxResult, key: Int) {
+        requested.remove(key)
+        switch result {
+        case .hunk(let spans):
+            hunks[key] = spans
+            hunkOrder.append(key)
+            if hunkOrder.count > Self.maximumCachedHunks {
+                hunks[hunkOrder.removeFirst()] = nil
+            }
+            onHunkReady?(key)
+        case .file(let spans):
+            files[key] = spans
+            fileOrder.append(key)
+            if fileOrder.count > Self.maximumCachedFiles {
+                files[fileOrder.removeFirst()] = nil
+            }
+            onFileReady?(key)
+        }
+    }
+}
+
+nonisolated enum PickyReviewSyntaxResult: Sendable {
+    case hunk([Int: [PickyReviewSyntaxSpan]])
+    case file([Int: [PickyReviewSyntaxSpan]])
+}

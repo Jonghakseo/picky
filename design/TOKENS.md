@@ -98,6 +98,20 @@ GitHub 상태색은 foreground-grade다. 칩에서는 텍스트/아이콘 색으
 |---|---:|---:|---|
 | `DS.Colors.diffAdditionBackground` | success 16% | success 13% | 추가된 줄 배경 |
 | `DS.Colors.diffDeletionBackground` | destructive 13% | destructive 15% | 삭제된 줄 배경 |
+| `DS.Colors.diffAdditionEmphasis` | success 30% | success 30% | 짝지어진 추가 줄에서 바뀐 단어 (줄 배경 위에 겹침) |
+| `DS.Colors.diffDeletionEmphasis` | destructive 24% | destructive 32% | 짝지어진 삭제 줄에서 바뀐 단어 (줄 배경 위에 겹침) |
+
+코드 색(`DS.Syntax.*`)은 UI 상태가 아니라 렌더링한 소스의 역할을 표시한다. 그래서 Action Blue·상태색 규칙의 명시적 예외로 두고, diff 줄 배경 위에서도 읽히도록 조정된 GitHub Primer 코드 팔레트를 따른다. 키워드의 빨강은 실패를, 상수의 파랑은 행동을 뜻하지 않는다.
+
+| 토큰 | Light | Dark | 용도 |
+|---|---:|---:|---|
+| `DS.Syntax.keyword` | `#CF222E` | `#FF7B72` | 키워드 |
+| `DS.Syntax.string` | `#0A3069` | `#A5D6FF` | 문자열 |
+| `DS.Syntax.comment` | `#6E7781` | `#8B949E` | 주석 |
+| `DS.Syntax.constant` | `#0550AE` | `#79C0FF` | 숫자·불리언·내장 상수·이스케이프·JSON 키·속성 |
+| `DS.Syntax.type` | `#953800` | `#FFA657` | 타입·생성자 |
+| `DS.Syntax.function` | `#8250DF` | `#D2A8FF` | 함수·메서드·명령 |
+| `DS.Syntax.tag` | `#116329` | `#7EE787` | JSX 태그 |
 
 ## Typography
 

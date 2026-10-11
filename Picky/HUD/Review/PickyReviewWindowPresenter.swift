@@ -31,7 +31,23 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
     private var stores: [String: PickyReviewStore] = [:]
     private var windows: [String: Record] = [:]
 
-    private init() {}
+    private init() {
+        NotificationCenter.default.addObserver(
+            forName: LocaleManager.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.retitleWindows() }
+        }
+    }
+
+    /// Window titles are AppKit state, so a runtime language switch sets them again.
+    private func retitleWindows() {
+        for (sessionID, record) in windows {
+            guard let store = stores[sessionID] else { continue }
+            record.window.title = L10n.t("hud.review.window.title", store.title)
+        }
+    }
 
     /// Wires the live appearance and font scale. Called once at startup.
     func configure(appearanceStore: PickyAppearanceStore, fontScaleStore: PickyAppFontScaleStore, settingsStore: PickySettingsStore) {
@@ -41,7 +57,10 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
     }
 
     func openReview(context: PickyReviewSessionContext, request: PickyReviewOpenRequest) {
-        let store = stores[context.sessionID] ?? PickyReviewStore(context: context)
+        let store = stores[context.sessionID] ?? PickyReviewStore(
+            context: context,
+            layoutPreference: .backed(by: settingsStore)
+        )
         store.update(context: context)
         stores[context.sessionID] = store
 

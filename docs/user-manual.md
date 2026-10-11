@@ -14,6 +14,8 @@ If setup is incomplete, Picky opens Hub automatically and shows the required pre
 
 Picky includes its own Pi runtime, so you do not need to install Pi separately. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings.
 
+Starting with 0.15.0, the bundled subagent provider runs agents only on Pi; it no longer includes the Claude Agent SDK. If a custom agent declares `runtime: claude`, remove that field before running it. Claude models remain available through Pi's Anthropic provider.
+
 Required items:
 
 | Item | Why Picky needs it |

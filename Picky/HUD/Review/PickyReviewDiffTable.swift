@@ -275,8 +275,10 @@ final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
         resetRegions()
         guard let file else { return }
         let midY = bounds.midY
-        let left = visibleRect.minX + DS.Spacing.space3
-        var right = visibleRect.maxX - DS.Spacing.space3
+        // The sticky copy of this header floats outside the clip view.
+        let pinned = pinnedRect
+        let left = pinned.minX + DS.Spacing.space3
+        var right = pinned.maxX - DS.Spacing.space3
 
         pickyReviewSymbol(isCollapsed ? "chevron.right" : "chevron.down", pointSize: PickyHUDTypography.Size.meta, weight: .semibold, color: PickyReviewPalette.textSecondary)?
             .draw(in: NSRect(x: left, y: midY - 5, width: 10, height: 10))

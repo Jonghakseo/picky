@@ -103,6 +103,18 @@ func pickyReviewSymbol(_ name: String, pointSize: CGFloat, weight: NSFont.Weight
 
 class PickyReviewFlippedView: NSView {
     override var isFlipped: Bool { true }
+
+    /// The part of this row the user can see, in this view's coordinates, for
+    /// content pinned to the visible edges. AppKit hosts sticky (floating) rows
+    /// outside the clip view, where `visibleRect` ignores horizontal scrolling
+    /// and `enclosingScrollView` is nil, so measure against the clip area.
+    var pinnedRect: NSRect {
+        var ancestor = superview
+        while let view = ancestor, !(view is NSScrollView) { ancestor = view.superview }
+        guard let clip = (ancestor as? NSScrollView)?.contentView else { return visibleRect }
+        let visible = convert(clip.bounds, from: clip)
+        return NSRect(x: visible.minX, y: bounds.minY, width: visible.width, height: bounds.height)
+    }
 }
 
 /// A drawn cell with clickable regions. Regions are recorded while drawing and

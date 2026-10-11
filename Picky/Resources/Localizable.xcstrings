@@ -23346,13 +23346,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click to open or close. Press and hold for 1.5 seconds to archive this Pickle."
+            "value": "Click to open or close. Press and hold for 1.2 seconds to archive this Pickle."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "클릭하면 열거나 닫아요. 1.5초 동안 누르면 이 Pickle을 보관해요."
+            "value": "클릭하면 열거나 닫아요. 1.2초 동안 누르면 이 Pickle을 보관해요."
           }
         }
       }

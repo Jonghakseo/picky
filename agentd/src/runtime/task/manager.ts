@@ -19,6 +19,8 @@ interface ManagerOptions {
     signal: AbortSignal,
   ): Promise<EvaluationResult>;
   createWorker: WorkerFactory;
+  /** Clock for record timestamps; the retention policy reads them, so tests and the service share one. */
+  now?(): number;
   /** A revision reached a final report (success, failure, or block). Not called for a user stop. */
   onTerminal?(record: TaskRecord): void;
   onChange?(): void;
@@ -62,10 +64,12 @@ export class TaskManager {
         record.status = "interrupted";
         record.error = INTERRUPTED_BY_SHUTDOWN;
         record.interruptionNotified = false;
+        record.updatedAt = this.timestamp();
       } else if (record.status === "stopping") {
         // The stop never confirmed an exit before the previous process ended.
         record.status = "cancelled";
         record.cleanup = "uncertain";
+        record.updatedAt = this.timestamp();
       }
       this.records.set(record.id, record);
     }
@@ -108,7 +112,7 @@ export class TaskManager {
     if (!input.instruction.trim()) throw new Error("Task instruction cannot be empty");
     if (!input.cwd.trim()) throw new Error("Task working folder cannot be empty");
     const id = `task-${randomUUID()}`;
-    const now = new Date().toISOString();
+    const now = this.timestamp();
     const record: TaskRecord = {
       id,
       revision: 1,
@@ -145,7 +149,7 @@ export class TaskManager {
     record.completionDelivered = false;
     record.interruptionNotified = undefined;
     record.status = this.slots.has(id) ? "evaluating" : "queued";
-    record.updatedAt = new Date().toISOString();
+    record.updatedAt = this.timestamp();
     if (snapshot) this.options.store.writeContext(id, snapshot);
     this.evaluations.get(id)?.abort();
     this.persist();
@@ -174,7 +178,7 @@ export class TaskManager {
     if (!isActive(record.status)) return this.get(id);
     this.evaluations.get(id)?.abort();
     record.status = "stopping";
-    record.updatedAt = new Date().toISOString();
+    record.updatedAt = this.timestamp();
     this.persist();
     // Not queued behind an in-flight start: shutting the worker down is what unblocks that start.
     const worker = this.workers.get(id);
@@ -189,7 +193,7 @@ export class TaskManager {
     if (this.records.get(id) !== record || record.status !== "stopping") return this.get(id);
     record.status = "cancelled";
     record.cleanup = exited ? "confirmed" : "uncertain";
-    record.updatedAt = new Date().toISOString();
+    record.updatedAt = this.timestamp();
     this.slots.delete(id);
     this.persist();
     this.pump();
@@ -200,7 +204,7 @@ export class TaskManager {
   approveScope(id: string, decisionId: string): TaskRecord {
     const record = this.require(id);
     record.decisionId = decisionId;
-    record.updatedAt = new Date().toISOString();
+    record.updatedAt = this.timestamp();
     this.persist();
     return copy(record);
   }
@@ -209,7 +213,7 @@ export class TaskManager {
   recordHandoff(id: string, handoff: NonNullable<TaskRecord["handoff"]>): TaskRecord {
     const record = this.require(id);
     record.handoff = { ...handoff };
-    record.updatedAt = new Date().toISOString();
+    record.updatedAt = this.timestamp();
     this.persist();
     return copy(record);
   }
@@ -217,7 +221,11 @@ export class TaskManager {
   /** Returns and durably acknowledges the one-time recovery notice. Never restarts work. */
   takeInterruptions(): TaskRecord[] {
     const pending = [...this.records.values()].filter((r) => r.status === "interrupted" && !r.interruptionNotified);
-    for (const record of pending) record.interruptionNotified = true;
+    // Retention counts from the moment the user is told, so an old interruption stays resumable for the full window.
+    for (const record of pending) {
+      record.interruptionNotified = true;
+      record.updatedAt = this.timestamp();
+    }
     if (pending.length) this.persist();
     return pending.map(copy);
   }
@@ -241,11 +249,13 @@ export class TaskManager {
       if (record.status === "stopping") {
         record.status = "cancelled";
         record.cleanup = "uncertain";
+        record.updatedAt = this.timestamp();
         continue;
       }
       record.status = "interrupted";
       record.error = INTERRUPTED_BY_SHUTDOWN;
       record.interruptionNotified = false;
+      record.updatedAt = this.timestamp();
     }
     this.persist();
     // Graceful RPC shutdown invokes the child extensions' own resource cleanup.
@@ -253,6 +263,10 @@ export class TaskManager {
     this.workers.clear();
     this.workerTokens.clear();
     this.slots.clear();
+  }
+
+  private timestamp(): string {
+    return new Date((this.options.now ?? Date.now)()).toISOString();
   }
 
   private require(id: string): TaskRecord {
@@ -355,7 +369,7 @@ export class TaskManager {
       if (existing) await worker.update(input);
       else await worker.start(input);
       if (this.current(id, revision)) {
-        record.revisionStartedAt = new Date().toISOString();
+        record.revisionStartedAt = this.timestamp();
         this.persist();
       }
     } catch (error) {
@@ -364,6 +378,7 @@ export class TaskManager {
       if (this.evaluations.get(id) === controller) this.evaluations.delete(id);
       if (controller.signal.aborted && this.current(id, revision)) {
         record.status = this.workers.has(id) ? "waiting" : "interrupted";
+        if (record.status === "interrupted") record.updatedAt = this.timestamp();
         if (!this.workers.has(id)) this.slots.delete(id);
         this.persist();
         this.pump();
@@ -390,7 +405,7 @@ export class TaskManager {
     const record = this.require(report.taskId);
     record.report = structuredClone(report);
     record.status = report.status === "success" ? "completed" : report.status;
-    record.updatedAt = new Date().toISOString();
+    record.updatedAt = this.timestamp();
     record.completionDelivered = false;
     this.persist();
     const worker = this.workers.get(record.id);

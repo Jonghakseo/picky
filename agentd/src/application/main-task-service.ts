@@ -101,6 +101,7 @@ export class MainTaskService {
     this.manager = new TaskManager({
       store: new TaskStore(deps.directory),
       maxConcurrency: deps.maxConcurrency,
+      now: deps.now,
       evaluate: (record, snapshot, signal) => deps.evaluate(record, snapshot, signal),
       createWorker: deps.createWorker,
       onTerminal: (record) => {

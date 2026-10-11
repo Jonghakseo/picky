@@ -54,7 +54,6 @@ bashResultPreview,
 branchTranscriptFromEntries,
 emitUserBash,
 imageOptions,
-isAbortedTerminalPiEvent,
 lastAssistantStopReason,
 messageOf,
 normalizeAnswer,
@@ -875,6 +874,8 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     // old-turn events while it settles, and none may be attributed to the next prompt. Do
     // not leak those deltas, tool updates, or terminals into a handle Picky is about to reuse.
     // The next documented agent_start reopens the event stream for the replacement input.
+    // This also drops the aborted turn's own turn_end/agent_end terminals, which would
+    // otherwise stamp a second "Cancelled by user" bubble after the synthetic one.
     if (this.pendingAbortAcknowledgements > 0) return undefined;
     if (record.type === "queue_update") {
       const rawSteering = Array.isArray(record.steering) ? (record.steering as readonly string[]) : [];
@@ -961,14 +962,6 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     }
 
     if (runtimeEvent?.type === "status") {
-      // The aborted turn's natural terminal events from Pi are redundant with the synthetic
-      // cancelled we already emitted from abort(); drop every aborted terminal that arrives
-      // before the next agent_start so they cannot land after a follow-up/steer revived the
-      // session and stamp a second "Cancelled by user" bubble. Pi can emit both turn_end and
-      // agent_end for a single abort, hence the counter rather than a once-only flag.
-      if (runtimeEvent.status === "cancelled" && this.pendingAbortAcknowledgements > 0 && isAbortedTerminalPiEvent(record)) {
-        return undefined;
-      }
       if (runtimeEvent.status === "failed" && record.type === "agent_end" && lastAssistantStopReason(record.messages) === "error") {
         this.deferTerminalError({ ...runtimeEvent, ...(this.asyncFence?.currentCycleId ? { cycleId: this.asyncFence.currentCycleId } : {}) });
         return undefined;

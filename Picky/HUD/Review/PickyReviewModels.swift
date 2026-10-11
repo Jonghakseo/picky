@@ -23,6 +23,13 @@ nonisolated enum PickyReviewMode: String, CaseIterable, Sendable {
     case files
 }
 
+/// How the Changes viewer lays out a diff: one column with removed lines above
+/// added ones, or the old file on the left and the new file on the right.
+nonisolated enum PickyReviewDiffLayout: String, CaseIterable, Codable, Sendable {
+    case unified
+    case split
+}
+
 /// What a HUD entry point asks the review window to show.
 nonisolated enum PickyReviewOpenRequest: Equatable, Sendable {
     /// The `+N −M` chip opens `.uncommitted`; the branch label opens `.branch`.
@@ -54,6 +61,21 @@ nonisolated struct PickyReviewDiffLine: Equatable, Sendable {
 nonisolated struct PickyReviewHunk: Equatable, Sendable {
     let header: String
     let lines: [PickyReviewDiffLine]
+    /// Identifies the hunk's content, so a reload that leaves it unchanged can
+    /// reuse work done for it (syntax colors).
+    let contentID: Int
+
+    init(header: String, lines: [PickyReviewDiffLine]) {
+        self.header = header
+        self.lines = lines
+        var hasher = Hasher()
+        hasher.combine(header)
+        for line in lines {
+            hasher.combine(line.kind)
+            hasher.combine(line.text)
+        }
+        contentID = hasher.finalize()
+    }
 }
 
 nonisolated enum PickyReviewFileStatus: String, Equatable, Sendable {

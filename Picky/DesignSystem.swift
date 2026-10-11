@@ -149,6 +149,9 @@ enum DS {
         /// tints keep code readable on both surfaces (design/TOKENS.md, Diff review).
         static let diffAdditionBackground = Color(light: success.opacity(0.16), dark: success.opacity(0.13))
         static let diffDeletionBackground = Color(light: destructive.opacity(0.13), dark: destructive.opacity(0.15))
+        /// The changed words inside a paired removed/added line, drawn over the row tint.
+        static let diffAdditionEmphasis = Color(light: success.opacity(0.30), dark: success.opacity(0.30))
+        static let diffDeletionEmphasis = Color(light: destructive.opacity(0.24), dark: destructive.opacity(0.32))
 
         /// Warning — caution messages, manual verification failure explanations.
         static let warning = Color(hex: "#FFB224")            // Radix Amber 9
@@ -253,6 +256,20 @@ enum DS {
 
     /// External GitHub Primer and Sentry brand values. These explicit exceptions
     /// are not for product semantic reuse; see `design/TOKENS.md`.
+    /// Code colors in the review window's diff and file viewers. They color
+    /// rendered source, not UI state, so they follow the GitHub Primer code
+    /// palette, which stays legible on the diff row tints
+    /// (design/TOKENS.md, Diff review).
+    enum Syntax {
+        static let keyword = Color(light: Color(hex: "#CF222E"), dark: Color(hex: "#FF7B72"))
+        static let string = Color(light: Color(hex: "#0A3069"), dark: Color(hex: "#A5D6FF"))
+        static let comment = Color(light: Color(hex: "#6E7781"), dark: Color(hex: "#8B949E"))
+        static let constant = Color(light: Color(hex: "#0550AE"), dark: Color(hex: "#79C0FF"))
+        static let type = Color(light: Color(hex: "#953800"), dark: Color(hex: "#FFA657"))
+        static let function = Color(light: Color(hex: "#8250DF"), dark: Color(hex: "#D2A8FF"))
+        static let tag = Color(light: Color(hex: "#116329"), dark: Color(hex: "#7EE787"))
+    }
+
     enum Integration {
         enum GitHub {
             // Light values use Primer's fg-grade palette (not the brighter emphasis

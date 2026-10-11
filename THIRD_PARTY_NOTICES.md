@@ -13,6 +13,20 @@ Versions and licenses were taken from the pinned inputs: `agentd/package.json`, 
 | [Sparkle](https://github.com/sparkle-project/Sparkle) (embedded as `Sparkle.framework`) | 2.9.1 | MIT, plus the external licenses Sparkle lists (bsdiff, sais-lite, ed25519, SUSignatureVerifier) | Andy Matuschak, Elgato Systems GmbH, Kornel Lesiński, Mayur Pawashe, C.W. Betts, Petroules Corporation, Big Nerd Ranch, and the authors named in the file | `licenses/sparkle-LICENSE.txt` |
 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (statically linked, plus `SwiftTerm_SwiftTerm.bundle`) | revision `86456ca32aaa81cadb4ca8dbe8be4546ffbccd18` (no release tag) | MIT | Miguel de Icaza; xterm.js authors; SourceLair Private Company; Christopher Jeffrey | `licenses/swiftterm-LICENSE.txt` |
 
+Syntax highlighting in the review window (local package `Packages/PickySyntax`, statically linked; each grammar also ships a `TreeSitter*.bundle` of query files):
+
+| Component | Version | License | Copyright | Full text |
+| --- | --- | --- | --- | --- |
+| [tree-sitter](https://github.com/tree-sitter/tree-sitter) (C runtime) | 0.25.10 | MIT | Max Brunsfeld and contributors | `licenses/tree-sitter-LICENSE.txt` |
+| [SwiftTreeSitter](https://github.com/tree-sitter/swift-tree-sitter) | 0.25.0 | BSD-3-Clause | Chime | `licenses/swift-tree-sitter-LICENSE.txt` |
+| [tree-sitter-swift](https://github.com/alex-pinkus/tree-sitter-swift) (grammar and highlight query) | `0.7.4-with-generated-files` | MIT | alex-pinkus | `licenses/tree-sitter-swift-LICENSE.txt` |
+| [tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript) (TypeScript and TSX grammars, highlight query) | 0.23.2 | MIT | Max Brunsfeld | `licenses/tree-sitter-typescript-LICENSE.txt` |
+| [tree-sitter-json](https://github.com/tree-sitter/tree-sitter-json) (grammar and highlight query) | 0.24.8 | MIT | Max Brunsfeld | `licenses/tree-sitter-json-LICENSE.txt` |
+| [tree-sitter-bash](https://github.com/tree-sitter/tree-sitter-bash) (grammar and highlight query) | 0.25.1 | MIT | Max Brunsfeld | `licenses/tree-sitter-bash-LICENSE.txt` |
+| [tree-sitter-javascript](https://github.com/tree-sitter/tree-sitter-javascript) (highlight queries only, vendored) | 0.25.0 | MIT | Max Brunsfeld | `licenses/tree-sitter-javascript-LICENSE.txt` |
+
+The vendored query files and their commits are listed in `Packages/PickySyntax/PROVENANCE.md`.
+
 `swift-argument-parser` 1.7.1 (Apache-2.0) appears in `Package.resolved` only because SwiftTerm's `Termcast` executable uses it. Picky links neither that executable nor the library, so it is not distributed.
 
 ## 2. Bundled font

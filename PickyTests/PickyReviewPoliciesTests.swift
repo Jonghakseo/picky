@@ -166,6 +166,97 @@ struct PickyReviewPoliciesTests {
         #expect(removedOnly == PickyReviewLineAnchor(path: "a", side: .old, startLine: 4, endLine: 5))
     }
 
+    // MARK: Side by side
+
+    /// context 1, removed 2-3, added 2, context 4/3, added 4.
+    private static let blockFile = PickyReviewFileDiff(
+        path: "src/app.ts",
+        status: .modified,
+        hunks: [PickyReviewHunk(header: "@@ -1,4 +1,4 @@", lines: [
+            line(.context, old: 1, new: 1, "a"),
+            line(.deletion, old: 2, "b"),
+            line(.deletion, old: 3, "c"),
+            line(.addition, new: 2, "B"),
+            line(.context, old: 4, new: 3, "d"),
+            line(.addition, new: 4, "e"),
+        ])]
+    )
+
+    @Test func sideBySideRowsPairRemovedAndAddedLinesAndLeaveTheShorterSideEmpty() {
+        let hunk = Self.blockFile.hunks[0]
+
+        #expect(PickyReviewLinePairing.splitRows(hunk) == [
+            .init(left: 0, right: 0),
+            .init(left: 1, right: 3),
+            .init(left: 2, right: nil),
+            .init(left: 4, right: 4),
+            .init(left: nil, right: 5),
+        ])
+        #expect(PickyReviewLinePairing.partners(hunk) == [1: 3, 3: 1])
+    }
+
+    @Test func commentsFollowTheirSideInBothLayouts() {
+        let path = Self.blockFile.path
+        let onRemoved = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .old, startLine: 2, endLine: 3, baseScope: .uncommitted), excerpt: "", text: "removed")
+        let onUnchangedOld = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .old, startLine: 4, endLine: 4, baseScope: .uncommitted), excerpt: "", text: "left of d")
+        let onAdded = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .new, startLine: 2, endLine: 2), excerpt: "", text: "added")
+        let comments = [onRemoved, onUnchangedOld, onAdded]
+
+        let split = PickyReviewDiffRowBuilder.build(files: [Self.blockFile], scope: .uncommitted, layout: .split, collapsedPaths: [], comments: comments, draft: nil).rows
+        func row(_ left: Int?, _ right: Int?) -> PickyReviewDiffRow { .splitLine(PickyReviewSplitRef(file: 0, hunk: 0, left: left, right: right)) }
+        #expect(split == [
+            .fileHeader(file: 0), .hunkHeader(file: 0, hunk: 0),
+            row(0, 0),
+            row(1, 3), .comment(index: 2),
+            row(2, nil), .comment(index: 0),
+            row(4, 4), .comment(index: 1),
+            row(nil, 5),
+            .fileGap(file: 0),
+        ])
+
+        // The single column shows the same comments after the same lines,
+        // including one left on the old side of an unchanged line.
+        let unified = PickyReviewDiffRowBuilder.build(files: [Self.blockFile], scope: .uncommitted, collapsedPaths: [], comments: comments, draft: nil).rows
+        func line(_ index: Int) -> PickyReviewDiffRow { .line(PickyReviewLineRef(file: 0, hunk: 0, line: index)) }
+        #expect(unified == [
+            .fileHeader(file: 0), .hunkHeader(file: 0, hunk: 0),
+            line(0), line(1), line(2), .comment(index: 0), line(3), .comment(index: 2), line(4), .comment(index: 1), line(5),
+            .fileGap(file: 0),
+        ])
+    }
+
+    @Test func aSideBySideSelectionAnchorsOnTheHalfItStartedIn() {
+        let lines = Self.blockFile.hunks[0].lines
+
+        // Left half: removed lines and the unchanged line by their old numbers.
+        #expect(PickyReviewDraftAnchor.anchor(path: "f", lines: [lines[2], lines[4]], side: .old)
+            == PickyReviewLineAnchor(path: "f", side: .old, startLine: 3, endLine: 4))
+        // Right half: added lines and the unchanged line by their new numbers.
+        #expect(PickyReviewDraftAnchor.anchor(path: "f", lines: [lines[3], lines[4], lines[5]], side: .new)
+            == PickyReviewLineAnchor(path: "f", side: .new, startLine: 2, endLine: 4))
+        // Only added lines on the left side has nothing to anchor to.
+        #expect(PickyReviewDraftAnchor.anchor(path: "f", lines: [lines[3]], side: .old) == nil)
+    }
+
+    @Test func changedWordsAreFoundBetweenPairedLines() throws {
+        let rename = try #require(PickyReviewInlineDiff.changes(old: "let total = compute(price)", new: "let total = compute(price, tax)"))
+        #expect(rename.old.isEmpty)
+        #expect(rename.new == [NSRange(location: 25, length: 5)])
+
+        let word = try #require(PickyReviewInlineDiff.changes(old: "import styled from 'styled-components';", new: "import { css } from 'styled-components';"))
+        #expect(word.old == [NSRange(location: 7, length: 6)])
+        #expect(word.new == [NSRange(location: 7, length: 7)])
+
+        // UTF-16 ranges for Korean text.
+        let korean = try #require(PickyReviewInlineDiff.changes(old: "// 기존 값을 쓴다", new: "// 새 값을 쓴다"))
+        #expect(korean.old == [NSRange(location: 3, length: 2)])
+        #expect(korean.new == [NSRange(location: 3, length: 1)])
+
+        // Rewritten lines get no emphasis rather than tinting every word.
+        #expect(PickyReviewInlineDiff.changes(old: "return a", new: "throw ValidationError.missingField(name)") == nil)
+        #expect(PickyReviewInlineDiff.changes(old: "same", new: "same") == .init(old: [], new: []))
+    }
+
     // MARK: File viewer markers
 
     @Test func changeMarksPlaceAddedModifiedAndRemovedLinesInTheWholeFile() {

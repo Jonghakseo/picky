@@ -37,15 +37,30 @@ required = sys.argv[2:]
 with open(path, "r", encoding="utf-8") as handle:
     catalog = json.load(handle)
 
+def string_units(localization):
+    """A plain entry has one stringUnit; a plural or device entry has one per
+    variation (for example `variations.plural.one`). Every one must be done."""
+    if "stringUnit" in localization:
+        return [("", localization["stringUnit"])]
+    units = []
+    for kind, cases in localization.get("variations", {}).items():
+        for case, nested in cases.items():
+            units += [(f"{kind}.{case}{suffix}", unit) for suffix, unit in string_units(nested)]
+    return units
+
 missing = []
 for key, entry in catalog.get("strings", {}).items():
     localizations = entry.get("localizations", {})
     for language in required:
-        unit = localizations.get(language, {}).get("stringUnit", {})
-        value = unit.get("value", "")
-        state = unit.get("state", "")
-        if not value or state in {"new", "needs_review"}:
-            missing.append((key, language, state or "(no value)"))
+        units = string_units(localizations.get(language, {}))
+        if not units:
+            missing.append((key, language, "(no value)"))
+        for variation, unit in units:
+            value = unit.get("value", "")
+            state = unit.get("state", "")
+            if not value or state in {"new", "needs_review"}:
+                label = f"{language} {variation}".strip()
+                missing.append((key, label, state or "(no value)"))
 
 if missing:
     print(f"❌ {len(missing)} missing translations across {len(required)} required languages:")

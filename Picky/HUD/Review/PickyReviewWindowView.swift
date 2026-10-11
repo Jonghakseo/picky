@@ -86,6 +86,19 @@ struct PickyReviewToolbar: View {
                     }
                 )
             }
+            if store.mode == .changes, store.loadedRepository?.isGitRepository == true {
+                PickyReviewSegmentedControl(
+                    segments: [
+                        .init(id: PickyReviewDiffLayout.unified.rawValue, title: L10n.t("hud.review.layout.unified"), systemImage: "text.alignleft"),
+                        .init(id: PickyReviewDiffLayout.split.rawValue, title: L10n.t("hud.review.layout.split"), systemImage: "rectangle.split.2x1"),
+                    ],
+                    selectedID: store.layout.rawValue,
+                    accessibilityLabel: L10n.t("hud.review.layout.accessibilityLabel"),
+                    onSelect: { id in
+                        if let layout = PickyReviewDiffLayout(rawValue: id) { store.select(layout: layout) }
+                    }
+                )
+            }
             Button(action: { store.refresh() }) {
                 Image(systemName: "arrow.clockwise")
                     .font(PickyHUDTypography.supportingSemibold)
@@ -121,6 +134,8 @@ struct PickyReviewSegmentedControl: View {
     struct Segment: Identifiable {
         let id: String
         let title: String
+        /// Shown instead of the title, which stays the tooltip and accessibility label.
+        var systemImage: String?
         var isEnabled = true
         var help: String?
     }
@@ -135,16 +150,24 @@ struct PickyReviewSegmentedControl: View {
             ForEach(segments) { segment in
                 let isSelected = segment.id == selectedID
                 Button(action: { onSelect(segment.id) }) {
-                    Text(segment.title)
-                        .font(PickyHUDTypography.supportingMedium)
-                        .foregroundColor(isSelected ? DS.Colors.textPrimary : DS.Colors.textSecondary)
-                        .padding(.horizontal, DS.Spacing.space3)
-                        .frame(height: PickyComposerToolbarMetrics.controlSize - DS.Spacing.space1)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
-                                .fill(isSelected ? DS.Colors.surface1 : .clear)
-                        )
-                        .contentShape(Rectangle())
+                    Group {
+                        if let systemImage = segment.systemImage {
+                            Image(systemName: systemImage)
+                                .font(PickyHUDTypography.supportingSemibold)
+                                .accessibilityLabel(segment.title)
+                        } else {
+                            Text(segment.title)
+                                .font(PickyHUDTypography.supportingMedium)
+                        }
+                    }
+                    .foregroundColor(isSelected ? DS.Colors.textPrimary : DS.Colors.textSecondary)
+                    .padding(.horizontal, DS.Spacing.space3)
+                    .frame(height: PickyComposerToolbarMetrics.controlSize - DS.Spacing.space1)
+                    .background(
+                        RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
+                            .fill(isSelected ? DS.Colors.surface1 : .clear)
+                    )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!segment.isEnabled)

@@ -59,6 +59,26 @@ nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
     }
 }
 
+/// Where the chosen diff layout lives between windows and app runs.
+struct PickyReviewLayoutPreference {
+    let load: () -> PickyReviewDiffLayout
+    let save: (PickyReviewDiffLayout) -> Void
+
+    /// Not persisted: tests and previews.
+    static var inMemory: PickyReviewLayoutPreference {
+        PickyReviewLayoutPreference(load: { .unified }, save: { _ in })
+    }
+
+    @MainActor
+    static func backed(by settingsStore: PickySettingsStore) -> PickyReviewLayoutPreference {
+        let persistence = PickySettingsPersistenceCoordinator.shared(for: settingsStore)
+        return PickyReviewLayoutPreference(
+            load: { settingsStore.load().reviewDiffLayout },
+            save: { layout in persistence.enqueue { $0.reviewDiffLayout = layout } }
+        )
+    }
+}
+
 /// How the window reaches the Pickle that owns it.
 struct PickyReviewSessionContext {
     let sessionID: String
@@ -100,8 +120,12 @@ final class PickyReviewStore: ObservableObject {
 
     let sessionID: String
     let cwd: String?
+    /// Syntax colors for both viewers; results arrive through its callbacks, not
+    /// published state, so coloring never re-renders the SwiftUI chrome.
+    let syntax = PickyReviewSyntaxService()
     @Published private(set) var title: String
     @Published private(set) var mode: PickyReviewMode = .changes
+    @Published private(set) var layout: PickyReviewDiffLayout
     @Published private(set) var scope: PickyReviewScope = .uncommitted
     @Published private(set) var repository: Phase<PickyReviewRepository?> = .idle
     @Published private(set) var diff: Phase<PickyReviewDiff> = .idle
@@ -136,6 +160,7 @@ final class PickyReviewStore: ObservableObject {
 
     private var context: PickyReviewSessionContext
     private let loader: PickyReviewLoading
+    private let layoutPreference: PickyReviewLayoutPreference
     private var diffsByScope: [PickyReviewScope: PickyReviewDiff] = [:]
     private var sessionToken = 0
     private var viewedFingerprints: [String: Int] = [:]
@@ -149,12 +174,18 @@ final class PickyReviewStore: ObservableObject {
     private var fileToken = 0
     private var scrollToken = 0
 
-    init(context: PickyReviewSessionContext, loader: PickyReviewLoading = PickyReviewLiveLoader()) {
+    init(
+        context: PickyReviewSessionContext,
+        loader: PickyReviewLoading = PickyReviewLiveLoader(),
+        layoutPreference: PickyReviewLayoutPreference = .inMemory
+    ) {
         self.context = context
         self.sessionID = context.sessionID
         self.cwd = context.cwd
         self.title = context.title
         self.loader = loader
+        self.layoutPreference = layoutPreference
+        self.layout = layoutPreference.load()
     }
 
     func update(context: PickyReviewSessionContext) {
@@ -409,6 +440,18 @@ final class PickyReviewStore: ObservableObject {
         return Task { await loadDiff(scope: next, repository: repository) }
     }
 
+    /// Switches between one column and side by side, keeping the current file in view.
+    func select(layout next: PickyReviewDiffLayout) {
+        guard layout != next else { return }
+        layout = next
+        layoutPreference.save(next)
+        rebuildDiffRows()
+        if let path = currentDiffPath {
+            scrollToken += 1
+            diffScrollRequest = ScrollRequest(path: path, line: nil, token: scrollToken)
+        }
+    }
+
     /// Scrolls the diff to `path`, expanding it when it is collapsed.
     func revealInChanges(path: String, line: Int? = nil) {
         mode = .changes
@@ -577,6 +620,7 @@ final class PickyReviewStore: ObservableObject {
         let output = PickyReviewDiffRowBuilder.build(
             files: diffFiles,
             scope: diff.value?.scope ?? scope,
+            layout: layout,
             collapsedPaths: collapsedPaths,
             comments: comments,
             draft: draft

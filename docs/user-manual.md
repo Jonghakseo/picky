@@ -456,11 +456,13 @@ Each Pickle can open a separate window for reviewing its folder:
 - The branch label in the details popover opens everything the branch changed since it forked from `origin/HEAD`, `origin/main`, or `origin/master`, working tree included.
 - The **View changes and files** button in the card header is always available. It opens uncommitted changes when there are any, then the whole branch, and otherwise the file tree.
 
-**Changes** shows every changed file in one continuous list with sticky file headers. Diffs over 800 changed lines, lockfiles, string catalogs, and other generated files start collapsed; binary files show a notice instead of lines. Marking a file **Viewed** collapses it and counts toward the review progress in the sidebar.
+**Changes** shows every changed file in one continuous list with sticky file headers. The layout button in the toolbar switches between one column and side by side (old file on the left, new file on the right); the choice is remembered for new windows. In a pair of removed and added lines, the words that changed get a stronger tint. Diffs over 800 changed lines, lockfiles, string catalogs, and other generated files start collapsed; binary files show a notice instead of lines. Marking a file **Viewed** collapses it and counts toward the review progress in the sidebar.
 
 **Files** shows the whole repository tree (or the folder, outside Git) and opens any file with line numbers. Changed lines from the selected scope are marked in the gutter: green for added, amber for modified, and a red wedge where lines were removed. The previous/next arrows jump between changes.
 
-Click or drag over lines in either view to open an inline comment editor right below them. `⌘↩` adds the comment and `esc` cancels. Saved comments can be edited or deleted until they are sent; a comment on a line that exists in both views shows in both. **Send to Pickle** sends all unsent comments, with the commented lines quoted, plus the optional overall comment as one follow-up. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Closing the window keeps unsent comments until Picky quits.
+Code is colored for Swift, JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`), TypeScript (`.ts`, `.tsx`), JSON, and shell scripts; other files stay in the plain text color. Colors appear a moment after the lines when a file is large.
+
+Click or drag over lines in either view to open an inline comment editor right below them. In the side-by-side layout, the half you start in decides whether the comment is on the old or the new code. `⌘↩` adds the comment and `esc` cancels. Saved comments can be edited or deleted until they are sent; a comment on a line that exists in both views shows in both. **Send to Pickle** sends all unsent comments, with the commented lines quoted, plus the optional overall comment as one follow-up. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Closing the window keeps unsent comments until Picky quits.
 
 Interactions:
 

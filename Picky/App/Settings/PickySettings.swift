@@ -806,6 +806,8 @@ struct PickySettings: Codable, Equatable {
     /// Last user-selected outline visibility for detached markdown report viewers.
     /// Shared across reports so each newly opened viewer restores the most recent choice.
     var reportViewerOutlinePresented: Bool
+    /// Last diff layout chosen in a review window; new windows open with it.
+    var reviewDiffLayout: PickyReviewDiffLayout
     /// Persisted dock layout for user-created Pickle groups. Source of truth
     /// for top-level icon/group order; ungrouped sessions live as
     /// `.session(id)` entries and groups as `.group(PickyDockGroup)` with
@@ -915,6 +917,7 @@ struct PickySettings: Codable, Equatable {
         pinnedPickleCwds: [String] = [],
         detachedPanelFrames: [String: PickyDetachedPanelFrame] = [:],
         reportViewerOutlinePresented: Bool = false,
+        reviewDiffLayout: PickyReviewDiffLayout = .unified,
         dockLayout: PickyDockLayout = .empty,
         remoteAccess: PickyRemoteAccessSettings = .defaults
     ) {
@@ -998,6 +1001,7 @@ struct PickySettings: Codable, Equatable {
         self.recentPickleCwds = PickySettings.normalizedRecentPickleCwds(recentPickleCwds, excluding: normalizedPinnedPickleCwds)
         self.detachedPanelFrames = detachedPanelFrames
         self.reportViewerOutlinePresented = reportViewerOutlinePresented
+        self.reviewDiffLayout = reviewDiffLayout
         self.dockLayout = dockLayout
         self.remoteAccess = remoteAccess
     }
@@ -1098,6 +1102,7 @@ struct PickySettings: Codable, Equatable {
             pinnedPickleCwds: [],
             detachedPanelFrames: [:],
             reportViewerOutlinePresented: false,
+            reviewDiffLayout: .unified,
             dockLayout: .empty,
             remoteAccess: .defaults
         )
@@ -1236,6 +1241,7 @@ struct PickySettings: Codable, Equatable {
         case pinnedPickleCwds
         case detachedPanelFrames
         case reportViewerOutlinePresented
+        case reviewDiffLayout
         case dockLayout
         case remoteAccess
     }
@@ -1334,6 +1340,8 @@ struct PickySettings: Codable, Equatable {
         )
         detachedPanelFrames = try container.decodeIfPresent([String: PickyDetachedPanelFrame].self, forKey: .detachedPanelFrames) ?? defaults.detachedPanelFrames
         reportViewerOutlinePresented = try container.decodeIfPresent(Bool.self, forKey: .reportViewerOutlinePresented) ?? defaults.reportViewerOutlinePresented
+        // An unknown value (written by a newer build) falls back instead of failing the whole file.
+        reviewDiffLayout = (try? container.decodeIfPresent(PickyReviewDiffLayout.self, forKey: .reviewDiffLayout)) ?? defaults.reviewDiffLayout
         // Missing dockLayout means the user is on a pre-grouping build. Decode
         // as empty and let `PickySessionListViewModel` rehydrate from the
         // legacy manualOrder UserDefaults so existing reorders survive the

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -256,5 +256,69 @@ describe("Task to Pickle handoff", () => {
     expect(workers[1].options).toMatchObject({ sessionFile: workers[0].options.sessionFile, scopeApproved: true });
     expect(workers[1].inputs[0].revision).toBe(2);
     expect(workers[1].inputs[0].prompt).toContain("Production-level code work within this scope is approved");
+  });
+});
+
+describe("settled Task retention", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.parse("2026-11-20T00:00:00.000Z");
+  const old = new Date(now - 31 * DAY).toISOString();
+  const recent = new Date(now - 5 * DAY).toISOString();
+  const id = (n: number) => `task-0000000${n}-0000-4000-8000-000000000000`;
+
+  function seed(root: string, records: Array<Record<string, unknown>>, decisions: unknown[] = []) {
+    writeFileSync(path.join(root, "tasks.json"), JSON.stringify(records.map((record) => ({
+      revision: 1, title: "t", cwd: desktop, instructions: ["do it"], readonly: false, createdAt: old, ...record,
+    }))));
+    for (const record of records) {
+      mkdirSync(path.join(root, String(record.id)), { recursive: true });
+      writeFileSync(path.join(root, String(record.id), "session.jsonl"), "{}\n");
+    }
+    writeFileSync(path.join(root, "decisions.json"), JSON.stringify(decisions));
+  }
+
+  function open(root: string, purgeSettledTasks: boolean) {
+    const service = new MainTaskService({
+      directory: root, maxConcurrency: 4, createWorker: (o, e) => new FakeWorker(o, e), evaluate: async () => choice,
+      createPickle: async () => ({ sessionId: "p" }), defaultCwd: () => defaultFolder, log: () => {},
+      purgeSettledTasks, now: () => now,
+    });
+    services.push(service);
+    return service;
+  }
+
+  it("deletes old delivered Tasks with their private folders and keeps anything still owed or referenced", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "main-task-retention-"));
+    roots.push(root);
+    seed(root, [
+      { id: id(1), status: "completed", updatedAt: old, completionDelivered: true },
+      { id: id(2), status: "completed", updatedAt: old },
+      { id: id(3), status: "interrupted", updatedAt: old, interruptionNotified: false },
+      { id: id(4), status: "cancelled", updatedAt: old },
+      { id: id(5), status: "failed", updatedAt: recent, completionDelivered: true },
+      { id: id(6), status: "blocked", updatedAt: old, completionDelivered: true },
+    ], [
+      { id: "delegation-00000000-0000-4000-8000-000000000000", state: "pending", title: "x", instructions: "y", createdAt: old, updatedAt: old, fromTaskId: id(6) },
+    ]);
+
+    const service = open(root, true);
+
+    // Delivered and old: gone. A user-cancelled Task owes nothing, so it goes too.
+    // Undelivered result, unseen interruption, recent, or asked about by a pending decision: kept.
+    expect(service.listTasks().map((task) => task.id).sort()).toEqual([id(2), id(3), id(5), id(6)]);
+    expect(existsSync(path.join(root, id(1)))).toBe(false);
+    expect(existsSync(path.join(root, id(4)))).toBe(false);
+    expect(existsSync(path.join(root, id(2), "session.jsonl"))).toBe(true);
+  });
+
+  it("keeps every Task when automatic deletion is turned off", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "main-task-retention-"));
+    roots.push(root);
+    seed(root, [{ id: id(1), status: "completed", updatedAt: old, completionDelivered: true }]);
+
+    const service = open(root, false);
+
+    expect(service.listTasks().map((task) => task.id)).toEqual([id(1)]);
+    expect(existsSync(path.join(root, id(1)))).toBe(true);
   });
 });

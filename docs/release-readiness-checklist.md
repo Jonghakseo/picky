@@ -96,7 +96,7 @@
 ### 2.4 프라이버시와 디스크
 
 - [ ] 턴마다 캡처한 스크린샷(`$TMPDIR/Picky/Screenshots/`)의 보존 정책과 정리를 구현한다(`Picky/Context/PickyAppSupport.swift:88-131`). 후속 턴이 같은 경로를 다시 읽는지 먼저 확인한다.
-- [ ] Task 기록(`context.json`, `session.jsonl`, `tasks.json`)의 보존 기간과 삭제 경로를 정한다(`agentd/src/runtime/task/store.ts`, `docs/picky-task-routing-plan.md:331`).
+- [x] Task 기록(`context.json`, `session.jsonl`, `tasks.json`)의 보존 기간과 삭제 경로를 정한다. "보관한 Pickle 자동 삭제" 설정을 따라 데몬 시작 시 30일 지난 종료 Task를 지운다. 결과가 메인에 아직 전달되지 않았거나 열린 위임 결정이 참조하면 남긴다.(`agentd/src/runtime/task/store.ts`, `docs/picky-task-routing-plan.md:331`).
 - [x] 데몬 로그 회전이 자식 데몬과 같은 파일을 공유해도 상한을 지키게 한다(`PickyAgentDaemonLauncher.swift:753,1097-1108`, `PickyAgentDaemonPool.swift:193,209`). `601f3fca3`
 - [ ] 긴 세션(메시지 1,000개 이상)에서 세션 저장 시간을 측정한다. 결과가 나쁘면 append형 저장으로 바꾼다(`session-store.ts:74`).
 
@@ -186,7 +186,7 @@
 - [ ] 서비스 로고(Figma, Slack, Claude 등)의 브랜드 가이드라인 준수 확인. 고지에는 상표 안내만 넣었다.
 - [ ] 의존성이 바뀌면 `THIRD_PARTY_NOTICES.md`와 `licenses/npm-packages.txt`를 다시 만드는 스크립트를 `scripts/`에 추가.
 - [ ] `Picky/PickyProcessRunner.swift`의 `readabilityHandler`가 EOF에서 분리되지 않는다. 자연 종료한 프로세스에서 핸들러가 계속 불릴 수 있다.
-- [ ] 세션 파일 `.corrupt-<ts>` 사본의 보존 기간과 정리.
+- [x] 세션 파일 `.corrupt-<ts>` 사본의 보존 기간과 정리. 데몬 시작 시 30일 지난 사본 삭제(`SessionStore.pruneCorruptCopies`).
 - [ ] 런처 재시작 상한(5회)과 재연결 상한(30초), 썸네일 캐시(64개)는 제안값이다. 실사용에서 조정한다.
 - [ ] 에이전트 말풍선을 접근성 요소(`.group`)로 바꿨다. 자식 마크다운 텍스트가 VoiceOver에 계속 노출되는지 실기기 확인(4장과 함께).
 - [ ] PWA 사용자 버블의 전송 시각은 포커스할 요소가 없어 스크린리더로만 읽힌다.

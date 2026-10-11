@@ -72,6 +72,25 @@ export class TaskManager {
     this.persist();
   }
 
+  /**
+   * Startup retention: drops records `shouldPurge` accepts, then their private folders. The record
+   * list is saved first so a crash mid-way leaves orphan folders, never records pointing at nothing.
+   */
+  purge(shouldPurge: (record: Readonly<TaskRecord>) => boolean): string[] {
+    const removed = [...this.records.values()].filter((record) => shouldPurge(record)).map((record) => record.id);
+    if (removed.length === 0) return [];
+    for (const id of removed) this.records.delete(id);
+    this.persist();
+    for (const id of removed) {
+      try {
+        this.options.store.removeTaskFiles(id);
+      } catch {
+        // A leftover folder is harmless; the record is already gone.
+      }
+    }
+    return removed;
+  }
+
   list(): TaskRecord[] {
     return [...this.records.values()].map(copy);
   }

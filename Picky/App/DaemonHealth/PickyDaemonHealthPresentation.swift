@@ -56,6 +56,7 @@ struct PickyDaemonHealthPresentation: Equatable {
         state: PickyDaemonLifecycleState,
         terminalFailure: PickyDaemonTerminalFailure?,
         nodeSource: PickyNodeSource,
+        bundleShipsNodeRuntime: Bool = false,
         portOwner: PickyPortOwner? = nil
     ) -> PickyDaemonHealthPresentation? {
         switch state {
@@ -72,13 +73,18 @@ struct PickyDaemonHealthPresentation: Equatable {
         case .failedToStart(let message):
             let failure = terminalFailure
                 ?? PickyDaemonTerminalFailure(cause: .launchFailed, message: message)
-            return failed(failure, nodeSource: nodeSource, portOwner: portOwner)
+            return failed(failure, nodeSource: nodeSource, bundleShipsNodeRuntime: bundleShipsNodeRuntime, portOwner: portOwner)
         case .stopped, .starting, .running, .crashed:
             return nil
         }
     }
 
-    private static func failed(_ failure: PickyDaemonTerminalFailure, nodeSource: PickyNodeSource, portOwner: PickyPortOwner?) -> PickyDaemonHealthPresentation {
+    private static func failed(
+        _ failure: PickyDaemonTerminalFailure,
+        nodeSource: PickyNodeSource,
+        bundleShipsNodeRuntime: Bool,
+        portOwner: PickyPortOwner?
+    ) -> PickyDaemonHealthPresentation {
         let attempts = failure.restartAttempts > 0
             ? L10n.t("daemonHealth.meta.attempts", failure.restartAttempts)
             : nil
@@ -107,10 +113,13 @@ struct PickyDaemonHealthPresentation: Equatable {
                 secondaryActions: [.reportProblem, .viewLogs]
             )
         case .nodeMissing, .nodeUnsupported, .agentdMissing:
-            // Only the shipped bundle can be repaired by reinstalling. A developer
-            // override (PICKY_NODE_PATH, PATH node, source checkout) gets the
-            // launcher's own message, which names the variable or version to fix.
-            if nodeSource == .bundled || (failure.cause == .agentdMissing && nodeSource != .override) {
+            // Only the shipped bundle can be repaired by reinstalling. When the bundle
+            // ships its own Node, a launch that fell back to PATH node still means the
+            // shipped runtime is broken. A developer override (PICKY_NODE_PATH, PATH node
+            // with no bundled runtime, source checkout) gets the launcher's own message,
+            // which names the variable or version to fix.
+            let shippedRuntimeBroken = nodeSource == .bundled || (bundleShipsNodeRuntime && nodeSource != .override)
+            if shippedRuntimeBroken || (failure.cause == .agentdMissing && nodeSource != .override) {
                 return PickyDaemonHealthPresentation(
                     kind: .failed,
                     title: L10n.t("daemonHealth.reinstall.title"),

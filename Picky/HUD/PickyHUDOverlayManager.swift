@@ -72,6 +72,7 @@ final class PickyHUDOverlayManager {
         isDockVisible: { [weak self] in self?.visibilityStore.isVisible(for: $0) ?? false },
         screen: { [weak self] in self?.screen(for: $0) },
         hudDisplayIDs: { [weak self] in (self?.panelsByDisplayID.keys).map { $0.sorted() } ?? [] },
+        pointerDisplayID: { [weak self] in self?.displayID(at: NSEvent.mouseLocation) },
         onHealthAction: { [weak self] in self?.daemonHealthStore?.perform($0) },
         onShowHealthDetails: { [weak self] in self?.onShowDaemonHealthDetails?() }
     ))

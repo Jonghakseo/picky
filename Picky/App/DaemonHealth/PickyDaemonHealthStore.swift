@@ -27,9 +27,11 @@ final class PickyDaemonHealthStore: ObservableObject {
     private var portOwner: (port: Int, owner: PickyPortOwner)?
     private var lookupTask: Task<Void, Never>?
     private let nodeSource: PickyNodeSource
+    private let bundleShipsNodeRuntime: Bool
 
     init(launcher: PickyAgentDaemonLauncher, portOwnerLookup: @escaping PortOwnerLookup = PickyPortOwnerLookup.listeningProcess) {
         nodeSource = launcher.configuration.nodeSource
+        bundleShipsNodeRuntime = launcher.configuration.bundleShipsNodeRuntime
         self.portOwnerLookup = portOwnerLookup
         // `terminalFailure` is set before `state` changes, so reading it on each
         // state emission always pairs the final state with its cause.
@@ -42,6 +44,7 @@ final class PickyDaemonHealthStore: ObservableObject {
     /// Test and preview seam.
     init(presentation: PickyDaemonHealthPresentation?) {
         nodeSource = .bundled
+        bundleShipsNodeRuntime = true
         portOwnerLookup = { _ in nil }
         self.presentation = presentation
     }
@@ -71,7 +74,8 @@ final class PickyDaemonHealthStore: ObservableObject {
     private func recompute() {
         let owner = portOwner.flatMap { $0.port == lastFailure?.port ? $0.owner : nil }
         let next = PickyDaemonHealthPresentation.make(
-            state: lastState, terminalFailure: lastFailure, nodeSource: nodeSource, portOwner: owner
+            state: lastState, terminalFailure: lastFailure, nodeSource: nodeSource,
+            bundleShipsNodeRuntime: bundleShipsNodeRuntime, portOwner: owner
         )
         if next != presentation { presentation = next }
         if next == nil { portOwner = nil }

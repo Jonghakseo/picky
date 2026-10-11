@@ -481,6 +481,65 @@ struct PickyAgentDaemonLauncherTests {
         #expect(developer?.technicalDetail == failure.message)
     }
 
+    /// The launcher falls back to PATH node (`.external`) when the bundled node file is
+    /// gone, so `nodeSource` alone cannot tell a broken install from a developer setup.
+    @Test func brokenBundledNodeInAShippedAppGetsReinstallGuidanceEvenThoughLauncherFellBackToPathNode() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let resources = temp.appendingPathComponent("Resources", isDirectory: true)
+        try makeAgentdPackage(at: resources.appendingPathComponent("agentd", isDirectory: true), compiled: true)
+        // The Node runtime directory shipped, but its node binary is missing.
+        try FileManager.default.createDirectory(
+            at: resources.appendingPathComponent("agentd-runtime/lib/node_modules/npm", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let configuration = PickyAgentDaemonConfiguration.development(
+            appSupportRoot: temp, environment: [:], bundleResourceURL: resources
+        )
+        #expect(configuration.nodeSource == .external)
+
+        let failure = PickyDaemonTerminalFailure(cause: .nodeMissing, message: "node not found in PATH.")
+        let presentation = PickyDaemonHealthPresentation.make(
+            state: .failedToStart(failure.message), terminalFailure: failure,
+            nodeSource: configuration.nodeSource, bundleShipsNodeRuntime: configuration.bundleShipsNodeRuntime
+        )
+
+        #expect(presentation?.primaryAction == .openDownloadPage)
+        #expect(presentation?.allActions.contains(.retry) == false)
+    }
+
+    @Test func packageWithoutBundledNodeKeepsDeveloperGuidanceWhenPathNodeIsMissing() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let resources = temp.appendingPathComponent("Resources", isDirectory: true)
+        // `PICKY_SKIP_NODE_BUNDLE=1` package: agentd ships, `agentd-runtime` does not.
+        try makeAgentdPackage(at: resources.appendingPathComponent("agentd", isDirectory: true), compiled: true)
+        let configuration = PickyAgentDaemonConfiguration.development(
+            appSupportRoot: temp, environment: [:], bundleResourceURL: resources
+        )
+        #expect(configuration.bundleShipsNodeRuntime == false)
+
+        let failure = PickyDaemonTerminalFailure(cause: .nodeMissing, message: "node not found in PATH.")
+        let presentation = PickyDaemonHealthPresentation.make(
+            state: .failedToStart(failure.message), terminalFailure: failure,
+            nodeSource: configuration.nodeSource, bundleShipsNodeRuntime: configuration.bundleShipsNodeRuntime
+        )
+
+        #expect(presentation?.primaryAction == nil)
+        #expect(presentation?.technicalDetail == failure.message)
+    }
+
+    @Test func nodePathOverrideStaysDeveloperGuidanceEvenInAppThatShipsNode() {
+        let failure = PickyDaemonTerminalFailure(cause: .nodeUnsupported, message: "Node 20.1 is older than 22.19.")
+        let presentation = PickyDaemonHealthPresentation.make(
+            state: .failedToStart(failure.message), terminalFailure: failure,
+            nodeSource: .override, bundleShipsNodeRuntime: true
+        )
+
+        #expect(presentation?.primaryAction == nil)
+        #expect(presentation?.technicalDetail == failure.message)
+    }
+
     @Test func portConflictNoticeNamesTheProcessHoldingThePort() async throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
         try makeAgentdPackage(at: temp)

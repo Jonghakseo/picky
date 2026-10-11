@@ -24,8 +24,12 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 if pgrep -x xcodebuild >/dev/null; then echo "xcodebuild is running; wait for it" >&2; exit 1; fi
 command -v ffmpeg >/dev/null || { echo "ffmpeg required (brew install ffmpeg)" >&2; exit 1; }
 [ -f "$BINARY" ] || { echo "missing $BINARY; build the Picky scheme first" >&2; exit 1; }
-STALE="$(find "$ROOT/Picky" -name '*.swift' -newer "$BINARY" -print -quit)"
-[ -z "$STALE" ] || { echo "Debug build is older than $STALE; rebuild first" >&2; exit 1; }
+# A fresh git worktree has new mtimes but may match the build exactly; set
+# GUIDE_ALLOW_STALE=1 there after checking `git diff <build-commit> -- Picky`.
+if [ "${GUIDE_ALLOW_STALE:-0}" != 1 ]; then
+  STALE="$(find "$ROOT/Picky" -name '*.swift' -newer "$BINARY" -print -quit)"
+  [ -z "$STALE" ] || { echo "Debug build is older than $STALE; rebuild first" >&2; exit 1; }
+fi
 
 HARNESS_ROOT="$(mktemp -d /private/tmp/PickyGuideHarness.XXXXXX)"
 cleanup() {
@@ -51,7 +55,7 @@ xcrun swiftc -parse-as-library -enable-testing -swift-version 5 -O \
   -I "$PRODUCTS" -F "$PRODUCTS" "$BINARY" \
   -Xlinker -rpath -Xlinker "$APP/Contents/MacOS" \
   -Xlinker -rpath -Xlinker "$APP/Contents/Frameworks" \
-  "$TOOL"/Sources/Stage/*.swift "$TOOL"/Sources/Guides/*.swift \
+  $(find "$TOOL/Sources" -name '*.swift' | sort) \
   "$ROOT/PickyTests/PickyRenderGalleryRasterizer.swift" \
   "$ROOT/PickyTests/FakePickyAgentClient.swift" \
   -o "$HARNESS/Contents/MacOS/Renderer"
@@ -59,8 +63,10 @@ xcrun swiftc -parse-as-library -enable-testing -swift-version 5 -O \
 for lang in "${LANGS[@]}"; do
   echo "== $lang"
   # Test isolation keeps production singletons inert. No desktop opt-in.
-  GUIDE_LANG="$lang" \
+  GUIDE_LANG="$lang" GUIDE_PWA_DIR="${GUIDE_PWA_DIR:-$WORK/pwa/$lang}" \
   XCTestConfigurationFilePath="$HARNESS_ROOT/offscreen-fixture" \
   PICKY_PRE_PUSH_UI_EFFECT_TESTS=0 PICKY_UI_TEST_SESSION=offscreen \
     "$HARNESS/Contents/MacOS/Renderer" "$ROOT/Picky/Resources" "$WORK/$lang"
 done
+
+python3 "$TOOL/preview.py"

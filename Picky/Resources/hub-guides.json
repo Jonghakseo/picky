@@ -2,6 +2,7 @@
   {
     "id" : "voice",
     "kind" : "guide",
+    "level" : "starter",
     "publishedOn" : "2026-10-12",
     "steps" : [
       {
@@ -37,7 +38,8 @@
   {
     "id" : "quick-input",
     "kind" : "guide",
-    "publishedOn" : "2026-10-11",
+    "level" : "starter",
+    "publishedOn" : "2026-10-12",
     "steps" : [
       {
         "caption" : {
@@ -62,7 +64,8 @@
   {
     "id" : "pickle",
     "kind" : "guide",
-    "publishedOn" : "2026-10-10",
+    "level" : "starter",
+    "publishedOn" : "2026-10-12",
     "steps" : [
       {
         "caption" : {

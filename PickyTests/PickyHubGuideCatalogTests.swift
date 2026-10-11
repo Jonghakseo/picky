@@ -25,6 +25,28 @@ struct PickyHubGuideCatalogTests {
         #expect(entries.first?.coverMediaName(for: Locale(identifier: "en_US")) == "a-en.png")
     }
 
+    /// Updates lead, newest first; guides follow by level and keep their
+    /// catalog order inside a level, so a level reads as a sequence.
+    @Test func updatesLeadAndGuidesFollowLevelThenCatalogOrder() {
+        func leveled(_ id: String, _ level: String, date: String = "2026-01-01") -> String {
+            Self.entry(id, date: date).replacingOccurrences(of: #""kind":"guide","#, with: #""kind":"guide","level":"\#(level)","#)
+        }
+        let json = [
+            leveled("adv", "advanced"),
+            leveled("start-b", "starter", date: "2026-09-01"),
+            Self.entry("old-update", date: "2026-02-01"),
+            leveled("start-a", "starter"),
+            leveled("mid", "intermediate"),
+            Self.entry("new-update", date: "2026-03-01"),
+            leveled("basic", "beginner"),
+        ].joined(separator: ",")
+
+        let entries = PickyHubGuideCatalog.decode(Data("[\(json)]".utf8))
+
+        #expect(entries.map(\.id) == ["new-update", "old-update", "start-b", "start-a", "basic", "mid", "adv"])
+        #expect(entries.first { $0.id == "adv" }?.level == .advanced)
+    }
+
     @Test func entriesWithoutStepsAreDropped() {
         let data = Data("[\(Self.entry("empty", date: "2026-08-20", steps: "[]")),\(Self.entry("full", date: "2026-08-13"))]".utf8)
 

@@ -24,6 +24,16 @@ struct PickyHubGuideEntry: Codable, Identifiable, Equatable {
         }
     }
 
+    /// Difficulty for guides; updates have none.
+    enum Level: String, Codable, CaseIterable {
+        case starter
+        case beginner
+        case intermediate
+        case advanced
+
+        var titleKey: String { "hub.guides.level.\(rawValue)" }
+    }
+
     struct LocalizedText: Codable, Equatable {
         let en: String
         let ko: String
@@ -45,6 +55,7 @@ struct PickyHubGuideEntry: Codable, Identifiable, Equatable {
     let kind: Kind
     let title: LocalizedText
     let summary: LocalizedText
+    var level: Level? = nil
     /// `yyyy-MM-dd`.
     let publishedOn: String
     let steps: [Step]
@@ -70,15 +81,28 @@ enum PickyHubGuideCatalog {
         return decode(data)
     }
 
-    /// Entries without steps have nothing to show and are dropped.
+    /// Entries without steps have nothing to show and are dropped. Updates
+    /// come first, newest first; guides follow from starter to advanced in
+    /// catalog order, so a level reads as a sequence.
     static func decode(_ data: Data) -> [PickyHubGuideEntry] {
         guard let entries = try? JSONDecoder().decode([PickyHubGuideEntry].self, from: data) else { return [] }
+        let levels = PickyHubGuideEntry.Level.allCases
         return entries
             .filter { !$0.steps.isEmpty }
+            .enumerated()
             .sorted { lhs, rhs in
-                if lhs.publishedOn != rhs.publishedOn { return lhs.publishedOn > rhs.publishedOn }
-                return lhs.id < rhs.id
+                let left = lhs.element.level.flatMap { levels.firstIndex(of: $0) } ?? -1
+                let right = rhs.element.level.flatMap { levels.firstIndex(of: $0) } ?? -1
+                if left != right { return left < right }
+                if left == -1 {
+                    if lhs.element.publishedOn != rhs.element.publishedOn {
+                        return lhs.element.publishedOn > rhs.element.publishedOn
+                    }
+                    return lhs.element.id < rhs.element.id
+                }
+                return lhs.offset < rhs.offset
             }
+            .map(\.element)
     }
 
     /// Resource folders are flattened into `Contents/Resources`, so media is

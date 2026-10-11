@@ -24,21 +24,58 @@ struct PickyHubGuidesPage: View {
                     message: "hub.guides.empty.message"
                 )
             } else {
-                LazyVGrid(columns: columns, spacing: PickyHubTheme.Spacing.field) {
-                    ForEach(entries) { entry in
-                        PickyHubGuideCardView(
-                            entry: entry,
-                            isFocused: focusedGuideID == entry.id,
-                            action: { present(entry) }
-                        )
-                        .focused($focusedGuideID, equals: entry.id)
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.group) {
+                    ForEach(sections, id: \.id) { section in
+                        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                            if let titleKey = section.titleKey {
+                                Text(LocalizedStringKey(titleKey))
+                                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            grid(section.entries)
+                        }
                     }
                 }
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text("hub.guides.feed.accessibilityLabel"))
             }
         }
         .onAppear {
             if entries.isEmpty { entries = PickyHubGuideCatalog.load() }
+        }
+    }
+
+    private struct Section {
+        let id: String
+        let titleKey: String?
+        let entries: [PickyHubGuideEntry]
+    }
+
+    /// Updates first, then one section per guide level, in catalog order.
+    private var sections: [Section] {
+        var result: [Section] = []
+        let updates = entries.filter { $0.level == nil }
+        if !updates.isEmpty {
+            result.append(Section(id: "updates", titleKey: "hub.guides.section.updates", entries: updates))
+        }
+        for level in PickyHubGuideEntry.Level.allCases {
+            let items = entries.filter { $0.level == level }
+            if !items.isEmpty { result.append(Section(id: level.rawValue, titleKey: level.titleKey, entries: items)) }
+        }
+        return result
+    }
+
+    private func grid(_ items: [PickyHubGuideEntry]) -> some View {
+        LazyVGrid(columns: columns, spacing: PickyHubTheme.Spacing.field) {
+            ForEach(items) { entry in
+                PickyHubGuideCardView(
+                    entry: entry,
+                    isFocused: focusedGuideID == entry.id,
+                    action: { present(entry) }
+                )
+                .focused($focusedGuideID, equals: entry.id)
+            }
         }
     }
 

@@ -64,7 +64,7 @@ enum GuideEncoder {
 @main
 struct GuideRenderer {
     @MainActor
-    static func main() throws {
+    static func main() async throws {
         let resources = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let work = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
         let only = ProcessInfo.processInfo.environment["GUIDE_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
@@ -74,9 +74,23 @@ struct GuideRenderer {
         let layers = work.appendingPathComponent("layers", isDirectory: true)
         try FileManager.default.createDirectory(at: layers, withIntermediateDirectories: true)
         StageLayers.directory = layers
+        StageLayers.pwaDirectory = ProcessInfo.processInfo.environment["GUIDE_PWA_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+
+        // Hub pages come from the production root with an inert fixture.
+        let hub = try StageHubFixture()
+        defer { hub.removeTemporaryState() }
+        hub.statisticsStore.refresh()
+        let deadline = Date().addingTimeInterval(2)
+        while true {
+            if case .loaded = hub.statisticsStore.state { break }
+            if Date() >= deadline { throw StageError.bitmap("hub statistics did not load") }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         try LocaleManager.shared.withTemporaryChoiceForTesting(StageLang.isEnglish ? .english : .korean) {
             try StageLayerSet.renderAll()
+            try GuideCatalog.renderLayers(hub: hub)
         }
+        precondition(hub.client.usedOnlyGalleryCommands, "hub fixture sent an unexpected command")
 
         let media = resources.appendingPathComponent("HubGuides", isDirectory: true)
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)

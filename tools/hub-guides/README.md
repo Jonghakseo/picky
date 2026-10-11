@@ -4,12 +4,17 @@ Hub → **Guides & Updates** shows step-by-step guides made of GIFs and screensh
 
 | Path | Role |
 |---|---|
-| `Sources/Guides/GuideCatalog.swift` | Guide list: id, title, summary, date, steps and their captions (ko/en). Single source for the feed. |
-| `Sources/Guides/GuideClips.swift` | Timeline for each step on the staged desktop, plus the keycap overlay. |
-| `Sources/Guides/GuideCopy.swift` | Text inside the frames: spoken requests, replies, typed input. |
-| `Sources/Stage/` | Staged desktop and mock data, copied from the README promo renderer (`build/promo`). |
+| `Sources/Guides/Levels/<Level>.swift` | Guides of one level (starter, beginner, intermediate, advanced): definitions, captions (ko/en), clips, and layers only they use. Catalog order inside a level is the reading order. |
+| `Sources/Guides/GuideCatalog.swift` | Joins the levels into the feed. |
+| `Sources/Guides/GuideCore.swift` | `GuideClip`, `GuideFrame`, `GuideDefinition`, keycaps, and timeline helpers. |
+| `Sources/Guides/GuideCopy.swift` | Text inside shared frames: spoken requests, replies, typed input. |
+| `Sources/Stage/` | Staged desktop, mock data, and the Hub fixture, copied from the README promo renderer (`build/promo`). `StageLayers.renderHub` renders a Hub page; `DesktopState.windows/belowHUD/aboveHUD/top` place extra layers. |
+| `pwa/` | Headless Chrome capture of the phone web app in demo mode. |
+| `preview.py` | Writes `build/hub-guides/preview.html` for review. |
 | `Picky/Resources/hub-guides.json` | Generated catalog. Do not edit by hand. |
 | `Picky/Resources/HubGuides/` | Generated media, `guide-<id>-<step>-<ko\|en>.gif\|png`. |
+
+The review workflow (propose, check behavior, render, self-review, user review, commit) is in [runbook/hub-guides.md](../../runbook/hub-guides.md).
 
 ## What is real and what is staged
 
@@ -29,6 +34,12 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 
 tools/hub-guides/render-hub-guides.sh          # ko and en
 GUIDE_ONLY=pickle tools/hub-guides/render-hub-guides.sh ko
+
+# Phone web app captures for phone guides (once per language)
+node agentd/web/build.mjs --out /private/tmp/picky-guides-web
+node tools/hub-guides/pwa/pwa-shots.mjs /private/tmp/picky-guides-web build/hub-guides/pwa/ko
+PWA_LANG=en PWA_MAP=tools/hub-guides/pwa/pwa-demo-en.json \
+  node tools/hub-guides/pwa/pwa-shots.mjs /private/tmp/picky-guides-web build/hub-guides/pwa/en
 ```
 
 The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Intermediate layers and frames go to `build/hub-guides/<lang>/`; check a single frame there before committing a long GIF. A full run deletes and rewrites that language's `guide-*` files; `GUIDE_ONLY` rewrites only the listed guides.
@@ -36,9 +47,9 @@ The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Inte
 ## Adding a guide
 
 1. Check the behavior in `docs/user-manual.md` and the code. Captions must describe what the app does now. Name shortcuts as the setting plus its default (for example "the Push-to-Talk shortcut (Control + Option by default)") because users can change them.
-2. Add any new frame text to `GuideCopy` and its layers to `StageLayerSet.renderAll()`.
-3. Add a `GuideClip` to `GuideClips`. A clip with `stillTime` becomes a PNG; otherwise a looping GIF of `duration` seconds at 15 fps. Keep GIFs under about 8 seconds.
-4. Add the guide to `GuideCatalog.guides` and render.
+2. Render layers the guide needs in its level's `renderLayers(hub:)`.
+3. Add a `GuideClip` to the level enum. A clip with `stillTime` becomes a PNG; otherwise a looping GIF of `duration` seconds at 15 fps. Keep GIFs under about 8 seconds.
+4. Add the guide to the level's `all` and render.
 5. Run `PickyHubGuideCatalogTests`. It fails when the shipped JSON does not decode in full or names a file missing from the bundle.
 
 Keep the frame 960×600 (16:10), which the Hub viewer and cards assume (`PickyHubGuideViewerDialog.mediaAspectRatio`). Watch the bundle size reported per file.

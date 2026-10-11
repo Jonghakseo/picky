@@ -1178,6 +1178,8 @@ struct PickyToolActivity: Codable, Equatable, Identifiable {
     let subagentSummary: PickySubagentToolSummary?
     let startedAt: Date?
     let endedAt: Date?
+    /// Execution time Pi measured with a monotonic clock. Absent for older records and mock runs.
+    let durationMs: Int?
 
     init(
         toolCallId: String,
@@ -1191,7 +1193,8 @@ struct PickyToolActivity: Codable, Equatable, Identifiable {
         resultPreviewRepaired: Bool? = nil,
         subagentSummary: PickySubagentToolSummary? = nil,
         startedAt: Date? = nil,
-        endedAt: Date? = nil
+        endedAt: Date? = nil,
+        durationMs: Int? = nil
     ) {
         self.toolCallId = toolCallId
         self.name = name
@@ -1205,6 +1208,7 @@ struct PickyToolActivity: Codable, Equatable, Identifiable {
         self.subagentSummary = subagentSummary
         self.startedAt = startedAt
         self.endedAt = endedAt
+        self.durationMs = durationMs
     }
 }
 

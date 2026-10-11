@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PickyAgentSession } from "../protocol.js";
+import { runtimeEventFromPiEvent } from "../domain/pi-event-normalizer.js";
 import { RuntimeEventHandler } from "./runtime-event-handler.js";
 
 
@@ -253,6 +254,24 @@ describe("RuntimeEventHandler", () => {
         },
       }),
     ]);
+  });
+
+  it("stores the execution time Pi measured for a settled tool", async () => {
+    const harness = inputHarness();
+    const piEvents = [
+      { type: "tool_execution_start", toolCallId: "bash-1", toolName: "bash", args: { command: "sleep 1" } },
+      { type: "tool_execution_end", toolCallId: "bash-1", toolName: "bash", result: { content: [{ type: "text", text: "ok" }] }, isError: false, durationMs: 1234.6 },
+      { type: "tool_execution_start", toolCallId: "legacy-1", toolName: "read", args: { path: "a.txt" } },
+      { type: "tool_execution_end", toolCallId: "legacy-1", toolName: "read", result: { content: [{ type: "text", text: "a" }] }, isError: false },
+    ];
+
+    for (const piEvent of piEvents) await harness.handler.handle("pickle-1", runtimeEventFromPiEvent(piEvent)!);
+
+    const tools = harness.current().tools;
+    expect(tools.find((tool) => tool.toolCallId === "bash-1")).toMatchObject({ status: "succeeded", durationMs: 1235 });
+    const legacy = tools.find((tool) => tool.toolCallId === "legacy-1");
+    expect(legacy).toMatchObject({ status: "succeeded" });
+    expect(legacy).not.toHaveProperty("durationMs");
   });
 
   it("preserves terminal JSON preview metadata across later sparse updates", async () => {

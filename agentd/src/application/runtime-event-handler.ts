@@ -782,6 +782,7 @@ export class RuntimeEventHandler {
       ...(subagentSummary ? { subagentSummary } : {}),
       startedAt: previous?.startedAt ?? new Date().toISOString(),
       endedAt: event.status === "running" ? previous?.endedAt : new Date().toISOString(),
+      ...(event.durationMs === undefined ? {} : { durationMs: event.durationMs }),
     };
     tools.push(nextTool);
     this.log("tool activity", { sessionId, tool: event.name, status: event.status, previewChars: event.preview?.length });

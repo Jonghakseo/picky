@@ -465,6 +465,20 @@ struct PickyToolHistoryEntryTests {
         #expect(entry.durationMs == 350)
     }
 
+    @Test func durationPrefersPiMeasuredExecutionTime() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let tool = PickyToolActivity(
+            toolCallId: "call-7",
+            name: "bash",
+            status: "succeeded",
+            startedAt: start,
+            endedAt: start.addingTimeInterval(2),
+            durationMs: 1_200
+        )
+        let entry = PickyToolHistoryRenderer.entry(from: tool, index: 7)
+        #expect(entry.durationMs == 1_200)
+    }
+
     @Test func scopeFiltersToolsByStartedAt() {
         let base = Date(timeIntervalSince1970: 1_700_000_000)
         let tools: [PickyToolActivity] = [

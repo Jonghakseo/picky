@@ -103,6 +103,7 @@ export function normalizePiEvent(event: unknown, context: PiEventNormalizationCo
 
   if (type === "tool_execution_end") {
     const result = buildToolResultPreview(piEvent.result);
+    const durationMs = toolExecutionDurationMs(piEvent.durationMs);
     return {
       kind: "tool",
       tool: {
@@ -114,6 +115,7 @@ export function normalizePiEvent(event: unknown, context: PiEventNormalizationCo
         ...(result.jsonText ? { resultJSONPreview: result.jsonText } : {}),
         ...(result.truncated ? { resultPreviewTruncated: true } : {}),
         ...(result.repaired ? { resultPreviewRepaired: true } : {}),
+        ...(durationMs === undefined ? {} : { durationMs }),
         endedAt: now,
       },
     };
@@ -211,7 +213,13 @@ function runtimeToolEvent(tool: PickyToolActivity): RuntimeEvent {
     ...(tool.resultPreviewTruncated ? { resultPreviewTruncated: true } : {}),
     ...(tool.resultPreviewRepaired ? { resultPreviewRepaired: true } : {}),
     ...(tool.subagentSummary ? { subagentSummary: tool.subagentSummary } : {}),
+    ...(tool.durationMs === undefined ? {} : { durationMs: tool.durationMs }),
   };
+}
+
+/** Pi's monotonic `execute()` time; absent from older SDKs and for tools that never ran. */
+function toolExecutionDurationMs(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
 }
 
 function completionStatusFromContext(context: PiEventNormalizationContext): NormalizedPiEvent {

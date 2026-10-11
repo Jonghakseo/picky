@@ -51,11 +51,13 @@ enum StarterGuides {
                     en: "When it finishes, the Dock icon's color shows the result. A Pickle that needs input or failed also gets a dot at the end of its row.")),
             ]
         )
-    ] }
+    ] + extraGuides }
 
     /// Layers only these guides use. Shared desktop, Dock, card, cursor, and
     /// Quick Input layers come from `StageLayerSet`.
-    static func renderLayers(hub: StageHubFixture) throws {}
+    static func renderLayers(hub: StageHubFixture) throws {
+        try renderExtraLayers(hub: hub)
+    }
 
     static let pTranslate = CGPoint(x: 560, y: 470)
     static let pDelegate = CGPoint(x: 1010, y: 330)

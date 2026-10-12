@@ -71,10 +71,10 @@ enum PickyReviewPalette {
 
 /// Fonts derived from the HUD type scale, so ⌘+/⌘- zoom reaches the tables.
 enum PickyReviewFonts {
-    static var code: NSFont { .monospacedSystemFont(ofSize: PickyHUDTypography.Size.supporting, weight: .regular) }
-    static var lineNumber: NSFont { .monospacedSystemFont(ofSize: PickyHUDTypography.Size.meta, weight: .regular) }
-    static var path: NSFont { .monospacedSystemFont(ofSize: PickyHUDTypography.Size.supporting, weight: .semibold) }
-    static var metaMonospaced: NSFont { .monospacedSystemFont(ofSize: PickyHUDTypography.Size.meta, weight: .medium) }
+    static var code: NSFont { PickyMonospacedSystemFont.font(ofSize: PickyHUDTypography.Size.supporting, weight: .regular) }
+    static var lineNumber: NSFont { PickyMonospacedSystemFont.font(ofSize: PickyHUDTypography.Size.meta, weight: .regular) }
+    static var path: NSFont { PickyMonospacedSystemFont.font(ofSize: PickyHUDTypography.Size.supporting, weight: .semibold) }
+    static var metaMonospaced: NSFont { PickyMonospacedSystemFont.font(ofSize: PickyHUDTypography.Size.meta, weight: .medium) }
     static var label: NSFont { .systemFont(ofSize: PickyHUDTypography.Size.supporting, weight: .medium) }
     static var labelSemibold: NSFont { .systemFont(ofSize: PickyHUDTypography.Size.supporting, weight: .semibold) }
     static var meta: NSFont { .systemFont(ofSize: PickyHUDTypography.Size.meta) }

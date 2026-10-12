@@ -411,8 +411,23 @@ function idleReentryStatus(session: PickyAgentSession): PickyAgentSession["statu
   return session.finalAnswer ? "completed" : "waiting_for_input";
 }
 
-export function recoverAsyncSession(session: PickyAgentSession): PickyAgentSession {
-  if (!isAsyncTracked(session) || hasQuiescentReleasedAsyncOwner(session)) return session;
+/**
+ * No runtime survives a daemon restart, so a response the previous owner was still producing
+ * ended with it. Left as `responding`, the cycle would keep the Pickle running and fence every
+ * later input as busy runtime work, even though nothing can ever finish it.
+ */
+function endInterruptedCycle(session: PickyAgentSession): PickyAgentSession {
+  const cycle = session.agentCycle;
+  if (!cycle || (cycle.phase !== "responding" && cycle.phase !== "compacting")) return session;
+  const summary = session.asyncWorkSummary;
+  const episode = summary?.episode ?? { id: cycle.cycleId, settled: false };
+  return { ...session, agentCycle: { ...cycle, phase: "settled", outcome: "cancelled" },
+    asyncWorkSummary: summary ? { ...summary, episode: { ...episode, finalizedCycleId: cycle.cycleId, outcome: "cancelled" } } : summary };
+}
+
+export function recoverAsyncSession(persisted: PickyAgentSession): PickyAgentSession {
+  if (!isAsyncTracked(persisted) || hasQuiescentReleasedAsyncOwner(persisted)) return persisted;
+  const session = endInterruptedCycle(persisted);
   const idleStatus = idleReentryStatus(session);
   const lastSummary = idleStatus === undefined
     ? session.status === "blocked" && session.lastSummary && session.lastSummary !== ASYNC_RESTART_SUMMARY ? session.lastSummary : ASYNC_RESTART_SUMMARY

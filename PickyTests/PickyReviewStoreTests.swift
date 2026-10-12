@@ -138,6 +138,40 @@ struct PickyReviewStoreTests {
         #expect(store.diffFiles.map(\.path) == [Self.changedFile.path, Self.lockfile.path])
     }
 
+    // MARK: Changes since the last load
+
+    @Test func newChangesAreMarkedWithoutMovingTheRowsUntilTheReviewerRefreshes() async {
+        let loader = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        let shownRows = store.diffRowsVersion
+
+        await store.checkForChanges()?.value
+        #expect(!store.hasNewChanges, "nothing changed yet")
+
+        // The Pickle edits another file while the reviewer reads.
+        loader.files = [Self.changedFile, Self.lockfile]
+        await store.checkForChanges()?.value
+        #expect(store.hasNewChanges)
+        #expect(store.diffRowsVersion == shownRows, "the rows on screen stay where they are")
+        #expect(store.diffFiles.map(\.path) == [Self.changedFile.path])
+
+        await store.refresh().value
+        #expect(!store.hasNewChanges)
+        #expect(store.diffFiles.map(\.path) == [Self.changedFile.path, Self.lockfile.path])
+    }
+
+    @Test func refreshingWithNothingNewLeavesTheRowsAlone() async {
+        let loader = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        let shownRows = store.diffRowsVersion
+
+        await store.refresh().value
+
+        #expect(store.diffRowsVersion == shownRows, "an unchanged diff is not rebuilt under the reviewer")
+    }
+
     // MARK: Layout
 
     @Test func choosingSideBySideRebuildsTheRowsAndSavesTheChoice() async {

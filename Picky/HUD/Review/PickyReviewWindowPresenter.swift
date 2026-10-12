@@ -105,7 +105,8 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
         let sessionID = context.sessionID
         let delegate = PickyReviewWindowDelegate(
             onClose: { [weak self] in self?.closed(sessionID: sessionID) },
-            onBecomeKey: { [weak store] in store?.refreshIfStale() }
+            onBecomeKey: { [weak store] in store?.startCheckingForChanges() },
+            onResignKey: { [weak store] in store?.stopCheckingForChanges() }
         )
         window.delegate = delegate
         windows[sessionID] = Record(window: window, delegate: delegate, frameAutosaver: frameAutosaver)
@@ -136,12 +137,15 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
 final class PickyReviewWindowDelegate: NSObject, NSWindowDelegate {
     private let onClose: () -> Void
     private let onBecomeKey: () -> Void
+    private let onResignKey: () -> Void
 
-    init(onClose: @escaping () -> Void, onBecomeKey: @escaping () -> Void) {
+    init(onClose: @escaping () -> Void, onBecomeKey: @escaping () -> Void, onResignKey: @escaping () -> Void) {
         self.onClose = onClose
         self.onBecomeKey = onBecomeKey
+        self.onResignKey = onResignKey
     }
 
     func windowWillClose(_ notification: Notification) { onClose() }
     func windowDidBecomeKey(_ notification: Notification) { onBecomeKey() }
+    func windowDidResignKey(_ notification: Notification) { onResignKey() }
 }

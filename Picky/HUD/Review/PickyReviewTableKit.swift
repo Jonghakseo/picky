@@ -371,7 +371,9 @@ final class PickyReviewLineTableView: NSTableView {
             onCancelDraft?()
             return
         }
-        if event.keyCode == 36 || event.charactersIgnoringModifiers == "c", !selectedRowIndexes.isEmpty {
+        // With Command, Control, or Option these keys belong to menus (Command-C is Copy).
+        let menuModifiers = event.modifierFlags.intersection([.command, .control, .option])
+        if menuModifiers.isEmpty, event.keyCode == 36 || event.charactersIgnoringModifiers == "c", !selectedRowIndexes.isEmpty {
             onCommentShortcut?()
             return
         }
@@ -670,7 +672,9 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
         if textView.string != body { textView.string = body }
         needsLayout = true
         needsDisplay = true
-        focus()
+        // No focus here: rows are rebuilt for many reasons, and taking focus
+        // back would pull the reviewer out of the filter or the overall comment.
+        // The viewers focus the editor through `pendingDraftFocus`.
     }
 
     private var cardRect: NSRect {

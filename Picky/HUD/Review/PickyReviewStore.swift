@@ -586,7 +586,11 @@ final class PickyReviewStore: ObservableObject {
             openFile(path: first, line: nil)
         }
         if let repository = loadedRepository {
-            Task { await reloadFilesForScopeIfNeeded(repository: repository) }
+            let session = sessionToken
+            Task {
+                guard session == sessionToken else { return }
+                await reloadFilesForScopeIfNeeded(repository: repository)
+            }
         }
     }
 
@@ -631,8 +635,13 @@ final class PickyReviewStore: ObservableObject {
         if draft != nil, draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             draft = nil
         }
+        let session = sessionToken
         return Task {
+            // Closing the window released this content; do not load it back.
+            // A load already waiting on Git is dropped by its own token.
+            guard session == sessionToken else { return }
             await loadDiff(scope: next, repository: repository)
+            guard session == sessionToken else { return }
             await reloadFilesForScopeIfNeeded(repository: repository)
         }
     }
@@ -893,5 +902,9 @@ final class PickyReviewStore: ObservableObject {
         fileRowsVersion += 1
         currentDiffPath = nil
         fileTopLine = 1
+        diffScrollRequest = nil
+        fileScrollRequest = nil
+        treeCache = [:]
+        syntax.removeAll()
     }
 }

@@ -58,6 +58,10 @@ nonisolated enum PickyUnifiedDiffParser {
                 file?.status = .added
             } else if line.hasPrefix("deleted file mode") {
                 file?.status = .deleted
+            } else if line.hasPrefix("old mode ") {
+                file?.oldMode = String(line.dropFirst("old mode ".count))
+            } else if line.hasPrefix("new mode ") {
+                file?.newMode = String(line.dropFirst("new mode ".count))
             } else if line.hasPrefix("rename from ") {
                 file?.previousPath = unquote(line.dropFirst("rename from ".count))
                 file?.status = .renamed
@@ -221,6 +225,8 @@ nonisolated enum PickyUnifiedDiffParser {
         var previousPath: String?
         var status: PickyReviewFileStatus = .modified
         var isBinary = false
+        var oldMode: String?
+        var newMode: String?
         var hunks: [PickyReviewHunk] = []
 
         init(headerPath: String?) {
@@ -235,6 +241,8 @@ nonisolated enum PickyUnifiedDiffParser {
                 previousPath: status == .renamed ? previousPath : nil,
                 status: status,
                 isBinary: isBinary,
+                oldMode: oldMode,
+                newMode: newMode,
                 hunks: hunks
             )
         }

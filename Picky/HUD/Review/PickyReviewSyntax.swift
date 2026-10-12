@@ -223,6 +223,17 @@ final class PickyReviewSyntaxService {
 
     /// A hunk's colors arrived; the key is `hunkKey(_:language:)`.
     var onHunkReady: ((Int) -> Void)?
+
+    /// Drops cached colors and waiting requests. A request already running
+    /// finishes into the empty cache.
+    func removeAll() {
+        hunks = [:]
+        hunkOrder = []
+        files = [:]
+        fileOrder = []
+        queued = []
+        requested = []
+    }
     /// A file's colors arrived; the key is `fileKey(path:lines:language:)`.
     var onFileReady: ((Int) -> Void)?
 

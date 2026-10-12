@@ -140,6 +140,73 @@ struct PickyReviewDiffTableTests {
         #expect(abs(try Self.viewerClip(in: host).bounds.minY - fileOffset) < 1, "the file is where it was")
     }
 
+    // MARK: Keyboard, focus, and selection
+
+    @Test func commandCIsLeftToTheMenusWhileCAloneOpensTheEditor() async throws {
+        let store = Self.readingStore()
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let lineRow = try #require(store.diffRows.firstIndex { if case .line = $0 { return true } else { return false } })
+        table.selectRowIndexes([lineRow], byExtendingSelection: false)
+
+        table.keyDown(with: try Self.keyEvent("c", modifiers: .command, in: window))
+        #expect(store.draft == nil, "Command-C is Copy, not a new comment")
+
+        table.keyDown(with: try Self.keyEvent("c", in: window))
+        #expect(store.draft != nil)
+    }
+
+    @Test func rebuildingRowsLeavesFocusWhereTheReviewerPutIt() async throws {
+        let store = Self.readingStore()
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.readingFiles[0].path, side: .new, startLine: 2, endLine: 2), excerpt: "step(2)", origin: .changes)
+        try await Self.settle(host)
+        #expect(window.firstResponder is NSTextView, "a new editor takes focus")
+
+        // The reviewer moves on, then something rebuilds the rows.
+        window.makeFirstResponder(nil)
+        store.toggleViewed(path: Self.readingFiles[5].path)
+        try await Self.settle(host)
+        #expect(!(window.firstResponder is NSTextView), "the editor did not pull focus back")
+    }
+
+    @Test func aSelectionAcrossHunksKeepsToTheFirstOne() async throws {
+        let file = PickyReviewFileDiff(path: "Sources/Two.swift", status: .modified, hunks: [
+            PickyReviewHunk(header: "@@ -1,3 +1,3 @@", lines: (1...3).map { PickyReviewDiffLine(kind: .context, oldNumber: $0, newNumber: $0, text: "a\($0)") }),
+            PickyReviewHunk(header: "@@ -10,3 +10,3 @@", lines: (10...12).map { PickyReviewDiffLine(kind: .context, oldNumber: $0, newNumber: $0, text: "b\($0)") }),
+        ])
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: SingleDiffLoader(files: [file])
+        )
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let lineRows = store.diffRows.indices.filter { if case .line = store.diffRows[$0] { return true } else { return false } }
+        #expect(lineRows.count == 6)
+        table.selectRowIndexes(IndexSet(lineRows), byExtendingSelection: false)
+
+        table.keyDown(with: try Self.keyEvent("c", in: window))
+
+        let anchor = try #require(store.draft?.anchor)
+        #expect(anchor.startLine == 1 && anchor.endLine == 3, "lines 4-9 are hidden between the hunks")
+    }
+
+    private static func keyEvent(_ characters: String, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 8
+        ))
+    }
+
     /// Twelve files long enough that the diff and each file scroll well past one screen.
     private static let readingFiles: [PickyReviewFileDiff] = (1...12).map { number in
         PickyReviewFileDiff(

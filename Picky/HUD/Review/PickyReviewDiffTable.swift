@@ -696,9 +696,12 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
 
     /// Turns the selected rows into a comment anchor and opens the editor
     /// under the last selected line. `side` is the half the selection started
-    /// in (side-by-side layout) or nil (single column).
+    /// in (side-by-side layout) or nil (single column). The anchor keeps to the
+    /// first selected hunk: the lines between hunks are hidden, so a range
+    /// across them would include lines the reviewer never saw.
     private func openDraft(rows: [Int], side: PickyReviewLineSide?) {
         var fileIndex: Int?
+        var hunkIndex: Int?
         var lines: [PickyReviewDiffLine] = []
         for row in rows.sorted() where row < store.diffRows.count {
             let entry: (file: Int, hunk: Int, line: Int)?
@@ -710,8 +713,9 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             default:
                 entry = nil
             }
-            guard let entry, entry.file == (fileIndex ?? entry.file) else { continue }
+            guard let entry, entry.file == (fileIndex ?? entry.file), entry.hunk == (hunkIndex ?? entry.hunk) else { continue }
             fileIndex = entry.file
+            hunkIndex = entry.hunk
             lines.append(store.diffFiles[entry.file].hunks[entry.hunk].lines[entry.line])
         }
         tableView.deselectAll(nil)
@@ -928,6 +932,11 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         case .notice(let fileIndex):
             let file = store.diffFiles[fileIndex]
             let cell = tableView.pickyReviewReuse("diff-notice") { PickyReviewNoticeCell() }
+            if !file.isBinary, file.hunks.isEmpty {
+                cell.configure(message: PickyReviewNoLinesNotice.message(for: file), detail: "", expandable: false)
+                cell.onExpand = nil
+                return cell
+            }
             let reason = PickyReviewCollapsePolicy.reason(for: file)
             let detail = L10n.t("hud.review.collapsed.lines", Int64(file.changedLineCount))
             switch reason {

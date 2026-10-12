@@ -221,6 +221,25 @@ struct PickyReviewGitServiceTests {
         #expect(diff.additions == chip.insertions)
     }
 
+    @MainActor @Test func aModeOnlyChangeSaysSoInsteadOfShowingNothing() throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try write("echo hi\n", to: "run.sh", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try git(["update-index", "--chmod=+x", "run.sh"], cwd: directory)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.appendingPathComponent("run.sh").path)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let file = try #require(try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted).file(path: "run.sh"))
+
+        #expect(file.hunks.isEmpty)
+        #expect(file.oldMode == "100644" && file.newMode == "100755")
+        let rows = PickyReviewDiffRowBuilder.build(files: [file], numbering: .files(.workingTree), collapsedPaths: [], comments: [], draft: nil).rows
+        #expect(rows == [.fileHeader(file: 0), .notice(file: 0), .fileGap(file: 0)])
+        #expect(PickyReviewNoLinesNotice.message(for: file) == L10n.t("hud.review.notice.modeChanged", "100644", "100755"))
+    }
+
     // MARK: Commits
 
     @Test func commitsAreListedNewestFirstWithWhatTheBaseAlreadyHasMarked() throws {

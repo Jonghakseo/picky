@@ -6814,6 +6814,66 @@ describe("SessionSupervisor", () => {
     expect(runtime.handle!.modelCycleDirections).toEqual(["forward"]);
   });
 
+  it("resumes a restored Pickle once when several app requests arrive in the same tick", async () => {
+    // Opening a restored Pickle card sends slash-command, autocomplete and runtime-option
+    // requests together. Each used to start its own resume, leaving a second live Pi runtime
+    // whose extensions (for example a restored delayed-action timer) later ran against it.
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-resume-same-tick-"));
+    const store = new SessionStore(dir);
+    await store.save({
+      id: "restored-same-tick",
+      title: "Restored same tick",
+      status: "completed",
+      cwd: "/tmp/product",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:10.000Z",
+      logs: ["Picky handoff: investigate", "pi session: /tmp/product-pi-session.jsonl"],
+      tools: [],
+      artifacts: [],
+      changedFiles: [],
+    });
+    const runtime = new ConcurrentResumeRuntime();
+    const supervisor = new SessionSupervisor(runtime, store);
+    await supervisor.load();
+
+    const listing = supervisor.listSlashCommands("restored-same-tick");
+    const cycling = supervisor.runtimeControls.cycleModel("restored-same-tick", "forward");
+    await settle();
+
+    expect(runtime.handles).toHaveLength(1);
+    runtime.handles[0]!.slashCommands = [{ name: "deploy", description: "Deploy", source: "extension" }];
+    runtime.handles[0]!.modelCycleResults = [{ model: "anthropic/claude-opus-4-7", thinkingLevel: "high" }];
+    runtime.resolveAll();
+
+    await expect(listing).resolves.toEqual([{ name: "deploy", description: "Deploy", source: "extension" }]);
+    await expect(cycling).resolves.toMatchObject({ currentAssistantRun: { model: "anthropic/claude-opus-4-7", thinkingLevel: "high" } });
+    expect(runtime.handles[0]!.modelCycleDirections).toEqual(["forward"]);
+  });
+
+  it("keeps the attached runtime and disposes a second one attached to the same session", async () => {
+    // A second runtime must never stay alive next to the attached one: its events would keep
+    // flowing into the session and could fail a turn the user never sent to it.
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-second-attach-"));
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("second attach"));
+    const attached = runtime.handle!;
+    attached.slashCommands = [{ name: "attached", description: "Attached runtime", source: "extension" }];
+
+    const stale = new ManualHandle(session.id);
+    stale.slashCommands = [{ name: "stale", description: "Stale runtime", source: "extension" }];
+    const attach = (supervisor as unknown as { attachRuntimeHandle(id: string, handle: RuntimeSessionHandle): Promise<RuntimeSessionHandle> }).attachRuntimeHandle.bind(supervisor);
+    const effective = await attach(session.id, stale);
+
+    await expect(supervisor.listSlashCommands(session.id)).resolves.toEqual([
+      { name: "attached", description: "Attached runtime", source: "extension" },
+    ]);
+    expect(stale.disposes).toBe(1);
+    // Callers continue with the runtime that actually owns the session.
+    expect(effective).toBe(attached);
+  });
+
   it("falls back to the main runtime command catalog when the session handle is missing", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const runtime = new ManualRuntime();
@@ -9350,6 +9410,27 @@ class DeferredResumeRuntime implements AgentRuntime {
   resolvePendingResume(): void {
     this.resolveResume?.();
     this.resolveResume = undefined;
+  }
+}
+
+class ConcurrentResumeRuntime implements AgentRuntime {
+  handles: ManualHandle[] = [];
+  private resolvers: Array<() => void> = [];
+
+  async create(_prompt: BuiltPrompt, options: { sessionId?: string }): Promise<RuntimeSessionHandle> {
+    const handle = new ManualHandle(options.sessionId ?? "manual");
+    this.handles.push(handle);
+    return handle;
+  }
+
+  async resume(_sessionFilePath: string, options: { sessionId?: string }): Promise<RuntimeSessionHandle> {
+    const handle = new ManualHandle(options.sessionId ?? "manual");
+    this.handles.push(handle);
+    return await new Promise<RuntimeSessionHandle>((resolve) => { this.resolvers.push(() => resolve(handle)); });
+  }
+
+  resolveAll(): void {
+    for (const resolve of this.resolvers.splice(0)) resolve();
   }
 }
 

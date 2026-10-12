@@ -1561,8 +1561,17 @@ export class SessionSupervisor extends EventEmitter {
   private async tryResumeRuntimeHandle(session: PickyAgentSession): Promise<RuntimeSessionHandle | undefined> {
     const attached = this.runtimeHandles.get(session.id);
     if (attached) return attached;
-    const pending = await this.pendingRuntimeHandle(session.id, "resume runtime");
-    if (pending) return pending;
+    // Checking for an in-flight resume and registering this one must stay one synchronous step.
+    // An await in between let same-tick app requests each start a resume, and the extra Pi runtime
+    // kept running its extensions (a restored delayed-action timer) against the session.
+    if (this.pendingRuntimeHandles.has(session.id)) {
+      const pending = await this.pendingRuntimeHandle(session.id, "resume runtime");
+      if (pending) return pending;
+      // That resume failed. Another caller may have attached or started one while this one waited.
+      const attachedMeanwhile = this.runtimeHandles.get(session.id);
+      if (attachedMeanwhile) return attachedMeanwhile;
+      if (this.pendingRuntimeHandles.has(session.id)) return this.pendingRuntimeHandle(session.id, "resume runtime");
+    }
     if (!this.runtime.resume) return undefined;
     const sessionFilePath = piSessionFilePathForSession(session);
     if (!sessionFilePath) return undefined;
@@ -1581,8 +1590,10 @@ export class SessionSupervisor extends EventEmitter {
         pendingHandle.reject(new Error(`Runtime resume discarded because session is ${currentBeforeAttach.status}`));
         return undefined;
       }
-      await this.attachRuntimeHandle(session.id, handle);
-      pendingHandle.resolve(handle);
+      const owner = await this.attachRuntimeHandle(session.id, handle);
+      pendingHandle.resolve(owner);
+      // Another path attached first; this resume was discarded and must not patch its state.
+      if (owner !== handle) return owner;
       await this.appendLog(session.id, `runtime reattached from pi session: ${sessionFilePath}`);
       const interrupted = await this.interruptedRuntimeLiveStatePatch(session.id);
       const current = this.mustGet(session.id);
@@ -1794,8 +1805,19 @@ export class SessionSupervisor extends EventEmitter {
   private async releaseHandleBindings(sessionId: string): Promise<void> {
     this.runtimeHandleUnsubscribes.get(sessionId)?.(); this.runtimeHandleUnsubscribes.delete(sessionId); this.runtimeHandles.delete(sessionId); await this.scheduledMessages.untrack(sessionId);
   }
-  private async attachRuntimeHandle(sessionId: string, handle: RuntimeSessionHandle): Promise<void> {
+  /**
+   * Returns the runtime that owns the session afterwards. A session has at most one live runtime:
+   * replacing the map entry used to leave the previous runtime running and subscribed, so its
+   * events kept reaching the session. A late second runtime is disposed instead.
+   */
+  private async attachRuntimeHandle(sessionId: string, handle: RuntimeSessionHandle): Promise<RuntimeSessionHandle> {
     await this.runtimeDisposalGate.waitOrDispose(sessionId, handle);
+    const existing = this.runtimeHandles.get(sessionId);
+    if (existing && existing !== handle) {
+      logAgentd("duplicate runtime discarded", { sessionId });
+      await disposeRuntimeHandle(handle, "duplicate-runtime-attach");
+      return existing;
+    }
     this.runtimeHandles.set(sessionId, handle);
     this.runtimeHandleUnsubscribes.set(sessionId, handle.subscribe((event) => {
       // Same guard as the main agent: a failed save here must not become a daemon-killing unhandled rejection.
@@ -1817,6 +1839,7 @@ export class SessionSupervisor extends EventEmitter {
     const currentAssistantRun = handle.getAssistantRunMetadata?.();
     if (currentAssistantRun) await this.patch(sessionId, { currentAssistantRun });
     await this.applyQueueUpdate(sessionId, handle.getSteeringMessages(), handle.getFollowUpMessages());
+    return handle;
   }
 
   private async applyRuntimeEvent(sessionId: string, event: RuntimeEvent): Promise<void> {

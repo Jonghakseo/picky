@@ -14,8 +14,9 @@ import Foundation
 protocol PickyReviewLoading: Sendable {
     func probe(cwd: String) async -> PickyReviewRepository?
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff
-    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing
-    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit]
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent
 }
 
 nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
@@ -50,12 +51,23 @@ nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
         return try result.get()
     }
 
-    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing {
-        await perform { PickyReviewGitService.listFiles(repository: repository) }
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] {
+        let result: Result<[PickyReviewCommit], PickyReviewLoadError> = await perform {
+            do { return .success(try PickyReviewGitService.listCommits(repository: repository)) } catch let error as PickyReviewLoadError {
+                return .failure(error)
+            } catch {
+                return .failure(.gitFailed(error.localizedDescription))
+            }
+        }
+        return try result.get()
     }
 
-    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
-        await perform { PickyReviewGitService.readFile(repository: repository, path: path) }
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
+        await perform { PickyReviewGitService.listFiles(repository: repository, revision: revision) }
+    }
+
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
+        await perform { PickyReviewGitService.readFile(repository: repository, path: path, revision: revision) }
     }
 }
 
@@ -148,6 +160,8 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var mode: PickyReviewMode = .changes
     @Published private(set) var layout: PickyReviewDiffLayout
     @Published private(set) var scope: PickyReviewScope = .uncommitted
+    /// Recent commits on `HEAD`, newest first, for the By Commit scope.
+    @Published private(set) var commits: Phase<[PickyReviewCommit]> = .idle
     /// The sidebar width the user dragged to; nil keeps the default.
     @Published private(set) var sidebarWidth: CGFloat?
     @Published private(set) var repository: Phase<PickyReviewRepository?> = .idle
@@ -185,6 +199,14 @@ final class PickyReviewStore: ObservableObject {
     private let loader: PickyReviewLoading
     private let layoutPreference: PickyReviewLayoutPreference
     private var diffsByScope: [PickyReviewScope: PickyReviewDiff] = [:]
+    private var listingsByRevision: [PickyReviewRevision: PickyReviewFileListing] = [:]
+    /// Which file versions `listing` and `openFile` hold or are loading. A
+    /// load whose revision is no longer the scope's is dropped, so the viewer
+    /// reloads whenever these differ from `scope.revision`.
+    private var listingRevision: PickyReviewRevision?
+    private var openFileRevision: PickyReviewRevision?
+    /// Reopening By Commit returns to the commit the reviewer last looked at.
+    private var lastCommitHash: String?
     private var sessionToken = 0
     private var viewedFingerprints: [String: Int] = [:]
     private var isLoadingSession = false
@@ -195,6 +217,8 @@ final class PickyReviewStore: ObservableObject {
     private var defaultCollapsedFoldersCache: Set<String>?
     private var diffToken = 0
     private var fileToken = 0
+    private var listingToken = 0
+    private var commitsToken = 0
     private var scrollToken = 0
 
     init(
@@ -233,8 +257,9 @@ final class PickyReviewStore: ObservableObject {
 
     func diffFile(path: String) -> PickyReviewFileDiff? { diff.value?.file(path: path) }
 
+    /// Comments this view can show on the file.
     func commentCount(path: String) -> Int {
-        comments.reduce(0) { $0 + ($1.anchor.path == path ? 1 : 0) }
+        comments.reduce(0) { $0 + ($1.anchor.path == path && $1.anchor.isVisible(in: scope) ? 1 : 0) }
     }
 
     func scopeDescription(_ scope: PickyReviewScope) -> String {
@@ -244,7 +269,31 @@ final class PickyReviewStore: ObservableObject {
         case .branch:
             let base = loadedRepository?.baseRef ?? "origin"
             return L10n.t("hud.review.scope.branch.detail", base)
+        case .commit(let hash):
+            return L10n.t("hud.review.scope.commit.detail", shortHash(hash))
         }
+    }
+
+    var selectedCommit: PickyReviewCommit? {
+        guard let hash = scope.commitHash else { return nil }
+        return commits.value?.first { $0.hash == hash }
+    }
+
+    /// Git's abbreviation when the commit is listed, otherwise the first seven characters.
+    func shortHash(_ hash: String) -> String {
+        commits.value?.first { $0.hash == hash }?.shortHash ?? String(hash.prefix(7))
+    }
+
+    enum CommitStep {
+        case older
+        case newer
+    }
+
+    func adjacentCommit(_ step: CommitStep) -> PickyReviewCommit? {
+        guard let hash = scope.commitHash, let list = commits.value,
+              let index = list.firstIndex(where: { $0.hash == hash }) else { return nil }
+        let next = step == .older ? index + 1 : index - 1
+        return list.indices.contains(next) ? list[next] : nil
     }
 
     // MARK: - Loading
@@ -257,6 +306,7 @@ final class PickyReviewStore: ObservableObject {
         sessionToken += 1
         let token = sessionToken
         diffsByScope = [:]
+        listingsByRevision = [:]
         return Task { await load(request: request, token: token, keepingMode: nil) }
     }
 
@@ -272,6 +322,7 @@ final class PickyReviewStore: ObservableObject {
         sessionToken += 1
         let token = sessionToken
         diffsByScope = [:]
+        listingsByRevision = [:]
         return Task { await load(request: .changes(scope), token: token, keepingMode: mode) }
     }
 
@@ -310,16 +361,40 @@ final class PickyReviewStore: ObservableObject {
                 mode = .changes
             case .files:
                 mode = .files
+                // This entry opens the current files, not a commit left open earlier.
+                if scope.commitHash != nil { scope = .uncommitted }
             }
             guard token == sessionToken else { return }
         }
-        if probed.isGitRepository { await loadDiff(scope: scope, repository: probed) }
+        if probed.isGitRepository {
+            await loadCommits(repository: probed)
+            guard token == sessionToken else { return }
+            // A commit that left the history (amended, rebased) gives way to the newest one.
+            if let hash = scope.commitHash, commits.value?.contains(where: { $0.hash == hash }) != true {
+                scope = commits.value?.first.map { .commit($0.hash) } ?? .uncommitted
+            }
+            await loadDiff(scope: scope, repository: probed)
+        }
         guard token == sessionToken else { return }
-        await loadListing(repository: probed, token: token)
+        await loadListing(repository: probed)
         if let path = openFilePath {
             await loadOpenFile(path: path, repository: probed)
         } else if mode == .files, let first = currentDiffPath {
             openFile(path: first, line: nil)
+        }
+    }
+
+    private func loadCommits(repository: PickyReviewRepository) async {
+        commitsToken += 1
+        let token = commitsToken
+        if commits.value == nil { commits = .loading }
+        do {
+            let loaded = try await loader.listCommits(repository: repository)
+            guard token == commitsToken else { return }
+            commits = .loaded(loaded)
+        } catch {
+            guard token == commitsToken else { return }
+            commits = .failed(Self.message(for: error))
         }
     }
 
@@ -386,23 +461,61 @@ final class PickyReviewStore: ObservableObject {
         rebuildFileRows()
     }
 
-    private func loadListing(repository: PickyReviewRepository, token: Int) async {
-        if listing.value == nil { listing = .loading }
-        let loaded = await loader.listFiles(repository: repository)
-        guard token == sessionToken else { return }
-        listing = .loaded(loaded)
-        treeCache = [:]
+    /// The file list for the current scope's files: the working tree, or the commit.
+    private func loadListing(repository: PickyReviewRepository) async {
+        listingToken += 1
+        let token = listingToken
+        let revision = scope.revision
+        if let cached = listingsByRevision[revision] {
+            listingRevision = revision
+            setListing(cached)
+            return
+        }
+        // Keep the old list on screen while the same files reload; another revision's list would mislead.
+        if listing.value == nil || listingRevision != revision { listing = .loading }
+        listingRevision = revision
+        let loaded = await loader.listFiles(repository: repository, revision: revision)
+        guard token == listingToken else { return }
+        guard scope.revision == revision else {
+            listingRevision = nil
+            return
+        }
+        listingsByRevision[revision] = loaded
+        setListing(loaded)
+    }
+
+    private func setListing(_ loaded: PickyReviewFileListing) {
+        if listing != .loaded(loaded) {
+            listing = .loaded(loaded)
+            treeCache = [:]
+        }
     }
 
     private func loadOpenFile(path: String, repository: PickyReviewRepository) async {
         fileToken += 1
         let token = fileToken
-        if openFile.value == nil { openFile = .loading }
-        let content = await loader.readFile(repository: repository, path: path)
+        let revision = scope.revision
+        if openFile.value == nil || openFileRevision != revision { openFile = .loading }
+        openFileRevision = revision
+        let content = await loader.readFile(repository: repository, path: path, revision: revision)
         guard token == fileToken, openFilePath == path else { return }
+        guard scope.revision == revision else {
+            openFileRevision = nil
+            return
+        }
         openFile = .loaded(content)
         recomputeOpenFileMarks()
         rebuildFileRows()
+    }
+
+    /// The Files viewer follows the scope's files. Its list and open file reload
+    /// only when it is showing, or when it comes back after the scope changed.
+    private func reloadFilesForScopeIfNeeded(repository: PickyReviewRepository) async {
+        guard mode == .files else { return }
+        if listingRevision != scope.revision { await loadListing(repository: repository) }
+        if let path = openFilePath, openFileRevision != scope.revision {
+            await loadOpenFile(path: path, repository: repository)
+        }
     }
 
     static func message(for error: Error) -> String {
@@ -450,8 +563,12 @@ final class PickyReviewStore: ObservableObject {
     func select(mode next: PickyReviewMode) {
         guard mode != next else { return }
         mode = next
-        if next == .files, openFilePath == nil, let first = currentDiffPath ?? diffFiles.first?.path {
+        guard next == .files else { return }
+        if openFilePath == nil, let first = currentDiffPath ?? diffFiles.first?.path {
             openFile(path: first, line: nil)
+        }
+        if let repository = loadedRepository {
+            Task { await reloadFilesForScopeIfNeeded(repository: repository) }
         }
     }
 
@@ -459,9 +576,48 @@ final class PickyReviewStore: ObservableObject {
     func select(scope next: PickyReviewScope) -> Task<Void, Never>? {
         guard scope != next, let repository = loadedRepository,
               PickyReviewEntryPolicy.effectiveScope(next, repository: repository) == next else { return nil }
+        return switchScope(to: next, repository: repository)
+    }
+
+    /// The toolbar's scope control. By Commit opens the commit looked at last,
+    /// or the newest one.
+    @discardableResult
+    func select(scopeKind kind: PickyReviewScopeKind) -> Task<Void, Never>? {
+        switch kind {
+        case .uncommitted: return select(scope: .uncommitted)
+        case .branch: return select(scope: .branch)
+        case .commits:
+            guard scope.commitHash == nil, let list = commits.value, let newest = list.first else { return nil }
+            let hash = lastCommitHash.flatMap { last in list.contains { $0.hash == last } ? last : nil } ?? newest.hash
+            return select(commit: hash)
+        }
+    }
+
+    @discardableResult
+    func select(commit hash: String) -> Task<Void, Never>? {
+        guard scope != .commit(hash), let repository = loadedRepository, repository.isGitRepository else { return nil }
+        return switchScope(to: .commit(hash), repository: repository)
+    }
+
+    /// Steps to the next older or newer commit in the list.
+    @discardableResult
+    func selectAdjacentCommit(_ step: CommitStep) -> Task<Void, Never>? {
+        guard let commit = adjacentCommit(step) else { return nil }
+        return select(commit: commit.hash)
+    }
+
+    private func switchScope(to next: PickyReviewScope, repository: PickyReviewRepository) -> Task<Void, Never> {
         scope = next
+        if let hash = next.commitHash { lastCommitHash = hash }
         diffScrollOffset = nil
-        return Task { await loadDiff(scope: next, repository: repository) }
+        // An empty editor the new view cannot show would block every other comment.
+        if let draft, !draft.anchor.isVisible(in: next), draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.draft = nil
+        }
+        return Task {
+            await loadDiff(scope: next, repository: repository)
+            await reloadFilesForScopeIfNeeded(repository: repository)
+        }
     }
 
     /// Saves the dragged sidebar width; nil returns to the default.
@@ -560,7 +716,7 @@ final class PickyReviewStore: ObservableObject {
             pendingDraftFocus = true
             return false
         }
-        let anchor = anchor.side == .old ? anchor.removed(in: scope) : anchor
+        let anchor = anchor.numbered(in: scope)
         draft = PickyReviewDraft(editingCommentID: nil, anchor: anchor, excerpt: excerpt, origin: origin)
         draftText = ""
         pendingDraftFocus = true
@@ -622,8 +778,10 @@ final class PickyReviewStore: ObservableObject {
     func pendingMessage() -> String? {
         PickyReviewPromptBuilder.message(
             scopeDescription: scopeDescription(scope),
+            scope: scope,
             comments: comments,
-            overallComment: overallComment
+            overallComment: overallComment,
+            shortHash: shortHash
         )
     }
 
@@ -671,7 +829,7 @@ final class PickyReviewStore: ObservableObject {
             }
             return
         }
-        fileRows = PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, comments: comments, draft: draft)
+        fileRows = PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, scope: scope, comments: comments, draft: draft)
         fileRowsVersion += 1
     }
 
@@ -686,7 +844,13 @@ final class PickyReviewStore: ObservableObject {
         diffToken += 1
         fileToken += 1
         diffsByScope = [:]
+        listingsByRevision = [:]
+        listingRevision = nil
+        openFileRevision = nil
+        commitsToken += 1
+        listingToken += 1
         diff = .idle
+        commits = .idle
         listing = .idle
         openFile = .idle
         diffRows = []

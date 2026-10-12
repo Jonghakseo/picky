@@ -47,6 +47,10 @@ struct PickyReviewWindowView: View {
                     )
                     .zIndex(1)
                     VStack(spacing: 0) {
+                        if store.scope.commitHash != nil {
+                            PickyReviewCommitBar(store: store)
+                            Divider()
+                        }
                         switch store.mode {
                         case .changes: PickyReviewChangesPane(store: store)
                         case .files: PickyReviewFilesPane(store: store)
@@ -151,18 +155,24 @@ struct PickyReviewToolbar: View {
             if store.loadedRepository?.isGitRepository == true {
                 PickyReviewSegmentedControl(
                     segments: [
-                        .init(id: PickyReviewScope.uncommitted.rawValue, title: L10n.t("hud.review.scope.uncommitted")),
+                        .init(id: PickyReviewScopeKind.uncommitted.rawValue, title: L10n.t("hud.review.scope.uncommitted")),
                         .init(
-                            id: PickyReviewScope.branch.rawValue,
+                            id: PickyReviewScopeKind.branch.rawValue,
                             title: L10n.t("hud.review.scope.branch"),
                             isEnabled: store.loadedRepository?.supportsBranchScope == true,
                             help: store.loadedRepository?.supportsBranchScope == true ? nil : L10n.t("hud.review.scope.branch.unavailable")
                         ),
+                        .init(
+                            id: PickyReviewScopeKind.commits.rawValue,
+                            title: L10n.t("hud.review.scope.commits"),
+                            isEnabled: store.commits.value?.isEmpty == false,
+                            help: commitsUnavailableHelp
+                        ),
                     ],
-                    selectedID: store.scope.rawValue,
+                    selectedID: store.scope.kind.rawValue,
                     accessibilityLabel: L10n.t("hud.review.scope.accessibilityLabel"),
                     onSelect: { id in
-                        if let scope = PickyReviewScope(rawValue: id) { store.select(scope: scope) }
+                        if let kind = PickyReviewScopeKind(rawValue: id) { store.select(scopeKind: kind) }
                     }
                 )
             }
@@ -207,6 +217,118 @@ struct PickyReviewToolbar: View {
             return store.cwd ?? ""
         }
         return store.scopeDescription(store.scope)
+    }
+
+    /// Why By Commit cannot be chosen yet; nil while the list loads or once it has commits.
+    private var commitsUnavailableHelp: String? {
+        switch store.commits {
+        case .loaded(let commits) where commits.isEmpty: L10n.t("hud.review.scope.commits.unavailable")
+        case .failed(let message): message
+        default: nil
+        }
+    }
+}
+
+// MARK: - Commit bar
+
+/// Shown while one commit is open: step to the previous or next commit, or
+/// pick any recent commit from the menu.
+struct PickyReviewCommitBar: View {
+    @ObservedObject var store: PickyReviewStore
+
+    var body: some View {
+        let commit = store.selectedCommit
+        HStack(spacing: DS.Spacing.space2) {
+            stepButton("chevron.left", help: L10n.t("hud.review.commit.previous"), step: .older)
+            stepButton("chevron.right", help: L10n.t("hud.review.commit.next"), step: .newer)
+            commitMenu(selected: commit)
+            if let commit {
+                Text(commit.subject)
+                    .font(PickyHUDTypography.supportingMedium)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(commit.subject)
+                Spacer(minLength: DS.Spacing.space2)
+                Text(Self.meta(for: commit))
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, DS.Spacing.space3)
+        .frame(height: PickyReviewMetrics.fileHeaderHeight)
+        .background(DS.Colors.surface2)
+    }
+
+    private func stepButton(_ symbol: String, help: String, step: PickyReviewStore.CommitStep) -> some View {
+        let isEnabled = store.adjacentCommit(step) != nil
+        return Button(action: { store.selectAdjacentCommit(step) }) {
+            Image(systemName: symbol)
+                .font(PickyHUDTypography.supportingSemibold)
+                .frame(width: DS.Spacing.space6, height: DS.Spacing.space6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PickyReviewSidebarRowStyle(isSelected: false))
+        .foregroundColor(DS.Colors.textSecondary)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.45)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func commitMenu(selected: PickyReviewCommit?) -> some View {
+        let commits = store.commits.value ?? []
+        let onBranch = commits.filter { !$0.isInBase }
+        let inBase = commits.filter(\.isInBase)
+        return Menu {
+            if inBase.isEmpty || onBranch.isEmpty {
+                ForEach(commits) { item(for: $0, selected: selected) }
+            } else {
+                Section(L10n.t("hud.review.commit.section.branch")) {
+                    ForEach(onBranch) { item(for: $0, selected: selected) }
+                }
+                Section(L10n.t("hud.review.commit.section.base", store.loadedRepository?.baseRef ?? "origin")) {
+                    ForEach(inBase) { item(for: $0, selected: selected) }
+                }
+            }
+        } label: {
+            HStack(spacing: DS.Spacing.space1) {
+                Text(selected?.shortHash ?? store.scope.commitHash.map(store.shortHash) ?? "")
+                    .font(PickyHUDTypography.supportingMonospacedSemibold)
+                    .foregroundColor(DS.Colors.textPrimary)
+                Image(systemName: "chevron.down")
+                    .font(PickyHUDTypography.minimumSemibold)
+                    .foregroundColor(DS.Colors.textSecondary)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(L10n.t("hud.review.commit.picker"))
+        .accessibilityLabel(L10n.t("hud.review.commit.picker"))
+        .accessibilityValue(selected.map { "\($0.shortHash) \($0.subject)" } ?? "")
+    }
+
+    /// A toggle renders as a native checked menu item for the open commit.
+    private func item(for commit: PickyReviewCommit, selected: PickyReviewCommit?) -> some View {
+        Toggle(isOn: Binding(
+            get: { commit.hash == selected?.hash },
+            set: { isOn in if isOn { store.select(commit: commit.hash) } }
+        )) {
+            // Commit text is shown as written, never looked up as a translation key.
+            Text(verbatim: "\(commit.shortHash)  \(commit.subject)")
+        }
+    }
+
+    static func meta(for commit: PickyReviewCommit) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = LocaleManager.nonisolatedEffectiveLocale
+        formatter.unitsStyle = .short
+        return L10n.t("hud.review.commit.meta", commit.author, formatter.localizedString(for: commit.date, relativeTo: Date()))
     }
 }
 
@@ -303,7 +425,7 @@ struct PickyReviewChangesPane: View {
                     } else {
                         PickyReviewEmptyState(
                             systemImage: "checkmark.circle",
-                            title: L10n.t(diff.scope == .branch ? "hud.review.empty.branch" : "hud.review.empty.uncommitted"),
+                            title: L10n.t(PickyReviewEmptyStatePresentation.titleKey(for: diff.scope)),
                             detail: store.scopeDescription(diff.scope),
                             actionTitle: L10n.t("hud.review.mode.files"),
                             action: { store.select(mode: .files) }
@@ -361,7 +483,7 @@ struct PickyReviewFilesPane: View {
         case .loaded(.missing):
             PickyReviewEmptyState(
                 systemImage: "trash",
-                title: L10n.t("hud.review.file.missing"),
+                title: L10n.t(store.scope.commitHash == nil ? "hud.review.file.missing" : "hud.review.file.missingAtCommit"),
                 detail: nil,
                 actionTitle: store.diffFile(path: path) == nil ? nil : L10n.t("hud.review.openInChanges"),
                 action: { store.revealInChanges(path: path) }
@@ -411,7 +533,10 @@ struct PickyReviewFileHeader: View {
                 Button(L10n.t("hud.review.openInChanges")) { store.revealInChanges(path: path, line: store.fileTopLine) }
                     .buttonStyle(PickyReviewTextButtonStyle())
             }
-            headerButton("arrow.up.forward.app", help: L10n.t("hud.review.file.openInDefaultApp")) { openInDefaultApp() }
+            // The default app opens the working-tree file, not the commit's version shown here.
+            if store.scope.commitHash == nil {
+                headerButton("arrow.up.forward.app", help: L10n.t("hud.review.file.openInDefaultApp")) { openInDefaultApp() }
+            }
         }
         .padding(.horizontal, DS.Spacing.space3)
         .frame(height: PickyReviewMetrics.fileHeaderHeight)
@@ -480,6 +605,17 @@ struct PickyReviewInlineNotice: View {
         .padding(.horizontal, DS.Spacing.space3)
         .frame(height: DS.Spacing.space8 - DS.Spacing.space1)
         .background(DS.Colors.surface2)
+    }
+}
+
+enum PickyReviewEmptyStatePresentation {
+    /// What an empty diff says for each scope.
+    static func titleKey(for scope: PickyReviewScope) -> String {
+        switch scope {
+        case .uncommitted: "hud.review.empty.uncommitted"
+        case .branch: "hud.review.empty.branch"
+        case .commit: "hud.review.empty.commit"
+        }
     }
 }
 

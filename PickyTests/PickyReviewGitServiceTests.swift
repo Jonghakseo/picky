@@ -149,6 +149,75 @@ struct PickyReviewGitServiceTests {
         #expect(PickyReviewGitService.readFile(repository: repository, path: "../outside.txt") == .unreadable)
     }
 
+    // MARK: Commits
+
+    @Test func commitsAreListedNewestFirstWithWhatTheBaseAlreadyHasMarked() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = try makeRepositoryWithOrigin(in: root)
+        try write("base\nmore\n", to: "notes.txt", in: directory)
+        try git(["commit", "-am", "Second: on the branch"], cwd: directory)
+        try write("base\nmore\nlast\n", to: "notes.txt", in: directory)
+        try git(["commit", "-am", "Third: newest"], cwd: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let commits = try PickyReviewGitService.listCommits(repository: repository)
+
+        #expect(commits.map(\.subject) == ["Third: newest", "Second: on the branch", "base"])
+        #expect(commits.map(\.isInBase) == [false, false, true])
+        #expect(commits.allSatisfy { $0.author == "Picky Tests" && $0.hash.hasPrefix($0.shortHash) })
+    }
+
+    @Test func aCommitShowsOnlyItsOwnChangesAgainstItsParent() throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try write("one\n", to: "a.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "first"], cwd: directory)
+        try write("one\ntwo\n", to: "a.txt", in: directory)
+        try write("b\n", to: "b.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "second"], cwd: directory)
+        // Work after the commit must not leak into it.
+        try write("one\ntwo\nthree\n", to: "a.txt", in: directory)
+        try write("untracked\n", to: "c.txt", in: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let commits = try PickyReviewGitService.listCommits(repository: repository)
+        let second = try PickyReviewGitService.loadDiff(repository: repository, scope: .commit(commits[0].hash))
+        let first = try PickyReviewGitService.loadDiff(repository: repository, scope: .commit(commits[1].hash))
+
+        #expect(second.files.map(\.path) == ["a.txt", "b.txt"])
+        #expect(second.files.map(\.status) == [.modified, .added])
+        #expect(second.additions == 2)
+        #expect(second.deletions == 0)
+        #expect(first.files.map(\.path) == ["a.txt"])
+        #expect(first.files.map(\.status) == [.added])
+    }
+
+    @Test func filesAtACommitAreListedAndReadAsTheyWereThen() throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try write("one\n", to: "a.txt", in: directory)
+        try Data([0x89, 0x50, 0x00, 0x01]).write(to: directory.appendingPathComponent("image.png"))
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "first"], cwd: directory)
+        try write("one\ntwo\n", to: "a.txt", in: directory)
+        try write("b\n", to: "b.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "second"], cwd: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let first = PickyReviewRevision.commit(try PickyReviewGitService.listCommits(repository: repository)[1].hash)
+
+        #expect(PickyReviewGitService.listFiles(repository: repository, revision: first).paths == ["a.txt", "image.png"])
+        #expect(PickyReviewGitService.readFile(repository: repository, path: "a.txt", revision: first) == .text(lines: ["one"], isTruncated: false))
+        #expect(PickyReviewGitService.readFile(repository: repository, path: "a.txt") == .text(lines: ["one", "two"], isTruncated: false))
+        #expect(PickyReviewGitService.readFile(repository: repository, path: "image.png", revision: first) == .binary)
+        #expect(PickyReviewGitService.readFile(repository: repository, path: "b.txt", revision: first) == .missing)
+        #expect(PickyReviewGitService.readFile(repository: repository, path: "../a.txt", revision: first) == .unreadable)
+    }
+
     // MARK: Helpers
 
     private func makeTemporaryDirectory() throws -> URL {
@@ -157,6 +226,22 @@ struct PickyReviewGitServiceTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // Resolve /var → /private/var so Git's top level matches the paths we pass.
         return directory.resolvingSymlinksInPath()
+    }
+
+    /// A clone-like repository whose `origin/main` holds one "base" commit.
+    private func makeRepositoryWithOrigin(in root: URL) throws -> URL {
+        let remote = root.appendingPathComponent("origin.git", isDirectory: true)
+        try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+        try git(["init", "--bare", "-b", "main"], cwd: remote)
+        let directory = root.appendingPathComponent("work", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try configureRepository(directory)
+        try git(["remote", "add", "origin", remote.path], cwd: directory)
+        try write("base\n", to: "notes.txt", in: directory)
+        try git(["add", "notes.txt"], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try git(["push", "origin", "main"], cwd: directory)
+        return directory
     }
 
     private func makeRepository() throws -> URL {

@@ -8,13 +8,61 @@
 
 import Foundation
 
-/// Which change set the review window shows. Both match the HUD git chip so the
-/// window and the chip never disagree: `.uncommitted` is the working tree
-/// against `HEAD`, `.branch` the working tree against the merge-base with the
-/// default branch. Untracked files count in both, as they do in the chip.
-nonisolated enum PickyReviewScope: String, CaseIterable, Sendable {
+/// Which change set the review window shows. The first two match the HUD git
+/// chip so the window and the chip never disagree: `.uncommitted` is the
+/// working tree against `HEAD`, `.branch` the working tree against the
+/// merge-base with the default branch. Untracked files count in both, as they
+/// do in the chip. `.commit` is one commit against its first parent.
+nonisolated enum PickyReviewScope: Hashable, Sendable {
     case uncommitted
     case branch
+    /// Full commit hash.
+    case commit(String)
+
+    var kind: PickyReviewScopeKind {
+        switch self {
+        case .uncommitted: .uncommitted
+        case .branch: .branch
+        case .commit: .commits
+        }
+    }
+
+    var commitHash: String? {
+        if case .commit(let hash) = self { return hash }
+        return nil
+    }
+
+    /// The file versions this scope's new side numbers: the working tree, or the commit.
+    var revision: PickyReviewRevision {
+        commitHash.map(PickyReviewRevision.commit) ?? .workingTree
+    }
+}
+
+/// The toolbar's scope choices; `.commits` then picks one commit.
+nonisolated enum PickyReviewScopeKind: String, CaseIterable, Sendable {
+    case uncommitted
+    case branch
+    case commits
+}
+
+/// Which version of the files a read targets.
+nonisolated enum PickyReviewRevision: Hashable, Sendable {
+    case workingTree
+    /// Full commit hash.
+    case commit(String)
+}
+
+/// One entry of the commit list, newest first.
+nonisolated struct PickyReviewCommit: Identifiable, Equatable, Sendable {
+    let hash: String
+    let shortHash: String
+    let subject: String
+    let author: String
+    let date: Date
+    /// Already part of the branch base (`origin/main`), so not new on this branch.
+    let isInBase: Bool
+
+    var id: String { hash }
 }
 
 /// The two viewers that share one window, one sidebar, and one comment list.
@@ -184,9 +232,11 @@ nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
     let side: PickyReviewLineSide
     let startLine: Int
     let endLine: Int
+    /// The scope whose file versions number this anchor. Nil for new-side
+    /// anchors in the working tree, which match every working-tree view.
     /// Removed lines are numbered in the base of one scope (`HEAD` or the
-    /// merge-base), so they only match rows of that scope's diff. Nil for new-side
-    /// anchors, which number the working tree and match everywhere.
+    /// merge-base), and both sides of a commit are numbered by that commit,
+    /// so those anchors only match rows of their own scope.
     var baseScope: PickyReviewScope?
 
     init(path: String, side: PickyReviewLineSide, startLine: Int, endLine: Int, baseScope: PickyReviewScope? = nil) {
@@ -197,13 +247,23 @@ nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
         self.baseScope = baseScope
     }
 
-    func removed(in scope: PickyReviewScope) -> PickyReviewLineAnchor {
-        PickyReviewLineAnchor(path: path, side: side, startLine: startLine, endLine: endLine, baseScope: scope)
+    /// The anchor as a comment made in `scope` stores it.
+    func numbered(in scope: PickyReviewScope) -> PickyReviewLineAnchor {
+        let base: PickyReviewScope? = scope.commitHash != nil || side == .old ? scope : nil
+        return PickyReviewLineAnchor(path: path, side: side, startLine: startLine, endLine: endLine, baseScope: base)
+    }
+
+    /// The commit whose file versions number this anchor, if any.
+    var commitHash: String? { baseScope?.commitHash }
+
+    /// Whether a view of `scope` shows this anchor's lines.
+    func isVisible(in scope: PickyReviewScope) -> Bool {
+        if scope.commitHash != nil || commitHash != nil { return baseScope == scope }
+        return side == .new || baseScope == nil || baseScope == scope
     }
 
     func covers(path: String, side: PickyReviewLineSide, line: Int, scope: PickyReviewScope) -> Bool {
-        self.path == path && self.side == side && (startLine...endLine).contains(line)
-            && (side == .new || baseScope == nil || baseScope == scope)
+        self.path == path && self.side == side && (startLine...endLine).contains(line) && isVisible(in: scope)
     }
 }
 

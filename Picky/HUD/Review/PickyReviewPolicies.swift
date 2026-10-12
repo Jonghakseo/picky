@@ -192,10 +192,11 @@ nonisolated struct PickyReviewCommentIndex {
 
     private var byKey: [Key: [Int]] = [:]
 
-    /// `scope` drops comments on removed lines of another scope's base.
+    /// `scope` drops comments numbered by other file versions: removed lines of
+    /// another scope's base, another commit, or the working tree inside a commit.
     init(comments: [PickyReviewComment], editingCommentID: UUID? = nil, scope: PickyReviewScope? = nil) {
         for (index, comment) in comments.enumerated() where comment.id != editingCommentID {
-            if comment.anchor.side == .old, let scope, let base = comment.anchor.baseScope, base != scope { continue }
+            if let scope, !comment.anchor.isVisible(in: scope) { continue }
             let key = Key(path: comment.anchor.path, side: comment.anchor.side, line: comment.anchor.endLine)
             byKey[key, default: []].append(index)
         }
@@ -360,14 +361,17 @@ nonisolated enum PickyReviewFileRow: Equatable, Sendable {
 }
 
 enum PickyReviewFileRowBuilder {
+    /// `scope` decides which version the viewer shows (the working tree or a
+    /// commit), and with it which comments number these lines.
     static func build(
         path: String,
         lineCount: Int,
+        scope: PickyReviewScope,
         comments: [PickyReviewComment],
         draft: PickyReviewDraft?
     ) -> [PickyReviewFileRow] {
-        let index = PickyReviewCommentIndex(comments: comments, editingCommentID: draft?.editingCommentID)
-        let filesDraft = draft?.origin == .files && draft?.anchor.path == path ? draft : nil
+        let index = PickyReviewCommentIndex(comments: comments, editingCommentID: draft?.editingCommentID, scope: scope)
+        let filesDraft = draft?.origin == .files && draft?.anchor.path == path && draft?.anchor.isVisible(in: scope) == true ? draft : nil
         guard lineCount > 0 else { return [] }
         var rows: [PickyReviewFileRow] = []
         rows.reserveCapacity(lineCount + comments.count + 1)
@@ -473,9 +477,13 @@ nonisolated enum PickyReviewEntryPolicy {
     }
 
     /// The scope a request may actually use. A branch request without a
-    /// resolvable base falls back to uncommitted changes.
+    /// resolvable base falls back to uncommitted changes; commits need Git.
     static func effectiveScope(_ requested: PickyReviewScope, repository: PickyReviewRepository) -> PickyReviewScope {
-        requested == .branch && !repository.supportsBranchScope ? .uncommitted : requested
+        switch requested {
+        case .branch where !repository.supportsBranchScope: .uncommitted
+        case .commit where !repository.isGitRepository: .uncommitted
+        default: requested
+        }
     }
 }
 
@@ -503,10 +511,16 @@ enum PickyReviewCommentPresentation {
 enum PickyReviewPromptBuilder {
     /// The follow-up message for unsent comments plus the overall note, or nil
     /// when there is nothing to send.
+    /// `scope` is the view the reviewer sends from. Line numbers of comments
+    /// made in a commit refer to that commit's files, so their files are
+    /// headed with the commit; when sending from a commit, working-tree
+    /// comments are headed as such so neither is read against the other.
     static func message(
         scopeDescription: String,
+        scope: PickyReviewScope = .uncommitted,
         comments: [PickyReviewComment],
-        overallComment: String
+        overallComment: String,
+        shortHash: (String) -> String = { String($0.prefix(7)) }
     ) -> String? {
         let pending = comments.filter { !$0.isSent }
         let overall = overallComment.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -517,16 +531,27 @@ enum PickyReviewPromptBuilder {
             ? L10n.t("hud.review.prompt.overallIntro")
             : L10n.t("hud.review.prompt.commentsIntro", Int64(pending.count)))
         lines.append(L10n.t("hud.review.prompt.scope", scopeDescription))
-        var order: [String] = []
-        var byPath: [String: [PickyReviewComment]] = [:]
-        for comment in pending {
-            if byPath[comment.anchor.path] == nil { order.append(comment.anchor.path) }
-            byPath[comment.anchor.path, default: []].append(comment)
+        struct Group: Hashable {
+            let path: String
+            let commit: String?
         }
-        for path in order {
+        var order: [Group] = []
+        var byGroup: [Group: [PickyReviewComment]] = [:]
+        for comment in pending {
+            let group = Group(path: comment.anchor.path, commit: comment.anchor.commitHash)
+            if byGroup[group] == nil { order.append(group) }
+            byGroup[group, default: []].append(comment)
+        }
+        for group in order {
             lines.append("")
-            lines.append("## \(path)")
-            for comment in byPath[path] ?? [] {
+            if let commit = group.commit {
+                lines.append("## \(group.path) (\(L10n.t("hud.review.prompt.atCommit", shortHash(commit))))")
+            } else if scope.commitHash != nil {
+                lines.append("## \(group.path) (\(L10n.t("hud.review.prompt.workingTree")))")
+            } else {
+                lines.append("## \(group.path)")
+            }
+            for comment in byGroup[group] ?? [] {
                 lines.append("- \(PickyReviewCommentPresentation.lineLabel(comment.anchor)): \(comment.text)")
                 for quoted in comment.excerpt.split(separator: "\n", omittingEmptySubsequences: false) {
                     lines.append("  > \(quoted)")

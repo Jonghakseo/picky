@@ -25,6 +25,11 @@ nonisolated enum PickyReviewGitService {
     static let maxUntrackedFileBytes = PickyGitRepositoryStatus.maxUntrackedFileBytes
     static let maxListedFiles = 50_000
     static let maxFileBytes = 2 * 1024 * 1024
+    /// A file at a commit larger than this is not read at all; smaller ones over
+    /// `maxFileBytes` are read and cut, like a large working-tree file.
+    static let maxCommittedFileBytes = 32 * 1024 * 1024
+    /// The commit list reaches this far back from `HEAD`.
+    static let maxListedCommits = 100
     /// Git's well-known empty tree, used as the base before the first commit.
     static let emptyTreeHash = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
     /// Heavy folders skipped when listing a folder that is not a Git repository.
@@ -66,25 +71,64 @@ nonisolated enum PickyReviewGitService {
 
     static func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) throws -> PickyReviewDiff {
         guard repository.isGitRepository else { throw PickyReviewLoadError.notGitRepository }
+        // `target` nil compares against the working tree.
         let base: String
+        var target: String?
         switch scope {
         case .uncommitted:
             base = output(["rev-parse", "--verify", "--quiet", "HEAD"], cwd: repository.root) == nil ? emptyTreeHash : "HEAD"
         case .branch:
             guard let commit = repository.baseCommit else { throw PickyReviewLoadError.noBranchBase }
             base = commit
+        case .commit(let hash):
+            // The first parent, so a merge shows what it brought in; a root commit starts from nothing.
+            base = output(["rev-parse", "--verify", "--quiet", "\(hash)^"], cwd: repository.root)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? emptyTreeHash
+            target = hash
         }
         let patch = try run(
-            ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--find-renames", base, "--"],
+            ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--find-renames", base] + (target.map { [$0] } ?? []) + ["--"],
             cwd: repository.root
         )
         var files = PickyUnifiedDiffParser.parse(patch)
-        let trackedPaths = Set(files.map(\.path))
-        for path in untrackedPaths(root: repository.root) where !trackedPaths.contains(path) {
-            files.append(untrackedFileDiff(root: repository.root, path: path))
+        if target == nil {
+            let trackedPaths = Set(files.map(\.path))
+            for path in untrackedPaths(root: repository.root) where !trackedPaths.contains(path) {
+                files.append(untrackedFileDiff(root: repository.root, path: path))
+            }
         }
         files.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         return PickyReviewDiff(scope: scope, files: files)
+    }
+
+    // MARK: - Commits
+
+    /// The most recent commits on `HEAD`, newest first. Commits the branch base
+    /// already has are marked so the list can tell new work from history.
+    static func listCommits(repository: PickyReviewRepository) throws -> [PickyReviewCommit] {
+        guard repository.isGitRepository else { throw PickyReviewLoadError.notGitRepository }
+        guard output(["rev-parse", "--verify", "--quiet", "HEAD"], cwd: repository.root) != nil else { return [] }
+        let raw = try run(
+            ["log", "--max-count=\(maxListedCommits)", "--no-color", "--format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1e", "HEAD", "--"],
+            cwd: repository.root
+        )
+        var newOnBranch: Set<Substring>?
+        if let base = repository.baseCommit {
+            let ahead = output(["rev-list", "--max-count=\(maxListedCommits)", "\(base)..HEAD"], cwd: repository.root) ?? ""
+            newOnBranch = Set(ahead.split(separator: "\n"))
+        }
+        return raw.split(separator: "\u{1e}").compactMap { record in
+            let fields = record.trimmingCharacters(in: .newlines).split(separator: "\u{1f}", maxSplits: 4, omittingEmptySubsequences: false)
+            guard fields.count == 5, !fields[0].isEmpty else { return nil }
+            return PickyReviewCommit(
+                hash: String(fields[0]),
+                shortHash: String(fields[1]),
+                subject: String(fields[4]),
+                author: String(fields[2]),
+                date: Date(timeIntervalSince1970: TimeInterval(fields[3]) ?? 0),
+                isInBase: newOnBranch.map { !$0.contains(fields[0]) } ?? false
+            )
+        }
     }
 
     private static func untrackedPaths(root: String) -> [String] {
@@ -109,7 +153,13 @@ nonisolated enum PickyReviewGitService {
 
     // MARK: - Files
 
-    static func listFiles(repository: PickyReviewRepository) -> PickyReviewFileListing {
+    static func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision = .workingTree) -> PickyReviewFileListing {
+        if repository.isGitRepository, case .commit(let hash) = revision {
+            let raw = output(["-c", "core.quotePath=false", "ls-tree", "-r", "-z", "--name-only", hash], cwd: repository.root) ?? ""
+            let paths = PickyGitRepositoryStatus.parseNullSeparatedPaths(raw)
+            let kept = Array(paths.prefix(maxListedFiles)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            return PickyReviewFileListing(paths: kept, isTruncated: paths.count > maxListedFiles)
+        }
         if repository.isGitRepository {
             let raw = output(["-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd: repository.root) ?? ""
             var seen = Set<String>()
@@ -153,18 +203,40 @@ nonisolated enum PickyReviewGitService {
         return PickyReviewFileListing(paths: paths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }, isTruncated: isTruncated)
     }
 
-    /// Reads a file under `repository.root`. Paths that escape the root are refused.
-    static func readFile(repository: PickyReviewRepository, path: String) -> PickyReviewFileContent {
+    /// Reads a file under `repository.root`, from the working tree or as it was
+    /// in a commit. Paths that escape the root are refused.
+    static func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision = .workingTree) -> PickyReviewFileContent {
+        guard resolvedURL(root: repository.root, relativePath: path) != nil else { return .unreadable }
+        if case .commit(let hash) = revision {
+            return readCommittedFile(root: repository.root, hash: hash, path: path)
+        }
         guard let url = resolvedURL(root: repository.root, relativePath: path) else { return .unreadable }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return .missing }
         guard !isDirectory.boolValue, let read = readPrefix(url: url, limit: maxFileBytes) else { return .unreadable }
-        if read.data.prefix(8_000).contains(0) { return .binary }
-        var lines = String(decoding: read.data, as: UTF8.self).components(separatedBy: "\n")
+        return textContent(read.data, isTruncated: read.isTruncated)
+    }
+
+    private static func readCommittedFile(root: String, hash: String, path: String) -> PickyReviewFileContent {
+        let object = "\(hash):\(path)"
+        guard output(["cat-file", "-t", object], cwd: root)?.trimmingCharacters(in: .whitespacesAndNewlines) == "blob" else {
+            return .missing
+        }
+        guard let size = output(["cat-file", "-s", object], cwd: root).flatMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
+              size <= maxCommittedFileBytes,
+              let data = try? runData(["cat-file", "blob", object], cwd: root) else {
+            return .unreadable
+        }
+        return textContent(data.prefix(maxFileBytes), isTruncated: data.count > maxFileBytes)
+    }
+
+    private static func textContent(_ data: Data, isTruncated: Bool) -> PickyReviewFileContent {
+        if data.prefix(8_000).contains(0) { return .binary }
+        var lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
         if lines.last == "" { lines.removeLast() }
         return .text(
             lines: lines.map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 },
-            isTruncated: read.isTruncated
+            isTruncated: isTruncated
         )
     }
 
@@ -186,6 +258,25 @@ nonisolated enum PickyReviewGitService {
 
     private static func output(_ arguments: [String], cwd: String) -> String? {
         try? run(arguments, cwd: cwd)
+    }
+
+    private static func runData(_ arguments: [String], cwd: String) throws -> Data {
+        let process = Process()
+        PickyGitRepositoryStatus.configureBackgroundGitProbeProcess(process, arguments: arguments, cwd: cwd)
+        let outputPipe = Pipe()
+        let errorPipe = Pipe()
+        process.standardOutput = outputPipe
+        process.standardError = errorPipe
+        switch PickyGitRepositoryStatus.runProcessWithTimeoutData(process, timeout: commandTimeout, outputPipe: outputPipe, errorPipe: errorPipe) {
+        case .failure(let message):
+            throw PickyReviewLoadError.gitFailed(message)
+        case .success(let exitCode, let stdout, let stderr):
+            guard exitCode == 0 else {
+                let message = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                throw PickyReviewLoadError.gitFailed(message.isEmpty ? "git exited with \(exitCode)" : message)
+            }
+            return stdout
+        }
     }
 
     private static func run(_ arguments: [String], cwd: String) throws -> String {

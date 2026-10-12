@@ -86,6 +86,10 @@ extension PickySessionListViewModel {
             lastError = L10n.t("hud.session.sync.invalidSnapshot")
             return
         }
+        composerDraftController.reconcileOptimisticMessages(
+            sessionID: card.id, messages: card.messages,
+            queuedInputs: card.queuedSteers + card.queuedFollowUps
+        )
         let isActive = storage.registry.activeSessionIDs.contains(snapshot.sessionId)
         if !wasActive && isActive {
             admitActiveSessionToDockLayout(snapshot.sessionId)
@@ -148,6 +152,10 @@ extension PickySessionListViewModel {
             lastError = L10n.t("hud.session.sync.missingInitialState")
             return
         }
+        composerDraftController.reconcileOptimisticMessages(
+            sessionID: card.id, messages: card.messages,
+            queuedInputs: card.queuedSteers + card.queuedFollowUps
+        )
         let isActive = storage.registry.activeSessionIDs.contains(transaction.sessionId)
         if wasActive != isActive {
             syncSelectionAfterSessionListChange()

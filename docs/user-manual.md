@@ -350,7 +350,7 @@ Group related Pickles under a header in the dock. A group uses a colored folder 
 Create a group:
 
 - Click the `+` slot → **New Group…**, give it a name, and optionally pick initial Pickles and an accent color.
-- A new group opens expanded. An expanded group with no Pickles shows a **Drop a Pickle here** placeholder; drag Pickles onto it, or click it to start a Pickle in that group.
+- A new group opens expanded. An expanded group with no Pickles shows a **Drop a Pickle** placeholder; drag Pickles onto it, or click it to start a Pickle in that group. In the vertical dock, the placeholder has the same size as a Pickle row, shows **Start Pickle** on hover, and shows **Drop here** while a dragged Pickle is over it.
 - In the horizontal dock, an expanded group with Pickles ends in a narrow `+` slot inside its card. Click it to start a Pickle in that group from a recent folder.
 
 Manage membership:

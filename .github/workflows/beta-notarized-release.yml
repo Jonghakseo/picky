@@ -185,6 +185,13 @@ jobs:
               --tag "${target_tag}" \
               --repo "${GITHUB_WORKSPACE}"
           fi
+          # The tagged source is built, so .release-policy must not stay in it.
+          # Keep the current-policy stapler helper outside the workspace for the
+          # notarization step.
+          helper_dir="${RUNNER_TEMP}/release-policy-helpers"
+          mkdir -p "${helper_dir}"
+          cp .release-policy/scripts/retry-transient-stapler.py "${helper_dir}/"
+          echo "STAPLER_RETRY=${helper_dir}/retry-transient-stapler.py" >> "${GITHUB_ENV}"
           rm -rf "${GITHUB_WORKSPACE}/.release-policy"
           marketing_version="$(jq -r .marketingVersion <<<"${release_metadata}")"
           tag_policy="$(jq -r .tagPolicy <<<"${release_metadata}")"
@@ -488,15 +495,15 @@ jobs:
             exit 1
           fi
 
-          xcrun stapler staple "${final_dmg}"
-          xcrun stapler validate "${final_dmg}"
+          python3 "${STAPLER_RETRY}" -- xcrun stapler staple "${final_dmg}"
+          python3 "${STAPLER_RETRY}" -- xcrun stapler validate "${final_dmg}"
           /usr/sbin/spctl -a -vvv --type open --context context:primary-signature "${final_dmg}"
 
           # The DMG notarization submission also yields a ticket for the signed
           # app bundle inside it. Staple the export app before the Sparkle
           # update-zip step packages the app as a separate distribution payload.
-          xcrun stapler staple "${app}"
-          xcrun stapler validate "${app}"
+          python3 "${STAPLER_RETRY}" -- xcrun stapler staple "${app}"
+          python3 "${STAPLER_RETRY}" -- xcrun stapler validate "${app}"
           /usr/sbin/spctl -a -vvv --type exec "${app}"
 
           sha256="$(shasum -a 256 "${final_dmg}" | awk '{print $1}')"

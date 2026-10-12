@@ -343,6 +343,51 @@ it.each(["waiting_for_input", "blocked", "completed", "blocked-completed"] as co
   expect(snapshot).toMatchObject({ type: "sessionProjectionSnapshot", projection: { status: expectedStatus } });
 }, 20_000);
 
+it("ends a response the dead runtime was producing so the restarted Pickle accepts input", async () => {
+  // A force-restart mid-response persisted the cycle as responding. Recovery left it open, so the
+  // Pickle stayed running and every input was rejected as busy runtime work until it turned blocked.
+  const f = await fixture({ readyOnDiscovery: true });
+  await f.drainEvents();
+  await f.handle.dispose?.();
+  const original = (await f.store.loadReadOnly("session-sdk"))!;
+  await f.store.save({ ...original, status: "running", lastSummary: "Follow-up queued",
+    agentCycle: { cycleId: "cycle-cut-off", runtimeInstanceId: "runtime-before-restart", phase: "responding", controlGeneration: original.asyncControl!.controlGeneration },
+    asyncWorkSummary: { ...original.asyncWorkSummary!, canReleaseRuntime: false, episode: { id: "cycle-cut-off", settled: false } } });
+  const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
+  await restarted.load();
+  await vi.waitFor(() => expect(restarted.asyncControls.context("session-sdk").tracking).toBe("ready"));
+  await restarted.withSessionProjectionBarrier("session-sdk", async () => {});
+  // Interrupted, not finished: a non-terminal restart state, so startup reattached its runtime above.
+  expect(restarted.get("session-sdk")?.status).toBe("blocked");
+
+  await restarted.runtimeControls.setModel("session-sdk", "w3-offline", "finite");
+  await restarted.followUp("session-sdk", "Continue after restart");
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
+  expect(JSON.stringify(f.requests.at(-1))).toContain("Continue after restart");
+  await vi.waitFor(() => expect(restarted.get("session-sdk")?.status).toBe("completed"));
+  expect((await f.store.loadReadOnly("session-sdk"))?.asyncControl?.operations.some((operation) => operation.outcome === "blocked_cleanup")).toBe(false);
+}, 20_000);
+
+it("keeps a finished answer completed when the restart cut off the compaction after it", async () => {
+  // Compaction reuses the finished response's cycle id. Ending that cycle on restart must not
+  // rewrite the already settled episode into a cancelled one.
+  const f = await fixture({ readyOnDiscovery: true });
+  await f.drainEvents();
+  await f.handle.dispose?.();
+  const original = (await f.store.loadReadOnly("session-sdk"))!;
+  await f.store.save({ ...original, status: "completed", lastSummary: "Earlier answer", finalAnswer: "Earlier answer",
+    agentCycle: { cycleId: "cycle-answered", runtimeInstanceId: "runtime-before-restart", phase: "compacting", controlGeneration: original.asyncControl!.controlGeneration },
+    asyncWorkSummary: { ...original.asyncWorkSummary!, episode: { id: "cycle-answered", settled: true, finalizedCycleId: "cycle-answered", outcome: "completed" } } });
+  const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
+  await restarted.load();
+  await vi.waitFor(() => expect(restarted.asyncControls.context("session-sdk").tracking).toBe("ready"));
+  await restarted.withSessionProjectionBarrier("session-sdk", async () => {});
+  const disk = await f.store.loadReadOnly("session-sdk");
+  expect(restarted.get("session-sdk")?.status).toBe("completed");
+  expect(disk?.status).toBe("completed");
+  expect(disk?.asyncWorkSummary?.episode).toMatchObject({ finalizedCycleId: "cycle-answered", outcome: "completed" });
+}, 20_000);
+
 it.each(["waiting_for_input", "completed"] as const)("reopens admission for an idle %s Pickle after restart so an extension-injected prompt reaches the model", async persistedStatus => {
   const f = await fixture({ readyOnDiscovery: true });
   await f.drainEvents();

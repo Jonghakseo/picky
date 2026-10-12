@@ -412,17 +412,26 @@ function idleReentryStatus(session: PickyAgentSession): PickyAgentSession["statu
 }
 
 /**
- * No runtime survives a daemon restart, so a response the previous owner was still producing
- * ended with it. Left as `responding`, the cycle would keep the Pickle running and fence every
- * later input as busy runtime work, even though nothing can ever finish it.
+ * No runtime survives a daemon restart, so a cycle the previous owner left `responding` or
+ * `compacting` can never finish. Left open it keeps the Pickle running and fences every later
+ * input as busy runtime work.
+ *
+ * - Compaction after a finalized response reuses that response's cycle id: the answer stands,
+ *   only the cycle phase is closed.
+ * - A response cut off mid-way drops the dead cycle and its unfinished episode. The Pickle then
+ *   takes the same "interrupted by daemon restart" path as a non-async Pickle and is resumed.
+ *   Finalizing it as cancelled instead would make it terminal, and startup would skip its resume.
  */
 function endInterruptedCycle(session: PickyAgentSession): PickyAgentSession {
   const cycle = session.agentCycle;
   if (!cycle || (cycle.phase !== "responding" && cycle.phase !== "compacting")) return session;
   const summary = session.asyncWorkSummary;
-  const episode = summary?.episode ?? { id: cycle.cycleId, settled: false };
-  return { ...session, agentCycle: { ...cycle, phase: "settled", outcome: "cancelled" },
-    asyncWorkSummary: summary ? { ...summary, episode: { ...episode, finalizedCycleId: cycle.cycleId, outcome: "cancelled" } } : summary };
+  const episode = summary?.episode;
+  if (episode?.finalizedCycleId === cycle.cycleId && episode.outcome) {
+    return { ...session, agentCycle: { ...cycle, phase: "settled", outcome: episode.outcome } };
+  }
+  return { ...session, agentCycle: undefined,
+    asyncWorkSummary: summary ? { ...summary, episode: undefined } : summary };
 }
 
 export function recoverAsyncSession(persisted: PickyAgentSession): PickyAgentSession {

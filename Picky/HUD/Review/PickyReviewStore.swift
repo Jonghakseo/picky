@@ -59,10 +59,13 @@ nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
     }
 }
 
-/// Where the chosen diff layout lives between windows and app runs.
+/// Where the window's layout choices (diff layout, sidebar width) live
+/// between windows and app runs.
 struct PickyReviewLayoutPreference {
     let load: () -> PickyReviewDiffLayout
     let save: (PickyReviewDiffLayout) -> Void
+    var loadSidebarWidth: () -> CGFloat? = { nil }
+    var saveSidebarWidth: (CGFloat?) -> Void = { _ in }
 
     /// Not persisted: tests and previews.
     static var inMemory: PickyReviewLayoutPreference {
@@ -74,8 +77,26 @@ struct PickyReviewLayoutPreference {
         let persistence = PickySettingsPersistenceCoordinator.shared(for: settingsStore)
         return PickyReviewLayoutPreference(
             load: { settingsStore.load().reviewDiffLayout },
-            save: { layout in persistence.enqueue { $0.reviewDiffLayout = layout } }
+            save: { layout in persistence.enqueue { $0.reviewDiffLayout = layout } },
+            loadSidebarWidth: { settingsStore.load().reviewSidebarWidth.map { CGFloat($0) } },
+            saveSidebarWidth: { width in persistence.enqueue { $0.reviewSidebarWidth = width.map(Double.init) } }
         )
+    }
+}
+
+/// How wide the review window's sidebar may be.
+nonisolated enum PickyReviewSidebarWidthPolicy {
+    static let defaultWidth: CGFloat = 300
+    static let minimumWidth: CGFloat = 200
+    static let maximumWidth: CGFloat = 640
+    /// The changes or files viewer keeps at least this much room.
+    static let minimumContentWidth: CGFloat = 420
+
+    /// The width to lay out: the saved choice (or the default), kept between
+    /// the minimum and what the window leaves after the viewer's minimum.
+    static func width(saved: CGFloat?, windowWidth: CGFloat) -> CGFloat {
+        let upper = max(minimumWidth, min(maximumWidth, windowWidth - minimumContentWidth))
+        return min(max(saved ?? defaultWidth, minimumWidth), upper)
     }
 }
 
@@ -127,6 +148,8 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var mode: PickyReviewMode = .changes
     @Published private(set) var layout: PickyReviewDiffLayout
     @Published private(set) var scope: PickyReviewScope = .uncommitted
+    /// The sidebar width the user dragged to; nil keeps the default.
+    @Published private(set) var sidebarWidth: CGFloat?
     @Published private(set) var repository: Phase<PickyReviewRepository?> = .idle
     @Published private(set) var diff: Phase<PickyReviewDiff> = .idle
     @Published private(set) var listing: Phase<PickyReviewFileListing> = .idle
@@ -186,6 +209,7 @@ final class PickyReviewStore: ObservableObject {
         self.loader = loader
         self.layoutPreference = layoutPreference
         self.layout = layoutPreference.load()
+        self.sidebarWidth = layoutPreference.loadSidebarWidth()
     }
 
     func update(context: PickyReviewSessionContext) {
@@ -438,6 +462,14 @@ final class PickyReviewStore: ObservableObject {
         scope = next
         diffScrollOffset = nil
         return Task { await loadDiff(scope: next, repository: repository) }
+    }
+
+    /// Saves the dragged sidebar width; nil returns to the default.
+    func setSidebarWidth(_ width: CGFloat?) {
+        let next = width.map { min(max($0, PickyReviewSidebarWidthPolicy.minimumWidth), PickyReviewSidebarWidthPolicy.maximumWidth) }
+        guard next != sidebarWidth else { return }
+        sidebarWidth = next
+        layoutPreference.saveSidebarWidth(next)
     }
 
     /// Switches between one column and side by side, keeping the current file in view.

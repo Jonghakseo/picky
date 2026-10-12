@@ -5,9 +5,12 @@
 //  Left column of the review window. Changes mode lists the changed files
 //  grouped by folder with review progress; Files mode shows the whole
 //  repository tree with changed files marked, so both viewers share one
-//  navigation grammar.
+//  navigation grammar. Names are never shortened: the tree scrolls sideways
+//  while each row keeps its badges and Viewed checkbox at the visible edge.
 //
 
+import AppKit
+import Combine
 import SwiftUI
 
 struct PickyReviewSidebar: View {
@@ -17,8 +20,13 @@ struct PickyReviewSidebar: View {
     @State private var collapsedChangeFolders = Set<String>()
     /// Nil until the listing loads; then folders without changes start collapsed.
     @State private var collapsedFileFolders: Set<String>?
+    /// Held, not observed: only the pinned parts of each row follow scrolling,
+    /// so a horizontal scroll never re-renders the whole sidebar.
+    @State private var treeScroll = PickyReviewSidebarScrollState()
+    /// Read so a font size change re-measures the rows.
+    @Environment(\.pickyAppFontScale) private var fontScale
 
-    static let width: CGFloat = 300
+    private static let rowHeight: CGFloat = 26
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
@@ -36,8 +44,7 @@ struct PickyReviewSidebar: View {
             tree
         }
         .padding(DS.Spacing.space3)
-        .frame(width: Self.width)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(DS.Colors.surface2.opacity(0.6))
         .onChange(of: store.listing) { _, _ in collapsedFileFolders = nil }
         .onChange(of: store.openFilePath) { _, path in
@@ -162,23 +169,34 @@ struct PickyReviewSidebar: View {
                 .padding(.top, DS.Spacing.space2)
             Spacer(minLength: 0)
         } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1) {
-                        ForEach(rows) { row in
-                            treeRow(row).id(row.id)
+            let rowModels = rows.map(rowModel)
+            let contentWidth = rowModels.reduce(0) { max($0, $1.contentWidth) }
+            GeometryReader { geometry in
+                let viewport = geometry.size.width
+                let rowWidth = max(viewport, contentWidth)
+                ScrollViewReader { proxy in
+                    ScrollView([.vertical, .horizontal]) {
+                        LazyVStack(alignment: .leading, spacing: 1) {
+                            ForEach(rowModels) { model in
+                                treeRow(model, rowWidth: rowWidth, viewport: viewport).id(model.id)
+                            }
+                            if store.mode == .files, store.listing.value?.isTruncated == true {
+                                PickyReviewSidebarPinned(scroll: treeScroll, viewport: viewport, alignment: .leading) {
+                                    Text(L10n.t("hud.review.sidebar.truncated", Int64(PickyReviewGitService.maxListedFiles)))
+                                        .font(PickyHUDTypography.meta)
+                                        .foregroundColor(DS.Colors.textTertiary)
+                                        .padding(.top, DS.Spacing.space2)
+                                }
+                            }
                         }
-                        if store.mode == .files, store.listing.value?.isTruncated == true {
-                            Text(L10n.t("hud.review.sidebar.truncated", Int64(PickyReviewGitService.maxListedFiles)))
-                                .font(PickyHUDTypography.meta)
-                                .foregroundColor(DS.Colors.textTertiary)
-                                .padding(.top, DS.Spacing.space2)
-                        }
+                        .background(PickyReviewSidebarScrollObserver(scroll: treeScroll))
                     }
-                }
-                .onChange(of: store.currentDiffPath) { _, path in
-                    guard store.mode == .changes, query.isEmpty, let path else { return }
-                    proxy.scrollTo("file:" + path)
+                    // A two-axis scroll view centers content shorter than itself; a short tree stays at the top.
+                    .defaultScrollAnchor(.topLeading)
+                    .onChange(of: store.currentDiffPath) { _, path in
+                        guard store.mode == .changes, query.isEmpty, let path else { return }
+                        proxy.scrollTo("file:" + path)
+                    }
                 }
             }
         }
@@ -192,29 +210,89 @@ struct PickyReviewSidebar: View {
         }
     }
 
-    @ViewBuilder
-    private func treeRow(_ row: PickyReviewTreeRow) -> some View {
-        if let path = row.node.path {
-            fileRow(path: path, name: row.node.name, depth: row.depth)
-        } else {
-            folderRow(row)
-        }
+    // MARK: Rows
+
+    /// What one tree row shows and how much room it needs, measured once per
+    /// render so every row can be as wide as the widest name.
+    private struct RowModel: Identifiable {
+        let row: PickyReviewTreeRow
+        let comments: Int
+        /// Folders only: changed files inside (Files mode) and viewed files (collapsed, Changes mode).
+        let changed: Int
+        let viewed: Int
+        let isCollapsed: Bool
+        /// Width of the items pinned to the trailing edge, zero when there are none.
+        let trailingWidth: CGFloat
+        let contentWidth: CGFloat
+
+        var id: String { row.id }
     }
 
     private static let indent: CGFloat = DS.Spacing.space4
+    private static let itemSpacing: CGFloat = DS.Spacing.space1 + 2
+    private static let chevronWidth: CGFloat = 10
 
-    private func folderRow(_ row: PickyReviewTreeRow) -> some View {
+    private func rowModel(_ row: PickyReviewTreeRow) -> RowModel {
         let node = row.node
-        let isCollapsed = collapsedFolders.contains(node.id)
-        let changed = store.mode == .files ? node.filePaths.filter(store.changedPaths.contains).count : 0
-        let comments = isCollapsed ? node.filePaths.reduce(0) { $0 + store.commentCount(path: $1) } : 0
-        let viewed = store.mode == .changes && isCollapsed ? node.filePaths.filter(store.viewedPaths.contains).count : 0
+        let metaSize = PickyHUDTypography.Size.meta
+        var items: [CGFloat] = []
+        let comments: Int
+        var changed = 0
+        var viewed = 0
+        let isCollapsed = node.isFolder && collapsedFolders.contains(node.id)
+        if let path = node.path {
+            comments = store.commentCount(path: path)
+            if comments > 0 { items.append(Self.commentBadgeWidth(comments)) }
+            if store.mode == .changes, store.diffFile(path: path) != nil { items.append(DS.Spacing.space5) }
+        } else {
+            comments = isCollapsed ? node.filePaths.reduce(0) { $0 + store.commentCount(path: $1) } : 0
+            if comments > 0 { items.append(Self.commentBadgeWidth(comments)) }
+            if store.mode == .files {
+                changed = node.filePaths.filter(store.changedPaths.contains).count
+                if changed > 0 { items.append(6) }
+            }
+            if store.mode == .changes, isCollapsed {
+                viewed = node.filePaths.filter(store.viewedPaths.contains).count
+                items.append(PickyReviewSidebarTextMetrics.width(folderProgress(viewed: viewed, total: node.filePaths.count), size: metaSize, weight: .medium))
+            }
+        }
+        let trailingWidth = items.isEmpty ? 0
+            : items.reduce(0, +) + CGFloat(items.count - 1) * Self.itemSpacing + DS.Spacing.space2
+        let nameWidth = PickyReviewSidebarTextMetrics.width(node.name, size: PickyHUDTypography.Size.supporting)
+        let iconWidth = PickyHUDTypography.Size.supporting + DS.Spacing.space1
+        let leading = CGFloat(row.depth) * Self.indent + DS.Spacing.space1 + Self.chevronWidth + Self.itemSpacing * 2 + iconWidth
+        let contentWidth = leading + nameWidth + DS.Spacing.space2 + max(trailingWidth, DS.Spacing.space2) + PickyReviewSidebarTrailingFade.fadeWidth
+        return RowModel(row: row, comments: comments, changed: changed, viewed: viewed, isCollapsed: isCollapsed, trailingWidth: trailingWidth, contentWidth: ceil(contentWidth))
+    }
+
+    private static func commentBadgeWidth(_ count: Int) -> CGFloat {
+        let size = PickyHUDTypography.Size.meta
+        return size + DS.Spacing.space1 + PickyReviewSidebarTextMetrics.width("\(count)", size: size, weight: .medium)
+    }
+
+    private func folderProgress(viewed: Int, total: Int) -> String {
+        viewed == total
+            ? L10n.t("hud.review.sidebar.allViewed")
+            : L10n.t("hud.review.sidebar.viewedProgress", Int64(viewed), Int64(total))
+    }
+
+    @ViewBuilder
+    private func treeRow(_ model: RowModel, rowWidth: CGFloat, viewport: CGFloat) -> some View {
+        if let path = model.row.node.path {
+            fileRow(path: path, model: model, rowWidth: rowWidth, viewport: viewport)
+        } else {
+            folderRow(model, rowWidth: rowWidth, viewport: viewport)
+        }
+    }
+
+    private func folderRow(_ model: RowModel, rowWidth: CGFloat, viewport: CGFloat) -> some View {
+        let node = model.row.node
         return Button(action: { toggleFolder(node.id) }) {
-            HStack(spacing: DS.Spacing.space1 + 2) {
-                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+            HStack(spacing: Self.itemSpacing) {
+                Image(systemName: model.isCollapsed ? "chevron.right" : "chevron.down")
                     .font(PickyHUDTypography.minimumSemibold)
                     .foregroundColor(DS.Colors.textTertiary)
-                    .frame(width: 10)
+                    .frame(width: Self.chevronWidth)
                 Image(systemName: "folder.fill")
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(DS.Colors.textTertiary)
@@ -222,55 +300,67 @@ struct PickyReviewSidebar: View {
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(DS.Colors.textPrimary)
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: DS.Spacing.space1)
-                if comments > 0 { commentBadge(comments) }
-                if changed > 0 {
-                    Circle().fill(DS.Colors.warning).frame(width: 6, height: 6)
-                        .help(L10n.t("hud.review.sidebar.folderChanges", Int64(changed)))
-                }
-                if store.mode == .changes, isCollapsed {
-                    Text(viewed == node.filePaths.count
-                         ? L10n.t("hud.review.sidebar.allViewed")
-                         : L10n.t("hud.review.sidebar.viewedProgress", Int64(viewed), Int64(node.filePaths.count)))
-                        .font(PickyHUDTypography.metaMedium)
-                        .foregroundColor(DS.Colors.textTertiary)
+                    .fixedSize()
+            }
+            .padding(.leading, CGFloat(model.row.depth) * Self.indent + DS.Spacing.space1)
+            .frame(width: rowWidth, height: Self.rowHeight, alignment: .leading)
+            .modifier(PickyReviewSidebarTrailingFade(scroll: treeScroll, viewport: viewport, trailingWidth: model.trailingWidth))
+            .overlay(alignment: .leading) {
+                if model.trailingWidth > 0 {
+                    PickyReviewSidebarPinned(scroll: treeScroll, viewport: viewport, alignment: .trailing) {
+                        HStack(spacing: Self.itemSpacing) {
+                            if model.comments > 0 { commentBadge(model.comments) }
+                            if model.changed > 0 {
+                                Circle().fill(DS.Colors.warning).frame(width: 6, height: 6)
+                                    .help(L10n.t("hud.review.sidebar.folderChanges", Int64(model.changed)))
+                            }
+                            if store.mode == .changes, model.isCollapsed {
+                                Text(folderProgress(viewed: model.viewed, total: node.filePaths.count))
+                                    .font(PickyHUDTypography.metaMedium)
+                                    .foregroundColor(DS.Colors.textTertiary)
+                                    .fixedSize()
+                            }
+                        }
+                    }
                 }
             }
-            .padding(.leading, CGFloat(row.depth) * Self.indent + DS.Spacing.space1)
-            .padding(.trailing, DS.Spacing.space2)
-            .frame(height: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(PickyReviewSidebarRowStyle(isSelected: false))
         .help(node.name)
         .accessibilityLabel(node.name)
-        .accessibilityValue(L10n.t(isCollapsed ? "hud.review.file.collapsed" : "hud.review.file.expanded"))
+        .accessibilityValue(L10n.t(model.isCollapsed ? "hud.review.file.collapsed" : "hud.review.file.expanded"))
     }
 
-    private func fileRow(path: String, name: String, depth: Int) -> some View {
+    private func fileRow(path: String, model: RowModel, rowWidth: CGFloat, viewport: CGFloat) -> some View {
         let diffFile = store.diffFile(path: path)
         let isViewed = store.viewedPaths.contains(path)
         let isSelected = store.mode == .changes ? store.currentDiffPath == path : store.openFilePath == path
-        let comments = store.commentCount(path: path)
         return Button(action: { open(path) }) {
-            HStack(spacing: DS.Spacing.space1 + 2) {
-                Color.clear.frame(width: 10)
+            HStack(spacing: Self.itemSpacing) {
+                Color.clear.frame(width: Self.chevronWidth)
                 fileIcon(diffFile)
-                Text(name)
+                Text(model.row.node.name)
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(isViewed && store.mode == .changes ? DS.Colors.textTertiary : DS.Colors.textPrimary)
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: DS.Spacing.space1)
-                if comments > 0 { commentBadge(comments) }
-                if store.mode == .changes, let diffFile {
-                    viewedToggle(path: path, isViewed: isViewed, name: diffFile.name)
+                    .fixedSize()
+            }
+            .padding(.leading, CGFloat(model.row.depth) * Self.indent + DS.Spacing.space1)
+            .frame(width: rowWidth, height: Self.rowHeight, alignment: .leading)
+            .modifier(PickyReviewSidebarTrailingFade(scroll: treeScroll, viewport: viewport, trailingWidth: model.trailingWidth))
+            .overlay(alignment: .leading) {
+                if model.trailingWidth > 0 {
+                    PickyReviewSidebarPinned(scroll: treeScroll, viewport: viewport, alignment: .trailing) {
+                        HStack(spacing: Self.itemSpacing) {
+                            if model.comments > 0 { commentBadge(model.comments) }
+                            if store.mode == .changes, let diffFile {
+                                viewedToggle(path: path, isViewed: isViewed, name: diffFile.name)
+                            }
+                        }
+                    }
                 }
             }
-            .padding(.leading, CGFloat(depth) * Self.indent + DS.Spacing.space1)
-            .padding(.trailing, DS.Spacing.space2)
-            .frame(height: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(PickyReviewSidebarRowStyle(isSelected: isSelected))
@@ -338,6 +428,152 @@ struct PickyReviewSidebarRowStyle: ButtonStyle {
                     .fill(isSelected ? DS.Colors.accentSubtle : configuration.isPressed ? DS.Colors.surface4 : isHovered ? DS.Colors.surface3 : .clear)
             )
             .onHover { isHovered = $0 }
+    }
+}
+
+/// The tree's horizontal scroll position and visible width, shared by every
+/// row so their trailing items stay at the visible edge.
+@MainActor
+final class PickyReviewSidebarScrollState: ObservableObject {
+    @Published var offset: CGFloat = 0
+    /// Zero until the scroll view is in a window.
+    @Published var visibleWidth: CGFloat = 0
+
+    func visibleWidth(fallback: CGFloat) -> CGFloat {
+        visibleWidth > 0 ? visibleWidth : fallback
+    }
+}
+
+/// Follows the AppKit scroll view behind the tree's SwiftUI `ScrollView`.
+/// SwiftUI does not re-measure scrolled content in a coordinate space while
+/// the user scrolls on macOS, so the clip view is read directly. Every kind
+/// of scrolling (trackpad, wheel, scroller, keyboard) moves its bounds.
+struct PickyReviewSidebarScrollObserver: NSViewRepresentable {
+    let scroll: PickyReviewSidebarScrollState
+
+    func makeNSView(context: Context) -> PickyReviewSidebarScrollObserverView {
+        let view = PickyReviewSidebarScrollObserverView()
+        view.scroll = scroll
+        return view
+    }
+
+    func updateNSView(_ view: PickyReviewSidebarScrollObserverView, context: Context) {
+        view.scroll = scroll
+    }
+}
+
+final class PickyReviewSidebarScrollObserverView: NSView {
+    weak var scroll: PickyReviewSidebarScrollState? {
+        didSet { report() }
+    }
+    private weak var clip: NSClipView?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        attach()
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        attach()
+    }
+
+    /// Never takes clicks from the rows above it.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private func attach() {
+        let next = window == nil ? nil : enclosingScrollView?.contentView
+        guard next !== clip else {
+            report()
+            return
+        }
+        if let clip {
+            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: clip)
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: clip)
+        }
+        clip = next
+        if let next {
+            next.postsBoundsChangedNotifications = true
+            next.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(clipChanged), name: NSView.boundsDidChangeNotification, object: next)
+            NotificationCenter.default.addObserver(self, selector: #selector(clipChanged), name: NSView.frameDidChangeNotification, object: next)
+        }
+        report()
+    }
+
+    @objc private func clipChanged(_ notification: Notification) {
+        report()
+    }
+
+    private func report() {
+        guard let clip, let scroll else { return }
+        let offset = max(0, clip.bounds.minX)
+        if scroll.offset != offset { scroll.offset = offset }
+        if scroll.visibleWidth != clip.bounds.width { scroll.visibleWidth = clip.bounds.width }
+    }
+}
+
+/// Keeps content inside the visible width whatever the horizontal scroll
+/// position: a row's badges and checkbox at the right edge, notes at the left.
+struct PickyReviewSidebarPinned<Content: View>: View {
+    @ObservedObject var scroll: PickyReviewSidebarScrollState
+    let viewport: CGFloat
+    let alignment: Alignment
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .padding(.trailing, alignment == .trailing ? DS.Spacing.space2 : .zero)
+            .frame(width: scroll.visibleWidth(fallback: viewport), alignment: alignment)
+            .offset(x: scroll.offset)
+    }
+}
+
+/// Fades a row's name out just before its pinned trailing items, so a long
+/// name passes under them instead of overlapping them.
+struct PickyReviewSidebarTrailingFade: ViewModifier {
+    static let fadeWidth: CGFloat = DS.Spacing.space3
+
+    @ObservedObject var scroll: PickyReviewSidebarScrollState
+    let viewport: CGFloat
+    let trailingWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        if trailingWidth > 0 {
+            content.mask(alignment: .leading) {
+                HStack(spacing: 0) {
+                    Rectangle()
+                        .frame(width: max(0, scroll.offset + scroll.visibleWidth(fallback: viewport) - trailingWidth - Self.fadeWidth))
+                    // Opacity mask for the fade, not a decorative fill.
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: Self.fadeWidth)
+                    Spacer(minLength: 0)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Text widths for sizing the tree. Names repeat across renders, so they are
+/// measured once per font size.
+@MainActor
+enum PickyReviewSidebarTextMetrics {
+    private static var widths: [String: CGFloat] = [:]
+    private static var measuredSize: CGFloat = 0
+
+    static func width(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular) -> CGFloat {
+        if measuredSize != size {
+            widths.removeAll()
+            measuredSize = size
+        }
+        let key = "\(weight.rawValue)\u{1f}\(text)"
+        if let width = widths[key] { return width }
+        let width = ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).width)
+        if widths.count > 20_000 { widths.removeAll() }
+        widths[key] = width
+        return width
     }
 }
 

@@ -12,21 +12,48 @@ import SwiftUI
 struct PickyReviewWindowView: View {
     @ObservedObject var store: PickyReviewStore
     @State private var isSendSheetPresented = false
+    /// Width while the divider is being dragged; saved to the store on release.
+    @State private var draggedSidebarWidth: CGFloat?
+    @State private var dragStartSidebarWidth: CGFloat?
 
     var body: some View {
         VStack(spacing: 0) {
             PickyReviewToolbar(store: store)
             Divider()
-            HStack(spacing: 0) {
-                PickyReviewSidebar(store: store)
-                Divider()
-                VStack(spacing: 0) {
-                    switch store.mode {
-                    case .changes: PickyReviewChangesPane(store: store)
-                    case .files: PickyReviewFilesPane(store: store)
+            GeometryReader { geometry in
+                let sidebarWidth = PickyReviewSidebarWidthPolicy.width(
+                    saved: draggedSidebarWidth ?? store.sidebarWidth,
+                    windowWidth: geometry.size.width
+                )
+                HStack(spacing: 0) {
+                    PickyReviewSidebar(store: store)
+                        .frame(width: sidebarWidth)
+                    PickyReviewSidebarResizeHandle(
+                        width: sidebarWidth,
+                        onDrag: { translation in
+                            let start = dragStartSidebarWidth ?? sidebarWidth
+                            dragStartSidebarWidth = start
+                            draggedSidebarWidth = PickyReviewSidebarWidthPolicy.width(saved: start + translation, windowWidth: geometry.size.width)
+                        },
+                        onDragEnded: {
+                            if let draggedSidebarWidth { store.setSidebarWidth(draggedSidebarWidth) }
+                            draggedSidebarWidth = nil
+                            dragStartSidebarWidth = nil
+                        },
+                        onReset: { store.setSidebarWidth(nil) },
+                        onAdjust: { delta in
+                            store.setSidebarWidth(PickyReviewSidebarWidthPolicy.width(saved: sidebarWidth + delta, windowWidth: geometry.size.width))
+                        }
+                    )
+                    .zIndex(1)
+                    VStack(spacing: 0) {
+                        switch store.mode {
+                        case .changes: PickyReviewChangesPane(store: store)
+                        case .files: PickyReviewFilesPane(store: store)
+                        }
+                        Divider()
+                        PickyReviewSendBar(store: store, onSend: { isSendSheetPresented = true })
                     }
-                    Divider()
-                    PickyReviewSendBar(store: store, onSend: { isSendSheetPresented = true })
                 }
             }
         }
@@ -34,6 +61,59 @@ struct PickyReviewWindowView: View {
         .sheet(isPresented: $isSendSheetPresented) {
             PickyReviewSendSheet(store: store, isPresented: $isSendSheetPresented)
         }
+    }
+}
+
+/// The divider between the sidebar and the viewer. Dragging it sets the
+/// sidebar width, double-clicking returns to the default, and VoiceOver can
+/// adjust it in steps.
+struct PickyReviewSidebarResizeHandle: View {
+    let width: CGFloat
+    let onDrag: (CGFloat) -> Void
+    let onDragEnded: () -> Void
+    let onReset: () -> Void
+    let onAdjust: (CGFloat) -> Void
+    @State private var isHovered = false
+    @State private var isDragging = false
+
+    private static let hitWidth: CGFloat = DS.Spacing.space2
+    private static let step: CGFloat = DS.Spacing.space6
+
+    var body: some View {
+        Divider()
+            .overlay {
+                if isHovered || isDragging {
+                    Rectangle()
+                        .fill(DS.Colors.borderStrong)
+                        .frame(width: DS.Spacing.space1 / 2)
+                }
+            }
+            .overlay {
+                PickyHUDCardResizeHandleHost(
+                    onHoverChanged: { isHovered = $0 },
+                    onDragChanged: { translation in
+                        isDragging = true
+                        onDrag(translation.x)
+                    },
+                    onDragEnded: {
+                        isDragging = false
+                        onDragEnded()
+                    },
+                    onDoubleClick: onReset
+                )
+                .frame(width: Self.hitWidth)
+            }
+            .help(L10n.t("hud.review.sidebar.resize.help"))
+            .accessibilityElement()
+            .accessibilityLabel(L10n.t("hud.review.sidebar.resize"))
+            .accessibilityValue(L10n.t("hud.review.sidebar.resize.value", Int64(width.rounded())))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: onAdjust(Self.step)
+                case .decrement: onAdjust(-Self.step)
+                @unknown default: break
+                }
+            }
     }
 }
 
@@ -312,6 +392,7 @@ struct PickyReviewFileHeader: View {
                 .lineLimit(1)
                 .truncationMode(.head)
                 .textSelection(.enabled)
+                .help(path)
             if case .loaded(.text(let lines, _)) = store.openFile {
                 Text(L10n.t("hud.review.file.lineCount", Int64(lines.count)))
                     .font(PickyHUDTypography.meta)

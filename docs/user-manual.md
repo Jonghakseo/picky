@@ -456,6 +456,8 @@ Each Pickle can open a separate window for reviewing its folder:
 - The branch label in the details popover opens everything the branch changed since it forked from `origin/HEAD`, `origin/main`, or `origin/master`, working tree included.
 - The **View changes and files** icon beside the details chevron on the context line (under the title) is always available. It opens uncommitted changes when there are any, then the whole branch, and otherwise the file tree.
 
+The sidebar never shortens a name. When a path is wider than the sidebar, the tree scrolls sideways while comment counts and the **Viewed** checkbox stay at the visible right edge. Drag the divider between the sidebar and the viewer to change its width (200 points up to what the window leaves for the viewer); the width is remembered for new windows, and double-clicking the divider restores the default.
+
 **Changes** shows every changed file in one continuous list with sticky file headers. The layout button in the toolbar switches between one column and side by side (old file on the left, new file on the right); the choice is remembered for new windows. In a pair of removed and added lines, the words that changed get a stronger tint. Diffs over 800 changed lines, lockfiles, string catalogs, and other generated files start collapsed; binary files show a notice instead of lines. Marking a file **Viewed** collapses it and counts toward the review progress in the sidebar.
 
 **Files** shows the whole repository tree (or the folder, outside Git) and opens any file with line numbers. Changed lines from the selected scope are marked in the gutter: green for added, amber for modified, and a red wedge where lines were removed. The previous/next arrows jump between changes.

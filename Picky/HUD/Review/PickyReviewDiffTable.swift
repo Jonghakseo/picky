@@ -268,6 +268,8 @@ final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
         setAccessibilityRole(.button)
         setAccessibilityLabel(file.path)
         setAccessibilityValue(L10n.t(collapsed ? "hud.review.file.collapsed" : "hud.review.file.expanded"))
+        // The header shortens long paths from the front; the tooltip has the whole path.
+        toolTip = file.previousPath.map { "\($0) \u{2192} \(file.path)" } ?? file.path
         needsDisplay = true
     }
 

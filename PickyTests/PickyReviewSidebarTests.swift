@@ -23,10 +23,7 @@ struct PickyReviewSidebarTests {
                 PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: "it()"),
             ])]
         )
-        let store = PickyReviewStore(
-            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
-            loader: OneFileLoader(file: file)
-        )
+        let store = Self.store(files: [file])
         await store.open(.changes(.uncommitted)).value
 
         let (host, window) = Self.host(store)
@@ -50,10 +47,7 @@ struct PickyReviewSidebarTests {
                 PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: "it()"),
             ])]
         )
-        let store = PickyReviewStore(
-            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
-            loader: OneFileLoader(file: file)
-        )
+        let store = Self.store(files: [file])
         await store.open(.changes(.uncommitted)).value
         let (host, window) = Self.host(store)
         defer { window.close() }
@@ -78,7 +72,58 @@ struct PickyReviewSidebarTests {
         #expect(rightEdge() == rightBefore, "the checkbox stayed at the visible right edge")
     }
 
+    @Test func followingTheDiffScrollsTheTreeUpOrDownButNeverSideways() async throws {
+        // Long names at the top level: the tree overflows both ways and every row is a file.
+        let files = (1...40).map { number in
+            PickyReviewFileDiff(
+                path: String(format: "sync-stay-search-index-%02d-for-every-region-and-language.spec.ts", number),
+                status: .modified,
+                hunks: [PickyReviewHunk(header: "@@ -1 +1 @@", lines: [
+                    PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: "it()"),
+                ])]
+            )
+        }
+        let store = Self.store(files: files)
+        await store.open(.changes(.uncommitted)).value
+        let (host, window) = Self.host(store)
+        defer { window.close() }
+        try await Self.settle(host)
+        let tree = try #require(Self.descendants(of: host, as: NSScrollView.self).first {
+            ($0.documentView?.frame.width ?? 0) > $0.contentSize.width
+        })
+        let clip = tree.contentView
+        let document = try #require(tree.documentView)
+        #expect(document.frame.height > clip.bounds.height, "the tree scrolls up and down")
+        #expect(clip.bounds.origin == .zero, "the tree opens at the top, with names starting at the left")
+
+        // The diff reports its last file: the tree scrolls down to it and stays at the left.
+        let order = PickyReviewTreeBuilder.flatten(store.treeNodes(mode: .changes, query: "", changedOnly: false), collapsed: [])
+            .compactMap(\.node.path)
+        store.currentDiffPath = order.last
+        try await Self.settle(host)
+        #expect(abs(clip.bounds.maxY - document.frame.height) < 1, "the last file is in view")
+        #expect(clip.bounds.minX == 0, "following the diff did not scroll sideways")
+
+        // The reviewer scrolls right to read a name, then the diff goes back to the first file.
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -60, wheel3: 0))
+        tree.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        try await Self.settle(host)
+        let readingOffset = clip.bounds.minX
+        #expect(readingOffset > 0, "the tree scrolled right")
+        store.currentDiffPath = order.first
+        try await Self.settle(host)
+        #expect(clip.bounds.minY == 0, "the first file is in view")
+        #expect(clip.bounds.minX == readingOffset, "the reviewer's sideways position stays")
+    }
+
     // MARK: Helpers
+
+    private static func store(files: [PickyReviewFileDiff]) -> PickyReviewStore {
+        PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: FilesLoader(files: files)
+        )
+    }
 
     /// A sidebar in a window that is never shown. SwiftUI sizes a scroll
     /// view's document only once it is in a window, as in the review window.
@@ -118,21 +163,21 @@ struct PickyReviewSidebarTests {
     }
 }
 
-private struct OneFileLoader: PickyReviewLoading {
-    let file: PickyReviewFileDiff
+private struct FilesLoader: PickyReviewLoading {
+    let files: [PickyReviewFileDiff]
 
     func probe(cwd: String) async -> PickyReviewRepository? {
         PickyReviewRepository(root: cwd, isGitRepository: true, branchName: "feature", baseRef: "origin/main", baseCommit: "abc123")
     }
 
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
-        PickyReviewDiff(scope: scope, files: [file])
+        PickyReviewDiff(scope: scope, files: files)
     }
 
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { [] }
 
     func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
-        PickyReviewFileListing(paths: [file.path], isTruncated: false)
+        PickyReviewFileListing(paths: files.map(\.path), isTruncated: false)
     }
 
     func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {

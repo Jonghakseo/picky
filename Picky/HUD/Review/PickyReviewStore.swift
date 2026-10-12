@@ -249,6 +249,8 @@ final class PickyReviewStore: ObservableObject {
     var loadedRepository: PickyReviewRepository? { repository.value ?? nil }
     var diffFiles: [PickyReviewFileDiff] { diff.value?.files ?? [] }
     var pendingCommentCount: Int { comments.filter { !$0.isSent }.count }
+    /// Unsent comments in the order they were written, wherever they are.
+    var pendingComments: [PickyReviewComment] { comments.filter { !$0.isSent } }
     var hasOverallComment: Bool { !overallComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var canSend: Bool { (pendingCommentCount > 0 || hasOverallComment) && sendState != .sending }
     var isPickleRunning: Bool { context.isRunning() }
@@ -260,10 +262,20 @@ final class PickyReviewStore: ObservableObject {
 
     func diffFile(path: String) -> PickyReviewFileDiff? { diff.value?.file(path: path) }
 
-    /// Comments this view can show on the file.
+    /// Comments this scope can show on the file.
     func commentCount(path: String) -> Int {
-        comments.reduce(0) { $0 + ($1.anchor.path == path && $1.anchor.isVisible(in: scope) ? 1 : 0) }
+        let numbering = diffNumbering
+        return comments.reduce(0) { $0 + ($1.anchor.path == path && $1.anchor.isVisible(in: numbering) ? 1 : 0) }
     }
+
+    /// What the diff's line numbers count in; before a diff loads, the new
+    /// side of the scope alone.
+    var diffNumbering: PickyReviewNumbering {
+        diff.value?.numbering ?? .files(scope.revision)
+    }
+
+    /// What the Files viewer's line numbers count in.
+    var filesNumbering: PickyReviewNumbering { .files(scope.revision) }
 
     func scopeDescription(_ scope: PickyReviewScope) -> String {
         switch scope {
@@ -615,9 +627,9 @@ final class PickyReviewStore: ObservableObject {
     private func switchScope(to next: PickyReviewScope, repository: PickyReviewRepository) -> Task<Void, Never> {
         scope = next
         if let hash = next.commitHash { lastCommitHash = hash }
-        // An empty editor the new view cannot show would block every other comment.
-        if let draft, !draft.anchor.isVisible(in: next), draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            self.draft = nil
+        // An editor with nothing typed closes; one with text stays for when the reviewer comes back.
+        if draft != nil, draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            draft = nil
         }
         return Task {
             await loadDiff(scope: next, repository: repository)
@@ -714,14 +726,16 @@ final class PickyReviewStore: ObservableObject {
     // MARK: - Comments
 
     /// Opens the inline editor under the last selected line. Returns false when
-    /// another editor still holds unsent text, which must never be discarded.
+    /// the editor on screen still holds unsent text, which must never be
+    /// discarded; text left in an editor that is out of view is saved as a
+    /// comment first.
     @discardableResult
     func beginDraft(anchor: PickyReviewLineAnchor, excerpt: String, origin: PickyReviewMode) -> Bool {
-        guard !hasUnsavedDraftText else {
+        guard keepUnsavedDraftText() else {
             pendingDraftFocus = true
             return false
         }
-        let anchor = anchor.numbered(in: scope)
+        guard let anchor = anchor.numbered(by: origin == .files ? filesNumbering : diffNumbering) else { return false }
         draft = PickyReviewDraft(editingCommentID: nil, anchor: anchor, excerpt: excerpt, origin: origin)
         draftText = ""
         pendingDraftFocus = true
@@ -732,7 +746,7 @@ final class PickyReviewStore: ObservableObject {
     @discardableResult
     func beginEditing(commentID: UUID, origin: PickyReviewMode) -> Bool {
         guard let comment = comments.first(where: { $0.id == commentID }), !comment.isSent else { return false }
-        if hasUnsavedDraftText, draft?.editingCommentID != commentID {
+        if draft?.editingCommentID != commentID, !keepUnsavedDraftText() {
             pendingDraftFocus = true
             return false
         }
@@ -740,6 +754,19 @@ final class PickyReviewStore: ObservableObject {
         draftText = comment.text
         pendingDraftFocus = true
         rebuildRows()
+        return true
+    }
+
+    /// Makes room for a new editor. False when the open editor is on screen
+    /// with text, so the reviewer finishes it there. An editor with text that
+    /// is out of view (another scope, a collapsed file, the other viewer, or
+    /// lines that changed) cannot be reached, so its text becomes a comment.
+    private func keepUnsavedDraftText() -> Bool {
+        guard hasUnsavedDraftText, let draft else { return true }
+        let isOnScreen = draft.origin == mode
+            && (draft.origin == .changes ? diffRows.contains(.draft) : fileRows.contains(.draft))
+        guard !isOnScreen else { return false }
+        submitDraft(text: draftText)
         return true
     }
 
@@ -814,7 +841,7 @@ final class PickyReviewStore: ObservableObject {
     private func rebuildDiffRows() {
         let output = PickyReviewDiffRowBuilder.build(
             files: diffFiles,
-            scope: diff.value?.scope ?? scope,
+            numbering: diffNumbering,
             layout: layout,
             collapsedPaths: collapsedPaths,
             comments: comments,
@@ -834,7 +861,7 @@ final class PickyReviewStore: ObservableObject {
             }
             return
         }
-        fileRows = PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, scope: scope, comments: comments, draft: draft)
+        fileRows = PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, numbering: filesNumbering, comments: comments, draft: draft)
         fileRowsVersion += 1
     }
 

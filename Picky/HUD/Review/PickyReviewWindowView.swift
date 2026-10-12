@@ -564,12 +564,14 @@ struct PickyReviewFileHeader: View {
 }
 
 struct PickyReviewTextButtonStyle: ButtonStyle {
+    /// Action Blue for the next step; secondary text for quiet actions such as Delete.
+    var color: Color = DS.Colors.accentText
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(PickyHUDTypography.labelMedium)
-            .foregroundColor(DS.Colors.accentText)
+            .foregroundColor(color)
             .padding(.horizontal, DS.Spacing.space2)
             .frame(height: DS.Spacing.space6)
             .background(
@@ -719,9 +721,15 @@ struct PickyReviewSendButton: View {
 struct PickyReviewSendSheet: View {
     @ObservedObject var store: PickyReviewStore
     @Binding var isPresented: Bool
+    @State private var showsMessage = false
+
+    /// Rows that fit without scrolling; more scroll inside a fixed height.
+    private static let rowsWithoutScrolling = 4
+    private static let listHeight: CGFloat = 260
 
     var body: some View {
         let message = store.pendingMessage() ?? ""
+        let pending = store.pendingComments
         VStack(alignment: .leading, spacing: DS.Spacing.space3) {
             Text(L10n.t("hud.review.send.confirm.title"))
                 .font(PickyHUDTypography.title)
@@ -730,16 +738,51 @@ struct PickyReviewSendSheet: View {
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                Text(message)
-                    .font(PickyHUDTypography.supportingMonospaced)
-                    .foregroundColor(DS.Colors.textBody)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(DS.Spacing.space3)
+            // Every unsent comment, including ones written in another scope or on
+            // lines that have since changed, so nothing is sent unseen.
+            if !pending.isEmpty {
+                Text(L10n.t("hud.review.send.confirm.commentsHeading", Int64(pending.count)))
+                    .font(PickyHUDTypography.labelSemibold)
+                    .foregroundColor(DS.Colors.textSecondary)
+                Group {
+                    if pending.count <= Self.rowsWithoutScrolling {
+                        commentList(pending)
+                    } else {
+                        ScrollView { commentList(pending) }
+                            .frame(height: Self.listHeight)
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
             }
-            .frame(minHeight: 160, maxHeight: 320)
-            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
+            if store.hasOverallComment {
+                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                    Text(L10n.t("hud.review.send.confirm.overallHeading"))
+                        .font(PickyHUDTypography.labelSemibold)
+                        .foregroundColor(DS.Colors.textSecondary)
+                    Text(store.overallComment.trimmingCharacters(in: .whitespacesAndNewlines))
+                        .font(PickyHUDTypography.supporting)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            DisclosureGroup(isExpanded: $showsMessage) {
+                ScrollView {
+                    Text(message)
+                        .font(PickyHUDTypography.supportingMonospaced)
+                        .foregroundColor(DS.Colors.textBody)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(DS.Spacing.space3)
+                }
+                .frame(height: 200)
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
+                .padding(.top, DS.Spacing.space1)
+            } label: {
+                Text(L10n.t("hud.review.send.confirm.showMessage"))
+                    .font(PickyHUDTypography.supportingMedium)
+                    .foregroundColor(DS.Colors.textSecondary)
+            }
             if case .failed(let error) = store.sendState {
                 Text(L10n.t("hud.review.send.failed", error))
                     .font(PickyHUDTypography.meta)
@@ -767,5 +810,54 @@ struct PickyReviewSendSheet: View {
         store.pendingCommentCount > 0
             ? L10n.t("hud.review.send.confirm.comments", Int64(store.pendingCommentCount))
             : L10n.t("hud.review.send.confirm.overall")
+    }
+
+    private func commentList(_ comments: [PickyReviewComment]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(comments.enumerated()), id: \.element.id) { index, comment in
+                if index > 0 { Divider() }
+                PickyReviewSendSheetCommentRow(
+                    comment: comment,
+                    lines: PickyReviewCommentPresentation.versionedLineLabel(comment.anchor, shortHash: store.shortHash),
+                    onDelete: { store.deleteComment(id: comment.id) }
+                )
+            }
+        }
+    }
+}
+
+/// One unsent comment in the send sheet: where it points, what it says, and a
+/// way to drop it before sending.
+private struct PickyReviewSendSheetCommentRow: View {
+    let comment: PickyReviewComment
+    let lines: String
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: DS.Spacing.space2) {
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                // The whole path, wrapped if it must, never shortened.
+                Text(comment.anchor.path)
+                    .font(PickyHUDTypography.supportingMonospacedSemibold)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(lines)
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(comment.text)
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundColor(DS.Colors.textBody)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: DS.Spacing.space2)
+            Button(L10n.t("hud.review.comment.delete"), action: onDelete)
+                .buttonStyle(PickyReviewTextButtonStyle(color: DS.Colors.textSecondary))
+                .accessibilityLabel(L10n.t("hud.review.send.confirm.delete.accessibilityLabel", comment.anchor.path, lines))
+        }
+        .padding(.horizontal, DS.Spacing.space3)
+        .padding(.vertical, DS.Spacing.space2)
+        .accessibilityElement(children: .contain)
     }
 }

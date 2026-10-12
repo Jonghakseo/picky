@@ -212,7 +212,7 @@ struct PickyReviewStoreTests {
         store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .old, startLine: 1, endLine: 1), excerpt: "old", origin: .changes)
         store.submitDraft(text: "Why remove this?")
 
-        #expect(store.comments.first?.anchor.baseScope == .branch)
+        #expect(store.comments.first?.anchor.revision == .commit(FakeReviewLoader.forkPoint))
         #expect(store.diffRows.contains(.comment(index: 0)))
         await store.select(scope: .uncommitted)?.value
         #expect(!store.diffRows.contains(.comment(index: 0)))
@@ -351,6 +351,76 @@ struct PickyReviewStoreTests {
         #expect(store.listing.value?.paths == ["README.md", "Sources/App.swift"])
     }
 
+    @Test func aCommentOnRemovedLinesStaysWithItsCommitWhenHEADMoves() async throws {
+        let loader = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
+        loader.oldSides = [.uncommitted: "head1111"]
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .old, startLine: 1, endLine: 1), excerpt: "old", origin: .changes)
+        store.submitDraft(text: "Keep this line")
+        #expect(store.diffRows.contains(.comment(index: 0)))
+
+        // The Pickle commits: HEAD moves to c2, whose parent is head1111.
+        loader.commits = [Self.commit("c2c2c2c2", "Commit the change")]
+        loader.oldSides = [.uncommitted: "c2c2c2c2", .commit("c2c2c2c2"): "head1111"]
+        await store.refresh().value
+        // Removed line 1 of head1111 is not removed line 1 of c2.
+        #expect(!store.diffRows.contains(.comment(index: 0)))
+
+        // The commit that removed the line shows the comment again.
+        await store.select(commit: "c2c2c2c2")?.value
+        #expect(store.diffRows.contains(.comment(index: 0)))
+        let message = try #require(store.pendingMessage())
+        #expect(message.contains("## \(Self.changedFile.path) (\(L10n.t("hud.review.prompt.atCommit", "head111")))"))
+    }
+
+    @Test func startingACommentSavesTextLeftInAnEditorThatIsOutOfView() async {
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .commit("c3c3c3c3"): [Self.commitFile]],
+            commits: Self.history
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .old, startLine: 1, endLine: 1), excerpt: "old", origin: .changes)
+        store.draftText = "Half-written thought"
+
+        // On screen, the open editor keeps its place.
+        #expect(!store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 2, endLine: 2), excerpt: "same", origin: .changes))
+
+        // In a commit, that editor is out of view: a new comment keeps its text as a comment.
+        await store.select(commit: "c3c3c3c3")?.value
+        #expect(!store.diffRows.contains(.draft))
+        #expect(store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.commitFile.path, side: .new, startLine: 2, endLine: 2), excerpt: "added", origin: .changes))
+        #expect(store.comments.map(\.text) == ["Half-written thought"])
+        #expect(store.draft?.anchor.path == Self.commitFile.path)
+        #expect(store.diffRows.contains(.draft))
+    }
+
+    @Test func everyUnsentCommentIsListedForSendingWhereverItWasWritten() async throws {
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .commit("c3c3c3c3"): [Self.commitFile]],
+            commits: Self.history
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1), excerpt: "new", origin: .changes)
+        store.submitDraft(text: "Working tree note")
+        await store.select(commit: "c3c3c3c3")?.value
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.commitFile.path, side: .new, startLine: 2, endLine: 2), excerpt: "added", origin: .changes)
+        store.submitDraft(text: "Commit note")
+
+        // The commit view shows only its own comment, but both are listed for sending.
+        #expect(store.diffRows.filter { if case .comment = $0 { return true } else { return false } }.count == 1)
+        #expect(store.pendingComments.map(\.text) == ["Working tree note", "Commit note"])
+
+        let workingTreeNote = try #require(store.pendingComments.first)
+        store.deleteComment(id: workingTreeNote.id)
+        #expect(store.pendingComments.map(\.text) == ["Commit note"])
+        #expect(try #require(store.pendingMessage()).contains("Working tree note") == false)
+    }
+
     @Test func aRefreshMovesOffACommitThatLeftTheHistory() async {
         let mutable = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
         mutable.commits = Self.history
@@ -477,9 +547,18 @@ private struct FakeReviewLoader: PickyReviewLoading {
 
     func probe(cwd: String) async -> PickyReviewRepository? { repository }
 
+    static let head = "head-commit"
+    static let forkPoint = "fork-point-commit"
+
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
         guard repository.isGitRepository else { throw PickyReviewLoadError.notGitRepository }
-        return PickyReviewDiff(scope: scope, files: diffs[scope] ?? [])
+        // Each scope's removed lines count in a different commit, as with Git.
+        let oldSide = switch scope {
+        case .uncommitted: Self.head
+        case .branch: Self.forkPoint
+        case .commit(let hash): "parent-of-\(hash)"
+        }
+        return PickyReviewDiff(scope: scope, files: diffs[scope] ?? [], oldSideCommit: oldSide)
     }
 
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { commits }
@@ -501,6 +580,7 @@ private final class MutableReviewLoader: PickyReviewLoading, @unchecked Sendable
     private let lock = NSLock()
     private var storedFiles: [PickyReviewFileDiff]
     private var storedCommits: [PickyReviewCommit] = []
+    private var storedOldSides: [PickyReviewScope: String] = [:]
 
     init(repository: PickyReviewRepository, files: [PickyReviewFileDiff]) {
         self.repository = repository
@@ -517,10 +597,16 @@ private final class MutableReviewLoader: PickyReviewLoading, @unchecked Sendable
         set { lock.withLock { storedCommits = newValue } }
     }
 
+    /// The commit each scope's old side counts in; Git's empty tree when missing.
+    var oldSides: [PickyReviewScope: String] {
+        get { lock.withLock { storedOldSides } }
+        set { lock.withLock { storedOldSides = newValue } }
+    }
+
     func probe(cwd: String) async -> PickyReviewRepository? { repository }
 
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
-        PickyReviewDiff(scope: scope, files: files)
+        PickyReviewDiff(scope: scope, files: files, oldSideCommit: oldSides[scope] ?? PickyReviewGitService.emptyTreeHash)
     }
 
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { commits }

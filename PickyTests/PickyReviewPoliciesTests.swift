@@ -12,6 +12,11 @@ import Testing
 @testable import Picky
 
 struct PickyReviewPoliciesTests {
+    /// Uncommitted changes: removed lines count in HEAD, the rest in the working tree.
+    private static let uncommitted = PickyReviewNumbering(oldSide: .commit("head"), newSide: .workingTree)
+    /// The whole branch: removed lines count in the fork point instead.
+    private static let branch = PickyReviewNumbering(oldSide: .commit("fork-point"), newSide: .workingTree)
+
     // MARK: Fixtures
 
     private static func line(_ kind: PickyReviewLineKind, old: Int = 0, new: Int = 0, _ text: String = "x") -> PickyReviewDiffLine {
@@ -56,7 +61,7 @@ struct PickyReviewPoliciesTests {
     @Test func collapsedAndBinaryFilesShowANoticeInsteadOfLines() {
         let output = PickyReviewDiffRowBuilder.build(
             files: [Self.file("agentd/pnpm-lock.yaml", changedLines: 5), Self.file("logo.png", changedLines: 0, isBinary: true)],
-            scope: .uncommitted,
+            numbering: Self.uncommitted,
             collapsedPaths: ["agentd/pnpm-lock.yaml"],
             comments: [],
             draft: nil
@@ -70,7 +75,7 @@ struct PickyReviewPoliciesTests {
     }
 
     @Test func aFileCollapsedByTheReviewerHasNoNotice() {
-        let output = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [Self.editedFile.path], comments: [], draft: nil)
+        let output = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], numbering: Self.uncommitted, collapsedPaths: [Self.editedFile.path], comments: [], draft: nil)
 
         #expect(output.rows == [.fileHeader(file: 0), .fileGap(file: 0)])
     }
@@ -84,7 +89,7 @@ struct PickyReviewPoliciesTests {
             text: "new"
         )
         let oldSide = PickyReviewComment(
-            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .old, startLine: 11, endLine: 11),
+            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .old, startLine: 11, endLine: 11, revision: .commit("head")),
             excerpt: "",
             text: "old"
         )
@@ -96,7 +101,7 @@ struct PickyReviewPoliciesTests {
 
         let rows = PickyReviewDiffRowBuilder.build(
             files: [Self.editedFile],
-            scope: .uncommitted,
+            numbering: Self.uncommitted,
             collapsedPaths: [],
             comments: [newSide, oldSide, otherFile],
             draft: nil
@@ -118,7 +123,7 @@ struct PickyReviewPoliciesTests {
 
     @Test func aCommentOnRemovedLinesOnlyShowsInTheScopeWhoseBaseNumberedThem() {
         let removed = PickyReviewComment(
-            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .old, startLine: 11, endLine: 11, baseScope: .uncommitted),
+            anchor: PickyReviewLineAnchor(path: Self.editedFile.path, side: .old, startLine: 11, endLine: 11, revision: .commit("head")),
             excerpt: "",
             text: "why remove?"
         )
@@ -128,12 +133,12 @@ struct PickyReviewPoliciesTests {
             text: "nice"
         )
 
-        let sameScope = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [], comments: [removed, added], draft: nil).rows
-        let otherScope = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .branch, collapsedPaths: [], comments: [removed, added], draft: nil).rows
+        let sameScope = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], numbering: Self.uncommitted, collapsedPaths: [], comments: [removed, added], draft: nil).rows
+        let otherScope = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], numbering: Self.branch, collapsedPaths: [], comments: [removed, added], draft: nil).rows
 
         #expect(sameScope.contains(.comment(index: 0)))
         #expect(sameScope.contains(.comment(index: 1)))
-        // Line 11 of the merge-base is a different line; new-side comments still match.
+        // Line 11 of the fork point is a different line; working-tree comments still match.
         #expect(!otherScope.contains(.comment(index: 0)))
         #expect(otherScope.contains(.comment(index: 1)))
     }
@@ -143,19 +148,19 @@ struct PickyReviewPoliciesTests {
         let comment = PickyReviewComment(anchor: anchor, excerpt: "", text: "saved")
         let editing = PickyReviewDraft(editingCommentID: comment.id, anchor: anchor, excerpt: "", origin: .changes)
 
-        let diffRows = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [], comments: [comment], draft: editing).rows
+        let diffRows = PickyReviewDiffRowBuilder.build(files: [Self.editedFile], numbering: Self.uncommitted, collapsedPaths: [], comments: [comment], draft: editing).rows
         #expect(diffRows.filter { $0 == .draft }.count == 1)
         #expect(!diffRows.contains(.comment(index: 0)))
         #expect(diffRows.firstIndex(of: .draft) == diffRows.firstIndex(of: .line(PickyReviewLineRef(file: 0, hunk: 0, line: 4))).map { $0 + 1 })
 
-        let fileRows = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, scope: .uncommitted, comments: [comment], draft: editing)
+        let fileRows = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, numbering: .files(.workingTree), comments: [comment], draft: editing)
         #expect(!fileRows.contains(.draft))
         #expect(!fileRows.contains(.comment(index: 0)))
 
         let filesDraft = PickyReviewDraft(editingCommentID: nil, anchor: anchor, excerpt: "", origin: .files)
-        let rowsWithFilesDraft = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, scope: .uncommitted, comments: [comment], draft: filesDraft)
+        let rowsWithFilesDraft = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, numbering: .files(.workingTree), comments: [comment], draft: filesDraft)
         #expect(rowsWithFilesDraft[12...15] == [.line(13), .comment(index: 0), .draft, .line(14)])
-        #expect(!PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [], comments: [], draft: filesDraft).rows.contains(.draft))
+        #expect(!PickyReviewDiffRowBuilder.build(files: [Self.editedFile], numbering: Self.uncommitted, collapsedPaths: [], comments: [], draft: filesDraft).rows.contains(.draft))
     }
 
     @Test func aSelectionWithNewLinesAnchorsOnTheNewSideSoItAlsoShowsInTheFileViewer() {
@@ -197,12 +202,12 @@ struct PickyReviewPoliciesTests {
 
     @Test func commentsFollowTheirSideInBothLayouts() {
         let path = Self.blockFile.path
-        let onRemoved = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .old, startLine: 2, endLine: 3, baseScope: .uncommitted), excerpt: "", text: "removed")
-        let onUnchangedOld = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .old, startLine: 4, endLine: 4, baseScope: .uncommitted), excerpt: "", text: "left of d")
+        let onRemoved = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .old, startLine: 2, endLine: 3, revision: .commit("head")), excerpt: "", text: "removed")
+        let onUnchangedOld = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .old, startLine: 4, endLine: 4, revision: .commit("head")), excerpt: "", text: "left of d")
         let onAdded = PickyReviewComment(anchor: PickyReviewLineAnchor(path: path, side: .new, startLine: 2, endLine: 2), excerpt: "", text: "added")
         let comments = [onRemoved, onUnchangedOld, onAdded]
 
-        let split = PickyReviewDiffRowBuilder.build(files: [Self.blockFile], scope: .uncommitted, layout: .split, collapsedPaths: [], comments: comments, draft: nil).rows
+        let split = PickyReviewDiffRowBuilder.build(files: [Self.blockFile], numbering: Self.uncommitted, layout: .split, collapsedPaths: [], comments: comments, draft: nil).rows
         func row(_ left: Int?, _ right: Int?) -> PickyReviewDiffRow { .splitLine(PickyReviewSplitRef(file: 0, hunk: 0, left: left, right: right)) }
         #expect(split == [
             .fileHeader(file: 0), .hunkHeader(file: 0, hunk: 0),
@@ -216,7 +221,7 @@ struct PickyReviewPoliciesTests {
 
         // The single column shows the same comments after the same lines,
         // including one left on the old side of an unchanged line.
-        let unified = PickyReviewDiffRowBuilder.build(files: [Self.blockFile], scope: .uncommitted, collapsedPaths: [], comments: comments, draft: nil).rows
+        let unified = PickyReviewDiffRowBuilder.build(files: [Self.blockFile], numbering: Self.uncommitted, collapsedPaths: [], comments: comments, draft: nil).rows
         func line(_ index: Int) -> PickyReviewDiffRow { .line(PickyReviewLineRef(file: 0, hunk: 0, line: index)) }
         #expect(unified == [
             .fileHeader(file: 0), .hunkHeader(file: 0, hunk: 0),
@@ -351,41 +356,49 @@ struct PickyReviewPoliciesTests {
         #expect(!message.contains("  Looks good otherwise  "))
     }
 
-    @Test func commentsFromACommitAndFromTheWorkingTreeSayWhichFilesTheirLinesNumber() throws {
-        let inCommit = PickyReviewComment(
-            anchor: PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 2, endLine: 2).numbered(in: .commit("abc1234def")),
-            excerpt: "",
-            text: "In the commit"
-        )
-        let inWorkingTree = PickyReviewComment(
-            anchor: PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 2, endLine: 2).numbered(in: .uncommitted),
-            excerpt: "",
-            text: "In the working tree"
-        )
-        let commitHeading = "## a.swift (\(L10n.t("hud.review.prompt.atCommit", "abc1234")))"
+    @Test func eachFileHeadingNamesTheVersionItsLineNumbersCountIn() throws {
+        func comment(_ side: PickyReviewLineSide, _ revision: PickyReviewRevision, _ text: String) -> PickyReviewComment {
+            PickyReviewComment(anchor: PickyReviewLineAnchor(path: "a.swift", side: side, startLine: 2, endLine: 2, revision: revision), excerpt: "", text: text)
+        }
+        let removedSinceHead = comment(.old, .commit("head111"), "Removed since HEAD")
+        let removedSinceFork = comment(.old, .commit("fork222"), "Removed since the fork point")
+        let inCommit = comment(.new, .commit("abc1234def"), "In the commit")
+        let inWorkingTree = comment(.new, .workingTree, "In the working tree")
+        func heading(_ hash: String) -> String { "## a.swift (\(L10n.t("hud.review.prompt.atCommit", hash)))" }
+        let workingTreeHeading = "## a.swift (\(L10n.t("hud.review.prompt.workingTree")))"
 
-        let fromCommit = try #require(PickyReviewPromptBuilder.message(
-            scopeDescription: "scope", scope: .commit("abc1234def"), comments: [inCommit, inWorkingTree], overallComment: "", shortHash: { String($0.prefix(7)) }
+        // "Line 2" is four different lines here; every heading says which version it counts in.
+        let mixed = try #require(PickyReviewPromptBuilder.message(
+            scopeDescription: "scope", scope: .uncommitted, comments: [removedSinceHead, removedSinceFork, inCommit, inWorkingTree], overallComment: ""
         ))
-        #expect(fromCommit.contains(commitHeading))
-        #expect(fromCommit.contains("## a.swift (\(L10n.t("hud.review.prompt.workingTree")))"))
+        #expect(mixed.contains(heading("head111")))
+        #expect(mixed.contains(heading("fork222")))
+        #expect(mixed.contains(heading("abc1234")))
+        #expect(mixed.contains(workingTreeHeading))
 
-        let fromWorkingTree = try #require(PickyReviewPromptBuilder.message(
-            scopeDescription: "scope", scope: .uncommitted, comments: [inCommit, inWorkingTree], overallComment: "", shortHash: { String($0.prefix(7)) }
-        ))
-        #expect(fromWorkingTree.contains(commitHeading))
-        #expect(fromWorkingTree.contains("## a.swift\n"))
+        // Working-tree comments alone need no label, unless they are sent from a commit view.
+        let plain = try #require(PickyReviewPromptBuilder.message(scopeDescription: "scope", scope: .uncommitted, comments: [inWorkingTree], overallComment: ""))
+        #expect(plain.contains("## a.swift\n"))
+        let fromCommit = try #require(PickyReviewPromptBuilder.message(scopeDescription: "scope", scope: .commit("abc1234def"), comments: [inWorkingTree], overallComment: ""))
+        #expect(fromCommit.contains(workingTreeHeading))
     }
 
-    @Test func aCommitsLinesOnlyMatchThatCommit() {
-        let commitAnchor = PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 1, endLine: 3).numbered(in: .commit("c1"))
-        let workingTreeAnchor = PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 1, endLine: 3).numbered(in: .branch)
+    @Test func aLineNumberOnlyMatchesTheVersionItCountsIn() {
+        let inCommit = PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 1, endLine: 3, revision: .commit("c1"))
+        let inWorkingTree = PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 1, endLine: 3)
+        let removedFromC1 = PickyReviewLineAnchor(path: "a.swift", side: .old, startLine: 1, endLine: 3, revision: .commit("c1"))
+        let commitC1 = PickyReviewNumbering(oldSide: .commit("c0"), newSide: .commit("c1"))
+        let commitC2 = PickyReviewNumbering(oldSide: .commit("c1"), newSide: .commit("c2"))
 
-        #expect(commitAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .commit("c1")))
-        #expect(!commitAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .commit("c2")))
-        #expect(!commitAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .uncommitted))
-        #expect(workingTreeAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .uncommitted))
-        #expect(!workingTreeAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .commit("c1")))
+        #expect(inCommit.covers(path: "a.swift", side: .new, line: 2, numbering: commitC1))
+        #expect(!inCommit.covers(path: "a.swift", side: .new, line: 2, numbering: commitC2))
+        #expect(!inCommit.covers(path: "a.swift", side: .new, line: 2, numbering: Self.uncommitted))
+        #expect(inWorkingTree.covers(path: "a.swift", side: .new, line: 2, numbering: Self.uncommitted))
+        #expect(!inWorkingTree.covers(path: "a.swift", side: .new, line: 2, numbering: commitC1))
+        // Lines removed from c1 show wherever c1 is the old side, such as the next commit's diff.
+        #expect(removedFromC1.covers(path: "a.swift", side: .old, line: 2, numbering: commitC2))
+        #expect(!removedFromC1.covers(path: "a.swift", side: .old, line: 2, numbering: Self.uncommitted))
+        #expect(!removedFromC1.isVisible(in: .files(.commit("c1"))), "the Files viewer has no old side")
     }
 
     @Test func anOverallNoteAloneIsAReview() throws {

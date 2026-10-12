@@ -2,8 +2,9 @@
 //  PickyReviewDiffTableTests.swift
 //  PickyTests
 //
-//  The changes table as AppKit lays it out: controls that must stay where the
-//  user can reach them while long code scrolls sideways.
+//  The review viewers as AppKit lays them out: controls that must stay where
+//  the user can reach them while long code scrolls sideways, and where each
+//  viewer is scrolled when it is rebuilt or the window opens again.
 //
 
 import AppKit
@@ -64,6 +65,126 @@ struct PickyReviewDiffTableTests {
         }
     }
 
+    // MARK: Where the viewers open
+
+    @Test func reopeningTheWindowStartsBothViewersAtTheTop() async throws {
+        let store = Self.readingStore()
+        var (host, window) = Self.openWindow(store)
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+
+        // Read far into the diff and into a file, then close the window the way the presenter does.
+        store.revealInChanges(path: Self.readingFiles[8].path)
+        try await Self.settle(host)
+        #expect(try Self.viewerClip(in: host).bounds.minY > 0, "the diff scrolled down")
+        store.openFile(path: Self.readingFiles[0].path, line: 120)
+        try await Self.settle(host)
+        #expect(try Self.viewerClip(in: host).bounds.minY > 0, "the file scrolled down")
+        store.select(mode: .changes)
+        try await Self.settle(host)
+        store.releaseLoadedContent()
+        window.close()
+
+        // The next click opens a new window over the same store.
+        (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        #expect(abs(try Self.viewerClip(in: host).bounds.minY) < 1, "the diff starts at the top")
+        #expect(store.currentDiffPath == Self.readingFiles.first?.path, "the first file is the current one")
+
+        store.select(mode: .files)
+        try await Self.settle(host)
+        #expect(abs(try Self.viewerClip(in: host).bounds.minY) < 1, "the open file starts at its top")
+    }
+
+    @Test func anotherScopeRequestedFromTheHUDStartsTheDiffAtTheTop() async throws {
+        let store = Self.readingStore()
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        store.revealInChanges(path: Self.readingFiles[8].path)
+        try await Self.settle(host)
+        #expect(try Self.viewerClip(in: host).bounds.minY > 0, "the diff scrolled down")
+
+        // The branch label in the HUD, while this window is still open.
+        await store.open(.changes(.branch)).value
+        try await Self.settle(host)
+
+        #expect(store.scope == .branch)
+        #expect(abs(try Self.viewerClip(in: host).bounds.minY) < 1, "the branch's list starts at the top")
+    }
+
+    @Test func switchingBetweenChangesAndFilesKeepsEachViewersPlace() async throws {
+        let store = Self.readingStore()
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        store.revealInChanges(path: Self.readingFiles[8].path)
+        try await Self.settle(host)
+        let diffOffset = try Self.viewerClip(in: host).bounds.minY
+        store.openFile(path: Self.readingFiles[0].path, line: 120)
+        try await Self.settle(host)
+        let fileOffset = try Self.viewerClip(in: host).bounds.minY
+        #expect(diffOffset > 0 && fileOffset > 0)
+
+        store.select(mode: .changes)
+        try await Self.settle(host)
+        #expect(abs(try Self.viewerClip(in: host).bounds.minY - diffOffset) < 1, "the diff is where it was")
+        #expect(store.currentDiffPath == Self.readingFiles[8].path)
+
+        store.select(mode: .files)
+        try await Self.settle(host)
+        #expect(abs(try Self.viewerClip(in: host).bounds.minY - fileOffset) < 1, "the file is where it was")
+    }
+
+    /// Twelve files long enough that the diff and each file scroll well past one screen.
+    private static let readingFiles: [PickyReviewFileDiff] = (1...12).map { number in
+        PickyReviewFileDiff(
+            path: String(format: "Sources/Module%02d.swift", number),
+            status: .modified,
+            hunks: [PickyReviewHunk(header: "@@ -1,40 +1,41 @@", lines: (1...41).map { line in
+                line == 20
+                    ? PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: line, text: "let added = \(number)")
+                    : PickyReviewDiffLine(kind: .context, oldNumber: line < 20 ? line : line - 1, newNumber: line, text: "step(\(line))")
+            })]
+        )
+    }
+
+    private static func readingStore() -> PickyReviewStore {
+        PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: SingleDiffLoader(files: readingFiles, fileLines: (1...300).map { "line \($0)" })
+        )
+    }
+
+    /// The review window's view in a window that is never shown.
+    private static func openWindow(_ store: PickyReviewStore) -> (NSView, NSWindow) {
+        let size = NSSize(width: 1_180, height: 760)
+        let host = NSHostingView(rootView: PickyReviewWindowView(store: store).frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        return (host, window)
+    }
+
+    /// The clip view of the viewer on screen: the diff in Changes, the file in Files.
+    private static func viewerClip(in host: NSView) throws -> NSClipView {
+        let table = try #require(descendants(of: host, as: PickyReviewLineTableView.self).first, "a viewer is showing")
+        return try #require(table.enclosingScrollView).contentView
+    }
+
+    /// Lets SwiftUI and the tables apply pending updates and scrolls.
+    private static func settle(_ host: NSView) async throws {
+        for _ in 0..<10 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        host.layoutSubtreeIfNeeded()
+    }
+
     private static func descendants<View: NSView>(of root: NSView, as type: View.Type) -> [View] {
         var found: [View] = []
         var stack = [root]
@@ -77,6 +198,7 @@ struct PickyReviewDiffTableTests {
 
 private struct SingleDiffLoader: PickyReviewLoading {
     let files: [PickyReviewFileDiff]
+    var fileLines: [String] = []
 
     func probe(cwd: String) async -> PickyReviewRepository? {
         PickyReviewRepository(root: cwd, isGitRepository: true, branchName: "feature", baseRef: "origin/main", baseCommit: "abc123")
@@ -93,6 +215,6 @@ private struct SingleDiffLoader: PickyReviewLoading {
     }
 
     func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
-        .text(lines: [], isTruncated: false)
+        .text(lines: fileLines, isTruncated: false)
     }
 }

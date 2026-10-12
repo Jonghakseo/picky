@@ -464,6 +464,8 @@ The sidebar never shortens a name. When a path is wider than the sidebar, the tr
 
 **Files** shows the whole repository tree (or the folder, outside Git) and opens any file with line numbers. Changed lines from the selected scope are marked in the gutter: green for added, amber for modified, and a red wedge where lines were removed. The previous/next arrows jump between changes.
 
+Switching between **Changes** and **Files** brings each one back to where you were reading. Another scope starts the diff at its first file, and a new window after you close this one starts both at the top.
+
 Code is colored for Swift, JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`), TypeScript (`.ts`, `.tsx`), JSON, and shell scripts; other files stay in the plain text color. Colors appear a moment after the lines when a file is large.
 
 Click or drag over lines in either view to open an inline comment editor right below them. In the side-by-side layout, the half you start in decides whether the comment is on the old or the new code. `⌘↩` adds the comment and `esc` cancels. Saved comments can be edited or deleted until they are sent; a comment on a line that exists in both views shows in both. **Send to Pickle** sends all unsent comments, with the commented lines quoted, plus the optional overall comment as one follow-up. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Closing the window keeps unsent comments until Picky quits.

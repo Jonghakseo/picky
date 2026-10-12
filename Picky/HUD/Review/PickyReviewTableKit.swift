@@ -40,6 +40,11 @@ enum PickyReviewPalette {
     static let additionEmphasis = NSColor(DS.Colors.diffAdditionEmphasis)
     static let deletionEmphasis = NSColor(DS.Colors.diffDeletionEmphasis)
     static let textOnAccent = NSColor.white
+    /// Find matches use the warning tint, stronger on the current one, so they
+    /// never read as selected text (Action Blue, or the user's highlight color).
+    /// Built while drawing, so they follow the light or dark appearance.
+    static var findMatch: NSColor { NSColor(DS.Colors.warning).withAlphaComponent(0.28) }
+    static var findCurrentMatch: NSColor { NSColor(DS.Colors.warning).withAlphaComponent(0.62) }
     /// The system text selection colors, like any macOS text.
     static var textSelection: NSColor { .selectedTextBackgroundColor }
     static var inactiveTextSelection: NSColor { .unemphasizedSelectedTextBackgroundColor }
@@ -323,6 +328,15 @@ final class PickyReviewLineTableView: NSTableView {
     var isTextSelectionActive: Bool {
         guard let window else { return false }
         return window.isKeyWindow && window.firstResponder === self
+    }
+
+    /// The selected text when it stays within one line, offered to Find.
+    var singleLineSelectedText: String? {
+        guard let selection = textSelection, !selection.isEmpty, selection.start.row == selection.end.row,
+              let line = selectableLine(selection.start.row, selection.side) else { return nil }
+        let text = line.text as NSString
+        guard let part = selection.selection(inRow: selection.start.row, length: text.length), part.range.length > 0 else { return nil }
+        return text.substring(with: part.range)
     }
 
     override func updateTrackingAreas() {

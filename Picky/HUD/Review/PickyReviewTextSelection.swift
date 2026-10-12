@@ -10,8 +10,8 @@
 
 import AppKit
 
-/// A line of code independent of the row that shows it, so a selection
-/// survives rows being rebuilt (a comment added, a file collapsed).
+/// A line of code independent of the row that shows it, so a selection or a
+/// find match survives rows being rebuilt (a comment added, a file collapsed).
 nonisolated enum PickyReviewTextLineKey: Hashable, Sendable {
     /// A diff line. `side` is the half in the side-by-side layout, nil in one column.
     case diff(file: Int, hunk: Int, line: Int, side: PickyReviewLineSide?)
@@ -113,4 +113,17 @@ struct PickyReviewLineHighlights: Equatable {
     var selection: PickyReviewLineSelection?
     /// Selection in the focused viewer of the key window; dimmed otherwise.
     var selectionIsActive = true
+    var findMatches: [NSRange] = []
+    var currentFindMatch: NSRange?
+}
+
+/// Where to scroll sideways so a find match shows inside the code area.
+/// Offsets are measured from the start of the line's text; the code scrolls
+/// by the same amount as the table in every layout.
+enum PickyReviewFindReveal {
+    static func horizontalOffset(current: CGFloat, matchStart: CGFloat, matchEnd: CGFloat, codeWidth: CGFloat, maximum: CGFloat) -> CGFloat {
+        let margin = PickyReviewMetrics.codeCharacterWidth * 4
+        if matchStart >= current, matchEnd <= current + codeWidth { return current }
+        return min(max(0, matchStart - margin), maximum)
+    }
 }

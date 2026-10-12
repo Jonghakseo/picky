@@ -746,6 +746,44 @@ final class PickySessionListViewModel: ObservableObject {
         composerDraftController.consumeRequest(sessionID: sessionID, requestID: requestID)
     }
 
+    func beginComposerSubmission(sessionID: String) -> Bool {
+        composerDraftController.beginSubmission(sessionID: sessionID)
+    }
+
+    func endComposerSubmission(sessionID: String) {
+        composerDraftController.endSubmission(sessionID: sessionID)
+    }
+
+    func composerSubmissionInFlightPublisher(for sessionID: String) -> AnyPublisher<Bool, Never> {
+        composerDraftController.submissionInFlightPublisher(for: sessionID)
+    }
+
+    @discardableResult
+    func showOptimisticComposerMessage(text: String, sessionID: String) -> UUID {
+        composerDraftController.showOptimisticMessage(text: text, sessionID: sessionID)
+    }
+
+    func acceptOptimisticComposerMessage(id: UUID, sessionID: String) {
+        composerDraftController.acceptOptimisticMessage(id: id, sessionID: sessionID)
+    }
+
+    func dropOptimisticComposerMessage(id: UUID, sessionID: String) {
+        composerDraftController.dropOptimisticMessage(id: id, sessionID: sessionID)
+    }
+
+    func optimisticComposerMessages(for sessionID: String) -> [PickyComposerOptimisticMessage] {
+        composerDraftController.optimisticMessages(for: sessionID)
+    }
+
+    func optimisticComposerMessagesPublisher(for sessionID: String) -> AnyPublisher<[PickyComposerOptimisticMessage], Never> {
+        composerDraftController.optimisticMessagesPublisher(for: sessionID)
+    }
+
+    func restoreFailedComposerSubmission(draft: String, attachmentPaths: [String], notice: String?, sessionID: String) {
+        composerDraftController.restoreFailedSubmission(
+            draft: draft, attachmentPaths: attachmentPaths, notice: notice, sessionID: sessionID)
+    }
+
     func persistedComposerDraft(for sessionID: String) -> String {
         composerDraftController.persistedDraft(for: sessionID)
     }

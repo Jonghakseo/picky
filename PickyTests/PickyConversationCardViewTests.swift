@@ -1462,6 +1462,21 @@ struct PickyConversationCardViewTests {
         #expect(PickyConversationComposerView.submissionText(draft: "   ", attachmentPaths: []).isEmpty)
     }
 
+    @Test func composerFailedSendComesBackWithoutLosingTextTypedInFlight() {
+        typealias Restore = PickyComposerFailedSubmissionRestorePolicy
+        // Nothing typed since the send: the failed message returns as it was.
+        #expect(Restore.draft(restoring: "hello", into: "") == "hello")
+        // Typed while in flight: the failed message comes first, the new text is kept.
+        #expect(Restore.draft(restoring: "hello", into: "and more") == "hello\n\nand more")
+        // An attachment-only send does not add a blank line.
+        #expect(Restore.draft(restoring: "", into: "and more") == "and more")
+        // Attachments return ahead of new ones, without duplicating a re-added file.
+        #expect(
+            Restore.attachmentPaths(restoring: ["/tmp/a.png", "/tmp/b.png"], into: ["/tmp/b.png", "/tmp/c.png"])
+                == ["/tmp/a.png", "/tmp/b.png", "/tmp/c.png"]
+        )
+    }
+
     @Test func composerBashModeMirrorsAgentdParser() {
         // Plain text → no bash mode.
         #expect(PickyConversationComposerView.bashMode(in: "") == .none)

@@ -37894,6 +37894,23 @@
           }
         }
       }
+    },
+    "hud.composer.sendError.unconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't confirm the message was sent. If it doesn't appear in the conversation, send it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지가 전송됐는지 확인하지 못했어요. 대화에 보이지 않으면 다시 보내 주세요."
+          }
+        }
+      },
+      "comment": "Composer: the daemon gave no verdict in time, so the message came back. It may still have been delivered."
     }
   },
   "version": "1.0"

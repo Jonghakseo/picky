@@ -31,6 +31,18 @@ protocol PickySessionCommands: AnyObject {
     func composerDraftRequest(for sessionID: String) -> PickyComposerDraftRequest?
     func composerDraftRequestPublisher(for sessionID: String) -> AnyPublisher<PickyComposerDraftRequest?, Never>
     func consumeComposerDraftRequest(sessionID: String, requestID: String)
+    /// One composer send per session at a time; false means one is already waiting.
+    func beginComposerSubmission(sessionID: String) -> Bool
+    func endComposerSubmission(sessionID: String)
+    func composerSubmissionInFlightPublisher(for sessionID: String) -> AnyPublisher<Bool, Never>
+    func restoreFailedComposerSubmission(draft: String, attachmentPaths: [String], notice: String?, sessionID: String)
+    /// A sent message shown dimmed in the thread until agentd renders it.
+    @discardableResult
+    func showOptimisticComposerMessage(text: String, sessionID: String) -> UUID
+    func acceptOptimisticComposerMessage(id: UUID, sessionID: String)
+    func dropOptimisticComposerMessage(id: UUID, sessionID: String)
+    func optimisticComposerMessages(for sessionID: String) -> [PickyComposerOptimisticMessage]
+    func optimisticComposerMessagesPublisher(for sessionID: String) -> AnyPublisher<[PickyComposerOptimisticMessage], Never>
     func copyMessageText(_ text: String)
     func persistedComposerDraft(for sessionID: String) -> String
     func updateComposerDraft(_ draft: String, sessionID: String)

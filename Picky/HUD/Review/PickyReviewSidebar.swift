@@ -7,6 +7,7 @@
 //  repository tree with changed files marked, so both viewers share one
 //  navigation grammar. Names are never shortened: the tree scrolls sideways
 //  while each row keeps its badges and Viewed checkbox at the visible edge.
+//  It opens at the left, and following the diff only scrolls up or down.
 //
 
 import AppKit
@@ -27,6 +28,7 @@ struct PickyReviewSidebar: View {
     @Environment(\.pickyAppFontScale) private var fontScale
 
     private static let rowHeight: CGFloat = 26
+    private static let rowSpacing: CGFloat = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
@@ -174,29 +176,30 @@ struct PickyReviewSidebar: View {
             GeometryReader { geometry in
                 let viewport = geometry.size.width
                 let rowWidth = max(viewport, contentWidth)
-                ScrollViewReader { proxy in
-                    ScrollView([.vertical, .horizontal]) {
-                        LazyVStack(alignment: .leading, spacing: 1) {
-                            ForEach(rowModels) { model in
-                                treeRow(model, rowWidth: rowWidth, viewport: viewport).id(model.id)
-                            }
-                            if store.mode == .files, store.listing.value?.isTruncated == true {
-                                PickyReviewSidebarPinned(scroll: treeScroll, viewport: viewport, alignment: .leading) {
-                                    Text(L10n.t("hud.review.sidebar.truncated", Int64(PickyReviewGitService.maxListedFiles)))
-                                        .font(PickyHUDTypography.meta)
-                                        .foregroundColor(DS.Colors.textTertiary)
-                                        .padding(.top, DS.Spacing.space2)
-                                }
+                ScrollView([.vertical, .horizontal]) {
+                    LazyVStack(alignment: .leading, spacing: Self.rowSpacing) {
+                        ForEach(rowModels) { model in
+                            treeRow(model, rowWidth: rowWidth, viewport: viewport)
+                        }
+                        if store.mode == .files, store.listing.value?.isTruncated == true {
+                            PickyReviewSidebarPinned(scroll: treeScroll, viewport: viewport, alignment: .leading) {
+                                Text(L10n.t("hud.review.sidebar.truncated", Int64(PickyReviewGitService.maxListedFiles)))
+                                    .font(PickyHUDTypography.meta)
+                                    .foregroundColor(DS.Colors.textTertiary)
+                                    .padding(.top, DS.Spacing.space2)
                             }
                         }
-                        .background(PickyReviewSidebarScrollObserver(scroll: treeScroll))
                     }
-                    // A two-axis scroll view centers content shorter than itself; a short tree stays at the top.
-                    .defaultScrollAnchor(.topLeading)
-                    .onChange(of: store.currentDiffPath) { _, path in
-                        guard store.mode == .changes, query.isEmpty, let path else { return }
-                        proxy.scrollTo("file:" + path)
-                    }
+                    .background(PickyReviewSidebarScrollObserver(scroll: treeScroll))
+                }
+                // A two-axis scroll view centers content shorter than itself; a short tree stays at the top.
+                .defaultScrollAnchor(.topLeading)
+                .onChange(of: store.currentDiffPath) { _, path in
+                    guard store.mode == .changes, query.isEmpty, let path,
+                          let index = rowModels.firstIndex(where: { $0.row.node.path == path }) else { return }
+                    // Not `ScrollViewProxy.scrollTo`: a row is as wide as the widest
+                    // name, so "just enough to show it" also scrolled to its far end.
+                    treeScroll.revealVertically(top: CGFloat(index) * (Self.rowHeight + Self.rowSpacing), height: Self.rowHeight)
                 }
             }
         }
@@ -438,9 +441,33 @@ final class PickyReviewSidebarScrollState: ObservableObject {
     @Published var offset: CGFloat = 0
     /// Zero until the scroll view is in a window.
     @Published var visibleWidth: CGFloat = 0
+    /// The tree's clip view, set by `PickyReviewSidebarScrollObserverView`.
+    weak var clip: NSClipView?
 
     func visibleWidth(fallback: CGFloat) -> CGFloat {
         visibleWidth > 0 ? visibleWidth : fallback
+    }
+
+    /// Scrolls the tree up or down just enough to show `top ..< top + height`
+    /// (content coordinates, top down) and keeps the sideways position the
+    /// reviewer chose. Runs after pending layout, so a tree that just changed
+    /// is measured at its new height.
+    func revealVertically(top: CGFloat, height: CGFloat) {
+        DispatchQueue.main.async { [weak self] in
+            guard let clip = self?.clip, let document = clip.documentView else { return }
+            let y = document.isFlipped ? top : document.bounds.height - top - height
+            let row = clip.convert(NSRect(x: 0, y: y, width: 1, height: height), from: document)
+            var target = clip.bounds
+            if row.minY < target.minY {
+                target.origin.y = row.minY
+            } else if row.maxY > target.maxY {
+                target.origin.y = row.maxY - target.height
+            } else {
+                return
+            }
+            clip.scroll(to: clip.constrainBoundsRect(target).origin)
+            clip.enclosingScrollView?.reflectScrolledClipView(clip)
+        }
     }
 }
 
@@ -464,7 +491,10 @@ struct PickyReviewSidebarScrollObserver: NSViewRepresentable {
 
 final class PickyReviewSidebarScrollObserverView: NSView {
     weak var scroll: PickyReviewSidebarScrollState? {
-        didSet { report() }
+        didSet {
+            scroll?.clip = clip
+            report()
+        }
     }
     private weak var clip: NSClipView?
 
@@ -492,6 +522,7 @@ final class PickyReviewSidebarScrollObserverView: NSView {
             NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: clip)
         }
         clip = next
+        scroll?.clip = next
         if let next {
             next.postsBoundsChangedNotifications = true
             next.postsFrameChangedNotifications = true

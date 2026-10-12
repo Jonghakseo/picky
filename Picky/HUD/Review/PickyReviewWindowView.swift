@@ -194,11 +194,21 @@ struct PickyReviewToolbar: View {
                     .font(PickyHUDTypography.supportingSemibold)
                     .frame(width: PickyComposerToolbarMetrics.controlSize, height: PickyComposerToolbarMetrics.controlSize)
                     .contentShape(Rectangle())
+                    // A dot on the button, not a reload: rows never move under the reviewer.
+                    .overlay(alignment: .topTrailing) {
+                        if store.hasNewChanges {
+                            Circle()
+                                .fill(DS.Colors.accent)
+                                .frame(width: DS.Spacing.space2 - 1, height: DS.Spacing.space2 - 1)
+                                .padding(DS.Spacing.space1)
+                        }
+                    }
             }
             .buttonStyle(PickyReviewSidebarRowStyle(isSelected: false))
-            .foregroundColor(DS.Colors.textSecondary)
-            .help(L10n.t("hud.review.refresh"))
+            .foregroundColor(store.hasNewChanges ? DS.Colors.accentText : DS.Colors.textSecondary)
+            .help(L10n.t(store.hasNewChanges ? "hud.review.refresh.newChanges.help" : "hud.review.refresh"))
             .accessibilityLabel(L10n.t("hud.review.refresh"))
+            .accessibilityValue(store.hasNewChanges ? L10n.t("hud.review.refresh.newChanges") : "")
         }
         .padding(.horizontal, DS.Spacing.space4)
         .padding(.vertical, DS.Spacing.space2)

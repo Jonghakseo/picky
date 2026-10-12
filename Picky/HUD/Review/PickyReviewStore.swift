@@ -10,6 +10,50 @@
 import Combine
 import Foundation
 
+/// What the review window shows, as last loaded.
+nonisolated struct PickyReviewShownContent: Sendable {
+    let repository: PickyReviewRepository
+    let scope: PickyReviewScope
+    let diff: PickyReviewDiff?
+    let commits: [PickyReviewCommit]?
+    /// The file list and open file count only while the Files viewer shows them.
+    let listing: PickyReviewFileListing?
+    let openFile: PickyReviewShownFile?
+}
+
+nonisolated struct PickyReviewShownFile: Sendable {
+    let path: String
+    let content: PickyReviewFileContent
+}
+
+/// Whether a refresh would show something else. Runs off the main actor:
+/// comparing a large diff is not free.
+nonisolated enum PickyReviewChangeCheck {
+    static func differs(_ shown: PickyReviewShownContent, cwd: String, loader: PickyReviewLoading) async -> Bool {
+        guard let repository = await loader.probe(cwd: cwd) else { return true }
+        if repository != shown.repository { return true }
+        if repository.isGitRepository {
+            switch shown.scope {
+            case .commit:
+                // A commit's changes are fixed; new or rewritten history is not.
+                if let commits = shown.commits, let current = try? await loader.listCommits(repository: repository), current != commits {
+                    return true
+                }
+            case .uncommitted, .branch:
+                if let diff = shown.diff, let current = try? await loader.loadDiff(repository: repository, scope: shown.scope), current != diff {
+                    return true
+                }
+            }
+        }
+        let revision = shown.scope.revision
+        if let listing = shown.listing, await loader.listFiles(repository: repository, revision: revision) != listing { return true }
+        if let file = shown.openFile, await loader.readFile(repository: repository, path: file.path, revision: revision) != file.content {
+            return true
+        }
+        return false
+    }
+}
+
 /// Blocking reads behind the review window, injectable for tests.
 protocol PickyReviewLoading: Sendable {
     func probe(cwd: String) async -> PickyReviewRepository?
@@ -178,6 +222,9 @@ final class PickyReviewStore: ObservableObject {
     /// The diff file at the top of the viewport, highlighted in the sidebar.
     @Published var currentDiffPath: String?
     @Published private(set) var diffRowsVersion = 0
+    /// Git or the files changed since the window last loaded. The refresh
+    /// button shows it; nothing on screen reloads until the reviewer refreshes.
+    @Published private(set) var hasNewChanges = false
     @Published private(set) var fileRowsVersion = 0
     @Published private(set) var diffScrollRequest: ScrollRequest?
     /// Where the diff was scrolled, restored when the Changes view is rebuilt
@@ -217,7 +264,8 @@ final class PickyReviewStore: ObservableObject {
     private var sessionToken = 0
     private var viewedFingerprints: [String: Int] = [:]
     private var isLoadingSession = false
-    private var lastLoadedAt: Date?
+    private var isCheckingForChanges = false
+    private var changeCheckTask: Task<Void, Never>?
     private var treeCache: [String: [PickyReviewTreeNode]] = [:] {
         didSet { if treeCache.isEmpty { defaultCollapsedFoldersCache = nil } }
     }
@@ -324,22 +372,19 @@ final class PickyReviewStore: ObservableObject {
     func open(_ request: PickyReviewOpenRequest) -> Task<Void, Never> {
         sessionToken += 1
         let token = sessionToken
+        hasNewChanges = false
         diffsByScope = [:]
         listingsByRevision = [:]
         return Task { await load(request: request, token: token, keepingMode: nil) }
     }
 
-    /// Reloads when the window comes back to the front after files may have
-    /// changed, without stacking on a load that is still running.
-    func refreshIfStale(minimumAge: TimeInterval = 5) {
-        guard !isLoadingSession, let lastLoadedAt, Date().timeIntervalSince(lastLoadedAt) >= minimumAge else { return }
-        _ = refresh()
-    }
-
+    /// Reads Git and the open file again. Content that did not change keeps
+    /// its rows, so a refresh with nothing new moves nothing on screen.
     @discardableResult
     func refresh() -> Task<Void, Never> {
         sessionToken += 1
         let token = sessionToken
+        hasNewChanges = false
         diffsByScope = [:]
         listingsByRevision = [:]
         return Task { await load(request: .changes(scope), token: token, keepingMode: mode) }
@@ -348,10 +393,7 @@ final class PickyReviewStore: ObservableObject {
     private func load(request: PickyReviewOpenRequest, token: Int, keepingMode: PickyReviewMode?) async {
         isLoadingSession = true
         defer {
-            if token == sessionToken {
-                isLoadingSession = false
-                lastLoadedAt = Date()
-            }
+            if token == sessionToken { isLoadingSession = false }
         }
         guard let cwd, !cwd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             repository = .loaded(nil)
@@ -362,7 +404,7 @@ final class PickyReviewStore: ObservableObject {
         if repository.value == nil { repository = .loading }
         let probed = await loader.probe(cwd: cwd)
         guard token == sessionToken else { return }
-        repository = .loaded(probed)
+        if repository != .loaded(probed) { repository = .loaded(probed) }
         guard let probed else {
             mode = .files
             listing = .loaded(PickyReviewFileListing(paths: [], isTruncated: false))
@@ -410,7 +452,7 @@ final class PickyReviewStore: ObservableObject {
         do {
             let loaded = try await loader.listCommits(repository: repository)
             guard token == commitsToken else { return }
-            commits = .loaded(loaded)
+            if commits != .loaded(loaded) { commits = .loaded(loaded) }
         } catch {
             guard token == commitsToken else { return }
             commits = .failed(Self.message(for: error))
@@ -459,6 +501,8 @@ final class PickyReviewStore: ObservableObject {
     }
 
     private func apply(diff loaded: PickyReviewDiff) {
+        // The same changes read again keep their rows, scroll, and selection.
+        guard diff != .loaded(loaded) else { return }
         let previousPaths = Set(diffFiles.map(\.path))
         // A viewed file whose diff changed since it was marked needs another look.
         for file in loaded.files where viewedPaths.contains(file.path) {
@@ -525,6 +569,7 @@ final class PickyReviewStore: ObservableObject {
             openFileRevision = nil
             return
         }
+        guard openFile != .loaded(content) else { return }
         openFile = .loaded(content)
         recomputeOpenFileMarks()
         rebuildFileRows()
@@ -537,6 +582,56 @@ final class PickyReviewStore: ObservableObject {
         if listingRevision != scope.revision { await loadListing(repository: repository) }
         if let path = openFilePath, openFileRevision != scope.revision {
             await loadOpenFile(path: path, repository: repository)
+        }
+    }
+
+    // MARK: - Changes since the last load
+
+    /// While the window is in front, looks for changes now and every few
+    /// seconds after. The window never reloads on its own: rows rebuilt under
+    /// the reviewer would move what they are reading.
+    func startCheckingForChanges(every interval: Duration = .seconds(10)) {
+        changeCheckTask?.cancel()
+        checkForChanges()
+        changeCheckTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled else { return }
+                self?.checkForChanges()
+            }
+        }
+    }
+
+    func stopCheckingForChanges() {
+        changeCheckTask?.cancel()
+        changeCheckTask = nil
+    }
+
+    /// Reads what a refresh would show and compares it with what the window
+    /// shows, without changing the window. Marks `hasNewChanges` on the first
+    /// difference and stops looking until the reviewer refreshes.
+    @discardableResult
+    func checkForChanges() -> Task<Void, Never>? {
+        guard !hasNewChanges, !isLoadingSession, !isCheckingForChanges,
+              let cwd, let repository = loadedRepository else { return nil }
+        let shown = PickyReviewShownContent(
+            repository: repository,
+            scope: scope,
+            diff: diff.value,
+            commits: commits.value,
+            listing: mode == .files ? listing.value : nil,
+            openFile: mode == .files ? openFilePath.flatMap { path in openFile.value.map { PickyReviewShownFile(path: path, content: $0) } } : nil
+        )
+        let session = sessionToken
+        let shownMode = mode
+        let loader = loader
+        isCheckingForChanges = true
+        return Task {
+            let changed = await PickyReviewChangeCheck.differs(shown, cwd: cwd, loader: loader)
+            isCheckingForChanges = false
+            // A refresh, another scope, or the other viewer since the check started answers it.
+            guard changed, session == sessionToken, scope == shown.scope, mode == shownMode else { return }
+            hasNewChanges = true
         }
     }
 
@@ -905,6 +1000,8 @@ final class PickyReviewStore: ObservableObject {
     /// Where the reviewer was reading does not: the next window starts both
     /// viewers at the top.
     func releaseLoadedContent() {
+        stopCheckingForChanges()
+        hasNewChanges = false
         sessionToken += 1
         diffToken += 1
         fileToken += 1

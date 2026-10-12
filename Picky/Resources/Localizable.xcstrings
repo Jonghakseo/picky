@@ -37911,6 +37911,38 @@
         }
       },
       "comment": "Composer: the daemon gave no verdict in time, so the message came back. It may still have been delivered."
+    },
+    "hud.review.refresh.newChanges": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 변경사항 있음"
+          }
+        }
+      }
+    },
+    "hud.review.refresh.newChanges.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are new changes. Refresh to show them."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 변경사항이 있어요. 새로고침하면 반영돼요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

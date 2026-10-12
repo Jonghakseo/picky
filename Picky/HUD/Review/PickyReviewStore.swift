@@ -186,10 +186,14 @@ final class PickyReviewStore: ObservableObject {
     var diffScrollOffset: CGPoint?
     @Published private(set) var fileScrollRequest: ScrollRequest?
 
-    private(set) var diffRows: [PickyReviewDiffRow] = []
-    private(set) var diffHeaderRows: [Int: Int] = [:]
-    private(set) var diffMaxLineLength = 80
-    private(set) var fileRows: [PickyReviewFileRow] = []
+    /// What each viewer draws, rebuilt as one value. The tables keep the copy
+    /// they last reloaded with (see `PickyReviewDiffSnapshot`).
+    private(set) var diffSnapshot = PickyReviewDiffSnapshot()
+    private(set) var fileSnapshot = PickyReviewFileSnapshot()
+    var diffRows: [PickyReviewDiffRow] { diffSnapshot.rows }
+    var diffHeaderRows: [Int: Int] { diffSnapshot.headerRowByFile }
+    var diffMaxLineLength: Int { diffSnapshot.maxLineLength }
+    var fileRows: [PickyReviewFileRow] { fileSnapshot.rows }
     private(set) var openFileMarks = PickyReviewChangeMarks.none
     /// Unsent text in the inline editor. Not published: typing must not rebuild rows.
     var draftText = ""
@@ -848,29 +852,47 @@ final class PickyReviewStore: ObservableObject {
     }
 
     private func rebuildDiffRows() {
+        let files = diffFiles
+        let numbering = diffNumbering
         let output = PickyReviewDiffRowBuilder.build(
-            files: diffFiles,
-            numbering: diffNumbering,
+            files: files,
+            numbering: numbering,
             layout: layout,
             collapsedPaths: collapsedPaths,
             comments: comments,
             draft: draft
         )
-        diffRows = output.rows
-        diffHeaderRows = output.headerRowByFile
-        diffMaxLineLength = output.maxLineLength
+        diffSnapshot = PickyReviewDiffSnapshot(
+            rows: output.rows,
+            headerRowByFile: output.headerRowByFile,
+            maxLineLength: output.maxLineLength,
+            files: files,
+            comments: comments,
+            draft: draft,
+            numbering: numbering,
+            scope: diff.value?.scope,
+            layout: layout
+        )
         diffRowsVersion += 1
     }
 
     private func rebuildFileRows() {
         guard let path = openFilePath, case .loaded(.text(let lines, _)) = openFile else {
             if !fileRows.isEmpty {
-                fileRows = []
+                fileSnapshot = PickyReviewFileSnapshot()
                 fileRowsVersion += 1
             }
             return
         }
-        fileRows = PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, numbering: filesNumbering, comments: comments, draft: draft)
+        let numbering = filesNumbering
+        fileSnapshot = PickyReviewFileSnapshot(
+            path: path,
+            lines: lines,
+            rows: PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, numbering: numbering, comments: comments, draft: draft),
+            comments: comments,
+            draft: draft,
+            numbering: numbering
+        )
         fileRowsVersion += 1
     }
 
@@ -896,8 +918,8 @@ final class PickyReviewStore: ObservableObject {
         commits = .idle
         listing = .idle
         openFile = .idle
-        diffRows = []
-        fileRows = []
+        diffSnapshot = PickyReviewDiffSnapshot()
+        fileSnapshot = PickyReviewFileSnapshot()
         diffRowsVersion += 1
         fileRowsVersion += 1
         currentDiffPath = nil

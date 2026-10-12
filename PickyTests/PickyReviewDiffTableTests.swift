@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftUI
 import Testing
 @testable import Picky
@@ -140,6 +141,82 @@ struct PickyReviewDiffTableTests {
         #expect(abs(try Self.viewerClip(in: host).bounds.minY - fileOffset) < 1, "the file is where it was")
     }
 
+    // MARK: Rows replaced while scrolling
+
+    // The store replaces its rows when a load finishes; the table reloads on
+    // SwiftUI's next update. A scroll in between (trackpad momentum during a
+    // refresh) makes AppKit ask for rows by the indices it still has.
+
+    @Test func scrollingRightAfterTheDiffChangesReadsTheRowsTheTableShows() async throws {
+        let loader = ReplaceableLoader(files: Self.readingFiles)
+        let store = Self.store(loader)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        store.revealInChanges(path: Self.readingFiles[11].path)
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let scrollView = try #require(table.enclosingScrollView)
+
+        var scrolledInGap = false
+        let watch = store.$diffRowsVersion.dropFirst().sink { _ in
+            guard !scrolledInGap, store.diffRows.count != table.numberOfRows else { return }
+            scrolledInGap = true
+            Self.scrollUp(scrollView, by: 400)
+            table.layoutSubtreeIfNeeded()
+        }
+        loader.files = [Self.readingFiles[0]]
+        await store.refresh().value
+        try await Self.settle(host)
+
+        #expect(scrolledInGap, "the scroll landed between the store's rows and the table's reload")
+        #expect(table.numberOfRows == store.diffRows.count, "the next update shows the new rows")
+        withExtendedLifetime(watch) {}
+    }
+
+    @Test func scrollingRightAfterTheOpenFileChangesReadsTheRowsTheTableShows() async throws {
+        let file = Self.readingFiles[0]
+        let loader = ReplaceableLoader(files: [file], fileLines: (1...300).map { "line \($0)" })
+        let store = Self.store(loader)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        store.openFile(path: file.path, line: 290)
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let scrollView = try #require(table.enclosingScrollView)
+
+        var scrolledInGap = false
+        let watch = store.$fileRowsVersion.dropFirst().sink { _ in
+            guard !scrolledInGap, store.fileRows.count != table.numberOfRows else { return }
+            scrolledInGap = true
+            Self.scrollUp(scrollView, by: 400)
+            table.layoutSubtreeIfNeeded()
+        }
+        loader.fileLines = (1...10).map { "short \($0)" }
+        await store.refresh().value
+        try await Self.settle(host)
+
+        #expect(scrolledInGap, "the scroll landed between the store's rows and the table's reload")
+        #expect(table.numberOfRows == store.fileRows.count, "the next update shows the new file")
+        withExtendedLifetime(watch) {}
+    }
+
+    private static func store(_ loader: ReplaceableLoader) -> PickyReviewStore {
+        PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: loader
+        )
+    }
+
+    /// Scrolls the way a trackpad does, through the scroll view's event handling.
+    private static func scrollUp(_ scrollView: NSScrollView, by points: Int32) {
+        guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0),
+              let event = NSEvent(cgEvent: wheel) else { return }
+        scrollView.scrollWheel(with: event)
+    }
+
     // MARK: Keyboard, focus, and selection
 
     @Test func commandCIsLeftToTheMenusWhileCAloneOpensTheEditor() async throws {
@@ -266,6 +343,46 @@ struct PickyReviewDiffTableTests {
 private struct SingleDiffLoader: PickyReviewLoading {
     let files: [PickyReviewFileDiff]
     var fileLines: [String] = []
+
+    func probe(cwd: String) async -> PickyReviewRepository? {
+        PickyReviewRepository(root: cwd, isGitRepository: true, branchName: "feature", baseRef: "origin/main", baseCommit: "abc123")
+    }
+
+    func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
+        PickyReviewDiff(scope: scope, files: files)
+    }
+
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { [] }
+
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
+        PickyReviewFileListing(paths: files.map(\.path), isTruncated: false)
+    }
+
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
+        .text(lines: fileLines, isTruncated: false)
+    }
+}
+
+/// Loader whose diff and file text the test replaces between loads.
+private final class ReplaceableLoader: PickyReviewLoading, @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedFiles: [PickyReviewFileDiff]
+    private var storedLines: [String]
+
+    init(files: [PickyReviewFileDiff], fileLines: [String] = []) {
+        storedFiles = files
+        storedLines = fileLines
+    }
+
+    var files: [PickyReviewFileDiff] {
+        get { lock.withLock { storedFiles } }
+        set { lock.withLock { storedFiles = newValue } }
+    }
+
+    var fileLines: [String] {
+        get { lock.withLock { storedLines } }
+        set { lock.withLock { storedLines = newValue } }
+    }
 
     func probe(cwd: String) async -> PickyReviewRepository? {
         PickyReviewRepository(root: cwd, isGitRepository: true, branchName: "feature", baseRef: "origin/main", baseCommit: "abc123")

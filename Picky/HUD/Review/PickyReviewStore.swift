@@ -180,7 +180,9 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var diffRowsVersion = 0
     @Published private(set) var fileRowsVersion = 0
     @Published private(set) var diffScrollRequest: ScrollRequest?
-    /// Where the diff was scrolled, restored when the Changes view mounts again.
+    /// Where the diff was scrolled, restored when the Changes view is rebuilt
+    /// over the same list (coming back from Files). A pixel offset only fits
+    /// the rows it was measured on, so another list drops it (`loadDiff`).
     var diffScrollOffset: CGPoint?
     @Published private(set) var fileScrollRequest: ScrollRequest?
 
@@ -192,7 +194,8 @@ final class PickyReviewStore: ObservableObject {
     /// Unsent text in the inline editor. Not published: typing must not rebuild rows.
     var draftText = ""
     var pendingDraftFocus = false
-    /// First line visible in the file viewer, for next/previous change navigation.
+    /// First line visible in the file viewer, for next/previous change
+    /// navigation and for coming back from Changes to the same place.
     var fileTopLine = 1
 
     private var context: PickyReviewSessionContext
@@ -418,6 +421,9 @@ final class PickyReviewStore: ObservableObject {
     private func loadDiff(scope: PickyReviewScope, repository: PickyReviewRepository) async {
         diffToken += 1
         let token = diffToken
+        // Another scope's list, or the first list a window shows, starts at the
+        // top: an offset saved over other rows would land in the middle of it.
+        if diff.value?.scope != scope { diffScrollOffset = nil }
         if let cached = diffsByScope[scope] {
             apply(diff: cached)
             return
@@ -609,7 +615,6 @@ final class PickyReviewStore: ObservableObject {
     private func switchScope(to next: PickyReviewScope, repository: PickyReviewRepository) -> Task<Void, Never> {
         scope = next
         if let hash = next.commitHash { lastCommitHash = hash }
-        diffScrollOffset = nil
         // An empty editor the new view cannot show would block every other comment.
         if let draft, !draft.anchor.isVisible(in: next), draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             self.draft = nil
@@ -839,6 +844,8 @@ final class PickyReviewStore: ObservableObject {
 
     /// Drops loaded diffs and file text when the window closes; comments,
     /// viewed files, and the overall note stay for the next time it opens.
+    /// Where the reviewer was reading does not: the next window starts both
+    /// viewers at the top.
     func releaseLoadedContent() {
         sessionToken += 1
         diffToken += 1
@@ -857,5 +864,7 @@ final class PickyReviewStore: ObservableObject {
         fileRows = []
         diffRowsVersion += 1
         fileRowsVersion += 1
+        currentDiffPath = nil
+        fileTopLine = 1
     }
 }

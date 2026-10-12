@@ -148,12 +148,12 @@ struct PickyReviewPoliciesTests {
         #expect(!diffRows.contains(.comment(index: 0)))
         #expect(diffRows.firstIndex(of: .draft) == diffRows.firstIndex(of: .line(PickyReviewLineRef(file: 0, hunk: 0, line: 4))).map { $0 + 1 })
 
-        let fileRows = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, comments: [comment], draft: editing)
+        let fileRows = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, scope: .uncommitted, comments: [comment], draft: editing)
         #expect(!fileRows.contains(.draft))
         #expect(!fileRows.contains(.comment(index: 0)))
 
         let filesDraft = PickyReviewDraft(editingCommentID: nil, anchor: anchor, excerpt: "", origin: .files)
-        let rowsWithFilesDraft = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, comments: [comment], draft: filesDraft)
+        let rowsWithFilesDraft = PickyReviewFileRowBuilder.build(path: Self.editedFile.path, lineCount: 20, scope: .uncommitted, comments: [comment], draft: filesDraft)
         #expect(rowsWithFilesDraft[12...15] == [.line(13), .comment(index: 0), .draft, .line(14)])
         #expect(!PickyReviewDiffRowBuilder.build(files: [Self.editedFile], scope: .uncommitted, collapsedPaths: [], comments: [], draft: filesDraft).rows.contains(.draft))
     }
@@ -349,6 +349,43 @@ struct PickyReviewPoliciesTests {
         #expect(!message.contains("Sent before"))
         #expect(message.contains("Looks good otherwise"))
         #expect(!message.contains("  Looks good otherwise  "))
+    }
+
+    @Test func commentsFromACommitAndFromTheWorkingTreeSayWhichFilesTheirLinesNumber() throws {
+        let inCommit = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 2, endLine: 2).numbered(in: .commit("abc1234def")),
+            excerpt: "",
+            text: "In the commit"
+        )
+        let inWorkingTree = PickyReviewComment(
+            anchor: PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 2, endLine: 2).numbered(in: .uncommitted),
+            excerpt: "",
+            text: "In the working tree"
+        )
+        let commitHeading = "## a.swift (\(L10n.t("hud.review.prompt.atCommit", "abc1234")))"
+
+        let fromCommit = try #require(PickyReviewPromptBuilder.message(
+            scopeDescription: "scope", scope: .commit("abc1234def"), comments: [inCommit, inWorkingTree], overallComment: "", shortHash: { String($0.prefix(7)) }
+        ))
+        #expect(fromCommit.contains(commitHeading))
+        #expect(fromCommit.contains("## a.swift (\(L10n.t("hud.review.prompt.workingTree")))"))
+
+        let fromWorkingTree = try #require(PickyReviewPromptBuilder.message(
+            scopeDescription: "scope", scope: .uncommitted, comments: [inCommit, inWorkingTree], overallComment: "", shortHash: { String($0.prefix(7)) }
+        ))
+        #expect(fromWorkingTree.contains(commitHeading))
+        #expect(fromWorkingTree.contains("## a.swift\n"))
+    }
+
+    @Test func aCommitsLinesOnlyMatchThatCommit() {
+        let commitAnchor = PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 1, endLine: 3).numbered(in: .commit("c1"))
+        let workingTreeAnchor = PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 1, endLine: 3).numbered(in: .branch)
+
+        #expect(commitAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .commit("c1")))
+        #expect(!commitAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .commit("c2")))
+        #expect(!commitAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .uncommitted))
+        #expect(workingTreeAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .uncommitted))
+        #expect(!workingTreeAnchor.covers(path: "a.swift", side: .new, line: 2, scope: .commit("c1")))
     }
 
     @Test func anOverallNoteAloneIsAReview() throws {

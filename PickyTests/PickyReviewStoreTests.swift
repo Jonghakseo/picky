@@ -232,6 +232,146 @@ struct PickyReviewStoreTests {
         #expect(store.draftText == "half-written note")
     }
 
+    // MARK: By commit
+
+    private static let commitFile = PickyReviewFileDiff(
+        path: "Sources/App.swift",
+        status: .modified,
+        hunks: [PickyReviewHunk(header: "@@ -1,2 +1,3 @@", lines: [
+            PickyReviewDiffLine(kind: .context, oldNumber: 1, newNumber: 1, text: "old"),
+            PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 2, text: "added in the commit"),
+            PickyReviewDiffLine(kind: .context, oldNumber: 2, newNumber: 3, text: "same"),
+        ])]
+    )
+
+    private static func commit(_ hash: String, _ subject: String, inBase: Bool = false) -> PickyReviewCommit {
+        PickyReviewCommit(hash: hash, shortHash: String(hash.prefix(4)), subject: subject, author: "Picky", date: Date(timeIntervalSince1970: 1_775_000_000), isInBase: inBase)
+    }
+
+    private static let history = [
+        commit("c3c3c3c3", "Third"),
+        commit("c2c2c2c2", "Second"),
+        commit("c1c1c1c1", "First", inBase: true),
+    ]
+
+    @Test func byCommitOpensTheNewestCommitAndStepsThroughTheHistory() async {
+        let readme = PickyReviewFileDiff(path: "README.md", status: .modified, hunks: Self.commitFile.hunks)
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .commit("c3c3c3c3"): [Self.commitFile], .commit("c2c2c2c2"): [readme]],
+            commits: Self.history
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+
+        await store.select(scopeKind: .commits)?.value
+        #expect(store.scope == .commit("c3c3c3c3"))
+        #expect(store.selectedCommit?.subject == "Third")
+        #expect(store.diffFiles.map(\.path) == ["Sources/App.swift"])
+        #expect(store.adjacentCommit(.newer) == nil)
+
+        await store.selectAdjacentCommit(.older)?.value
+        #expect(store.scope == .commit("c2c2c2c2"))
+        #expect(store.diffFiles.map(\.path) == ["README.md"])
+        await store.selectAdjacentCommit(.older)?.value
+        #expect(store.adjacentCommit(.older) == nil)
+        #expect(store.diffFiles.isEmpty)
+
+        // Coming back to By Commit reopens the commit looked at last.
+        await store.select(scope: .uncommitted)?.value
+        await store.select(scopeKind: .commits)?.value
+        #expect(store.scope == .commit("c1c1c1c1"))
+    }
+
+    @Test func aCommentInACommitStaysWithThatCommitAndNamesItWhenSent() async throws {
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .commit("c3c3c3c3"): [Self.commitFile]],
+            commits: Self.history
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        await store.select(commit: "c3c3c3c3")?.value
+
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.commitFile.path, side: .new, startLine: 2, endLine: 2), excerpt: "added in the commit", origin: .changes)
+        store.submitDraft(text: "Name this better")
+
+        #expect(store.diffRows.contains(.comment(index: 0)))
+        #expect(store.commentCount(path: Self.commitFile.path) == 1)
+        let message = try #require(store.pendingMessage())
+        #expect(message.contains("## \(Self.commitFile.path) (\(L10n.t("hud.review.prompt.atCommit", "c3c3")))"))
+
+        // Line 2 of the working tree is a different line: the comment does not follow.
+        await store.select(scope: .uncommitted)?.value
+        #expect(!store.diffRows.contains(.comment(index: 0)))
+        #expect(store.commentCount(path: Self.commitFile.path) == 0)
+        store.openFile(path: Self.commitFile.path, line: nil)
+        try await waitUntil { !store.fileRows.isEmpty }
+        #expect(store.fileRows.contains(.line(2)))
+        #expect(!store.fileRows.contains(.comment(index: 0)))
+    }
+
+    @Test func theFilesViewerShowsTheFilesAsTheyWereInTheCommit() async throws {
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .commit("c3c3c3c3"): [Self.commitFile]],
+            commits: Self.history,
+            files: [.commit("c3c3c3c3"): [Self.commitFile.path: ["old", "added in the commit", "same"]]]
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        store.openFile(path: Self.commitFile.path, line: nil)
+        try await waitUntil { store.openFile == .loaded(.text(lines: ["new", "same"], isTruncated: false)) }
+
+        await store.select(commit: "c3c3c3c3")?.value
+        #expect(store.openFile == .loaded(.text(lines: ["old", "added in the commit", "same"], isTruncated: false)))
+        #expect(store.listing.value?.paths == [Self.commitFile.path])
+
+        await store.select(scope: .uncommitted)?.value
+        #expect(store.openFile == .loaded(.text(lines: ["new", "same"], isTruncated: false)))
+        #expect(store.listing.value?.paths == ["README.md", "Sources/App.swift"])
+    }
+
+    @Test func theAlwaysAvailableEntryOpensTodaysFilesEvenWhenACommitWasLeftOpen() async {
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.commit("c3c3c3c3"): [Self.commitFile]],
+            commits: Self.history,
+            files: [.commit("c3c3c3c3"): [Self.commitFile.path: ["old", "added in the commit", "same"]]]
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        await store.select(commit: "c3c3c3c3")?.value
+
+        // Nothing is uncommitted or on the branch, so the entry lands on the file tree.
+        await store.open(.automatic).value
+
+        #expect(store.mode == .files)
+        #expect(store.scope == .uncommitted)
+        #expect(store.listing.value?.paths == ["README.md", "Sources/App.swift"])
+    }
+
+    @Test func aRefreshMovesOffACommitThatLeftTheHistory() async {
+        let mutable = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
+        mutable.commits = Self.history
+        let store = makeStore(loader: mutable)
+        await store.open(.changes(.uncommitted)).value
+        await store.select(commit: "c3c3c3c3")?.value
+
+        mutable.commits = [Self.commit("c4c4c4c4", "Amended third")] + Self.history.dropFirst()
+        await store.refresh().value
+
+        #expect(store.scope == .commit("c4c4c4c4"))
+    }
+
+    private func waitUntil(_ predicate: () -> Bool) async throws {
+        for _ in 0..<200 {
+            if predicate() { return }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        Issue.record("condition not met")
+    }
+
     // MARK: Sidebar width
 
     @Test func theSidebarWidthIsSavedAndStaysWithinTheWindow() async throws {
@@ -331,6 +471,9 @@ private final class SentMessages {
 private struct FakeReviewLoader: PickyReviewLoading {
     let repository: PickyReviewRepository?
     let diffs: [PickyReviewScope: [PickyReviewFileDiff]]
+    var commits: [PickyReviewCommit] = []
+    /// Files per revision; the working tree when a revision is missing.
+    var files: [PickyReviewRevision: [String: [String]]] = [:]
 
     func probe(cwd: String) async -> PickyReviewRepository? { repository }
 
@@ -339,12 +482,16 @@ private struct FakeReviewLoader: PickyReviewLoading {
         return PickyReviewDiff(scope: scope, files: diffs[scope] ?? [])
     }
 
-    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing {
-        PickyReviewFileListing(paths: ["README.md", "Sources/App.swift"], isTruncated: false)
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { commits }
+
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
+        if let tree = files[revision] { return PickyReviewFileListing(paths: tree.keys.sorted(), isTruncated: false) }
+        return PickyReviewFileListing(paths: ["README.md", "Sources/App.swift"], isTruncated: false)
     }
 
-    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
-        .text(lines: ["new", "same"], isTruncated: false)
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
+        if let tree = files[revision] { return tree[path].map { .text(lines: $0, isTruncated: false) } ?? .missing }
+        return .text(lines: ["new", "same"], isTruncated: false)
     }
 }
 
@@ -353,6 +500,7 @@ private final class MutableReviewLoader: PickyReviewLoading, @unchecked Sendable
     let repository: PickyReviewRepository
     private let lock = NSLock()
     private var storedFiles: [PickyReviewFileDiff]
+    private var storedCommits: [PickyReviewCommit] = []
 
     init(repository: PickyReviewRepository, files: [PickyReviewFileDiff]) {
         self.repository = repository
@@ -364,17 +512,24 @@ private final class MutableReviewLoader: PickyReviewLoading, @unchecked Sendable
         set { lock.withLock { storedFiles = newValue } }
     }
 
+    var commits: [PickyReviewCommit] {
+        get { lock.withLock { storedCommits } }
+        set { lock.withLock { storedCommits = newValue } }
+    }
+
     func probe(cwd: String) async -> PickyReviewRepository? { repository }
 
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
         PickyReviewDiff(scope: scope, files: files)
     }
 
-    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing {
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { commits }
+
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
         PickyReviewFileListing(paths: files.map(\.path), isTruncated: false)
     }
 
-    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
         .text(lines: [], isTruncated: false)
     }
 }

@@ -205,7 +205,7 @@ struct PickyReviewSidebar: View {
     private var emptyText: String {
         if !query.isEmpty { return L10n.t("hud.review.sidebar.noMatches") }
         switch store.mode {
-        case .changes: return L10n.t(store.scope == .branch ? "hud.review.empty.branch" : "hud.review.empty.uncommitted")
+        case .changes: return L10n.t(PickyReviewEmptyStatePresentation.titleKey(for: store.scope))
         case .files: return store.listing == .loading ? L10n.t("hud.review.loading") : L10n.t("hud.review.sidebar.noFiles")
         }
     }

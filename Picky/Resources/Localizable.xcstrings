@@ -37476,6 +37476,226 @@
         }
       }
     },
+    "hud.review.scope.commits": {
+      "comment": "Review window scope segment that shows one commit at a time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋별"
+          }
+        }
+      }
+    },
+    "hud.review.scope.commits.unavailable": {
+      "comment": "Tooltip on the disabled By Commit segment when the repository has no commits.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No commits yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 커밋이 없어요"
+          }
+        }
+      }
+    },
+    "hud.review.scope.commit.detail": {
+      "comment": "Describes the one-commit scope. %1$@: short commit hash.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes in commit %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %1$@에서 바뀐 내용"
+          }
+        }
+      }
+    },
+    "hud.review.commit.previous": {
+      "comment": "Commit bar button that opens the next older commit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 커밋"
+          }
+        }
+      }
+    },
+    "hud.review.commit.next": {
+      "comment": "Commit bar button that opens the next newer commit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 커밋"
+          }
+        }
+      }
+    },
+    "hud.review.commit.picker": {
+      "comment": "Tooltip and VoiceOver label of the commit menu in the commit bar.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 선택"
+          }
+        }
+      }
+    },
+    "hud.review.commit.section.branch": {
+      "comment": "Commit menu section for commits the base branch does not have yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New on This Branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치에서 만든 커밋"
+          }
+        }
+      }
+    },
+    "hud.review.commit.section.base": {
+      "comment": "Commit menu section for older commits. %1$@: base branch ref, such as origin/main.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에 이미 있는 커밋"
+          }
+        }
+      }
+    },
+    "hud.review.commit.meta": {
+      "comment": "Commit bar detail. %1$@: author name. %2$@: how long ago, such as 2 hr. ago.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "hud.review.empty.commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No files changed in this commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 커밋에서 바뀐 파일이 없어요"
+          }
+        }
+      }
+    },
+    "hud.review.file.missingAtCommit": {
+      "comment": "Files viewer, By Commit scope: the selected file did not exist in the commit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file isn't in this commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 커밋에는 없는 파일이에요"
+          }
+        }
+      }
+    },
+    "hud.review.prompt.atCommit": {
+      "comment": "Marks a file heading in the message sent to the Pickle; the line numbers below refer to that commit. %1$@: short commit hash.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "commit %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %1$@"
+          }
+        }
+      }
+    },
+    "hud.review.prompt.workingTree": {
+      "comment": "Marks a file heading in the message sent from a commit view; the line numbers below refer to the files as they are now.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "current working tree"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 작업 트리"
+          }
+        }
+      }
+    },
     "hud.review.sidebar.resize": {
       "comment": "VoiceOver label of the divider between the review sidebar and the viewer.",
       "localizations": {

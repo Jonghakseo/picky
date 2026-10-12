@@ -129,11 +129,13 @@ private struct OneFileLoader: PickyReviewLoading {
         PickyReviewDiff(scope: scope, files: [file])
     }
 
-    func listFiles(repository: PickyReviewRepository) async -> PickyReviewFileListing {
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { [] }
+
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
         PickyReviewFileListing(paths: [file.path], isTruncated: false)
     }
 
-    func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
         .text(lines: ["it()"], isTruncated: false)
     }
 }

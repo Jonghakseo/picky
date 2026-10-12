@@ -368,6 +368,12 @@ struct PickyGitRepositoryStatus: Equatable {
         case failure(message: String)
     }
 
+    /// Raw bytes for callers that must tell text from binary output.
+    enum GitProcessDataResult {
+        case success(exitCode: Int32, stdout: Data, stderr: Data)
+        case failure(message: String)
+    }
+
     private static func runGitProcess(
         _ arguments: [String],
         cwd: String,
@@ -397,6 +403,20 @@ struct PickyGitRepositoryStatus: Equatable {
     /// Internal so `PickyGitHubPullRequestStatus.runGHProcess` can reuse the same
     /// timeout + drain semantics for `gh`.
     static func runProcessWithTimeout(_ process: Process, timeout: TimeInterval, outputPipe: Pipe, errorPipe: Pipe) -> GitProcessResult {
+        switch runProcessWithTimeoutData(process, timeout: timeout, outputPipe: outputPipe, errorPipe: errorPipe) {
+        case .failure(let message):
+            return .failure(message: message)
+        case .success(let exitCode, let stdout, let stderr):
+            return .success(
+                exitCode: exitCode,
+                stdout: String(data: stdout, encoding: .utf8) ?? "",
+                stderr: String(data: stderr, encoding: .utf8) ?? ""
+            )
+        }
+    }
+
+    /// `runProcessWithTimeout` without decoding stdout and stderr as UTF-8.
+    static func runProcessWithTimeoutData(_ process: Process, timeout: TimeInterval, outputPipe: Pipe, errorPipe: Pipe) -> GitProcessDataResult {
         let semaphore = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in semaphore.signal() }
 
@@ -452,9 +472,7 @@ struct PickyGitRepositoryStatus: Equatable {
         // Process exited cleanly — drain reads should resolve near-instantly
         // because the kernel has closed the write-end of both pipes.
         drainGroup.wait()
-        let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
-        let stderr = String(data: stderrData, encoding: .utf8) ?? ""
-        return .success(exitCode: process.terminationStatus, stdout: stdout, stderr: stderr)
+        return .success(exitCode: process.terminationStatus, stdout: stdoutData, stderr: stderrData)
     }
 
     struct GitCommandOutcome: Equatable {

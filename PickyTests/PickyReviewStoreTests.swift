@@ -232,6 +232,37 @@ struct PickyReviewStoreTests {
         #expect(store.draftText == "half-written note")
     }
 
+    // MARK: Sidebar width
+
+    @Test func theSidebarWidthIsSavedAndStaysWithinTheWindow() async throws {
+        let saved = SavedWidths()
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [:]),
+            layoutPreference: PickyReviewLayoutPreference(load: { .unified }, save: { _ in }, loadSidebarWidth: { 360 }, saveSidebarWidth: { saved.values.append($0) })
+        )
+        #expect(store.sidebarWidth == 360)
+
+        store.setSidebarWidth(420)
+        store.setSidebarWidth(nil)
+        #expect(saved.values == [420, nil])
+
+        #expect(PickyReviewSidebarWidthPolicy.width(saved: nil, windowWidth: 1_180) == 300)
+        #expect(PickyReviewSidebarWidthPolicy.width(saved: 100, windowWidth: 1_180) == 200)
+        #expect(PickyReviewSidebarWidthPolicy.width(saved: 900, windowWidth: 1_180) == 640)
+        // A narrow window keeps room for the viewer.
+        #expect(PickyReviewSidebarWidthPolicy.width(saved: 500, windowWidth: 800) == 380)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("picky-review-sidebar-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settingsStore = PickySettingsStore(url: directory.appendingPathComponent("settings.json"))
+        #expect(PickyReviewLayoutPreference.backed(by: settingsStore).loadSidebarWidth() == nil)
+        PickyReviewLayoutPreference.backed(by: settingsStore).saveSidebarWidth(352)
+        await PickySettingsPersistenceCoordinator.shared(for: settingsStore).flush()
+        #expect(PickyReviewLayoutPreference.backed(by: settingsStore).loadSidebarWidth() == 352)
+    }
+
     // MARK: Sending
 
     @Test func anOverallNoteAloneCanBeSentAndClearsAfterDelivery() async throws {
@@ -346,4 +377,9 @@ private final class MutableReviewLoader: PickyReviewLoading, @unchecked Sendable
     func readFile(repository: PickyReviewRepository, path: String) async -> PickyReviewFileContent {
         .text(lines: [], isTruncated: false)
     }
+}
+
+@MainActor
+private final class SavedWidths {
+    var values: [CGFloat?] = []
 }

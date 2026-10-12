@@ -37475,6 +37475,57 @@
           }
         }
       }
+    },
+    "hud.review.sidebar.resize": {
+      "comment": "VoiceOver label of the divider between the review sidebar and the viewer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidebar Width"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이드바 너비"
+          }
+        }
+      }
+    },
+    "hud.review.sidebar.resize.help": {
+      "comment": "Tooltip on the divider between the review sidebar and the viewer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to resize. Double-click to restore the default width."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "드래그해서 너비를 바꿔요. 두 번 클릭하면 기본 너비로 돌아가요."
+          }
+        }
+      }
+    },
+    "hud.review.sidebar.resize.value": {
+      "comment": "VoiceOver value of the sidebar divider: the sidebar width (always 200 or more).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld points"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld포인트"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -732,6 +732,8 @@ struct PickySettings: Codable, Equatable {
     var reportViewerOutlinePresented: Bool
     /// Last diff layout chosen in a review window; new windows open with it.
     var reviewDiffLayout: PickyReviewDiffLayout
+    /// Review window sidebar width the user dragged to; nil keeps the default.
+    var reviewSidebarWidth: Double?
     /// Persisted dock layout for user-created Pickle groups. Source of truth
     /// for top-level icon/group order; ungrouped sessions live as
     /// `.session(id)` entries and groups as `.group(PickyDockGroup)` with
@@ -842,6 +844,7 @@ struct PickySettings: Codable, Equatable {
         detachedPanelFrames: [String: PickyDetachedPanelFrame] = [:],
         reportViewerOutlinePresented: Bool = false,
         reviewDiffLayout: PickyReviewDiffLayout = .unified,
+        reviewSidebarWidth: Double? = nil,
         dockLayout: PickyDockLayout = .empty,
         remoteAccess: PickyRemoteAccessSettings = .defaults
     ) {
@@ -926,6 +929,7 @@ struct PickySettings: Codable, Equatable {
         self.detachedPanelFrames = detachedPanelFrames
         self.reportViewerOutlinePresented = reportViewerOutlinePresented
         self.reviewDiffLayout = reviewDiffLayout
+        self.reviewSidebarWidth = reviewSidebarWidth
         self.dockLayout = dockLayout
         self.remoteAccess = remoteAccess
     }
@@ -1027,6 +1031,7 @@ struct PickySettings: Codable, Equatable {
             detachedPanelFrames: [:],
             reportViewerOutlinePresented: false,
             reviewDiffLayout: .unified,
+            reviewSidebarWidth: nil,
             dockLayout: .empty,
             remoteAccess: .defaults
         )
@@ -1166,6 +1171,7 @@ struct PickySettings: Codable, Equatable {
         case detachedPanelFrames
         case reportViewerOutlinePresented
         case reviewDiffLayout
+        case reviewSidebarWidth
         case dockLayout
         case remoteAccess
     }
@@ -1266,6 +1272,7 @@ struct PickySettings: Codable, Equatable {
         reportViewerOutlinePresented = try container.decodeIfPresent(Bool.self, forKey: .reportViewerOutlinePresented) ?? defaults.reportViewerOutlinePresented
         // An unknown value (written by a newer build) falls back instead of failing the whole file.
         reviewDiffLayout = (try? container.decodeIfPresent(PickyReviewDiffLayout.self, forKey: .reviewDiffLayout)) ?? defaults.reviewDiffLayout
+        reviewSidebarWidth = (try? container.decodeIfPresent(Double.self, forKey: .reviewSidebarWidth)) ?? defaults.reviewSidebarWidth
         // Missing dockLayout means the user is on a pre-grouping build. Decode
         // as empty and let `PickySessionListViewModel` rehydrate from the
         // legacy manualOrder UserDefaults so existing reorders survive the

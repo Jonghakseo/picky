@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAgentSessionFromServices, createAgentSessionServices, SettingsManager, type AgentSession, type EventBus, type ResourceLoader } from "@earendil-works/pi-coding-agent";
+import { createAgentSessionFromServices, createAgentSessionServices, ModelRuntime, SettingsManager, type AgentSession, type EventBus, type ResourceLoader } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
 import { asyncProviderLoaderOptions, qualifyAsyncProviders, type AsyncProviderLock } from "./qualified-async-providers.js";
 import { PiSdkRuntime } from "./pi-sdk-runtime.js";
@@ -22,6 +22,9 @@ async function capsule() {
   const agentDir = join(home, ".pi/agent");
   await mkdir(join(agentDir, "extensions"), { recursive: true });
   vi.stubEnv("HOME", home); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+  // Prewarm refreshes Pi's remote model catalog (5s abort) unless Pi is offline. These tests exercise
+  // extension loading, so keep that external dependency off the network.
+  vi.stubEnv("PI_OFFLINE", "1");
   const packageRoot = join(root, "async-task-providers");
   const lock: AsyncProviderLock = { packages: {
     "bash-async": { name: "@ryan_nookpi/pi-extension-bash-async", version: "0.2.1", files: {} },
@@ -156,6 +159,9 @@ it("never installs missing or version-mismatched packages on initial SDK load or
   const sentinel = join(f.root, "install-attempts");
   for (const command of ["npm", "git"]) await writeFile(join(bin, command), `#!/bin/sh\nprintf '%s %s\\n' '${command}' "$*" >> ${JSON.stringify(sentinel)}\nexit 99\n`, { mode: 0o755 });
   vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+  // Pi reads PI_OFFLINE once when a ModelRuntime is built. Build it offline, then lift the switch so the
+  // package manager still runs in its online mode, which is what this test must prove never installs.
+  const modelRuntime = await ModelRuntime.create({ authPath: join(f.agentDir, "auth.json"), modelsPath: join(f.agentDir, "models.json") });
   vi.stubEnv("PI_OFFLINE", undefined);
   const installed = join(f.agentDir, "npm/node_modules/picky-w8-installed");
   await mkdir(installed, { recursive: true });
@@ -170,6 +176,7 @@ it("never installs missing or version-mismatched packages on initial SDK load or
   await writeFile(settingsPath, settings);
   let session!: AgentSession;
   const runtime = new PiSdkRuntime({ agentDir: f.agentDir, asyncProviderPaths: [],
+    createServices: options => createAgentSessionServices({ ...options, modelRuntime: options.modelRuntime ?? modelRuntime }),
     createSessionFromServices: async options => { const result = await createAgentSessionFromServices(options); session = result.session; return result; },
   });
   const handle = await runtime.prewarm({ cwd: f.root, sessionId: "no-install" });

@@ -162,6 +162,9 @@ it("connects a Picky session with an older Pi CLI's sign-in and leaves it in pla
   const url = `http://127.0.0.1:${address.port}/mcp`;
   await writeFile(join(agentDir, "mcp.json"), JSON.stringify({ mcpServers: { docs: { url } } }));
   await writeAuth(agentDir, { [legacyKey(url)]: state(url, "old-cli") });
+  // Prewarm refreshes Pi's remote model catalog with a 5s abort unless Pi is offline. That network call
+  // is unrelated to MCP sign-in and would consume the whole default test timeout.
+  vi.stubEnv("PI_OFFLINE", "1");
 
   const runtime = new PiSdkRuntime({ agentDir, mcpTarget: "main" });
   const handle = await runtime.prewarm({ cwd: root, sessionId: "mcp-legacy-auth" });

@@ -76,7 +76,8 @@ nonisolated enum PickyReviewGitService {
         var target: String?
         switch scope {
         case .uncommitted:
-            base = output(["rev-parse", "--verify", "--quiet", "HEAD"], cwd: repository.root) == nil ? emptyTreeHash : "HEAD"
+            base = output(["rev-parse", "--verify", "--quiet", "HEAD"], cwd: repository.root)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? emptyTreeHash
         case .branch:
             guard let commit = repository.baseCommit else { throw PickyReviewLoadError.noBranchBase }
             base = commit
@@ -98,7 +99,9 @@ nonisolated enum PickyReviewGitService {
             }
         }
         files.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        return PickyReviewDiff(scope: scope, files: files)
+        // `base` is a resolved hash, so comments on removed lines keep naming
+        // the commit they were written against after `HEAD` moves.
+        return PickyReviewDiff(scope: scope, files: files, oldSideCommit: base)
     }
 
     // MARK: - Commits

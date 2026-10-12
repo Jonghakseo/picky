@@ -840,7 +840,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         view.isInDraftRange = false
         view.halves = nil
         view.draftHalf = nil
-        let scope = store.diff.value?.scope ?? store.scope
+        let numbering = store.diffNumbering
         switch store.diffRows[row] {
         case .fileHeader:
             view.style = .header
@@ -855,8 +855,8 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             case .context: view.style = .plain
             }
             if let anchor = store.draft?.anchor {
-                let coversOld = line.kind != .addition && anchor.covers(path: file.path, side: .old, line: line.oldNumber, scope: scope)
-                let coversNew = line.kind != .deletion && anchor.covers(path: file.path, side: .new, line: line.newNumber, scope: scope)
+                let coversOld = line.kind != .addition && anchor.covers(path: file.path, side: .old, line: line.oldNumber, numbering: numbering)
+                let coversNew = line.kind != .deletion && anchor.covers(path: file.path, side: .new, line: line.newNumber, numbering: numbering)
                 view.isInDraftRange = coversOld || coversNew
             }
         case .splitLine(let ref):
@@ -867,9 +867,9 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             view.style = .plain
             view.halves = (Self.halfStyle(left), Self.halfStyle(right))
             if let anchor = store.draft?.anchor {
-                if let left, anchor.covers(path: file.path, side: .old, line: left.oldNumber, scope: scope) {
+                if let left, anchor.covers(path: file.path, side: .old, line: left.oldNumber, numbering: numbering) {
                     view.draftHalf = .old
-                } else if let right, anchor.covers(path: file.path, side: .new, line: right.newNumber, scope: scope) {
+                } else if let right, anchor.covers(path: file.path, side: .new, line: right.newNumber, numbering: numbering) {
                     view.draftHalf = .new
                 }
             }

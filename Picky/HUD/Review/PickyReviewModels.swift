@@ -183,6 +183,21 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
 nonisolated struct PickyReviewDiff: Equatable, Sendable {
     let scope: PickyReviewScope
     let files: [PickyReviewFileDiff]
+    /// The commit the old side's line numbers count in: `HEAD`, the
+    /// merge-base, or the commit's first parent. Git's empty tree when the
+    /// old side has no files (before the first commit, or a root commit).
+    let oldSideCommit: String
+
+    init(scope: PickyReviewScope, files: [PickyReviewFileDiff], oldSideCommit: String = PickyReviewGitService.emptyTreeHash) {
+        self.scope = scope
+        self.files = files
+        self.oldSideCommit = oldSideCommit
+    }
+
+    /// The file versions this diff's line numbers count in.
+    var numbering: PickyReviewNumbering {
+        PickyReviewNumbering(oldSide: .commit(oldSideCommit), newSide: scope.revision)
+    }
 
     var additions: Int { files.reduce(0) { $0 + $1.additions } }
     var deletions: Int { files.reduce(0) { $0 + $1.deletions } }
@@ -225,45 +240,67 @@ nonisolated enum PickyReviewLineSide: String, Hashable, Sendable {
     case new
 }
 
-/// Where a comment points: a line range on one side of one file. Line numbers,
-/// not row positions, let one comment appear in the diff and in the file viewer.
+/// The file versions a viewer's line numbers count in: the diff's old side
+/// (`HEAD`, the merge-base, or a commit's parent) and its new side (the
+/// working tree or a commit). A line number means nothing in another version
+/// of the file, so a comment shows only where its own version is on screen.
+nonisolated struct PickyReviewNumbering: Hashable, Sendable {
+    /// Nil in the Files viewer, which has no old side.
+    let oldSide: PickyReviewRevision?
+    let newSide: PickyReviewRevision
+
+    func revision(for side: PickyReviewLineSide) -> PickyReviewRevision? {
+        side == .old ? oldSide : newSide
+    }
+
+    /// The Files viewer: one version of every file, numbered as the new side.
+    static func files(_ revision: PickyReviewRevision) -> PickyReviewNumbering {
+        PickyReviewNumbering(oldSide: nil, newSide: revision)
+    }
+}
+
+/// Where a comment points: a line range on one side of one file, in one
+/// version of it. Line numbers, not row positions, let one comment appear in
+/// the diff and in the file viewer, and in any later diff of the same version.
 nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
     let path: String
     let side: PickyReviewLineSide
     let startLine: Int
     let endLine: Int
-    /// The scope whose file versions number this anchor. Nil for new-side
-    /// anchors in the working tree, which match every working-tree view.
-    /// Removed lines are numbered in the base of one scope (`HEAD` or the
-    /// merge-base), and both sides of a commit are numbered by that commit,
-    /// so those anchors only match rows of their own scope.
-    var baseScope: PickyReviewScope?
+    /// The file version these line numbers count in. A removed line counts in
+    /// the commit it was removed from (`HEAD` or the merge-base when it was
+    /// written, or a commit's parent), so a later commit does not move it onto
+    /// other lines.
+    var revision: PickyReviewRevision
 
-    init(path: String, side: PickyReviewLineSide, startLine: Int, endLine: Int, baseScope: PickyReviewScope? = nil) {
+    init(path: String, side: PickyReviewLineSide, startLine: Int, endLine: Int, revision: PickyReviewRevision = .workingTree) {
         self.path = path
         self.side = side
         self.startLine = startLine
         self.endLine = endLine
-        self.baseScope = baseScope
+        self.revision = revision
     }
 
-    /// The anchor as a comment made in `scope` stores it.
-    func numbered(in scope: PickyReviewScope) -> PickyReviewLineAnchor {
-        let base: PickyReviewScope? = scope.commitHash != nil || side == .old ? scope : nil
-        return PickyReviewLineAnchor(path: path, side: side, startLine: startLine, endLine: endLine, baseScope: base)
+    /// The anchor as a comment written in a viewer numbered by `numbering`
+    /// stores it. Nil for a side that viewer does not have.
+    func numbered(by numbering: PickyReviewNumbering) -> PickyReviewLineAnchor? {
+        guard let revision = numbering.revision(for: side) else { return nil }
+        return PickyReviewLineAnchor(path: path, side: side, startLine: startLine, endLine: endLine, revision: revision)
     }
 
-    /// The commit whose file versions number this anchor, if any.
-    var commitHash: String? { baseScope?.commitHash }
-
-    /// Whether a view of `scope` shows this anchor's lines.
-    func isVisible(in scope: PickyReviewScope) -> Bool {
-        if scope.commitHash != nil || commitHash != nil { return baseScope == scope }
-        return side == .new || baseScope == nil || baseScope == scope
+    /// The commit whose files number this anchor; nil in the working tree.
+    var commitHash: String? {
+        if case .commit(let hash) = revision { return hash }
+        return nil
     }
 
-    func covers(path: String, side: PickyReviewLineSide, line: Int, scope: PickyReviewScope) -> Bool {
-        self.path == path && self.side == side && (startLine...endLine).contains(line) && isVisible(in: scope)
+    /// Whether a viewer numbered by `numbering` shows this anchor's lines.
+    func isVisible(in numbering: PickyReviewNumbering) -> Bool {
+        numbering.revision(for: side) == revision
+    }
+
+    func covers(path: String, side: PickyReviewLineSide, line: Int, numbering: PickyReviewNumbering) -> Bool {
+        self.path == path && self.side == side && (startLine...endLine).contains(line) && isVisible(in: numbering)
     }
 }
 

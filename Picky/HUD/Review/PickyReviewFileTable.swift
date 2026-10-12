@@ -299,7 +299,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         view.style = .plain
         view.isInDraftRange = false
         if case .line(let number) = store.fileRows[row], let anchor = store.draft?.anchor, let path = store.openFilePath,
-           anchor.covers(path: path, side: .new, line: number, scope: store.scope) {
+           anchor.covers(path: path, side: .new, line: number, numbering: store.filesNumbering) {
             view.isInDraftRange = true
         }
         return view

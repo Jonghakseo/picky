@@ -37663,24 +37663,24 @@
       }
     },
     "hud.review.prompt.atCommit": {
-      "comment": "Marks a file heading in the message sent to the Pickle; the line numbers below refer to that commit. %1$@: short commit hash.",
+      "comment": "Marks a file heading in the message sent to the Pickle; the line numbers below count in that commit (for removed lines, the commit they were removed from). %1$@: short commit hash.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "commit %1$@"
+            "value": "as of commit %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋 %1$@"
+            "value": "커밋 %1$@ 기준"
           }
         }
       }
     },
     "hud.review.prompt.workingTree": {
-      "comment": "Marks a file heading in the message sent from a commit view; the line numbers below refer to the files as they are now.",
+      "comment": "Marks a file heading in a message that also names commits, or is sent from a commit view; the line numbers below count in the files as they are now.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -37691,7 +37691,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "현재 작업 트리"
+            "value": "현재 작업 트리 기준"
           }
         }
       }
@@ -37743,6 +37743,103 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld포인트"
+          }
+        }
+      }
+    },
+    "hud.review.send.confirm.commentsHeading": {
+      "comment": "Send sheet, above the list of unsent comments. %1$lld: how many.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld comments"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코멘트 %1$lld개"
+          }
+        }
+      }
+    },
+    "hud.review.send.confirm.overallHeading": {
+      "comment": "Send sheet, above the overall comment that is sent with the review.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overall comment"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 의견"
+          }
+        }
+      }
+    },
+    "hud.review.send.confirm.showMessage": {
+      "comment": "Send sheet disclosure that shows the exact text sent to the Pickle.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message the Pickle receives"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 받을 메시지"
+          }
+        }
+      }
+    },
+    "hud.review.send.confirm.delete.accessibilityLabel": {
+      "comment": "VoiceOver label of Delete in the send sheet. %1$@: file path. %2$@: line range, such as Lines 11–12.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete comment on %1$@, %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@ 코멘트 삭제"
+          }
+        }
+      }
+    },
+    "hud.review.comment.linesAtCommit": {
+      "comment": "Line range of a comment whose line numbers count in a commit rather than the working tree. %1$@: line range. %2$@: short commit hash.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, as of commit %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, 커밋 %2$@ 기준"
           }
         }
       }

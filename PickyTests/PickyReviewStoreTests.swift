@@ -421,6 +421,23 @@ struct PickyReviewStoreTests {
         #expect(try #require(store.pendingMessage()).contains("Working tree note") == false)
     }
 
+    @Test func closingTheWindowDuringAScopeSwitchKeepsItsContentReleased() async throws {
+        let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile], .branch: [Self.changedFile]])
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        store.openFile(path: Self.changedFile.path, line: 1)
+        try await waitUntil { store.openFile.value != nil }
+
+        let switching = store.select(scope: .branch)
+        store.releaseLoadedContent()
+        await switching?.value
+
+        #expect(store.listing == .idle, "the file list was released with the window")
+        #expect(store.openFile == .idle)
+        #expect(store.fileScrollRequest == nil)
+        #expect(store.treeNodes(mode: .changes, query: "", changedOnly: false).isEmpty, "no tree of the closed window lingers")
+    }
+
     @Test func aRefreshMovesOffACommitThatLeftTheHistory() async {
         let mutable = MutableReviewLoader(repository: Self.repository, files: [Self.changedFile])
         mutable.commits = Self.history

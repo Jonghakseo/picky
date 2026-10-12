@@ -140,6 +140,9 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
     let isBinary: Bool
     /// Only the first part of the file could be read (untracked files over the size cap).
     let isTruncated: Bool
+    /// Git's file modes when only they changed or changed along with the content, such as 100644 and 100755.
+    let oldMode: String?
+    let newMode: String?
     let hunks: [PickyReviewHunk]
     let additions: Int
     let deletions: Int
@@ -150,6 +153,8 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
         status: PickyReviewFileStatus,
         isBinary: Bool = false,
         isTruncated: Bool = false,
+        oldMode: String? = nil,
+        newMode: String? = nil,
         hunks: [PickyReviewHunk]
     ) {
         self.path = path
@@ -157,6 +162,8 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
         self.status = status
         self.isBinary = isBinary
         self.isTruncated = isTruncated
+        self.oldMode = oldMode
+        self.newMode = newMode
         self.hunks = hunks
         var additions = 0
         var deletions = 0

@@ -37843,6 +37843,57 @@
           }
         }
       }
+    },
+    "hud.review.notice.modeChanged": {
+      "comment": "Changes view, in place of lines for a file whose content did not change. %1$@ and %2$@: Git file modes, such as 100644 and 100755.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the file mode changed (%1$@ → %2$@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 권한만 바뀌었어요 (%1$@ → %2$@)"
+          }
+        }
+      }
+    },
+    "hud.review.notice.renamedOnly": {
+      "comment": "Changes view, in place of lines for a file that was only renamed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renamed without changing its content"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용은 그대로이고 이름만 바뀌었어요"
+          }
+        }
+      }
+    },
+    "hud.review.notice.emptyFile": {
+      "comment": "Changes view, in place of lines for an added or deleted file that has no content.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 파일이에요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

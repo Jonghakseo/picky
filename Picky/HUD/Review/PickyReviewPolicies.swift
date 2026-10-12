@@ -130,7 +130,8 @@ enum PickyReviewDiffRowBuilder {
         for (fileIndex, file) in files.enumerated() {
             headers[fileIndex] = rows.count
             rows.append(.fileHeader(file: fileIndex))
-            if file.isBinary {
+            // Binary files and entries without lines (a mode change, a rename, an empty file) say why instead.
+            if file.isBinary || file.hunks.isEmpty {
                 rows.append(.notice(file: fileIndex))
                 rows.append(.fileGap(file: fileIndex))
                 continue
@@ -497,6 +498,17 @@ nonisolated enum PickyReviewDeliveryPolicy {
 }
 
 // MARK: - Comments and the message sent to the Pickle
+
+/// What a text file entry without lines says instead.
+enum PickyReviewNoLinesNotice {
+    static func message(for file: PickyReviewFileDiff) -> String {
+        if let oldMode = file.oldMode, let newMode = file.newMode, oldMode != newMode {
+            return L10n.t("hud.review.notice.modeChanged", oldMode, newMode)
+        }
+        if file.status == .renamed { return L10n.t("hud.review.notice.renamedOnly") }
+        return L10n.t("hud.review.notice.emptyFile")
+    }
+}
 
 enum PickyReviewCommentPresentation {
     static func lineLabel(_ anchor: PickyReviewLineAnchor) -> String {

@@ -26,7 +26,9 @@ nonisolated enum PickyUnifiedDiffParser {
             file = nil
         }
 
-        for raw in patch.split(separator: "\n", omittingEmptySubsequences: false) {
+        // Swift reads "\r\n" as one Character, so splitting on "\n" alone would
+        // join every line of a CRLF file, and the next file's header, into one.
+        for raw in patch.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
             let line = raw.hasSuffix("\r") ? raw.dropLast() : raw
 
             if var current = hunk, current.expectsMoreLines {

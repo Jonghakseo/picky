@@ -137,18 +137,19 @@ nonisolated enum PickyReviewGitService {
     }
 
     private static func untrackedFileDiff(root: String, path: String) -> PickyReviewFileDiff {
-        let url = URL(fileURLWithPath: root).appendingPathComponent(path)
-        guard let read = readPrefix(url: url, limit: maxUntrackedFileBytes) else {
+        let absolute = URL(fileURLWithPath: root).appendingPathComponent(path).path
+        switch PickyGitRepositoryStatus.untrackedFileContent(at: absolute) {
+        case .unreadable:
             return PickyReviewFileDiff(path: path, status: .added, hunks: [])
-        }
-        if read.data.prefix(8_000).contains(0) {
+        case .binary:
             return PickyReviewFileDiff(path: path, status: .added, isBinary: true, hunks: [])
+        case .text(let data, let isTruncated):
+            return PickyUnifiedDiffParser.addedFileDiff(
+                path: path,
+                text: String(decoding: data, as: UTF8.self),
+                isTruncated: isTruncated
+            )
         }
-        return PickyUnifiedDiffParser.addedFileDiff(
-            path: path,
-            text: String(decoding: read.data, as: UTF8.self),
-            isTruncated: read.isTruncated
-        )
     }
 
     // MARK: - Files
@@ -213,8 +214,23 @@ nonisolated enum PickyReviewGitService {
         guard let url = resolvedURL(root: repository.root, relativePath: path) else { return .unreadable }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return .missing }
+        // The name stays inside the root, but a symlink on the way may not.
+        guard isInside(root: repository.root, path: url.path) else { return .unreadable }
         guard !isDirectory.boolValue, let read = readPrefix(url: url, limit: maxFileBytes) else { return .unreadable }
         return textContent(read.data, isTruncated: read.isTruncated)
+    }
+
+    /// Whether the existing file at `path` is inside `root` once every
+    /// symlink is followed.
+    private static func isInside(root: String, path: String) -> Bool {
+        guard let realRoot = realPath(root), let real = realPath(path) else { return false }
+        return real == realRoot || real.hasPrefix(realRoot.hasSuffix("/") ? realRoot : realRoot + "/")
+    }
+
+    private static func realPath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     private static func readCommittedFile(root: String, hash: String, path: String) -> PickyReviewFileContent {
@@ -279,22 +295,9 @@ nonisolated enum PickyReviewGitService {
         }
     }
 
+    /// Git prints file contents and names as they are on disk. Bytes that are
+    /// not UTF-8 become U+FFFD instead of emptying the whole output.
     private static func run(_ arguments: [String], cwd: String) throws -> String {
-        let process = Process()
-        PickyGitRepositoryStatus.configureBackgroundGitProbeProcess(process, arguments: arguments, cwd: cwd)
-        let outputPipe = Pipe()
-        let errorPipe = Pipe()
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
-        switch PickyGitRepositoryStatus.runProcessWithTimeout(process, timeout: commandTimeout, outputPipe: outputPipe, errorPipe: errorPipe) {
-        case .failure(let message):
-            throw PickyReviewLoadError.gitFailed(message)
-        case .success(let exitCode, let stdout, let stderr):
-            guard exitCode == 0 else {
-                let message = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                throw PickyReviewLoadError.gitFailed(message.isEmpty ? "git exited with \(exitCode)" : message)
-            }
-            return stdout
-        }
+        String(decoding: try runData(arguments, cwd: cwd), as: UTF8.self)
     }
 }

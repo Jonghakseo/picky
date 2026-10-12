@@ -234,34 +234,42 @@ struct PickyGitRepositoryStatus: Equatable {
         output.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
     }
 
-    /// Returns the number of lines in `path` matching `git diff --numstat` semantics, or
-    /// `nil` when the file is binary, unreadable, or exceeds `maxUntrackedFileBytes`.
-    static func textFileLineCount(at path: String) -> Int? {
-        let url = URL(fileURLWithPath: path)
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
+    /// Git calls a file binary when its first 8,000 bytes hold a NUL.
+    static let binaryProbeBytes = 8_000
 
-        var newlineCount = 0
-        var lastByte: UInt8 = 0
-        var hasContent = false
-        var totalBytes = 0
+    /// An untracked file as Git would add it. Shared by the HUD chip and the
+    /// review window so both count the same lines.
+    enum UntrackedFileContent: Equatable {
+        /// The bytes Git would store: the file's first `maxUntrackedFileBytes`,
+        /// or a symlink's target path. A symlink is never followed, so a link
+        /// to a file outside the repository does not expose that file.
+        case text(Data, isTruncated: Bool)
+        case binary
+        case unreadable
+    }
 
-        while totalBytes < maxUntrackedFileBytes,
-              let chunk = try? handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
-            if chunk.contains(0) { return nil }
-            hasContent = true
-            totalBytes += chunk.count
-            for byte in chunk where byte == 0x0A {
-                newlineCount += 1
-            }
-            if let last = chunk.last { lastByte = last }
+    static func untrackedFileContent(at path: String) -> UntrackedFileContent {
+        if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) {
+            return .text(Data(target.utf8), isTruncated: false)
         }
+        guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return .unreadable }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: maxUntrackedFileBytes + 1) else { return .text(Data(), isTruncated: false) }
+        if data.prefix(binaryProbeBytes).contains(0) { return .binary }
+        return data.count > maxUntrackedFileBytes
+            ? .text(data.prefix(maxUntrackedFileBytes), isTruncated: true)
+            : .text(data, isTruncated: false)
+    }
 
+    /// Returns the number of lines in `path` matching `git diff --numstat` semantics, or
+    /// `nil` when the file is binary or unreadable. Only the first
+    /// `maxUntrackedFileBytes` are counted.
+    static func textFileLineCount(at path: String) -> Int? {
+        guard case .text(let data, _) = untrackedFileContent(at: path) else { return nil }
+        let newlineCount = data.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
         // Treat a trailing line without a newline as a line, matching how git counts
         // additions for files lacking a final newline.
-        if hasContent && lastByte != 0x0A {
-            newlineCount += 1
-        }
+        if let last = data.last, last != 0x0A { return newlineCount + 1 }
         return newlineCount
     }
 

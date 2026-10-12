@@ -1241,12 +1241,12 @@ final class PickySessionListViewModel: ObservableObject {
     }
 
     func openToolHistoryForCurrentTurn(sessionID: String) {
-        let scope = currentTurnScope(for: sessionID)
+        let scope = card(sessionID: sessionID).map { PickyToolHistoryScopePolicy.currentTurn(messages: $0.messages) } ?? .session
         openToolHistory(sessionID: sessionID, scope: scope)
     }
 
     func openToolHistoryForAgentActivity(sessionID: String, messageID: String) {
-        let scope = agentActivityScope(for: sessionID, messageID: messageID)
+        let scope = card(sessionID: sessionID).map { PickyToolHistoryScopePolicy.agentActivity(messageID: messageID, messages: $0.messages) } ?? .session
         openToolHistory(sessionID: sessionID, scope: scope)
     }
 
@@ -1254,28 +1254,8 @@ final class PickySessionListViewModel: ObservableObject {
         (sessions + archivedSessions).first { $0.id == sessionID }
     }
 
-    private static func cwdsMatch(_ lhs: String?, _ rhs: String?) -> Bool {
-        (lhs?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") == (rhs?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-    }
-
     private func sessionTitle(for sessionID: String) -> String {
         card(sessionID: sessionID)?.title ?? "Session"
-    }
-
-    private func currentTurnScope(for sessionID: String) -> PickyToolHistoryScope {
-        guard let session = (sessions + archivedSessions).first(where: { $0.id == sessionID }) else { return .session }
-        let lastUserText = session.messages.last(where: { $0.kind == .userText })
-        return .dateRange(start: lastUserText?.createdAt, end: nil)
-    }
-
-    private func agentActivityScope(for sessionID: String, messageID: String) -> PickyToolHistoryScope {
-        guard let session = (sessions + archivedSessions).first(where: { $0.id == sessionID }),
-              let activityIndex = session.messages.firstIndex(where: { $0.id == messageID && $0.kind == .agentActivity })
-        else { return .session }
-        let activity = session.messages[activityIndex]
-        let priorMessages = session.messages.prefix(activityIndex)
-        let priorUserText = priorMessages.last(where: { $0.kind == .userText })
-        return .dateRange(start: priorUserText?.createdAt, end: activity.createdAt)
     }
 
     /// Opens the newest LLM response in the markdown report viewer. This backs
@@ -1301,32 +1281,12 @@ final class PickySessionListViewModel: ObservableObject {
             lastError = L10n.t("hud.session.error.messageReportUnavailable")
             throw PickySessionListViewModelError.missingReport
         }
-        let titleSuffix: String
-        let fileNamePrefix: String
-        switch message.kind {
-        case .userText:
-            titleSuffix = "Request"
-            fileNamePrefix = "request"
-        case .agentText:
-            titleSuffix = "Response"
-            fileNamePrefix = "response"
-        case .system:
-            if message.notifyType != nil {
-                titleSuffix = "Pi Extension Notice"
-                fileNamePrefix = "notify"
-            } else {
-                titleSuffix = "System message"
-                fileNamePrefix = "system"
-            }
-        default:
-            titleSuffix = "Message"
-            fileNamePrefix = "message"
-        }
+        let (titleSuffix, fileNamePrefix) = PickyGeneratedReportNaming.descriptor(for: message)
         do {
             try openGeneratedReport(
                 windowKey: "\(sessionID):message:\(messageID)",
                 title: "\(session.title) \u{2014} \(titleSuffix)",
-                fileName: "\(fileNamePrefix)-\(sanitizedReportFileComponent(messageID)).md",
+                fileName: "\(fileNamePrefix)-\(PickyGeneratedReportNaming.fileComponent(messageID)).md",
                 markdown: markdown
             )
         } catch {
@@ -1345,7 +1305,7 @@ final class PickySessionListViewModel: ObservableObject {
             throw PickySessionListViewModelError.missingReport
         }
         do {
-            let runIdentity = sanitizedReportFileComponent(invocationID)
+            let runIdentity = PickyGeneratedReportNaming.fileComponent(invocationID)
             try openGeneratedReport(
                 windowKey: "\(sessionID):subagent-run:\(invocationID):\(runId)",
                 title: "\(run.agent) #\(runId) \u{2014} Response",
@@ -1364,12 +1324,6 @@ final class PickySessionListViewModel: ObservableObject {
         try markdown.write(to: fileURL, atomically: true, encoding: .utf8)
         lastOpenedArtifactPath = fileURL.path
         try reportPresenter.openReport(sessionID: windowKey, title: title, fileURL: fileURL, markdown: markdown)
-    }
-
-    private func sanitizedReportFileComponent(_ value: String) -> String {
-        let sanitized = value.replacingOccurrences(of: #"[^A-Za-z0-9._-]+"#, with: "-", options: .regularExpression)
-            .trimmingCharacters(in: CharacterSet(charactersIn: ".-"))
-        return sanitized.isEmpty ? "report" : String(sanitized.prefix(96))
     }
 
     func copyTerminalResumeCommand(sessionID: String) {

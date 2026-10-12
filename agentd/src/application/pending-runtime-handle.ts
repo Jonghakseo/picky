@@ -30,6 +30,27 @@ export function createPendingRuntimeHandle(): {
   return { promise, resolve, reject };
 }
 
+/**
+ * Registers a starting runtime so same-session requests can await it (and a cancel can abort the
+ * wait). `release` clears startup bookkeeping, preserving a newer pending promise if present.
+ */
+export function registerPendingRuntimeHandle(
+  handles: Map<string, Promise<RuntimeSessionHandle>>,
+  abortControllers: Map<string, AbortController>,
+  sessionId: string,
+): ReturnType<typeof createPendingRuntimeHandle> & { release: () => void } {
+  const pending = createPendingRuntimeHandle();
+  handles.set(sessionId, pending.promise);
+  abortControllers.set(sessionId, new AbortController());
+  return {
+    ...pending,
+    release: () => {
+      if (handles.get(sessionId) === pending.promise) handles.delete(sessionId);
+      abortControllers.delete(sessionId);
+    },
+  };
+}
+
 function abortSignalReason(signal: AbortSignal): unknown {
   return signal.reason ?? new Error("Pending runtime handle wait aborted");
 }

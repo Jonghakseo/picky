@@ -10,6 +10,23 @@ import Foundation
 enum PickyConversationComposerSubmitKind: Equatable {
     case steer
     case followUp
+
+    /// What Return submits. A turn that is running, queued, or waiting, or
+    /// that was cancelled or failed, takes a steer; a settled one a follow-up.
+    static func defaultKind(for status: PickySessionStatus) -> Self? {
+        switch status {
+        case .running, .queued, .waiting_for_input, .cancelled, .failed: .steer
+        case .completed, .blocked: .followUp
+        }
+    }
+
+    /// What Option-Return submits: a follow-up unless the turn was cancelled or failed.
+    static func optionReturnKind(for status: PickySessionStatus) -> Self? {
+        switch status {
+        case .running, .queued, .waiting_for_input, .completed, .blocked: .followUp
+        case .cancelled, .failed: nil
+        }
+    }
 }
 
 /// What pressing send (or return) does. While a scheduled message is being
@@ -139,6 +156,12 @@ enum PickyComposerEditorHeightPolicy {
         let lineCount = text.split(separator: "\n", omittingEmptySubsequences: false).count
         let measuredHeight = CGFloat(lineCount) * estimatedLineHeight + (textInsetHeight * 2)
         return height(forMeasuredContentHeight: measuredHeight)
+    }
+
+    /// The editor grows to whichever is taller: what the text view measured or
+    /// what the draft's line count implies before the first measurement lands.
+    static func height(forMeasuredContentHeight contentHeight: CGFloat, draft: String) -> CGFloat {
+        max(height(forMeasuredContentHeight: contentHeight), height(for: draft))
     }
 
     static func transientGrowth(forEditorHeight editorHeight: CGFloat) -> CGFloat {

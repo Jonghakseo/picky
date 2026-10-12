@@ -6838,15 +6838,10 @@ describe("SessionSupervisor", () => {
 
     const listing = supervisor.listSlashCommands("restored-same-tick");
     const cycling = supervisor.runtimeControls.cycleModel("restored-same-tick", "forward");
-    await settle();
-
-    expect(runtime.handles).toHaveLength(1);
-    runtime.handles[0]!.slashCommands = [{ name: "deploy", description: "Deploy", source: "extension" }];
-    runtime.handles[0]!.modelCycleResults = [{ model: "anthropic/claude-opus-4-7", thinkingLevel: "high" }];
-    runtime.resolveAll();
 
     await expect(listing).resolves.toEqual([{ name: "deploy", description: "Deploy", source: "extension" }]);
     await expect(cycling).resolves.toMatchObject({ currentAssistantRun: { model: "anthropic/claude-opus-4-7", thinkingLevel: "high" } });
+    expect(runtime.handles).toHaveLength(1);
     expect(runtime.handles[0]!.modelCycleDirections).toEqual(["forward"]);
   });
 
@@ -9415,7 +9410,6 @@ class DeferredResumeRuntime implements AgentRuntime {
 
 class ConcurrentResumeRuntime implements AgentRuntime {
   handles: ManualHandle[] = [];
-  private resolvers: Array<() => void> = [];
 
   async create(_prompt: BuiltPrompt, options: { sessionId?: string }): Promise<RuntimeSessionHandle> {
     const handle = new ManualHandle(options.sessionId ?? "manual");
@@ -9423,14 +9417,15 @@ class ConcurrentResumeRuntime implements AgentRuntime {
     return handle;
   }
 
+  // Resolves on a later macrotask, so every request issued in the same tick has already asked to
+  // resume before the first runtime comes up. Each extra resume shows up as another handle.
   async resume(_sessionFilePath: string, options: { sessionId?: string }): Promise<RuntimeSessionHandle> {
     const handle = new ManualHandle(options.sessionId ?? "manual");
+    handle.slashCommands = [{ name: "deploy", description: "Deploy", source: "extension" }];
+    handle.modelCycleResults = [{ model: "anthropic/claude-opus-4-7", thinkingLevel: "high" }];
     this.handles.push(handle);
-    return await new Promise<RuntimeSessionHandle>((resolve) => { this.resolvers.push(() => resolve(handle)); });
-  }
-
-  resolveAll(): void {
-    for (const resolve of this.resolvers.splice(0)) resolve();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return handle;
   }
 }
 

@@ -22,7 +22,7 @@ import { SessionRenameCoordinator } from "./application/session-rename.js";
 import { SubagentRunUpdater } from "./application/subagent-run-updater.js";
 import { TerminalManualCompactionCoordinator } from "./application/terminal-manual-compaction.js";
 import { makeAnnotationOverlayRequestForContext, makePointerOverlayRequestForContext, type MainTurnOverlayContext } from "./application/overlay-context-resolver.js";
-import { awaitPendingRuntimeHandle, createPendingRuntimeHandle } from "./application/pending-runtime-handle.js";
+import { awaitPendingRuntimeHandle, registerPendingRuntimeHandle } from "./application/pending-runtime-handle.js";
 import { readRecentPinnedSourceState, snapshotPiSessionFile } from "./application/pinned-session-source.js";
 import { TerminalSessionCoordinator } from "./application/terminal-session-coordinator.js";
 import { extensionUiAnswerRows, extensionUiAnswerValues, summarizeExtensionUiAnswer } from "./application/extension-ui-request-mapper.js";
@@ -444,6 +444,12 @@ export class SessionSupervisor extends EventEmitter {
     }
   }
 
+  private beginPendingRuntimeHandle(sessionId: string) { return registerPendingRuntimeHandle(this.pendingRuntimeHandles, this.pendingRuntimeAbortControllers, sessionId); }
+
+  private async markSessionFailed(sessionId: string, reason: string): Promise<void> {
+    await this.patch(sessionId, { status: "failed", lastSummary: reason, logs: [...this.mustGet(sessionId).logs, reason] });
+  }
+
   private async pendingRuntimeHandle(sessionId: string, action = "pending runtime"): Promise<RuntimeSessionHandle | undefined> {
     const pending = this.pendingRuntimeHandles.get(sessionId);
     if (!pending) return undefined;
@@ -651,9 +657,7 @@ export class SessionSupervisor extends EventEmitter {
     });
     this.pickleSessionIds.add(id);
     this.sessionContexts.set(id, context);
-    const pendingHandle = createPendingRuntimeHandle();
-    this.pendingRuntimeHandles.set(id, pendingHandle.promise);
-    this.pendingRuntimeAbortControllers.set(id, new AbortController());
+    const pendingHandle = this.beginPendingRuntimeHandle(id);
     try {
       await this.upsert(session);
       logAgentd("pickle handoff resume queued", { sessionId: id, sourceSessionFilePath, sessionFilePath: newFilePath, cwd });
@@ -677,17 +681,12 @@ export class SessionSupervisor extends EventEmitter {
       const message = error instanceof Error ? error.message : String(error);
       logAgentd("pickle handoff resume failed", { sessionId: id, sourceSessionFilePath, sessionFilePath: newFilePath, error: message });
       if (this.sessions.has(id) && this.mustGet(id).status !== "cancelled") {
-        await this.patch(id, {
-          status: "failed",
-          lastSummary: `Failed to resume handoff: ${message}`,
-          logs: [...this.mustGet(id).logs, `Failed to resume handoff: ${message}`],
-        });
+        await this.markSessionFailed(id, `Failed to resume handoff: ${message}`);
       }
       pendingHandle.reject(error);
       throw error;
     } finally {
-      if (this.pendingRuntimeHandles.get(id) === pendingHandle.promise) this.pendingRuntimeHandles.delete(id);
-      this.pendingRuntimeAbortControllers.delete(id);
+      pendingHandle.release();
     }
   }
 
@@ -707,9 +706,7 @@ export class SessionSupervisor extends EventEmitter {
     });
     this.pickleSessionIds.add(id);
     this.sessionContexts.set(id, pickleContext);
-    const pendingHandle = createPendingRuntimeHandle();
-    this.pendingRuntimeHandles.set(id, pendingHandle.promise);
-    this.pendingRuntimeAbortControllers.set(id, new AbortController());
+    const pendingHandle = this.beginPendingRuntimeHandle(id);
     try {
       await this.upsert(session);
       logAgentd("empty pickle session queued", { sessionId: id, cwd: pickleContext.cwd, contextId: context.id });
@@ -732,16 +729,11 @@ export class SessionSupervisor extends EventEmitter {
         pendingHandle.reject(error);
         return this.mustGet(id);
       }
-      await this.patch(id, {
-        status: "failed",
-        lastSummary: `Failed to start runtime: ${message}`,
-        logs: [...this.mustGet(id).logs, `Failed to start runtime: ${message}`],
-      });
+      await this.markSessionFailed(id, `Failed to start runtime: ${message}`);
       pendingHandle.reject(error);
       throw error;
     } finally {
-      if (this.pendingRuntimeHandles.get(id) === pendingHandle.promise) this.pendingRuntimeHandles.delete(id);
-      this.pendingRuntimeAbortControllers.delete(id);
+      pendingHandle.release();
     }
   }
 
@@ -777,9 +769,7 @@ export class SessionSupervisor extends EventEmitter {
     });
 
     this.pickleSessionIds.add(id);
-    const pendingHandle = createPendingRuntimeHandle();
-    this.pendingRuntimeHandles.set(id, pendingHandle.promise);
-    this.pendingRuntimeAbortControllers.set(id, new AbortController());
+    const pendingHandle = this.beginPendingRuntimeHandle(id);
     try {
       await this.upsert(session);
       // hydrate AFTER upsert so the in-memory journal exists before the resumed runtime emits
@@ -805,16 +795,11 @@ export class SessionSupervisor extends EventEmitter {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logAgentd("pickle session duplicate failed", { sourceSessionId, newSessionId: id, error: message });
-      if (this.sessions.has(id)) await this.patch(id, {
-        status: "failed",
-        lastSummary: `Failed to duplicate session: ${message}`,
-        logs: [...this.mustGet(id).logs, `Failed to duplicate session: ${message}`],
-      });
+      if (this.sessions.has(id)) await this.markSessionFailed(id, `Failed to duplicate session: ${message}`);
       pendingHandle.reject(error);
       throw error;
     } finally {
-      if (this.pendingRuntimeHandles.get(id) === pendingHandle.promise) this.pendingRuntimeHandles.delete(id);
-      this.pendingRuntimeAbortControllers.delete(id);
+      pendingHandle.release();
     }
   }
 
@@ -869,9 +854,7 @@ export class SessionSupervisor extends EventEmitter {
       artifacts: extractSessionLinkArtifacts(context.transcript ?? "", now),
     });
     this.sessionContexts.set(id, context);
-    const pendingHandle = createPendingRuntimeHandle();
-    this.pendingRuntimeHandles.set(id, pendingHandle.promise);
-    this.pendingRuntimeAbortControllers.set(id, new AbortController());
+    const pendingHandle = this.beginPendingRuntimeHandle(id);
     try {
       await this.upsert(session);
       logAgentd("session queued", { sessionId: id, titleChars: title.length, cwd: context.cwd });
@@ -895,16 +878,11 @@ export class SessionSupervisor extends EventEmitter {
         pendingHandle.reject(error);
         return this.mustGet(id);
       }
-      await this.patch(id, {
-        status: "failed",
-        lastSummary: `Failed to start runtime: ${message}`,
-        logs: [...this.mustGet(id).logs, `Failed to start runtime: ${message}`],
-      });
+      await this.markSessionFailed(id, `Failed to start runtime: ${message}`);
       pendingHandle.reject(error);
       throw error;
     } finally {
-      if (this.pendingRuntimeHandles.get(id) === pendingHandle.promise) this.pendingRuntimeHandles.delete(id);
-      this.pendingRuntimeAbortControllers.delete(id);
+      pendingHandle.release();
     }
   }
 
@@ -1576,9 +1554,7 @@ export class SessionSupervisor extends EventEmitter {
     const sessionFilePath = piSessionFilePathForSession(session);
     if (!sessionFilePath) return undefined;
 
-    const pendingHandle = createPendingRuntimeHandle();
-    this.pendingRuntimeHandles.set(session.id, pendingHandle.promise);
-    this.pendingRuntimeAbortControllers.set(session.id, new AbortController());
+    const pendingHandle = this.beginPendingRuntimeHandle(session.id);
 
     try {
       await this.runtimeDisposalGate.wait(session.id);
@@ -1610,8 +1586,7 @@ export class SessionSupervisor extends EventEmitter {
       await this.appendLog(session.id, `runtime reattach failed: ${message}`);
       return undefined;
     } finally {
-      if (this.pendingRuntimeHandles.get(session.id) === pendingHandle.promise) this.pendingRuntimeHandles.delete(session.id);
-      this.pendingRuntimeAbortControllers.delete(session.id);
+      pendingHandle.release();
     }
   }
 

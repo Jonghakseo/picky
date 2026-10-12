@@ -763,7 +763,7 @@ struct PickyConversationComposerView: View {
     }
 
     private func handleComposerReturnKey(_ modifiers: NSEvent.ModifierFlags) -> Bool {
-        switch Self.returnKeyAction(for: Self.eventModifiers(from: modifiers)) {
+        switch Self.returnKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
         case .insertNewline:
             return false
         case .submitDefault:
@@ -776,7 +776,7 @@ struct PickyConversationComposerView: View {
     }
 
     private func handleComposerUpArrowKey(_ modifiers: NSEvent.ModifierFlags) -> Bool {
-        switch Self.upArrowKeyAction(for: Self.eventModifiers(from: modifiers)) {
+        switch Self.upArrowKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
         case .restoreQueue:
             return restoreQueuedMessages()
         case .navigateAutocomplete:
@@ -839,15 +839,6 @@ struct PickyConversationComposerView: View {
         return true
     }
 
-    private static func eventModifiers(from flags: NSEvent.ModifierFlags) -> EventModifiers {
-        var modifiers = EventModifiers()
-        if flags.contains(.shift) { modifiers.insert(.shift) }
-        if flags.contains(.option) { modifiers.insert(.option) }
-        if flags.contains(.control) { modifiers.insert(.control) }
-        if flags.contains(.command) { modifiers.insert(.command) }
-        return modifiers
-    }
-
     /// Finished transcripts for this composer's Pickle. Other Pickles' results
     /// are filtered out here so they never touch this draft.
     private var composerDictationTranscripts: AnyPublisher<PickyComposerDictationTranscript, Never> {
@@ -872,31 +863,18 @@ struct PickyConversationComposerView: View {
     }
 
     private var editorHeight: CGFloat {
-        max(
-            Self.editorHeight(forMeasuredContentHeight: measuredEditorContentHeight),
-            Self.editorHeight(for: draft)
-        )
+        PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: measuredEditorContentHeight, draft: draft)
     }
 
     private func handleMeasuredEditorContentHeight(_ contentHeight: CGFloat) {
         measuredEditorContentHeight = contentHeight
-        let resolvedEditorHeight = max(
-            Self.editorHeight(forMeasuredContentHeight: contentHeight),
-            Self.editorHeight(for: draft)
-        )
-        onTransientHeightChange(
-            PickyComposerEditorHeightPolicy.transientGrowth(forEditorHeight: resolvedEditorHeight)
-        )
+        let height = PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: contentHeight, draft: draft)
+        onTransientHeightChange(PickyComposerEditorHeightPolicy.transientGrowth(forEditorHeight: height))
     }
 
     private func reportTransientHeightChange(forDraft draft: String) {
-        let resolvedEditorHeight = max(
-            Self.editorHeight(forMeasuredContentHeight: measuredEditorContentHeight),
-            Self.editorHeight(for: draft)
-        )
-        onTransientHeightChange(
-            PickyComposerEditorHeightPolicy.transientGrowth(forEditorHeight: resolvedEditorHeight)
-        )
+        let resolvedEditorHeight = PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: measuredEditorContentHeight, draft: draft)
+        onTransientHeightChange(PickyComposerEditorHeightPolicy.transientGrowth(forEditorHeight: resolvedEditorHeight))
     }
 
     private var composerNSFont: NSFont {
@@ -1150,23 +1128,8 @@ struct PickyConversationComposerView: View {
     }
 
     var placeholderText: String { placeholder }
-    var defaultSubmitKind: PickyConversationComposerSubmitKind? {
-        switch session.submitStatus {
-        case .running, .queued, .waiting_for_input, .cancelled, .failed:
-            return .steer
-        case .completed, .blocked:
-            return .followUp
-        }
-    }
-
-    var optionReturnSubmitKind: PickyConversationComposerSubmitKind? {
-        switch session.submitStatus {
-        case .running, .queued, .waiting_for_input, .completed, .blocked:
-            return .followUp
-        case .cancelled, .failed:
-            return nil
-        }
-    }
+    var defaultSubmitKind: PickyConversationComposerSubmitKind? { .defaultKind(for: session.submitStatus) }
+    var optionReturnSubmitKind: PickyConversationComposerSubmitKind? { .optionReturnKind(for: session.submitStatus) }
 
     private var placeholder: String {
         PickyComposerLabelPolicy.placeholder(

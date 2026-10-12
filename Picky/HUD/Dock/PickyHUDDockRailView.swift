@@ -530,8 +530,11 @@ struct PickyHUDDockRailView: View {
                 VStack(alignment: .leading, spacing: metrics.rowSpacing) {
                     header
                     if !group.isCollapsed {
+                        // Members sit slightly inside their header. The empty
+                        // row spans the card and insets its own fill evenly.
                         groupMembers(group, renderedMemberIDs: renderedMemberIDs)
-                            .padding(dockSide == .left ? .trailing : .leading, metrics.groupMemberIndent)
+                            .padding(dockSide == .left ? .trailing : .leading,
+                                     renderedMemberIDs.isEmpty ? 0 : metrics.groupMemberIndent)
                     }
                 }
                 .modifier(PickyHUDDockGroupCard(

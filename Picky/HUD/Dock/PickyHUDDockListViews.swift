@@ -1033,15 +1033,24 @@ struct PickyHUDDockGroupAddSlot: View {
 
 /// Drop target shown inside an expanded group with no visible members.
 /// Clicking it starts a Pickle in this group.
+///
+/// A vertical list draws it as an empty Pickle row: the same height, title
+/// column, and glyph lane the first Pickle will take, so nothing moves when one
+/// lands. A horizontal rail keeps the dashed chip.
 struct PickyHUDDockEmptyGroupPlaceholder: View {
     let orientation: PickyHUDDockOrientation
     let metrics: PickyHUDDockMetrics
     let isDropTargeted: Bool
     let onCreatePickle: () -> Void
 
+    @State private var isHovered = false
     @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.pickyDockCompactLayout) private var environmentCompactLayout
     @Environment(\.pickyDockHorizontalLayout) private var environmentHorizontalLayout
+
+    /// Equal gap between the vertical row's hover/drop fill and the group card
+    /// on the left, right, and bottom.
+    static let verticalFillInset: CGFloat = 4
 
     private var compactLayout: PickyHUDDockCompactLayout? {
         orientation == .vertical ? environmentCompactLayout : nil
@@ -1053,19 +1062,120 @@ struct PickyHUDDockEmptyGroupPlaceholder: View {
         orientation == .horizontal && environmentHorizontalLayout
     }
 
-    private var frameWidth: CGFloat? {
-        if isHorizontalCompact { return metrics.horizontalCompactCellSide(fontScale: fontScale) }
-        return orientation == .horizontal ? metrics.chipWidth : nil
+    var body: some View {
+        Button(action: onCreatePickle) {
+            if orientation == .vertical {
+                verticalRow
+            } else {
+                horizontalChip
+            }
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if isHovered != hovering { isHovered = hovering }
+        }
+        .accessibilityLabel(L10n.t("dock.startPickle"))
+        .accessibilityHint(L10n.t("dock.startPickle.hint"))
     }
 
-    private var frameHeight: CGFloat {
-        if isHorizontalCompact { return metrics.horizontalCompactCellSide(fontScale: fontScale) }
-        return orientation == .horizontal
-            ? metrics.chipHeight(fontScale: fontScale)
-            : metrics.rowHeight(fontScale: fontScale)
+    // MARK: Vertical empty row
+
+    private var rowTint: Color {
+        isDropTargeted ? DS.Colors.accentText : isHovered ? DS.Colors.textSecondary : DS.Colors.textTertiary
     }
 
-    private var tint: Color {
+    /// Names what happens next: dropping, clicking, or either at rest.
+    private var rowCopy: String {
+        if isDropTargeted { return L10n.t("dock.group.empty.dropTarget") }
+        if isHovered { return L10n.t("dock.startPickle") }
+        return L10n.t("dock.group.empty.dropHint")
+    }
+
+    private var rowFill: Color {
+        isDropTargeted ? DS.Colors.accentSubtle : isHovered ? DS.Colors.surface2 : Color.clear
+    }
+
+    private var verticalRow: some View {
+        Group {
+            if let compactLayout {
+                PickyHUDDockCompactLanes(layout: compactLayout) {
+                    emptyGlyph
+                } label: {
+                    rowLabel
+                        .padding(.leading, compactLayout.labelLeadingPadding(outer: metrics.rowHorizontalPadding) + 2
+                            + (compactLayout.iconOnLeadingEdge ? 0 : metrics.groupMemberIndent))
+                        .padding(.trailing, compactLayout.labelTrailingPadding(outer: metrics.rowHorizontalPadding)
+                            + (compactLayout.iconOnLeadingEdge ? metrics.groupMemberIndent : 0))
+                        .accessibilityHidden(!compactLayout.showsLabels)
+                }
+            } else {
+                HStack(spacing: metrics.rowContentSpacing) {
+                    emptyGlyph
+                    rowLabel
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, metrics.rowHorizontalPadding + metrics.groupMemberIndent)
+            }
+        }
+        .frame(height: metrics.rowHeight(fontScale: fontScale))
+        .frame(maxWidth: .infinity)
+        .background(
+            // The card already keeps `groupCardInnerBottom` under its last row,
+            // so the vertical inset only adds the difference.
+            RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
+                .fill(rowFill)
+                .padding(.horizontal, Self.verticalFillInset)
+                .padding(.vertical, max(0, Self.verticalFillInset - metrics.groupCardInnerBottom))
+        )
+        // The expanded group card owns the drop outline; a second one inside
+        // it reads as noise.
+        .contentShape(Rectangle())
+    }
+
+    private var rowLabel: some View {
+        Text(rowCopy)
+            .pickyFont(size: metrics.pickleTitleFontSize, weight: .regular)
+            .foregroundStyle(rowTint)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    /// Sized like a Pickle row glyph so the lane reads as "a Pickle goes here".
+    private var emptyGlyph: some View {
+        let side = metrics.rowGlyphSide
+        let lineWidth: CGFloat = 1.2
+        // An even ring-to-plus gap keeps the plus on whole points at every
+        // preset; an odd gap lands it half a point toward the bottom right.
+        var plusSide = (side * 0.46).rounded()
+        if Int(side - plusSide) % 2 != 0 { plusSide += 1 }
+        // Whole dash/gap pairs, so no seam doubles a dash.
+        let dash = CGFloat.pi * (side - lineWidth) / 24
+        let isSolid = isHovered || isDropTargeted
+        return ZStack {
+            Circle()
+                .strokeBorder(rowTint, style: StrokeStyle(lineWidth: lineWidth, dash: isSolid ? [] : [dash, dash]))
+            // Drawn rather than an SF Symbol, whose baseline and side bearings
+            // sit it a fraction of a point off the ring's center.
+            PickyHUDDockPlusMark()
+                .stroke(rowTint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .frame(width: plusSide, height: plusSide)
+        }
+        .frame(width: side, height: side)
+    }
+
+    // MARK: Horizontal chip
+
+    private var horizontalFrameWidth: CGFloat {
+        isHorizontalCompact ? metrics.horizontalCompactCellSide(fontScale: fontScale) : metrics.chipWidth
+    }
+
+    private var horizontalFrameHeight: CGFloat {
+        isHorizontalCompact
+            ? metrics.horizontalCompactCellSide(fontScale: fontScale)
+            : metrics.chipHeight(fontScale: fontScale)
+    }
+
+    private var chipTint: Color {
         isDropTargeted ? DS.Colors.accentText : DS.Colors.textTertiary
     }
 
@@ -1075,62 +1185,47 @@ struct PickyHUDDockEmptyGroupPlaceholder: View {
         isHorizontalCompact ? PickyHUDDockHorizontalCompactLayout.fillInset : 0
     }
 
-    var body: some View {
-        Button(action: onCreatePickle) {
-            content
-                .frame(width: frameWidth, height: frameHeight)
-                .frame(maxWidth: orientation == .vertical ? .infinity : nil)
-                .background(
-                    RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
-                        .fill(isDropTargeted ? DS.Colors.accentSubtle : Color.clear)
-                        .padding(chromeInset)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
-                        .strokeBorder(
-                            isDropTargeted ? DS.Colors.accentText : DS.Colors.borderStrong,
-                            style: StrokeStyle(lineWidth: 1, dash: [3, 3])
-                        )
-                        .padding(chromeInset)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.t("dock.startPickle"))
-        .accessibilityHint(L10n.t("dock.startPickle.hint"))
-    }
-
-    /// A compact placeholder keeps a `+` in the resting lane, so an empty group
-    /// still shows where its next Pickle lands while the labels are clipped.
-    @ViewBuilder
-    private var content: some View {
-        if isHorizontalCompact {
-            plusMark
-        } else if let compactLayout {
-            PickyHUDDockCompactLanes(layout: compactLayout) {
-                plusMark
-            } label: {
-                hint
-                    .padding(.leading, compactLayout.labelLeadingPadding(outer: DS.Spacing.space1))
-                    .padding(.trailing, compactLayout.labelTrailingPadding(outer: DS.Spacing.space1))
-                    .accessibilityHidden(!compactLayout.showsLabels)
+    private var horizontalChip: some View {
+        Group {
+            if isHorizontalCompact {
+                Image(systemName: "plus")
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundStyle(chipTint)
+            } else {
+                Text(L10n.t("dock.group.empty.dropHint"))
+                    .font(PickyHUDTypography.meta)
+                    .foregroundStyle(chipTint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.horizontal, DS.Spacing.space1)
             }
-        } else {
-            hint.padding(.horizontal, DS.Spacing.space1)
         }
+        .frame(width: horizontalFrameWidth, height: horizontalFrameHeight)
+        .background(
+            RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
+                .fill(isDropTargeted ? DS.Colors.accentSubtle : Color.clear)
+                .padding(chromeInset)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
+                .strokeBorder(
+                    isDropTargeted ? DS.Colors.accentText : DS.Colors.borderStrong,
+                    style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                )
+                .padding(chromeInset)
+        )
+        .contentShape(Rectangle())
     }
+}
 
-    private var plusMark: some View {
-        Image(systemName: "plus")
-            .font(PickyHUDTypography.supporting)
-            .foregroundStyle(tint)
-    }
-
-    private var hint: some View {
-        Text(L10n.t("dock.group.empty.dropHint"))
-            .font(PickyHUDTypography.meta)
-            .foregroundStyle(tint)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
+/// A `+` centered exactly in its frame.
+struct PickyHUDDockPlusMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
     }
 }

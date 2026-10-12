@@ -32484,18 +32484,35 @@
       }
     },
     "dock.group.empty.dropHint": {
-      "comment": "Placeholder inside an expanded dock group with no Pickles. Clicking it starts a Pickle in the group.",
+      "comment": "Empty row inside an expanded dock group with no Pickles, at rest. Dragging a Pickle onto it moves the Pickle into the group; clicking it starts a Pickle in the group. Keep short: it shares one dock row with a status glyph.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drop a Pickle here"
+            "value": "Drop a Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 끌어다 놓으세요"
+            "value": "Pickle 끌어 놓기"
+          }
+        }
+      }
+    },
+    "dock.group.empty.dropTarget": {
+      "comment": "Empty row inside an expanded dock group while a dragged Pickle is over the group. Releasing moves the Pickle into the group. Keep short: it shares one dock row with a status glyph.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기에 놓기"
           }
         }
       }

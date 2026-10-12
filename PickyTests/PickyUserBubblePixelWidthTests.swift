@@ -42,7 +42,7 @@ struct PickyUserBubblePixelWidthTests {
     /// the assertion meaningful: the stretching only happens through the
     /// bubble's outer VStack + padding + background + `.frame(maxWidth:)`
     /// envelope, not the markdown view in isolation.
-    private func layoutUserBubble(text: String, cardWidth: CGFloat) throws -> PickyUserBubbleSurfaceNSView {
+    private func layoutUserBubble(text: String, cardWidth: CGFloat, optimistic: Bool = false) throws -> PickyUserBubbleSurfaceNSView {
         // Mount the full `PickyConversationCardView` so any wrapping that
         // surrounds the user bubble in production (turn cards, list scroll
         // view, card padding, environment overrides) is part of the layout
@@ -76,7 +76,7 @@ struct PickyUserBubblePixelWidthTests {
                 tools: [],
                 artifacts: [],
                 changedFiles: [],
-                messages: [userMessage],
+                messages: optimistic ? [] : [userMessage],
                 queuedSteers: [],
                 queuedFollowUps: [],
                 steeringMode: .oneAtATime,
@@ -88,6 +88,9 @@ struct PickyUserBubblePixelWidthTests {
             )
         )
         let viewModel = PickyProjectionReplayFixtures.makeViewModel()
+        if optimistic {
+            _ = viewModel.showOptimisticComposerMessage(text: text, sessionID: session.id)
+        }
         let card = PickyConversationCardView(
             viewModel: viewModel,
             session: session,
@@ -108,6 +111,17 @@ struct PickyUserBubblePixelWidthTests {
         let surfaces = collectUserBubbleSurfaces(host)
         #expect(surfaces.count >= 1, "expected at least one AppKit user bubble surface in the conversation card")
         return try #require(surfaces.first)
+    }
+
+    @Test func optimisticMessageKeepsDeliveredBubbleDimensions() throws {
+        let text = String(repeating: "전송이 확정되어도 이 메시지의 줄바꿈은 그대로 유지되어야 합니다. ", count: 8)
+        for width in [CGFloat(400), CGFloat(600)] {
+            let pending = try layoutUserBubble(text: text, cardWidth: width, optimistic: true).lastBubbleRect
+            let delivered = try layoutUserBubble(text: text, cardWidth: width).lastBubbleRect
+            #expect(pending.width > 0 && pending.height > 0)
+            #expect(abs(pending.width - delivered.width) < 1, "Acknowledgement must not narrow the bubble")
+            #expect(abs(pending.height - delivered.height) < 1, "Acknowledgement must not rewrap the message")
+        }
     }
 
     @Test func shortUserMessageHugsToTextWidthInsteadOfStretchingToFullColumn() throws {

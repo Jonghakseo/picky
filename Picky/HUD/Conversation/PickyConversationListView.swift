@@ -742,7 +742,9 @@ struct PickyConversationListView: View {
                 activitySnapshot: nil,
                 errorContext: nil,
                 errorMessage: nil
-            ))
+            ), timestamp: .sent(at: optimistic.createdAt))
+            // Reserve the same hover-time gutter as the queued/journaled bubble
+            // so acknowledgement changes opacity, not line wrapping.
             .opacity(PickyPendingSteerBubbleView.dimmedOpacity)
             .accessibilityValue(L10n.t("common.sending"))
         }

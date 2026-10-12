@@ -149,6 +149,78 @@ struct PickyReviewGitServiceTests {
         #expect(PickyReviewGitService.readFile(repository: repository, path: "../outside.txt") == .unreadable)
     }
 
+    // MARK: Unusual files
+
+    @Test func crlfFilesKeepTheirPlaceAndMatchTheHUDChip() async throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // CRLF files first and last in the list: each one used to swallow what followed.
+        try write("one\r\ntwo\r\n", to: "a-crlf.txt", in: directory)
+        try write("plain\n", to: "m-plain.txt", in: directory)
+        try write("x\r\ny\r\n", to: "z-crlf.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try write("one\r\nTWO\r\nthree\r\n", to: "a-crlf.txt", in: directory)
+        try write("plain\nmore\n", to: "m-plain.txt", in: directory)
+        try write("x\r\nY\r\n", to: "z-crlf.txt", in: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
+        let chip = try #require(await PickyGitRepositoryStatus.load(cwd: directory.path))
+
+        #expect(diff.files.map(\.path) == ["a-crlf.txt", "m-plain.txt", "z-crlf.txt"])
+        #expect(diff.file(path: "a-crlf.txt")?.hunks.flatMap(\.lines).map(\.text) == ["one", "two", "TWO", "three"])
+        #expect(diff.file(path: "z-crlf.txt")?.hunks.flatMap(\.lines).map(\.text) == ["x", "y", "Y"])
+        #expect(diff.additions == chip.insertions)
+        #expect(diff.deletions == chip.deletions)
+    }
+
+    @Test func bytesThatAreNotUTF8DoNotEmptyTheChanges() async throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // "café" in Latin-1: 0xE9 is not valid UTF-8.
+        try Data([0x63, 0x61, 0x66, 0xE9, 0x0A]).write(to: directory.appendingPathComponent("latin1.txt"))
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try Data([0x63, 0x61, 0x66, 0xE9, 0x0A, 0x6E, 0x61, 0xEF, 0x76, 0x65, 0x0A]).write(to: directory.appendingPathComponent("latin1.txt"))
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
+        let chip = try #require(await PickyGitRepositoryStatus.load(cwd: directory.path))
+
+        #expect(diff.files.map(\.path) == ["latin1.txt"])
+        #expect(diff.additions == 1)
+        #expect(diff.additions == chip.insertions)
+        #expect(try PickyReviewGitService.listCommits(repository: repository).map(\.subject) == ["base"])
+    }
+
+    @Test func symlinksNeverExposeFilesOutsideTheRepository() async throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try write("secret\n", to: "secret.txt", in: outside)
+        let directory = root.appendingPathComponent("repo", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try configureRepository(directory)
+        try write("hello\n", to: "notes.txt", in: directory)
+        let links = FileManager.default
+        try links.createSymbolicLink(atPath: directory.appendingPathComponent("inside-link").path, withDestinationPath: "notes.txt")
+        try links.createSymbolicLink(atPath: directory.appendingPathComponent("tracked-link").path, withDestinationPath: "../outside/secret.txt")
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try links.createSymbolicLink(atPath: directory.appendingPathComponent("untracked-link").path, withDestinationPath: "../outside/secret.txt")
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        #expect(PickyReviewGitService.readFile(repository: repository, path: "tracked-link") == .unreadable)
+        #expect(PickyReviewGitService.readFile(repository: repository, path: "inside-link") == .text(lines: ["hello"], isTruncated: false))
+
+        // An untracked symlink is what Git would add: its target path, not the target's content.
+        let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
+        let chip = try #require(await PickyGitRepositoryStatus.load(cwd: directory.path))
+        #expect(diff.file(path: "untracked-link")?.hunks.flatMap(\.lines).map(\.text) == ["../outside/secret.txt"])
+        #expect(diff.additions == chip.insertions)
+    }
+
     // MARK: Commits
 
     @Test func commitsAreListedNewestFirstWithWhatTheBaseAlreadyHasMarked() throws {

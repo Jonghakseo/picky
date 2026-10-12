@@ -262,6 +262,21 @@ const roundTripCases: { name: string; after: (before: PickyAgentSession) => Pick
     after: (before) => ({ ...before, tools: [{ toolCallId: "tool-b", name: "Bash", status: "running" }] }),
   },
   {
+    name: "tools cleared",
+    after: (before) => ({ ...before, tools: [] }),
+  },
+  {
+    name: "artifact replaced with a different ID at the same count",
+    after: (before) => ({
+      ...before,
+      artifacts: [{ ...before.artifacts[0]!, id: "artifact-2", title: "Replacement" }],
+    }),
+  },
+  {
+    name: "artifacts cleared",
+    after: (before) => ({ ...before, artifacts: [] }),
+  },
+  {
     name: "messages appended, edited and removed",
     after: (before) => ({
       ...before,
@@ -323,6 +338,26 @@ describe("server diff and client reducer round trip", () => {
       const revision = (before.revision ?? 0) + 1;
       const restored = roundTrip(before, mutations, revision);
       expect(projectedFields(restored)).toEqual(projectedFields({ ...next, revision: mutations.length === 0 ? before.revision : revision }));
+    });
+  }
+
+  for (const empty of [false, true]) {
+    it(`forces collection replacements even when ${empty ? "empty" : "populated"} collections are unchanged`, () => {
+      const before = baseSession();
+      if (empty) {
+        before.logs = [];
+        before.tools = [];
+        before.artifacts = [];
+      }
+      const next = { ...before };
+      const mutations = buildSessionProjectionMutations(before, next, { forceCollectionReplacements: true });
+      expect(mutations).toEqual([
+        { type: "logsSet", logs: next.logs },
+        { type: "toolsSet", tools: next.tools },
+        { type: "artifactsSet", artifacts: next.artifacts },
+      ]);
+      const revision = before.revision! + 1;
+      expect(projectedFields(roundTrip(before, mutations, revision))).toEqual(projectedFields({ ...next, revision }));
     });
   }
 

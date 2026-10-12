@@ -30,11 +30,13 @@ final class PickyReviewDiffLineCell: PickyReviewFlippedView {
     private var spans: [PickyReviewSyntaxSpan]?
     private var emphasis: [NSRange] = []
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
+    var highlights = PickyReviewLineHighlights() { didSet { if oldValue != highlights { needsDisplay = true } } }
 
-    func configure(_ line: PickyReviewDiffLine, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, emphasis: [NSRange]) {
+    func configure(_ line: PickyReviewDiffLine, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, emphasis: [NSRange], highlights: PickyReviewLineHighlights) {
         self.line = line
         self.spans = spans
         self.emphasis = emphasis
+        self.highlights = highlights
         isHovered = hovered
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
@@ -60,6 +62,7 @@ final class PickyReviewDiffLineCell: PickyReviewFlippedView {
             line.text,
             spans: spans,
             emphasis: PickyReviewLineGlyphs.emphasis(emphasis, kind: line.kind),
+            highlights: highlights,
             at: NSPoint(x: PickyReviewDiffGutter.textX, y: baseline),
             rowHeight: bounds.height
         )
@@ -105,24 +108,74 @@ enum PickyReviewLineGlyphs {
         }
     }
 
-    /// Draws one line of code with its syntax colors and changed-word tint.
-    /// Very long lines (minified bundles) are cut so a single row never lays
-    /// out thousands of glyphs.
-    static func drawCode(_ text: String, spans: [PickyReviewSyntaxSpan]?, emphasis: Emphasis? = nil, at origin: NSPoint, rowHeight: CGFloat = 0) {
+    /// Draws one line of code with its syntax colors, changed-word tint, and
+    /// selected text. Very long lines (minified bundles) are cut so a single
+    /// row never lays out thousands of glyphs.
+    static func drawCode(
+        _ text: String,
+        spans: [PickyReviewSyntaxSpan]?,
+        emphasis: Emphasis? = nil,
+        highlights: PickyReviewLineHighlights = PickyReviewLineHighlights(),
+        at origin: NSPoint,
+        rowHeight: CGFloat = 0
+    ) {
         let string = codeString(text, spans: spans)
-        if let emphasis, rowHeight > 0 {
+        let hasHighlights = emphasis != nil || highlights.selection != nil
+        if hasHighlights, rowHeight > 0 {
             let line = CTLineCreateWithAttributedString(string)
-            let limit = min((text as NSString).length, PickyReviewDiffRowBuilder.maxDrawnCharacters)
-            emphasis.color.setFill()
-            for range in emphasis.ranges {
-                let visible = NSIntersectionRange(range, NSRange(location: 0, length: limit))
-                guard visible.length > 0 else { continue }
-                let start = CTLineGetOffsetForStringIndex(line, visible.location, nil)
-                let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(visible), nil)
-                NSRect(x: origin.x + start, y: 0, width: max(1, end - start), height: rowHeight).fill(using: .sourceOver)
+            let drawn = drawnLength(text)
+            // Ranges are in the line's text; past the cut they reach the end of the drawn ellipsis.
+            func fill(_ range: NSRange, _ color: NSColor, minimumWidth: CGFloat = 0, extraWidth: CGFloat = 0) {
+                let start = CTLineGetOffsetForStringIndex(line, min(range.location, drawn), nil)
+                var end = NSMaxRange(range) > drawn
+                    ? CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+                    : CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
+                end += extraWidth
+                let width = max(minimumWidth, end - start)
+                guard width > 0 else { return }
+                color.setFill()
+                NSRect(x: origin.x + start, y: 0, width: width, height: rowHeight).fill(using: .sourceOver)
+            }
+            if let emphasis {
+                for range in emphasis.ranges where range.location < drawn && range.length > 0 {
+                    fill(range, emphasis.color, minimumWidth: 1)
+                }
+            }
+            if let selection = highlights.selection {
+                // A selected line break shows as a sliver past the last character, like a text view.
+                fill(
+                    selection.range,
+                    highlights.selectionIsActive ? PickyReviewPalette.textSelection : PickyReviewPalette.inactiveTextSelection,
+                    extraWidth: selection.includesLineBreak ? PickyReviewMetrics.codeCharacterWidth / 2 : 0
+                )
             }
         }
         string.draw(at: origin)
+    }
+
+    /// How many characters of `text` are drawn before a very long line is cut.
+    static func drawnLength(_ text: String) -> Int {
+        let nsText = text as NSString
+        let limit = PickyReviewDiffRowBuilder.maxDrawnCharacters
+        return nsText.length > limit ? nsText.rangeOfComposedCharacterSequence(at: limit).location : nsText.length
+    }
+
+    /// The caret offset (UTF-16) nearest to `x`, measured from where the text
+    /// starts. A point on the cut of a very long line means its end.
+    static func characterIndex(in text: String, atX x: CGFloat) -> Int {
+        let length = (text as NSString).length
+        guard length > 0, x > 0 else { return 0 }
+        let line = CTLineCreateWithAttributedString(codeString(text, spans: nil))
+        let index = CTLineGetStringIndexForPosition(line, CGPoint(x: x, y: 0))
+        guard index != kCFNotFound, index <= drawnLength(text) else { return length }
+        return min(index, length)
+    }
+
+    /// The x of the caret before `offset`, measured from where the text starts.
+    static func caretX(in text: String, at offset: Int) -> CGFloat {
+        let line = CTLineCreateWithAttributedString(codeString(text, spans: nil))
+        guard offset <= drawnLength(text) else { return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) }
+        return CTLineGetOffsetForStringIndex(line, offset, nil)
     }
 
     static func codeString(_ text: String, spans: [PickyReviewSyntaxSpan]?) -> NSAttributedString {
@@ -177,11 +230,15 @@ final class PickyReviewSplitLineCell: PickyReviewFlippedView {
     private var left: Side?
     private var right: Side?
     var hoveredSide: PickyReviewLineSide? { didSet { if oldValue != hoveredSide { needsDisplay = true } } }
+    var leftHighlights = PickyReviewLineHighlights() { didSet { if oldValue != leftHighlights { needsDisplay = true } } }
+    var rightHighlights = PickyReviewLineHighlights() { didSet { if oldValue != rightHighlights { needsDisplay = true } } }
 
-    func configure(left: Side?, right: Side?, hoveredSide: PickyReviewLineSide?) {
+    func configure(left: Side?, right: Side?, hoveredSide: PickyReviewLineSide?, highlights: (left: PickyReviewLineHighlights, right: PickyReviewLineHighlights)) {
         self.left = left
         self.right = right
         self.hoveredSide = hoveredSide
+        leftHighlights = highlights.left
+        rightHighlights = highlights.right
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         let labels = [left.map { PickyReviewLineAccessibility.label(for: $0.line, side: .old) },
@@ -226,6 +283,7 @@ final class PickyReviewSplitLineCell: PickyReviewFlippedView {
             line.text,
             spans: content.spans,
             emphasis: PickyReviewLineGlyphs.emphasis(content.emphasis, kind: line.kind),
+            highlights: side == .old ? leftHighlights : rightHighlights,
             at: NSPoint(x: codeX, y: baseline),
             rowHeight: bounds.height
         )
@@ -461,6 +519,17 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     private var renderedScope: PickyReviewScope?
     private var renderedLayout: PickyReviewDiffLayout?
 
+    /// A row the reviewer is reading and how far below the top of the view it sits.
+    private struct ScrollAnchor {
+        let row: PickyReviewDiffRow
+        let file: Int?
+        let offset: CGFloat
+    }
+    private var rowByKeyCache: [PickyReviewTextLineKey: Int]?
+    /// True while SwiftUI applies an update. Scrolling in it must not publish
+    /// store state; the update's async pass sets the current file instead.
+    private var isApplyingUpdate = false
+
     /// The rows and everything they index into, as of the last `reloadData()`.
     private var snapshot = PickyReviewDiffSnapshot()
 
@@ -509,6 +578,11 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             default: return nil
             }
         }
+        tableView.selectableLine = { [weak self] row, side in self?.selectableLine(row: row, side: side) }
+        tableView.onTextSelectionChange = { [weak self] in
+            guard let self else { return }
+            self.refreshLineHighlights()
+        }
         tableView.onLineRange = { [weak self] rows, side in self?.openDraft(rows: rows, side: side) }
         tableView.onCommentShortcut = { [weak self] in
             guard let self else { return }
@@ -538,11 +612,26 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     func sync(fontScale: CGFloat, locale: String) {
+        isApplyingUpdate = true
+        defer { isApplyingUpdate = false }
         if store.diffRowsVersion != renderedVersion || fontScale != renderedFontScale || locale != renderedLocale {
+            // What the reviewer is reading stays where it is while rows around it
+            // change: an editor opening, a comment added, a file above collapsing.
+            let next = store.diffSnapshot
+            let anchor = next.files == snapshot.files && next.layout == snapshot.layout && next.scope == snapshot.scope
+                && store.diffScrollRequest == nil ? captureAnchor() : nil
             renderedVersion = store.diffRowsVersion
             renderedFontScale = fontScale
             renderedLocale = locale
+            let previous = snapshot
             snapshot = store.diffSnapshot
+            rowByKeyCache = nil
+            // Selected text follows its lines to their new rows; other content ends it.
+            if snapshot.files != previous.files || snapshot.layout != previous.layout {
+                tableView.clearTextSelection()
+            } else {
+                tableView.remapTextSelection { self.row(for: $0) }
+            }
             languageByFile = [:]
             partnersByHunk = [:]
             emphasisByLine = [:]
@@ -555,8 +644,11 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             tableView.deselectAll(nil)
             updateColumnWidth()
             tableView.reloadData()
+            if let anchor { restore(anchor) }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                // AppKit may settle the new rows after this pass; hold the anchor again.
+                if let anchor { self.restore(anchor) }
                 if scopeChanged || layoutChanged, self.store.diffScrollRequest == nil {
                     // Another scope or layout is another list; an old offset lands mid-list.
                     self.hasRestoredScroll = true
@@ -637,8 +729,37 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         guard store.pendingDraftFocus, snapshot.draft?.origin == .changes else { return }
         store.pendingDraftFocus = false
         guard let row = snapshot.rows.firstIndex(of: .draft) else { return }
-        tableView.scrollRowToVisible(row)
+        let reveal = store.pendingDraftReveal
+        if let y = reveal.scrollY(editor: tableView.rect(ofRow: row), visible: scrollView.contentView.bounds, topInset: PickyReviewMetrics.fileHeaderHeight) {
+            scrollView.pickyReviewScroll(toY: y)
+        }
         (tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? PickyReviewDraftCell)?.focus()
+    }
+
+    /// The first row under the sticky header that keeps its identity across a
+    /// rebuild over the same files (comments and the editor are passed over).
+    private func captureAnchor() -> ScrollAnchor? {
+        guard hasRestoredScroll, !snapshot.rows.isEmpty else { return nil }
+        let visible = scrollView.contentView.bounds
+        var row = max(0, tableView.row(at: NSPoint(x: visible.minX + 1, y: visible.minY + PickyReviewMetrics.fileHeaderHeight + 1)))
+        while row < snapshot.rows.count {
+            switch snapshot.rows[row] {
+            case .comment, .draft:
+                row += 1
+            default:
+                return ScrollAnchor(row: snapshot.rows[row], file: fileIndex(ofRow: row), offset: tableView.rect(ofRow: row).minY - visible.minY)
+            }
+        }
+        return nil
+    }
+
+    private func restore(_ anchor: ScrollAnchor) {
+        if let row = snapshot.rows.firstIndex(of: anchor.row) {
+            scrollView.pickyReviewScroll(toY: tableView.rect(ofRow: row).minY - anchor.offset)
+        } else if let file = anchor.file, let header = snapshot.headerRowByFile[file] {
+            // The line went away with its file (collapsed, marked viewed): the file's header takes the top.
+            scrollView.pickyReviewScroll(toY: tableView.rect(ofRow: header).minY)
+        }
     }
 
     @objc private func scrollFrameChanged() {
@@ -660,7 +781,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             // side-by-side rows pin everything except their code.
             redrawPinnedContent(includingLines: isSplit)
         }
-        updateCurrentPath()
+        if !isApplyingUpdate { updateCurrentPath() }
     }
 
     private func redrawPinnedContent(includingLines: Bool) {
@@ -731,7 +852,95 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         if !store.beginDraft(anchor: anchor, excerpt: excerpt, origin: .changes) {
             NSSound.beep()
             store.pendingDraftFocus = true
+            store.pendingDraftReveal = .whole
             focusDraftIfNeeded()
+        }
+    }
+
+    // MARK: Text selection
+
+    /// The code a row shows on a side, and where it is drawn. Side-by-side code
+    /// areas are pinned to the visible halves while the code scrolls inside them.
+    private func selectableLine(row: Int, side: PickyReviewLineSide?) -> PickyReviewSelectableLine? {
+        guard row >= 0, row < snapshot.rows.count else { return nil }
+        switch snapshot.rows[row] {
+        case .line(let ref) where side == nil:
+            return PickyReviewSelectableLine(
+                key: .diff(file: ref.file, hunk: ref.hunk, line: ref.line, side: nil),
+                text: snapshot.files[ref.file].hunks[ref.hunk].lines[ref.line].text,
+                textX: PickyReviewDiffGutter.textX,
+                codeMinX: PickyReviewDiffGutter.textX
+            )
+        case .splitLine(let ref):
+            guard let side, let index = side == .old ? ref.left : ref.right else { return nil }
+            let halves = PickyReviewRowView.halfRects(visible: tableView.visibleRect, height: 0)
+            let half = side == .old ? halves.left : halves.right
+            return PickyReviewSelectableLine(
+                key: .diff(file: ref.file, hunk: ref.hunk, line: index, side: side),
+                text: snapshot.files[ref.file].hunks[ref.hunk].lines[index].text,
+                textX: side == .old ? PickyReviewSplitGutter.textX : halves.left.width + PickyReviewSplitGutter.textX,
+                codeMinX: half.minX + PickyReviewSplitGutter.textX
+            )
+        default:
+            return nil
+        }
+    }
+
+    private func row(for key: PickyReviewTextLineKey) -> Int? {
+        if rowByKeyCache == nil {
+            var rows: [PickyReviewTextLineKey: Int] = [:]
+            for (row, item) in snapshot.rows.enumerated() {
+                switch item {
+                case .line(let ref):
+                    rows[.diff(file: ref.file, hunk: ref.hunk, line: ref.line, side: nil)] = row
+                case .splitLine(let ref):
+                    if let left = ref.left { rows[.diff(file: ref.file, hunk: ref.hunk, line: left, side: .old)] = row }
+                    if let right = ref.right { rows[.diff(file: ref.file, hunk: ref.hunk, line: right, side: .new)] = row }
+                default:
+                    break
+                }
+            }
+            rowByKeyCache = rows
+        }
+        return rowByKeyCache?[key]
+    }
+
+    private func highlights(row: Int, key: PickyReviewTextLineKey, side: PickyReviewLineSide?, text: String) -> PickyReviewLineHighlights {
+        var value = PickyReviewLineHighlights()
+        if let selection = tableView.textSelection, selection.side == side {
+            value.selection = selection.selection(inRow: row, length: (text as NSString).length)
+            value.selectionIsActive = tableView.isTextSelectionActive
+        }
+        return value
+    }
+
+    private func splitHighlights(row: Int, ref: PickyReviewSplitRef) -> (left: PickyReviewLineHighlights, right: PickyReviewLineHighlights) {
+        let lines = snapshot.files[ref.file].hunks[ref.hunk].lines
+        func side(_ index: Int?, _ side: PickyReviewLineSide) -> PickyReviewLineHighlights {
+            guard let index else { return PickyReviewLineHighlights() }
+            return highlights(row: row, key: .diff(file: ref.file, hunk: ref.hunk, line: index, side: side), side: side, text: lines[index].text)
+        }
+        return (side(ref.left, .old), side(ref.right, .new))
+    }
+
+    /// Selected text changed: repaint the visible lines.
+    private func refreshLineHighlights() {
+        tableView.enumerateAvailableRowViews { rowView, row in
+            guard row < self.snapshot.rows.count else { return }
+            switch self.snapshot.rows[row] {
+            case .line(let ref):
+                let text = self.snapshot.files[ref.file].hunks[ref.hunk].lines[ref.line].text
+                (rowView.view(atColumn: 0) as? PickyReviewDiffLineCell)?.highlights = self.highlights(
+                    row: row, key: .diff(file: ref.file, hunk: ref.hunk, line: ref.line, side: nil), side: nil, text: text
+                )
+            case .splitLine(let ref):
+                guard let cell = rowView.view(atColumn: 0) as? PickyReviewSplitLineCell else { return }
+                let highlights = self.splitHighlights(row: row, ref: ref)
+                cell.leftHighlights = highlights.left
+                cell.rightHighlights = highlights.right
+            default:
+                break
+            }
         }
     }
 
@@ -900,11 +1109,13 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         switch snapshot.rows[row] {
         case .line(let ref):
             let cell = tableView.pickyReviewReuse("diff-line") { PickyReviewDiffLineCell() }
+            let line = snapshot.files[ref.file].hunks[ref.hunk].lines[ref.line]
             cell.configure(
-                snapshot.files[ref.file].hunks[ref.hunk].lines[ref.line],
+                line,
                 hovered: self.tableView.hoveredRow == row,
                 spans: syntaxSpans(file: ref.file, hunk: ref.hunk, line: ref.line),
-                emphasis: emphasis(file: ref.file, hunk: ref.hunk, line: ref.line)
+                emphasis: emphasis(file: ref.file, hunk: ref.hunk, line: ref.line),
+                highlights: highlights(row: row, key: .diff(file: ref.file, hunk: ref.hunk, line: ref.line, side: nil), side: nil, text: line.text)
             )
             return cell
         case .splitLine(let ref):
@@ -912,7 +1123,8 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             cell.configure(
                 left: splitSide(file: ref.file, hunk: ref.hunk, line: ref.left),
                 right: splitSide(file: ref.file, hunk: ref.hunk, line: ref.right),
-                hoveredSide: self.tableView.hoveredRow == row ? self.tableView.hoveredSide : nil
+                hoveredSide: self.tableView.hoveredRow == row ? self.tableView.hoveredSide : nil,
+                highlights: splitHighlights(row: row, ref: ref)
             )
             return cell
         case .hunkHeader(let file, let hunk):

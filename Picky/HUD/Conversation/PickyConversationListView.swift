@@ -97,6 +97,8 @@ struct PickyConversationListView: View {
     /// the commit so it never fights the bottom-pin machinery.
     @State private var historyScrollTargetID: String?
     @State private var focusedQuestionMessageID: String?
+    /// Mirror of the session's sent-but-not-yet-journaled composer messages.
+    @State private var optimisticMessages: [PickyComposerOptimisticMessage] = []
     @State private var questionFocusRequestID = 0
     @State private var pendingNavigationRequest: PickyConversationNavigationRequest?
     @State private var activeNavigationRequestToken = 0
@@ -153,6 +155,7 @@ struct PickyConversationListView: View {
                                 turnGroupView(group)
                             }
                             pendingSteerSection(items: visibleQueuedSteers)
+                            optimisticMessageSection
                         }
                         // Sentinel anchor pinned to the very end of the list. Scrolling
                         // to a real message id is fragile because turn cards collapse
@@ -262,6 +265,9 @@ struct PickyConversationListView: View {
             .onChange(of: navigationRequest) { _, request in
                 handleNavigationRequest(request, proxy: proxy)
             }
+            .onReceive(viewModel.optimisticComposerMessagesPublisher(for: session.id)) { messages in
+                optimisticMessages = messages
+            }
             .onChange(of: isPinnedToBottom) { _, _ in reportViewportState() }
             .onChange(of: hasUnreadContentSinceUnpinning) { _, _ in reportViewportState() }
             .onAppear { reportViewportState() }
@@ -326,7 +332,8 @@ struct PickyConversationListView: View {
             followUpMode: session.followUpMode,
             lastRequestAt: session.lastRequestAt,
             pendingExtensionUiRequestID: session.pendingExtensionUiRequest?.id,
-            hasProgressOverlay: hasProgressOverlay
+            hasProgressOverlay: hasProgressOverlay,
+            optimisticMessageIDs: visibleOptimisticMessages.map(\.id)
         )
     }
 
@@ -339,6 +346,7 @@ struct PickyConversationListView: View {
         var snapshot = PickyConversationListRenderSnapshot()
         // Follow-ups never reach the thread; steers render as dimmed user bubbles.
         snapshot.pendingSteerBubbleCount = visibleQueuedSteers.count
+        snapshot.optimisticMessageBubbleCount = visibleOptimisticMessages.count
 
         let groups = turnGroups
         let renderedMessages = groups.flatMap { group in
@@ -717,8 +725,41 @@ struct PickyConversationListView: View {
         )
     }
 
+    /// A sent message agentd has not journaled yet. It looks exactly like a
+    /// queued steer (a dimmed user bubble) because both are "sent, not taken yet";
+    /// a steer that agentd queues hands over to that bubble without a jump.
+    @ViewBuilder
+    private var optimisticMessageSection: some View {
+        ForEach(visibleOptimisticMessages) { optimistic in
+            PickyUserBubbleView(message: PickySessionMessage(
+                id: "optimistic-\(optimistic.id.uuidString)",
+                kind: .userText,
+                createdAt: optimistic.createdAt,
+                originatedBy: nil,
+                text: optimistic.text,
+                question: nil,
+                cancelledAt: nil,
+                activitySnapshot: nil,
+                errorContext: nil,
+                errorMessage: nil
+            ))
+            .opacity(PickyPendingSteerBubbleView.dimmedOpacity)
+            .accessibilityValue(L10n.t("common.sending"))
+        }
+    }
+
+    var visibleOptimisticMessages: [PickyComposerOptimisticMessage] {
+        // Nearly always empty; skip the journal walk on every other render.
+        guard !optimisticMessages.isEmpty else { return [] }
+        return PickyComposerOptimisticMessageVisibility.visible(
+            optimisticMessages,
+            committedUserMessages: PickyComposerMessageContext(messages: orderedMessages).submittedUserMessages,
+            queuedInputs: session.queuedSteers + session.queuedFollowUps
+        )
+    }
+
     private var hasQueueOrActivity: Bool {
-        !visibleQueuedSteers.isEmpty
+        !visibleQueuedSteers.isEmpty || !visibleOptimisticMessages.isEmpty
     }
 
     private var visibleQueue: PickyVisibleQueue {
@@ -1160,6 +1201,7 @@ enum PickyConversationScrollPolicy {
         to newValue: PickyConversationBottomScrollTrigger
     ) -> Bool {
         oldValue.lastRequestAt != newValue.lastRequestAt
+            || newValue.optimisticMessageIDs.contains { !oldValue.optimisticMessageIDs.contains($0) }
     }
 
     private static func hasNewContent(
@@ -1182,6 +1224,7 @@ struct PickyConversationBottomScrollTrigger: Equatable {
     let lastRequestAt: Date?
     let pendingExtensionUiRequestID: String?
     var hasProgressOverlay = false
+    var optimisticMessageIDs: [UUID] = []
 }
 
 /// Single source of truth for the message → bubble mapping. The render path
@@ -1266,6 +1309,8 @@ struct PickyConversationListRenderSnapshot: Equatable {
     var typingBubbleCount = 0
     /// Queued steers drawn as dimmed user bubbles at the end of the thread.
     var pendingSteerBubbleCount = 0
+    /// Composer messages sent but not yet journaled, drawn the same way.
+    var optimisticMessageBubbleCount = 0
     var questionBubbleCount = 0
     var errorBubbleCount = 0
     var activitySummaryCount = 0

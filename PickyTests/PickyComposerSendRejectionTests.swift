@@ -47,8 +47,40 @@ struct PickyComposerSendRejectionTests {
 
         #expect(client.sentCommands.last?.type == .steer)
         #expect(viewModel.sessions.first { $0.id == "pickle-1" }?.lastRequestText == "continue")
-        // Waits for the verdict, and a late ack is not mistaken for a failure.
-        #expect(client.acknowledgementRequirements == [false])
+        // Plain text is acknowledged once queued, so only a real ack counts as sent.
+        #expect(client.acknowledgementRequirements == [true])
+    }
+
+    @Test func commandsThatRunBeforeTheirAckAreNotFailedForTakingLong() async throws {
+        let (viewModel, client) = makeViewModel()
+
+        try await viewModel.composerSender.send(kind: .steer, text: "/compact", sessionID: "pickle-1")
+        try await viewModel.composerSender.send(kind: .followUp, text: "!npm test", sessionID: "pickle-1")
+        try await viewModel.composerSender.send(kind: .followUp, text: "/skill:review this", sessionID: "pickle-1")
+
+        // agentd acks `/compact` and `!bash` only after they finish; a skill runs as a turn.
+        #expect(client.acknowledgementRequirements == [false, false, true])
+    }
+
+    @Test func noVerdictInTimeComesBackAsUnconfirmedAndIsNotRecordedAsSent() async throws {
+        let (viewModel, client) = makeViewModel()
+        client.sendAwaitingErrorFailure = PickyAgentClientRouterError.commandAcknowledgementTimedOut(commandId: "c1")
+
+        let error = await #expect(throws: PickyComposerSendUnconfirmed.self) {
+            try await viewModel.composerSender.send(kind: .followUp, text: "hello", sessionID: "pickle-1")
+        }
+
+        #expect(error.map(PickyComposerSendFailurePolicy.message(for:)) == L10n.t("hud.composer.sendError.unconfirmed"))
+        #expect(viewModel.sessions.first { $0.id == "pickle-1" }?.lastRequestText != "hello")
+    }
+
+    @Test func aSendStuckBeforeTheVerdictTimerStillEnds() async {
+        // A child daemon that never finishes connecting must not hold the composer lock forever.
+        await #expect(throws: PickyComposerSendUnconfirmed.self) {
+            try await PickyComposerSendDeadline.run(seconds: 0.05) {
+                try await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+        }
     }
 
     @Test func failureMessagesNameTheReasonAndTheWayForward() {

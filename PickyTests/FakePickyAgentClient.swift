@@ -25,6 +25,7 @@ final class FakePickyAgentClient: PickyAgentClient {
     @MainActor private(set) var sentCommands: [PickyCommandEnvelope] = []
     @MainActor var shouldThrowOnSend = false
     @MainActor var sendAwaitingErrorResult: PickyErrorEvent?
+    @MainActor var sendAwaitingErrorFailure: Error?
     @MainActor private(set) var acknowledgementRequirements: [Bool] = []
     @MainActor private(set) var acknowledgementTimeouts: [TimeInterval] = []
     @MainActor private(set) var renameRequests: [FakePickyRenameRequest] = []
@@ -58,11 +59,13 @@ final class FakePickyAgentClient: PickyAgentClient {
         requireAcknowledgement: Bool
     ) async throws -> PickyErrorEvent? {
         try await send(command)
-        return await MainActor.run {
+        let (failure, result) = await MainActor.run {
             acknowledgementRequirements.append(requireAcknowledgement)
             acknowledgementTimeouts.append(timeout)
-            return sendAwaitingErrorResult
+            return (sendAwaitingErrorFailure, sendAwaitingErrorResult)
         }
+        if let failure { throw failure }
+        return result
     }
     func disconnect() { continuation.yield(.disconnected) }
     func emit(_ event: PickyClientEvent) { continuation.yield(event) }

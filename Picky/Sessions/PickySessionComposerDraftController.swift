@@ -13,6 +13,10 @@ import Foundation
 struct PickyComposerDraftRequest: Equatable, Identifiable {
     let id: String
     let text: String
+    /// Set when the request also replaces the composer's attachments.
+    var attachmentPaths: [String]? = nil
+    /// Shown under the composer once the request is applied.
+    var notice: String? = nil
 }
 
 enum PickyQueuedInputRestoreAvailability: Equatable {
@@ -69,11 +73,46 @@ enum PickyQueuedInputDraftPolicy {
     }
 }
 
+/// A composer message shown in the thread before agentd has journaled it.
+struct PickyComposerOptimisticMessage: Equatable, Identifiable {
+    let id: UUID
+    let text: String
+    let createdAt: Date
+    var isAccepted = false
+}
+
+/// Which optimistic messages the thread still shows. One disappears as soon as
+/// agentd renders the same text itself, either as a journaled user message or as
+/// a queued input, so the dimmed bubble hands over without a duplicate.
+enum PickyComposerOptimisticMessageVisibility {
+    /// agentd stamps its message after the send left, on the same machine clock.
+    static let clockTolerance: TimeInterval = 1
+
+    static func visible(
+        _ messages: [PickyComposerOptimisticMessage],
+        committedUserMessages: [PickySubmittedUserMessage],
+        queuedInputs: [PickyQueueItem]
+    ) -> [PickyComposerOptimisticMessage] {
+        messages.filter { optimistic in
+            let text = PickyQueuedInputText.normalized(optimistic.text)
+            let earliest = optimistic.createdAt.addingTimeInterval(-clockTolerance)
+            let journaled = committedUserMessages.contains {
+                $0.createdAt >= earliest && PickyQueuedInputText.normalized($0.text) == text
+            }
+            let queued = queuedInputs.contains {
+                $0.enqueuedAt >= earliest && PickyQueuedInputText.normalized($0.userFacingText) == text
+            }
+            return !journaled && !queued
+        }
+    }
+}
+
 @MainActor
 final class PickySessionComposerDraftController {
     enum RequestKind: String {
         case append
         case replace
+        case restore
     }
 
 #if compiler(>=6.2)
@@ -98,14 +137,28 @@ final class PickySessionComposerDraftController {
     private var draftFlushTask: Task<Void, Never>?
 
     @Published private(set) var requestsBySessionID: [String: PickyComposerDraftRequest] = [:]
+    /// Sessions whose composer send is waiting for the daemon's verdict. It lives
+    /// here, not in the composer, because the composer is rebuilt whenever the
+    /// user switches Pickles or reopens the HUD, and the lock must survive that.
+    @Published private(set) var submissionsInFlight: Set<String> = []
+    /// Sent messages the thread shows dimmed until agentd renders them.
+    @Published private(set) var optimisticMessagesBySessionID: [String: [PickyComposerOptimisticMessage]] = [:]
+    /// After the ack, how long a message agentd never rendered in the thread (a
+    /// follow-up queued to the scheduled surface) stays before it is cleared.
+    private let acceptedOptimisticLinger: Duration
+    private let now: () -> Date
 
     init(
         draftStore: PickyComposerDraftStoring,
         attachmentStore: PickyComposerAttachmentDraftStoring,
         fileExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
         makeRequestID: @escaping (RequestKind) -> String = { kind in "draft-\(kind.rawValue)-\(UUID().uuidString)" },
-        draftPersistDelay: Duration = .milliseconds(500)
+        draftPersistDelay: Duration = .milliseconds(500),
+        acceptedOptimisticLinger: Duration = .seconds(5),
+        now: @escaping () -> Date = Date.init
     ) {
+        self.acceptedOptimisticLinger = acceptedOptimisticLinger
+        self.now = now
         self.draftStore = draftStore
         self.attachmentStore = attachmentStore
         self.fileExists = fileExists
@@ -200,6 +253,81 @@ final class PickySessionComposerDraftController {
         requestsBySessionID[sessionID] = PickyComposerDraftRequest(id: makeRequestID(.replace), text: incoming)
         writeDraftNow(incoming, sessionID: sessionID)
         return true
+    }
+
+    /// Takes the session's slot for one send. Returns false while another send for
+    /// the same session is still waiting, so repeated Returns cannot resend.
+    func beginSubmission(sessionID: String) -> Bool {
+        submissionsInFlight.insert(sessionID).inserted
+    }
+
+    func endSubmission(sessionID: String) {
+        submissionsInFlight.remove(sessionID)
+    }
+
+    func isSubmissionInFlight(sessionID: String) -> Bool {
+        submissionsInFlight.contains(sessionID)
+    }
+
+    @discardableResult
+    func showOptimisticMessage(text: String, sessionID: String) -> UUID {
+        let message = PickyComposerOptimisticMessage(id: UUID(), text: text, createdAt: now())
+        optimisticMessagesBySessionID[sessionID, default: []].append(message)
+        return message.id
+    }
+
+    /// The daemon took the message. Its own rendering normally hides the bubble
+    /// right away; this only bounds a message it never puts in the thread.
+    func acceptOptimisticMessage(id: UUID, sessionID: String) {
+        guard let index = optimisticMessagesBySessionID[sessionID]?.firstIndex(where: { $0.id == id }) else { return }
+        optimisticMessagesBySessionID[sessionID]?[index].isAccepted = true
+        let linger = acceptedOptimisticLinger
+        Task { [weak self] in
+            try? await Task.sleep(for: linger)
+            self?.dropOptimisticMessage(id: id, sessionID: sessionID)
+        }
+    }
+
+    func dropOptimisticMessage(id: UUID, sessionID: String) {
+        guard var messages = optimisticMessagesBySessionID[sessionID] else { return }
+        messages.removeAll { $0.id == id }
+        optimisticMessagesBySessionID[sessionID] = messages.isEmpty ? nil : messages
+    }
+
+    func optimisticMessages(for sessionID: String) -> [PickyComposerOptimisticMessage] {
+        optimisticMessagesBySessionID[sessionID] ?? []
+    }
+
+    func optimisticMessagesPublisher(for sessionID: String) -> AnyPublisher<[PickyComposerOptimisticMessage], Never> {
+        $optimisticMessagesBySessionID
+            .map { $0[sessionID] ?? [] }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    func submissionInFlightPublisher(for sessionID: String) -> AnyPublisher<Bool, Never> {
+        $submissionsInFlight
+            .map { $0.contains(sessionID) }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    /// Puts a send that was cleared optimistically and then refused back into the
+    /// session's draft, ahead of anything typed since. It goes through a draft
+    /// request so whichever composer is mounted now (or the next one) shows it.
+    func restoreFailedSubmission(draft: String, attachmentPaths: [String], notice: String?, sessionID: String) {
+        let restoredDraft = PickyComposerFailedSubmissionRestorePolicy.draft(
+            restoring: draft, into: persistedDraft(for: sessionID))
+        let restoredPaths = PickyComposerFailedSubmissionRestorePolicy.attachmentPaths(
+            restoring: attachmentPaths.filter(fileExists), into: persistedAttachmentPaths(for: sessionID))
+        requestsBySessionID[sessionID] = PickyComposerDraftRequest(
+            id: makeRequestID(.restore),
+            text: restoredDraft,
+            attachmentPaths: restoredPaths,
+            notice: notice
+        )
+        writeDraftNow(restoredDraft, sessionID: sessionID)
+        attachmentStore.setAttachmentPaths(restoredPaths, for: sessionID)
     }
 
     func primeRequest(sessionID: String, requestID: String, text: String) {

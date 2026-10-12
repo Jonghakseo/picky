@@ -28,6 +28,102 @@ final class PickySessionComposerDraftControllerTests: XCTestCase {
         XCTAssertEqual(controller.persistedAttachmentPaths(for: "session-1"), ["/tmp/exists.png"])
     }
 
+    func testComposerSendLockAllowsOneSendPerSessionUntilTheVerdict() {
+        let controller = PickySessionComposerDraftController(
+            draftStore: FakeControllerComposerDraftStore(),
+            attachmentStore: FakeControllerComposerAttachmentDraftStore()
+        )
+
+        XCTAssertTrue(controller.beginSubmission(sessionID: "session-1"))
+        // Repeated Returns while the first send waits must not send again,
+        // even from a composer rebuilt after a Pickle switch.
+        XCTAssertFalse(controller.beginSubmission(sessionID: "session-1"))
+        XCTAssertTrue(controller.isSubmissionInFlight(sessionID: "session-1"))
+        // Other Pickles keep sending.
+        XCTAssertTrue(controller.beginSubmission(sessionID: "session-2"))
+
+        controller.endSubmission(sessionID: "session-1")
+        XCTAssertFalse(controller.isSubmissionInFlight(sessionID: "session-1"))
+        XCTAssertTrue(controller.beginSubmission(sessionID: "session-1"))
+    }
+
+    func testRefusedSendComesBackAheadOfTextTypedWhileItWaited() {
+        let draftStore = FakeControllerComposerDraftStore()
+        let attachmentStore = FakeControllerComposerAttachmentDraftStore()
+        let controller = PickySessionComposerDraftController(
+            draftStore: draftStore,
+            attachmentStore: attachmentStore,
+            fileExists: { $0 != "/tmp/reaped.png" },
+            makeRequestID: { kind in "\(kind.rawValue)-id" },
+            draftPersistDelay: .seconds(60)
+        )
+        // The composer cleared the send, then the user kept typing and attached a file.
+        controller.clearDraft(sessionID: "session-1")
+        controller.updateDraft("typed later", sessionID: "session-1")
+        controller.updateAttachmentPaths(["/tmp/later.png"], sessionID: "session-1")
+
+        controller.restoreFailedSubmission(
+            draft: "first message",
+            // A temporary screenshot cleaned up while the send waited does not come back.
+            attachmentPaths: ["/tmp/sent.png", "/tmp/reaped.png"],
+            notice: "Not sent",
+            sessionID: "session-1"
+        )
+
+        // Whatever composer is mounted next applies this request.
+        XCTAssertEqual(controller.request(for: "session-1"), PickyComposerDraftRequest(
+            id: "restore-id",
+            text: "first message\n\ntyped later",
+            attachmentPaths: ["/tmp/sent.png", "/tmp/later.png"],
+            notice: "Not sent"
+        ))
+        // It also survives an app quit before any composer shows it.
+        XCTAssertEqual(draftStore.drafts["session-1"], "first message\n\ntyped later")
+        XCTAssertEqual(attachmentStore.attachments["session-1"], ["/tmp/sent.png", "/tmp/later.png"])
+    }
+
+    func testSentMessageStaysDimmedUntilAgentdRendersIt() {
+        let sentAt = Date(timeIntervalSince1970: 1_000)
+        let optimistic = [PickyComposerOptimisticMessage(id: UUID(), text: "계속", createdAt: sentAt)]
+        typealias Visibility = PickyComposerOptimisticMessageVisibility
+
+        // An earlier identical message is history, not this send.
+        XCTAssertEqual(Visibility.visible(optimistic,
+            committedUserMessages: [PickySubmittedUserMessage(text: "계속", createdAt: sentAt.addingTimeInterval(-60))],
+            queuedInputs: []), optimistic)
+        // agentd journaled it: the real bubble takes over.
+        XCTAssertEqual(Visibility.visible(optimistic,
+            committedUserMessages: [PickySubmittedUserMessage(text: "계속\n", createdAt: sentAt.addingTimeInterval(0.2))],
+            queuedInputs: []), [])
+        // agentd queued it as a steer: its dimmed queued bubble takes over.
+        XCTAssertEqual(Visibility.visible(optimistic,
+            committedUserMessages: [],
+            queuedInputs: [PickyQueueItem(text: "envelope", enqueuedAt: sentAt.addingTimeInterval(0.1), id: "q1", displayText: "계속")]), [])
+    }
+
+    func testOptimisticMessageLeavesOnFailureAtOnceAndAfterAcceptanceEventually() async throws {
+        let controller = PickySessionComposerDraftController(
+            draftStore: FakeControllerComposerDraftStore(),
+            attachmentStore: FakeControllerComposerAttachmentDraftStore(),
+            acceptedOptimisticLinger: .milliseconds(20)
+        )
+
+        let failed = controller.showOptimisticMessage(text: "refused", sessionID: "session-1")
+        let accepted = controller.showOptimisticMessage(text: "taken", sessionID: "session-1")
+        XCTAssertEqual(controller.optimisticMessages(for: "session-1").map(\.text), ["refused", "taken"])
+        XCTAssertTrue(controller.optimisticMessages(for: "session-2").isEmpty)
+
+        controller.dropOptimisticMessage(id: failed, sessionID: "session-1")
+        XCTAssertEqual(controller.optimisticMessages(for: "session-1").map(\.text), ["taken"])
+
+        // A follow-up agentd queues to the scheduled surface never reaches the thread,
+        // so an accepted bubble must not stay forever.
+        controller.acceptOptimisticMessage(id: accepted, sessionID: "session-1")
+        XCTAssertEqual(controller.optimisticMessages(for: "session-1").map(\.isAccepted), [true])
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(controller.optimisticMessages(for: "session-1").isEmpty)
+    }
+
     func testUpdateDraftDefersStoreWriteButReadsBackImmediately() {
         let draftStore = FakeControllerComposerDraftStore()
         let attachmentStore = FakeControllerComposerAttachmentDraftStore()

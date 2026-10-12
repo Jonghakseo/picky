@@ -58,6 +58,8 @@ struct PickyConversationComposerView: View {
     @StateObject private var scheduled = PickyComposerScheduledModel()
     @State private var localStopError: String?
     @State private var sendError: String?
+    /// Mirror of the session-owned send lock; see `beginComposerSubmission`.
+    @State private var isSubmissionInFlight = false
     private var sharedStopError: Binding<String?>?
     var stopErrorInShelf = false
     private var stopError: String? { get { sharedStopError?.wrappedValue ?? localStopError }
@@ -173,7 +175,7 @@ struct PickyConversationComposerView: View {
                     .foregroundStyle(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            // A refused message stays in the editor; this says why it did not go out.
+            // A refused message comes back into the editor; this says why it did not go out.
             if let notice = sendError ?? (stopErrorInShelf ? nil : stopError.map { L10n.t("hud.asyncTasks.stopError", $0) }) {
                 Label(notice, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(DS.Colors.destructiveText)
@@ -217,6 +219,13 @@ struct PickyConversationComposerView: View {
         }
         .onReceive(commands.composerDraftRequestPublisher(for: session.id)) { request in
             applyComposerDraftRequestIfNeeded(request)
+        }
+        .onChange(of: autocompleteInput.isComposing) { _, isComposing in
+            guard !isComposing else { return }
+            applyComposerDraftRequestIfNeeded(commands.composerDraftRequest(for: session.id))
+        }
+        .onReceive(commands.composerSubmissionInFlightPublisher(for: session.id)) { inFlight in
+            isSubmissionInFlight = inFlight
         }
         .onChange(of: focusRequestID) { _, _ in
             focusComposerIfPossible()
@@ -1018,7 +1027,10 @@ struct PickyConversationComposerView: View {
     }
 
     private var isSendDisabled: Bool {
-        activeSubmitKind == nil || (!hasDraftText && attachments.isEmpty)
+        // A scheduled-row edit is a local save, not a send, so the send lock does not apply.
+        activeSubmitKind == nil
+            || (isSubmissionInFlight && scheduled.editing == nil)
+            || (!hasDraftText && attachments.isEmpty)
     }
 
     private var hasDraftText: Bool {
@@ -1111,9 +1123,17 @@ struct PickyConversationComposerView: View {
 
     private func applyComposerDraftRequestIfNeeded(_ request: PickyComposerDraftRequest?) {
         guard let request, appliedComposerDraftRequestID != request.id else { return }
+        // Replacing the text mid-composition would drop the marked Hangul and let the
+        // committed text overwrite the request. It stays pending until composition ends.
+        guard !autocompleteInput.isComposing else { return }
         draft = request.text
         synchronizeAutocompleteInput(text: request.text)
         commands.updateComposerDraft(request.text, sessionID: session.id)
+        if let paths = request.attachmentPaths {
+            let existing = Dictionary(attachments.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+            attachments = paths.map { existing[$0] ?? PickyComposerAttachment(path: $0) }
+        }
+        if let notice = request.notice { sendError = notice }
         selectedAutocompleteIndex = 0
         autocompleteSuggestions = nil
         autocompleteQueryRequestID = nil
@@ -1208,51 +1228,63 @@ struct PickyConversationComposerView: View {
     /// Timed sends never carry the composer's screen attachments: delayed-action
     /// stores plain text, so the paths would be sent as text instead of images.
     private func submitScheduled(delayMs: Int) {
-        let submittedSessionID = session.id
-        let submittedAttachmentIDs = Set(attachments.map(\.id))
         let text = Self.submissionText(draft: draft, attachmentPaths: attachments.map(\.path))
-        guard !text.isEmpty else { return }
-        let originalDraft = draft
+        guard !text.isEmpty, let submission = takeDraftOptimistically() else { return }
+        sendError = nil
         Task {
+            defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {
-                try await commands.scheduleMessage(sessionID: submittedSessionID, text: text, delayMs: delayMs)
-                clearComposerAfterSubmission(
-                    originalDraft: originalDraft,
-                    submittedAttachmentIDs: submittedAttachmentIDs,
-                    sessionID: submittedSessionID
-                )
+                try await commands.scheduleMessage(sessionID: submission.sessionID, text: text, delayMs: delayMs)
             } catch {
+                restore(submission, notice: nil)
                 scheduled.reportCommandFailure(error)
             }
         }
     }
 
-    /// Only what was actually submitted leaves the composer: a draft edited or an
-    /// attachment added while the command was in flight stays for the next message.
-    private func clearComposerAfterSubmission(
-        originalDraft: String,
-        submittedAttachmentIDs: Set<PickyComposerAttachment.ID>,
-        sessionID: String
-    ) {
-        let shouldClearSubmittedDraft = draft == originalDraft
-        if shouldClearSubmittedDraft {
-            draft = ""
-            synchronizeAutocompleteInput(text: "")
-        }
-        attachments.removeAll { submittedAttachmentIDs.contains($0.id) }
-        if shouldClearSubmittedDraft && attachments.isEmpty {
-            commands.clearComposerDraft(sessionID: sessionID)
-            return
-        }
-        if shouldClearSubmittedDraft {
-            commands.updateComposerDraft("", sessionID: sessionID)
-        }
-        commands.updateComposerAttachmentPaths(attachments.map(\.path), sessionID: sessionID)
+    /// What one send took out of the composer, kept until the daemon's verdict.
+    private struct OptimisticSubmission {
+        let sessionID: String
+        let draft: String
+        let attachmentPaths: [String]
+    }
+
+    /// The draft leaves the composer the moment the user sends, before the daemon
+    /// answers. A slow answer used to leave the text in place with Send still live,
+    /// so each extra Return resent it and the duplicates arrived together later.
+    /// The session-owned lock keeps Send off until the verdict, even if this
+    /// composer is rebuilt meanwhile. Returns nil while a send is still waiting.
+    private func takeDraftOptimistically() -> OptimisticSubmission? {
+        let sessionID = session.id
+        guard commands.beginComposerSubmission(sessionID: sessionID) else { return nil }
+        isSubmissionInFlight = true
+        let submission = OptimisticSubmission(
+            sessionID: sessionID,
+            draft: draft,
+            attachmentPaths: attachments.map(\.path)
+        )
+        draft = ""
+        synchronizeAutocompleteInput(text: "")
+        attachments = []
+        commands.clearComposerDraft(sessionID: sessionID)
+        return submission
+    }
+
+    /// A confirmed failure puts the message back through the session's draft
+    /// request, so the composer showing that Pickle now, or the next one mounted,
+    /// gets it ahead of anything typed since. This Task may outlive the view, so
+    /// it touches only session-owned state.
+    private func restore(_ submission: OptimisticSubmission, notice: String?) {
+        commands.restoreFailedComposerSubmission(
+            draft: submission.draft,
+            attachmentPaths: submission.attachmentPaths,
+            notice: notice,
+            sessionID: submission.sessionID
+        )
     }
 
     private func submit(_ kind: PickyConversationComposerSubmitKind?) {
         let submittedSessionID = session.id
-        let submittedAttachmentIDs = Set(attachments.map(\.id))
         let attachmentPaths = attachments.map(\.path)
         let text = Self.submissionText(draft: draft, attachmentPaths: attachmentPaths)
         if attachmentPaths.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines) == "/tree" {
@@ -1262,20 +1294,21 @@ struct PickyConversationComposerView: View {
             commands.clearComposerDraft(sessionID: submittedSessionID)
             return
         }
-        guard !text.isEmpty, let kind else { return }
-        let originalDraft = draft
+        guard !text.isEmpty, let kind, let submission = takeDraftOptimistically() else { return }
         sendError = nil
+        let sender = commands.composerSender
+        // Slash commands and `!bash` get their own receipt in the thread from agentd.
+        let optimisticID = PickyComposerAcknowledgementPolicy.acknowledgesOnlyAfterRunning(text)
+            ? nil
+            : commands.showOptimisticComposerMessage(text: text, sessionID: submission.sessionID)
         Task {
+            defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {
-                try await commands.composerSender.send(kind: kind, text: text, sessionID: submittedSessionID)
-                clearComposerAfterSubmission(
-                    originalDraft: originalDraft,
-                    submittedAttachmentIDs: submittedAttachmentIDs,
-                    sessionID: submittedSessionID
-                )
+                try await sender.send(kind: kind, text: text, sessionID: submission.sessionID)
+                if let optimisticID { commands.acceptOptimisticComposerMessage(id: optimisticID, sessionID: submission.sessionID) }
             } catch {
-                // Failures keep the draft and attachments for retry.
-                if session.id == submittedSessionID { sendError = PickyComposerSendFailurePolicy.message(for: error) }
+                if let optimisticID { commands.dropOptimisticComposerMessage(id: optimisticID, sessionID: submission.sessionID) }
+                restore(submission, notice: PickyComposerSendFailurePolicy.message(for: error))
             }
         }
     }

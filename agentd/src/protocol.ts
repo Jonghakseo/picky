@@ -388,6 +388,9 @@ export type PickyMessagePresentation = z.infer<typeof PickyMessagePresentationSc
 
 export const PickyQuestionAnswerRowSchema = z.object({ label: z.string(), value: z.string() });
 export type PickyQuestionAnswerRow = z.infer<typeof PickyQuestionAnswerRowSchema>;
+// Submitted askUserQuestion answer per question key: option values or typed text.
+export const PickyQuestionAnswerValuesSchema = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
+export type PickyQuestionAnswerValues = z.infer<typeof PickyQuestionAnswerValuesSchema>;
 
 export const PickySessionMessageSchema = z.object({
   id: z.string(),
@@ -399,6 +402,8 @@ export const PickySessionMessageSchema = z.object({
   cancelledAt: isoTimestamp.optional(),
   // What the user answered on an agent_question, for the collapsed bubble summary.
   answerRows: z.array(PickyQuestionAnswerRowSchema).optional().catch(undefined),
+  // The raw picks behind answerRows, so the answered bubble can show the locked form.
+  answerValues: PickyQuestionAnswerValuesSchema.optional().catch(undefined),
   activitySnapshot: PickyActivitySummarySchema.optional(),
   assistantRun: PickyAssistantRunMetadataSchema.optional(),
   errorContext: z.string().optional(),

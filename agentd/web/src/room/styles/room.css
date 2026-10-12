@@ -1326,6 +1326,43 @@
   grid-column: 1 / -1;
 }
 
+/* Answered askUserQuestion: the form stays, locked. Same surface and spacing as
+ * the waiting form; only the border settles and the unchosen rows step back. */
+.q-bubble.is-answered {
+  border-color: var(--ds-color-border-subtle);
+}
+
+.q-bubble.is-answered .q-head-icon {
+  color: var(--ds-color-success-text);
+}
+
+.q-bubble.is-answered .q-status {
+  color: var(--ds-color-text-secondary);
+}
+
+.q-chip.is-viewing {
+  background: var(--ds-color-accent-subtle);
+  border: 1px solid color-mix(in srgb, var(--ds-color-accent) 70%, transparent);
+}
+
+.q-opt.is-locked {
+  cursor: default;
+}
+
+.q-opt.is-unchosen {
+  opacity: 0.5;
+}
+
+.q-locked-text {
+  padding: 8px 10px;
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-primary);
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-surface1);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  overflow-wrap: anywhere;
+}
+
 .q-closed-body {
   display: flex;
   flex-direction: column;

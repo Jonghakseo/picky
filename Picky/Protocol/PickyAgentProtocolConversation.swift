@@ -213,6 +213,8 @@ struct PickySessionMessage: Codable, Equatable, Identifiable {
     var presentation: PickyMessagePresentation? = nil
     /// What the user answered on an `agentQuestion`, shown in the collapsed bubble.
     var answerRows: [PickyQuestionAnswerRow]? = nil
+    /// The submitted askUserQuestion picks per question key (option values or typed text).
+    var answerValues: [String: JSONValue]? = nil
 }
 
 extension PickySessionMessage {

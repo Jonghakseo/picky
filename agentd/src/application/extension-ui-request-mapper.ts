@@ -1,4 +1,4 @@
-import type { PickyExtensionUiRequest, PickyQuestionAnswerRow } from "../protocol.js";
+import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../protocol.js";
 
 export function mapExtensionUiRequest(rawRequest: Record<string, unknown>): PickyExtensionUiRequest {
   return rawRequest as PickyExtensionUiRequest;
@@ -82,6 +82,30 @@ export function extensionUiAnswerRows(request: PickyExtensionUiRequest, rawValue
     case "set_editor_text":
       return undefined;
   }
+}
+
+/**
+ * The submitted askUserQuestion answer keyed by question, as option values or
+ * typed text. The answered bubble replays it into the locked form so the chosen
+ * rows stay marked next to the options the user did not pick.
+ */
+export function extensionUiAnswerValues(request: PickyExtensionUiRequest, rawValue: unknown): PickyQuestionAnswerValues | undefined {
+  if (request.method !== "askUserQuestion" || isCancelled(rawValue)) return undefined;
+  const inner = unwrapValue(rawValue);
+  const questions = request.questions ?? [];
+  if (!isPlainObject(inner) || questions.length === 0) return undefined;
+  const values: PickyQuestionAnswerValues = {};
+  questions.forEach((question, index) => {
+    const key = questionKey(question, index);
+    const value = inner[key];
+    if (typeof value === "string") {
+      if (value.trim()) values[key] = value.trim();
+    } else if (Array.isArray(value)) {
+      const items = value.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean);
+      if (items.length) values[key] = items;
+    }
+  });
+  return Object.keys(values).length ? values : undefined;
 }
 
 function summarizeAskUserQuestion(questions: PickyExtensionUiRequest["questions"], answers: Record<string, unknown>): string | undefined {

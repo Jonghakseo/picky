@@ -347,6 +347,39 @@ struct PickyAskUserQuestionFormTests {
         #expect(state.displayAnswer(question: questions[0], index: 0) == nil)
     }
 
+    @Test func answeredFormShowsTheSubmittedPicksIncludingTypedAnswers() throws {
+        let questions = Self.releaseQuestions
+        var submitted = PickyAskUserQuestionFormState()
+        submitted.selectRadio(question: questions[0], index: 0, value: PickyAskUserQuestionFormState.otherSentinel)
+        submitted.otherValues["version"] = "0.9.4-rc"
+        submitted.toggleCheckbox(question: questions[1], index: 1, value: "lag")
+        submitted.toggleCheckbox(question: questions[1], index: 1, value: PickyAskUserQuestionFormState.otherSentinel)
+        submitted.otherValues["notes"] = "Table widths"
+
+        // The answer object travels to agentd and comes back as the message's answerValues.
+        let json = try JSONEncoder().encode(["answerValues": submitted.answerObject(for: questions)])
+        let values = try JSONDecoder().decode([String: [String: JSONValue]].self, from: json)["answerValues"] ?? [:]
+        let locked = PickyAskUserQuestionFormState.answered(questions: questions, values: values)
+
+        #expect(locked.isOtherSelected(question: questions[0], index: 0))
+        #expect(locked.otherValues["version"] == "0.9.4-rc")
+        #expect(!locked.isOptionSelected(question: questions[0], index: 0, value: "beta"))
+        #expect(locked.isOptionSelected(question: questions[1], index: 1, value: "lag"))
+        #expect(!locked.isOptionSelected(question: questions[1], index: 1, value: "menu"))
+        #expect(locked.isOtherSelected(question: questions[1], index: 1))
+        #expect(locked.otherValues["notes"] == "Table widths")
+        #expect(locked.answerObject(for: questions) == submitted.answerObject(for: questions))
+    }
+
+    @Test func questionMessagesDecodeTheRecordedAnswerValues() throws {
+        let json = """
+        {"id":"q1","kind":"agent_question","createdAt":"2026-05-01T00:00:00.000Z",
+         "answerValues":{"version":"beta","notes":["lag","Table widths"]}}
+        """
+        let message = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionMessage.self, from: Data(json.utf8))
+        #expect(message.answerValues == ["version": .string("beta"), "notes": .array([.string("lag"), .string("Table widths")])])
+    }
+
     @Test func questionMessagesDecodeTheRecordedAnswerRows() throws {
         let json = """
         {"id":"q1","kind":"agent_question","createdAt":"2026-05-01T00:00:00.000Z",

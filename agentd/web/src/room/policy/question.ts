@@ -5,7 +5,7 @@
  * `PickyQuestionBubbleView` (which control each method draws, what each answer
  * sends) and `PickyAskUserQuestionFormState` (the form's answer object).
  */
-import type { PickyExtensionUiRequest, PickyQuestionAnswerRow } from "../../../../src/protocol";
+import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../../../../src/protocol";
 
 export type QuestionOptionsLayout = "inlineRow" | "stacked";
 
@@ -253,4 +253,47 @@ export function displayAnswer(state: FormState, question: FormQuestion, index: n
 export function answerSummary(rows: PickyQuestionAnswerRow[] | undefined): string | null {
   const values = (rows ?? []).map((row) => row.value.trim()).filter((value) => value.length > 0);
   return values.length > 0 ? values.join(" · ") : null;
+}
+
+/**
+ * Rebuilds the submitted form from the daemon's `answerValues`, so an answered
+ * question can stay on screen locked (`PickyAskUserQuestionFormState.answered`).
+ * A value that matches no option was typed into "Type your own".
+ */
+export function answeredFormState(questions: FormQuestion[], values: PickyQuestionAnswerValues): FormState {
+  const state = emptyFormState();
+  questions.forEach((question, index) => {
+    const key = formQuestionKey(question, index);
+    const known = new Set((question.options ?? []).map((option) => option.value));
+    const value = values[key];
+    if (question.type === "radio" && typeof value === "string" && value.length > 0) {
+      if (known.has(value)) {
+        state.radio[key] = value;
+      } else {
+        state.radio[key] = OTHER_SENTINEL;
+        state.other[key] = value;
+      }
+    } else if (question.type === "checkbox" && Array.isArray(value)) {
+      const items = value.filter((item) => item.length > 0);
+      const chosen = items.filter((item) => known.has(item));
+      const typed = items.filter((item) => !known.has(item));
+      if (typed.length > 0) {
+        chosen.push(OTHER_SENTINEL);
+        state.other[key] = typed.join(", ");
+      }
+      state.checkbox[key] = chosen;
+    } else if (question.type === "text" && typeof value === "string") {
+      state.text[key] = value;
+    }
+  });
+  return state;
+}
+
+/** The answered form is shown only for an answered askUserQuestion whose picks were recorded. */
+export function canShowAnsweredForm(
+  request: PickyExtensionUiRequest,
+  values: PickyQuestionAnswerValues | undefined,
+  cancelled: boolean,
+): values is PickyQuestionAnswerValues {
+  return !cancelled && request.method === "askUserQuestion" && (request.questions?.length ?? 0) > 0 && values !== undefined && Object.keys(values).length > 0;
 }

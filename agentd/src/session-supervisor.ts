@@ -25,7 +25,7 @@ import { makeAnnotationOverlayRequestForContext, makePointerOverlayRequestForCon
 import { awaitPendingRuntimeHandle, createPendingRuntimeHandle } from "./application/pending-runtime-handle.js";
 import { readRecentPinnedSourceState, snapshotPiSessionFile } from "./application/pinned-session-source.js";
 import { TerminalSessionCoordinator } from "./application/terminal-session-coordinator.js";
-import { extensionUiAnswerRows, summarizeExtensionUiAnswer } from "./application/extension-ui-request-mapper.js";
+import { extensionUiAnswerRows, extensionUiAnswerValues, summarizeExtensionUiAnswer } from "./application/extension-ui-request-mapper.js";
 import { buildFollowUpPrompt, buildInitialTaskPrompt, buildPicklePrompt, buildSteerPrompt, type BuiltPrompt } from "./prompt-builder.js";
 import type { ModelCycleDirection, PickyActivitySummary, PickyAgentSession, PickyAnnotationOverlayRequest, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyQueueItem, PickyQueueMode, PickyScheduledMessage, PickySessionMessage } from "./protocol.js";
 import { makePointerOverlayRequest, type PickyShowPointerRequest, type PickyShowPointerResult } from "./application/pointer-overlay-request.js";
@@ -1752,10 +1752,14 @@ export class SessionSupervisor extends EventEmitter {
     const answered = pendingBeforeAnswer?.id === requestId
       ? pendingBeforeAnswer
       : pendingAfterAnswer?.id === requestId ? pendingAfterAnswer : undefined;
-    const summary = answered ? summarizeExtensionUiAnswer(answered, value) : undefined;
-    if (summary) await this.appendLog(sessionId, `${EXTENSION_ANSWER_PREFIX}${summary}`);
     const answerRows = answered ? extensionUiAnswerRows(answered, value) : undefined;
-    if (answerRows) await this.messageBuilder.recordExtensionAnswer(sessionId, requestId, answerRows);
+    const answerValues = answered ? extensionUiAnswerValues(answered, value) : undefined;
+    const recorded = answerRows ? await this.messageBuilder.recordExtensionAnswer(sessionId, requestId, answerRows, answerValues) : false;
+    const summary = answered ? summarizeExtensionUiAnswer(answered, value) : undefined;
+    // An answered askUserQuestion stays on screen as its locked form, so a user bubble
+    // would repeat it. Other methods collapse to one line and keep the user bubble.
+    const shownAsLockedForm = recorded && answerValues !== undefined;
+    if (summary) await this.appendLog(sessionId, `${EXTENSION_ANSWER_PREFIX}${summary}`, { recordAnswerBubble: !shownAsLockedForm });
     // The extension may open a follow-up dialog immediately after receiving this
     // answer (e.g. /delay-list picks an entry, then asks what to do with it). That
     // dialog patches pendingExtensionUiRequest concurrently, so the clear below
@@ -1896,7 +1900,7 @@ export class SessionSupervisor extends EventEmitter {
     if (this.emitChains.get(sessionId) === next) this.emitChains.delete(sessionId);
   }
 
-  private async appendLog(sessionId: string, line: string): Promise<void> {
+  private async appendLog(sessionId: string, line: string, options: { recordAnswerBubble?: boolean } = {}): Promise<void> {
     const piSessionFilePath = piSessionFilePathFromLogLine(line);
     await this.commitSession(sessionId, (current) => sessionWithAppendedLog(current, line));
     this.emit("log", sessionId, line);
@@ -1905,7 +1909,7 @@ export class SessionSupervisor extends EventEmitter {
     // or defer until the prompt is actually dequeued by Pi (so queued items render as pending
     // bubbles in the HUD instead of being hidden behind a duplicate user bubble).
     if (line.startsWith(EXTENSION_ANSWER_PREFIX)) {
-      await this.messageBuilder.recordUserText(sessionId, line.slice(EXTENSION_ANSWER_PREFIX.length), "user");
+      if (options.recordAnswerBubble !== false) await this.messageBuilder.recordUserText(sessionId, line.slice(EXTENSION_ANSWER_PREFIX.length), "user");
     } else if (line.startsWith(HANDOFF_PREFIX)) {
       await this.messageBuilder.recordUserText(sessionId, line.slice(HANDOFF_PREFIX.length), "main_agent");
     }

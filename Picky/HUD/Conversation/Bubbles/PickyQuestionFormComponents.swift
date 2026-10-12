@@ -467,3 +467,121 @@ struct PickyAskUserQuestionFormBody: View {
         )
     }
 }
+
+/// The submitted form, kept on screen after the answer so the question's
+/// context stays readable: the full step bar, one chip per question (tap to
+/// view that question), and the viewed question's options with the chosen
+/// rows marked and the others dimmed. Nothing here changes the answer.
+struct PickyAskUserQuestionLockedFormBody: View {
+    let questions: [PickyExtensionUiQuestion]
+    let form: PickyAskUserQuestionFormState
+    var rowFill: Color
+    /// A single question whose prompt already serves as the card title.
+    var hidesSinglePrompt = false
+    @State private var viewedIndex: Int?
+
+    private static let unchosenOpacity = 0.5
+    private var usesSteps: Bool { PickyAskUserQuestionStepper.usesSteps(questions) }
+    private var currentIndex: Int { min(viewedIndex ?? questions.count - 1, questions.count - 1) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if usesSteps {
+                PickyQuestionStepProgress(current: questions.count, total: questions.count)
+                    .accessibilityHidden(true)
+                chips
+            }
+            if questions.indices.contains(currentIndex) {
+                questionView(questions[currentIndex], index: currentIndex)
+                    .id(PickyAskUserQuestionFormState.key(for: questions[currentIndex], index: currentIndex))
+            }
+        }
+    }
+
+    private var chips: some View {
+        PickyQuestionChipFlowLayout(spacing: 4) {
+            ForEach(Array(questions.enumerated()), id: \.offset) { step, question in
+                let active = step == currentIndex
+                let label = PickyAskUserQuestionFormBody.shortLabel(question, index: step)
+                let answer = answerText(question, index: step)
+                Button { viewedIndex = step } label: {
+                    HStack(spacing: 4) {
+                        Text(label)
+                            .foregroundColor(DS.Colors.textSecondary)
+                        Text(answer)
+                            .fontWeight(.semibold)
+                            .foregroundColor(DS.Colors.textPrimary)
+                    }
+                    .font(PickyHUDTypography.metaMedium)
+                    .lineLimit(1)
+                    .padding(.horizontal, DS.Spacing.space2)
+                    .padding(.vertical, PickyQuestionFormMetrics.answerChipVerticalPadding)
+                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+                        .fill(active ? DS.Colors.accentSubtle : DS.Colors.surface1))
+                    .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+                        .strokeBorder(active ? DS.Colors.accent.opacity(0.7) : DS.Colors.borderSubtle, lineWidth: active ? 1 : 0.5))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverAffordance()
+                .accessibilityLabel("\(label): \(answer)")
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+    }
+
+    private func answerText(_ question: PickyExtensionUiQuestion, index: Int) -> String {
+        guard let answer = form.displayAnswer(question: question, index: index) else { return "—" }
+        return answer.more > 0 ? L10n.t("hud.question.answerMore", answer.first, answer.more) : answer.first
+    }
+
+    private func questionView(_ question: PickyExtensionUiQuestion, index: Int) -> some View {
+        let key = PickyAskUserQuestionFormState.key(for: question, index: index)
+        let prompt = (question.prompt ?? question.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let showsPrompt = !(hidesSinglePrompt && questions.count == 1) && !prompt.isEmpty
+        return VStack(alignment: .leading, spacing: 6) {
+            if showsPrompt {
+                PickyQuestionMarkdown.text(prompt)
+                    .font(PickyHUDTypography.supportingSemibold)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            switch question.type {
+            case .text:
+                let text = (form.textValues[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                Text(text.isEmpty ? "—" : text)
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, DS.Spacing.space2)
+                    .padding(.vertical, PickyQuestionFormMetrics.optionRowVerticalPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous).fill(rowFill))
+                    .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
+                        .strokeBorder(DS.Colors.borderSubtle, lineWidth: 0.5))
+            case .radio, .checkbox:
+                let kind: PickyQuestionSelectionKind = question.type == .radio ? .radio : .checkbox
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(question.options ?? []) { option in
+                        let chosen = form.isOptionSelected(question: question, index: index, value: option.value)
+                        lockedRow(kind: kind, label: option.label, description: option.description, chosen: chosen)
+                    }
+                    if form.isOtherSelected(question: question, index: index),
+                       let typed = form.otherValues[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !typed.isEmpty {
+                        lockedRow(kind: kind, label: typed, description: L10n.t("hud.question.other"), chosen: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func lockedRow(kind: PickyQuestionSelectionKind, label: String, description: String?, chosen: Bool) -> some View {
+        PickyQuestionOptionRow(kind: kind, label: label, description: description, selected: chosen, rowFill: rowFill) {}
+            .opacity(chosen ? 1 : Self.unchosenOpacity)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(PickyBubbleMarkdown.displayString(for: description.map { "\(label), \($0)" } ?? label))
+            .accessibilityValue(chosen ? L10n.t("common.selected") : L10n.t("common.notSelected"))
+    }
+}

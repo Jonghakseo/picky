@@ -12,6 +12,8 @@ struct PickyQuestionBubbleView: View {
     let cancelledAt: Date?
     /// What the user answered, recorded by agentd once the answer was delivered.
     var answerRows: [PickyQuestionAnswerRow]? = nil
+    /// The submitted picks per question; lets the answered bubble keep the form on screen.
+    var answerValues: [String: JSONValue]? = nil
     let isActiveRequest: Bool
     let commands: any PickySessionCommands
     /// List changes this only for the canonical question message selected by a
@@ -35,6 +37,15 @@ struct PickyQuestionBubbleView: View {
     private var isCancelled: Bool { cancelledAt != nil }
     private var isClosed: Bool { isCancelled || !isActiveRequest }
     private var isCollapsedDisplay: Bool { isClosed && isCollapsed }
+    /// An answered askUserQuestion keeps its form, locked, instead of shrinking to a summary.
+    private var showsAnsweredForm: Bool {
+        guard isClosed, !isCancelled, request.method == "askUserQuestion", !questions.isEmpty,
+              let answerValues else { return false }
+        return !answerValues.isEmpty
+    }
+    /// Open-form spacing for the open form and for the expanded locked form.
+    private var usesFormChrome: Bool { !isClosed || (showsAnsweredForm && !isCollapsed) }
+    private var startsCollapsed: Bool { isClosed && !showsAnsweredForm }
     private var isLocked: Bool { isClosed || isSubmitting || didSubmit }
     private var questions: [PickyExtensionUiQuestion] { request.questions ?? [] }
     private var usesSteps: Bool {
@@ -49,19 +60,21 @@ struct PickyQuestionBubbleView: View {
 
     var body: some View {
         HStack(spacing: PickyConversationBubbleLayout.horizontalStackSpacing) {
-            VStack(alignment: .leading, spacing: isClosed ? 6 : 10) {
+            VStack(alignment: .leading, spacing: usesFormChrome ? 10 : 6) {
                 headerRow
                 if !isCollapsedDisplay {
-                    if isClosed {
+                    if showsAnsweredForm, let answerValues {
+                        lockedContent(PickyAskUserQuestionFormState.answered(questions: questions, values: answerValues))
+                    } else if isClosed {
                         closedDetail
                     } else {
                         openContent
                     }
                 }
             }
-            .padding(.horizontal, isClosed ? 10 : 12)
-            .padding(.top, isClosed ? 7 : 10)
-            .padding(.bottom, isClosed ? 7 : 12)
+            .padding(.horizontal, usesFormChrome ? 12 : 10)
+            .padding(.top, usesFormChrome ? 10 : 7)
+            .padding(.bottom, usesFormChrome ? 12 : 7)
             .frame(
                 maxWidth: PickyConversationBubbleLayout.maxBubbleWidth(
                     forDetailWidth: pickyHUDDetailWidth,
@@ -72,7 +85,7 @@ struct PickyQuestionBubbleView: View {
             )
             .background(
                 PickyConversationBubbleLayout.bubbleShape(side: .agent)
-                    .fill(isClosed ? DS.Colors.surface2.opacity(0.55) : DS.Colors.surface2)
+                    .fill(usesFormChrome ? DS.Colors.surface2 : DS.Colors.surface2.opacity(0.55))
             )
             .overlay(
                 PickyConversationBubbleLayout.bubbleShape(side: .agent)
@@ -98,7 +111,7 @@ struct PickyQuestionBubbleView: View {
             requestQuestionFocusIfNeeded()
             seedFormDefaultsIfNeeded()
             if !didInitCollapse {
-                isCollapsed = isClosed
+                isCollapsed = startsCollapsed
                 didInitCollapse = true
             }
         }
@@ -108,7 +121,7 @@ struct PickyQuestionBubbleView: View {
             stepper = PickyAskUserQuestionStepper()
             seededFormRequestID = nil
             seedFormDefaultsIfNeeded()
-            isCollapsed = isClosed
+            isCollapsed = startsCollapsed
             isSubmitting = false
             didSubmit = false
             failedSubmission = nil
@@ -183,7 +196,13 @@ struct PickyQuestionBubbleView: View {
     }
 
     /// Collapsed line: the recorded answers when there are any, otherwise the question.
+    /// A locked form names its decision by title, since its answers sit right under it.
     private var collapsedSummary: String? {
+        if showsAnsweredForm {
+            // Expanded, the title already heads the form right below.
+            guard isCollapsed else { return nil }
+            if let titleText { return titleText }
+        }
         if !isCancelled, let answerRows, !answerRows.isEmpty, isCollapsed {
             return answerRows.map(\.value).joined(separator: " · ")
         }
@@ -218,6 +237,19 @@ struct PickyQuestionBubbleView: View {
             questionText
                 .padding(.leading, PickyQuestionFormMetrics.collapsedContentIndent)
         }
+    }
+
+    // MARK: Answered form
+
+    @ViewBuilder
+    private func lockedContent(_ form: PickyAskUserQuestionFormState) -> some View {
+        questionText
+        PickyAskUserQuestionLockedFormBody(
+            questions: questions,
+            form: form,
+            rowFill: DS.Colors.surface1,
+            hidesSinglePrompt: request.title == nil
+        )
     }
 
     // MARK: Open
@@ -258,7 +290,7 @@ struct PickyQuestionBubbleView: View {
                     .foregroundColor(DS.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let description = request.description, !description.isEmpty, !usesSteps || stepper.isFirst {
+            if let description = request.description, !description.isEmpty, !usesSteps || stepper.isFirst || showsAnsweredForm {
                 PickyQuestionMarkdown.text(description)
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(DS.Colors.textSecondary)
@@ -447,7 +479,7 @@ struct PickyQuestionBubbleView: View {
     }
 
     private func autoCollapseIfClosed() {
-        guard isClosed, !isCollapsed else { return }
+        guard startsCollapsed, !isCollapsed else { return }
         withAnimation(.easeInOut(duration: 0.18)) { isCollapsed = true }
     }
 

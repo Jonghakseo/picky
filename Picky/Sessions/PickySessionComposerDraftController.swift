@@ -294,6 +294,23 @@ final class PickySessionComposerDraftController {
         optimisticMessagesBySessionID[sessionID] = messages.isEmpty ? nil : messages
     }
 
+    /// Hand off permanently once the daemon represents a send. Merely hiding
+    /// it would resurrect the bubble when that queue item is edited or removed.
+    func reconcileOptimisticMessages(
+        sessionID: String,
+        messages: [PickySessionMessage],
+        queuedInputs: [PickyQueueItem]
+    ) {
+        guard let pending = optimisticMessagesBySessionID[sessionID], !pending.isEmpty else { return }
+        let remaining = PickyComposerOptimisticMessageVisibility.visible(
+            pending,
+            committedUserMessages: PickyComposerMessageContext(messages: messages).submittedUserMessages,
+            queuedInputs: queuedInputs
+        )
+        guard remaining != pending else { return }
+        optimisticMessagesBySessionID[sessionID] = remaining.isEmpty ? nil : remaining
+    }
+
     func optimisticMessages(for sessionID: String) -> [PickyComposerOptimisticMessage] {
         optimisticMessagesBySessionID[sessionID] ?? []
     }

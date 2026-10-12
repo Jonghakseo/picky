@@ -11,6 +11,40 @@ import Testing
 
 @MainActor
 struct PickySessionProjectionV2ApplicationTests {
+    @Test(arguments: [false, true])
+    func restoredSteerDoesNotResurrectOptimisticBubble(snapshotHandoff: Bool) async throws {
+        let viewModel = PickyProjectionReplayFixtures.makeViewModel()
+        let sessionID = "optimistic-steer"
+        apply(snapshot(sessionID: sessionID, title: "Steer", status: .running, revision: 1), to: viewModel)
+        let id = viewModel.showOptimisticComposerMessage(text: "restore this steer", sessionID: sessionID)
+        let sentAt = try #require(viewModel.optimisticComposerMessages(for: sessionID).first).createdAt
+        let date = ISO8601DateFormatter().string(from: sentAt)
+        let queue = #"[{"id":"q-1","text":"restore this steer","enqueuedAt":"\#(date)"}]"#
+        if snapshotHandoff {
+            apply(snapshot(sessionID: sessionID, title: "Steer", status: .running, revision: 2,
+                           extraProjectionFields: #","queuedSteers":\#(queue),"queuedFollowUps":[]"#), to: viewModel)
+        } else {
+            apply(transaction(sessionID: sessionID, baseRevision: 1, revision: 2,
+                              mutations: #"[{"type":"queueSet","queuedSteers":\#(queue),"queuedFollowUps":[],"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time"}]"#), to: viewModel)
+        }
+        // An acknowledgement may arrive after the authoritative queue event.
+        viewModel.acceptOptimisticComposerMessage(id: id, sessionID: sessionID)
+        try await viewModel.removeQueuedInput(sessionID: sessionID, itemID: "q-1")
+        viewModel.appendComposerDraftText("restore this steer", sessionID: sessionID)
+        apply(transaction(sessionID: sessionID, baseRevision: 2, revision: 3,
+                          mutations: #"[{"type":"queueSet","queuedSteers":[],"queuedFollowUps":[],"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time"}]"#), to: viewModel)
+
+        #expect(viewModel.composerDraftRequest(for: sessionID)?.text == "restore this steer")
+        let card = try #require(viewModel.card(sessionID: sessionID))
+        #expect(card.queuedSteers.isEmpty)
+        let visible = PickyComposerOptimisticMessageVisibility.visible(
+            viewModel.optimisticComposerMessages(for: sessionID),
+            committedUserMessages: PickyComposerMessageContext(messages: card.messages).submittedUserMessages,
+            queuedInputs: card.queuedSteers + card.queuedFollowUps
+        )
+        #expect(visible.isEmpty, "Restoring a queued message must leave no grey bubble behind")
+    }
+
     @Test func toolHistoryReceivesV2ToolsAndInvalidatesDetailsWhenSourceChanges() throws {
         let presenter = ToolHistoryCapturePresenter()
         let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(), toolHistoryPresenter: presenter)

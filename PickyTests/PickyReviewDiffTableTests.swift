@@ -217,6 +217,237 @@ struct PickyReviewDiffTableTests {
         scrollView.scrollWheel(with: event)
     }
 
+    // MARK: Selecting code and commenting from the gutter
+
+    @Test func draggingOverCodeSelectsTextAndCopiesItWithoutOpeningAComment() async throws {
+        let (store, table, window) = try await Self.selectionViewer(layout: .unified)
+        defer { window.close() }
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        table.pasteboard = board
+        let rows = Self.lineRows(store)
+
+        // From "alpha" on the first line to just after "let" on the third.
+        Self.drag(in: table, from: Self.codePoint(table, row: rows[0], offset: 4, unifiedText: "let alpha = 1"),
+                  to: Self.codePoint(table, row: rows[2], offset: 3, unifiedText: "let gamma = 3"))
+        table.copy(nil)
+
+        #expect(board.string(forType: .string) == "alpha = 1\nlet beta = 2\nlet")
+        #expect(store.draft == nil, "selecting code is not commenting")
+    }
+
+    @Test func aClickOnCodeOpensNoEditorWhileTheGutterButtonDoes() async throws {
+        let (store, table, window) = try await Self.selectionViewer(layout: .unified)
+        defer { window.close() }
+        let rows = Self.lineRows(store)
+
+        Self.drag(in: table, from: Self.codePoint(table, row: rows[3], offset: 2, unifiedText: "let delta = 4"),
+                  to: Self.codePoint(table, row: rows[3], offset: 2, unifiedText: "let delta = 4"))
+        #expect(store.draft == nil)
+
+        let gutter = NSPoint(x: PickyReviewDiffGutter.markerX + 2, y: table.rect(ofRow: rows[3]).midY)
+        Self.drag(in: table, from: gutter, to: gutter)
+        let anchor = try #require(store.draft?.anchor)
+        #expect(anchor.startLine == 3 && anchor.endLine == 3)
+    }
+
+    @Test func draggingTheGutterButtonOverLinesCommentsOnAllOfThem() async throws {
+        let (store, table, window) = try await Self.selectionViewer(layout: .unified)
+        defer { window.close() }
+        let rows = Self.lineRows(store)
+
+        Self.drag(in: table, from: NSPoint(x: PickyReviewDiffGutter.markerX + 2, y: table.rect(ofRow: rows[0]).midY),
+                  to: NSPoint(x: PickyReviewDiffGutter.markerX + 2, y: table.rect(ofRow: rows[3]).midY))
+
+        let anchor = try #require(store.draft?.anchor)
+        #expect(anchor.side == .new && anchor.startLine == 1 && anchor.endLine == 3)
+    }
+
+    @Test func aDoubleClickSelectsAWord() async throws {
+        let (store, table, window) = try await Self.selectionViewer(layout: .unified)
+        defer { window.close() }
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        table.pasteboard = board
+        let point = Self.codePoint(table, row: Self.lineRows(store)[2], offset: 6, unifiedText: "let gamma = 3")
+
+        Self.drag(in: table, from: point, to: point, clickCount: 2)
+        table.copy(nil)
+
+        #expect(board.string(forType: .string) == "gamma")
+    }
+
+    @Test func sideBySideSelectionKeepsToTheSideItStartedOn() async throws {
+        let (store, table, window) = try await Self.selectionViewer(layout: .split)
+        defer { window.close() }
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        table.pasteboard = board
+        let rows = store.diffRows.indices.filter { if case .splitLine = store.diffRows[$0] { return true } else { return false } }
+        #expect(rows.count == 3, "the removed and added lines share a row")
+
+        // Down the new side from its first character to the end of its last line.
+        Self.drag(in: table, from: Self.splitCodePoint(table, row: rows[0], offset: 0, text: "let alpha = 1"),
+                  to: Self.splitCodePoint(table, row: rows[2], offset: 13, text: "let delta = 4"))
+        table.copy(nil)
+
+        #expect(board.string(forType: .string) == "let alpha = 1\nlet gamma = 3\nlet delta = 4", "no old-side text")
+    }
+
+    // MARK: Keeping the reader's place
+
+    @Test func openingAnEditorFromTheGutterLeavesTheLinesWhereTheyWere() async throws {
+        let (store, table, clip, window) = try await Self.readingDiff(at: 20)
+        defer { window.close() }
+        // Low enough that the editor runs past the bottom of the view.
+        let row = try #require(Self.lineRow(in: store, table: table, near: clip.bounds.maxY - PickyReviewMetrics.lineHeight * 4))
+        let onScreen = table.rect(ofRow: row).minY - clip.bounds.minY
+        let gutter = NSPoint(x: PickyReviewDiffGutter.markerX + 2, y: table.rect(ofRow: row).midY)
+
+        Self.drag(in: table, from: gutter, to: gutter)
+        try await Self.settle(try #require(window.contentView))
+
+        #expect(store.draft != nil)
+        #expect(window.firstResponder is NSTextView, "the editor takes the keyboard")
+        #expect(abs(table.rect(ofRow: row).minY - clip.bounds.minY - onScreen) < 0.5, "the commented line stays where it was")
+    }
+
+    @Test func anEditorOpenedOnTheLastLineWaitsBelowUntilTheReviewerTypes() async throws {
+        let (store, table, clip, window) = try await Self.readingDiff(at: 20)
+        defer { window.close() }
+        let row = try #require(Self.lineRow(in: store, table: table, near: clip.bounds.maxY - PickyReviewMetrics.lineHeight))
+        let before = clip.bounds.minY
+        let gutter = NSPoint(x: PickyReviewDiffGutter.markerX + 2, y: table.rect(ofRow: row).midY)
+
+        Self.drag(in: table, from: gutter, to: gutter)
+        try await Self.settle(try #require(window.contentView))
+
+        #expect(abs(clip.bounds.minY - before) < 0.5, "opening the editor moves nothing, even off the bottom")
+        let field = try #require(window.firstResponder as? NSTextView, "the editor takes the keyboard")
+
+        field.insertText("x", replacementRange: field.selectedRange())
+        try await Self.settle(try #require(window.contentView))
+
+        let input = try #require(field.enclosingScrollView)
+        let shown = input.convert(input.bounds, to: table)
+        #expect(shown.minY >= clip.bounds.minY && shown.maxY <= clip.bounds.maxY + 0.5, "typing shows the input")
+        #expect(clip.bounds.minY - before <= PickyReviewDraftCell.height, "and moves no further than the editor")
+    }
+
+    @Test func markingAFileAboveViewedLeavesTheLinesInView() async throws {
+        let (store, table, clip, window) = try await Self.readingDiff(at: 30)
+        defer { window.close() }
+        let row = try #require(Self.lineRow(in: store, table: table, near: clip.bounds.minY + PickyReviewMetrics.fileHeaderHeight + PickyReviewMetrics.lineHeight * 2))
+        let line = store.diffRows[row]
+        let onScreen = table.rect(ofRow: row).minY - clip.bounds.minY
+
+        store.toggleViewed(path: Self.readingFiles[5].path)
+        try await Self.settle(try #require(window.contentView))
+
+        let moved = try #require(store.diffRows.firstIndex(of: line))
+        #expect(moved < row, "the file above collapsed")
+        #expect(abs(table.rect(ofRow: moved).minY - clip.bounds.minY - onScreen) < 0.5, "the line being read stays put")
+    }
+
+    @Test func openingAnEditorInTheFileViewerLeavesTheLinesWhereTheyWere() async throws {
+        let store = Self.readingStore()
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        store.openFile(path: Self.readingFiles[0].path, line: 150)
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let clip = try Self.viewerClip(in: host)
+        let row = table.row(at: NSPoint(x: 1, y: clip.bounds.maxY - PickyReviewMetrics.lineHeight * 4))
+        let onScreen = table.rect(ofRow: row).minY - clip.bounds.minY
+        let gutter = NSPoint(x: PickyReviewFileGutter.markerBarWidth + DS.Spacing.space2, y: table.rect(ofRow: row).midY)
+
+        Self.drag(in: table, from: gutter, to: gutter)
+        try await Self.settle(host)
+
+        #expect(store.draft?.origin == .files)
+        #expect(abs(table.rect(ofRow: row).minY - clip.bounds.minY - onScreen) < 0.5, "the commented line stays where it was")
+    }
+
+    /// The reading diff, scrolled to line `line` of the eighth file the way the sidebar does.
+    private static func readingDiff(at line: Int) async throws -> (PickyReviewStore, PickyReviewLineTableView, NSClipView, NSWindow) {
+        let store = readingStore()
+        let (host, window) = openWindow(store)
+        await store.open(.changes(.uncommitted)).value
+        store.revealInChanges(path: readingFiles[7].path, line: line)
+        try await settle(host)
+        let table = try #require(descendants(of: host, as: PickyReviewLineTableView.self).first)
+        return (store, table, try viewerClip(in: host), window)
+    }
+
+    /// The nearest line row at or above `y`.
+    private static func lineRow(in store: PickyReviewStore, table: NSTableView, near y: CGFloat) -> Int? {
+        var row = table.row(at: NSPoint(x: 1, y: y))
+        while row >= 0 {
+            if case .line = store.diffRows[row] { return row }
+            row -= 1
+        }
+        return nil
+    }
+
+    /// Four lines in one hunk: unchanged, removed, added, unchanged.
+    private static let selectionFile = PickyReviewFileDiff(path: "Sources/Select.swift", status: .modified, hunks: [
+        PickyReviewHunk(header: "@@ -1,3 +1,3 @@", lines: [
+            PickyReviewDiffLine(kind: .context, oldNumber: 1, newNumber: 1, text: "let alpha = 1"),
+            PickyReviewDiffLine(kind: .deletion, oldNumber: 2, newNumber: 0, text: "let beta = 2"),
+            PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 2, text: "let gamma = 3"),
+            PickyReviewDiffLine(kind: .context, oldNumber: 3, newNumber: 3, text: "let delta = 4"),
+        ]),
+    ])
+
+    private static func selectionViewer(layout: PickyReviewDiffLayout) async throws -> (PickyReviewStore, PickyReviewLineTableView, NSWindow) {
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: SingleDiffLoader(files: [selectionFile]),
+            layoutPreference: PickyReviewLayoutPreference(load: { layout }, save: { _ in })
+        )
+        let (host, window) = openWindow(store)
+        await store.open(.changes(.uncommitted)).value
+        try await settle(host)
+        let table = try #require(descendants(of: host, as: PickyReviewLineTableView.self).first)
+        return (store, table, window)
+    }
+
+    private static func lineRows(_ store: PickyReviewStore) -> [Int] {
+        store.diffRows.indices.filter { if case .line = store.diffRows[$0] { return true } else { return false } }
+    }
+
+    /// Just right of the caret before `offset` in a single-column line.
+    private static func codePoint(_ table: NSTableView, row: Int, offset: Int, unifiedText text: String) -> NSPoint {
+        NSPoint(x: PickyReviewDiffGutter.textX + PickyReviewLineGlyphs.caretX(in: text, at: offset) + 1, y: table.rect(ofRow: row).midY)
+    }
+
+    /// The same on the new (right) side of a side-by-side line.
+    private static func splitCodePoint(_ table: NSTableView, row: Int, offset: Int, text: String) -> NSPoint {
+        let halves = PickyReviewRowView.halfRects(visible: table.visibleRect, height: 0)
+        return NSPoint(x: halves.left.width + PickyReviewSplitGutter.textX + PickyReviewLineGlyphs.caretX(in: text, at: offset) + 1, y: table.rect(ofRow: row).midY)
+    }
+
+    /// Presses at `start`, drags to `end`, and releases, through the table's own event loop.
+    private static func drag(in table: NSTableView, from start: NSPoint, to end: NSPoint, clickCount: Int = 1) {
+        guard let window = table.window else { return }
+        func event(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: table.convert(point, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1
+            )
+        }
+        guard let down = event(.leftMouseDown, at: start), let dragged = event(.leftMouseDragged, at: end), let up = event(.leftMouseUp, at: end) else { return }
+        NSApp.postEvent(dragged, atStart: false)
+        NSApp.postEvent(up, atStart: false)
+        table.mouseDown(with: down)
+    }
+
+    /// A pasteboard of the test's own, so Copy never touches the user's clipboard.
+    private static func privatePasteboard() -> NSPasteboard {
+        NSPasteboard(name: NSPasteboard.Name("PickyReviewTests.\(UUID().uuidString)"))
+    }
+
     // MARK: Keyboard, focus, and selection
 
     @Test func commandCIsLeftToTheMenusWhileCAloneOpensTheEditor() async throws {

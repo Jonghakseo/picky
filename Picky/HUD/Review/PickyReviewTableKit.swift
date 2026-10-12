@@ -40,6 +40,9 @@ enum PickyReviewPalette {
     static let additionEmphasis = NSColor(DS.Colors.diffAdditionEmphasis)
     static let deletionEmphasis = NSColor(DS.Colors.diffDeletionEmphasis)
     static let textOnAccent = NSColor.white
+    /// The system text selection colors, like any macOS text.
+    static var textSelection: NSColor { .selectedTextBackgroundColor }
+    static var inactiveTextSelection: NSColor { .unemphasizedSelectedTextBackgroundColor }
 
     static let syntaxColors: [PickyReviewSyntaxToken: NSColor] = [
         .keyword: NSColor(DS.Syntax.keyword),
@@ -283,30 +286,49 @@ final class PickyReviewRowView: NSTableRowView {
 
 // MARK: - Line table
 
-/// One row per line. Clicking or dragging over lines selects a range and asks
-/// for a comment editor on mouse-up; hovering a line shows the `+` affordance.
-/// In the side-by-side layout the half under the pointer is the side.
+/// One row per line. The gutter (line numbers and the `+` that appears on
+/// hover) is the comment button: a click opens an editor for that line, a
+/// drag selects lines for one. The code is text: a drag selects characters
+/// across lines, a double-click a word, a triple-click the line, and Copy
+/// puts the selection on the pasteboard. In the side-by-side layout the half
+/// under the pointer is the side.
 final class PickyReviewLineTableView: NSTableView {
     /// The half a point (in table coordinates) falls in, or nil in single-column layouts.
     var sideAtPoint: (NSPoint) -> PickyReviewLineSide? = { _ in nil }
     /// Whether a row has a line on a side (nil side: single-column layouts).
     var isLineRow: (Int, PickyReviewLineSide?) -> Bool = { _, _ in false }
+    /// The text a row shows on a side and where it is drawn.
+    var selectableLine: (Int, PickyReviewLineSide?) -> PickyReviewSelectableLine? = { _, _ in nil }
     /// Rows in different groups (files) never join one selection.
     var groupOfRow: (Int) -> String? = { _ in nil }
     var onLineRange: (([Int], PickyReviewLineSide?) -> Void)?
     var onHoverChange: ((_ previous: Int?, _ next: Int?) -> Void)?
     var onCancelDraft: (() -> Void)?
     var onCommentShortcut: (() -> Void)?
+    /// The selected text, or how active it looks, changed: redraw the line cells.
+    var onTextSelectionChange: (() -> Void)?
+    /// Where Copy writes. Tests pass their own so they never touch the user's clipboard.
+    var pasteboard: NSPasteboard = .general
     private(set) var hoveredRow: Int?
     private(set) var hoveredSide: PickyReviewLineSide?
-    /// The side of the current selection in the side-by-side layout.
+    /// The side of the current line selection in the side-by-side layout.
     private(set) var selectionSide: PickyReviewLineSide?
+    private(set) var textSelection: PickyReviewTextSelection?
+    /// Where the text selection began, widened to the word or line that a
+    /// double- or triple-click took. Shift-click extends from here.
+    private var textAnchor: (start: PickyReviewTextPosition, end: PickyReviewTextPosition)?
     private var hoverArea: NSTrackingArea?
+
+    /// Selected text looks active only in the focused viewer of the key window, like a text view.
+    var isTextSelectionActive: Bool {
+        guard let window else { return false }
+        return window.isKeyWindow && window.firstResponder === self
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let hoverArea { removeTrackingArea(hoverArea) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         hoverArea = area
     }
@@ -316,11 +338,26 @@ final class PickyReviewLineTableView: NSTableView {
         let point = convert(event.locationInWindow, from: nil)
         let side = sideAtPoint(point)
         setHovered(lineRow(at: point, side: side), side: side)
+        updateCursor(at: point)
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         setHovered(nil, side: nil)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        updateCursor(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// An I-beam over code, a pointing hand over the gutter's comment button.
+    private func updateCursor(at point: NSPoint) {
+        let side = sideAtPoint(point)
+        guard let row = lineRow(at: point, side: side), let line = selectableLine(row, side) else {
+            NSCursor.arrow.set()
+            return
+        }
+        (point.x >= line.codeMinX ? NSCursor.iBeam : NSCursor.pointingHand).set()
     }
 
     func setHovered(_ row: Int?, side: PickyReviewLineSide? = nil) {
@@ -340,11 +377,22 @@ final class PickyReviewLineTableView: NSTableView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let side = sideAtPoint(point)
-        guard let start = lineRow(at: point, side: side) else {
+        guard let row = lineRow(at: point, side: side) else {
+            clearTextSelection()
             super.mouseDown(with: event)
             return
         }
         window?.makeFirstResponder(self)
+        if let line = selectableLine(row, side), point.x >= line.codeMinX {
+            trackTextSelection(from: row, line: line, side: side, point: point, event: event)
+        } else {
+            clearTextSelection()
+            trackCommentLines(from: row, side: side)
+        }
+    }
+
+    /// The gutter: a click, or a drag over lines, asks for a comment editor on mouse-up.
+    private func trackCommentLines(from start: Int, side: PickyReviewLineSide?) {
         selectionSide = side
         let group = groupOfRow(start)
         var end = start
@@ -366,16 +414,203 @@ final class PickyReviewLineTableView: NSTableView {
         selectRowIndexes(IndexSet(rows), byExtendingSelection: false)
     }
 
+    /// The code: a drag selects characters, across lines, on the side it started on.
+    private func trackTextSelection(from row: Int, line: PickyReviewSelectableLine, side: PickyReviewLineSide?, point: NSPoint, event: NSEvent) {
+        if !selectedRowIndexes.isEmpty { deselectAll(nil) }
+        let granularity = PickyReviewTextGranularity(clickCount: event.clickCount)
+        let hit = PickyReviewTextPosition(row: row, key: line.key, offset: PickyReviewLineGlyphs.characterIndex(in: line.text, atX: point.x - line.textX))
+        let anchor: (start: PickyReviewTextPosition, end: PickyReviewTextPosition)
+        if event.modifierFlags.contains(.shift), granularity == .character, let current = textAnchor, textSelection?.side == side {
+            anchor = current
+        } else {
+            let range = granularity.range(in: line.text, at: hit.offset)
+            anchor = (hit.moved(to: range.location), hit.moved(to: NSMaxRange(range)))
+            textAnchor = anchor
+        }
+        extendTextSelection(anchor: anchor, to: hit, text: line.text, granularity: granularity, side: side)
+        while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if next.type == .leftMouseUp { break }
+            autoscroll(with: next)
+            guard let (position, text) = textPosition(near: convert(next.locationInWindow, from: nil), side: side) else { continue }
+            extendTextSelection(anchor: anchor, to: position, text: text, granularity: granularity, side: side)
+        }
+        // Read-only code has no caret: a plain click only clears the selection.
+        if textSelection?.isEmpty == true { clearTextSelection() }
+    }
+
+    private func extendTextSelection(
+        anchor: (start: PickyReviewTextPosition, end: PickyReviewTextPosition),
+        to position: PickyReviewTextPosition,
+        text: String,
+        granularity: PickyReviewTextGranularity,
+        side: PickyReviewLineSide?
+    ) {
+        let range = granularity.range(in: text, at: position.offset)
+        let focusStart = position.moved(to: range.location)
+        let focusEnd = position.moved(to: NSMaxRange(range))
+        let start = focusStart.precedes(anchor.start) ? focusStart : anchor.start
+        let end = anchor.end.precedes(focusEnd) ? focusEnd : anchor.end
+        setTextSelection(PickyReviewTextSelection(side: side, start: start, end: end))
+    }
+
+    /// The caret position under a dragged pointer, on the side the drag started on.
+    /// Rows without a line there (headers, comments, an empty half) are passed over.
+    private func textPosition(near location: NSPoint, side: PickyReviewLineSide?) -> (PickyReviewTextPosition, String)? {
+        guard bounds.height > 0 else { return nil }
+        let y = min(max(location.y, bounds.minY), bounds.maxY - 1)
+        let row = row(at: NSPoint(x: bounds.midX, y: y))
+        guard row >= 0, let line = selectableLine(row, side) else { return nil }
+        let offset = PickyReviewLineGlyphs.characterIndex(in: line.text, atX: max(location.x, line.codeMinX) - line.textX)
+        return (PickyReviewTextPosition(row: row, key: line.key, offset: offset), line.text)
+    }
+
+    private func setTextSelection(_ selection: PickyReviewTextSelection?) {
+        guard selection != textSelection else { return }
+        textSelection = selection
+        onTextSelectionChange?()
+    }
+
+    func clearTextSelection() {
+        textAnchor = nil
+        setTextSelection(nil)
+    }
+
+    /// Rows were rebuilt over the same content: follow the selected lines to
+    /// their new rows. A line that is gone (its file collapsed) ends the selection.
+    func remapTextSelection(rowOf: (PickyReviewTextLineKey) -> Int?) {
+        guard let selection = textSelection else { return }
+        func moved(_ position: PickyReviewTextPosition) -> PickyReviewTextPosition? {
+            rowOf(position.key).map { PickyReviewTextPosition(row: $0, key: position.key, offset: position.offset) }
+        }
+        guard let start = moved(selection.start), let end = moved(selection.end) else {
+            clearTextSelection()
+            return
+        }
+        textSelection = PickyReviewTextSelection(side: selection.side, start: start, end: end)
+        if let anchor = textAnchor, let anchorStart = moved(anchor.start), let anchorEnd = moved(anchor.end) {
+            textAnchor = (anchorStart, anchorEnd)
+        } else {
+            textAnchor = nil
+        }
+    }
+
+    override func selectRowIndexes(_ indexes: IndexSet, byExtendingSelection extend: Bool) {
+        // Lines picked for a comment, or from the keyboard, replace selected text.
+        if !indexes.isEmpty { clearTextSelection() }
+        super.selectRowIndexes(indexes, byExtendingSelection: extend)
+    }
+
+    // MARK: Copy and Select All
+
+    /// The selected text, or the selected lines when rows were picked from the keyboard.
+    func selectedText() -> String? {
+        if let selection = textSelection, !selection.isEmpty {
+            var parts: [String] = []
+            for row in selection.start.row...selection.end.row {
+                guard let line = selectableLine(row, selection.side) else { continue }
+                let text = line.text as NSString
+                if let part = selection.selection(inRow: row, length: text.length) {
+                    parts.append(text.substring(with: part.range))
+                } else if row == selection.end.row, row > selection.start.row {
+                    // Ends at the start of this line: keep the line break before it.
+                    parts.append("")
+                }
+            }
+            return parts.joined(separator: "\n")
+        }
+        let rows = selectedRowIndexes.filter { isLineRow($0, selectionSide) }
+        guard !rows.isEmpty else { return nil }
+        return rows.compactMap { selectableLine($0, selectionSide)?.text }.joined(separator: "\n")
+    }
+
+    @objc func copy(_ sender: Any?) {
+        guard let text = selectedText() else { return }
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
+    /// Like a text view: all of the code on one side, not every row.
+    override func selectAll(_ sender: Any?) {
+        let side = textSelection?.side ?? selectionSide ?? sideAtPoint(NSPoint(x: visibleRect.maxX - 1, y: visibleRect.midY))
+        guard let first = (0..<numberOfRows).first(where: { selectableLine($0, side) != nil }),
+              let last = (0..<numberOfRows).reversed().first(where: { selectableLine($0, side) != nil }),
+              let firstLine = selectableLine(first, side), let lastLine = selectableLine(last, side) else { return }
+        if !selectedRowIndexes.isEmpty { deselectAll(nil) }
+        let start = PickyReviewTextPosition(row: first, key: firstLine.key, offset: 0)
+        let end = PickyReviewTextPosition(row: last, key: lastLine.key, offset: (lastLine.text as NSString).length)
+        textAnchor = (start, start)
+        setTextSelection(PickyReviewTextSelection(side: side, start: start, end: end))
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(copy(_:)) {
+            if let selection = textSelection { return !selection.isEmpty }
+            return selectedRowIndexes.contains { isLineRow($0, selectionSide) }
+        }
+        if item.action == #selector(selectAll(_:)) { return numberOfRows > 0 }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    // MARK: Focus
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { redrawSelectionSoon() }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { redrawSelectionSoon() }
+        return resigned
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        guard let newWindow else { return }
+        center.addObserver(self, selector: #selector(windowKeyChanged), name: NSWindow.didBecomeKeyNotification, object: newWindow)
+        center.addObserver(self, selector: #selector(windowKeyChanged), name: NSWindow.didResignKeyNotification, object: newWindow)
+    }
+
+    @objc private func windowKeyChanged(_ notification: Notification) {
+        redrawSelectionSoon()
+    }
+
+    /// The first responder settles after these calls return; draw once it has.
+    private func redrawSelectionSoon() {
+        guard textSelection != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.textSelection != nil else { return }
+            self.onTextSelectionChange?()
+        }
+    }
+
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 {
-            onCancelDraft?()
+            if textSelection != nil {
+                clearTextSelection()
+            } else {
+                onCancelDraft?()
+            }
             return
         }
         // With Command, Control, or Option these keys belong to menus (Command-C is Copy).
         let menuModifiers = event.modifierFlags.intersection([.command, .control, .option])
-        if menuModifiers.isEmpty, event.keyCode == 36 || event.charactersIgnoringModifiers == "c", !selectedRowIndexes.isEmpty {
-            onCommentShortcut?()
-            return
+        if menuModifiers.isEmpty, event.keyCode == 36 || event.charactersIgnoringModifiers == "c" {
+            if let selection = textSelection, !selection.isEmpty {
+                // The lines the selected text covers get the comment.
+                let rows = selection.coveredRows.filter { isLineRow($0, selection.side) }
+                clearTextSelection()
+                onLineRange?(rows, selection.side)
+                return
+            }
+            if !selectedRowIndexes.isEmpty {
+                onCommentShortcut?()
+                return
+            }
         }
         super.keyDown(with: event)
     }
@@ -608,6 +843,7 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
         PickyComposerToolbarMetrics.controlSize * 2 + ceil(PickyReviewMetrics.lineBoxHeight(PickyReviewFonts.meta)) + DS.Spacing.space8 + DS.Spacing.space6
     }
 
+
     private let label = NSTextField(labelWithString: "")
     private let hint = NSTextField(labelWithString: "")
     private let scrollView = NSScrollView()
@@ -752,11 +988,55 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         onTextChange?(textView.string)
+        revealInput()
+    }
+
+    /// An editor that opened below the last visible line waits there; the
+    /// first keystroke scrolls the viewer just far enough to show the input.
+    private func revealInput() {
+        var view = superview
+        while let current = view, !(current is NSTableView) { view = current.superview }
+        guard let viewer = view else { return }
+        viewer.scrollToVisible(convert(scrollView.frame, to: viewer))
     }
 
     private func submit() { onSubmit?(textView.string) }
     @objc private func addPressed() { submit() }
     @objc private func cancelPressed() { onCancel?() }
+}
+
+// MARK: - Keeping the view still
+
+/// How a viewer brings the inline editor into view when it focuses it.
+enum PickyReviewEditorReveal {
+    /// A new editor opened on lines the reviewer is looking at: nothing moves,
+    /// even when it opens below the last visible line. Typing then brings the
+    /// input into view (`PickyReviewDraftCell`).
+    case inPlace
+    /// The reviewer is sent back to an editor that may be out of view.
+    case whole
+
+    /// The new top of the visible area, or nil to leave the view where it is.
+    /// `topInset` is the part of the view a sticky header covers.
+    func scrollY(editor: NSRect, visible: NSRect, topInset: CGFloat) -> CGFloat? {
+        let top = visible.minY + topInset
+        if self == .inPlace, editor.minY >= top { return nil }
+        if editor.minY < top { return editor.minY - topInset }
+        if editor.maxY > visible.maxY { return min(editor.minY - topInset, visible.minY + (editor.maxY - visible.maxY)) }
+        return nil
+    }
+}
+
+extension NSScrollView {
+    /// Scrolls the document to `y`, clamped to its height, without animation.
+    func pickyReviewScroll(toY y: CGFloat) {
+        let clip = contentView
+        let maximum = max(0, (documentView?.bounds.height ?? 0) - clip.bounds.height)
+        let target = min(max(0, y), maximum)
+        guard abs(target - clip.bounds.minY) > 0.5 else { return }
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: target))
+        reflectScrolledClipView(clip)
+    }
 }
 
 // MARK: - Reuse

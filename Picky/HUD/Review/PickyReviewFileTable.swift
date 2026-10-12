@@ -24,10 +24,12 @@ final class PickyReviewFileLineCell: PickyReviewFlippedView {
     private var removedBefore = 0
     private var spans: [PickyReviewSyntaxSpan]?
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
+    var highlights = PickyReviewLineHighlights() { didSet { if oldValue != highlights { needsDisplay = true } } }
 
-    func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool, spans: [PickyReviewSyntaxSpan]?) {
+    func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, highlights: PickyReviewLineHighlights) {
         self.number = number
         self.spans = spans
+        self.highlights = highlights
         self.text = text
         self.mark = mark
         self.removedBefore = removedBefore
@@ -68,7 +70,7 @@ final class PickyReviewFileLineCell: PickyReviewFlippedView {
             PickyReviewLineGlyphs.drawCommentAffordance(at: NSPoint(x: PickyReviewFileGutter.affordanceX, y: bounds.midY))
         }
         let baseline = (bounds.height - PickyReviewMetrics.lineBoxHeight(PickyReviewFonts.code)) / 2
-        PickyReviewLineGlyphs.drawCode(text, spans: spans, at: NSPoint(x: PickyReviewFileGutter.textX, y: baseline))
+        PickyReviewLineGlyphs.drawCode(text, spans: spans, highlights: highlights, at: NSPoint(x: PickyReviewFileGutter.textX, y: baseline), rowHeight: bounds.height)
     }
 
     func setSpans(_ spans: [PickyReviewSyntaxSpan]?) {
@@ -130,6 +132,11 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             return true
         }
         tableView.groupOfRow = { [weak self] _ in self?.snapshot.path }
+        tableView.selectableLine = { [weak self] row, _ in self?.selectableLine(row: row) }
+        tableView.onTextSelectionChange = { [weak self] in
+            guard let self else { return }
+            self.refreshLineHighlights()
+        }
         tableView.onLineRange = { [weak self] rows, _ in self?.openDraft(rows: rows) }
         tableView.onCommentShortcut = { [weak self] in
             guard let self else { return }
@@ -157,6 +164,10 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 
     func sync(fontScale: CGFloat, locale: String) {
         if store.fileRowsVersion != renderedVersion || fontScale != renderedFontScale || locale != renderedLocale {
+            // The line the reviewer is reading stays where it is while an editor
+            // or a comment opens or closes around it.
+            let next = store.fileSnapshot
+            let anchor = next.path == snapshot.path && next.lines == snapshot.lines && store.fileScrollRequest == nil ? captureAnchor() : nil
             renderedVersion = store.fileRowsVersion
             renderedFontScale = fontScale
             renderedLocale = locale
@@ -171,10 +182,21 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             for (row, item) in snapshot.rows.enumerated() {
                 if case .line(let number) = item { rowByLine[number] = row }
             }
+            // Selected text follows its lines to their new rows; another file or new text ends it.
+            if snapshot.lines != previous.lines || snapshot.path != previous.path {
+                tableView.clearTextSelection()
+            } else {
+                tableView.remapTextSelection { key in
+                    guard case .file(let line) = key else { return nil }
+                    return self.rowByLine[line]
+                }
+            }
             updateColumnWidth()
             tableView.reloadData()
+            if let anchor { restore(anchor) }
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.snapshot.rows.isEmpty else { return }
+                if let anchor { self.restore(anchor) }
                 // Coming back from Changes rebuilds this viewer; return to where the reviewer was.
                 if !self.hasRestoredScroll, self.store.fileScrollRequest == nil {
                     self.hasRestoredScroll = true
@@ -214,8 +236,28 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         guard store.pendingDraftFocus, snapshot.draft?.origin == .files else { return }
         store.pendingDraftFocus = false
         guard let row = snapshot.rows.firstIndex(of: .draft) else { return }
-        tableView.scrollRowToVisible(row)
+        let reveal = store.pendingDraftReveal
+        if let y = reveal.scrollY(editor: tableView.rect(ofRow: row), visible: scrollView.contentView.bounds, topInset: 0) {
+            scrollView.pickyReviewScroll(toY: y)
+        }
         (tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? PickyReviewDraftCell)?.focus()
+    }
+
+    /// The first line on screen and how far below the top of the view it sits.
+    private func captureAnchor() -> (line: Int, offset: CGFloat)? {
+        guard hasRestoredScroll, !snapshot.rows.isEmpty else { return nil }
+        let visible = scrollView.contentView.bounds
+        var row = max(0, tableView.row(at: NSPoint(x: visible.minX + 1, y: visible.minY + 1)))
+        while row < snapshot.rows.count {
+            if case .line(let number) = snapshot.rows[row] { return (number, tableView.rect(ofRow: row).minY - visible.minY) }
+            row += 1
+        }
+        return nil
+    }
+
+    private func restore(_ anchor: (line: Int, offset: CGFloat)) {
+        guard let row = rowByLine[anchor.line] else { return }
+        scrollView.pickyReviewScroll(toY: tableView.rect(ofRow: row).minY - anchor.offset)
     }
 
     @objc private func scrollFrameChanged() {
@@ -241,6 +283,30 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 return
             }
             row += 1
+        }
+    }
+
+    // MARK: Text selection
+
+    private func selectableLine(row: Int) -> PickyReviewSelectableLine? {
+        guard row >= 0, row < snapshot.rows.count, case .line(let number) = snapshot.rows[row], lines.indices.contains(number - 1) else { return nil }
+        return PickyReviewSelectableLine(key: .file(line: number), text: lines[number - 1], textX: PickyReviewFileGutter.textX, codeMinX: PickyReviewFileGutter.textX)
+    }
+
+    private func highlights(row: Int, number: Int) -> PickyReviewLineHighlights {
+        var value = PickyReviewLineHighlights()
+        if let selection = tableView.textSelection, lines.indices.contains(number - 1) {
+            value.selection = selection.selection(inRow: row, length: (lines[number - 1] as NSString).length)
+            value.selectionIsActive = tableView.isTextSelectionActive
+        }
+        return value
+    }
+
+    /// Selected text changed: repaint the visible lines.
+    private func refreshLineHighlights() {
+        tableView.enumerateAvailableRowViews { rowView, row in
+            guard row < self.snapshot.rows.count, case .line(let number) = self.snapshot.rows[row] else { return }
+            (rowView.view(atColumn: 0) as? PickyReviewFileLineCell)?.highlights = self.highlights(row: row, number: number)
         }
     }
 
@@ -318,7 +384,8 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 mark: marks.marks[number],
                 removedBefore: marks.removalsBefore[number] ?? 0,
                 hovered: self.tableView.hoveredRow == row,
-                spans: syntaxSpans(line: number)
+                spans: syntaxSpans(line: number),
+                highlights: highlights(row: row, number: number)
             )
             return cell
         case .comment(let index):

@@ -36729,13 +36729,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click or drag over lines to comment"
+            "value": "Click or drag the + next to a line number to comment"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "줄을 클릭하거나 드래그하면 코멘트를 달 수 있어요"
+            "value": "줄 번호 옆 +를 누르거나 끌어서 코멘트를 달 수 있어요"
           }
         }
       }

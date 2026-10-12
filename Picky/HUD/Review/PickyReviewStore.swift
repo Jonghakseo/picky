@@ -245,6 +245,8 @@ final class PickyReviewStore: ObservableObject {
     /// Unsent text in the inline editor. Not published: typing must not rebuild rows.
     var draftText = ""
     var pendingDraftFocus = false
+    /// How the viewer brings the editor into view when it focuses it.
+    var pendingDraftReveal = PickyReviewEditorReveal.whole
     /// First line visible in the file viewer, for next/previous change
     /// navigation and for coming back from Changes to the same place.
     var fileTopLine = 1
@@ -841,12 +843,14 @@ final class PickyReviewStore: ObservableObject {
     func beginDraft(anchor: PickyReviewLineAnchor, excerpt: String, origin: PickyReviewMode) -> Bool {
         guard keepUnsavedDraftText() else {
             pendingDraftFocus = true
+            pendingDraftReveal = .whole
             return false
         }
         guard let anchor = anchor.numbered(by: origin == .files ? filesNumbering : diffNumbering) else { return false }
         draft = PickyReviewDraft(editingCommentID: nil, anchor: anchor, excerpt: excerpt, origin: origin)
         draftText = ""
         pendingDraftFocus = true
+        pendingDraftReveal = .inPlace
         rebuildRows()
         return true
     }
@@ -856,11 +860,13 @@ final class PickyReviewStore: ObservableObject {
         guard let comment = comments.first(where: { $0.id == commentID }), !comment.isSent else { return false }
         if draft?.editingCommentID != commentID, !keepUnsavedDraftText() {
             pendingDraftFocus = true
+            pendingDraftReveal = .whole
             return false
         }
         draft = PickyReviewDraft(editingCommentID: commentID, anchor: comment.anchor, excerpt: comment.excerpt, origin: origin)
         draftText = comment.text
         pendingDraftFocus = true
+        pendingDraftReveal = .inPlace
         rebuildRows()
         return true
     }

@@ -200,19 +200,22 @@ final class PickyReviewStore: ObservableObject {
     /// Syntax colors for both viewers; results arrive through its callbacks, not
     /// published state, so coloring never re-renders the SwiftUI chrome.
     let syntax = PickyReviewSyntaxService()
+    /// ⌘F. Its own object so typing a query redraws only the find bar and the lines.
+    let find = PickyReviewFindModel()
     @Published private(set) var title: String
-    @Published private(set) var mode: PickyReviewMode = .changes
-    @Published private(set) var layout: PickyReviewDiffLayout
+    // What Find searches follows the viewer, the layout, and the loaded content.
+    @Published private(set) var mode: PickyReviewMode = .changes { didSet { if mode != oldValue { find.sourceChanged() } } }
+    @Published private(set) var layout: PickyReviewDiffLayout { didSet { if layout != oldValue { find.sourceChanged() } } }
     @Published private(set) var scope: PickyReviewScope = .uncommitted
     /// Recent commits on `HEAD`, newest first, for the By Commit scope.
     @Published private(set) var commits: Phase<[PickyReviewCommit]> = .idle
     /// The sidebar width the user dragged to; nil keeps the default.
     @Published private(set) var sidebarWidth: CGFloat?
     @Published private(set) var repository: Phase<PickyReviewRepository?> = .idle
-    @Published private(set) var diff: Phase<PickyReviewDiff> = .idle
+    @Published private(set) var diff: Phase<PickyReviewDiff> = .idle { didSet { find.sourceChanged() } }
     @Published private(set) var listing: Phase<PickyReviewFileListing> = .idle
     @Published private(set) var openFilePath: String?
-    @Published private(set) var openFile: Phase<PickyReviewFileContent> = .idle
+    @Published private(set) var openFile: Phase<PickyReviewFileContent> = .idle { didSet { find.sourceChanged() } }
     @Published private(set) var collapsedPaths = Set<String>()
     @Published private(set) var viewedPaths = Set<String>()
     @Published private(set) var comments: [PickyReviewComment] = []
@@ -291,6 +294,46 @@ final class PickyReviewStore: ObservableObject {
         self.layoutPreference = layoutPreference
         self.layout = layoutPreference.load()
         self.sidebarWidth = layoutPreference.loadSidebarWidth()
+        find.setSource { [weak self] in self?.findLines() ?? [] }
+    }
+
+    /// Every line Find searches: the changes, collapsed files included, in the
+    /// order the rows show them; or the open file in the Files viewer.
+    private func findLines() -> [PickyReviewFindModel.Line] {
+        switch mode {
+        case .changes:
+            var lines: [PickyReviewFindModel.Line] = []
+            for (fileIndex, file) in diffFiles.enumerated() {
+                for (hunkIndex, hunk) in file.hunks.enumerated() {
+                    switch layout {
+                    case .unified:
+                        for (lineIndex, line) in hunk.lines.enumerated() {
+                            lines.append(.init(key: .diff(file: fileIndex, hunk: hunkIndex, line: lineIndex, side: nil), text: line.text))
+                        }
+                    case .split:
+                        for pair in PickyReviewLinePairing.splitRows(hunk) {
+                            if let left = pair.left {
+                                lines.append(.init(key: .diff(file: fileIndex, hunk: hunkIndex, line: left, side: .old), text: hunk.lines[left].text))
+                            }
+                            if let right = pair.right {
+                                lines.append(.init(key: .diff(file: fileIndex, hunk: hunkIndex, line: right, side: .new), text: hunk.lines[right].text))
+                            }
+                        }
+                    }
+                }
+            }
+            return lines
+        case .files:
+            guard case .loaded(.text(let text, _)) = openFile else { return [] }
+            return text.enumerated().map { .init(key: .file(line: $0.offset + 1), text: $0.element) }
+        }
+    }
+
+    /// Opens a collapsed file so Find can show a match in it.
+    func expand(path: String) {
+        guard collapsedPaths.contains(path) else { return }
+        collapsedPaths.remove(path)
+        rebuildDiffRows()
     }
 
     func update(context: PickyReviewSessionContext) {
@@ -1008,6 +1051,7 @@ final class PickyReviewStore: ObservableObject {
     func releaseLoadedContent() {
         stopCheckingForChanges()
         hasNewChanges = false
+        find.dismiss()
         sessionToken += 1
         diffToken += 1
         fileToken += 1

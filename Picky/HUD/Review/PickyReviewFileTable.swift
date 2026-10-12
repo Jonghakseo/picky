@@ -110,9 +110,13 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     private var syntaxLanguage: PickyReviewSyntaxLanguage?
     private var syntaxKey: Int?
     private var hasRestoredScroll = false
+    private var renderedFindVersion = -1
+    private var handledRevealToken: Int
+    private var pendingReveal: PickyReviewFindModel.Match?
 
     init(store: PickyReviewStore) {
         self.store = store
+        handledRevealToken = store.find.revealToken
         super.init()
         tableView.addTableColumn(column)
         tableView.headerView = nil
@@ -136,6 +140,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         tableView.onTextSelectionChange = { [weak self] in
             guard let self else { return }
             self.refreshLineHighlights()
+            self.store.find.selectionSeed = self.tableView.singleLineSelectedText
         }
         tableView.onLineRange = { [weak self] rows, _ in self?.openDraft(rows: rows) }
         tableView.onCommentShortcut = { [weak self] in
@@ -191,6 +196,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                     return self.rowByLine[line]
                 }
             }
+            renderedFindVersion = store.find.version
             updateColumnWidth()
             tableView.reloadData()
             if let anchor { restore(anchor) }
@@ -204,6 +210,18 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 }
                 self.hasRestoredScroll = true
                 self.focusDraftIfNeeded()
+                self.revealPendingMatch()
+            }
+        }
+        if store.find.version != renderedFindVersion {
+            renderedFindVersion = store.find.version
+            refreshLineHighlights()
+        }
+        if store.find.revealToken != handledRevealToken {
+            handledRevealToken = store.find.revealToken
+            if let match = store.find.currentMatch {
+                pendingReveal = match
+                DispatchQueue.main.async { [weak self] in self?.revealPendingMatch() }
             }
         }
         if let request = store.fileScrollRequest, request.token != handledScrollToken, request.path == snapshot.path, !snapshot.rows.isEmpty {
@@ -286,7 +304,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         }
     }
 
-    // MARK: Text selection
+    // MARK: Text selection and find
 
     private func selectableLine(row: Int) -> PickyReviewSelectableLine? {
         guard row >= 0, row < snapshot.rows.count, case .line(let number) = snapshot.rows[row], lines.indices.contains(number - 1) else { return nil }
@@ -295,19 +313,45 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 
     private func highlights(row: Int, number: Int) -> PickyReviewLineHighlights {
         var value = PickyReviewLineHighlights()
+        let key = PickyReviewTextLineKey.file(line: number)
         if let selection = tableView.textSelection, lines.indices.contains(number - 1) {
             value.selection = selection.selection(inRow: row, length: (lines[number - 1] as NSString).length)
             value.selectionIsActive = tableView.isTextSelectionActive
         }
+        value.findMatches = store.find.ranges(for: key)
+        value.currentFindMatch = store.find.currentRange(for: key)
         return value
     }
 
-    /// Selected text changed: repaint the visible lines.
+    /// Selected text or find matches changed: repaint the visible lines.
     private func refreshLineHighlights() {
         tableView.enumerateAvailableRowViews { rowView, row in
             guard row < self.snapshot.rows.count, case .line(let number) = self.snapshot.rows[row] else { return }
             (rowView.view(atColumn: 0) as? PickyReviewFileLineCell)?.highlights = self.highlights(row: row, number: number)
         }
+    }
+
+    private func revealPendingMatch() {
+        guard let match = pendingReveal, case .file(let number) = match.key else { return }
+        guard let row = rowByLine[number], let line = selectableLine(row: row) else { return }
+        pendingReveal = nil
+        let clip = scrollView.contentView
+        let visible = clip.bounds
+        var origin = visible.origin
+        let rowRect = tableView.rect(ofRow: row)
+        if rowRect.minY < visible.minY || rowRect.maxY > visible.maxY {
+            origin.y = max(0, rowRect.midY - visible.height / 2)
+        }
+        origin.x = PickyReviewFindReveal.horizontalOffset(
+            current: visible.minX,
+            matchStart: PickyReviewLineGlyphs.caretX(in: line.text, at: match.range.location),
+            matchEnd: PickyReviewLineGlyphs.caretX(in: line.text, at: NSMaxRange(match.range)),
+            codeWidth: visible.width - PickyReviewFileGutter.textX - PickyReviewMetrics.trailingInset,
+            maximum: max(0, tableView.bounds.width - visible.width)
+        )
+        clip.scroll(to: origin)
+        scrollView.reflectScrolledClipView(clip)
+        updateTopLine()
     }
 
     /// Colors for one line (one-based), requesting the file when they are not ready yet.
@@ -422,6 +466,8 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 
 struct PickyReviewFileTableRepresentable: NSViewRepresentable {
     @ObservedObject var store: PickyReviewStore
+    /// Observed so typing a query repaints the lines without the rest of the window.
+    @ObservedObject var find: PickyReviewFindModel
     @Environment(\.pickyAppFontScale) private var fontScale
     /// Read so a runtime language switch reloads the AppKit-drawn rows.
     @Environment(\.locale) private var locale

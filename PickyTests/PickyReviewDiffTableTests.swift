@@ -390,6 +390,34 @@ struct PickyReviewDiffTableTests {
         return nil
     }
 
+    // MARK: Find
+
+    @Test func findCountsCollapsedFilesAndOpensOneToShowItsMatch() async throws {
+        let store = Self.readingStore()
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        let last = Self.readingFiles[11].path
+        store.toggleCollapsed(path: last)
+        try await Self.settle(host)
+
+        store.find.present()
+        store.find.update(query: "ADDED = 1")
+        #expect(store.find.matches.count == 4, "files 1, 10, 11, and the collapsed 12")
+
+        // Back from the first match wraps around to the one in the collapsed file.
+        store.find.selectPrevious()
+        try await Self.settle(host)
+
+        #expect(!store.collapsedPaths.contains(last), "showing the match opened its file")
+        let matchRow = try #require(store.diffRows.firstIndex {
+            guard case .line(let ref) = $0 else { return false }
+            return ref.file == 11 && store.diffFiles[ref.file].hunks[ref.hunk].lines[ref.line].text == "let added = 12"
+        })
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        #expect(try Self.viewerClip(in: host).bounds.intersects(table.rect(ofRow: matchRow)), "the match is on screen")
+    }
+
     /// Four lines in one hunk: unchanged, removed, added, unchanged.
     private static let selectionFile = PickyReviewFileDiff(path: "Sources/Select.swift", status: .modified, hunks: [
         PickyReviewHunk(header: "@@ -1,3 +1,3 @@", lines: [

@@ -51,6 +51,7 @@ struct PickyReviewWindowView: View {
                             PickyReviewCommitBar(store: store)
                             Divider()
                         }
+                        PickyReviewFindBar(find: store.find, mode: store.mode)
                         switch store.mode {
                         case .changes: PickyReviewChangesPane(store: store)
                         case .files: PickyReviewFilesPane(store: store)
@@ -62,6 +63,7 @@ struct PickyReviewWindowView: View {
             }
         }
         .background(DS.Colors.surface1)
+        .background(PickyReviewFindShortcuts(find: store.find))
         .sheet(isPresented: $isSendSheetPresented) {
             PickyReviewSendSheet(store: store, isPresented: $isSendSheetPresented)
         }
@@ -442,7 +444,7 @@ struct PickyReviewChangesPane: View {
                         )
                     }
                 case .loaded:
-                    PickyReviewDiffTableRepresentable(store: store)
+                    PickyReviewDiffTableRepresentable(store: store, find: store.find)
                 }
             }
         }
@@ -486,7 +488,7 @@ struct PickyReviewFilesPane: View {
             if lines.isEmpty {
                 PickyReviewEmptyState(systemImage: "doc", title: L10n.t("hud.review.file.empty"), detail: nil, actionTitle: nil, action: nil)
             } else {
-                PickyReviewFileTableRepresentable(store: store)
+                PickyReviewFileTableRepresentable(store: store, find: store.find)
             }
         case .loaded(.binary):
             PickyReviewEmptyState(systemImage: "doc.badge.ellipsis", title: L10n.t("hud.review.file.binary"), detail: nil, actionTitle: nil, action: nil)

@@ -176,7 +176,8 @@ function messageMutations(before: Readonly<PickyAgentSession>, after: PickyAgent
 function toolAndStateMutations(before: Readonly<PickyAgentSession>, after: PickyAgentSession, forceReplacement = false): PickySessionProjectionMutation[] {
   const mutations: PickySessionProjectionMutation[] = [];
   const beforeTools = new Map(before.tools.map((tool) => [tool.toolCallId, tool]));
-  if (forceReplacement || before.tools.some((tool) => !after.tools.some((candidate) => candidate.toolCallId === tool.toolCallId))) {
+  const afterToolIDs = new Set(after.tools.map((tool) => tool.toolCallId));
+  if (forceReplacement || before.tools.some((tool) => !afterToolIDs.has(tool.toolCallId))) {
     mutations.push({ type: "toolsSet", tools: after.tools });
   } else {
     for (const tool of after.tools) {
@@ -191,7 +192,8 @@ function toolAndStateMutations(before: Readonly<PickyAgentSession>, after: Picky
 function artifactAndPresentationMutations(before: Readonly<PickyAgentSession>, after: PickyAgentSession, forceReplacement = false): PickySessionProjectionMutation[] {
   const mutations: PickySessionProjectionMutation[] = [];
   const beforeArtifacts = new Map(before.artifacts.map((artifact) => [artifact.id, artifact]));
-  if (forceReplacement || before.artifacts.some((artifact) => !after.artifacts.some((candidate) => candidate.id === artifact.id))) {
+  const afterArtifactIDs = new Set(after.artifacts.map((artifact) => artifact.id));
+  if (forceReplacement || before.artifacts.some((artifact) => !afterArtifactIDs.has(artifact.id))) {
     mutations.push({ type: "artifactsSet", artifacts: after.artifacts });
   } else {
     for (const artifact of after.artifacts) {

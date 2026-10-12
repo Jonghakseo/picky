@@ -329,6 +329,33 @@ struct PickyReviewComment: Identifiable, Equatable {
     }
 }
 
+/// What the Changes viewer draws: its rows and everything they index into,
+/// replaced together. A table reads only the snapshot it last reloaded with,
+/// so AppKit asking for a row before the next reload (a scroll right after a
+/// refresh, before SwiftUI's update) gets a consistent answer instead of an
+/// index past the end of newer arrays.
+struct PickyReviewDiffSnapshot {
+    var rows: [PickyReviewDiffRow] = []
+    var headerRowByFile: [Int: Int] = [:]
+    var maxLineLength = 80
+    var files: [PickyReviewFileDiff] = []
+    var comments: [PickyReviewComment] = []
+    var draft: PickyReviewDraft?
+    var numbering = PickyReviewNumbering.files(.workingTree)
+    var scope: PickyReviewScope?
+    var layout = PickyReviewDiffLayout.unified
+}
+
+/// The Files viewer's counterpart of `PickyReviewDiffSnapshot`.
+struct PickyReviewFileSnapshot {
+    var path: String?
+    var lines: [String] = []
+    var rows: [PickyReviewFileRow] = []
+    var comments: [PickyReviewComment] = []
+    var draft: PickyReviewDraft?
+    var numbering = PickyReviewNumbering.files(.workingTree)
+}
+
 struct PickyReviewDraft: Equatable {
     /// Set when the bubble edits a saved comment instead of adding one.
     var editingCommentID: UUID?

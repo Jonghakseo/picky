@@ -101,7 +101,9 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     private var renderedFontScale: CGFloat = 0
     private var renderedLocale = ""
     private var handledScrollToken = 0
-    private var lines: [String] = []
+    /// The rows and file text, as of the last `reloadData()`.
+    private var snapshot = PickyReviewFileSnapshot()
+    private var lines: [String] { snapshot.lines }
     private var rowByLine: [Int: Int] = [:]
     private var syntaxLanguage: PickyReviewSyntaxLanguage?
     private var syntaxKey: Int?
@@ -124,10 +126,10 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         tableView.delegate = self
         tableView.setAccessibilityLabel(L10n.t("hud.review.files.accessibilityLabel"))
         tableView.isLineRow = { [weak self] row, _ in
-            guard let self, row >= 0, row < self.store.fileRows.count, case .line = self.store.fileRows[row] else { return false }
+            guard let self, row >= 0, row < self.snapshot.rows.count, case .line = self.snapshot.rows[row] else { return false }
             return true
         }
-        tableView.groupOfRow = { [weak self] _ in self?.store.openFilePath }
+        tableView.groupOfRow = { [weak self] _ in self?.snapshot.path }
         tableView.onLineRange = { [weak self] rows, _ in self?.openDraft(rows: rows) }
         tableView.onCommentShortcut = { [weak self] in
             guard let self else { return }
@@ -136,7 +138,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         tableView.onCancelDraft = { [weak self] in self?.store.cancelDraft() }
         tableView.onHoverChange = { [weak self] previous, next in
             guard let self else { return }
-            for row in [previous, next].compactMap({ $0 }) where row < self.store.fileRows.count {
+            for row in [previous, next].compactMap({ $0 }) where row < self.snapshot.rows.count {
                 (self.tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PickyReviewFileLineCell)?.isHovered = row == next
             }
         }
@@ -159,20 +161,20 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             renderedFontScale = fontScale
             renderedLocale = locale
             tableView.setAccessibilityLabel(L10n.t("hud.review.files.accessibilityLabel"))
-            let previousLines = lines
-            if case .loaded(.text(let loaded, _)) = store.openFile { lines = loaded } else { lines = [] }
-            if lines != previousLines || syntaxKey == nil {
-                syntaxLanguage = store.openFilePath.flatMap(PickyReviewSyntaxLanguage.language(forPath:))
-                syntaxKey = syntaxLanguage.map { PickyReviewSyntaxService.fileKey(path: store.openFilePath ?? "", lines: lines, language: $0) }
+            let previous = snapshot
+            snapshot = store.fileSnapshot
+            if snapshot.lines != previous.lines || snapshot.path != previous.path || syntaxKey == nil {
+                syntaxLanguage = snapshot.path.flatMap(PickyReviewSyntaxLanguage.language(forPath:))
+                syntaxKey = syntaxLanguage.map { PickyReviewSyntaxService.fileKey(path: snapshot.path ?? "", lines: snapshot.lines, language: $0) }
             }
             rowByLine = [:]
-            for (row, item) in store.fileRows.enumerated() {
+            for (row, item) in snapshot.rows.enumerated() {
                 if case .line(let number) = item { rowByLine[number] = row }
             }
             updateColumnWidth()
             tableView.reloadData()
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.store.fileRows.isEmpty else { return }
+                guard let self, !self.snapshot.rows.isEmpty else { return }
                 // Coming back from Changes rebuilds this viewer; return to where the reviewer was.
                 if !self.hasRestoredScroll, self.store.fileScrollRequest == nil {
                     self.hasRestoredScroll = true
@@ -182,7 +184,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 self.focusDraftIfNeeded()
             }
         }
-        if let request = store.fileScrollRequest, request.token != handledScrollToken, request.path == store.openFilePath, !store.fileRows.isEmpty {
+        if let request = store.fileScrollRequest, request.token != handledScrollToken, request.path == snapshot.path, !snapshot.rows.isEmpty {
             handledScrollToken = request.token
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -209,17 +211,17 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     }
 
     private func focusDraftIfNeeded() {
-        guard store.pendingDraftFocus, store.draft?.origin == .files else { return }
+        guard store.pendingDraftFocus, snapshot.draft?.origin == .files else { return }
         store.pendingDraftFocus = false
-        guard let row = store.fileRows.firstIndex(of: .draft) else { return }
+        guard let row = snapshot.rows.firstIndex(of: .draft) else { return }
         tableView.scrollRowToVisible(row)
         (tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? PickyReviewDraftCell)?.focus()
     }
 
     @objc private func scrollFrameChanged() {
         updateColumnWidth()
-        let commentRows = IndexSet(store.fileRows.indices.filter {
-            if case .comment = store.fileRows[$0] { return true }
+        let commentRows = IndexSet(snapshot.rows.indices.filter {
+            if case .comment = snapshot.rows[$0] { return true }
             return false
         })
         if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
@@ -233,8 +235,8 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         guard hasRestoredScroll else { return }
         let bounds = scrollView.contentView.bounds
         var row = tableView.row(at: NSPoint(x: bounds.minX + 1, y: bounds.minY + 1))
-        while row >= 0, row < store.fileRows.count {
-            if case .line(let number) = store.fileRows[row] {
+        while row >= 0, row < snapshot.rows.count {
+            if case .line(let number) = snapshot.rows[row] {
                 store.fileTopLine = number
                 return
             }
@@ -251,18 +253,18 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     private func applySyntax(fileKey key: Int) {
         guard key == syntaxKey else { return }
         tableView.enumerateAvailableRowViews { rowView, row in
-            guard row < self.store.fileRows.count, case .line(let number) = self.store.fileRows[row] else { return }
+            guard row < self.snapshot.rows.count, case .line(let number) = self.snapshot.rows[row] else { return }
             (rowView.view(atColumn: 0) as? PickyReviewFileLineCell)?.setSpans(self.syntaxSpans(line: number))
         }
     }
 
     private func openDraft(rows: [Int]) {
         let numbers: [Int] = rows.sorted().compactMap { row in
-            guard row < store.fileRows.count, case .line(let number) = store.fileRows[row] else { return nil }
+            guard row < snapshot.rows.count, case .line(let number) = snapshot.rows[row] else { return nil }
             return number
         }
         tableView.deselectAll(nil)
-        guard let path = store.openFilePath, let start = numbers.min(), let end = numbers.max() else { return }
+        guard let path = snapshot.path, let start = numbers.min(), let end = numbers.max() else { return }
         let anchor = PickyReviewLineAnchor(path: path, side: .new, startLine: start, endLine: end)
         let excerpt = numbers.prefix(3).compactMap { number in
             lines.indices.contains(number - 1) ? lines[number - 1].trimmingCharacters(in: .whitespaces) : nil
@@ -275,14 +277,14 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 
     // MARK: Data source and delegate
 
-    func numberOfRows(in tableView: NSTableView) -> Int { store.fileRows.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { snapshot.rows.count }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        switch store.fileRows[row] {
+        switch snapshot.rows[row] {
         case .line: PickyReviewMetrics.lineHeight
         case .comment(let index):
             PickyReviewCommentLayout.height(
-                for: store.comments[index].text,
+                for: snapshot.comments[index].text,
                 cardWidth: PickyReviewCommentLayout.cardWidth(leading: PickyReviewFileGutter.textX, visibleWidth: scrollView.contentSize.width)
             ) + DS.Spacing.space2
         case .draft: PickyReviewDraftCell.height
@@ -290,7 +292,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        if case .line = store.fileRows[row] { return true }
+        if case .line = snapshot.rows[row] { return true }
         return false
     }
 
@@ -298,15 +300,15 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         let view = tableView.pickyReviewReuse("file-row") { PickyReviewRowView() }
         view.style = .plain
         view.isInDraftRange = false
-        if case .line(let number) = store.fileRows[row], let anchor = store.draft?.anchor, let path = store.openFilePath,
-           anchor.covers(path: path, side: .new, line: number, numbering: store.filesNumbering) {
+        if case .line(let number) = snapshot.rows[row], let anchor = snapshot.draft?.anchor, let path = snapshot.path,
+           anchor.covers(path: path, side: .new, line: number, numbering: snapshot.numbering) {
             view.isInDraftRange = true
         }
         return view
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        switch store.fileRows[row] {
+        switch snapshot.rows[row] {
         case .line(let number):
             let cell = tableView.pickyReviewReuse("file-line") { PickyReviewFileLineCell() }
             let marks = store.openFileMarks
@@ -320,7 +322,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             )
             return cell
         case .comment(let index):
-            let comment = store.comments[index]
+            let comment = snapshot.comments[index]
             let cell = tableView.pickyReviewReuse("file-comment") { PickyReviewCommentCell() }
             cell.configure(comment, placement: .fixed(leading: PickyReviewFileGutter.textX - DS.Spacing.space2))
             let id = comment.id
@@ -335,7 +337,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             return cell
         case .draft:
             let cell = tableView.pickyReviewReuse("file-draft") { PickyReviewDraftCell() }
-            if let draft = store.draft {
+            if let draft = snapshot.draft {
                 cell.configure(
                     label: PickyReviewCommentPresentation.lineLabel(draft.anchor),
                     body: store.draftText,

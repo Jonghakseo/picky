@@ -5,14 +5,16 @@
  *
  * A waiting question is the next thing to do, not a warning: neutral surface,
  * accent border, one primary action. Two or more questions are answered one at
- * a time. Answered or skipped questions collapse to one line that carries the
+ * a time. An answered askUserQuestion keeps its form on screen, locked, so the
+ * context behind the choice stays readable; the header folds it to one line.
+ * Other answered or skipped questions collapse to one line that carries the
  * answer summary and expand on tap, with no controls redrawn.
  */
 import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { PickyExtensionUiRequest, PickyQuestionAnswerRow } from "../../../../src/protocol";
+import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../../../../src/protocol";
 import { CheckCircle, Checkmark, ChevronDown, ChevronRight, MinusCircle, QuestionCircle } from "../icons";
 import { t } from "../i18n";
 import {
@@ -21,6 +23,8 @@ import {
   allowsOther,
   answerSummary,
   answerableMethod,
+  answeredFormState,
+  canShowAnsweredForm,
   displayAnswer,
   formAnswerPayload,
   formQuestionKey,
@@ -42,12 +46,14 @@ export interface QuestionBubbleProps {
   active: boolean;
   /** What the user answered, for the collapsed summary. Absent on skipped questions. */
   answerRows?: PickyQuestionAnswerRow[];
+  /** The submitted askUserQuestion picks, which keep the answered form on screen. */
+  answerValues?: PickyQuestionAnswerValues;
   /** The question was closed without an answer. */
   cancelled?: boolean;
   onAnswer: (value: unknown) => Promise<boolean>;
 }
 
-export function QuestionBubble({ request, active, answerRows, cancelled, onAnswer }: QuestionBubbleProps): JSX.Element {
+export function QuestionBubble({ request, active, answerRows, answerValues, cancelled, onAnswer }: QuestionBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -64,6 +70,10 @@ export function QuestionBubble({ request, active, answerRows, cancelled, onAnswe
     const ok = await onAnswer(value);
     setSubmitting(false);
     setFailed(!ok);
+  }
+
+  if (!active && canShowAnsweredForm(request, answerValues, cancelled === true)) {
+    return <AnsweredQuestion request={request} values={answerValues} answerRows={answerRows} />;
   }
 
   if (!active) {
@@ -468,6 +478,134 @@ function ClosedQuestion({ request, answerRows, cancelled, expanded, onToggle }: 
           </div>
         )
       ) : null}
+    </div>
+  );
+}
+
+interface AnsweredQuestionProps {
+  request: PickyExtensionUiRequest;
+  values: PickyQuestionAnswerValues;
+  answerRows?: PickyQuestionAnswerRow[] | undefined;
+}
+
+/**
+ * The submitted form, locked: the same title, description, step bar and
+ * options the user answered from, with the chosen rows marked and the others
+ * dimmed. One chip per question switches which question is shown. Nothing here
+ * can change the answer. Mirrors `PickyAskUserQuestionLockedFormBody`.
+ */
+function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps): JSX.Element {
+  const questions = request.questions ?? [];
+  const [collapsed, setCollapsed] = useState(false);
+  const [viewed, setViewed] = useState(questions.length - 1);
+  const form = answeredFormState(questions, values);
+  const stepped = usesSteps(questions);
+  const index = Math.min(Math.max(viewed, 0), questions.length - 1);
+  const current = questions[index];
+  // A blank title counts as none, as on the Mac.
+  const title = request.title?.trim() || undefined;
+  const heading = title ?? (stepped || !current ? undefined : current.prompt ?? current.label);
+  const promptIsHeading = title === undefined && !stepped;
+  // Folded, the line names the decision by its title, else by the answers (as the Mac does).
+  const fallbackTitle = heading ?? answerSummary(answerRows) ?? request.prompt ?? "";
+  return (
+    <div class={`q-bubble is-answered${collapsed ? " is-closed" : ""}`} data-question-id={request.id}>
+      <button
+        class="q-collapse"
+        type="button"
+        aria-expanded={!collapsed}
+        aria-label={t(collapsed ? "hud.question.expand" : "hud.question.collapse")}
+        onClick={() => setCollapsed(!collapsed)}
+      >
+        <CheckCircle class="q-head-icon" size={13} />
+        <span class="q-status">{t("hud.question.answered")}</span>
+        {collapsed && fallbackTitle ? <span class="q-collapsed-title">· {fallbackTitle}</span> : null}
+        {collapsed ? <ChevronRight class="q-chevron" /> : <ChevronDown class="q-chevron" />}
+      </button>
+      {collapsed ? null : (
+        <Fragment>
+          {heading ? <div class="q-title">{heading}</div> : null}
+          {request.prompt && request.prompt !== heading ? <div class="q-body">{request.prompt}</div> : null}
+          {request.description ? <div class="q-description">{request.description}</div> : null}
+          {stepped ? (
+            <Fragment>
+              <div class="q-progress" aria-hidden="true">
+                {questions.map((question, step) => (
+                  <span key={formQuestionKey(question, step)} class="is-done" />
+                ))}
+              </div>
+              <div class="q-prev">
+                {questions.map((question, step) => {
+                  const answer = displayAnswer(form, question, step);
+                  const label = question.label ?? question.prompt ?? "";
+                  const value = answer ? (answer.more > 0 ? t("hud.question.answerMore", answer.first, answer.more) : answer.first) : "—";
+                  return (
+                    <button
+                      key={formQuestionKey(question, step)}
+                      class={`q-chip${step === index ? " is-viewing" : ""}`}
+                      type="button"
+                      aria-pressed={step === index}
+                      onClick={() => setViewed(step)}
+                    >
+                      {label ? <span class="q-chip-label">{label}</span> : null}
+                      <span class="q-chip-value">{value}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Fragment>
+          ) : null}
+          {current ? <LockedFields question={current} index={index} form={form} hidePrompt={promptIsHeading} /> : null}
+        </Fragment>
+      )}
+    </div>
+  );
+}
+
+interface LockedFieldsProps {
+  question: FormQuestion;
+  index: number;
+  form: FormState;
+  hidePrompt: boolean;
+}
+
+function LockedFields({ question, index, form, hidePrompt }: LockedFieldsProps): JSX.Element {
+  const key = formQuestionKey(question, index);
+  const prompt = hidePrompt ? undefined : question.prompt ?? question.label;
+  const typed = isOtherSelected(form, question, key) ? (form.other[key] ?? "").trim() : "";
+  const role = question.type === "radio" ? "radio" : "checkbox";
+
+  function row(rowKey: string, label: string, description: string | undefined, selected: boolean): JSX.Element {
+    return (
+      <div key={rowKey} class={`q-opt is-locked${selected ? " is-selected" : " is-unchosen"}`} role={role} aria-checked={selected} aria-disabled="true">
+        <span class={`q-ind ${question.type === "radio" ? "is-radio" : "is-check"}`} aria-hidden="true">
+          {question.type === "checkbox" && selected ? <Checkmark size={9} /> : null}
+        </span>
+        <span class="q-opt-text">
+          <span class="q-opt-label">{label}</span>
+          {description ? <span class="q-opt-desc">{description}</span> : null}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div class="q-q">
+      {prompt ? (
+        <div class="q-prompt-row">
+          <span class="q-prompt">{prompt}</span>
+        </div>
+      ) : null}
+      {question.type === "text" ? (
+        <div class="q-locked-text">{(form.text[key] ?? "").trim() || "—"}</div>
+      ) : (
+        <div class="q-opts" role={question.type === "radio" ? "radiogroup" : "group"}>
+          {(question.options ?? []).map((option) =>
+            row(option.value, option.label, option.description, isOptionSelected(form, question, key, option.value)),
+          )}
+          {typed ? row(OTHER_SENTINEL, typed, t("hud.question.other"), true) : null}
+        </div>
+      )}
     </div>
   );
 }

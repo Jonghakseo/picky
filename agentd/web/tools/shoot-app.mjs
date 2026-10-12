@@ -76,10 +76,17 @@ const SHOTS = [
   { name: "room-question-pinned", url: "/room/main?demo=1", steps: [{ wait: 400 }, { scrollTop: ".room-scroll" }, { wait: 300 }] },
   // Answer on the pinned bar scrolls to the waiting delegation question in the conversation.
   { name: "room-main-answer", url: "/room/main?demo=1", steps: [{ wait: 400 }, { scrollTop: ".room-scroll" }, { wait: 500 }, { click: ".q-pin .q-btn" }, { wait: 900 }] },
+  // Answered form stays on screen locked; a chip shows another question; the header folds it.
+  { name: "room-question-answered", url: "/room/s-release?demo=1", steps: [{ wait: 300 }] },
   {
-    name: "room-question-answered",
+    name: "room-question-answered-chip",
     url: "/room/s-release?demo=1",
-    steps: [{ wait: 300 }, { click: ".q-collapse" }, { wait: 200 }],
+    steps: [{ wait: 300 }, { click: ".q-bubble.is-answered .q-chip:nth-child(2)" }, { wait: 200 }],
+  },
+  {
+    name: "room-question-answered-collapsed",
+    url: "/room/s-release?demo=1",
+    steps: [{ wait: 300 }, { click: ".q-bubble.is-answered .q-collapse" }, { wait: 200 }],
   },
   { name: "room-select-stacked", url: "/room/s-models?demo=1", steps: [{ wait: 300 }] },
   { name: "room-select-inline", url: "/room/s-flags?demo=1", steps: [{ wait: 300 }] },

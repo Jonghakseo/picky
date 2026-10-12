@@ -4,6 +4,8 @@ import type { PickyExtensionUiRequest } from "../../../../src/protocol";
 import {
   OTHER_SENTINEL,
   answerSummary,
+  answeredFormState,
+  canShowAnsweredForm,
   displayAnswer,
   formAnswerPayload,
   isFormComplete,
@@ -161,5 +163,39 @@ describe("collapsed answer summary", () => {
   it("has no summary without recorded answers", () => {
     expect(answerSummary(undefined)).toBeNull();
     expect(answerSummary([{ label: "버전", value: "   " }])).toBeNull();
+  });
+});
+
+describe("answered form", () => {
+  const questions: FormQuestion[] = [
+    { id: "version", type: "radio", label: "버전", options: [{ value: "b2", label: "0.9.3-beta.2" }, { value: "stable", label: "0.9.3" }] },
+    { id: "notes", type: "checkbox", label: "노트", options: [{ value: "lag", label: "HUD 렉 수정" }, { value: "menu", label: "전송 메뉴" }] },
+    { id: "memo", type: "text", label: "공지" },
+  ];
+
+  it("shows exactly the submitted picks, typed answers included", () => {
+    let state = seedFormState(questions);
+    state = selectOption(state, questions[0]!, "version", OTHER_SENTINEL);
+    state = { ...state, other: { ...state.other, version: "0.9.4-rc" } };
+    state = selectOption(state, questions[1]!, "notes", "lag");
+    state = selectOption(state, questions[1]!, "notes", OTHER_SENTINEL);
+    state = { ...state, other: { ...state.other, notes: "표 렌더링" }, text: { memo: "점검 공지" } };
+    const submitted = formAnswerPayload(state, questions).value;
+    // What the daemon records as answerValues (empty answers dropped).
+    const recorded = { version: "0.9.4-rc", notes: ["lag", "표 렌더링"], memo: "점검 공지" };
+    expect(submitted).toEqual(recorded);
+
+    const locked = answeredFormState(questions, recorded);
+    expect(formAnswerPayload(locked, questions).value).toEqual(submitted);
+    expect(displayAnswer(locked, questions[0]!, 0)).toEqual({ first: "0.9.4-rc", more: 0 });
+    expect(displayAnswer(locked, questions[1]!, 1)).toEqual({ first: "HUD 렉 수정", more: 1 });
+  });
+
+  it("is shown only for an answered askUserQuestion with recorded picks", () => {
+    const asked = request({ id: "q", questions });
+    expect(canShowAnsweredForm(asked, { version: "b2" }, false)).toBe(true);
+    expect(canShowAnsweredForm(asked, { version: "b2" }, true)).toBe(false);
+    expect(canShowAnsweredForm(asked, undefined, false)).toBe(false);
+    expect(canShowAnsweredForm(request({ id: "s", method: "select", options: ["a"] }), { q1: "a" }, false)).toBe(false);
   });
 });

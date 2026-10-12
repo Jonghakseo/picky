@@ -42,6 +42,43 @@ struct PickyAskUserQuestionFormState: Equatable {
         }
     }
 
+    /// Rebuilds the form the user submitted from the answer agentd recorded,
+    /// so the answered bubble can show it locked. A value that matches no
+    /// option was typed into "Type your own".
+    static func answered(questions: [PickyExtensionUiQuestion], values: [String: JSONValue]) -> PickyAskUserQuestionFormState {
+        var form = PickyAskUserQuestionFormState()
+        for (index, question) in questions.enumerated() {
+            let key = Self.key(for: question, index: index)
+            let optionValues = Set((question.options ?? []).map(\.value))
+            switch (question.type, values[key]) {
+            case (.radio, .string(let value)?):
+                if optionValues.contains(value) {
+                    form.radioValues[key] = value
+                } else if !value.isEmpty {
+                    form.radioValues[key] = Self.otherSentinel
+                    form.otherValues[key] = value
+                }
+            case (.checkbox, .array(let items)?):
+                let strings = items.compactMap { item -> String? in
+                    if case .string(let string) = item, !string.isEmpty { return string }
+                    return nil
+                }
+                var chosen = Set(strings.filter(optionValues.contains))
+                let typed = strings.filter { !optionValues.contains($0) }
+                if !typed.isEmpty {
+                    chosen.insert(Self.otherSentinel)
+                    form.otherValues[key] = typed.joined(separator: ", ")
+                }
+                form.checkboxValues[key] = chosen
+            case (.text, .string(let value)?):
+                form.textValues[key] = value
+            default:
+                break
+            }
+        }
+        return form
+    }
+
     mutating func selectRadio(question: PickyExtensionUiQuestion, index: Int, value: String) {
         radioValues[Self.key(for: question, index: index)] = value
     }

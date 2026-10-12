@@ -548,6 +548,7 @@ struct PickyConversationListView: View {
                     request: request,
                     cancelledAt: message.cancelledAt,
                     answerRows: message.answerRows,
+                    answerValues: message.answerValues,
                     isActiveRequest: session.pendingExtensionUiRequest?.id == request.id,
                     commands: viewModel,
                     focusRequestID: focusRequestID,

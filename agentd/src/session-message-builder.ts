@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hasActivity } from "./domain/activity-summary.js";
 import { stripAnsiEscapeSequences } from "./domain/ansi.js";
 import { toolImageMessage } from "./domain/tool-image-message.js";
-import type { PickyActivitySummary, PickyAssistantRunMetadata, PickyCommandReceipt, PickyCompactionResult, PickyExtensionUiRequest, PickyMessagePresentation, PickyQuestionAnswerRow, PickySessionMessage, PickySubagentInvocation, PickyToolImage } from "./protocol.js";
+import type { PickyActivitySummary, PickyAssistantRunMetadata, PickyCommandReceipt, PickyCompactionResult, PickyExtensionUiRequest, PickyMessagePresentation, PickyQuestionAnswerRow, PickyQuestionAnswerValues, PickySessionMessage, PickySubagentInvocation, PickyToolImage } from "./protocol.js";
 
 type MessageOrigin = "user" | "main_agent" | "pi_extension";
 
@@ -133,11 +133,13 @@ export class SessionMessageBuilder {
     });
   }
 
-  async recordExtensionAnswer(sessionId: string, requestId: string, answerRows: PickyQuestionAnswerRow[]): Promise<void> {
+  /** Returns whether the question bubble now shows the answer. */
+  async recordExtensionAnswer(sessionId: string, requestId: string, answerRows: PickyQuestionAnswerRow[], answerValues?: PickyQuestionAnswerValues): Promise<boolean> {
     const state = this.stateFor(sessionId);
     const entry = state.journal.find((candidate) => candidate.message.id === requestId);
-    if (!entry || state.removedIds.has(requestId) || entry.message.cancelledAt) return;
-    await this.replaceInternal(sessionId, requestId, { ...entry.message, answerRows });
+    if (!entry || state.removedIds.has(requestId) || entry.message.cancelledAt) return false;
+    await this.replaceInternal(sessionId, requestId, { ...entry.message, answerRows, ...(answerValues ? { answerValues } : {}) });
+    return true;
   }
 
   async recordExtensionNotification(sessionId: string, request: PickyExtensionUiRequest): Promise<void> {
@@ -159,7 +161,8 @@ export class SessionMessageBuilder {
       if (!state.removedIds.has(requestId)) state.cancelledIds.add(requestId);
       return;
     }
-    if (state.removedIds.has(requestId) || entry.message.cancelledAt) return;
+    // A question answered just before an abort keeps its answer; the bubble is its only record.
+    if (state.removedIds.has(requestId) || entry.message.cancelledAt || entry.message.answerRows) return;
     await this.replaceInternal(sessionId, requestId, { ...entry.message, cancelledAt: this.deps.now() });
   }
 

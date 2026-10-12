@@ -6293,6 +6293,37 @@ describe("SessionSupervisor", () => {
     expect(updated.pendingExtensionUiRequest).toBeUndefined();
     expect(updated.logs.includes("extension ui answer: Stop and review")).toBe(true);
     expect(updated.messages?.find((message) => message.id === "ui-form")?.answerRows).toEqual([{ label: "", value: "Stop and review" }]);
+    expect(updated.messages?.find((message) => message.id === "ui-form")?.answerValues).toEqual({ "commit-confirm": "stop" });
+    // The answered question bubble carries the answer; no user bubble repeats it.
+    expect(updated.messages?.some((message) => message.kind === "user_text" && message.text?.includes("Stop and review"))).toBe(false);
+  });
+
+  it("keeps an askUserQuestion answer on its bubble when the session is aborted mid-answer", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-answer-abort-"));
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    const session = await supervisor.create(context("answer then abort"));
+    runtime.handle?.emit({
+      type: "extension_ui",
+      waitsForInput: true,
+      request: {
+        id: "ui-race", sessionId: session.id, method: "askUserQuestion", title: "PR",
+        questions: [{ id: "link", type: "text", prompt: "Which PR?" }],
+        createdAt: "2026-05-01T00:00:00.000Z",
+      },
+    });
+    await waitUntil(() => supervisor.get(session.id)?.pendingExtensionUiRequest?.id === "ui-race");
+    // Abort lands while the answer is still being recorded, before the pending request clears.
+    runtime.handle!.onAnswerExtensionUi = () => { void supervisor.abort(session.id); };
+    await supervisor.answerExtensionUi(session.id, "ui-race", { value: { link: "https://github.com/acme/app/pull/42" } });
+    await waitUntil(() => supervisor.get(session.id)?.status === "cancelled");
+
+    const updated = supervisor.get(session.id)!;
+    const question = updated.messages?.find((message) => message.id === "ui-race");
+    expect(question?.cancelledAt).toBeUndefined();
+    expect(question?.answerValues).toEqual({ link: "https://github.com/acme/app/pull/42" });
+    // The answer has no user bubble of its own, yet its link still surfaces as an artifact.
+    expect(updated.artifacts.some((artifact) => artifact.url === "https://github.com/acme/app/pull/42")).toBe(true);
   });
 
   it("records per-question answer rows on a multi-question form and none on a skipped one", async () => {
@@ -6317,6 +6348,7 @@ describe("SessionSupervisor", () => {
       { label: "버전", value: "0.9.3-beta.2" },
       { label: "노트 항목", value: "HUD 렉 수정, 표 렌더링" },
     ]);
+    expect(supervisor.get(session.id)!.messages?.find((message) => message.id === "ui-rows")?.answerValues).toEqual({ version: "b2", notes: ["lag", "표 렌더링"] });
 
     runtime.handle?.emit({
       type: "extension_ui",
@@ -6826,6 +6858,7 @@ describe("SessionSupervisor", () => {
     expect(supervisor.get(session.id)?.messages?.filter((message) => message.kind === "user_text").map((message) => ({ text: message.text, originatedBy: message.originatedBy }))).toEqual([
       { text: "user steer", originatedBy: "user" },
       { text: "user follow-up", originatedBy: "user" },
+      // An input answer collapses to one line on its question, so the user bubble stays.
       { text: "answer text", originatedBy: "user" },
     ]);
     expect(supervisor.get(pickle.id)?.messages).toMatchObject([{ kind: "user_text", text: "main instructions", originatedBy: "main_agent" }]);

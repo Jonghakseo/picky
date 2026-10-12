@@ -397,7 +397,7 @@ const completedSession = session({
   ],
   messages: [
     message({ id: "r1", kind: "user_text", text: "0.9.3-beta.2 릴리즈 노트 초안 만들어 줘", createdAt: at(130), originatedBy: "user" }),
-    // Answered: the collapsed row shows these answers, and expanding lists them.
+    // Answered: the form stays on screen locked, last question first.
     message({
       id: "r1b",
       kind: "agent_question",
@@ -435,9 +435,11 @@ const completedSession = session({
       }),
       answerRows: [
         { label: "버전", value: "0.9.3-beta.2" },
-        { label: "노트", value: "HUD 렉 수정, 보낼 시점 메뉴, 표 렌더링 지원" },
+        { label: "노트", value: "HUD 렉 수정, 보낼 시점 메뉴, 표 렌더링 지원 문구" },
         { label: "공지", value: "알파 테스터에게 먼저 공지하고 금요일에 정식 배포" },
       ],
+      // The submitted picks keep the answered form on screen, locked.
+      answerValues: { version: "beta", notes: ["hud", "timing", "표 렌더링 지원 문구"], notice: "알파 테스터에게 먼저 공지하고 금요일에 정식 배포" },
     }),
     message({ id: "r2", kind: "agent_text", text: "변경 12건을 기능, 수정, 내부 정리로 나눴어요. 보고서는 [release-0.9.3-beta.2.md](build/reports/release-0.9.3-beta.2.md)에 있어요.", createdAt: at(111) }),
     message({ id: "r3", kind: "agent_activity", createdAt: at(111), activitySnapshot: { read: 9, bash: 4, edit: 0, write: 1, thinking: 0, other: 0, todo: 0, subagent: 0 } }),

@@ -47,7 +47,11 @@ extension CompanionManager {
                     .textSubmissionFailed(message: message, inputID: inputID),
                     correlation: PickyInteractionCorrelation(inputID: inputID, source: .text)
                 )
-                failDirectMessage(inputID: inputID, message: message)
+                if let captureFailureMessage = screenCaptureFailureMessage(for: error) {
+                    failDirectMessage(inputID: inputID, userFacingMessage: captureFailureMessage)
+                } else {
+                    failDirectMessage(inputID: inputID, message: message)
+                }
             }
         }
     }

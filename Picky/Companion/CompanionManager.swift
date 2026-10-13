@@ -1593,9 +1593,10 @@ final class CompanionManager: ObservableObject {
             finishArmedPickleDispatch(dispatch)
             return true
         } catch {
+            let captureFailureMessage = screenCaptureFailureMessage(for: error)
             guard isCurrentArmedPickleDispatch(dispatch) else { return false }
             let message = error.localizedDescription
-            directMessageError = L10n.t("error.directMessage.sendFailed", message)
+            directMessageError = captureFailureMessage ?? L10n.t("error.directMessage.sendFailed", message)
             latestAgentSessionSummary = directMessageError
             screenContextTarget.clearIfCurrent(targetSessionID)
             finishArmedPickleDispatch(dispatch)
@@ -1814,7 +1815,12 @@ final class CompanionManager: ObservableObject {
     }
 
     func failDirectMessage(inputID: UUID, message: String) {
-        directMessageError = L10n.t("error.directMessage.deliverFailed", message)
+        failDirectMessage(inputID: inputID, userFacingMessage: L10n.t("error.directMessage.deliverFailed", message))
+    }
+
+    /// For a failure Picky explains in its own words; the sentence is shown as is.
+    func failDirectMessage(inputID: UUID, userFacingMessage: String) {
+        directMessageError = userFacingMessage
         latestAgentSessionSummary = directMessageError
         completeDirectMessage(inputID: inputID, success: false)
     }

@@ -7,6 +7,7 @@ import AppKit
 import AVFoundation
 import Combine
 import Foundation
+import ScreenCaptureKit
 import Testing
 @testable import Picky
 
@@ -966,6 +967,112 @@ struct PickyCompanionManagerTests {
         try await waitUntil { client.commands.contains { $0.sessionId == "pickle-target" } }
         #expect(selection.screenContextTargetSessionID == "pickle-target")
         #expect(selection.screenContextTargetRevision == newerRevision)
+        manager.stop()
+    }
+
+    /// A capture macOS refused must not be reported as an agent connection
+    /// problem: the reply names the permission, nothing is sent, and the
+    /// screen-content grant is forgotten so Picky Hub asks for it again.
+    @Test func voiceInputWhoseScreenCaptureIsRefusedNamesThePermission() async throws {
+        let client = FakeVoiceClient()
+        var forgotScreenContent = false
+        let permissions = grantedPermissionMonitor(onForgetScreenContent: { forgotScreenContent = true })
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(captureError: screenCaptureDeclinedError()),
+            permissions: permissions
+        )
+
+        manager.handleShortcutTransition(.pressed)
+        manager.submitTranscriptToPickyAgent(transcript: "이 화면 설명해줘")
+
+        let expected = L10n.t("error.screenCapture.permissionDenied")
+        try await waitUntil { manager.latestAgentSessionSummary == expected }
+        #expect(client.submissions.isEmpty)
+        #expect(!client.commands.contains { $0.type == .followUp || $0.type == .steer })
+        #expect(!permissions.hasScreenContent)
+        #expect(forgotScreenContent)
+        manager.stop()
+    }
+
+    @Test func voiceInputWithUnrecognizedCaptureErrorUsesLocalizedContextFailure() async throws {
+        let client = FakeVoiceClient()
+        let permissions = grantedPermissionMonitor()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(
+                captureError: NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+            ),
+            permissions: permissions
+        )
+
+        manager.handleShortcutTransition(.pressed)
+        manager.submitTranscriptToPickyAgent(transcript: "요약해줘")
+
+        let expected = L10n.t("error.directMessage.contextEmpty")
+        try await waitUntil { manager.latestAgentSessionSummary == expected }
+        #expect(client.submissions.isEmpty)
+        #expect(permissions.hasScreenContent)
+        manager.stop()
+    }
+
+    @Test func textRequestWhoseScreenCaptureIsRefusedNamesThePermission() async throws {
+        let client = FakeVoiceClient()
+        let permissions = grantedPermissionMonitor()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(captureError: screenCaptureDeclinedError()),
+            permissions: permissions
+        )
+
+        let sent = await manager.sendDirectMessage("이 화면 요약해줘", source: .quickInput)
+
+        #expect(sent == false)
+        #expect(manager.directMessageError == L10n.t("error.screenCapture.permissionDenied"))
+        #expect(client.submissions.isEmpty)
+        #expect(!permissions.hasScreenContent)
+        manager.stop()
+    }
+
+    @Test func armedPickleTextWhoseScreenCaptureIsRefusedNamesThePermission() async throws {
+        let client = FakeVoiceClient()
+        let selection = FakeVoiceSelectionStore()
+        selection.setScreenContextTarget(sessionID: "pickle-target", sticky: true)
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: selection,
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(captureError: screenCaptureDeclinedError()),
+            permissions: grantedPermissionMonitor()
+        )
+
+        let sent = await manager.sendDirectMessage("이어서 해줘", source: .quickInput)
+
+        #expect(sent == false)
+        #expect(manager.directMessageError == L10n.t("error.screenCapture.permissionDenied"))
+        #expect(!client.commands.contains { $0.sessionId == "pickle-target" })
+        manager.stop()
+    }
+
+    /// Errors that are not named capture failures keep the delivery message
+    /// and its detail, and leave the screen-content grant alone.
+    @Test func textRequestWithUnrecognizedCaptureErrorKeepsDeliveryFailureMessage() async throws {
+        let permissions = grantedPermissionMonitor()
+        let error = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError, userInfo: [NSLocalizedDescriptionKey: "disk full"])
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(captureError: error),
+            permissions: permissions
+        )
+
+        let sent = await manager.sendDirectMessage("요약해줘", source: .quickInput)
+
+        #expect(sent == false)
+        #expect(manager.directMessageError == L10n.t("error.directMessage.deliverFailed", "disk full"))
+        #expect(permissions.hasScreenContent)
         manager.stop()
     }
 
@@ -3572,9 +3679,31 @@ struct PickyCompanionManagerTests {
         )
     }
 
+    private func screenCaptureDeclinedError() -> NSError {
+        NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userDeclined.rawValue)
+    }
+
+    /// A monitor whose probes report every permission granted, including a
+    /// persisted screen-content grant.
+    private func grantedPermissionMonitor(
+        onForgetScreenContent: @escaping @MainActor () -> Void = {}
+    ) -> PickyPermissionMonitor {
+        var probes = PickyPermissionMonitor.Probes()
+        probes.accessibility = { true }
+        probes.screenRecording = { true }
+        probes.microphone = { true }
+        probes.persistedScreenContent = { true }
+        probes.persistScreenContent = {}
+        probes.forgetScreenContent = onForgetScreenContent
+        let monitor = PickyPermissionMonitor(probes: probes, forceMissing: false)
+        monitor.refresh()
+        return monitor
+    }
+
     private func fakeContextCaptureCoordinator(
         screenshots: [PickyScreenshotContext] = [],
         captureGate: FakeCaptureGate? = nil,
+        captureError: Error? = nil,
         onScreenCapture: @escaping @MainActor (PickyScreenContextDisplayOverrides) -> Void = { _ in },
         onContextPreparation: @escaping @MainActor (PickyInkCapture?) -> Void = { _ in }
     ) -> PickyVoiceContextCaptureCoordinator {
@@ -3584,6 +3713,7 @@ struct PickyCompanionManagerTests {
                 if let captureGate {
                     await captureGate.wait()
                 }
+                if let captureError { throw captureError }
                 return []
             },
             contextPreflightCapture: {

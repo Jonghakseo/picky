@@ -4381,6 +4381,68 @@ describe("SessionSupervisor", () => {
     expect(restored?.activitySummary).toEqual({ read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 });
     expect(restored?.logs).toContain("runtime reattached from pi session: /tmp/pi-session.jsonl");
     expect(restored?.logs.some((line) => line.includes("Runtime not attached after daemon restart"))).toBe(false);
+    // The cleared queue never reaches the runtime; the conversation says why the Pickle stopped and
+    // quotes what was not sent, oldest first, instead of letting it disappear.
+    const notices = (restored?.messages ?? []).filter((message) => message.presentation?.code === "sessionInterruptedByRestart");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({
+      kind: "system",
+      presentation: { code: "sessionInterruptedByRestart", params: { detail: "stale steer\n\nstale follow-up" } },
+    });
+    expect(notices[0]?.text).toContain("Not sent:\n\nstale steer\n\nstale follow-up");
+    // The schema drops a presentation it cannot read, so a reload proves the wire shape.
+    const persisted = (await new SessionStore(dir).loadAll()).find((saved) => saved.id === "running-with-pi-file");
+    expect(persisted?.messages?.find((message) => message.presentation?.code === "sessionInterruptedByRestart")?.presentation)
+      .toEqual({ code: "sessionInterruptedByRestart", params: { detail: "stale steer\n\nstale follow-up" } });
+  });
+
+  it("quotes a queued instruction as the user wrote it, not its prompt envelope", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-restart-notice-display-"));
+    const store = new SessionStore(dir);
+    await store.save({
+      id: "running-with-envelope",
+      title: "Running Pickle",
+      status: "running",
+      cwd: "/tmp/project",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:10.000Z",
+      logs: ["Picky handoff: investigate", "pi session: /tmp/pi-session.jsonl"],
+      tools: [],
+      artifacts: [],
+      changedFiles: [],
+      queuedFollowUps: [{ text: "<picky-context>captured screen</picky-context>\nrename the helper", displayText: "rename the helper", enqueuedAt: "2026-05-01T00:00:07.000Z" }],
+      activitySummary: { read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 },
+    });
+    const supervisor = new SessionSupervisor(new ResumableRuntime(), store);
+
+    await supervisor.load();
+
+    const notice = supervisor.get("running-with-envelope")?.messages?.find((message) => message.presentation?.code === "sessionInterruptedByRestart");
+    expect(notice?.presentation).toEqual({ code: "sessionInterruptedByRestart", params: { detail: "rename the helper" } });
+    expect(notice?.text).not.toContain("picky-context");
+  });
+
+  it("adds no restart notice to a Pickle that was not working when Picky stopped", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-restart-notice-idle-"));
+    const store = new SessionStore(dir);
+    await store.save({
+      id: "blocked-with-pi-file",
+      title: "Blocked Pickle",
+      status: "blocked",
+      cwd: "/tmp/project",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:10.000Z",
+      logs: ["Picky handoff: investigate", "pi session: /tmp/pi-session.jsonl"],
+      tools: [],
+      artifacts: [],
+      changedFiles: [],
+      activitySummary: { read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 },
+    });
+    const supervisor = new SessionSupervisor(new ResumableRuntime(), store);
+
+    await supervisor.load();
+
+    expect(supervisor.get("blocked-with-pi-file")?.messages?.some((message) => message.presentation?.code === "sessionInterruptedByRestart") ?? false).toBe(false);
   });
 
   it("hydrates active-branch todo state when reattaching a persisted session", async () => {

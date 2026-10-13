@@ -55,7 +55,7 @@ import { isTerminalStatus } from "./domain/session-status.js";
 import { countSystemMessages, sameTodoState, shouldReattachBlockedSessionOnStartup } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
 import { nextRevision } from "./domain/session-revision-policy.js";
-import { ARCHIVED_SESSION_RETENTION_DAYS, hasQuiescentReleasedAsyncOwner, recoverAsyncSession, shouldResumeIdleAsyncSession, buildArchivedSessionRestartCancellation, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildOrphanedChildRecoverySession, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildUnattachedRuntimeBlock, buildVisibleSession, restoredSessionNeedsCommit, shouldRestoreInterruptedRuntime, shouldPurgeArchivedSession } from "./domain/session-supervisor-projection-policy.js";
+import { ARCHIVED_SESSION_RETENTION_DAYS, hasQuiescentReleasedAsyncOwner, recoverAsyncSession, shouldResumeIdleAsyncSession, buildArchivedSessionRestartCancellation, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildOrphanedChildRecoverySession, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildUnattachedRuntimeBlock, buildVisibleSession, restoredSessionNeedsCommit, shouldRestoreInterruptedRuntime, shouldPurgeArchivedSession } from "./domain/session-supervisor-projection-policy.js";
 import { HANDOFF_PREFIX, FOLLOWUP_PREFIX, STEER_PREFIX, EXTENSION_ANSWER_PREFIX } from "./domain/log-prefixes.js";
 import { settleActiveTools } from "./domain/tool-activity.js";
 import { titleFromContext, withExplicitSessionName } from "./domain/session-title.js";
@@ -295,7 +295,7 @@ export class SessionSupervisor extends EventEmitter {
             continue;
           }
 
-          const resumedHandle = await this.tryResumeRuntimeHandle(session);
+          const resumedHandle = await this.tryResumeRuntimeHandle(session, { afterDaemonRestart: true });
           void this.asyncControls.reopenIdleAdmission(session.id, "restart"); // No-op without an attached owner.
           if (!resumedHandle) {
             const interrupted = await this.interruptedRuntimeLiveStatePatch(session.id);
@@ -1536,7 +1536,11 @@ export class SessionSupervisor extends EventEmitter {
     };
   }
 
-  private async tryResumeRuntimeHandle(session: PickyAgentSession): Promise<RuntimeSessionHandle | undefined> {
+  /**
+   * `afterDaemonRestart` is set only by startup restore, whose sessions a restart really interrupted;
+   * the teardown restart and on-demand resumes must not claim that Picky restarted.
+   */
+  private async tryResumeRuntimeHandle(session: PickyAgentSession, options: { afterDaemonRestart?: boolean } = {}): Promise<RuntimeSessionHandle | undefined> {
     const attached = this.runtimeHandles.get(session.id);
     if (attached) return attached;
     // Checking for an in-flight resume and registering this one must stay one synchronous step.
@@ -1573,11 +1577,19 @@ export class SessionSupervisor extends EventEmitter {
       await this.appendLog(session.id, `runtime reattached from pi session: ${sessionFilePath}`);
       const interrupted = await this.interruptedRuntimeLiveStatePatch(session.id);
       const current = this.mustGet(session.id);
-      await this.patch(session.id, buildRuntimeReattachPatch(
+      const reattachPatch = buildRuntimeReattachPatch(
         current,
         interrupted.patch,
         interrupted.hadPendingExtensionUiRequest,
-      ));
+      );
+      await this.patch(session.id, reattachPatch);
+      // Only a restart that stopped live work blocks the session here; say so in the conversation,
+      // with the input that was queued when Picky stopped. Attaching the fresh runtime already
+      // mirrored its empty queues, so that input is read from the restored `session`.
+      if (options.afterDaemonRestart === true && reattachPatch.status === "blocked") {
+        const notice = buildRestartInterruptionNotice(session);
+        await this.messageBuilder.recordSystemMessage(session.id, notice.text, { presentation: notice.presentation });
+      }
       return handle;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

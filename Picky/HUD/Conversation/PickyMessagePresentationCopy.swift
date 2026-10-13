@@ -26,6 +26,12 @@ extension PickySessionMessage {
         case .providerAuthRequired:
             // Pi's own text asks for `/login`, which Picky does not offer.
             return L10n.t("hud.message.providerAuthRequired")
+        case .sessionInterruptedByRestart:
+            let sentence = L10n.t("hud.message.interruptedByRestart")
+            let unsent = presentation?.params?.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !unsent.isEmpty else { return sentence }
+            // The user's own words, quoted so they read as what they wrote, not as Picky's text.
+            return "\(sentence)\n\n\(L10n.t("hud.message.interruptedByRestart.unsent"))\n\n\(Self.markdownQuote(unsent))"
         case .sessionCompacted, .sessionCompactedAfterOverflow:
             // Normally drawn by the compaction bubble, which owns its own title.
             return L10n.t("hud.compact.done.title")
@@ -58,6 +64,10 @@ extension PickySessionMessage {
     private static func localizedTokenCount(_ value: Double?) -> String {
         guard let value else { return L10n.t("hud.message.tokenCount.unknown") }
         return Int(value.rounded()).formatted(.number.locale(LocaleManager.nonisolatedEffectiveLocale))
+    }
+
+    private static func markdownQuote(_ text: String) -> String {
+        text.components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> \($0)" }.joined(separator: "\n")
     }
 }
 

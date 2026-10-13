@@ -114,6 +114,9 @@ export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
   z.object({ code: z.literal("userBashFailed"), params: z.object({ detail: z.string() }) }),
   // The turn failed because no AI account could authenticate. Pi's own text stays in errorMessage.
   z.object({ code: z.literal("providerAuthRequired") }),
+  // A daemon restart stopped this Pickle mid-work. `detail` quotes the queued input it could not
+  // deliver, verbatim; absent when nothing was queued.
+  z.object({ code: z.literal("sessionInterruptedByRestart"), params: z.object({ detail: z.string() }).optional() }),
 ]);
 export type PickyMessagePresentation = z.infer<typeof PickyMessagePresentationSchema>;
 

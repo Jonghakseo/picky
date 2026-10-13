@@ -491,8 +491,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         PickyHubUpdateInstallConfirmation.present(
             updaterController: updaterController,
             modalHost: hubModalHost,
-            interruptedPickleCount: PickyUpdateRestartPolicy.interruptedPickleCount(
-                statuses: hudSessionViewModel.sessions.map(\.status)
+            impact: PickyUpdateRestartPolicy.impact(
+                of: hudSessionViewModel.sessions.map { (status: $0.status, hasPendingQuestion: $0.pendingExtensionUiRequest != nil) }
             )
         )
     }

@@ -18,9 +18,8 @@ struct PickyReviewSidebar: View {
     @ObservedObject var store: PickyReviewStore
     @State private var query = ""
     @State private var changedOnly = false
-    @State private var collapsedChangeFolders = Set<String>()
-    /// Nil until the listing loads; then folders without changes start collapsed.
-    @State private var collapsedFileFolders: Set<String>?
+    /// Expansion per tree; a filter never writes over it (see `PickyReviewSidebarFolderState`).
+    @State private var folderState = PickyReviewSidebarFolderState()
     /// Held, not observed: only the pinned parts of each row follow scrolling,
     /// so a horizontal scroll never re-renders the whole sidebar.
     @State private var treeScroll = PickyReviewSidebarScrollState()
@@ -48,13 +47,13 @@ struct PickyReviewSidebar: View {
         .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(DS.Colors.surface2.opacity(0.6))
-        .onChange(of: store.listing) { _, _ in collapsedFileFolders = nil }
+        .onChange(of: store.listing) { _, _ in folderState.resetFiles() }
+        .onChange(of: query) { _, _ in folderState.resetFiltered() }
+        .onChange(of: store.mode) { _, _ in folderState.resetFiltered() }
         .onChange(of: store.openFilePath) { _, path in
-            guard let path else { return }
             // A file opened from the diff header reveals its folders.
-            var collapsed = collapsedFileFolders ?? store.defaultCollapsedFileFolders()
-            collapsed.subtract(PickyReviewTreeBuilder.ancestorFolderIDs(of: path))
-            collapsedFileFolders = collapsed
+            guard let path else { return }
+            folderState.reveal(path: path, defaultFiles: { store.defaultCollapsedFileFolders() })
         }
     }
 
@@ -64,7 +63,7 @@ struct PickyReviewSidebar: View {
                 .font(PickyHUDTypography.labelSemibold)
                 .foregroundColor(DS.Colors.textSecondary)
             if store.mode == .changes, !store.diffFiles.isEmpty {
-                Text(L10n.t("hud.review.sidebar.viewedProgress", Int64(store.viewedPaths.count), Int64(store.diffFiles.count)))
+                Text(L10n.t("hud.review.sidebar.viewedProgress", Int64(store.viewedFileCount), Int64(store.diffFiles.count)))
                     .font(PickyHUDTypography.metaMedium)
                     .foregroundColor(DS.Colors.textTertiary)
             }
@@ -104,7 +103,7 @@ struct PickyReviewSidebar: View {
                 Capsule().fill(DS.Colors.surface3)
                 Capsule()
                     .fill(DS.Colors.success)
-                    .frame(width: proxy.size.width * CGFloat(store.viewedPaths.count) / CGFloat(max(store.diffFiles.count, 1)))
+                    .frame(width: proxy.size.width * CGFloat(store.viewedFileCount) / CGFloat(max(store.diffFiles.count, 1)))
             }
         }
         .frame(height: 3)
@@ -117,15 +116,21 @@ struct PickyReviewSidebar: View {
         store.treeNodes(mode: store.mode, query: query, changedOnly: changedOnly)
     }
 
-    private var collapsedFolders: Set<String> {
-        guard query.isEmpty else { return [] }
+    /// Matches how `treeNodes` reads the query, so a blank query is no filter.
+    private var isFiltering: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var folderTree: PickyReviewSidebarFolderState.Tree {
         switch store.mode {
-        case .changes: return collapsedChangeFolders
-        case .files:
-            // A large repository opens with only the folders that hold changes expanded.
-            if changedOnly { return collapsedFileFolders ?? [] }
-            return collapsedFileFolders ?? store.defaultCollapsedFileFolders()
+        case .changes: return .changes
+        case .files: return changedOnly ? .changedFiles : .files
         }
+    }
+
+    /// A large repository opens with only the folders that hold changes expanded.
+    private var collapsedFolders: Set<String> {
+        folderState.collapsed(tree: folderTree, isFiltering: isFiltering, defaultFiles: { store.defaultCollapsedFileFolders() })
     }
 
     private var allFoldersCollapsed: Bool {
@@ -145,20 +150,11 @@ struct PickyReviewSidebar: View {
     }
 
     private func toggleAllFolders() {
-        let next: Set<String> = allFoldersCollapsed ? [] : folderIDs(nodes)
-        switch store.mode {
-        case .changes: collapsedChangeFolders = next
-        case .files: collapsedFileFolders = next
-        }
+        folderState.setAll(collapsed: !allFoldersCollapsed, folders: folderIDs(nodes), tree: folderTree, isFiltering: isFiltering)
     }
 
     private func toggleFolder(_ id: String) {
-        var current = collapsedFolders
-        if current.contains(id) { current.remove(id) } else { current.insert(id) }
-        switch store.mode {
-        case .changes: collapsedChangeFolders = current
-        case .files: collapsedFileFolders = current
-        }
+        folderState.toggle(id, tree: folderTree, isFiltering: isFiltering, defaultFiles: { store.defaultCollapsedFileFolders() })
     }
 
     @ViewBuilder
@@ -206,9 +202,15 @@ struct PickyReviewSidebar: View {
     }
 
     private var emptyText: String {
-        if !query.isEmpty { return L10n.t("hud.review.sidebar.noMatches") }
+        if isFiltering { return L10n.t("hud.review.sidebar.noMatches") }
         switch store.mode {
-        case .changes: return L10n.t(PickyReviewEmptyStatePresentation.titleKey(for: store.scope))
+        case .changes:
+            // An empty tree is only "no changes" when the diff loaded.
+            switch store.diff {
+            case .idle, .loading: return L10n.t("hud.review.loading")
+            case .failed(let message): return message
+            case .loaded: return L10n.t(PickyReviewEmptyStatePresentation.titleKey(for: store.scope))
+            }
         case .files: return store.listing == .loading ? L10n.t("hud.review.loading") : L10n.t("hud.review.sidebar.noFiles")
         }
     }

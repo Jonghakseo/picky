@@ -260,6 +260,162 @@ struct PickyReviewGitServiceTests {
         #expect(PickyReviewNoLinesNotice.message(for: file) == L10n.t("hud.review.notice.modeChanged", "100644", "100755"))
     }
 
+    // MARK: Type changes
+
+    @MainActor @Test func aRegularFileBecomingASymlinkIsOneFileWithBothSidesAndModes() throws {
+        for (before, after) in [(FileKind.regular, FileKind.symlink), (.symlink, .regular)] {
+            let directory = try makeRepository()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            try make(before, at: "switch.txt", content: "old side", in: directory)
+            try git(["add", "."], cwd: directory)
+            try git(["commit", "-m", "base"], cwd: directory)
+            try FileManager.default.removeItem(at: directory.appendingPathComponent("switch.txt"))
+            try make(after, at: "switch.txt", content: "new side", in: directory)
+
+            let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+            // Git reports a type change as two entries for one path; building the diff must not trap on it.
+            let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
+
+            let file = try #require(diff.file(path: "switch.txt"))
+            #expect(diff.files.count == 1)
+            #expect(file.status == .modified)
+            let lines = file.hunks.flatMap(\.lines)
+            #expect(lines.map(\.kind) == [.deletion, .addition])
+            #expect(lines.map(\.text) == ["old side", "new side"])
+            #expect(lines[0].oldNumber == 1 && lines[1].newNumber == 1)
+            #expect(file.oldMode == (before == .regular ? "100644" : "120000"))
+            #expect(file.newMode == (after == .regular ? "100644" : "120000"))
+            #expect(diff.additions == 1 && diff.deletions == 1)
+
+            // Both sides take comments: the stream shows a header, two hunks, and no notice.
+            let rows = PickyReviewDiffRowBuilder.build(files: diff.files, numbering: diff.numbering, collapsedPaths: [], comments: [], draft: nil).rows
+            #expect(rows.filter { if case .hunkHeader = $0 { true } else { false } }.count == 2)
+            #expect(!rows.contains(.notice(file: 0)))
+        }
+    }
+
+    // MARK: Renames
+
+    @MainActor @Test func aCommentOnALineRemovedFromARenamedFileNamesThePathThatExistedAtTheOldSide() async throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = (1...10).map { "line \($0)" }
+        try write(original.joined(separator: "\n") + "\n", to: "old/name.swift", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("new"), withIntermediateDirectories: true)
+        try git(["mv", "old/name.swift", "new/name.swift"], cwd: directory)
+        try write(original.filter { $0 != "line 5" }.joined(separator: "\n") + "\n", to: "new/name.swift", in: directory)
+
+        let sent = SentReviews()
+        let store = PickyReviewStore(context: PickyReviewSessionContext(
+            sessionID: "rename-review", title: "Review", cwd: directory.path,
+            isRunning: { false }, send: { sent.messages.append($0) }
+        ))
+        await store.open(.changes(.uncommitted)).value
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
+        let file = try #require(diff.file(path: "new/name.swift"))
+        #expect(file.previousPath == "old/name.swift")
+        let removed = try #require(file.hunks.flatMap(\.lines).first { $0.kind == .deletion })
+        #expect(removed.text == "line 5")
+
+        // The viewer's own selection path builds the anchor; the store numbers, keeps, and sends it.
+        let anchor = try #require(PickyReviewDraftAnchor.anchor(path: file.path, previousPath: file.previousPath, lines: [removed], side: .old))
+        #expect(store.beginDraft(anchor: anchor, excerpt: removed.text, origin: .changes))
+        store.submitDraft(text: "Why drop this?")
+        let comment = try #require(store.comments.first)
+        #expect(comment.anchor.covers(path: "new/name.swift", side: .old, line: removed.oldNumber, numbering: diff.numbering), "it still shows on the renamed file")
+        // The location the message names exists at the commit it names.
+        let atOldSide = PickyReviewGitService.readFile(repository: repository, path: comment.anchor.revisionPath, revision: comment.anchor.revision)
+        guard case .text(let oldLines, _) = atOldSide else { Issue.record("old path missing at the old side: \(atOldSide)"); return }
+        #expect(oldLines[removed.oldNumber - 1] == "line 5")
+
+        await store.send()
+        let message = try #require(sent.messages.first)
+        #expect(message.contains("## old/name.swift ("))
+        #expect(!message.contains("## new/name.swift"))
+        #expect(message.contains("Why drop this?"))
+    }
+
+    // MARK: Untracked files that are cut off or unreadable
+
+    @MainActor @Test func anUntrackedFileOverTheReadCapSaysItIsPartialAndASmallOneDoesNot() async throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try write("seed\n", to: "seed.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        let row = String(repeating: "a", count: 1023) + "\n"
+        try write(String(repeating: row, count: 1100), to: "big.log", in: directory)
+        try write("small\n", to: "small.txt", in: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
+        let big = try #require(diff.file(path: "big.log"))
+        #expect(big.isTruncated && !(diff.file(path: "small.txt")?.isTruncated ?? true))
+        #expect(big.lineCount < 1100, "only the first part was read")
+
+        // Both the automatic and the explicit open reach the same rows through the real Store.
+        for request in [PickyReviewOpenRequest.automatic, .changes(.uncommitted)] {
+            let store = PickyReviewStore(context: PickyReviewSessionContext(
+                sessionID: "partial-file", title: "Review", cwd: directory.path,
+                isRunning: { false }, send: { _ in }
+            ))
+            await store.open(request).value
+            let bigIndex = try #require(store.diffFiles.firstIndex { $0.path == "big.log" })
+            let smallIndex = try #require(store.diffFiles.firstIndex { $0.path == "small.txt" })
+            func notices(of file: Int) -> Int { store.diffRows.filter { $0 == .truncatedNotice(file: file) }.count }
+
+            // Default: a file this long starts collapsed, and the warning still shows.
+            #expect(store.collapsedPaths.contains("big.log"))
+            #expect(notices(of: bigIndex) == 1)
+            #expect(notices(of: smallIndex) == 0)
+            let collapsedHeader = try #require(store.diffRows.firstIndex(of: .fileHeader(file: bigIndex)))
+            #expect(store.diffRows[collapsedHeader + 1] == .notice(file: bigIndex))
+            #expect(store.diffRows[collapsedHeader + 2] == .truncatedNotice(file: bigIndex))
+            #expect(store.diffRows[collapsedHeader + 3] == .fileGap(file: bigIndex))
+
+            // Expanded: the notice closes the file after the last line shown, once.
+            store.toggleCollapsed(path: "big.log")
+            #expect(notices(of: bigIndex) == 1)
+            let noticeRow = try #require(store.diffRows.firstIndex(of: .truncatedNotice(file: bigIndex)))
+            #expect(store.diffRows[noticeRow + 1] == .fileGap(file: bigIndex))
+            if case .line = store.diffRows[noticeRow - 1] {} else { Issue.record("the notice should follow the last line") }
+
+            // Marked viewed, the file collapses again and the warning stays, once.
+            store.toggleViewed(path: "big.log")
+            #expect(store.collapsedPaths.contains("big.log"))
+            #expect(notices(of: bigIndex) == 1)
+            #expect(notices(of: smallIndex) == 0)
+        }
+    }
+
+    @MainActor @Test func anUnreadableUntrackedFileIsNotReportedAsEmpty() throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try write("seed\n", to: "seed.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try write("secret\n", to: "locked.txt", in: directory)
+        let lockedPath = directory.appendingPathComponent("locked.txt").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedPath)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: lockedPath) }
+        try #require(access(lockedPath, R_OK) != 0, "the unreadable fixture requires an unprivileged test process")
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
+        let file = try #require(diff.file(path: "locked.txt"))
+
+        #expect(file.isUnreadable)
+        #expect(file.hunks.isEmpty)
+        let rows = PickyReviewDiffRowBuilder.build(files: [file], numbering: diff.numbering, collapsedPaths: [], comments: [], draft: nil).rows
+        #expect(rows == [.fileHeader(file: 0), .notice(file: 0), .fileGap(file: 0)])
+        let message = PickyReviewNoLinesNotice.message(for: file)
+        #expect(message != L10n.t("hud.review.notice.emptyFile"))
+        #expect(message == L10n.t("hud.review.file.unreadable"))
+    }
+
     // MARK: Commits
 
     @Test func commitsAreListedNewestFirstWithWhatTheBaseAlreadyHasMarked() throws {
@@ -355,6 +511,24 @@ struct PickyReviewGitServiceTests {
         return directory
     }
 
+    private enum FileKind {
+        case regular
+        case symlink
+    }
+
+    /// A regular file with `content`, or a symlink whose target text is `content`.
+    private func make(_ kind: FileKind, at relativePath: String, content: String, in directory: URL) throws {
+        switch kind {
+        case .regular:
+            try write(content + "\n", to: relativePath, in: directory)
+        case .symlink:
+            try FileManager.default.createSymbolicLink(
+                atPath: directory.appendingPathComponent(relativePath).path,
+                withDestinationPath: content
+            )
+        }
+    }
+
     private func makeRepository() throws -> URL {
         let directory = try makeTemporaryDirectory()
         try configureRepository(directory)
@@ -385,4 +559,9 @@ struct PickyReviewGitServiceTests {
         process.waitUntilExit()
         #expect(process.terminationStatus == 0, "git \(arguments.joined(separator: " "))")
     }
+}
+
+@MainActor
+private final class SentReviews {
+    var messages: [String] = []
 }

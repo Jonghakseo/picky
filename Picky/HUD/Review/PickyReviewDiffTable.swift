@@ -832,7 +832,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
 
     private func fileIndex(ofRow row: Int) -> Int? {
         switch snapshot.rows[row] {
-        case .fileHeader(let file), .notice(let file), .hunkHeader(let file, _), .fileGap(let file): return file
+        case .fileHeader(let file), .notice(let file), .truncatedNotice(let file), .hunkHeader(let file, _), .fileGap(let file): return file
         case .line(let ref): return ref.file
         case .splitLine(let ref): return ref.file
         case .comment(let index):
@@ -870,8 +870,10 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         }
         tableView.deselectAll(nil)
         guard let fileIndex, !lines.isEmpty else { return }
-        let path = snapshot.files[fileIndex].path
-        let anchor = side.map { PickyReviewDraftAnchor.anchor(path: path, lines: lines, side: $0) } ?? PickyReviewDraftAnchor.anchor(path: path, lines: lines)
+        let file = snapshot.files[fileIndex]
+        let path = file.path
+        let anchor = side.map { PickyReviewDraftAnchor.anchor(path: path, previousPath: file.previousPath, lines: lines, side: $0) }
+            ?? PickyReviewDraftAnchor.anchor(path: path, previousPath: file.previousPath, lines: lines)
         guard let anchor else { return }
         let excerpt = lines.prefix(3).map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
         if !store.beginDraft(anchor: anchor, excerpt: excerpt, origin: .changes) {
@@ -1102,7 +1104,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch snapshot.rows[row] {
         case .fileHeader: PickyReviewMetrics.fileHeaderHeight
-        case .notice: PickyReviewMetrics.noticeHeight
+        case .notice, .truncatedNotice: PickyReviewMetrics.noticeHeight
         case .hunkHeader: PickyReviewMetrics.hunkHeight
         case .line, .splitLine: PickyReviewMetrics.lineHeight
         case .comment(let index):
@@ -1136,7 +1138,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         switch snapshot.rows[row] {
         case .fileHeader:
             view.style = .header
-        case .hunkHeader, .notice:
+        case .hunkHeader, .notice, .truncatedNotice:
             view.style = .hunk
         case .line(let ref):
             let file = snapshot.files[ref.file]
@@ -1241,6 +1243,11 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             let path = file.path
             cell.onExpand = { [weak self] in self?.store.toggleCollapsed(path: path) }
             return cell
+        case .truncatedNotice:
+            let cell = tableView.pickyReviewReuse("diff-notice") { PickyReviewNoticeCell() }
+            cell.configure(message: PickyReviewTruncatedNotice.message(), detail: "", expandable: false)
+            cell.onExpand = nil
+            return cell
         case .comment(let index):
             let comment = snapshot.comments[index]
             let cell = tableView.pickyReviewReuse("diff-comment") { PickyReviewCommentCell() }
@@ -1285,8 +1292,10 @@ nonisolated struct PickyReviewHunkRef: Hashable {
 /// layout any line that exists on the new side anchors there, so the comment
 /// also shows in the file viewer; a selection of removed lines anchors on the
 /// old side. In the side-by-side layout the half the selection started in decides.
+/// `previousPath` is the file's name in the old side's commit when it was
+/// renamed; an old-side anchor carries it so the message names a path that exists there.
 enum PickyReviewDraftAnchor {
-    static func anchor(path: String, lines: [PickyReviewDiffLine], side: PickyReviewLineSide) -> PickyReviewLineAnchor? {
+    static func anchor(path: String, previousPath: String? = nil, lines: [PickyReviewDiffLine], side: PickyReviewLineSide) -> PickyReviewLineAnchor? {
         let numbers = lines.compactMap { line -> Int? in
             switch side {
             case .old: line.kind == .addition ? nil : line.oldNumber
@@ -1294,17 +1303,17 @@ enum PickyReviewDraftAnchor {
             }
         }
         guard let start = numbers.min(), let end = numbers.max() else { return nil }
-        return PickyReviewLineAnchor(path: path, side: side, startLine: start, endLine: end)
+        return PickyReviewLineAnchor(path: path, sourcePath: side == .old ? previousPath : nil, side: side, startLine: start, endLine: end)
     }
 
-    static func anchor(path: String, lines: [PickyReviewDiffLine]) -> PickyReviewLineAnchor? {
+    static func anchor(path: String, previousPath: String? = nil, lines: [PickyReviewDiffLine]) -> PickyReviewLineAnchor? {
         let newNumbers = lines.filter { $0.kind != .deletion }.map(\.newNumber)
         if let start = newNumbers.min(), let end = newNumbers.max() {
             return PickyReviewLineAnchor(path: path, side: .new, startLine: start, endLine: end)
         }
         let oldNumbers = lines.map(\.oldNumber)
         guard let start = oldNumbers.min(), let end = oldNumbers.max() else { return nil }
-        return PickyReviewLineAnchor(path: path, side: .old, startLine: start, endLine: end)
+        return PickyReviewLineAnchor(path: path, sourcePath: previousPath, side: .old, startLine: start, endLine: end)
     }
 }
 

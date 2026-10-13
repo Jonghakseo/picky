@@ -142,7 +142,7 @@ nonisolated enum PickyReviewGitService {
         let absolute = URL(fileURLWithPath: root).appendingPathComponent(path).path
         switch PickyGitRepositoryStatus.untrackedFileContent(at: absolute) {
         case .unreadable:
-            return PickyReviewFileDiff(path: path, status: .added, hunks: [])
+            return PickyReviewFileDiff(path: path, status: .added, isUnreadable: true, hunks: [])
         case .binary:
             return PickyReviewFileDiff(path: path, status: .added, isBinary: true, hunks: [])
         case .text(let data, let isTruncated):

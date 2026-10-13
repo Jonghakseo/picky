@@ -140,7 +140,11 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
     let isBinary: Bool
     /// Only the first part of the file could be read (untracked files over the size cap).
     let isTruncated: Bool
-    /// Git's file modes when only they changed or changed along with the content, such as 100644 and 100755.
+    /// The file could not be read at all (an untracked file without read access), so
+    /// its empty hunk list means "unknown", not "empty".
+    let isUnreadable: Bool
+    /// Git's file modes, such as 100644 and 100755: the old side's mode for a
+    /// deleted file or a mode change, the new side's for an added file or a mode change.
     let oldMode: String?
     let newMode: String?
     let hunks: [PickyReviewHunk]
@@ -153,6 +157,7 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
         status: PickyReviewFileStatus,
         isBinary: Bool = false,
         isTruncated: Bool = false,
+        isUnreadable: Bool = false,
         oldMode: String? = nil,
         newMode: String? = nil,
         hunks: [PickyReviewHunk]
@@ -162,6 +167,7 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
         self.status = status
         self.isBinary = isBinary
         self.isTruncated = isTruncated
+        self.isUnreadable = isUnreadable
         self.oldMode = oldMode
         self.newMode = newMode
         self.hunks = hunks
@@ -178,6 +184,44 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
         }
         self.additions = additions
         self.deletions = deletions
+    }
+
+    /// One logical file out of two entries for the same path, which Git emits
+    /// for a type change (regular file ↔ symlink): a deletion of the old
+    /// object and an addition of the new one. Both sides' lines and modes are
+    /// kept, old side first, so nothing the reviewer must judge is dropped.
+    func merging(_ other: PickyReviewFileDiff) -> PickyReviewFileDiff {
+        let mergedStatus: PickyReviewFileStatus = switch (status, other.status) {
+        case (.deleted, .added), (.added, .deleted): .modified
+        default: status
+        }
+        return PickyReviewFileDiff(
+            path: path,
+            previousPath: previousPath ?? other.previousPath,
+            status: mergedStatus,
+            isBinary: isBinary || other.isBinary,
+            isTruncated: isTruncated || other.isTruncated,
+            isUnreadable: isUnreadable || other.isUnreadable,
+            oldMode: oldMode ?? other.oldMode,
+            newMode: newMode ?? other.newMode,
+            hunks: hunks + other.hunks
+        )
+    }
+
+    /// Entries that share a path become one, in the order the path first appears.
+    static func coalesced(_ files: [PickyReviewFileDiff]) -> [PickyReviewFileDiff] {
+        var indexByPath: [String: Int] = [:]
+        var result: [PickyReviewFileDiff] = []
+        result.reserveCapacity(files.count)
+        for file in files {
+            if let index = indexByPath[file.path] {
+                result[index] = result[index].merging(file)
+            } else {
+                indexByPath[file.path] = result.count
+                result.append(file)
+            }
+        }
+        return result
     }
 
     var id: String { path }
@@ -198,8 +242,10 @@ nonisolated struct PickyReviewDiff: Equatable, Sendable {
     init(scope: PickyReviewScope, files: [PickyReviewFileDiff], oldSideCommit: String = PickyReviewGitService.emptyTreeHash) {
         self.scope = scope
         // Every load, including automatic-entry caches and change checks, shares the sidebar order.
-        let nodes = PickyReviewTreeBuilder.build(paths: files.map(\.path))
-        let filesByPath = Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0) })
+        // The sidebar and the stream identify a file by path, so a path appears once.
+        let unique = PickyReviewFileDiff.coalesced(files)
+        let nodes = PickyReviewTreeBuilder.build(paths: unique.map(\.path))
+        let filesByPath = Dictionary(uniqueKeysWithValues: unique.map { ($0.path, $0) })
         self.files = nodes.flatMap(\.filePaths).compactMap { filesByPath[$0] }
         self.oldSideCommit = oldSideCommit
     }
@@ -273,7 +319,12 @@ nonisolated struct PickyReviewNumbering: Hashable, Sendable {
 /// version of it. Line numbers, not row positions, let one comment appear in
 /// the diff and in the file viewer, and in any later diff of the same version.
 nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
+    /// The file as the viewers show it: its current path.
     let path: String
+    /// Where the file lived in the old side's commit when that differs from
+    /// `path` (a renamed file's removed lines). Only set on the old side;
+    /// matching in the viewers keeps using `path`.
+    let sourcePath: String?
     let side: PickyReviewLineSide
     let startLine: Int
     let endLine: Int
@@ -283,8 +334,16 @@ nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
     /// other lines.
     var revision: PickyReviewRevision
 
-    init(path: String, side: PickyReviewLineSide, startLine: Int, endLine: Int, revision: PickyReviewRevision = .workingTree) {
+    init(
+        path: String,
+        sourcePath: String? = nil,
+        side: PickyReviewLineSide,
+        startLine: Int,
+        endLine: Int,
+        revision: PickyReviewRevision = .workingTree
+    ) {
         self.path = path
+        self.sourcePath = sourcePath == path ? nil : sourcePath
         self.side = side
         self.startLine = startLine
         self.endLine = endLine
@@ -295,8 +354,12 @@ nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
     /// stores it. Nil for a side that viewer does not have.
     func numbered(by numbering: PickyReviewNumbering) -> PickyReviewLineAnchor? {
         guard let revision = numbering.revision(for: side) else { return nil }
-        return PickyReviewLineAnchor(path: path, side: side, startLine: startLine, endLine: endLine, revision: revision)
+        return PickyReviewLineAnchor(path: path, sourcePath: sourcePath, side: side, startLine: startLine, endLine: endLine, revision: revision)
     }
+
+    /// The path these line numbers are valid for in `revision`: the old
+    /// side's own name for a renamed file, otherwise `path`.
+    var revisionPath: String { sourcePath ?? path }
 
     /// The commit whose files number this anchor; nil in the working tree.
     var commitHash: String? {

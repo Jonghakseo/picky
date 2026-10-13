@@ -61,7 +61,12 @@ nonisolated enum PickyReviewViewedPolicy {
         var hasher = Hasher()
         hasher.combine(scope)
         hasher.combine(file.status)
+        hasher.combine(file.previousPath)
         hasher.combine(file.isBinary)
+        hasher.combine(file.isTruncated)
+        hasher.combine(file.isUnreadable)
+        hasher.combine(file.oldMode)
+        hasher.combine(file.newMode)
         for hunk in file.hunks {
             hasher.combine(hunk.header)
             for line in hunk.lines {
@@ -92,8 +97,10 @@ nonisolated struct PickyReviewSplitRef: Hashable, Sendable {
 
 nonisolated enum PickyReviewDiffRow: Equatable, Sendable {
     case fileHeader(file: Int)
-    /// Why a file shows no lines: collapsed (large/generated) or binary.
+    /// Why a file shows no lines: collapsed (large/generated), binary, unreadable, or empty.
     case notice(file: Int)
+    /// After the last hunk of a file that was only read in part.
+    case truncatedNotice(file: Int)
     case hunkHeader(file: Int, hunk: Int)
     case line(PickyReviewLineRef)
     case splitLine(PickyReviewSplitRef)
@@ -123,7 +130,7 @@ enum PickyReviewDiffRowBuilder {
         let commentsByAnchor = PickyReviewCommentIndex(comments: comments, editingCommentID: draft?.editingCommentID, numbering: numbering)
         let changesDraft = draft?.origin == .changes ? draft : nil
         var rows: [PickyReviewDiffRow] = []
-        rows.reserveCapacity(files.reduce(0) { $0 + (collapsedPaths.contains($1.path) ? 3 : $1.lineCount + $1.hunks.count + 2) })
+        rows.reserveCapacity(files.reduce(0) { $0 + (collapsedPaths.contains($1.path) ? 4 : $1.lineCount + $1.hunks.count + 2) })
         var headers: [Int: Int] = [:]
         var widest = 80
 
@@ -138,6 +145,8 @@ enum PickyReviewDiffRowBuilder {
             }
             if collapsedPaths.contains(file.path) {
                 if PickyReviewCollapsePolicy.startsCollapsed(file) { rows.append(.notice(file: fileIndex)) }
+                // Collapsing hides the lines, not the fact that they are only the first part of the file.
+                if file.isTruncated { rows.append(.truncatedNotice(file: fileIndex)) }
                 rows.append(.fileGap(file: fileIndex))
                 continue
             }
@@ -176,6 +185,7 @@ enum PickyReviewDiffRowBuilder {
                     }
                 }
             }
+            if file.isTruncated { rows.append(.truncatedNotice(file: fileIndex)) }
             rows.append(.fileGap(file: fileIndex))
         }
         return Output(rows: rows, headerRowByFile: headers, maxLineLength: widest)
@@ -499,9 +509,18 @@ nonisolated enum PickyReviewDeliveryPolicy {
 
 // MARK: - Comments and the message sent to the Pickle
 
+/// What the Changes viewer says about a file whose lines are cut off.
+enum PickyReviewTruncatedNotice {
+    static func message() -> String {
+        L10n.t("hud.review.file.truncated", ByteCountFormatter.string(fromByteCount: Int64(PickyReviewGitService.maxUntrackedFileBytes), countStyle: .file))
+    }
+}
+
 /// What a text file entry without lines says instead.
 enum PickyReviewNoLinesNotice {
     static func message(for file: PickyReviewFileDiff) -> String {
+        // Nothing was read, so "empty" would be a claim the app cannot back.
+        if file.isUnreadable { return L10n.t("hud.review.file.unreadable") }
         if let oldMode = file.oldMode, let newMode = file.newMode, oldMode != newMode {
             return L10n.t("hud.review.notice.modeChanged", oldMode, newMode)
         }
@@ -556,7 +575,8 @@ enum PickyReviewPromptBuilder {
         var order: [Group] = []
         var byGroup: [Group: [PickyReviewComment]] = [:]
         for comment in pending {
-            let group = Group(path: comment.anchor.path, revision: comment.anchor.revision)
+            // A removed line of a renamed file is numbered in the file as it was named then.
+            let group = Group(path: comment.anchor.revisionPath, revision: comment.anchor.revision)
             if byGroup[group] == nil { order.append(group) }
             byGroup[group, default: []].append(comment)
         }

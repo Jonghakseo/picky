@@ -34,6 +34,46 @@ struct PickyMessagePresentationCopyTests {
         }
     }
 
+    // Pi refused the prompt before delivery and its text asks for `/login`, which Picky does not
+    // offer. The bubble says it in Picky's words, offers Connect account, and Retry resends the
+    // original request because nothing reached the model.
+    @Test func refusedSignInOffersConnectAccountAndRetry() throws {
+        let json = """
+        {"id":"m-auth","kind":"agent_error","createdAt":"2026-05-05T00:00:00.000Z","errorMessage":"No API key found for anthropic.","presentation":{"code":"providerAuthRequired"}}
+        """
+        let message = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionMessage.self, from: Data(json.utf8))
+
+        #expect(message.presentation?.code == .providerAuthRequired)
+        #expect(PickyErrorBubbleView.resendsOriginalRequest(message))
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let bubble = PickyErrorBubbleView(message: message, onRetry: {}, onConnectAccount: {})
+            #expect(bubble.displayedErrorMessage == "AI 계정 연결이 필요해 요청을 보내지 못했어요. 계정을 연결한 뒤 다시 시도해 주세요.")
+            #expect(bubble.recoveryChipLabels == ["계정 연결", "다시 시도"])
+        }
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            #expect(PickyErrorBubbleView(message: message, onRetry: {}).recoveryChipLabels == ["Retry"])
+        }
+    }
+
+    // A main reply Picky authored for the same refusal is shown and spoken in Picky's words,
+    // while the reply text keeps the daemon's fallback for older readers.
+    @Test func mainQuickReplyForRefusedSignInDisplaysPickysSentence() throws {
+        let json = #"""
+        {"contextId":"context-auth","text":"Authentication failed for \"anthropic\".","presentation":{"code":"providerAuthRequired"}}
+        """#
+        let reply = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyQuickReplyEvent.self, from: Data(json.utf8))
+        let unknownCode = try JSONDecoder.pickyAgentProtocolDecoder().decode(
+            PickyQuickReplyEvent.self,
+            from: Data(#"{"contextId":"c","text":"Agent reply","presentation":{"code":"fromTheFuture"}}"#.utf8)
+        )
+
+        #expect(reply.text == "Authentication failed for \"anthropic\".")
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            #expect(reply.displayText == "Couldn\u{2019}t send your request because an AI account needs to be connected. Connect one under Connected accounts in Settings, then ask again.")
+        }
+        #expect(unknownCode.displayText == "Agent reply")
+    }
+
     // Pi's own output, extension text, and journals written before the daemon sent codes all
     // arrive without a presentation, and must render exactly as the daemon stored them.
     @Test func messageWithoutAPresentationKeepsTheDaemonText() {

@@ -368,10 +368,10 @@ private struct PickyHubConversationMessage: View {
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             Group {
                 if message.role == .assistant {
-                    PickyMainAgentMarkdownText(markdown: message.text)
+                    PickyMainAgentMarkdownText(markdown: message.displayText)
                         .textSelection(.enabled)
                 } else {
-                    Text(message.text)
+                    Text(message.displayText)
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                         .foregroundColor(PickyHubTheme.Colors.textOnAction)
                         .textSelection(.enabled)

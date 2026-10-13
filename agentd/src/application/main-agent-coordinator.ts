@@ -13,6 +13,7 @@ import type { RuntimeEvent, RuntimeSessionHandle, ThinkingLevel } from "../runti
 import { buildAppendedMainMessageState, projectMainAgentSessionInfo, projectMainReplyMetadata, projectMainRolloverPickleSessions, type MainReplyMetadata } from "../domain/session-supervisor-projection-policy.js";
 import { normalizeDslWhitespace } from "../domain/session-text-policy.js";
 import { cleanFinalAnswer } from "../domain/session-summary.js";
+import { isProviderAuthFailure } from "../domain/failed-turn-presentation.js";
 import { piSessionFilePathFromLogLine } from "../domain/pi-session-files.js";
 import { buildMainAgentRolloverSummary, MAIN_AGENT_COMPACT_IDLE_MS, MAIN_AGENT_MESSAGE_LIMIT, MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES, MAIN_AGENT_SUMMARY_PICKLE_SESSION_LIMIT, mainRolloverReason, normalizeMainAgentState, quickReplyOriginFromContextSource, RETIRED_PICKLE_CLI_CAPABILITIES, type QuickReplyMetadata } from "../domain/main-agent-policy.js";
 import { logAgentd } from "../local-log.js";
@@ -942,7 +943,7 @@ export class MainAgentCoordinator {
     handle.setThinkingLevel(level);
   }
 
-  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string): Promise<void> {
+  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string, presentation?: PickyMainAgentMessage["presentation"]): Promise<void> {
     const trimmed = text.trim();
     if (!trimmed) return;
     const { message, patch } = buildAppendedMainMessageState(
@@ -951,6 +952,7 @@ export class MainAgentCoordinator {
       trimmed,
       new Date().toISOString(),
       MAIN_AGENT_MESSAGE_LIMIT,
+      presentation,
     );
     await this.patchMainState(patch);
     this.deps.emit("mainMessage", message);
@@ -1125,7 +1127,14 @@ export class MainAgentCoordinator {
         const draftSnapshot = this.mainDraft;
         this.mainDraft = "";
         logAgentd("main status", { status: event.status, contextId: this.mainReplyContextId, draftChars: draftSnapshot.length });
-        const rawReply = cleanFinalAnswer(this.mainVisualNarration.hasAnnotationDslTag ? normalizeDslWhitespace(draftSnapshot) : draftSnapshot) ?? (event.status === "failed" ? event.summary : undefined);
+        const draftReply = cleanFinalAnswer(this.mainVisualNarration.hasAnnotationDslTag ? normalizeDslWhitespace(draftSnapshot) : draftSnapshot);
+        const failureSummary = event.status === "failed" ? event.summary : undefined;
+        const rawReply = draftReply ?? failureSummary;
+        // A sign-in Pi refused before delivery reaches the user as Picky's own sentence; the
+        // reply text keeps Pi's wording for the CLI, the web app, and older apps.
+        const replyPresentation = draftReply === undefined && failureSummary !== undefined && isProviderAuthFailure(failureSummary)
+          ? { code: "providerAuthRequired" as const }
+          : undefined;
         if (rawReply) {
           const reply = cleanFinalAnswer(rawReply);
           if (reply) {
@@ -1151,8 +1160,8 @@ export class MainAgentCoordinator {
               // start the next turn while the message is saved and repoint the reply context.
               const replyContextId = this.mainReplyContextId;
               const metadata = this.replyMetadata(replyContextId, didStreamNarration);
-              await this.appendMainMessage("assistant", reply);
-              this.emitQuickReply(replyContextId, reply, metadata);
+              await this.appendMainMessage("assistant", reply, replyPresentation);
+              this.emitQuickReply(replyContextId, reply, replyPresentation ? { ...metadata, presentation: replyPresentation } : metadata);
               this.externalPickleReplyContexts.delete(replyContextId);
             }
           }

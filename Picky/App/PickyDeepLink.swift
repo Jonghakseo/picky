@@ -80,6 +80,9 @@ struct PickyDeepLink: Equatable {
         try? NSRegularExpression(pattern: #"\[[^\]]+\]\((picky://[^\s)]+)\)"#, options: [])
     }()
 
+    /// Connected accounts (Pi sign-ins) at the top of Hub settings' Accounts and agents group.
+    static let connectedAccountsURL = URL(string: "picky://settings/accounts")!
+
     /// The first `[label](picky://...)` link in `text`, if any.
     static func firstMarkdownLinkURL(in text: String) -> URL? {
         guard let regex = markdownLinkPattern else { return nil }
@@ -101,6 +104,7 @@ extension CompanionPanelSettingsRoute {
     static func fromDeepLinkPath(_ path: String) -> CompanionPanelSettingsRoute? {
         switch path {
         case "general": return .general
+        case "accounts", "oauth": return .oauth
         case "mainAgent": return .mainAgent
         case "pickle": return .pickle
         case "overlayAndNotifications": return .overlayAndNotifications

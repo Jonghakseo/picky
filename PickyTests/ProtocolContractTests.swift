@@ -163,6 +163,20 @@ struct ProtocolContractTests {
         #expect(reply.didStreamNarration == true)
     }
 
+    @Test func decodesRefusedSignInPresentationOnAMainReply() throws {
+        let fixture = try #require(try fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "quick-reply-provider-auth-required.event.json"
+        })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))
+        guard case .quickReply(let reply) = envelope.event else {
+            Issue.record("Expected a quickReply event")
+            return
+        }
+        #expect(reply.presentation?.code == .providerAuthRequired)
+        // The daemon's own wording stays for readers that do not know the code.
+        #expect(reply.text.hasPrefix("Authentication failed for"))
+    }
+
     @Test func debugBridgePreservesInputCorrelationAcrossSharedFixtures() throws {
         let urls = try fixtureURLs(in: "contracts/protocol")
         func data(_ name: String) throws -> Data {

@@ -393,6 +393,24 @@ describe("SessionSupervisor", () => {
     expect(supervisor.get(session.id)?.lastSummary).toBe("Cancelled");
   });
 
+  it("journals a sign-in failure with Pi's text and a code the app can act on", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-auth-failure-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("needs an account"));
+    const summary = "No API key found for anthropic.\n\nUse /login to sign in with a subscription, or set an API key.";
+
+    runtime.handle!.emit({ type: "status", status: "failed", summary });
+    await waitUntil(() => supervisor.get(session.id)?.messages?.some((message) => message.kind === "agent_error") === true);
+
+    const error = supervisor.get(session.id)?.messages?.find((message) => message.kind === "agent_error");
+    expect(error?.errorMessage).toBe(summary);
+    expect(error?.presentation).toEqual({ code: "providerAuthRequired" });
+    const persisted = (await new SessionStore(dir).loadAll()).find((saved) => saved.id === session.id);
+    expect(persisted?.messages?.find((message) => message.kind === "agent_error")?.presentation).toEqual({ code: "providerAuthRequired" });
+  });
+
   it("journals a failed direct bash with the shell detail Picky can localize around", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-user-bash-failure-"));
@@ -1700,6 +1718,30 @@ describe("SessionSupervisor", () => {
 
     expect(settledContexts).toEqual(["context-show the save button"]);
     expect(quickReplies).toEqual([]);
+  });
+
+  it("tags a main reply for a refused sign-in so the app can say it, keeping Pi's text", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-auth-failure-"));
+    const store = new SessionStore(dir);
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), store, { mainRuntime });
+    const replies: Array<{ text: string; metadata: { presentation?: unknown } }> = [];
+    supervisor.on("quickReply", (_contextId, text, metadata) => replies.push({ text, metadata }));
+    const summary = "Authentication failed for \"anthropic\". Credentials may have expired or network is unavailable. Run '/login anthropic' to re-authenticate.";
+
+    await supervisor.route(context("summarize this"));
+    mainRuntime.handle?.emit({ type: "status", status: "failed", summary });
+    await waitUntil(() => replies.length === 1);
+
+    expect(replies[0]).toEqual({ text: summary, metadata: expect.objectContaining({ presentation: { code: "providerAuthRequired" } }) });
+    const persisted = (await store.loadMainAgentState()).messages.at(-1);
+    expect(persisted).toMatchObject({ role: "assistant", text: summary, presentation: { code: "providerAuthRequired" } });
+
+    await supervisor.route(context("try again"));
+    mainRuntime.handle?.emit({ type: "status", status: "failed", summary: "Model refused the request" });
+    await waitUntil(() => replies.length === 2);
+    expect(replies[1].metadata.presentation).toBeUndefined();
+    expect((await store.loadMainAgentState()).messages.at(-1)?.presentation).toBeUndefined();
   });
 
   it("emits DSL-clean narration sentences before the final quick reply", async () => {

@@ -13,6 +13,9 @@ struct PickyErrorBubbleView: View {
     // caller chooses whether Retry must resend an undelivered request or send a
     // short continuation prompt for an accepted runtime failure.
     var onRetry: (() -> Void)? = nil
+    // Set with `onRetry` when no AI account could authenticate: opens the
+    // connected accounts in Hub settings before the user tries again.
+    var onConnectAccount: (() -> Void)? = nil
 
     @Environment(\.pickyHUDDetailWidth) private var pickyHUDDetailWidth
 
@@ -48,14 +51,27 @@ struct PickyErrorBubbleView: View {
                         .foregroundColor(DS.Colors.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let onRetry {
-                    recoveryChip(
-                        LocalizedStringKey(recoveryLabelKey),
-                        systemImage: "arrow.clockwise",
-                        accessibilityLabelKey: LocalizedStringKey(recoveryLabelKey + ".accessibilityLabel"),
-                        color: DS.Colors.accentText,
-                        action: onRetry
-                    )
+                if onConnectAccount != nil || onRetry != nil {
+                    HStack(spacing: 6) {
+                        if let onConnectAccount {
+                            recoveryChip(
+                                "hud.error.connectAccount",
+                                systemImage: "person.crop.circle.badge.plus",
+                                accessibilityLabelKey: "hud.error.connectAccount.accessibilityLabel",
+                                color: DS.Colors.accentText,
+                                action: onConnectAccount
+                            )
+                        }
+                        if let onRetry {
+                            recoveryChip(
+                                LocalizedStringKey(recoveryLabelKey),
+                                systemImage: "arrow.clockwise",
+                                accessibilityLabelKey: LocalizedStringKey(recoveryLabelKey + ".accessibilityLabel"),
+                                color: DS.Colors.accentText,
+                                action: onRetry
+                            )
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 10)
@@ -89,12 +105,20 @@ struct PickyErrorBubbleView: View {
     }
 
     private var recoveryLabelKey: String {
-        Self.isRecoverableRuntimeRace(errorMessage: message.errorMessage)
-            ? "hud.error.retry" : "hud.error.continue"
+        Self.resendsOriginalRequest(message) ? "hud.error.retry" : "hud.error.continue"
     }
 
     var recoveryChipLabels: [String] {
-        onRetry == nil ? [] : [L10n.t(recoveryLabelKey)]
+        (onConnectAccount == nil ? [] : [L10n.t("hud.error.connectAccount")])
+            + (onRetry == nil ? [] : [L10n.t(recoveryLabelKey)])
+    }
+
+    /// Whether the failed request never reached the model, so recovery must
+    /// resend it (Retry) instead of continuing the transcript (Continue). The
+    /// bubble label and the conversation's recovery action both read this.
+    static func resendsOriginalRequest(_ message: PickySessionMessage) -> Bool {
+        isRecoverableRuntimeRace(errorMessage: message.errorMessage)
+            || message.presentation?.code == .providerAuthRequired
     }
 
     // Pi SDK `Session.prompt()` re-checks `isStreaming` only before its first

@@ -2237,7 +2237,7 @@ final class CompanionManager: ObservableObject {
             interactionCoordinator.accept(
                 .streamedQuickReplyFinal(
                     contextID: reply.contextId,
-                    text: reply.text,
+                    text: reply.displayText,
                     originSource: originSource,
                     replyKind: replyKind,
                     sessionID: reply.sessionId,
@@ -2254,7 +2254,7 @@ final class CompanionManager: ObservableObject {
             interactionCoordinator.accept(
                 .quickReply(
                     contextID: reply.contextId,
-                    text: reply.text,
+                    text: reply.displayText,
                     originSource: originSource,
                     replyKind: replyKind,
                     sessionID: reply.sessionId,
@@ -2263,8 +2263,8 @@ final class CompanionManager: ObservableObject {
                 correlation: PickyInteractionCorrelation(contextID: reply.contextId, sessionID: reply.sessionId, source: .agent)
             )
         } else {
-            let spoken = sanitizedTextForSpeech(reply.text)
-            finishAwaitingAgentResponse(visibleText: reply.text, spokenText: spoken, enforceMinimumProcessingDuration: true)
+            let spoken = sanitizedTextForSpeech(reply.displayText)
+            finishAwaitingAgentResponse(visibleText: reply.displayText, spokenText: spoken, enforceMinimumProcessingDuration: true)
         }
     }
 

@@ -4,6 +4,7 @@ import { buildSessionProjectionMutations, finalizeTerminalSession, type Terminal
 export { buildSessionProjectionMutations } from "../domain/terminal-session-finalization.js";
 export { commitSessionProjection, projectionCommitRevision, publishSessionProjectionCommit, sessionProjectionCommitMutations, type SessionCommit } from "./session-projection-commit-publisher.js";
 import { cleanFinalAnswer } from "../domain/session-summary.js";
+import { failedTurnPresentation } from "../domain/failed-turn-presentation.js";
 import { hasActivity, zeroActivitySummary } from "../domain/activity-summary.js";
 import { projectionCommitRevision } from "./session-projection-commit-publisher.js";
 import type { RuntimeEvent } from "../runtime/types.js";
@@ -254,13 +255,14 @@ function stageTerminalMessages(
     });
   }
   if (event.status === "failed" && !event.compactionFailed) {
+    // The agent's own summary stays verbatim; Picky's own sentence travels as a localizable code.
+    const presentation = failedTurnPresentation(event.summary);
     messages.push({
       id: `msg-error-${randomUUID()}`,
       kind: "agent_error",
       createdAt: now,
       errorMessage: event.summary ?? "Agent failed",
-      // The agent's own summary stays verbatim; only Picky's no-detail fallback is localizable.
-      ...(event.summary ? {} : { presentation: { code: "agentFailedWithoutDetail" as const } }),
+      ...(presentation ? { presentation } : {}),
     });
   }
   if (event.status === "cancelled") {

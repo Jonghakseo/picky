@@ -359,3 +359,51 @@ struct CompanionPanelPrerequisitesView: View {
 
 
 }
+
+/// Shown in the setup card only after the daemon listed the models Pi can
+/// authenticate and none came back: without a connected account every request
+/// fails, so this is setup like the macOS permissions above.
+struct CompanionPanelAIAccountPrerequisiteRow: View {
+    let connectAccount: () -> Void
+
+    var body: some View {
+        HStack {
+            HStack(spacing: 8) {
+                Image(systemName: "person.crop.circle.badge.exclamationmark")
+                    .pickyFont(size: 12, weight: .medium)
+                    .foregroundColor(DS.Colors.warningText)
+                    .frame(width: 16)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("prereq.aiAccount.title")
+                        .pickyFont(size: 13, weight: .medium)
+                        .foregroundColor(DS.Colors.textSecondary)
+
+                    Text("prereq.aiAccount.detail.missing")
+                        .pickyFont(size: 10)
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pickyHubSelectableText()
+                }
+            }
+
+            Spacer()
+
+            Button(action: connectAccount) {
+                Text("hud.error.connectAccount")
+                    .pickyFont(size: 11, weight: .semibold)
+                    .foregroundColor(DS.Colors.textOnAccent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(DS.Colors.accent)
+                    )
+            }
+            .buttonStyle(.plain)
+            .hoverAffordance()
+            .accessibilityLabel(Text("hud.error.connectAccount.accessibilityLabel"))
+        }
+        .padding(.vertical, 6)
+    }
+}

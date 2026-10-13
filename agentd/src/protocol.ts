@@ -87,10 +87,43 @@ export const PickyContextPacketSchema = z.object({
 
 export type PickyContextPacket = z.infer<typeof PickyContextPacketSchema>;
 
+/**
+ * Semantic identity for a journal entry Picky itself authored (as opposed to Pi, an extension,
+ * a tool, or the user). The app renders these through its own localization catalog, so the
+ * daemon never has to pick a language. `text`/`errorMessage` keep carrying the English wording
+ * for the CLI, for journals written before a code existed, and for any reader that does not know
+ * the code. External strings (a shell failure, Pi's summarization error) travel verbatim in
+ * `params.detail` and are never translated.
+ */
+export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
+  z.object({ code: z.literal("sessionCancelledByUser") }),
+  z.object({ code: z.literal("agentFailedWithoutDetail") }),
+  z.object({ code: z.literal("sessionCompacted") }),
+  z.object({ code: z.literal("sessionCompactedAfterOverflow") }),
+  z.object({
+    code: z.literal("sessionCompactionFailed"),
+    params: z.object({
+      detail: z.string(),
+      // Context usage at the time compaction gave up. `null` tokens means Pi had not reported a
+      // count yet; both fields are absent when the session had no usage snapshot at all.
+      contextTokens: z.number().nullable().optional(),
+      contextWindowTokens: z.number().optional(),
+    }),
+  }),
+  z.object({ code: z.literal("sessionPinnedFromIdlePi") }),
+  z.object({ code: z.literal("userBashFailed"), params: z.object({ detail: z.string() }) }),
+  // The turn failed because no AI account could authenticate. Pi's own text stays in errorMessage.
+  z.object({ code: z.literal("providerAuthRequired") }),
+]);
+export type PickyMessagePresentation = z.infer<typeof PickyMessagePresentationSchema>;
+
 export const PickyMainAgentMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   text: z.string(),
   createdAt: isoTimestamp,
+  // Set only on a reply Picky authored instead of the agent (see PickyMessagePresentationSchema);
+  // `text` keeps the English or verbatim fallback for the CLI, the web app, and older apps.
+  presentation: PickyMessagePresentationSchema.optional().catch(undefined),
 });
 export type PickyMainAgentMessage = z.infer<typeof PickyMainAgentMessageSchema>;
 const PickyMainAgentContextUsageSchema = z.object({
@@ -358,33 +391,6 @@ export const PickyRuntimeModelScopeSchema = z.object({
   reason: z.enum(["advancedPatterns"]).optional(),
 });
 export type PickyRuntimeModelScope = z.infer<typeof PickyRuntimeModelScopeSchema>;
-/**
- * Semantic identity for a journal entry Picky itself authored (as opposed to Pi, an extension,
- * a tool, or the user). The app renders these through its own localization catalog, so the
- * daemon never has to pick a language. `text`/`errorMessage` keep carrying the English wording
- * for the CLI, for journals written before a code existed, and for any reader that does not know
- * the code. External strings (a shell failure, Pi's summarization error) travel verbatim in
- * `params.detail` and are never translated.
- */
-export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
-  z.object({ code: z.literal("sessionCancelledByUser") }),
-  z.object({ code: z.literal("agentFailedWithoutDetail") }),
-  z.object({ code: z.literal("sessionCompacted") }),
-  z.object({ code: z.literal("sessionCompactedAfterOverflow") }),
-  z.object({
-    code: z.literal("sessionCompactionFailed"),
-    params: z.object({
-      detail: z.string(),
-      // Context usage at the time compaction gave up. `null` tokens means Pi had not reported a
-      // count yet; both fields are absent when the session had no usage snapshot at all.
-      contextTokens: z.number().nullable().optional(),
-      contextWindowTokens: z.number().optional(),
-    }),
-  }),
-  z.object({ code: z.literal("sessionPinnedFromIdlePi") }),
-  z.object({ code: z.literal("userBashFailed"), params: z.object({ detail: z.string() }) }),
-]);
-export type PickyMessagePresentation = z.infer<typeof PickyMessagePresentationSchema>;
 
 export const PickyQuestionAnswerRowSchema = z.object({ label: z.string(), value: z.string() });
 export type PickyQuestionAnswerRow = z.infer<typeof PickyQuestionAnswerRowSchema>;
@@ -963,6 +969,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     sessionId: z.string().optional(),
     inputId: z.string().optional(),
     didStreamNarration: z.boolean().optional(),
+    // Same meaning as on PickyMainAgentMessage: the app shows and speaks its own sentence.
+    presentation: PickyMessagePresentationSchema.optional().catch(undefined),
   }),
   EventBaseSchema.extend({ type: z.literal("mainTurnSettled"), contextId: z.string() }),
   EventBaseSchema.extend({

@@ -768,9 +768,12 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
     let sessionId: String?
     let inputId: UUID?
     let didStreamNarration: Bool?
+    /// Set when Picky, not the agent, authored this reply; `text` then keeps the
+    /// daemon's English or verbatim fallback.
+    let presentation: PickyMessagePresentation?
 
     private enum CodingKeys: String, CodingKey {
-        case contextId, text, originSource, replyKind, sessionId, inputId, didStreamNarration
+        case contextId, text, originSource, replyKind, sessionId, inputId, didStreamNarration, presentation
     }
 
     init(
@@ -780,7 +783,8 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
         replyKind: PickyQuickReplyKind? = nil,
         sessionId: String? = nil,
         inputId: UUID? = nil,
-        didStreamNarration: Bool? = nil
+        didStreamNarration: Bool? = nil,
+        presentation: PickyMessagePresentation? = nil
     ) {
         self.contextId = contextId
         self.text = text
@@ -789,6 +793,13 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
         self.sessionId = sessionId
         self.inputId = inputId
         self.didStreamNarration = didStreamNarration
+        self.presentation = presentation
+    }
+
+    /// What the cursor shows and speaks: Picky's own sentence when it authored
+    /// the reply, otherwise the reply text as it arrived.
+    var displayText: String {
+        presentation?.localizedMainReplyText ?? text
     }
 
     init(from decoder: Decoder) throws {
@@ -804,6 +815,8 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
             inputId = nil
         }
         didStreamNarration = try c.decodeIfPresent(Bool.self, forKey: .didStreamNarration)
+        // Never fails the reply: an unknown or malformed presentation decodes as no code.
+        presentation = (try? c.decodeIfPresent(PickyMessagePresentation.self, forKey: .presentation)) ?? nil
     }
 }
 
@@ -959,6 +972,15 @@ struct PickyMainAgentMessage: Codable, Equatable, Identifiable {
     let role: Role
     let text: String
     let createdAt: Date
+    /// Set on a reply Picky authored instead of the agent; `text` keeps the
+    /// daemon's English or verbatim fallback.
+    var presentation: PickyMessagePresentation? = nil
+
+    /// What the conversation shows: Picky's own sentence when it authored the
+    /// reply, otherwise the message text as it arrived.
+    var displayText: String {
+        presentation?.localizedMainReplyText ?? text
+    }
 }
 
 /// Snapshot of where Picky's always-on main agent currently has its Pi

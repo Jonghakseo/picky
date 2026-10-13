@@ -20,6 +20,9 @@ final class PickyMainAgentConversationStore: ObservableObject {
     @Published private(set) var sessionInfo = PickyMainAgentSessionInfo()
     @Published private(set) var modelOptions: [PickyMainAgentModelOption] = []
     @Published private(set) var isLoadingModelOptions = false
+    /// Whether the daemon has answered a model list since launch. Before that an
+    /// empty list says nothing about the user's accounts.
+    @Published private(set) var hasLoadedModelOptions = false
     /// What each Task level runs on automatic, for the settings screen. Nil
     /// until the daemon has a main model to derive it from.
     @Published private(set) var automaticTaskModels: PickyMainTaskAutomaticModels?
@@ -47,6 +50,14 @@ final class PickyMainAgentConversationStore: ObservableObject {
     func applyModelOptions(_ options: [PickyMainAgentModelOption]) {
         modelOptions = options
         isLoadingModelOptions = false
+        hasLoadedModelOptions = true
+    }
+
+    /// The daemon lists only models Pi can authenticate (OAuth sign-ins, API
+    /// keys, and environment keys alike), so an answered empty list means no
+    /// request can run until an account is connected.
+    var hasNoUsableModels: Bool {
+        hasLoadedModelOptions && modelOptions.isEmpty
     }
 
     func failLoadingModelOptions() {

@@ -10,7 +10,7 @@ Picky is menu-bar-first. On launch, click the Picky icon in the macOS menu bar t
 
 Picky runs on Apple Silicon Macs with macOS 14.2 or later. Intel Macs are not supported.
 
-If setup is incomplete, Picky opens Hub automatically and shows the required prerequisites on the Dashboard.
+If setup is incomplete, Picky opens Hub automatically and shows the required prerequisites on the Dashboard. When Picky finds no model it can sign in to, the same card shows an **AI account** row with **Connect account**, which opens **Connected accounts** in Settings.
 
 Picky includes its own Pi runtime, so you do not need to install Pi separately. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings.
 
@@ -267,6 +267,7 @@ Details:
 - A click without movement becomes a dot-shaped click mark; dragging turns it into a freehand stroke.
 - The app underneath does not receive mouse events while Picky owns ink capture. The Quick Input panel and the HUD card stay click-through during **Quick Input** ink capture so you can still interact with them; Push-to-Talk ink capture blocks every surface, Picky's own panels included.
 - Marks are neutral context; Picky does not infer workflows from them.
+- If macOS refuses the screen capture (for example, Screen Recording is off for Picky), the request is not sent and Picky shows why. Allow Picky in System Settings, then try again.
 - Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you always know which screens are captured. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath.
 - The included display set is frozen when you release Push-to-Talk or submit Quick Input. Moving the pointer or changing display topology afterward cannot silently add another screen to that submission.
 - With **Focused screen only** scope, drawing on a second monitor also pulls that monitor into the context for this turn (its edge glow appears as soon as your mark lands on it), so a highlight on a non-focused display is never lost.
@@ -474,7 +475,7 @@ New repository changes mark the refresh button instead of replacing the code whi
 
 Code is colored for Swift, JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`), TypeScript (`.ts`, `.tsx`), JSON, and shell scripts; other files stay in the plain text color. Colors appear a moment after the lines when a file is large.
 
-Drag across code in either view to select text, then press `Cmd + C` to copy it. Click or drag in the line-number gutter to open an inline comment editor right below the selected lines; a selection that spans hunks keeps to the first one, since the lines between hunks are hidden. In the side-by-side layout, the half you start in decides whether the comment is on the old or the new code. `⌘↩` adds the comment and `esc` cancels. If you start a comment while an unfinished one with text is out of view (another scope, a collapsed file, or the other viewer), the unfinished text is saved as a comment instead of being lost. Saved comments can be edited or deleted until they are sent. Each comment belongs to the version of the file its line numbers count in: the working tree, a commit, or, for removed lines, the commit they were removed from (`HEAD` or the fork point when you wrote it). It shows wherever that version is on screen, so after the Pickle commits, a comment on a removed line appears in that commit rather than on other lines. **Send to Pickle** opens a confirmation that lists every unsent comment, including ones from another scope, with **Delete** for each; **Message the Pickle receives** shows the exact text, where each file names the version its line numbers count in and the commented lines are quoted. For a renamed file, comments on removed lines name its path in the old commit. Sending delivers the comments and the optional overall comment as one follow-up; comments added or edited while that send is in progress stay pending for the next send. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Closing the window keeps unsent comments until Picky quits.
+Drag across code in either view to select text, then press `Cmd + C` to copy it. Click or drag in the line-number gutter to open an inline comment editor right below the selected lines; a selection that spans hunks keeps to the first one, since the lines between hunks are hidden. In the side-by-side layout, the half you start in decides whether the comment is on the old or the new code. `⌘↩` adds the comment and `esc` cancels. If you start a comment while an unfinished one with text is out of view (another scope, a collapsed file, or the other viewer), the unfinished text is saved as a comment instead of being lost. Saved comments can be edited or deleted until they are sent. Each comment belongs to the version of the file its line numbers count in: the working tree, a commit, or, for removed lines, the commit they were removed from (`HEAD` or the fork point when you wrote it). It shows wherever that version is on screen, so after the Pickle commits, a comment on a removed line appears in that commit rather than on other lines. **Send to Pickle** opens a confirmation that lists every unsent comment, including ones from another scope, with **Delete** for each; **Message the Pickle receives** shows the exact text, where each file names the version its line numbers count in and the commented lines are quoted. For a renamed file, comments on removed lines name its path in the old commit. Sending delivers the comments and the optional overall comment as one follow-up; comments added or edited while that send is in progress stay pending for the next send. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Unsent comments and the overall comment are kept when you close the window and when Picky quits or updates, and come back the next time you open that Pickle's review. Comments already sent are not kept.
 
 Interactions:
 
@@ -501,15 +502,15 @@ A control stays disabled while its change is in flight, and a failed change show
 | running / queued / waiting_for_input | Steer this agent. |
 | completed / blocked | Send follow-up. |
 | cancelled | Resume with a steer. |
-| failed | Use **Retry** to continue the failed request in the same Pickle. |
+| failed | Steer the same Pickle. The error bubble also offers **Continue** or **Retry**. |
 
-When a runtime request fails, its error bubble shows **Retry**. Retry keeps the existing Pickle transcript and resumes it with a short continuation, so it does not re-send the original request or intentionally repeat completed work. If Pi rejected the original request before it was delivered, Retry safely sends that original request again instead. For manual diagnosis, the card menu's **Copy resume command** reopens the same session in your own terminal.
+When a runtime request fails, its error bubble shows **Continue**. Continue keeps the existing Pickle transcript and resumes it with a short continuation, so it does not re-send the original request or intentionally repeat completed work. If Pi rejected the original request before it was delivered, the bubble shows **Retry**, which safely sends that original request again instead. When the request was rejected because no AI account is connected, the bubble says so and also offers **Connect account**, which opens **Connected accounts** in Settings; connect an account, then use **Retry**. For manual diagnosis, the card menu's **Copy resume command** reopens the same session in your own terminal.
 
 If a Pickle's previous run does not shut down, Picky restarts the Pickle on its own on a copy of its Pi session file. A banner above the composer shows **Restarting this Pickle**, then **Pickle restarted**; work that was in progress does not continue, but you can keep the conversation going. If the restart fails, the banner reads **This Pickle can't continue** and offers **Duplicate and continue**, which starts a new Pickle with the same conversation. A message you send while the Pickle is restarting or has no runtime stays in the composer, with the reason it did not go out. A background task whose stop could not be confirmed stays listed as status unknown, but no longer blocks new messages.
 
 A submitted message appears immediately as a dimmed bubble while delivery is pending. Once accepted, it becomes the normal message in the conversation. If delivery is rejected, the pending bubble disappears and the draft is restored.
 
-If Picky restarts during a response, the interrupted Pickle no longer stays running; send another message to continue. A finished answer remains completed if only its subsequent context compaction was interrupted.
+If Picky restarts during a response, the interrupted Pickle no longer stays running; send another message to continue. The conversation says that a restart stopped it and quotes any steers or follow-ups that were waiting, which are not sent. A finished answer remains completed if only its subsequent context compaction was interrupted.
 
 Keyboard behavior inside the composer:
 
@@ -606,11 +607,11 @@ Directory suggestions can keep the autocomplete open so you can continue drillin
 
 ### 8.8 File and image drops
 
-Drop files or screenshots anywhere on the Pickle card to attach their file paths.
+Drop files or screenshots anywhere on the Pickle card to attach their file paths. You can also paste an image from the clipboard into the composer, such as a screenshot taken with `Control + Shift + Command + 4`; Picky saves it like a dropped image. Text on the clipboard, even when it comes with an image, pastes as text.
 
 Behavior:
 
-- Dropped items become attachment chips above the composer.
+- Dropped and pasted items become attachment chips above the composer.
 - Chips can be removed before sending.
 - On submit, attachment paths are appended to the message.
 
@@ -1138,7 +1139,7 @@ The two completion defaults are independent and do not modify existing Pickles. 
 | Check automatically every 4 hours | Toggle that enables the periodic check. The check only reads the available version; it never downloads. |
 | Check Now | Manual update check when available. |
 
-When a newer version exists, the Dashboard shows it under the greeting. **Update** checks again and downloads the newest version available at that moment, so a release published after the notice appeared is the one you get. The download is reported on the card; when it finishes, Picky asks before restarting if any Pickle is still responding. Restarting stops those responses, and conversations are kept. If you choose **Later**, the card stays hidden for that version.
+When a newer version exists, the Dashboard shows it under the greeting. **Update** checks again and downloads the newest version available at that moment, so a release published after the notice appeared is the one you get. The download is reported on the card; when it finishes, Picky asks before restarting if any Pickle is still responding or has a question waiting for your answer. Restarting stops those responses and cancels those questions, and conversations are kept. If you choose **Later**, the card stays hidden for that version.
 
 A version Picky downloaded before this behavior changed still installs the next time you quit.
 

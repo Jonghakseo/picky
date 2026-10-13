@@ -789,6 +789,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         }
         // Drafts are persisted on a debounce; keep the last keystrokes on quit.
         hudSessionViewModel.composerDraftController.flushPendingDrafts()
+        PickyReviewWindowPresenter.shared.flushUnsentReviews()
         stopMainThreadWatchdog()
         secureSurfaceWindowCoordinator.stop()
         companionManager.stop()

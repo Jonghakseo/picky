@@ -46,7 +46,7 @@ nonisolated enum PickyReviewScopeKind: String, CaseIterable, Sendable {
 }
 
 /// Which version of the files a read targets.
-nonisolated enum PickyReviewRevision: Hashable, Sendable {
+nonisolated enum PickyReviewRevision: Hashable, Sendable, Codable {
     case workingTree
     /// Full commit hash.
     case commit(String)
@@ -291,7 +291,7 @@ nonisolated enum PickyReviewFileContent: Equatable, Sendable {
     case unreadable
 }
 
-nonisolated enum PickyReviewLineSide: String, Hashable, Sendable {
+nonisolated enum PickyReviewLineSide: String, Hashable, Sendable, Codable {
     case old
     case new
 }
@@ -318,7 +318,7 @@ nonisolated struct PickyReviewNumbering: Hashable, Sendable {
 /// Where a comment points: a line range on one side of one file, in one
 /// version of it. Line numbers, not row positions, let one comment appear in
 /// the diff and in the file viewer, and in any later diff of the same version.
-nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
+nonisolated struct PickyReviewLineAnchor: Hashable, Sendable, Codable {
     /// The file as the viewers show it: its current path.
     let path: String
     /// Where the file lived in the old side's commit when that differs from
@@ -377,7 +377,8 @@ nonisolated struct PickyReviewLineAnchor: Hashable, Sendable {
     }
 }
 
-struct PickyReviewComment: Identifiable, Equatable {
+/// Codable so unsent comments survive a restart (`PickyReviewDraftPersistence`).
+nonisolated struct PickyReviewComment: Identifiable, Equatable, Sendable, Codable {
     let id: UUID
     let anchor: PickyReviewLineAnchor
     /// The first commented lines, quoted in the message so the Pickle sees

@@ -663,6 +663,74 @@ struct PickyReviewStoreTests {
         #expect(PickyReviewLayoutPreference.backed(by: settingsStore).loadSidebarWidth() == 352)
     }
 
+    // MARK: Unsent work across restarts
+
+    /// Quitting, updating, or a crash used to drop every unsent comment. A new
+    /// store for the same Pickle (the next launch) now brings them back; sent
+    /// comments and other Pickles' work stay out.
+    @Test func unsentCommentsAndTheOverallNoteSurviveARestart() async throws {
+        let suiteName = "PickyReviewDraftTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]])
+        let anchor = PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1)
+        func store(_ sessionID: String = "pickle", send: @escaping (String) async throws -> Void = { _ in }) -> PickyReviewStore {
+            PickyReviewStore(
+                context: PickyReviewSessionContext(sessionID: sessionID, title: "Pickle", cwd: "/repo", isRunning: { false }, send: send),
+                loader: loader,
+                draftPersistence: .userDefaults(defaults)
+            )
+        }
+
+        let beforeQuit = store()
+        await beforeQuit.open(.changes(.uncommitted)).value
+        beforeQuit.beginDraft(anchor: anchor, excerpt: "new", origin: .changes)
+        beforeQuit.submitDraft(text: "Please rename")
+        beforeQuit.overallComment = "Check the tests too"
+        // The note is typed, so it waits for the debounce instead of saving per keystroke.
+        #expect(PickyReviewDraftPersistence.userDefaults(defaults).load("pickle")?.overallComment == "")
+        beforeQuit.flushDraft()
+
+        let sent = SentMessages()
+        let afterRestart = store(send: { sent.append($0) })
+        #expect(afterRestart.comments.map(\.text) == ["Please rename"])
+        #expect(afterRestart.comments.first?.anchor == anchor)
+        #expect(afterRestart.comments.first?.excerpt == "new")
+        #expect(afterRestart.comments.first?.isSent == false)
+        #expect(afterRestart.overallComment == "Check the tests too")
+        #expect(store("other-pickle").comments.isEmpty)
+
+        await afterRestart.open(.changes(.uncommitted)).value
+        await afterRestart.send()
+        #expect(sent.messages.count == 1)
+        #expect(sent.messages.first?.contains("Please rename") == true)
+
+        let afterDelivery = store()
+        #expect(afterDelivery.comments.isEmpty)
+        #expect(afterDelivery.overallComment.isEmpty)
+        #expect(defaults.object(forKey: PickyReviewDraftPersistence.defaultsKey) == nil)
+    }
+
+    @Test func deletingTheLastUnsentCommentClearsWhatWasSaved() async throws {
+        let suiteName = "PickyReviewDraftTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let persistence = PickyReviewDraftPersistence.userDefaults(defaults)
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            draftPersistence: persistence
+        )
+        await store.open(.changes(.uncommitted)).value
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1), excerpt: "new", origin: .changes)
+        store.submitDraft(text: "Temporary")
+        #expect(persistence.load("pickle")?.comments.map(\.text) == ["Temporary"])
+
+        store.deleteComment(id: try #require(store.comments.first).id)
+
+        #expect(persistence.load("pickle") == nil)
+    }
+
     // MARK: Sending
 
     @Test func anOverallNoteAloneCanBeSentAndClearsAfterDelivery() async throws {

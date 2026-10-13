@@ -172,6 +172,21 @@ struct ElevenLabsSpeechPlaybackProviderTests {
         #expect(configuration.baseURL.absoluteString == "https://api.elevenlabs.io")
     }
 
+    @Test func factoryDefaultsBlankModelAndVoiceToV4FemaleVoice() {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        settings.elevenLabsTTSAPIKey = "el-tts-key"
+
+        let configuration = PickySpeechPlaybackProviderFactory.makeElevenLabsTTSConfiguration(
+            settings: settings,
+            environment: [:]
+        )
+
+        #expect(configuration.isConfigured)
+        #expect(configuration.modelID == "eleven_v4")
+        #expect(configuration.voiceID == "OZ0L6eISlOejga3XjDFt")
+        #expect(configuration.endpoint == .textToDialogue)
+    }
+
     @Test func factoryFallsBackToSTTKeyWhenTTSKeyEmpty() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.elevenLabsTTSAPIKey = ""

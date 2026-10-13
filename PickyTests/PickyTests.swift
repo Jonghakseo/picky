@@ -335,20 +335,20 @@ struct PickyTests {
         ) == .released)
     }
 
-    @Test func elevenLabsTTSDefaultsToMultilingualV2Model() throws {
+    @Test func elevenLabsTTSDefaultsToV4Model() throws {
         let configuration = ElevenLabsSpeechConfiguration(apiKey: "test-key", voiceID: "test-voice")
 
-        #expect(configuration.modelID == "eleven_multilingual_v2")
+        #expect(configuration.modelID == "eleven_v4")
     }
 
-    @Test func elevenLabsTTSMigratesPreviousTurboDefaultToMultilingualV2Model() throws {
+    @Test func elevenLabsTTSMigratesPreviousTurboDefaultToV4Model() throws {
         let configuration = ElevenLabsSpeechConfiguration(
             apiKey: "test-key",
             voiceID: "test-voice",
             modelID: " eleven_turbo_v2 "
         )
 
-        #expect(configuration.modelID == "eleven_multilingual_v2")
+        #expect(configuration.modelID == "eleven_v4")
     }
 
     @Test func elevenLabsTTSKeepsExplicitNonLegacyModelID() throws {

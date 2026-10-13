@@ -25,7 +25,12 @@ enum ElevenLabsSpeechEndpoint: Equatable {
 }
 
 struct ElevenLabsSpeechConfiguration: Equatable {
-    static let defaultModelID = "eleven_multilingual_v2"
+    static let defaultModelID = "eleven_v4"
+    /// "Talia - Warm Soft Guide", the female voice ElevenLabs lists as the
+    /// replacement for the retiring Sarah default voice
+    /// (https://help.elevenlabs.io/hc/en-us/articles/26942950589969).
+    /// Used when neither Settings nor the environment provides a voice ID.
+    static let defaultVoiceID = "OZ0L6eISlOejga3XjDFt"
     private static let legacyPickyDefaultModelIDs: Set<String> = ["eleven_turbo_v2"]
 
     var apiKey: String?
@@ -84,7 +89,7 @@ struct ElevenLabsSpeechConfiguration: Equatable {
 
         return ElevenLabsSpeechConfiguration(
             apiKey: AzureOpenAIKeychainStore.value(for: "ELEVENLABS_API_KEY", environment: environment),
-            voiceID: AzureOpenAIKeychainStore.value(for: "ELEVENLABS_VOICE_ID", environment: environment),
+            voiceID: AzureOpenAIKeychainStore.value(for: "ELEVENLABS_VOICE_ID", environment: environment) ?? defaultVoiceID,
             modelID: AzureOpenAIKeychainStore.value(for: "ELEVENLABS_MODEL_ID", environment: environment) ?? defaultModelID,
             outputFormat: AzureOpenAIKeychainStore.value(for: "ELEVENLABS_OUTPUT_FORMAT", environment: environment) ?? "mp3_44100_128",
             baseURL: baseURL

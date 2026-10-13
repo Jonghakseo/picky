@@ -23,6 +23,16 @@ struct PickyIMETextInput: Equatable {
     let hasMarkedText: Bool
 }
 
+/// Opt-in handling for a Paste the editor's own text paste would ignore, such
+/// as an image on the clipboard. A pasteboard with text the editor reads never
+/// reaches it, so text pastes behave exactly as before.
+struct PickyIMEPasteFallback {
+    /// Whether `paste` would take this pasteboard; also enables Edit > Paste.
+    let canPaste: (NSPasteboard) -> Bool
+    /// Handles the paste. Returns false to fall back to the editor's own paste.
+    let paste: (NSPasteboard) -> Bool
+}
+
 struct PickyIMETextView: NSViewRepresentable {
     @Binding var text: String
     var isFocused: Binding<Bool>? = nil
@@ -50,6 +60,8 @@ struct PickyIMETextView: NSViewRepresentable {
     var onControlP: ((_ shiftPressed: Bool) -> Void)?
     /// Opt-in Command-D action, used only by the Pickle composer for dictation.
     var onCommandD: (() -> Void)?
+    /// Opt-in, used only by the Pickle composer to attach a pasted image.
+    var pasteFallback: PickyIMEPasteFallback?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -167,6 +179,7 @@ struct PickyIMETextView: NSViewRepresentable {
         textView.onEscape = onEscape
         textView.onControlP = onControlP
         textView.onCommandD = onCommandD
+        textView.pasteFallback = pasteFallback
     }
 
     private func applyTemporaryHighlight(to textView: PickyIMENSTextView) {
@@ -295,6 +308,7 @@ final class PickyIMENSTextView: NSTextView {
     var onEscape: (() -> Bool)?
     var onControlP: ((_ shiftPressed: Bool) -> Void)?
     var onCommandD: (() -> Void)?
+    var pasteFallback: PickyIMEPasteFallback?
 
     var routesMarkedTextReturnToReturnHandler = false
 
@@ -339,6 +353,30 @@ final class PickyIMENSTextView: NSTextView {
         onEscape = nil
         onControlP = nil
         onCommandD = nil
+        pasteFallback = nil
+    }
+
+    override func paste(_ sender: Any?) {
+        if pasteUsingFallback(from: .general) { return }
+        super.paste(sender)
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(paste(_:)), fallbackCanPaste(from: .general) { return true }
+        return super.validateMenuItem(menuItem)
+    }
+
+    /// Runs the paste fallback when this editor's own paste would insert
+    /// nothing. Returns whether the fallback took the paste.
+    func pasteUsingFallback(from pasteboard: NSPasteboard) -> Bool {
+        guard fallbackCanPaste(from: pasteboard), let pasteFallback else { return false }
+        return pasteFallback.paste(pasteboard)
+    }
+
+    private func fallbackCanPaste(from pasteboard: NSPasteboard) -> Bool {
+        guard isEditable, let pasteFallback,
+              pasteboard.availableType(from: readablePasteboardTypes) == nil else { return false }
+        return pasteFallback.canPaste(pasteboard)
     }
 
     private func clearUndoHistory() {

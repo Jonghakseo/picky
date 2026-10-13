@@ -8944,7 +8944,7 @@ describe("SessionSupervisor archived session purge", () => {
     expect(supervisor.get("legacy")).toBeUndefined();
   });
 
-  it("deletes archived blocked sessions older than 30 days", async () => {
+  it("keeps archived blocked sessions older than 30 days because they may resume", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-purge-test-"));
     const store = new SessionStore(dir);
     await store.save(baseSession({
@@ -8957,7 +8957,24 @@ describe("SessionSupervisor archived session purge", () => {
     await supervisor.load();
     const now = new Date("2026-02-01T00:00:00.000Z").getTime();
     await purge(supervisor, now);
-    expect(supervisor.get("old-blocked")).toBeUndefined();
+    expect(supervisor.get("old-blocked")).toBeDefined();
+    expect((await store.loadAll()).some((s) => s.id === "old-blocked")).toBe(true);
+  });
+
+  it.each(["failed", "cancelled"] as const)("deletes archived %s sessions older than 30 days", async (status) => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-purge-test-"));
+    const store = new SessionStore(dir);
+    await store.save(baseSession({
+      id: `old-${status}`,
+      status,
+      archived: true,
+      archivedAt: "2026-01-01T00:00:00.000Z",
+    }));
+    const supervisor = new SessionSupervisor(new MockRuntime(), store);
+    await supervisor.load();
+    const now = new Date("2026-02-01T00:00:00.000Z").getTime();
+    await purge(supervisor, now);
+    expect(supervisor.get(`old-${status}`)).toBeUndefined();
   });
 
   it("purges stale archived sessions automatically during load", async () => {

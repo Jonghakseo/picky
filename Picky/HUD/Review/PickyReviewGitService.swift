@@ -98,7 +98,6 @@ nonisolated enum PickyReviewGitService {
                 files.append(untrackedFileDiff(root: repository.root, path: path))
             }
         }
-        files.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         // `base` is a resolved hash, so comments on removed lines keep naming
         // the commit they were written against after `HEAD` moves.
         return PickyReviewDiff(scope: scope, files: files, oldSideCommit: base)

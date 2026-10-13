@@ -533,8 +533,16 @@ final class PickyReviewStore: ObservableObject {
         }
         if diff.value?.scope != scope { diff = .loading }
         do {
-            let loaded = try await loader.loadDiff(repository: repository, scope: scope)
+            let raw = try await loader.loadDiff(repository: repository, scope: scope)
             guard token == diffToken else { return }
+            // Use the sidebar's folder-first traversal for the stream, initial selection, and Find.
+            let nodes = PickyReviewTreeBuilder.build(paths: raw.files.map(\.path))
+            let filesByPath = Dictionary(uniqueKeysWithValues: raw.files.map { ($0.path, $0) })
+            let loaded = PickyReviewDiff(
+                scope: raw.scope,
+                files: nodes.flatMap(\.filePaths).compactMap { filesByPath[$0] },
+                oldSideCommit: raw.oldSideCommit
+            )
             diffsByScope[scope] = loaded
             apply(diff: loaded)
         } catch {

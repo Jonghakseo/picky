@@ -95,6 +95,41 @@ struct PickyReviewStoreTests {
         #expect(store.diffRows.contains(.notice(file: 1)))
     }
 
+    @Test(arguments: [PickyReviewScope.uncommitted, .branch, .commit("c3c3c3c3")])
+    func theDiffStreamFollowsTheSidebarFolderOrder(scope: PickyReviewScope) async {
+        let paths = [
+            "README.md", "src/README.md", "src/app/help/catalog/coupon.ts",
+            "src/app/help/catalog/index.ts", "src/app/help/meta.ts",
+            "src/features/coupon.ts", "tests/case10.ts", "tests/case2.ts", "package.json",
+        ]
+        let files = paths.map { PickyReviewFileDiff(path: $0, status: .modified, hunks: Self.changedFile.hunks) }
+        let store = makeStore(loader: FakeReviewLoader(
+            repository: Self.repository, diffs: [scope: files], commits: Self.history
+        ))
+        let expected = [
+            "src/app/help/catalog/coupon.ts", "src/app/help/catalog/index.ts", "src/app/help/meta.ts",
+            "src/features/coupon.ts", "src/README.md", "tests/case2.ts", "tests/case10.ts",
+            "package.json", "README.md",
+        ]
+
+        await store.open(.changes(scope)).value
+
+        let treePaths = PickyReviewTreeBuilder.flatten(
+            store.treeNodes(mode: .changes, query: "", changedOnly: false), collapsed: []
+        ).compactMap { $0.node.path }
+        #expect(treePaths == expected)
+        #expect(store.currentDiffPath == expected.first)
+        for layout in [PickyReviewDiffLayout.unified, .split] {
+            store.select(layout: layout)
+            let snapshot = store.diffSnapshot
+            let streamPaths = snapshot.rows.compactMap { row -> String? in
+                guard case .fileHeader(let file) = row else { return nil }
+                return snapshot.files[file].path
+            }
+            #expect(streamPaths == expected)
+        }
+    }
+
     @Test func markingAFileViewedCollapsesItAndUnmarkingExpandsIt() async {
         let loader = FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]])
         let store = makeStore(loader: loader)

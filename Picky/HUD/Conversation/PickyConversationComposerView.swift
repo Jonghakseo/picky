@@ -521,7 +521,8 @@ struct PickyConversationComposerView: View {
                 onControlP: { shiftPressed in runtimeControls.cycleModel(direction: shiftPressed ? .backward : .forward, commands: commands, sessionID: session.id) },
                 onCommandD: composerDictation.map { controller in
                     { controller.toggle(sessionID: session.id) }
-                }
+                },
+                pasteFallback: pastedImageFallback
             )
             .frame(height: editorHeight)
             .onChange(of: draft) { _, newValue in
@@ -1064,6 +1065,19 @@ struct PickyConversationComposerView: View {
 
     private var bashAccentColor: Color {
         PickyComposerLabelPolicy.bashAccentColor(for: effectiveBashMode)
+    }
+
+    /// A screenshot or image copied to the clipboard becomes an attachment chip,
+    /// the same as dropping it on the card. Text pastes never reach this.
+    private var pastedImageFallback: PickyIMEPasteFallback {
+        PickyIMEPasteFallback(
+            canPaste: { PickyComposerPastedImage.canAttach(from: $0) },
+            paste: { pasteboard in
+                guard let path = PickyComposerPastedImage.saveAttachment(from: pasteboard) else { return false }
+                appendAttachmentPaths([path])
+                return true
+            }
+        )
     }
 
     private func appendAttachmentPaths(_ paths: [String]) {

@@ -649,6 +649,17 @@ enum PickyConversationFileDrop {
         return destinationURL
     }
 
+    /// Saves image data where dropped images go, with the same naming, for an
+    /// image that arrives another way (Paste).
+    static func writeAttachmentImage(
+        _ data: Data,
+        typeIdentifier: String,
+        suggestedName: String?,
+        destinationDirectory: URL? = nil
+    ) throws -> URL {
+        try writeImageData(data, typeIdentifier: typeIdentifier, suggestedName: suggestedName, destinationDirectory: destinationDirectory)
+    }
+
     private static func writeImageData(
         _ data: Data,
         typeIdentifier: String,

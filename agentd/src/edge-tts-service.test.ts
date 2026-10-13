@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { MsEdgeTTS } from "msedge-tts";
 import { describe, expect, it } from "vitest";
-import { EDGE_TTS_MAX_INPUT_CHARACTERS, EdgeTTSService, EdgeTTSServiceError, escapeSSMLText, type EdgeTTSClient } from "./edge-tts-service.js";
+import { EDGE_TTS_MAX_INPUT_CHARACTERS, EdgeTTSService, EdgeTTSServiceError, escapeSSMLText, type EdgeTTSClient, type EdgeTTSEndpoint } from "./edge-tts-service.js";
 
 function client(overrides: Partial<EdgeTTSClient> = {}): EdgeTTSClient {
   return {
@@ -115,6 +115,82 @@ describe("patched msedge-tts", () => {
 });
 
 describe("EdgeTTSService", () => {
+  it("switches both ways on 403 and keeps the working endpoint for later requests", async () => {
+    let available: EdgeTTSEndpoint = "new";
+    const attempts: EdgeTTSEndpoint[] = [];
+    const service = new EdgeTTSService((endpoint) => client({
+      setMetadata: async () => {
+        attempts.push(endpoint);
+        if (endpoint !== available) throw new Error("Edge TTS WebSocket error: Unexpected server response: 403");
+      },
+      toStream: () => {
+        // A pooled connection may reconnect internally when it has gone idle.
+        if (endpoint !== available) {
+          const stream = new Readable({ read() {} });
+          queueMicrotask(() => stream.destroy(new Error("Unexpected server response: 403")));
+          attempts.push(endpoint);
+          return { audioStream: stream };
+        }
+        return { audioStream: Readable.from([Buffer.from(endpoint)]) };
+      },
+    }));
+    try {
+      await expect(service.synthesize("one", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("new"));
+      // Another voice needs a new connection and must start at the remembered endpoint.
+      await expect(service.synthesize("two", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("new"));
+      available = "legacy";
+      await expect(service.synthesize("three", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("legacy"));
+      await expect(service.synthesize("four", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("legacy"));
+      expect(attempts).toEqual(["legacy", "new", "new", "new", "legacy", "legacy"]);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it("tries each endpoint only once when both return 403 and closes failed clients", async () => {
+    const attempts: EdgeTTSEndpoint[] = [];
+    let closed = 0;
+    const service = new EdgeTTSService((endpoint) => client({
+      setMetadata: async () => {
+        attempts.push(endpoint);
+        throw new Error("Unexpected server response: 403");
+      },
+      close: () => { closed += 1; },
+    }));
+    await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
+    expect(attempts).toEqual(["legacy", "new"]);
+    expect(closed).toBe(2);
+    // Neither endpoint succeeded, so do not remember the failed fallback.
+    await expect(service.synthesize("again", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
+    expect(attempts).toEqual(["legacy", "new", "legacy", "new"]);
+  });
+
+  it.each(["Unexpected server response: 429", "Unexpected server response: 503", "ECONNRESET"])(
+    "does not switch endpoints for %s", async (message) => {
+      const attempts: EdgeTTSEndpoint[] = [];
+      const service = new EdgeTTSService((endpoint) => {
+        attempts.push(endpoint);
+        return client({ setMetadata: async () => { throw new Error(message); } });
+      });
+      await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
+      expect(attempts).toEqual(["legacy"]);
+    },
+  );
+
+  it("does not open the fallback after cancellation races with a 403", async () => {
+    const controller = new AbortController();
+    const attempts: EdgeTTSEndpoint[] = [];
+    const service = new EdgeTTSService((endpoint) => {
+      attempts.push(endpoint);
+      return client({ setMetadata: async () => {
+        controller.abort();
+        throw new Error("Unexpected server response: 403");
+      } });
+    });
+    await expect(service.synthesize("hello", "ko-KR-SunHiNeural", controller.signal)).rejects.toMatchObject({ statusCode: 499 });
+    expect(attempts).toEqual(["legacy"]);
+  });
+
   it("escapes text before giving it to the package SSML template", async () => {
     let streamedInput: string | undefined;
     const service = new EdgeTTSService(() => client({

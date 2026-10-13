@@ -6,10 +6,16 @@ import { EdgeTTSService } from "./edge-tts-service.js";
 describe.skipIf(process.env.PICKY_EDGE_TTS_LIVE_TEST !== "1")("Edge TTS live smoke", () => {
   it("lists voices and synthesizes a generic Korean phrase", async () => {
     const service = new EdgeTTSService();
-    const voices = await service.listVoices();
-    expect(voices.some((voice) => voice.shortName === "ko-KR-SunHiNeural")).toBe(true);
+    try {
+      const voices = await service.listVoices();
+      expect(voices.some((voice) => voice.shortName === "ko-KR-SunHiNeural")).toBe(true);
 
-    const audio = await service.synthesize("안녕하세요.", "ko-KR-SunHiNeural");
-    expect(audio.length).toBeGreaterThan(0);
-  }, 45_000);
+      const audio = await service.synthesize("안녕하세요.", "ko-KR-SunHiNeural");
+      expect(audio.length).toBeGreaterThan(0);
+      const nextAudio = await service.synthesize("다시 안녕하세요.", "ko-KR-SunHiNeural");
+      expect(nextAudio.length).toBeGreaterThan(0);
+    } finally {
+      service.dispose();
+    }
+  }, 90_000);
 });

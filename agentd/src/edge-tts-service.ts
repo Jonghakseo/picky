@@ -15,7 +15,24 @@ interface EdgeTTSStreamResult {
   audioStream: Readable;
 }
 
+export type EdgeTTSEndpoint = "legacy" | "new";
+
+function createEdgeClient(endpoint: EdgeTTSEndpoint): EdgeTTSClient {
+  return new MsEdgeTTS({
+    transformSynthUrl: (original) => {
+      if (endpoint === "legacy") return original;
+      const url = new URL(original);
+      url.hostname = "api.msedgeservices.com";
+      url.pathname = "/tts/cognitiveservices/websocket/v1";
+      url.searchParams.set("Ocp-Apim-Subscription-Key", url.searchParams.get("TrustedClientToken")!);
+      url.searchParams.delete("TrustedClientToken");
+      return url.toString();
+    },
+  });
+}
+
 interface PooledClient {
+  endpoint: EdgeTTSEndpoint;
   client: EdgeTTSClient;
   voice: string;
   busy: boolean;
@@ -33,8 +50,9 @@ export class EdgeTTSServiceError extends Error {
   constructor(
     message: string,
     readonly statusCode = 502,
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, { cause });
     this.name = "EdgeTTSServiceError";
   }
 }
@@ -49,15 +67,16 @@ export class EdgeTTSService {
   // ~200ms WS handshake + metadata round-trip (measured), which dominates the
   // ~330ms total for short sentences.
   private readonly pool: PooledClient[] = [];
+  private preferredEndpoint: EdgeTTSEndpoint = "legacy";
 
   constructor(
-    private readonly createClient: () => EdgeTTSClient = () => new MsEdgeTTS(),
+    private readonly createClient: (endpoint: EdgeTTSEndpoint) => EdgeTTSClient = createEdgeClient,
     private readonly timeoutMs = EDGE_TTS_TIMEOUT_MS,
     private readonly maxPoolSize = 4,
   ) {}
 
   async listVoices(): Promise<EdgeTTSVoice[]> {
-    const client = this.createClient();
+    const client = this.createClient("legacy");
     try {
       const voices = await withClientTimeout(client.getVoices(), client, this.timeoutMs);
       return voices
@@ -79,7 +98,23 @@ export class EdgeTTSService {
   async synthesize(input: string, voice: string, signal?: AbortSignal): Promise<Buffer> {
     const text = validatedInput(input);
     const voiceName = validatedVoice(voice);
-    const pooled = this.acquire(voiceName);
+    const endpoint = this.preferredEndpoint;
+    try {
+      return await this.synthesizeAt(text, voiceName, endpoint, signal);
+    } catch (error) {
+      if (signal?.aborted || !isForbiddenHandshake(error)) throw error;
+      const fallback = endpoint === "legacy" ? "new" : "legacy";
+      const audio = await this.synthesizeAt(text, voiceName, fallback, signal);
+      // Only a successful fallback changes the default. A late success from
+      // another request must not undo a newer endpoint choice.
+      if (this.preferredEndpoint === endpoint) this.preferredEndpoint = fallback;
+      return audio;
+    }
+  }
+
+  private async synthesizeAt(text: string, voiceName: string, endpoint: EdgeTTSEndpoint, signal?: AbortSignal): Promise<Buffer> {
+    if (signal?.aborted) throw new EdgeTTSServiceError("Microsoft Edge speech synthesis was cancelled.", 499);
+    const pooled = this.acquire(voiceName, endpoint);
 
     try {
       // Configure (and open the WS) only once per pooled client. msedge-tts'
@@ -115,13 +150,13 @@ export class EdgeTTSService {
     }
   }
 
-  private acquire(voice: string): PooledClient {
-    const idle = this.pool.find((entry) => !entry.busy && entry.voice === voice);
+  private acquire(voice: string, endpoint: EdgeTTSEndpoint): PooledClient {
+    const idle = this.pool.find((entry) => !entry.busy && entry.voice === voice && entry.endpoint === endpoint);
     if (idle) {
       idle.busy = true;
       return idle;
     }
-    const pooled: PooledClient = { client: this.createClient(), voice, busy: true, configured: false };
+    const pooled: PooledClient = { client: this.createClient(endpoint), endpoint, voice, busy: true, configured: false };
     this.pool.push(pooled);
     return pooled;
   }
@@ -189,15 +224,16 @@ function withClientTimeout<T>(operation: Promise<T>, client: EdgeTTSClient, time
       client.close();
       settle({ error: new EdgeTTSServiceError("Microsoft Edge speech synthesis timed out.", 504) });
     }, timeoutMs);
+    // Observe rejection even if setup synchronously triggered cancellation.
+    operation.then(
+      (value) => settle({ value }),
+      (error) => settle({ error: serviceError("Microsoft Edge speech synthesis failed.", error) }),
+    );
     if (signal?.aborted) {
       onAbort();
       return;
     }
     signal?.addEventListener("abort", onAbort, { once: true });
-    operation.then(
-      (value) => settle({ value }),
-      () => settle({ error: new EdgeTTSServiceError("Microsoft Edge speech synthesis failed.") }),
-    );
   });
 }
 
@@ -243,7 +279,7 @@ function collectAudio(
     }
     signal?.addEventListener("abort", onAbort, { once: true });
     stream.on("data", (chunk: Buffer | Uint8Array | string) => chunks.push(Buffer.from(chunk)));
-    stream.once("error", () => settle({ error: new EdgeTTSServiceError("Microsoft Edge speech synthesis failed.") }));
+    stream.once("error", (error) => settle({ error: serviceError("Microsoft Edge speech synthesis failed.", error) }));
     stream.once("end", () => {
       ended = true;
       const audio = Buffer.concat(chunks);
@@ -261,5 +297,17 @@ function collectAudio(
 
 function serviceError(message: string, error: unknown): EdgeTTSServiceError {
   if (error instanceof EdgeTTSServiceError) return error;
-  return new EdgeTTSServiceError(message);
+  return new EdgeTTSServiceError(message, 502, error);
+}
+
+// ws exposes rejected upgrades as an Error message; msedge-tts wraps it in
+// cause. Do not retry timeouts, cancellation, or unrelated HTTP failures.
+function isForbiddenHandshake(error: unknown): boolean {
+  const seen = new Set<Error>();
+  while (error instanceof Error && !seen.has(error)) {
+    if (/Unexpected server response: 403\b/.test(error.message)) return true;
+    seen.add(error);
+    error = error.cause;
+  }
+  return false;
 }

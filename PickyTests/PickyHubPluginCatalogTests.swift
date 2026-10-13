@@ -500,6 +500,180 @@ struct PickyHubPluginCatalogTests {
         #expect(fixture.bundled.rows.allSatisfy { $0.status == .bundleMissing })
     }
 
+    @Test func recommendationOnlyNotifiesExistingUsersAndSurvivesTabAndSearchFilters() throws {
+        let fixture = try RecommendationCatalogFixture(installed: [])
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        #expect(catalog.recommendationChanges.isEmpty)
+        #expect(!catalog.filtered.contains { $0.id == "generative-ui" })
+        #expect(catalog.filtered.contains { $0.id == "excalidraw" })
+        let retired = try #require(catalog.item(id: "generative-ui"))
+        #expect(!retired.canInstall)
+        catalog.install(retired)
+        #expect(!catalog.items.contains { $0.isBusy })
+
+        fixture.installed.sources.insert(PickyCuratedPlugin.generativeUI.source)
+        catalog.curated.refresh()
+        catalog.selectResourceKind(.skill)
+        catalog.query = "nothing matches"
+        #expect(catalog.filtered.isEmpty)
+        let change = try #require(catalog.recommendationChanges.first)
+        #expect(change.current.id == "generative-ui")
+        #expect(change.replacement.id == "excalidraw")
+        #expect(change.canInstallReplacement)
+        #expect(!change.canRemoveCurrent)
+        #expect(fixture.packageCommands.isEmpty)
+    }
+
+    @Test func keepUsingPersistsForTheDecisionButNotForANewRecommendation() throws {
+        let fixture = try RecommendationCatalogFixture()
+        defer { fixture.cleanUp() }
+        let id = try #require(fixture.catalog.recommendationChanges.first?.id)
+        fixture.catalog.keepUsing(id)
+        #expect(fixture.catalog.recommendationChanges.isEmpty)
+        #expect(fixture.catalog.recommendationChange(for: "generative-ui") != nil)
+        #expect(fixture.catalog.filtered.contains { $0.id == "generative-ui" })
+        #expect(fixture.packageCommands.isEmpty)
+
+        // A fresh UserDefaults and catalog instance model reopening the app.
+        let defaults = try #require(UserDefaults(suiteName: fixture.suite))
+        let reopened = fixture.reopen(defaults: defaults)
+        #expect(reopened.recommendationChanges.isEmpty)
+        #expect(reopened.recommendationChange(for: "generative-ui") != nil)
+        let revised = PickyPluginRecommendation(
+            id: "generative-ui-to-excalidraw-v2", pluginID: "generative-ui",
+            replacementID: "excalidraw", reasonKey: PickyPluginRecommendation.generativeUI.reasonKey
+        )
+        let newDecision = fixture.reopen(defaults: defaults, recommendations: [revised])
+        #expect(newDecision.recommendationChanges.map(\.id) == [revised.id])
+    }
+
+    @Test func replacementInstallRequiresAcknowledgmentAndNeverAutomaticallyRemovesOriginal() async throws {
+        let fixture = try RecommendationCatalogFixture()
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let id = try #require(catalog.recommendationChanges.first?.id)
+        catalog.installReplacement(for: id)
+        catalog.installReplacement(for: id)
+        catalog.keepUsing(id)
+        catalog.removeReplacedPlugin(for: id)
+        #expect(catalog.recommendationChanges.first?.isBusy == true)
+        #expect(catalog.recommendationChanges.first?.canRemoveCurrent == false)
+        try await waitUntil { fixture.packageCommands.count == 1 }
+        let command = try #require(fixture.packageCommands.first)
+        #expect(command.type == .installPackage)
+        #expect(command.source == PickyCuratedPlugin.excalidraw.source)
+
+        fixture.installed.sources.insert(PickyCuratedPlugin.excalidraw.source)
+        catalog.curated.refresh()
+        #expect(catalog.recommendationChanges.first?.canRemoveCurrent == false)
+        fixture.client.complete(command, operation: .install, ok: true)
+        try await waitUntil { catalog.recommendationChanges.first?.canRemoveCurrent == true }
+        #expect(catalog.item(id: "generative-ui")?.isInstalled == true)
+        #expect(fixture.packageCommands.count == 1)
+
+        catalog.removeReplacedPlugin(for: id)
+        try await waitUntil { fixture.packageCommands.count == 2 }
+        let removal = fixture.packageCommands[1]
+        #expect(removal.type == .removePackage)
+        #expect(removal.source == PickyCuratedPlugin.generativeUI.source)
+        #expect(catalog.recommendationChanges.first?.isBusy == true)
+        fixture.installed.sources.remove(PickyCuratedPlugin.generativeUI.source)
+        fixture.client.complete(removal, operation: .remove, ok: true)
+        try await waitUntil { catalog.recommendationChanges.isEmpty }
+        #expect(!catalog.filtered.contains { $0.id == "generative-ui" })
+        #expect(catalog.item(id: "excalidraw")?.isInstalled == true)
+    }
+
+    @Test func failedReplacementInstallKeepsOriginalAndAllowsRetry() async throws {
+        let fixture = try RecommendationCatalogFixture()
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let id = try #require(catalog.recommendationChanges.first?.id)
+        catalog.installReplacement(for: id)
+        try await waitUntil { fixture.packageCommands.count == 1 }
+        fixture.client.complete(fixture.packageCommands[0], operation: .install, ok: false)
+        try await waitUntil { catalog.recommendationChanges.first?.errorMessage != nil }
+        let failed = try #require(catalog.recommendationChanges.first)
+        #expect(failed.current.isInstalled)
+        #expect(failed.canInstallReplacement)
+        #expect(!failed.canRemoveCurrent)
+        #expect(failed.errorMessage == L10n.t("hub.plugins.error.failed.install"))
+        catalog.installReplacement(for: id)
+        try await waitUntil { fixture.packageCommands.count == 2 }
+        #expect(fixture.packageCommands[1].type == .installPackage)
+        #expect(catalog.recommendationChanges.first?.errorMessage == nil)
+        fixture.installed.sources.insert(PickyCuratedPlugin.excalidraw.source)
+        fixture.client.complete(fixture.packageCommands[1], operation: .install, ok: true)
+        try await waitUntil { catalog.recommendationChanges.first?.canRemoveCurrent == true }
+    }
+
+    @Test func failedRemovalRetainsAdviceAndCanRetryWithoutReinstallingReplacement() async throws {
+        let fixture = try RecommendationCatalogFixture(installed: [PickyCuratedPlugin.generativeUI.source, PickyCuratedPlugin.excalidraw.source])
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let id = try #require(catalog.recommendationChanges.first?.id)
+        #expect(catalog.recommendationChanges.first?.canRemoveCurrent == true)
+        catalog.removeReplacedPlugin(for: id)
+        try await waitUntil { fixture.packageCommands.count == 1 }
+        fixture.client.complete(fixture.packageCommands[0], operation: .remove, ok: false)
+        try await waitUntil { catalog.recommendationChanges.first?.errorMessage != nil }
+        #expect(catalog.recommendationChanges.first?.canRemoveCurrent == true)
+        #expect(catalog.recommendationChanges.first?.errorMessage == L10n.t("hub.plugins.error.failed.remove"))
+        catalog.removeReplacedPlugin(for: id)
+        try await waitUntil { fixture.packageCommands.count == 2 }
+        #expect(fixture.packageCommands.allSatisfy { $0.type == .removePackage })
+        fixture.installed.sources.remove(PickyCuratedPlugin.generativeUI.source)
+        fixture.client.complete(fixture.packageCommands[1], operation: .remove, ok: true)
+        try await waitUntil { catalog.recommendationChanges.isEmpty }
+    }
+
+    @Test func confirmationRechecksReplacementAndConflictsNeverAuthorizeRemoval() async throws {
+        let fixture = try RecommendationCatalogFixture(installed: [PickyCuratedPlugin.generativeUI.source, PickyCuratedPlugin.excalidraw.source])
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let id = try #require(catalog.recommendationChanges.first?.id)
+        #expect(catalog.recommendationChanges.first?.canRemoveCurrent == true)
+        fixture.installed.sources.remove(PickyCuratedPlugin.excalidraw.source)
+        catalog.curated.refresh()
+        catalog.removeReplacedPlugin(for: id)
+        #expect(!catalog.items.contains { $0.isBusy })
+        #expect(catalog.item(id: "generative-ui")?.isInstalled == true)
+
+        fixture.reportedConflicts = [PickyPackageConflict(
+            source: PickyCuratedPlugin.excalidraw.source, kind: .skill,
+            name: "excalidraw", ownerPath: "/fixture/skills/excalidraw"
+        )]
+        catalog.refresh()
+        try await waitUntil { catalog.item(id: "excalidraw")?.conflicts.isEmpty == false }
+        let change = try #require(catalog.recommendationChanges.first)
+        #expect(change.needsReplacementAttention)
+        #expect(!change.canInstallReplacement && !change.canRemoveCurrent)
+        catalog.installReplacement(for: id)
+        catalog.removeReplacedPlugin(for: id)
+        #expect(fixture.packageCommands.isEmpty)
+    }
+
+    @Test func partialReplacementFailureDoesNotOfferOriginalRemoval() async throws {
+        let fixture = try RecommendationCatalogFixture()
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let id = try #require(catalog.recommendationChanges.first?.id)
+        catalog.installReplacement(for: id)
+        try await waitUntil { fixture.packageCommands.count == 1 }
+        fixture.installed.sources.insert(PickyCuratedPlugin.excalidraw.source)
+        fixture.client.complete(fixture.packageCommands[0], operation: .install, ok: false, packageChanged: true)
+        try await waitUntil { catalog.recommendationChanges.first?.errorMessage != nil }
+        let change = try #require(catalog.recommendationChanges.first)
+        #expect(change.replacement.isInstalled)
+        #expect(change.needsReplacementAttention)
+        #expect(!change.canRemoveCurrent)
+        #expect(change.errorMessage == L10n.t("hub.plugins.error.partial"))
+        catalog.removeReplacedPlugin(for: id)
+        #expect(fixture.packageCommands.count == 1)
+        #expect(catalog.item(id: "generative-ui")?.isInstalled == true)
+    }
+
     private func renderCronCard(_ catalog: PickyHubPluginCatalogViewModel, state: String, expectedText: String) throws {
         let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("build/render-gallery/cron-feedback", isDirectory: true)
@@ -602,7 +776,8 @@ private final class HubPluginFanoutClient: PickyAgentClient, @unchecked Sendable
         _ command: PickyCommandEnvelope,
         operation: PickyPackageOperation,
         ok: Bool,
-        errorMessage: String? = nil
+        errorMessage: String? = nil,
+        packageChanged: Bool? = nil
     ) {
         emit(.protocolEvent(PickyEventEnvelope(
             id: "plugin-complete-\(command.id)",
@@ -613,7 +788,8 @@ private final class HubPluginFanoutClient: PickyAgentClient, @unchecked Sendable
                 operation: operation,
                 source: command.source ?? "",
                 ok: ok,
-                errorMessage: errorMessage
+                errorMessage: errorMessage,
+                packageChanged: packageChanged
             ))
         )))
     }
@@ -674,4 +850,76 @@ private struct BundledCatalogFixture {
     }
 
     func cleanUp() { try? FileManager.default.removeItem(at: root) }
+}
+
+@MainActor
+private final class RecommendationInstalledState {
+    var sources: Set<String>
+    init(_ sources: Set<String>) { self.sources = sources }
+}
+
+@MainActor
+private final class RecommendationCatalogFixture {
+    let suite = "PickyRecommendationTests.\(UUID().uuidString)"
+    let defaults: UserDefaults
+    let client: HubPluginFanoutClient
+    let installed: RecommendationInstalledState
+    let catalog: PickyHubPluginCatalogViewModel
+    var reportedConflicts: [PickyPackageConflict] = []
+
+    var packageCommands: [PickyCommandEnvelope] {
+        client.sentCommands.filter { [.installPackage, .removePackage, .updatePackage].contains($0.type) }
+    }
+
+    init(installed sources: Set<String> = [PickyCuratedPlugin.generativeUI.source]) throws {
+        defaults = try #require(UserDefaults(suiteName: suite))
+        let installed = RecommendationInstalledState(sources)
+        self.installed = installed
+        let client = HubPluginFanoutClient()
+        self.client = client
+        let curated = PickyCuratedPluginsViewModel(
+            plugins: [.generativeUI, .excalidraw],
+            statusForSource: { installed.sources.contains($0) ? .installed(isPinned: false) : .notInstalled },
+            installedVersionForSource: { _ in nil }
+        )
+        catalog = PickyHubPluginCatalogViewModel(
+            curated: curated, pluginReloadController: PickyPluginReloadController(client: client), defaults: defaults
+        )
+        client.beforeSend = { [weak self, weak client] command in
+            await MainActor.run {
+                guard let self, let client else { return }
+                switch command.type {
+                case .inspectPackageConflicts:
+                    client.emit(.protocolEvent(PickyEventEnvelope(
+                        id: "conflicts-\(command.id)", protocolVersion: pickyAgentProtocolVersion, timestamp: Date(),
+                        event: .packageConflicts(PickyPackageConflictsEvent(commandId: command.id, conflicts: self.reportedConflicts, failed: nil))
+                    )))
+                case .checkPackageUpdates:
+                    client.emit(.protocolEvent(PickyEventEnvelope(
+                        id: "updates-\(command.id)", protocolVersion: pickyAgentProtocolVersion, timestamp: Date(),
+                        event: .packageUpdatesAvailable(PickyPackageUpdatesAvailableEvent(commandId: command.id, sources: []))
+                    )))
+                default: break
+                }
+            }
+        }
+    }
+
+    func reopen(defaults: UserDefaults, recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current) -> PickyHubPluginCatalogViewModel {
+        let installed = installed
+        let curated = PickyCuratedPluginsViewModel(
+            plugins: [.generativeUI, .excalidraw],
+            statusForSource: { installed.sources.contains($0) ? .installed(isPinned: false) : .notInstalled },
+            installedVersionForSource: { _ in nil }
+        )
+        return PickyHubPluginCatalogViewModel(
+            curated: curated, pluginReloadController: PickyPluginReloadController(client: client),
+            defaults: defaults, recommendations: recommendations
+        )
+    }
+
+    func cleanUp() {
+        client.disconnect()
+        defaults.removePersistentDomain(forName: suite)
+    }
 }

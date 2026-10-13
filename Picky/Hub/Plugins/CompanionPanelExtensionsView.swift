@@ -239,6 +239,8 @@ struct PickyCuratedPlugin: Identifiable {
     static let curatedDefaults: [PickyCuratedPlugin] = [
         .diffReview,
         .askUserQuestion,
+        // Retained for existing installations and recommendation-change advice.
+        // The Hub hides this entry when it is not installed.
         .generativeUI,
         .autoName,
         .delayedAction,

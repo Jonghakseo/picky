@@ -19660,6 +19660,294 @@
         }
       }
     },
+    "hub.plugins.recommendation.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommendation changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추천 변경"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.heading.recommend": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We now recommend %2$@ over %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 대신 %2$@ 사용을 권장해요"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.heading.ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can now remove %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이제 %1$@ 삭제를 권장해요"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.generativeUI.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We used to recommend Generative UI. For visualization work, we now recommend Excalidraw."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전에는 Generative UI를 추천했지만, 이제는 시각화 작업에 Excalidraw를 권장해요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.step.install": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install %1$@ first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 %1$@ 설치부터 시작해 보세요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.step.ready": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is installed. We recommend removing the old plugin."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 설치가 확인됐어요. 기존 플러그인은 삭제하는 것을 권장해요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.pair.recommended": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대체 추천"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.installing.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The existing plugin will not be removed automatically."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기존 플러그인은 자동으로 삭제하지 않아요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.install": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 설치"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.installing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing %1$@…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 설치 중…"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.retryInstall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry installing %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 다시 설치"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %1$@…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 삭제…"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.retryRemove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry removing %1$@…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 다시 삭제…"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.busy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처리 중…"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check status"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상태 확인"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.review.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check status of %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 상태 확인"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep using"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속 사용"
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.action.keep.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep using %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 계속 사용"
+          }
+        }
+      }
+    },
     "hub.plugins.feedback.retry": {
       "localizations": {
         "en": {

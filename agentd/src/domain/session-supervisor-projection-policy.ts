@@ -5,7 +5,7 @@ import { zeroActivitySummary } from "./activity-summary.js";
 import type { MainRolloverPickleSession } from "./main-agent-policy.js";
 import { quickReplyOriginFromContextSource } from "./main-agent-policy.js";
 import { appendUniqueLog } from "./pi-session-files.js";
-import { isTerminalStatus } from "./session-status.js";
+import { isFinalSessionStatus, isTerminalStatus } from "./session-status.js";
 import { settleActiveTools } from "./tool-activity.js";
 
 /**
@@ -339,6 +339,10 @@ export function projectMainReplyMetadata(
 export const ARCHIVED_SESSION_RETENTION_DAYS = 30;
 const ARCHIVED_SESSION_RETENTION_MS = ARCHIVED_SESSION_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
+/**
+ * Automatic deletion is promised for finished Pickles only (the setting note and the user manual).
+ * `blocked` may resume, so an archived blocked Pickle stays until the user deletes it.
+ */
 export function shouldPurgeArchivedSession(
   session: PickyAgentSession,
   now: number,
@@ -346,7 +350,7 @@ export function shouldPurgeArchivedSession(
 ): boolean {
   if (isAsyncTracked(session)) return false;
   if (session.archived !== true) return false;
-  if (!isTerminalStatus(session.status)) return false;
+  if (!isFinalSessionStatus(session.status)) return false;
   if (hasRuntimeHandle) return false;
   const ageSource = session.archivedAt ?? session.updatedAt;
   return now - new Date(ageSource).getTime() >= ARCHIVED_SESSION_RETENTION_MS;

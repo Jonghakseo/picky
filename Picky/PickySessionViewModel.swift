@@ -1078,8 +1078,8 @@ final class PickySessionListViewModel: ObservableObject {
     /// failed card stays terminal until the supervisor revives it to
     /// `running` from inside `steer`, matching how the composer's `.steer`
     /// path handles a `cancelled`/`failed` session. Callers must already
-    /// have confirmed the failure came from the recoverable race (see
-    /// `PickyErrorBubbleView.isRecoverableRuntimeRace`); we still validate
+    /// have confirmed the request never reached the model (see
+    /// `PickyErrorBubbleView.resendsOriginalRequest`); we still validate
     /// the target session is known and the text is non-empty here.
     func retryAfterRuntimeRace(sessionID: String) async throws {
         guard let card = sessions.first(where: { $0.id == sessionID }) ?? archivedSessions.first(where: { $0.id == sessionID }) else {

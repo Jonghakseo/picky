@@ -6,6 +6,7 @@ import { mergeChangedFiles, mergeToolFileMutation } from "../domain/changed-file
 import { sliceUtf16Safe } from "../domain/safe-truncate.js";
 import { isTerminalStatus } from "../domain/session-status.js";
 import { cleanFinalAnswer, summaryFromFinalAnswer } from "../domain/session-summary.js";
+import { failedTurnPresentation } from "../domain/failed-turn-presentation.js";
 import { isTransientAgentBusyError } from "../domain/transient-runtime-error.js";
 import { settleActiveTools } from "../domain/tool-activity.js";
 import { categorizeTool, type ToolCategory } from "../domain/tool-categorizer.js";
@@ -380,12 +381,13 @@ export class RuntimeEventHandler {
   /** Closing journal entry for a turn that failed or was cancelled. */
   private async recordTerminalOutcomeMessage(sessionId: string, event: Extract<RuntimeEvent, { type: "status" }>): Promise<void> {
     if (event.status === "failed" && !event.compactionFailed) {
-      // A runtime summary is the agent's own wording and stays verbatim; only the no-detail
-      // fallback is Picky's sentence to localize.
+      // A runtime summary is the agent's own wording and stays verbatim; Picky's own sentence
+      // (no detail, or a sign-in problem it can name) travels as a code the app localizes.
+      const presentation = failedTurnPresentation(event.summary);
       await this.dependencies.messageBuilder.recordError(
         sessionId,
         event.summary ?? "Agent failed",
-        event.summary ? {} : { presentation: { code: "agentFailedWithoutDetail" } },
+        presentation ? { presentation } : {},
       );
     }
     if (event.status === "cancelled") {

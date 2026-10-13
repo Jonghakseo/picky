@@ -573,7 +573,8 @@ struct PickyConversationListView: View {
         case .error:
             PickyErrorBubbleView(
                 message: message,
-                onRetry: retryAction(for: message)
+                onRetry: retryAction(for: message),
+                onConnectAccount: connectAccountAction(for: message)
             )
         case .activitySummary:
             // Every agentActivity message renders as the compact aggregate
@@ -638,16 +639,17 @@ struct PickyConversationListView: View {
     }
 
     /// Offers Retry only on the latest error while the session is still failed.
-    /// A Pi `activeRun` race rejected the request before delivery, so that path
-    /// must resend `lastRequestText`. Other runtime failures happened after Pi
-    /// accepted the turn; those continue from the existing transcript with a
-    /// short localized prompt instead of duplicating the original request.
+    /// A Pi `activeRun` race or a refused sign-in rejected the request before
+    /// delivery, so that path must resend `lastRequestText`. Other runtime
+    /// failures happened after Pi accepted the turn; those continue from the
+    /// existing transcript with a short localized prompt instead of duplicating
+    /// the original request.
     private func retryAction(for message: PickySessionMessage) -> (() -> Void)? {
         guard session.status == .failed else { return nil }
         guard message.id == orderedMessages.last(where: { $0.kind == .agentError })?.id else { return nil }
 
         let sessionID = session.id
-        if PickyErrorBubbleView.isRecoverableRuntimeRace(errorMessage: message.errorMessage) {
+        if PickyErrorBubbleView.resendsOriginalRequest(message) {
             guard let text = session.lastRequestText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return { [weak viewModel] in
                 Task { try? await viewModel?.retryAfterRuntimeRace(sessionID: sessionID) }
@@ -657,6 +659,16 @@ struct PickyConversationListView: View {
         return { [weak viewModel] in
             Task { try? await viewModel?.continueAfterRuntimeFailure(sessionID: sessionID) }
         }
+    }
+
+    /// A refused sign-in also offers the connected accounts, on the same latest
+    /// error that offers Retry, so the user can connect before trying again.
+    private func connectAccountAction(for message: PickySessionMessage) -> (() -> Void)? {
+        guard message.presentation?.code == .providerAuthRequired,
+              session.status == .failed,
+              message.id == orderedMessages.last(where: { $0.kind == .agentError })?.id
+        else { return nil }
+        return { PickyDeepLinkDispatcher.shared.handle(PickyDeepLink.connectedAccountsURL) }
     }
 
     /// Every group with a leading user/command message renders through

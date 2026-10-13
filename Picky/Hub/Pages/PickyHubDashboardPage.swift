@@ -9,6 +9,7 @@ import SwiftUI
 struct PickyHubDashboardPage: View {
     let dependencies: PickyHubDependencies
     @ObservedObject private var permissions: PickyPermissionMonitor
+    @ObservedObject private var mainConversation: PickyMainAgentConversationStore
     @EnvironmentObject private var navigator: PickyHubNavigator
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @EnvironmentObject private var statisticsStore: PickyHubStatisticsStore
@@ -25,11 +26,12 @@ struct PickyHubDashboardPage: View {
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
         _permissions = ObservedObject(wrappedValue: dependencies.permissions)
+        _mainConversation = ObservedObject(wrappedValue: dependencies.companionManager.mainConversation)
     }
 
     private var needsPrerequisitesCard: Bool {
         if case .installedStale = shellCommandStatus { return true }
-        return !permissions.allGranted
+        return !permissions.allGranted || mainConversation.hasNoUsableModels
     }
 
     var body: some View {
@@ -70,6 +72,11 @@ struct PickyHubDashboardPage: View {
             pluginCatalog.refresh()
             refreshShellCommandStatus()
             guides = PickyHubGuideCatalog.load()
+            // Ask only until a non-empty list arrived: an account connected in
+            // Settings clears the setup row the next time the Dashboard opens.
+            if !mainConversation.hasLoadedModelOptions || mainConversation.modelOptions.isEmpty {
+                dependencies.companionManager.refreshMainAgentModelOptions()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pickyShellCommandStatusDidChange)) { _ in
             refreshShellCommandStatus()
@@ -117,6 +124,11 @@ struct PickyHubDashboardPage: View {
                 .padding(PickyHubTheme.Spacing.rowVertical)
                 .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
                 .pickyHubCard(fill: PickyHubTheme.Colors.surface, border: PickyHubTheme.Colors.warning)
+            }
+            if mainConversation.hasNoUsableModels {
+                CompanionPanelAIAccountPrerequisiteRow {
+                    PickyDeepLinkDispatcher.shared.handle(PickyDeepLink.connectedAccountsURL)
+                }
             }
             if !permissions.allGranted {
                 CompanionPanelPrerequisitesCopyView()

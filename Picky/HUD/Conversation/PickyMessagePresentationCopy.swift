@@ -23,6 +23,9 @@ extension PickySessionMessage {
             return L10n.t("hud.message.pinnedFromIdlePi")
         case .userBashFailed:
             return L10n.t("hud.message.bashFailed", presentation?.params?.detail ?? "")
+        case .providerAuthRequired:
+            // Pi's own text asks for `/login`, which Picky does not offer.
+            return L10n.t("hud.message.providerAuthRequired")
         case .sessionCompacted, .sessionCompactedAfterOverflow:
             // Normally drawn by the compaction bubble, which owns its own title.
             return L10n.t("hud.compact.done.title")
@@ -55,5 +58,14 @@ extension PickySessionMessage {
     private static func localizedTokenCount(_ value: Double?) -> String {
         guard let value else { return L10n.t("hud.message.tokenCount.unknown") }
         return Int(value.rounded()).formatted(.number.locale(LocaleManager.nonisolatedEffectiveLocale))
+    }
+}
+
+extension PickyMessagePresentation {
+    /// Picky's sentence for a main-agent reply it authored. Nil keeps the reply
+    /// text: only codes the main agent can produce have a reply sentence.
+    var localizedMainReplyText: String? {
+        guard code == .providerAuthRequired else { return nil }
+        return L10n.t("main.reply.providerAuthRequired")
     }
 }

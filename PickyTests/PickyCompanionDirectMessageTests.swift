@@ -116,6 +116,29 @@ struct PickyCompanionDirectMessageTests {
         #expect(speechProvider.spokenUtterances.isEmpty)
     }
 
+    /// Pi's refused sign-in tells the user to run `/login`, which Picky does not
+    /// offer; the reply the user sees is Picky's own sentence instead.
+    @Test func refusedSignInReplyShowsPickysSentenceInsteadOfPisLoginAdvice() async throws {
+        let client = FakeDirectMessageClient()
+        let speechProvider = FakeDirectMessageSpeechPlaybackProvider()
+        let manager = CompanionManager(
+            agentClient: client,
+            speechPlaybackProvider: speechProvider,
+            voiceContextCaptureCoordinator: fakeDirectMessageContextCaptureCoordinator()
+        )
+        #expect(await manager.sendDirectMessage("summarize this"))
+
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
+            contextId: "typed-context",
+            text: "No API key found for anthropic.\n\nUse /login to sign in.",
+            presentation: PickyMessagePresentation(code: .providerAuthRequired)
+        )))
+
+        let expected = L10n.t("main.reply.providerAuthRequired")
+        try await waitUntil { manager.latestAgentSessionSummary == expected }
+        #expect(manager.latestAgentSessionSummary?.contains("/login") == false)
+    }
+
     @Test func quickInputPassesPerDisplayOverridesIntoContextCapture() async throws {
         var capturedOverrides: PickyScreenContextDisplayOverrides = [:]
         let coordinator = PickyVoiceContextCaptureCoordinator(

@@ -36,10 +36,10 @@ struct PickyMainAgentTranscriptRow: View {
             // would silently change formatting if the user ever typed `*` or `_`, so keep
             // user turns as-is and only parse markdown for assistant turns.
             if message.role == .assistant {
-                PickyMainAgentMarkdownText(markdown: message.text)
+                PickyMainAgentMarkdownText(markdown: message.displayText)
                     .textSelection(.enabled)
             } else {
-                Text(message.text)
+                Text(message.displayText)
                     .pickyFont(size: 11.5, weight: .medium)
                     .foregroundColor(DS.Colors.textPrimary)
                     .textSelection(.enabled)

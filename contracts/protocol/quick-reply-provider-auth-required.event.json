@@ -1,0 +1,13 @@
+{
+  "id": "event-quick-reply-provider-auth-required-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-13T12:00:00.000Z",
+  "type": "quickReply",
+  "contextId": "context-provider-auth-001",
+  "text": "Authentication failed for \"anthropic\". Credentials may have expired or network is unavailable. Run '/login anthropic' to re-authenticate.",
+  "originSource": "voice",
+  "replyKind": "main",
+  "presentation": {
+    "code": "providerAuthRequired"
+  }
+}

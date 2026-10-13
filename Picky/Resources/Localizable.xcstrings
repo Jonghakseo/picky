@@ -11718,13 +11718,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If browser sign-in does not complete, use Sign in with code for ChatGPT, or run `pi /login` and choose the same provider to sign in manually."
+            "value": "If browser sign-in does not complete, try again. ChatGPT can also use Sign in with code."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "브라우저에서 로그인이 완료되지 않으면 ChatGPT는 코드로 로그인을 사용하고, 그 밖에는 `pi /login`을 실행한 뒤 같은 서비스를 선택해 수동으로 로그인해 주세요."
+            "value": "브라우저에서 로그인이 완료되지 않으면 다시 시도해 주세요. ChatGPT는 코드로 로그인할 수도 있어요."
           }
         }
       }
@@ -38362,6 +38362,106 @@
         }
       },
       "comment": "Shown, and spoken for voice input, when a voice or text request was not sent because no display could be captured."
+    },
+    "hud.message.providerAuthRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t send this request because an AI account needs to be connected. Connect an account, then try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 계정 연결이 필요해 요청을 보내지 못했어요. 계정을 연결한 뒤 다시 시도해 주세요."
+          }
+        }
+      },
+      "comment": "Pickle error bubble when Pi refused the request before delivery because no AI account could authenticate."
+    },
+    "hud.error.connectAccount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 연결"
+          }
+        }
+      },
+      "comment": "Button on a sign-in error and in the Hub setup card. Opens Connected accounts in Hub settings."
+    },
+    "hud.error.connectAccount.accessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open connected accounts in settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정에서 계정 연결 열기"
+          }
+        }
+      }
+    },
+    "prereq.aiAccount.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 계정"
+          }
+        }
+      }
+    },
+    "prereq.aiAccount.detail.missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No account is connected, so requests can’t run"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결된 계정이 없어 요청을 처리할 수 없어요"
+          }
+        }
+      },
+      "comment": "Setup row detail shown when Picky lists no model it can sign in to."
+    },
+    "main.reply.providerAuthRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t send your request because an AI account needs to be connected. Connect one under Connected accounts in Settings, then ask again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 계정 연결이 필요해 요청을 보내지 못했어요. 설정의 계정 연결에서 계정을 연결한 뒤 다시 요청해 주세요."
+          }
+        }
+      },
+      "comment": "Shown and spoken as Picky's reply when Pi refused the main request before delivery because no AI account could authenticate."
     }
   },
   "version": "1.0"

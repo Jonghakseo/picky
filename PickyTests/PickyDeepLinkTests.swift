@@ -30,6 +30,18 @@ struct PickyDeepLinkTests {
         }
     }
 
+    /// The sign-in error and the setup card open Connected accounts, the first
+    /// card of the Accounts and agents settings group.
+    @Test @MainActor func connectedAccountsLinkOpensTheAccountsSettingsGroup() throws {
+        let link = try #require(PickyDeepLink(url: PickyDeepLink.connectedAccountsURL))
+        #expect(link == PickyDeepLink(tab: .settings, settingsRoute: .oauth))
+
+        let navigator = PickyHubNavigator()
+        navigator.apply(deepLink: link)
+        #expect(navigator.selectedPage == .settings)
+        #expect(navigator.consumePendingSettingsNavigation()?.group == .agents)
+    }
+
     @Test func nonPickySchemeReturnsNilAndDispatcherIgnoresIt() async throws {
         #expect(PickyDeepLink(url: URL(string: "https://picky.app/panel/status")!) == nil)
         #expect(PickyDeepLink(url: URL(string: "picky-extra://panel/status")!) == nil)

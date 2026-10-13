@@ -522,6 +522,34 @@ describe("RuntimeEventHandler presentation codes", () => {
     expect(withSummary.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", "Model refused the request", {});
   });
 
+  // Pi refuses these prompts before delivery and tells the user to run `/login`, which Picky does
+  // not offer. The entry keeps Pi's text and gains a code so the app can explain it, offer to
+  // connect an account, and resend the request.
+  it.each([
+    "No API key found for anthropic.\n\nUse /login to sign in with a subscription, or set an API key.",
+    "Authentication failed for \"openai-codex\". Credentials may have expired or network is unavailable. Run '/login openai-codex' to re-authenticate.",
+    "No model selected.\n\nUse /login to sign in.\n\nThen use /model to select a model.",
+  ])("tags a sign-in failure so the app can offer to connect an account: %s", async (summary) => {
+    const harness = inputHarness();
+
+    await harness.handler.handle("pickle-1", { type: "status", status: "failed", summary });
+
+    expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, { presentation: { code: "providerAuthRequired" } });
+  });
+
+  it.each([
+    // A provider rejected credentials after the request was delivered; its own message stays.
+    "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}",
+    "429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Usage limit reached\"}}",
+    "Model refused the request because no API key found for the tool",
+  ])("leaves failures that are not refused sign-ins untagged: %s", async (summary) => {
+    const harness = inputHarness();
+
+    await harness.handler.handle("pickle-1", { type: "status", status: "failed", summary });
+
+    expect(harness.messageBuilder.recordError).toHaveBeenCalledWith("pickle-1", summary, {});
+  });
+
   it.each([
     ["threshold", "Session compacted", "sessionCompacted"],
     ["overflow", "Session compacted after context overflow", "sessionCompactedAfterOverflow"],

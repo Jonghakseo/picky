@@ -283,8 +283,9 @@ export function buildAppendedMainMessageState(
   text: string,
   createdAt: string,
   messageLimit: number,
+  presentation?: PickyMainAgentMessage["presentation"],
 ): { message: PickyMainAgentMessage; patch: Partial<PickyMainAgentState> } {
-  const message: PickyMainAgentMessage = { role, text, createdAt };
+  const message: PickyMainAgentMessage = { role, text, createdAt, ...(presentation ? { presentation } : {}) };
   const patch: Partial<PickyMainAgentState> = { messages: [...state.messages, message].slice(-messageLimit) };
   if (role === "user") {
     patch.epochTurnCount = (state.epochTurnCount ?? 0) + 1;

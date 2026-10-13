@@ -287,6 +287,17 @@ describe("protocol contract fixtures", () => {
     }
   });
 
+  it("keeps the refused sign-in presentation on a main quick reply", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "quick-reply-provider-auth-required.event.json"), "utf8"));
+
+    // `.catch(undefined)` would drop a presentation the schema cannot read; this one must survive.
+    expect(EventEnvelopeSchema.parse(fixture)).toMatchObject({
+      type: "quickReply",
+      text: fixture.text,
+      presentation: { code: "providerAuthRequired" },
+    });
+  });
+
   it("pins the mainTurnSettled fixture variant and contextId", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "main-turn-settled.event.json"), "utf8"));
 

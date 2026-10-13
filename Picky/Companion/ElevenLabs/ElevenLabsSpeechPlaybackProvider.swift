@@ -9,6 +9,21 @@
 import AVFoundation
 import Foundation
 
+/// ElevenLabs serves models through different HTTP APIs. Eleven v4 is only
+/// available through Text to Dialogue
+/// (https://elevenlabs.io/docs/overview/models#eleven-v4); every other model
+/// keeps using Text to Speech.
+enum ElevenLabsSpeechEndpoint: Equatable {
+    case textToSpeech
+    case textToDialogue
+
+    private static let textToDialogueOnlyModelIDs: Set<String> = ["eleven_v4"]
+
+    static func forModelID(_ modelID: String) -> ElevenLabsSpeechEndpoint {
+        textToDialogueOnlyModelIDs.contains(modelID.lowercased()) ? .textToDialogue : .textToSpeech
+    }
+}
+
 struct ElevenLabsSpeechConfiguration: Equatable {
     static let defaultModelID = "eleven_multilingual_v2"
     private static let legacyPickyDefaultModelIDs: Set<String> = ["eleven_turbo_v2"]
@@ -76,13 +91,27 @@ struct ElevenLabsSpeechConfiguration: Equatable {
         )
     }
 
+    var endpoint: ElevenLabsSpeechEndpoint {
+        ElevenLabsSpeechEndpoint.forModelID(modelID)
+    }
+
     func speechURL() -> URL? {
         guard let voiceID else { return nil }
 
-        let base = baseURL
-            .appendingPathComponent("v1")
-            .appendingPathComponent("text-to-speech")
-            .appendingPathComponent(voiceID)
+        let base: URL
+        switch endpoint {
+        case .textToSpeech:
+            base = baseURL
+                .appendingPathComponent("v1")
+                .appendingPathComponent("text-to-speech")
+                .appendingPathComponent(voiceID)
+        case .textToDialogue:
+            // POST /v1/text-to-dialogue returns the whole audio file; the voice
+            // travels in the body (`inputs[].voice_id`), not in the path.
+            base = baseURL
+                .appendingPathComponent("v1")
+                .appendingPathComponent("text-to-dialogue")
+        }
 
         guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
         components.queryItems = [
@@ -175,17 +204,25 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         isPlaybackInProgress = true
         self.onFinish = onFinish
 
-        let requestPayload = SpeechRequest(
-            text: trimmedUtterance,
-            modelID: configuration.modelID
-        )
+        let requestBody: Data
+        do {
+            requestBody = try Self.encodeRequestBody(
+                text: trimmedUtterance,
+                configuration: configuration
+            )
+        } catch {
+            print("🔊 ElevenLabs TTS request encoding failed: \(error.localizedDescription)")
+            isPlaybackInProgress = false
+            self.onFinish = nil
+            return false
+        }
 
-        print("🔊 ElevenLabs TTS request — voice: \(configuration.voiceID ?? "<nil>"), model: \(configuration.modelID), format: \(configuration.outputFormat), chars: \(trimmedUtterance.count)")
+        print("🔊 ElevenLabs TTS request — endpoint: \(configuration.endpoint), voice: \(configuration.voiceID ?? "<nil>"), model: \(configuration.modelID), format: \(configuration.outputFormat), chars: \(trimmedUtterance.count)")
 
         speechTask = Task { [configuration, urlSession] in
             do {
                 let audioData = try await Self.generateSpeechAudio(
-                    requestPayload: requestPayload,
+                    requestBody: requestBody,
                     configuration: configuration,
                     speechURL: speechURL,
                     urlSession: urlSession
@@ -213,7 +250,7 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
     }
 
     private static func generateSpeechAudio(
-        requestPayload: SpeechRequest,
+        requestBody: Data,
         configuration: ElevenLabsSpeechConfiguration,
         speechURL: URL,
         urlSession: URLSession
@@ -223,7 +260,7 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         request.setValue(try configuration.configuredAPIKey(), forHTTPHeaderField: "xi-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONEncoder().encode(requestPayload)
+        request.httpBody = requestBody
 
         let (data, response) = try await urlSession.data(for: request)
         try validateHTTPResponse(response, data: data)
@@ -233,6 +270,28 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         }
 
         return data
+    }
+
+    private static func encodeRequestBody(
+        text: String,
+        configuration: ElevenLabsSpeechConfiguration
+    ) throws -> Data {
+        switch configuration.endpoint {
+        case .textToSpeech:
+            return try JSONEncoder().encode(SpeechRequest(text: text, modelID: configuration.modelID))
+        case .textToDialogue:
+            guard let voiceID = configuration.voiceID else {
+                throw ElevenLabsSpeechProviderError.notConfigured(
+                    configuration.missingConfigurationExplanation ?? "ElevenLabs voice ID is missing."
+                )
+            }
+            return try JSONEncoder().encode(
+                DialogueRequest(
+                    inputs: [DialogueInput(text: text, voiceID: voiceID)],
+                    modelID: configuration.modelID
+                )
+            )
+        }
     }
 
     private static func validateHTTPResponse(_ response: URLResponse, data: Data) throws {
@@ -286,6 +345,29 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         enum CodingKeys: String, CodingKey {
             case text
             case modelID = "model_id"
+        }
+    }
+
+    /// Body for POST /v1/text-to-dialogue
+    /// (https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert).
+    /// Picky speaks with one voice, so the dialogue has a single input.
+    private struct DialogueRequest: Encodable {
+        let inputs: [DialogueInput]
+        let modelID: String
+
+        enum CodingKeys: String, CodingKey {
+            case inputs
+            case modelID = "model_id"
+        }
+    }
+
+    private struct DialogueInput: Encodable {
+        let text: String
+        let voiceID: String
+
+        enum CodingKeys: String, CodingKey {
+            case text
+            case voiceID = "voice_id"
         }
     }
 }

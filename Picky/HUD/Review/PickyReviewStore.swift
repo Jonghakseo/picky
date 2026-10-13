@@ -228,7 +228,10 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var viewedPaths = Set<String>()
     @Published private(set) var comments: [PickyReviewComment] = []
     @Published private(set) var draft: PickyReviewDraft?
-    @Published var overallComment = ""
+    /// Typed into a text field, so it is saved on a debounce, not per keystroke.
+    @Published var overallComment = "" {
+        didSet { if overallComment != oldValue { scheduleDraftSave() } }
+    }
     @Published private(set) var sendState: SendState = .idle
     /// The diff file at the top of the viewport, highlighted in the sidebar.
     @Published var currentDiffPath: String?
@@ -265,6 +268,9 @@ final class PickyReviewStore: ObservableObject {
     private var context: PickyReviewSessionContext
     private let loader: PickyReviewLoading
     private let layoutPreference: PickyReviewLayoutPreference
+    private let draftPersistence: PickyReviewDraftPersistence
+    private var draftSaveTask: Task<Void, Never>?
+    static let draftSaveDelay: Duration = .seconds(1)
     private var diffsByScope: [PickyReviewScope: PickyReviewDiff] = [:]
     private var listingsByRevision: [PickyReviewRevision: PickyReviewFileListing] = [:]
     /// Which file versions `listing` and `openFile` hold or are loading. A
@@ -296,7 +302,8 @@ final class PickyReviewStore: ObservableObject {
     init(
         context: PickyReviewSessionContext,
         loader: PickyReviewLoading = PickyReviewLiveLoader(),
-        layoutPreference: PickyReviewLayoutPreference = .inMemory
+        layoutPreference: PickyReviewLayoutPreference = .inMemory,
+        draftPersistence: PickyReviewDraftPersistence = .inMemory
     ) {
         self.context = context
         self.sessionID = context.sessionID
@@ -304,8 +311,14 @@ final class PickyReviewStore: ObservableObject {
         self.title = context.title
         self.loader = loader
         self.layoutPreference = layoutPreference
+        self.draftPersistence = draftPersistence
         self.layout = layoutPreference.load()
         self.sidebarWidth = layoutPreference.loadSidebarWidth()
+        // Unsent work from before a restart. Sent comments are never saved.
+        if let saved = draftPersistence.load(context.sessionID) {
+            comments = saved.comments.filter { !$0.isSent }
+            overallComment = saved.overallComment
+        }
         find.setSource { [weak self] in self?.findLines() ?? [] }
     }
 
@@ -1023,6 +1036,7 @@ final class PickyReviewStore: ObservableObject {
         }
         self.draft = nil
         draftText = ""
+        saveDraft()
         rebuildRows()
     }
 
@@ -1040,7 +1054,33 @@ final class PickyReviewStore: ObservableObject {
             draft = nil
             draftText = ""
         }
+        saveDraft()
         rebuildRows()
+    }
+
+    // MARK: - Unsent work
+
+    /// Writes the unsent comments and the overall note now. Window close and
+    /// app quit call it so a pending debounced save is not lost.
+    func flushDraft() {
+        guard draftSaveTask != nil else { return }
+        saveDraft()
+    }
+
+    private func scheduleDraftSave() {
+        draftSaveTask?.cancel()
+        draftSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.draftSaveDelay)
+            guard !Task.isCancelled else { return }
+            self?.saveDraft()
+        }
+    }
+
+    private func saveDraft() {
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        let saved = PickyReviewSavedDraft(comments: comments.filter { !$0.isSent }, overallComment: overallComment)
+        draftPersistence.save(sessionID, saved.isEmpty ? nil : saved)
     }
 
     // MARK: - Sending
@@ -1084,6 +1124,7 @@ final class PickyReviewStore: ObservableObject {
                 if draft?.editingCommentID == comments[index].id { draft?.editingCommentID = nil }
             }
             if overallComment == outgoingOverall { overallComment = "" }
+            saveDraft()
             sendState = .idle
             rebuildRows()
         } catch {

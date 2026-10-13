@@ -4,7 +4,8 @@
 //
 //  Opens one review window per Pickle. Closing the window drops loaded diffs
 //  and file text but keeps the review itself (comments, viewed files, the
-//  overall note) until the app quits, so reopening resumes the review.
+//  overall note) until the app quits, so reopening resumes the review. Unsent
+//  comments and the overall note are also saved, so they survive a restart.
 //
 
 import AppKit
@@ -59,7 +60,8 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
     func openReview(context: PickyReviewSessionContext, request: PickyReviewOpenRequest) {
         let store = stores[context.sessionID] ?? PickyReviewStore(
             context: context,
-            layoutPreference: .backed(by: settingsStore)
+            layoutPreference: .backed(by: settingsStore),
+            draftPersistence: .userDefaults()
         )
         store.update(context: context)
         stores[context.sessionID] = store
@@ -122,7 +124,13 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
 
     private func closed(sessionID: String) {
         windows[sessionID] = nil
+        stores[sessionID]?.flushDraft()
         stores[sessionID]?.releaseLoadedContent()
+    }
+
+    /// Saves any overall note still waiting on its debounce. Called on quit.
+    func flushUnsentReviews() {
+        for store in stores.values { store.flushDraft() }
     }
 
     private func initialFrame() -> NSRect {

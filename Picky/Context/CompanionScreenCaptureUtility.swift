@@ -94,6 +94,12 @@ enum CompanionScreenCaptureUtility {
 
     nonisolated static let annotationSceneFingerprintMaximumDimension = 256
 
+    /// Errors this utility throws itself, so callers can tell them from
+    /// ScreenCaptureKit's own errors.
+    nonisolated static let errorDomain = "CompanionScreenCapture"
+    nonisolated static let noDisplayErrorCode = -1
+    nonisolated static let noCaptureErrorCode = -2
+
     static func shouldExcludeWindowFromContextCapture(_ window: NSWindow) -> Bool {
         window is PickyScreenCaptureExcludedWindow
     }
@@ -193,7 +199,7 @@ enum CompanionScreenCaptureUtility {
         let content = try await PickySystemPermissionGateway.shared.screenShareableContent()
 
         guard !content.displays.isEmpty else {
-            throw NSError(domain: "CompanionScreenCapture", code: -1,
+            throw NSError(domain: errorDomain, code: noDisplayErrorCode,
                           userInfo: [NSLocalizedDescriptionKey: "No display available for capture"])
         }
 
@@ -338,7 +344,7 @@ enum CompanionScreenCaptureUtility {
         }
 
         guard !capturedScreens.isEmpty else {
-            throw NSError(domain: "CompanionScreenCapture", code: -2,
+            throw NSError(domain: errorDomain, code: noCaptureErrorCode,
                           userInfo: [NSLocalizedDescriptionKey: "Failed to capture any screen"])
         }
 

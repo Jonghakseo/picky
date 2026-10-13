@@ -11,6 +11,7 @@ struct PickyPermissionMonitorTests {
         var microphone = false
         var persistedScreenContent = false
         var persistCalls = 0
+        var forgetCalls = 0
     }
 
     private func makeMonitor(forceMissing: Bool = false) -> (PickyPermissionMonitor, ProbeState) {
@@ -21,7 +22,37 @@ struct PickyPermissionMonitorTests {
         probes.microphone = { state.microphone }
         probes.persistedScreenContent = { state.persistedScreenContent }
         probes.persistScreenContent = { state.persistCalls += 1 }
+        probes.forgetScreenContent = {
+            state.forgetCalls += 1
+            state.persistedScreenContent = false
+        }
         return (PickyPermissionMonitor(probes: probes, forceMissing: forceMissing), state)
+    }
+
+    /// A capture macOS refused must bring the screen-content row back to the
+    /// setup surfaces, and granting it again must count as a new grant.
+    @Test func invalidatedScreenContentGrantStaysForgottenUntilGrantedAgain() {
+        let (monitor, state) = makeMonitor()
+        state.accessibility = true
+        state.screenRecording = true
+        state.microphone = true
+        state.persistedScreenContent = true
+        monitor.refresh()
+        #expect(monitor.allGranted)
+        var fired = 0
+        let cancellable = monitor.becameAllGranted.sink { fired += 1 }
+        defer { cancellable.cancel() }
+
+        monitor.invalidateScreenContentGrant()
+        monitor.refresh()
+
+        #expect(!monitor.hasScreenContent)
+        #expect(!monitor.allGranted)
+        #expect(state.forgetCalls == 1)
+
+        monitor.markScreenContentGranted()
+        #expect(monitor.allGranted)
+        #expect(fired == 1)
     }
 
     @Test func refreshPublishesAccessibilityOnEveryProbe() {

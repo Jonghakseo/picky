@@ -21,6 +21,7 @@ final class PickyPermissionMonitor: ObservableObject {
         var microphone: @MainActor () -> Bool = { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
         var persistedScreenContent: @MainActor () -> Bool = { PickyRuntimeEnvironment.userDefaults.bool(forKey: screenContentDefaultsKey) }
         var persistScreenContent: @MainActor () -> Void = { PickyRuntimeEnvironment.userDefaults.set(true, forKey: screenContentDefaultsKey) }
+        var forgetScreenContent: @MainActor () -> Void = { PickyRuntimeEnvironment.userDefaults.removeObject(forKey: screenContentDefaultsKey) }
     }
 
     static let screenContentDefaultsKey = "hasScreenContentPermission"
@@ -151,6 +152,15 @@ final class PickyPermissionMonitor: ObservableObject {
                 isRequestingScreenContent = false
             }
         }
+    }
+
+    /// A capture macOS refused proves the persisted grant no longer holds (the
+    /// grant was revoked, or its periodic re-approval was not given). Forget it
+    /// so setup surfaces show the row again; granting it re-runs the same
+    /// capture request.
+    func invalidateScreenContentGrant() {
+        probes.forgetScreenContent()
+        if hasScreenContent { hasScreenContent = false }
     }
 
     func markScreenContentGranted() {

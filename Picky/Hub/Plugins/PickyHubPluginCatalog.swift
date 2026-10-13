@@ -95,8 +95,15 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     var conflicts: [PickyPackageConflict] = []
     /// Registry version an available update moves to (curated packages only, when known).
     var latestVersion: String? = nil
+    /// Retired catalog entries remain manageable for their existing users.
+    var recommendation: PickyPluginRecommendation? = nil
+
+    var isVisibleInCatalog: Bool {
+        recommendation == nil || isInstalled || isBusy || errorMessage != nil
+    }
 
     var canInstall: Bool {
+        guard recommendation == nil else { return false }
         guard let bundledStatus else { return !isInstalled && conflicts.isEmpty }
         return bundledStatus == .notInstalled || bundledStatus == .legacySymlink
     }
@@ -159,6 +166,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
             && lhs.bundledStatus == rhs.bundledStatus
             && lhs.conflicts == rhs.conflicts
             && lhs.latestVersion == rhs.latestVersion
+            && lhs.recommendation == rhs.recommendation
     }
 }
 
@@ -178,6 +186,10 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     let curated: PickyCuratedPluginsViewModel
     let bundled: PickyExtensionsSectionViewModel?
     private let pluginReloadController: PickyPluginReloadController
+    private let recommendations: [PickyPluginRecommendation]
+    private let defaults: UserDefaults
+    private static let keptRecommendationsKey = "picky.hub.plugins.keptRecommendations"
+    @Published private var keptRecommendationIDs: Set<String>
     private var cancellables: Set<AnyCancellable> = []
     private var pendingFeedbackByPluginID: [String: PendingFeedback] = [:]
     private var failedRetriesByPluginID: [String: () -> Void] = [:]
@@ -208,7 +220,12 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     ]
 
     init(curated: PickyCuratedPluginsViewModel, pluginReloadController: PickyPluginReloadController,
-         bundled: PickyExtensionsSectionViewModel? = nil) {
+         bundled: PickyExtensionsSectionViewModel? = nil,
+         defaults: UserDefaults = PickyRuntimeEnvironment.userDefaults,
+         recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current) {
+        self.defaults = defaults
+        self.recommendations = recommendations
+        self.keptRecommendationIDs = Set(defaults.stringArray(forKey: Self.keptRecommendationsKey) ?? [])
         self.bundled = bundled
         self.curated = curated
         self.pluginReloadController = pluginReloadController
@@ -247,9 +264,10 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 successMessage: successesByPluginID[row.id],
                 progressMessage: pendingFeedbackByPluginID[row.id]?.progressMessage,
                 hasUpdate: row.hasUpdate,
-                isBusy: row.isBusy,
+                isBusy: row.isBusy || pendingFeedbackByPluginID[row.id] != nil,
                 conflicts: row.conflicts,
-                latestVersion: row.hasUpdate ? row.latestVersion : nil
+                latestVersion: row.hasUpdate ? row.latestVersion : nil,
+                recommendation: recommendations.first { $0.pluginID == row.id }
             )
         }
     }
@@ -283,7 +301,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     /// success or error) stays in the first group so it does not vanish mid-action.
     var recommended: [PickyHubPluginItem] {
         let all = items
-        let pool = Self.recommendedIDs.compactMap { id in all.first { $0.id == id } }
+        let pool = Self.recommendedIDs.compactMap { id in all.first { $0.id == id && $0.recommendation == nil } }
         let isActive: (PickyHubPluginItem) -> Bool = {
             !$0.isInstalled || $0.isBusy || $0.successMessage != nil || $0.errorMessage != nil
         }
@@ -294,6 +312,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     var filtered: [PickyHubPluginItem] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return items.filter { item in
+            guard item.isVisibleInCatalog else { return false }
             if let resourceKind, item.plugin.resourceKind != resourceKind { return false }
             if let category, item.metadata.category != category { return false }
             guard !needle.isEmpty else { return true }
@@ -309,7 +328,9 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     /// Categories that have at least one item on the current tab, in declaration order.
     var availableCategories: [PickyHubPluginCategory] {
-        let present = Set(items.filter { resourceKind == nil || $0.plugin.resourceKind == resourceKind }.map(\.metadata.category))
+        let present = Set(items.filter {
+            $0.isVisibleInCatalog && (resourceKind == nil || $0.plugin.resourceKind == resourceKind)
+        }.map(\.metadata.category))
         return PickyHubPluginCategory.allCases.filter(present.contains)
     }
 
@@ -321,6 +342,46 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     func item(id: String) -> PickyHubPluginItem? {
         items.first { $0.id == id }
+    }
+
+    /// Advice is independent of search and resource-kind filters: a replacement
+    /// can be a skill even when the old package is an extension.
+    var recommendationChanges: [PickyHubPluginRecommendation] {
+        recommendations.compactMap { recommendation in
+            guard !keptRecommendationIDs.contains(recommendation.id) else { return nil }
+            return recommendationChange(for: recommendation.pluginID)
+        }
+    }
+
+    /// The detail dialog retains the reason even after the user keeps a plugin.
+    func recommendationChange(for pluginID: String) -> PickyHubPluginRecommendation? {
+        guard let recommendation = recommendations.first(where: { $0.pluginID == pluginID }),
+              let current = item(id: pluginID),
+              current.isInstalled || current.isBusy || current.errorMessage != nil,
+              let replacement = item(id: recommendation.replacementID) else { return nil }
+        return PickyHubPluginRecommendation(recommendation: recommendation, current: current, replacement: replacement)
+    }
+
+    func keepUsing(_ recommendationID: String) {
+        guard let change = recommendationChanges.first(where: { $0.id == recommendationID }), !change.isBusy else { return }
+        let saved = Set(defaults.stringArray(forKey: Self.keptRecommendationsKey) ?? [])
+        keptRecommendationIDs.formUnion(saved)
+        keptRecommendationIDs.insert(recommendationID)
+        defaults.set(keptRecommendationIDs.sorted(), forKey: Self.keptRecommendationsKey)
+    }
+
+    func installReplacement(for recommendationID: String) {
+        guard let definition = recommendations.first(where: { $0.id == recommendationID }),
+              let change = recommendationChange(for: definition.pluginID), change.canInstallReplacement else { return }
+        install(change.replacement)
+    }
+
+    /// Revalidate after the confirmation dialog. The replacement may have been
+    /// removed or started another operation while the dialog was open.
+    func removeReplacedPlugin(for recommendationID: String) {
+        guard let definition = recommendations.first(where: { $0.id == recommendationID }),
+              let change = recommendationChange(for: definition.pluginID), change.canRemoveCurrent else { return }
+        remove(change.current)
     }
 
     /// The section above the Plugins tabs, or `nil` when there is nothing to show.

@@ -74,6 +74,11 @@ struct PickyHubPluginDetailDialog: View {
                     .padding(.top, PickyHubTheme.Spacing.related)
             }
 
+            if let change = pluginCatalog.recommendationChange(for: item.id) {
+                recommendationNote(change)
+                    .padding(.top, PickyHubTheme.Spacing.group)
+            }
+
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubBadgePill(text: item.statusLabel)
                 if item.isBusy {
@@ -108,6 +113,68 @@ struct PickyHubPluginDetailDialog: View {
                 }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
+    }
+
+    /// Stays after "keep using" hides the page notice, so the reason is never lost.
+    private func recommendationNote(_ change: PickyHubPluginRecommendation) -> some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                Image(systemName: "arrow.triangle.swap")
+                    .accessibilityHidden(true)
+                Text("hub.plugins.recommendation.label")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+            }
+            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+
+            Text(L10n.t(change.recommendation.reasonKey))
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .pickyHubSelectableText()
+
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                Image(systemName: change.replacement.metadata.systemImage)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .accessibilityHidden(true)
+                Text(change.replacement.title)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                PickyHubBadgePill(text: change.replacementStateLabel)
+            }
+            .accessibilityElement(children: .combine)
+
+            Text(change.replacement.summary)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .pickyHubSelectableText()
+
+            if let error = change.replacement.errorMessage {
+                PickyHubInlineStatus(tone: .error, message: error)
+            } else if let explanation = change.replacement.statusExplanation {
+                PickyHubInlineStatus(tone: change.replacement.statusTone, message: explanation)
+            }
+
+            if change.isInstallingReplacement {
+                PickyHubButton(
+                    title: L10n.t("hub.plugins.recommendation.action.installing", change.replacement.title),
+                    role: .secondary, isBusy: true, action: {}
+                )
+            } else if change.canInstallReplacement {
+                PickyHubButton(
+                    title: L10n.t("hub.plugins.recommendation.action.install", change.replacement.title),
+                    role: .secondary,
+                    action: { pluginCatalog.installReplacement(for: change.id) }
+                )
+            }
+        }
+        .padding(PickyHubTheme.Spacing.field)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                .fill(PickyHubTheme.Colors.canvas)
+        )
+        .accessibilityElement(children: .contain)
     }
 
     private var actionRow: some View {

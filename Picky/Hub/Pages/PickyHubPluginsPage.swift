@@ -69,6 +69,27 @@ struct PickyHubPluginsPage: View {
                 )
                 .padding(.bottom, dependencies.pluginReloadController.needsAttention ? PickyHubTheme.Spacing.field : 0)
 
+                if !catalog.recommendationChanges.isEmpty {
+                    VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                        ForEach(catalog.recommendationChanges) { change in
+                            PickyHubPluginRecommendationCard(
+                                change: change,
+                                onInstall: { catalog.installReplacement(for: change.id) },
+                                onRemove: { presentRecommendationRemoval(change) },
+                                onKeepUsing: { catalog.keepUsing(change.id) },
+                                onReplacementDetail: {
+                                    presentDetail(
+                                        for: change.replacement,
+                                        restoreControl: PickyHubPluginRecommendationCard.primaryControlID(for: change.id)
+                                    )
+                                },
+                                focusedControl: $focusedPluginControl
+                            )
+                        }
+                    }
+                    .padding(.bottom, PickyHubTheme.Spacing.group)
+                }
+
                 if let updates = catalog.updatesSection {
                     PickyHubPluginUpdatesSection(
                         updates: updates,
@@ -236,9 +257,9 @@ struct PickyHubPluginsPage: View {
         catalog.setup(item)
     }
 
-    private func presentDetail(for item: PickyHubPluginItem) {
+    private func presentDetail(for item: PickyHubPluginItem, restoreControl: String? = nil) {
         modalHost.present(width: 540, accessibilityLabel: item.title, onDismiss: {
-            restoreFocus("\(item.id).detail")
+            restoreFocus(restoreControl ?? "\(item.id).detail")
         }) {
             PickyHubPluginDetailDialog(
                 item: item,
@@ -260,6 +281,27 @@ struct PickyHubPluginsPage: View {
                 onConfirm: {
                     modalHost.dismiss()
                     remove(item)
+                }
+            )
+        }
+    }
+
+    /// Opens the same confirmation as a card removal. The catalog revalidates the
+    /// latest installed state when the user confirms, so a stale notice cannot
+    /// remove a plugin whose replacement is no longer installed.
+    private func presentRecommendationRemoval(_ change: PickyHubPluginRecommendation) {
+        let changeID = change.id
+        modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.plugins.remove.confirm.title"), onDismiss: {
+            restoreFocus(PickyHubPluginRecommendationCard.primaryControlID(for: changeID))
+        }) {
+            PickyHubConfirmDialog(
+                title: L10n.t("hub.plugins.remove.confirm.title"),
+                message: L10n.t("hub.plugins.remove.confirm.message", change.current.title),
+                confirmTitle: "hub.plugins.card.remove",
+                onCancel: { modalHost.dismiss() },
+                onConfirm: {
+                    modalHost.dismiss()
+                    catalog.removeReplacedPlugin(for: changeID)
                 }
             )
         }

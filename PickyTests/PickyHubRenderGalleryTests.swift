@@ -68,6 +68,51 @@ struct PickyHubRenderGalleryTests {
         let widthClass: String
     }
 
+    @Test func recommendationNoticeRendersAcrossInstalledStates() throws {
+        let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("build/render-gallery/plugin-recommendation-production", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        for replacementInstalled in [false, true] {
+            let sources = [PickyCuratedPlugin.generativeUI.source]
+                + (replacementInstalled ? [PickyCuratedPlugin.excalidraw.source] : [])
+            let packages = try JSONSerialization.data(withJSONObject: ["packages": sources])
+            let fixture = try PickyHubRenderGalleryFixture(packageSettings: packages)
+            defer { fixture.removeTemporaryState() }
+            fixture.navigator.select(.plugins)
+            try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+                for (appearance, width, height, scale) in [
+                    (Appearance.light, 1020.0, 720.0, 1.0),
+                    (.dark, 1020.0, 720.0, 1.0),
+                    (.dark, 760.0, 1100.0, 1.3),
+                ] {
+                    fixture.fontScaleStore.setScale(scale)
+                    let state = replacementInstalled ? "ready" : "recommend"
+                    let scene = Scene(
+                        page: .plugins, name: "\(state)-\(appearance.rawValue)-\(Int(width))-\(Int(scale * 100)).png",
+                        appearance: appearance, logicalSize: CGSize(width: width, height: height),
+                        widthClass: scale == 1 ? "wide" : "narrow-full-page"
+                    )
+                    let rendered = try render(scene, fixture: fixture, locale: Locale(identifier: "ko"))
+                    try validate(rendered.bitmap, for: scene)
+                    try rendered.png.write(to: output.appendingPathComponent(scene.name), options: .atomic)
+                    let request = VNRecognizeTextRequest()
+                    request.recognitionLevel = .accurate
+                    request.recognitionLanguages = ["ko-KR", "en-US"]
+                    try VNImageRequestHandler(cgImage: #require(rendered.bitmap.cgImage)).perform([request])
+                    let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+                    #expect(text.contains("Generative UI") && text.contains("Excalidraw"), "Both sides of the recommendation must be visible: \(text)")
+                    #expect(text.contains(L10n.t("hub.plugins.recommendation.label")), "The actual Plugins page must mount the notice: \(text)")
+                    #expect(text.contains(L10n.t("hub.plugins.recommendation.action.keep")), "Keeping the existing plugin must remain visible: \(text)")
+                    let actionKey = replacementInstalled ? "hub.plugins.recommendation.action.remove" : "hub.plugins.recommendation.action.install"
+                    let action = L10n.t(actionKey, replacementInstalled ? "Generative UI" : "Excalidraw")
+                        .replacingOccurrences(of: "…", with: "")
+                    #expect(text.contains(action), "Expected next action: \(action), rendered: \(text)")
+                    #expect(!text.contains("hub.plugins.recommendation."))
+                }
+            }
+        }
+    }
+
     @Test func bundledPluginsRenderAlongsideCatalogCards() throws {
         let fixture = try PickyHubRenderGalleryFixture(includeBundledPlugins: true)
         defer { fixture.removeTemporaryState() }
@@ -955,7 +1000,8 @@ final class PickyHubRenderGalleryFixture {
         let pluginCatalog = PickyHubPluginCatalogViewModel(
             curated: curated,
             pluginReloadController: pluginReloadController,
-            bundled: PickyExtensionsSectionViewModel(bundleResourceURL: bundledResourceURL, homeURL: bundledHomeURL)
+            bundled: PickyExtensionsSectionViewModel(bundleResourceURL: bundledResourceURL, homeURL: bundledHomeURL),
+            defaults: defaults
         )
         let quickStartLauncher = PickyHubQuickStartLauncher(
             sessions: sessionListViewModel,

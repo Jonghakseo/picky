@@ -13224,13 +13224,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "eleven_multilingual_v2 (default)"
+            "value": "eleven_v4 (default)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "eleven_multilingual_v2 (기본값)"
+            "value": "eleven_v4 (기본값)"
           }
         }
       }
@@ -13288,13 +13288,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "21m00Tcm4TlvDq8ikWAM"
+            "value": "OZ0L6eISlOejga3XjDFt (Talia, default)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "21m00Tcm4TlvDq8ikWAM"
+            "value": "OZ0L6eISlOejga3XjDFt (Talia, 기본값)"
           }
         }
       }

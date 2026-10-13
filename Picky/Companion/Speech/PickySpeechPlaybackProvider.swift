@@ -194,7 +194,8 @@ enum PickySpeechPlaybackProviderFactory {
                 ?? trimmedNonEmpty(settings.elevenLabsSTTAPIKey)
                 ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_API_KEY", environment: environment),
             voiceID: trimmedNonEmpty(settings.elevenLabsTTSVoiceID)
-                ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_VOICE_ID", environment: environment),
+                ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_VOICE_ID", environment: environment)
+                ?? ElevenLabsSpeechConfiguration.defaultVoiceID,
             modelID: trimmedNonEmpty(settings.elevenLabsTTSModel)
                 ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_MODEL_ID", environment: environment)
                 ?? ElevenLabsSpeechConfiguration.defaultModelID,

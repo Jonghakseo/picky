@@ -706,7 +706,6 @@ final class CompanionManager: ObservableObject {
                 finishAwaitingAgentResponse(visibleText: message, spokenText: message)
                 return
             }
-            let targetSnapshot = voiceInputTargetSnapshotsByInputID[inputID]
             voiceContextCapturePipeline.cancel(inputID: inputID)
             interactionCoordinator.accept(
                 .voiceStartFailed(message: message, inputID: inputID),
@@ -714,7 +713,9 @@ final class CompanionManager: ObservableObject {
             )
             reduceVoiceInteraction(.sttFailed(inputID: inputID, message: message))
             guard completeVoiceInteractionIfCurrent(inputID: inputID) else { return }
-            screenContextTarget.clearIfCurrent(targetSnapshot, includingSticky: true)
+            // Nothing reached the armed Pickle (no speech, STT or microphone
+            // failure), so its target stays armed for the next input, the same
+            // as a discarded press. Only a delivery outcome changes the target.
             setVoiceFollowUpSessionIDForCurrentUtterance(nil, caller: "dictation-error")
             finishAwaitingAgentResponse(visibleText: message, spokenText: message)
 

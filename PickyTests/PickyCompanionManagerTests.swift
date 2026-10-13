@@ -847,6 +847,39 @@ struct PickyCompanionManagerTests {
         manager.stop()
     }
 
+    /// A press that ends without a transcript (no speech, STT or microphone
+    /// failure) sent nothing, so a pinned or one-shot armed Pickle must stay
+    /// the target of the next input instead of falling back to main Picky.
+    @Test(arguments: [true, false])
+    func voiceInputFailingBeforeTranscriptKeepsArmedTarget(sticky: Bool) async throws {
+        let selection = FakeVoiceSelectionStore()
+        selection.setScreenContextTarget(sessionID: "pickle-target", sticky: sticky)
+        let armedRevision = selection.screenContextTargetRevision
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: selection,
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator()
+        )
+
+        manager.bindDictationErrors()
+        manager.handleShortcutTransition(.pressed)
+        let failedInputID = try #require(manager.interactionVoiceInputID)
+        #expect(manager.voiceInputTargetSnapshotsByInputID[failedInputID]?.sessionID == "pickle-target")
+
+        manager.buddyDictationManager.reportSessionError(
+            L10n.t("dictation.noSpeech"),
+            inputID: failedInputID
+        )
+
+        try await waitUntil { manager.interactionVoiceInputID == nil }
+        #expect(selection.screenContextTargetSessionID == "pickle-target")
+        #expect(selection.screenContextTargetSticky == sticky)
+        #expect(selection.screenContextTargetRevision == armedRevision)
+        #expect(manager.voiceInputTargetSnapshotsByInputID[failedInputID] == nil)
+        #expect(manager.voiceFollowUpSessionIDForCurrentUtterance == nil)
+        manager.stop()
+    }
+
     @Test func staleDictationErrorOnlyRetiresItsOwnSnapshot() throws {
         let manager = CompanionManager(
             agentClient: FakeVoiceClient(),

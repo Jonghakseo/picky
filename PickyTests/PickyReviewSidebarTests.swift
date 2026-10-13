@@ -116,6 +116,76 @@ struct PickyReviewSidebarTests {
         #expect(clip.bounds.minX == readingOffset, "the reviewer's sideways position stays")
     }
 
+    // MARK: Folder expansion
+
+    private static let defaultCollapsed: Set<String> = ["dir:docs"]
+
+    private static func collapsed(
+        _ state: PickyReviewSidebarFolderState, _ tree: PickyReviewSidebarFolderState.Tree, filtering: Bool = false
+    ) -> Set<String> {
+        state.collapsed(tree: tree, isFiltering: filtering, defaultFiles: { defaultCollapsed })
+    }
+
+    @Test func foldersTheReviewerCollapsedComeBackAfterAFilterIsCleared() {
+        var state = PickyReviewSidebarFolderState()
+        state.toggle("dir:src", tree: .files, isFiltering: false, defaultFiles: { Self.defaultCollapsed })
+        #expect(Self.collapsed(state, .files) == ["dir:docs", "dir:src"])
+
+        // A filter shows every match opened, and clicking a folder acts on that view.
+        #expect(Self.collapsed(state, .files, filtering: true).isEmpty)
+        state.toggle("dir:lib", tree: .files, isFiltering: true, defaultFiles: { Self.defaultCollapsed })
+        #expect(Self.collapsed(state, .files, filtering: true) == ["dir:lib"], "the click is visible")
+        state.setAll(collapsed: true, folders: ["dir:a", "dir:b"], tree: .files, isFiltering: true)
+        #expect(Self.collapsed(state, .files, filtering: true) == ["dir:a", "dir:b"])
+
+        // Typing another query starts over; clearing it restores the saved tree.
+        state.resetFiltered()
+        #expect(Self.collapsed(state, .files, filtering: true).isEmpty)
+        #expect(Self.collapsed(state, .files) == ["dir:docs", "dir:src"])
+    }
+
+    @Test func narrowingToChangedFilesKeepsTheRepositoryTreesDefaultCollapse() {
+        var state = PickyReviewSidebarFolderState()
+        #expect(Self.collapsed(state, .changedFiles).isEmpty, "changed files open fully")
+
+        state.toggle("dir:src", tree: .changedFiles, isFiltering: false, defaultFiles: { Self.defaultCollapsed })
+        #expect(Self.collapsed(state, .changedFiles) == ["dir:src"])
+        // Turning the narrowing off shows the repository tree as it was, not everything opened.
+        #expect(Self.collapsed(state, .files) == Self.defaultCollapsed)
+
+        state.setAll(collapsed: false, folders: ["dir:src"], tree: .changedFiles, isFiltering: false)
+        #expect(Self.collapsed(state, .files) == Self.defaultCollapsed)
+    }
+
+    @Test func eachViewerKeepsItsOwnCollapsedFolders() {
+        var state = PickyReviewSidebarFolderState()
+        state.toggle("dir:src", tree: .changes, isFiltering: false, defaultFiles: { Self.defaultCollapsed })
+        #expect(Self.collapsed(state, .changes) == ["dir:src"])
+        #expect(Self.collapsed(state, .files) == Self.defaultCollapsed)
+    }
+
+    @Test func openingAFileRevealsItsFoldersInEveryListThatCanShowIt() {
+        var state = PickyReviewSidebarFolderState()
+        state.setAll(collapsed: true, folders: ["dir:docs", "dir:docs/guides", "dir:src"], tree: .changedFiles, isFiltering: false)
+        state.setAll(collapsed: true, folders: ["dir:docs", "dir:docs/guides"], tree: .files, isFiltering: true)
+
+        state.reveal(path: "docs/guides/setup.md", defaultFiles: { Self.defaultCollapsed })
+
+        #expect(Self.collapsed(state, .files).isEmpty)
+        #expect(Self.collapsed(state, .changedFiles) == ["dir:src"])
+        #expect(Self.collapsed(state, .files, filtering: true).isEmpty)
+    }
+
+    @Test func aReloadedListingStartsTheRepositoryTreeFromItsDefaultAgain() {
+        var state = PickyReviewSidebarFolderState()
+        state.setAll(collapsed: false, folders: [], tree: .files, isFiltering: false)
+        #expect(Self.collapsed(state, .files).isEmpty)
+
+        state.resetFiles()
+
+        #expect(Self.collapsed(state, .files) == Self.defaultCollapsed)
+    }
+
     // MARK: Helpers
 
     private static func store(files: [PickyReviewFileDiff]) -> PickyReviewStore {

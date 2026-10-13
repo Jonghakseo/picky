@@ -401,6 +401,30 @@ struct PickyReviewPoliciesTests {
         #expect(!removedFromC1.isVisible(in: .files(.commit("c1"))), "the Files viewer has no old side")
     }
 
+    @Test func aRenamedFilesRemovedLinesAreSentUnderTheOldPathAndItsNewLinesUnderTheNewOne() throws {
+        let numbering = PickyReviewNumbering(oldSide: .commit("base111"), newSide: .workingTree)
+        let removed = try #require(PickyReviewLineAnchor(path: "new/name.swift", sourcePath: "old/name.swift", side: .old, startLine: 5, endLine: 5)
+            .numbered(by: numbering))
+        let added = try #require(PickyReviewLineAnchor(path: "new/name.swift", side: .new, startLine: 7, endLine: 7).numbered(by: numbering))
+
+        // The viewers still match both by the file on screen.
+        #expect(removed.covers(path: "new/name.swift", side: .old, line: 5, numbering: numbering))
+        #expect(added.covers(path: "new/name.swift", side: .new, line: 7, numbering: numbering))
+        let message = try #require(PickyReviewPromptBuilder.message(
+            scopeDescription: "scope",
+            comments: [
+                PickyReviewComment(anchor: removed, excerpt: "gone()", text: "Why remove?"),
+                PickyReviewComment(anchor: added, excerpt: "kept()", text: "Rename"),
+            ],
+            overallComment: ""
+        ))
+        #expect(message.contains("## old/name.swift (\(L10n.t("hud.review.prompt.atCommit", "base111")))"))
+        #expect(message.contains("## new/name.swift"))
+        // A path that did not change needs no second name.
+        #expect(PickyReviewLineAnchor(path: "a.swift", sourcePath: "a.swift", side: .old, startLine: 1, endLine: 1)
+            == PickyReviewLineAnchor(path: "a.swift", side: .old, startLine: 1, endLine: 1))
+    }
+
     @Test func anOverallNoteAloneIsAReview() throws {
         let message = try #require(PickyReviewPromptBuilder.message(scopeDescription: "scope", comments: [], overallComment: "Ship it"))
 

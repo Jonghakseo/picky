@@ -56,8 +56,10 @@ nonisolated enum PickyUnifiedDiffParser {
                 hunk = HunkBuilder(header: String(line))
             } else if line.hasPrefix("new file mode") {
                 file?.status = .added
+                file?.newMode = modeValue(line, prefix: "new file mode")
             } else if line.hasPrefix("deleted file mode") {
                 file?.status = .deleted
+                file?.oldMode = modeValue(line, prefix: "deleted file mode")
             } else if line.hasPrefix("old mode ") {
                 file?.oldMode = String(line.dropFirst("old mode ".count))
             } else if line.hasPrefix("new mode ") {
@@ -77,7 +79,14 @@ nonisolated enum PickyUnifiedDiffParser {
             }
         }
         closeFile()
-        return files
+        // A type change (regular file ↔ symlink) arrives as a deletion and an
+        // addition of the same path; they are one file to review.
+        return PickyReviewFileDiff.coalesced(files)
+    }
+
+    private static func modeValue(_ line: Substring, prefix: String) -> String? {
+        let mode = line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        return mode.isEmpty ? nil : mode
     }
 
     /// A text file Git does not track yet, shown as an addition of every line.

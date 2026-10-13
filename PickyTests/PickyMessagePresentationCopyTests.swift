@@ -55,6 +55,32 @@ struct PickyMessagePresentationCopyTests {
         }
     }
 
+    // A restart stopped the Pickle mid-work. The row says so in Picky's words and quotes what was
+    // waiting in the queue, exactly as the user wrote it; without queued input it is one sentence.
+    @Test func restartNoticeQuotesTheMessagesThatWereNotSent() throws {
+        let json = """
+        {"id":"m-restart","kind":"system","createdAt":"2026-05-05T00:00:00.000Z","text":"Picky restarted while this Pickle was working, so the work stopped. Send a message to continue.\\n\\nNot sent:\\n\\nfix the *tests*\\n\\nthen push","presentation":{"code":"sessionInterruptedByRestart","params":{"detail":"fix the *tests*\\n\\nthen push"}}}
+        """
+        let notice = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionMessage.self, from: Data(json.utf8))
+        let bare = systemMessage(
+            text: "Picky restarted while this Pickle was working, so the work stopped. Send a message to continue.",
+            presentation: PickyMessagePresentation(code: .sessionInterruptedByRestart)
+        )
+
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            #expect(PickyAgentBubbleView(message: notice).displayedMarkdown == """
+            \(L10n.t("hud.message.interruptedByRestart"))
+
+            \(L10n.t("hud.message.interruptedByRestart.unsent"))
+
+            > fix the *tests*
+            >
+            > then push
+            """)
+            #expect(PickyAgentBubbleView(message: bare).displayedMarkdown == L10n.t("hud.message.interruptedByRestart"))
+        }
+    }
+
     // A main reply Picky authored for the same refusal is shown and spoken in Picky's words,
     // while the reply text keeps the daemon's fallback for older readers.
     @Test func mainQuickReplyForRefusedSignInDisplaysPickysSentence() throws {

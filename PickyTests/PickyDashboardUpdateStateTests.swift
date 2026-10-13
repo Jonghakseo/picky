@@ -127,8 +127,27 @@ struct PickyDashboardUpdateStateTests {
 
     @Test func restartConfirmationCountsOnlyPicklesMidResponse() {
         let statuses: [PickySessionStatus] = [.running, .queued, .waiting_for_input, .blocked, .completed, .failed, .cancelled]
-        #expect(PickyUpdateRestartPolicy.interruptedPickleCount(statuses: statuses) == 2)
-        #expect(PickyUpdateRestartPolicy.interruptedPickleCount(statuses: [.completed]) == 0)
+        let impact = PickyUpdateRestartPolicy.impact(of: statuses.map { (status: $0, hasPendingQuestion: false) })
+        #expect(impact == PickyUpdateRestartImpact(interruptedPickleCount: 2, waitingQuestionCount: 0))
+        #expect(PickyUpdateRestartPolicy.impact(of: [(status: .completed, hasPendingQuestion: false)]).interruptedPickleCount == 0)
+    }
+
+    /// A relaunch cancels a question waiting for the user's answer, so that
+    /// Pickle counts and the confirmation says so. A new Pickle that waits for
+    /// its first message loses nothing and is not counted.
+    @Test func restartConfirmationCountsPicklesWhoseQuestionWaitsForAnAnswer() {
+        let impact = PickyUpdateRestartPolicy.impact(of: [
+            (status: .waiting_for_input, hasPendingQuestion: true),
+            (status: .waiting_for_input, hasPendingQuestion: false),
+            (status: .running, hasPendingQuestion: false),
+        ])
+
+        #expect(impact == PickyUpdateRestartImpact(interruptedPickleCount: 2, waitingQuestionCount: 1))
+        #expect(PickyHubUpdateInstallConfirmation.confirmationMessage(for: impact) == L10n.t("hub.dashboard.update.confirm.messageWithQuestions"))
+        #expect(
+            PickyHubUpdateInstallConfirmation.confirmationMessage(for: PickyUpdateRestartImpact(interruptedPickleCount: 1, waitingQuestionCount: 0))
+                == L10n.t("hub.dashboard.update.confirm.message")
+        )
     }
 }
 

@@ -1,6 +1,6 @@
 import { hasAsyncExecutionObligations, isAsyncTracked } from "./async-work-aggregate.js";
 import { summaryFromFinalAnswer } from "./session-summary.js";
-import type { PickyActivitySummary, PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState } from "../protocol.js";
+import type { PickyActivitySummary, PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState, PickyMessagePresentation } from "../protocol.js";
 import { zeroActivitySummary } from "./activity-summary.js";
 import type { MainRolloverPickleSession } from "./main-agent-policy.js";
 import { quickReplyOriginFromContextSource } from "./main-agent-policy.js";
@@ -242,6 +242,26 @@ export function buildRuntimeReattachPatch(
       ? "Picky daemon restarted; the previous question can no longer be answered. Send a follow-up or steer message to continue."
       : "Previous run was interrupted by daemon restart; send a follow-up or steer message to continue.",
   };
+}
+
+/**
+ * Journal line for a Pickle that a daemon restart stopped mid-work. The runtime that held its queued
+ * steers and follow-ups is gone, so they are cleared and never sent; their text, as the user wrote
+ * it, is quoted here so it stays on screen instead of disappearing. Nothing is resent automatically.
+ */
+export function buildRestartInterruptionNotice(session: PickyAgentSession): {
+  text: string;
+  presentation: Extract<PickyMessagePresentation, { code: "sessionInterruptedByRestart" }>;
+} {
+  const unsent = [...(session.queuedSteers ?? []), ...(session.queuedFollowUps ?? [])]
+    .sort((left, right) => left.enqueuedAt.localeCompare(right.enqueuedAt))
+    .map((item) => (item.displayText ?? item.text).trim())
+    .filter((text) => text.length > 0);
+  const detail = unsent.join("\n\n");
+  const sentence = "Picky restarted while this Pickle was working, so the work stopped. Send a message to continue.";
+  return detail
+    ? { text: `${sentence}\n\nNot sent:\n\n${detail}`, presentation: { code: "sessionInterruptedByRestart", params: { detail } } }
+    : { text: sentence, presentation: { code: "sessionInterruptedByRestart" } };
 }
 
 export function buildRuntimeSessionReplacementPatch(input: {

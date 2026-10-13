@@ -87,6 +87,9 @@ enum PickyMessagePresentationCode: String, Codable, Equatable {
     case userBashFailed
     /// Pi refused the prompt before delivery because no AI account could authenticate.
     case providerAuthRequired
+    /// A daemon restart stopped the Pickle mid-work. `detail`, when present, quotes the
+    /// queued input that was never sent.
+    case sessionInterruptedByRestart
 }
 
 /// Values a presentation code needs that only the daemon knows. `detail` is text produced
@@ -120,7 +123,8 @@ struct PickyMessagePresentation: Codable, Equatable {
         case .userBashFailed, .sessionCompactionFailed:
             return true
         case .sessionCancelledByUser, .agentFailedWithoutDetail, .sessionCompacted,
-             .sessionCompactedAfterOverflow, .sessionPinnedFromIdlePi, .providerAuthRequired:
+             .sessionCompactedAfterOverflow, .sessionPinnedFromIdlePi, .providerAuthRequired,
+             .sessionInterruptedByRestart:
             return false
         }
     }

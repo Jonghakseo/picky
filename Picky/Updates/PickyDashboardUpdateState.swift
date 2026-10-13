@@ -208,10 +208,25 @@ struct PickyDashboardUpdateState: Equatable {
     }
 }
 
+/// What a relaunch would cut off, for the install confirmation.
+struct PickyUpdateRestartImpact: Equatable {
+    /// Pickles mid-response, plus Pickles whose question waits for an answer.
+    var interruptedPickleCount: Int
+    /// Of those, the Pickles whose waiting question the relaunch cancels.
+    var waitingQuestionCount: Int
+}
+
 enum PickyUpdateRestartPolicy {
-    /// Pickles whose current response a relaunch would interrupt. Idle,
-    /// blocked, and finished Pickles resume from their saved conversation.
-    static func interruptedPickleCount(statuses: [PickySessionStatus]) -> Int {
-        statuses.count { $0 == .running || $0 == .queued }
+    /// A relaunch stops a running or queued response, and cancels a question
+    /// that waits for the user's answer. Idle, blocked, and finished Pickles,
+    /// including a new Pickle that waits for its first message, resume from
+    /// their saved conversation.
+    static func impact(of sessions: [(status: PickySessionStatus, hasPendingQuestion: Bool)]) -> PickyUpdateRestartImpact {
+        let responding = sessions.count { $0.status == .running || $0.status == .queued }
+        let waitingQuestions = sessions.count { $0.status == .waiting_for_input && $0.hasPendingQuestion }
+        return PickyUpdateRestartImpact(
+            interruptedPickleCount: responding + waitingQuestions,
+            waitingQuestionCount: waitingQuestions
+        )
     }
 }

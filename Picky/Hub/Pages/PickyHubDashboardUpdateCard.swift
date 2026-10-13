@@ -34,9 +34,9 @@ enum PickyHubUpdateInstallConfirmation {
     static func present(
         updaterController: PickyUpdaterController,
         modalHost: PickyHubModalHost,
-        interruptedPickleCount: Int
+        impact: PickyUpdateRestartImpact
     ) {
-        let count = interruptedPickleCount
+        let count = impact.interruptedPickleCount
         guard count > 0 else {
             updaterController.installReadyUpdateNow()
             return
@@ -44,7 +44,7 @@ enum PickyHubUpdateInstallConfirmation {
         modalHost.present(width: 400, accessibilityLabel: L10n.t("hub.dashboard.update.confirm.title", count)) {
             PickyHubConfirmDialog(
                 title: L10n.t("hub.dashboard.update.confirm.title", count),
-                message: L10n.t("hub.dashboard.update.confirm.message"),
+                message: confirmationMessage(for: impact),
                 confirmTitle: "hub.dashboard.update.install",
                 confirmRole: .primary,
                 onCancel: { modalHost.dismiss() },
@@ -54,6 +54,13 @@ enum PickyHubUpdateInstallConfirmation {
                 }
             )
         }
+    }
+
+    /// Names the cancelled questions only when a Pickle actually waits on one.
+    static func confirmationMessage(for impact: PickyUpdateRestartImpact) -> String {
+        impact.waitingQuestionCount > 0
+            ? L10n.t("hub.dashboard.update.confirm.messageWithQuestions")
+            : L10n.t("hub.dashboard.update.confirm.message")
     }
 }
 

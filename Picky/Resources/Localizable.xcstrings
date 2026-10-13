@@ -38462,6 +38462,57 @@
         }
       },
       "comment": "Shown and spoken as Picky's reply when Pi refused the main request before delivery because no AI account could authenticate."
+    },
+    "hud.message.interruptedByRestart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky restarted while this Pickle was working, so the work stopped. Send a message to continue."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 중에 Picky가 다시 시작되어 작업이 멈췄어요. 메시지를 보내면 이어서 진행해요."
+          }
+        }
+      },
+      "comment": "System row in a Pickle conversation that a Picky restart stopped mid-work."
+    },
+    "hud.message.interruptedByRestart.unsent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These messages were waiting and weren’t sent:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기 중이라 보내지 못한 메시지예요:"
+          }
+        }
+      },
+      "comment": "Precedes the quoted steers and follow-ups that a Picky restart dropped from the queue. Nothing is resent."
+    },
+    "hub.dashboard.update.confirm.messageWithQuestions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restarting stops their current responses and cancels questions waiting for your answer. Conversations stay as they are."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재시작하면 진행 중인 응답이 멈추고 답을 기다리는 질문이 취소돼요. 대화 기록은 그대로 남아요."
+          }
+        }
+      },
+      "comment": "Update restart confirmation when at least one Pickle is waiting for an answer to its question."
     }
   },
   "version": "1.0"

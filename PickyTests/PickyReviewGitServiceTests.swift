@@ -12,7 +12,7 @@ import Testing
 @testable import Picky
 
 struct PickyReviewGitServiceTests {
-    @Test func uncommittedChangesMatchTheHUDChipIncludingUntrackedFiles() async throws {
+    @Test @MainActor func uncommittedChangesMatchTheHUDChipIncludingUntrackedFiles() async throws {
         let directory = try makeRepository()
         defer { try? FileManager.default.removeItem(at: directory) }
         try write("a\nb\nc\n", to: "kept.txt", in: directory)
@@ -28,11 +28,31 @@ struct PickyReviewGitServiceTests {
         let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: .uncommitted)
         let chip = try #require(await PickyGitRepositoryStatus.load(cwd: directory.path))
 
-        #expect(diff.files.map(\.path) == ["kept.txt", "notes/new.md", "removed.txt"])
-        #expect(diff.files.map(\.status) == [.modified, .added, .deleted])
+        #expect(diff.files.map(\.path) == ["notes/new.md", "kept.txt", "removed.txt"])
+        #expect(diff.files.map(\.status) == [.added, .modified, .deleted])
         #expect(diff.additions == chip.insertions)
         #expect(diff.deletions == chip.deletions)
         #expect(diff.file(path: "notes/new.md")?.hunks.first?.lines.map(\.text) == ["new", "file", "without newline"])
+
+        let store = PickyReviewStore(context: PickyReviewSessionContext(
+            sessionID: "review-order", title: "Review", cwd: directory.path,
+            isRunning: { false }, send: { _ in }
+        ))
+        for request in [PickyReviewOpenRequest.automatic, .changes(.uncommitted)] {
+            await store.open(request).value
+            let snapshot = store.diffSnapshot
+            let streamPaths = snapshot.rows.compactMap { row -> String? in
+                guard case .fileHeader(let index) = row else { return nil }
+                return snapshot.files[index].path
+            }
+            let treePaths = PickyReviewTreeBuilder.flatten(
+                store.treeNodes(mode: .changes, query: "", changedOnly: false), collapsed: []
+            ).compactMap { $0.node.path }
+            #expect(streamPaths == ["notes/new.md", "kept.txt", "removed.txt"])
+            #expect(treePaths == streamPaths)
+            await store.checkForChanges()?.value
+            #expect(!store.hasNewChanges)
+        }
     }
 
     @Test func wholeBranchMatchesTheChipBranchTotalFromTheForkPoint() async throws {

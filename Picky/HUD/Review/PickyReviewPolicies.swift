@@ -600,7 +600,7 @@ enum PickyReviewPromptBuilder {
 
 /// A folder tree that compacts single-child folder chains (`agentd/src/domain`)
 /// and aggregates per-folder counts, like a code host's file tree.
-final class PickyReviewTreeNode {
+nonisolated final class PickyReviewTreeNode {
     var id: String
     var name: String
     var children: [PickyReviewTreeNode] = []
@@ -616,13 +616,13 @@ final class PickyReviewTreeNode {
     var isFolder: Bool { path == nil }
 }
 
-struct PickyReviewTreeRow: Identifiable {
+nonisolated struct PickyReviewTreeRow: Identifiable {
     let id: String
     let node: PickyReviewTreeNode
     let depth: Int
 }
 
-enum PickyReviewTreeBuilder {
+nonisolated enum PickyReviewTreeBuilder {
     static func build(paths: [String]) -> [PickyReviewTreeNode] {
         let root = PickyReviewTreeNode(id: "dir:", name: "")
         var folders: [String: PickyReviewTreeNode] = [:]

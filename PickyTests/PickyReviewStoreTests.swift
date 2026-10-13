@@ -95,8 +95,14 @@ struct PickyReviewStoreTests {
         #expect(store.diffRows.contains(.notice(file: 1)))
     }
 
-    @Test(arguments: [PickyReviewScope.uncommitted, .branch, .commit("c3c3c3c3")])
-    func theDiffStreamFollowsTheSidebarFolderOrder(scope: PickyReviewScope) async {
+    @Test(arguments: [
+        (PickyReviewOpenRequest.automatic, PickyReviewScope.uncommitted),
+        (.automatic, .branch),
+        (.changes(.uncommitted), .uncommitted),
+        (.changes(.branch), .branch),
+        (.changes(.commit("c3c3c3c3")), .commit("c3c3c3c3")),
+    ])
+    func theDiffStreamFollowsTheSidebarFolderOrder(request: PickyReviewOpenRequest, scope: PickyReviewScope) async {
         let paths = [
             "README.md", "src/README.md", "src/app/help/catalog/coupon.ts",
             "src/app/help/catalog/index.ts", "src/app/help/meta.ts",
@@ -112,8 +118,9 @@ struct PickyReviewStoreTests {
             "package.json", "README.md",
         ]
 
-        await store.open(.changes(scope)).value
+        await store.open(request).value
 
+        #expect(store.scope == scope)
         let treePaths = PickyReviewTreeBuilder.flatten(
             store.treeNodes(mode: .changes, query: "", changedOnly: false), collapsed: []
         ).compactMap { $0.node.path }
@@ -128,6 +135,12 @@ struct PickyReviewStoreTests {
             }
             #expect(streamPaths == expected)
         }
+        await store.checkForChanges()?.value
+        #expect(!store.hasNewChanges, "the same files in loader order are not new changes")
+        let rowsVersion = store.diffRowsVersion
+        await store.refresh().value
+        #expect(store.diffRowsVersion == rowsVersion, "refreshing the same content preserves the rows")
+        #expect(store.diffFiles.map(\.path) == expected)
     }
 
     @Test func markingAFileViewedCollapsesItAndUnmarkingExpandsIt() async {

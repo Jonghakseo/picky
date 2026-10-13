@@ -197,7 +197,10 @@ nonisolated struct PickyReviewDiff: Equatable, Sendable {
 
     init(scope: PickyReviewScope, files: [PickyReviewFileDiff], oldSideCommit: String = PickyReviewGitService.emptyTreeHash) {
         self.scope = scope
-        self.files = files
+        // Every load, including automatic-entry caches and change checks, shares the sidebar order.
+        let nodes = PickyReviewTreeBuilder.build(paths: files.map(\.path))
+        let filesByPath = Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0) })
+        self.files = nodes.flatMap(\.filePaths).compactMap { filesByPath[$0] }
         self.oldSideCommit = oldSideCommit
     }
 

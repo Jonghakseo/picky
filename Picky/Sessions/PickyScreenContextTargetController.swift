@@ -76,8 +76,9 @@ final class PickyScreenContextTargetController: ObservableObject {
 
     /// Disarms using the snapshot captured when the dispatch was armed. The
     /// revision check keeps a late completion from disarming a target the user
-    /// re-armed in the meantime. Hard failures pass `includingSticky: true` so a
-    /// locked target does not stay armed after the dispatch could not be sent.
+    /// re-armed in the meantime. `includingSticky: true` also disarms a locked
+    /// target; a voice input that never produced a transcript must not pass it,
+    /// because nothing was dispatched to that Pickle.
     func clearIfCurrent(
         _ snapshot: PickyVoiceInputTargetSnapshot?,
         includingSticky: Bool = false

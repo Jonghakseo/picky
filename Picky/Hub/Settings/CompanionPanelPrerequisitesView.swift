@@ -364,6 +364,12 @@ struct CompanionPanelPrerequisitesView: View {
 /// authenticate and none came back: without a connected account every request
 /// fails, so this is setup like the macOS permissions above.
 struct CompanionPanelAIAccountPrerequisiteRow: View {
+    /// Match the compact action and row insets of the adjacent permission prerequisites.
+    private enum Metrics {
+        static let actionHorizontalInset: CGFloat = 10
+        static let rowVerticalInset: CGFloat = 6
+    }
+
     let connectAccount: () -> Void
 
     var body: some View {
@@ -393,8 +399,8 @@ struct CompanionPanelAIAccountPrerequisiteRow: View {
                 Text("hud.error.connectAccount")
                     .pickyFont(size: 11, weight: .semibold)
                     .foregroundColor(DS.Colors.textOnAccent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, Metrics.actionHorizontalInset)
+                    .padding(.vertical, DS.Spacing.space1)
                     .background(
                         Capsule()
                             .fill(DS.Colors.accent)
@@ -404,6 +410,6 @@ struct CompanionPanelAIAccountPrerequisiteRow: View {
             .hoverAffordance()
             .accessibilityLabel(Text("hud.error.connectAccount.accessibilityLabel"))
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Metrics.rowVerticalInset)
     }
 }

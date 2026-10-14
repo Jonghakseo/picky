@@ -417,7 +417,7 @@ struct PickyHUDDockGroupTileClickHostTests {
         let root = rail.environment(\.pickyAppFontScale, 1)
             .transaction { $0.disablesAnimations = true }
             .coordinateSpace(name: PickyHUDVisibleChromeCoordinateSpaceName)
-            .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.chrome = $0 }
+            .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.chrome = $0.frames }
         let hosting = NSHostingView(rootView: root)
         hosting.frame = NSRect(origin: .zero, size: hosting.fittingSize)
         hosting.layoutSubtreeIfNeeded()

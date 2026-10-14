@@ -41,7 +41,7 @@ struct PickyHUDView: View {
     /// the root's top-left SwiftUI coordinate space. The overlay manager uses
     /// them so ink capture only passes clicks through to pixels the HUD
     /// actually renders — never the transparent card-width reserve.
-    var onVisibleChromeFramesChange: ([CGRect]) -> Void = { _ in }
+    var onVisibleChromeFramesChange: (PickyHUDVisibleChromeReport) -> Void = { _ in }
     var onCardResizeDragChanged: (CGPoint) -> Void = { _ in }
     var onCardResizeDragEnded: () -> Void = { }
     var onCardResizeReset: () -> Void = { }
@@ -153,6 +153,7 @@ struct PickyHUDView: View {
 
     var body: some View {
         let _ = PickyPerf.event("hud_root_body")
+        let inputGeneration = placement.dockInputGeneration
         hudContent
             .environment(\.pickyComposerDictation, composerDictation)
             // Use a native alert: confirmationDialog dims the transparent HUD window,
@@ -204,8 +205,11 @@ struct PickyHUDView: View {
             .coordinateSpace(name: PickyHUDVisibleChromeCoordinateSpaceName)
             .onPreferenceChange(PickyHUDSizePreferenceKey.self, perform: handleHUDSizeChange)
             .onPreferenceChange(PickyHUDCardSizePreferenceKey.self, perform: handleCardMeasuredSize)
-            .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames in
-                onVisibleChromeFramesChange(frames)
+            .transformPreference(PickyHUDVisibleChromeFramePreferenceKey.self) { report in
+                report.generation = inputGeneration
+            }
+            .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { report in
+                onVisibleChromeFramesChange(report)
             }
             .onChange(of: placement.isMinimized) { _, isMinimized in
                 if isMinimized { clearMinimizedDockTransientState() }

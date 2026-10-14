@@ -501,8 +501,8 @@ final class PickyHUDOverlayManager {
             onCardMeasuredSize: { [weak self] size in
                 self?.handleCardMeasuredSize(displayID: displayID, size: size)
             },
-            onVisibleChromeFramesChange: { [weak self] frames in
-                self?.handleVisibleChromeFramesChange(displayID: displayID, frames: frames)
+            onVisibleChromeFramesChange: { [weak self] report in
+                self?.handleVisibleChromeFramesChange(displayID: displayID, report: report)
             },
             onCardResizeDragChanged: { [weak self] delta in
                 self?.handleCardResizeChanged(displayID: displayID, delta: delta)
@@ -687,10 +687,11 @@ final class PickyHUDOverlayManager {
 
     // MARK: - Resizing / placement
 
-    private func handleVisibleChromeFramesChange(displayID: CGDirectDisplayID, frames: [CGRect]) {
-        guard var entry = panelsByDisplayID[displayID] else { return }
-        entry.panel.updateDockInput(isMinimized: entry.placement.isMinimized, visibleChromeFrames: frames)
-        entry.visibleChromeFrames = frames
+    private func handleVisibleChromeFramesChange(displayID: CGDirectDisplayID, report: PickyHUDVisibleChromeReport) {
+        guard var entry = panelsByDisplayID[displayID],
+              report.generation == entry.placement.dockInputGeneration else { return }
+        entry.panel.updateDockInput(isMinimized: entry.placement.isMinimized, visibleChromeFrames: report.frames)
+        entry.visibleChromeFrames = report.frames
         panelsByDisplayID[displayID] = entry
     }
 

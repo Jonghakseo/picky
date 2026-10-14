@@ -183,11 +183,19 @@ extension CGSize {
     }
 }
 
-struct PickyHUDVisibleChromeFramePreferenceKey: PreferenceKey {
-    static var defaultValue: [CGRect] = []
+struct PickyHUDVisibleChromeReport: Equatable {
+    var generation: UInt64 = 0
+    var frames: [CGRect] = []
+}
 
-    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
-        value.append(contentsOf: nextValue())
+struct PickyHUDVisibleChromeFramePreferenceKey: PreferenceKey {
+    static var defaultValue = PickyHUDVisibleChromeReport()
+
+    static func reduce(value: inout PickyHUDVisibleChromeReport, nextValue: () -> PickyHUDVisibleChromeReport) {
+        // Children contribute geometry; preserve the HUD root's stamp through wrappers.
+        let next = nextValue()
+        value.frames.append(contentsOf: next.frames)
+        value.generation = max(value.generation, next.generation)
     }
 }
 
@@ -198,7 +206,9 @@ struct PickyHUDVisibleChromeFrameReporter: View {
         GeometryReader { proxy in
             Color.clear.preference(
                 key: PickyHUDVisibleChromeFramePreferenceKey.self,
-                value: [proxy.frame(in: .named(PickyHUDVisibleChromeCoordinateSpaceName))]
+                value: PickyHUDVisibleChromeReport(
+                    frames: [proxy.frame(in: .named(PickyHUDVisibleChromeCoordinateSpaceName))]
+                )
             )
         }
     }

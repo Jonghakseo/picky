@@ -24,7 +24,15 @@ final class PickyHUDPlacement: ObservableObject {
     /// the card/dock order without rebuilding the hosting view.
     @Published var dockSide: PickyHUDDockSide
     /// Transient display-local dock presentation; never written to Settings.
-    @Published var isMinimized = false
+    @Published var isMinimized = false {
+        didSet {
+            guard oldValue != isMinimized else { return }
+            dockInputGeneration &+= 1
+        }
+    }
+    /// Re-report input bounds even when restore/minimize coalesce into the
+    /// same rendered button. The panel clears its bounds on every minimize.
+    @Published private(set) var dockInputGeneration: UInt64 = 0
     /// S/M/L size preset for the dock rail. The overlay manager updates this from
     /// Settings without rebuilding the hosting view, preserving HUD hover/open state.
     @Published var dockSizePreset: PickyHUDDockSizePreset

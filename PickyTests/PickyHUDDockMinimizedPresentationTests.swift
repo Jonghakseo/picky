@@ -57,7 +57,7 @@ struct PickyHUDDockMinimizedPresentationTests {
             ) { Color.red.frame(width: 400, height: 400) }
                 .padding(20)
                 .coordinateSpace(name: PickyHUDVisibleChromeCoordinateSpaceName)
-                .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.values = $0 }
+                .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.values = $0.frames }
             let size = NSHostingView(rootView: view).fittingSize
             let bitmap = PickyRenderGalleryRasterizer.rasterize(view, logicalSize: size,
                 scale: 2, appearance: .aqua)

@@ -78,7 +78,7 @@ struct PickyHUDDockChromeTests {
                     ) { fixture(side: side, metrics: metrics, state: state, expansion: controller) }
                         .padding(20)
                         .coordinateSpace(name: PickyHUDVisibleChromeCoordinateSpaceName)
-                        .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.values = $0 }
+                        .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.values = $0.frames }
                     let size = NSHostingView(rootView: view).fittingSize
                     #expect(size.width == metrics.listWidth + 40)
                     #expect(PickyRenderGalleryRasterizer.rasterize(view, logicalSize: size,
@@ -110,7 +110,7 @@ struct PickyHUDDockChromeTests {
             .environment(\.controlActiveState, .key)
             .transaction { $0.disablesAnimations = true }
             .coordinateSpace(name: PickyHUDVisibleChromeCoordinateSpaceName)
-            .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.values = $0 }
+            .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.values = $0.frames }
         let host = NSHostingView(rootView: AnyView(view))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
@@ -162,7 +162,7 @@ struct PickyHUDDockChromeTests {
                     ) { fixture(side: side, metrics: metrics, state: state) }
                         .padding(20)
                         .coordinateSpace(name: PickyHUDVisibleChromeCoordinateSpaceName)
-                        .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.chrome = $0 }
+                        .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.chrome = $0.frames }
                         .onPreferenceChange(PickyDockSlotCenterPreferenceKey.self) { frames.icons = $0 }
                     let size = NSHostingView(rootView: view).fittingSize
                     #expect(size.height == reserved + 40)

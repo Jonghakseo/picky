@@ -138,12 +138,12 @@ final class PickySessionListViewModel: ObservableObject {
     private let recentPickleFolderStore: PickyRecentPickleFolderStoring
     private let artifactPathValidator: PickyArtifactPathValidator
     private let clipboardWriter: PickyClipboardWriting
-    private let reportPresenter: PickyReportPresenting
-    /// HUD side panel for reports. Wired by the app to the HUD overlay; when it
-    /// is nil or cannot place the panel, reports open as Pickle windows.
-    weak var reportSidePanelHost: PickyReportSidePanelHosting?
+    private let reportRouter: PickySessionReportRouter
+    var reportSidePanelHost: PickyReportSidePanelHosting? {
+        get { reportRouter.sidePanelHost }
+        set { reportRouter.sidePanelHost = newValue }
+    }
     private let toolHistoryPresenter: PickyToolHistoryPresenting
-    private let generatedReportDirectory: URL
     private let manualPickleChildSpawner: (any PickyManualPickleChildSpawning)?
     private let childSessionReleaser: (any PickyChildSessionReleasing)?
     let projectionOwnerReconnector: (any PickyProjectionOwnerReconnecting)?
@@ -243,9 +243,11 @@ final class PickySessionListViewModel: ObservableObject {
         )
         self.artifactPathValidator = artifactPathValidator
         self.clipboardWriter = clipboardWriter
-        self.reportPresenter = reportPresenter ?? PickyReportViewerPresenter.shared
+        self.reportRouter = PickySessionReportRouter(
+            presenter: reportPresenter ?? PickyReportViewerPresenter.shared,
+            directory: generatedReportDirectory
+        )
         self.toolHistoryPresenter = toolHistoryPresenter ?? PickyToolHistoryPresenter.shared
-        self.generatedReportDirectory = generatedReportDirectory
         self.manualPickleChildSpawner = manualPickleChildSpawner
         self.childSessionReleaser = childSessionReleaser
         self.projectionOwnerReconnector = projectionOwnerReconnector
@@ -1273,35 +1275,21 @@ final class PickySessionListViewModel: ObservableObject {
         try await openReport(sessionID: sessionID, messageID: messageID)
     }
 
-    /// Opens a specific message as a report. The report first goes to the side
-    /// panel beside the HUD card; pressing it again for the message already in
-    /// the panel closes the panel. When the panel cannot be placed (card not on
-    /// screen, no room), the message opens as a tab in its Pickle's window.
-    /// Used by the per-bubble hover icon and Cmd+R.
+    /// Opens a message as a report from the bubble hover icon and Cmd+R. Opening
+    /// the message already in the side panel closes it; see `PickySessionReportRouter`.
     func openReport(sessionID: String, messageID: String) async throws {
         pickySessionLog("open report session=\(sessionID) message=\(messageID)")
-        let documentID = PickyReportDocumentID.message(sessionID: sessionID, messageID: messageID)
-        if let host = reportSidePanelHost, host.presentedReportDocumentID == documentID {
-            host.dismissReport()
-            return
-        }
+        if reportRouter.dismissIfPresented(PickyReportDocumentID.message(sessionID: sessionID, messageID: messageID)) { return }
         guard let session = (sessions + archivedSessions).first(where: { $0.id == sessionID }),
               let message = session.messages.first(where: { $0.id == messageID }),
               let markdown = message.openAsReportMarkdown else {
             lastError = L10n.t("hud.session.error.messageReportUnavailable")
             throw PickySessionListViewModelError.missingReport
         }
-        let (_, fileNamePrefix) = PickyGeneratedReportNaming.descriptor(for: message)
         do {
-            let document = try makeReportDocument(
-                id: documentID,
-                sessionID: sessionID,
-                title: PickyGeneratedReportNaming.documentTitle(for: message),
-                fileName: "\(fileNamePrefix)-\(PickyGeneratedReportNaming.fileComponent(messageID)).md",
-                markdown: markdown
-            )
-            if reportSidePanelHost?.presentReport(document) == true { return }
-            try openReportWindow(document)
+            let document = try reportRouter.messageDocument(message, sessionID: sessionID, markdown: markdown)
+            lastOpenedArtifactPath = document.fileURL.path
+            try reportRouter.present(document, pickleTitle: session.title, layout: dockLayout)
         } catch {
             lastError = error.localizedDescription
             throw error
@@ -1318,15 +1306,11 @@ final class PickySessionListViewModel: ObservableObject {
             throw PickySessionListViewModelError.missingReport
         }
         do {
-            let runIdentity = PickyGeneratedReportNaming.fileComponent(invocationID)
-            let document = try makeReportDocument(
-                id: PickyReportDocumentID.subagentRun(sessionID: sessionID, invocationID: invocationID, runId: runId),
-                sessionID: sessionID,
-                title: L10n.t("hud.report.document.subagentResponse", run.agent, Int64(runId)),
-                fileName: "subagent-run-\(runIdentity)-\(runId).md",
-                markdown: markdown
+            let document = try reportRouter.subagentRunDocument(
+                run, invocationID: invocationID, sessionID: sessionID, markdown: markdown
             )
-            try openReportWindow(document)
+            lastOpenedArtifactPath = document.fileURL.path
+            try reportRouter.openWindow(document, pickleTitle: session.title, layout: dockLayout)
         } catch {
             lastError = error.localizedDescription
             throw error
@@ -1335,39 +1319,11 @@ final class PickySessionListViewModel: ObservableObject {
 
     /// Moves the side panel's message into its Pickle's report window.
     func detachReportToWindow(_ document: PickyReportDocument) {
-        reportSidePanelHost?.dismissReport()
         do {
-            try openReportWindow(document)
+            try reportRouter.detach(document, pickleTitle: card(sessionID: document.sessionID)?.title, layout: dockLayout)
         } catch {
             lastError = error.localizedDescription
         }
-    }
-
-    private func openReportWindow(_ document: PickyReportDocument) throws {
-        let title = (sessions + archivedSessions).first(where: { $0.id == document.sessionID })?.title ?? document.title
-        let identity = PickyReportPickleIdentity.resolve(sessionTitle: title, sessionID: document.sessionID, layout: dockLayout)
-        try reportPresenter.openReport(document, identity: identity)
-    }
-
-    private func makeReportDocument(
-        id: String,
-        sessionID: String,
-        title: String,
-        fileName: String,
-        markdown: String
-    ) throws -> PickyReportDocument {
-        try FileManager.default.createDirectory(at: generatedReportDirectory, withIntermediateDirectories: true)
-        let fileURL = generatedReportDirectory.appendingPathComponent(fileName, isDirectory: false)
-        try markdown.write(to: fileURL, atomically: true, encoding: .utf8)
-        lastOpenedArtifactPath = fileURL.path
-        return PickyReportDocument(
-            id: id,
-            sessionID: sessionID,
-            title: title,
-            summary: PickyReportDocumentNaming.summary(markdown: markdown),
-            fileURL: fileURL,
-            markdown: markdown
-        )
     }
 
     func copyTerminalResumeCommand(sessionID: String) {

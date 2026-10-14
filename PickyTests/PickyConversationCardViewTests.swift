@@ -1430,12 +1430,12 @@ struct PickyConversationCardViewTests {
     }
 
     @Test func composerEditorHeightReservesTwoLinesAndCapsAtFourLines() {
-        #expect(PickyConversationComposerView.editorHeight(forMeasuredContentHeight: 0) == 48)
-        #expect(PickyConversationComposerView.editorHeight(forMeasuredContentHeight: 49.2) == 50)
-        #expect(PickyConversationComposerView.editorHeight(forMeasuredContentHeight: 61.2) == 62)
-        #expect(PickyConversationComposerView.editorHeight(forMeasuredContentHeight: 120) == 78)
-        #expect(PickyConversationComposerView.editorHeight(for: "one\ntwo\nthree\nfour") == 76)
-        #expect(PickyConversationComposerView.editorHeight(for: "one\ntwo\nthree\nfour\nfive") == 78)
+        #expect(PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: 0) == 48)
+        #expect(PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: 49.2) == 50)
+        #expect(PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: 61.2) == 62)
+        #expect(PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: 120) == 78)
+        #expect(PickyComposerEditorHeightPolicy.height(for: "one\ntwo\nthree\nfour") == 76)
+        #expect(PickyComposerEditorHeightPolicy.height(for: "one\ntwo\nthree\nfour\nfive") == 78)
     }
 
     @Test func composerDroppedFilePathsAppendAsPlainDraftText() {

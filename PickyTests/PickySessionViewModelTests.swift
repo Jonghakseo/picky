@@ -4872,12 +4872,12 @@ struct PickySessionViewModelTests {
     }
 
     @Test func autocompletePanelHeightShowsUpToFourRowsAndKeepsOverflowScrollable() {
-        #expect(PickyConversationComposerView.autocompletePanelHeight(forSuggestionCount: 0) == 0)
-        #expect(PickyConversationComposerView.autocompletePanelHeight(forSuggestionCount: 1) == 32)
-        #expect(PickyConversationComposerView.autocompletePanelHeight(forSuggestionCount: 4) == 107)
+        #expect(PickyComposerAutocompletePanelView.panelHeight(forSuggestionCount: 0) == 0)
+        #expect(PickyComposerAutocompletePanelView.panelHeight(forSuggestionCount: 1) == 32)
+        #expect(PickyComposerAutocompletePanelView.panelHeight(forSuggestionCount: 4) == 107)
         #expect(
-            PickyConversationComposerView.autocompletePanelHeight(forSuggestionCount: 8)
-                == PickyConversationComposerView.autocompletePanelHeight(forSuggestionCount: 4)
+            PickyComposerAutocompletePanelView.panelHeight(forSuggestionCount: 8)
+                == PickyComposerAutocompletePanelView.panelHeight(forSuggestionCount: 4)
         )
     }
 

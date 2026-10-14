@@ -128,6 +128,9 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         panel.isExcludedFromWindowsMenu = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.ownsEntireFrameForPointer = true
+        // Cmd+W reaches PickyHUDPanel.performClose; without this the borderless
+        // panel's default close does nothing.
+        panel.onCloseRequested = { [weak self] in self?.dismissReport() }
         let root = PickyReportSidePanelRootView(
             content: content,
             onDetach: { [weak self] in self?.detach() },

@@ -38732,23 +38732,6 @@
         }
       }
     },
-    "hud.report.sidePanel.marker": {
-      "comment": "Label above the message currently shown in the report side panel.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open in panel"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "패널에서 보는 중"
-          }
-        }
-      }
-    },
     "hud.message.openReportPanel.help": {
       "comment": "Help for the bubble button that opens the message in the report panel beside the HUD card.",
       "localizations": {

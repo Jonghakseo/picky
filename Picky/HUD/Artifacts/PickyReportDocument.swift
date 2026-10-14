@@ -112,8 +112,9 @@ protocol PickyReportSidePanelHosting: AnyObject {
     func dismissReport()
 }
 
-/// Observable mirror of what the side panel shows. Bubbles read it to mark the
-/// message open in the panel; the HUD reads it to let Esc close the panel first.
+/// Observable mirror of what the side panel shows. Bubble surfaces observe it
+/// to keep the open message's button pinned and active; the HUD reads it to
+/// let Esc close the panel first.
 @MainActor
 final class PickyReportSidePanelState: ObservableObject {
     static let shared = PickyReportSidePanelState()

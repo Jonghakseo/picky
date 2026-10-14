@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftUI
 
 struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
@@ -22,6 +23,7 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
     var timestamp: PickyBubbleTimestamp? = nil
     /// Where the report opens, which picks the open button's icon.
     var reportPanelSide: PickyReportSidePanelSide? = nil
+    var reportDocumentID: String? = nil
     /// Declared so SwiftUI knows this representable depends on the global app
     /// font scale. Without this, when only the env value changes (no other
     /// input changes), SwiftUI short-circuits and never calls `updateNSView`,
@@ -48,7 +50,8 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
             onOpenAsReport: onOpenAsReport,
             onCopyText: onCopyText,
             timestamp: timestamp,
-            reportPanelSide: reportPanelSide
+            reportPanelSide: reportPanelSide,
+            reportDocumentID: reportDocumentID
         )
     }
 
@@ -96,6 +99,19 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
     private var onCopyText: (() -> Void)?
     private var onOpenAsReport: (() -> Void)?
     private var reportSymbolName: String?
+    private var reportHelp = ""
+    private var reportDocumentID: String?
+    /// True while the side panel shows this bubble's message. Observed here in
+    /// AppKit so opening the panel restyles one button without re-rendering
+    /// any SwiftUI bubble or changing a row's size.
+    private var isReportActive = false {
+        didSet {
+            guard oldValue != isReportActive else { return }
+            applyHoverButtonAppearance()
+            needsLayout = true
+        }
+    }
+    private var reportPanelCancellable: AnyCancellable?
     private var hoverTracker: PickyHoverTracker!
     private var isPointerInside: Bool { hoverTracker.isHovered }
 
@@ -135,6 +151,11 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
         timestampAccessory.install(in: self)
 
         applyHoverButtonAppearance()
+        reportPanelCancellable = PickyReportSidePanelState.shared.$presentedDocumentID
+            .sink { [weak self] presentedID in
+                guard let self else { return }
+                self.isReportActive = presentedID != nil && presentedID == self.reportDocumentID
+            }
     }
 
     /// Layer-backed colors and `contentTintColor` are snapshotted as CGColors
@@ -152,11 +173,23 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
 
     private func applyHoverButtonAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            hoverButton.contentTintColor = NSColor(DS.Colors.textSecondary)
-            hoverButton.layer?.backgroundColor = NSColor(DS.Colors.surface1).withAlphaComponent(0.78).cgColor
-            hoverButton.layer?.borderColor = NSColor(DS.Colors.borderSubtle).withAlphaComponent(0.55).cgColor
+            if isReportActive {
+                hoverButton.contentTintColor = NSColor(DS.Colors.accentText)
+                hoverButton.layer?.backgroundColor = NSColor(DS.Colors.accentSubtle).cgColor
+                hoverButton.layer?.borderColor = NSColor(DS.Colors.accentText).withAlphaComponent(0.35).cgColor
+            } else {
+                hoverButton.contentTintColor = NSColor(DS.Colors.textSecondary)
+                hoverButton.layer?.backgroundColor = NSColor(DS.Colors.surface1).withAlphaComponent(0.78).cgColor
+                hoverButton.layer?.borderColor = NSColor(DS.Colors.borderSubtle).withAlphaComponent(0.55).cgColor
+            }
         }
+        hoverButton.toolTip = isReportActive ? L10n.t("hud.report.sidePanel.close") : reportHelp
+        hoverButton.setAccessibilityValue(isReportActive ? L10n.t("common.selected") : nil)
     }
+
+    /// The open button is showing: on hover, or pinned while its report is in
+    /// the side panel. Exposed for layout and tests.
+    var isReportButtonVisible: Bool { !hoverButton.isHidden }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
@@ -171,7 +204,8 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
         onOpenAsReport: (() -> Void)?,
         onCopyText: (() -> Void)?,
         timestamp: PickyBubbleTimestamp? = nil,
-        reportPanelSide: PickyReportSidePanelSide? = nil
+        reportPanelSide: PickyReportSidePanelSide? = nil,
+        reportDocumentID: String? = nil
     ) {
         timestampAccessory.configure(timestamp)
         let symbolName = PickyReportOpenSymbol.name(for: reportPanelSide)
@@ -182,7 +216,11 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
             hoverButton.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: help)?
                 .withSymbolConfiguration(symbolConfig)
         }
-        hoverButton.toolTip = help
+        reportHelp = help
+        self.reportDocumentID = reportDocumentID
+        let presentedID = PickyReportSidePanelState.shared.presentedDocumentID
+        isReportActive = presentedID != nil && presentedID == reportDocumentID
+        hoverButton.toolTip = isReportActive ? L10n.t("hud.report.sidePanel.close") : help
         markdownView.configure(
             markdown: markdown,
             codeBlockMaxLines: codeBlockMaxLines,
@@ -268,7 +306,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
                 height: Metrics.hoverIconSize
             )
         }
-        hoverButton.isHidden = !(isPointerInside && onOpenAsReport != nil)
+        hoverButton.isHidden = !((isPointerInside || isReportActive) && onOpenAsReport != nil)
         needsDisplay = true
     }
 

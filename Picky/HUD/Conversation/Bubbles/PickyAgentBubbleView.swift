@@ -13,6 +13,9 @@ struct PickyAgentBubbleView: View {
     var onCopyText: ((String) -> Void)? = nil
     /// Send time shown beside the bubble end on hover. `nil` hides it.
     var timestamp: PickyBubbleTimestamp? = nil
+    /// Report the open button toggles. While the side panel shows it, the
+    /// button stays visible in its active state instead of hiding after hover.
+    var reportDocumentID: String? = nil
     /// The globally newest response owns latest-response shortcuts and report
     /// behavior. `rendersFullResponse` additionally keeps every agent segment
     /// in the latest turn untruncated without granting those shortcuts.
@@ -34,7 +37,8 @@ struct PickyAgentBubbleView: View {
                 onOpenAsReport: hoverIconAction,
                 onCopyText: copyTextAction,
                 timestamp: timestamp,
-                reportPanelSide: reportPanelSide
+                reportPanelSide: reportPanelSide,
+                reportDocumentID: reportDocumentID
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .leading)

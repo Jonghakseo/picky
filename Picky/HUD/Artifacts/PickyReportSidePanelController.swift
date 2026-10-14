@@ -186,28 +186,3 @@ struct PickyReportSidePanelRootView: View {
         .overlay(shape.stroke(DS.Colors.borderSubtle, lineWidth: 0.8))
     }
 }
-
-/// "패널에서 보는 중" above the bubble whose message the side panel shows.
-/// Only this leaf observes the panel state, so opening or closing the panel
-/// does not re-render the bubbles themselves.
-struct PickyReportSidePanelMarker: View {
-    let sessionID: String
-    let messageID: String
-    @ObservedObject var state: PickyReportSidePanelState = .shared
-    @Environment(\.pickyReportPanelSide) private var panelSide
-
-    var body: some View {
-        if state.isPresenting(sessionID: sessionID, messageID: messageID) {
-            HStack(spacing: 4) {
-                Image(systemName: PickyReportOpenSymbol.name(for: panelSide ?? .left))
-                Text(L10n.t("hud.report.sidePanel.marker"))
-            }
-            .pickyFont(size: 11, weight: .semibold)
-            .foregroundStyle(DS.Colors.accentText)
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background(Capsule().fill(DS.Colors.accentSubtle))
-            .accessibilityElement(children: .combine)
-        }
-    }
-}

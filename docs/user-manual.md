@@ -760,7 +760,7 @@ These work when a Pickle card/HUD panel is active.
 | Cmd + 1…9 | Open or close the Pickle in that visible dock row, counting rows inside expanded groups. |
 | Cmd + Shift + `[` | Cycle to previous Pickle. |
 | Cmd + Shift + `]` | Cycle to next Pickle. |
-| Cmd + R | Open latest agent response as a report. |
+| Cmd + R | Open or close the latest agent response in the report side panel. |
 | Cmd + N | Toggle the Pickle's macOS completion notification only. |
 | Cmd + E | Toggle the **local-shell utility panel** below the card composer while the conversation stays visible above. It opens directly to a terminal in the Pickle cwd. It is not the Pi session; use it for ad-hoc commands. |
 | Cmd + K | Toggle screen-context target for the active Pickle. |
@@ -791,14 +791,21 @@ Open a report when you want to inspect a full Markdown response outside the comp
 Ways to open:
 
 - `Cmd + R` on an active Pickle with a latest response.
-- Hover/open affordances on supported response bubbles.
+- The open button that appears above a reply's send time when you hover the bubble. Its icon shows where the report will open: the left or right side of the card, or a window.
+
+Where it opens:
+
+- A report opens in a side panel attached beside the visible Pickle card, on the side away from the dock. Opening the same message again closes the panel; opening another message swaps its content.
+- `Esc` or `Cmd + W` closes the side panel (Esc closes the panel before it stops or closes the card). **Open in Window** moves the report into a window.
+- When there is no room beside the card, or no card is visible, the report opens as a window instead.
+- Report windows are grouped per Pickle: each Pickle gets one window with a tab per message. The title bar shows the Pickle's dock group color, its name and group, and an **Open Pickle** button. A Pickle's window reopens at its last position from the current run; new windows cascade off open ones.
 
 Report viewer features:
 
 - Markdown rendering.
 - Outline (table of contents) navigation. When a report has two or more headings, a toggle appears in the header (also `Cmd + Shift + O`) to show a section list; wide reports pin the outline beside the text, narrow reports overlay it. Your last outline visibility choice is remembered.
 - In-report search (`Cmd + F`) that highlights matches and jumps between them with Enter / Shift + Enter.
-- Open backing report file.
+- **More → Show in Finder** reveals the backing report file.
 - Copy Markdown to clipboard.
 - Persistent zoom.
 

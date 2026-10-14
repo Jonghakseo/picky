@@ -780,6 +780,11 @@ enum PickyReportChromeMetrics {
     /// Leading space the window buttons occupy in the title bar row.
     static let windowButtonsInset: CGFloat = 82
     static let minimumTitleBarHeight: CGFloat = 38
+    /// Horizontal inset of compact chrome: tool button labels and the group chip.
+    static let compactInset: CGFloat = 6
+    /// Tab title inset on both sides. It clears the leading hover close button
+    /// (6pt inset + 18pt) and keeps the title centered whether it shows or not.
+    static let tabTitleInset: CGFloat = 28
 }
 
 struct PickyReportViewerWindowView: View {
@@ -1019,8 +1024,8 @@ struct PickyReportViewerWindowView: View {
             .help(L10n.t("hud.report.sidePanel.close"))
             .accessibilityLabel(L10n.t("hud.report.sidePanel.close"))
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 8)
+        .padding(.leading, DS.Spacing.space4)
+        .padding(.trailing, DS.Spacing.space2)
         .frame(height: PickyReportChromeMetrics.toolRowHeight)
         .overlay(alignment: .bottom) { PickyReportHairline() }
     }
@@ -1043,7 +1048,7 @@ struct PickyReportViewerWindowView: View {
                 reportTools(outline: outline)
             }
             .padding(.leading, PickyReportChromeMetrics.windowButtonsInset)
-            .padding(.trailing, 8)
+            .padding(.trailing, DS.Spacing.space2)
             .frame(height: max(titleBarHeight, PickyReportChromeMetrics.minimumTitleBarHeight))
             .overlay(alignment: .top) {
                 Rectangle()

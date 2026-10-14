@@ -68,6 +68,89 @@ struct PickyHubRenderGalleryTests {
         let widthClass: String
     }
 
+    /// Mount the real dashboard card inside a horizontal scroll viewport,
+    /// whose vertical bounds are tight just like the production carousel.
+    private struct GuideBorderScene: View {
+        let entry: PickyHubGuideEntry
+        let isHovering: Bool
+        @FocusState private var focusedControl: String?
+
+        var body: some View {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: PickyHubTheme.Layout.cardGap) {
+                    PickyHubDashboardGuideCard(
+                        entry: entry, focusedControl: $focusedControl,
+                        action: {}, isHovering: isHovering
+                    )
+                }
+                .padding(.horizontal, 2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @Test func dashboardGuideBorderHasEqualThicknessInsideCarousel() throws {
+        let output = Self.outputRequestFile.deletingLastPathComponent()
+            .appendingPathComponent("guide-border", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let entry = try #require(PickyHubGuideCatalog.load().first { $0.id == "voice" })
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for appearance in [Appearance.dark, .light] {
+                for isHovering in [false, true] {
+                    let size = CGSize(width: 332, height: 260)
+                    let root = GuideBorderScene(entry: entry, isHovering: isHovering)
+                        .frame(width: 300)
+                        .padding(16)
+                        .frame(width: size.width, height: size.height, alignment: .topLeading)
+                        .background(PickyHubTheme.Colors.canvas)
+                        .environment(\.locale, Locale(identifier: "ko"))
+                        .preferredColorScheme(appearance.colorScheme)
+                    let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+                        root, logicalSize: size, scale: Self.renderScale, appearance: appearance.nsAppearance
+                    ))
+                    let name = "dashboard-\(isHovering ? "hover" : "rest")-\(appearance.rawValue)"
+                    try #require(bitmap.representation(using: .png, properties: [:]))
+                        .write(to: output.appendingPathComponent("\(name).png"))
+
+                    var outline = NSColor.clear
+                    try #require(NSAppearance(named: appearance.nsAppearance)).performAsCurrentDrawingAppearance {
+                        outline = NSColor(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border)
+                            .usingColorSpace(.deviceRGB) ?? .clear
+                    }
+                    func isOutline(_ x: Int, _ y: Int) -> Bool {
+                        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                        return color.alphaComponent > 0.9
+                            && abs(color.redComponent - outline.redComponent) < 0.025
+                            && abs(color.greenComponent - outline.greenComponent) < 0.025
+                            && abs(color.blueComponent - outline.blueComponent) < 0.025
+                    }
+                    // Scan the card's straight edges, away from rounded corners
+                    // and thumbnail content. At 2x a complete 1pt line is 2px.
+                    let centerX = 140 * 2
+                    let vertical = (0..<bitmap.pixelsHigh).filter { isOutline(centerX, $0) }
+                    let top = try #require(vertical.first)
+                    let bottom = try #require(vertical.last)
+                    let sideY = top + (bottom - top) * 7 / 8
+                    let horizontal = (0..<bitmap.pixelsWide).filter { isOutline($0, sideY) }
+                    let left = try #require(horizontal.first)
+                    let right = try #require(horizontal.last)
+                    // Count the contiguous outline only, not similarly colored
+                    // thumbnail pixels separated from it by other image content.
+                    let topThickness = (top..<min(top + 8, bitmap.pixelsHigh))
+                        .prefix { isOutline(centerX, $0) }.count
+                    let bottomThickness = (max(0, bottom - 7)...bottom).reversed()
+                        .prefix { isOutline(centerX, $0) }.count
+                    let leftThickness = (left..<min(left + 8, bitmap.pixelsWide))
+                        .prefix { isOutline($0, sideY) }.count
+                    let rightThickness = (max(0, right - 7)...right).reversed()
+                        .prefix { isOutline($0, sideY) }.count
+                    let thickness = [topThickness, bottomThickness, leftThickness, rightThickness]
+                    #expect(thickness.allSatisfy { $0 == 2 }, "\(name): top/bottom/left/right = \(thickness)")
+                }
+            }
+        }
+    }
+
     @Test func recommendationNoticeRendersAcrossInstalledStates() throws {
         let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("build/render-gallery/plugin-recommendation-production", isDirectory: true)

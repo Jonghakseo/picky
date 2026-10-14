@@ -487,12 +487,13 @@ struct PickyHubDashboardPage: View {
     }
 }
 
-private struct PickyHubDashboardGuideCard: View {
+struct PickyHubDashboardGuideCard: View {
     let entry: PickyHubGuideEntry
     let focusedControl: FocusState<String?>.Binding
     let action: () -> Void
     @Environment(\.locale) private var locale
-    @State private var isHovering = false
+    // Initial hover state can be supplied by deterministic offscreen scenes.
+    @State var isHovering = false
 
     private var focusID: String { "guide.\(entry.id)" }
     private var isFocused: Bool { focusedControl.wrappedValue == focusID }
@@ -514,7 +515,8 @@ private struct PickyHubDashboardGuideCard: View {
             .frame(width: 246, alignment: .leading)
             .background(PickyHubTheme.Colors.surface)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.cardCompact, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.cardCompact, style: .continuous).stroke(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border, lineWidth: 1))
+            // Keep the entire outline inside the carousel's tight vertical viewport.
+            .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.cardCompact, style: .continuous).strokeBorder(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .focused(focusedControl, equals: focusID)

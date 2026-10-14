@@ -45,6 +45,8 @@ final class PickyHUDOverlayManager {
         /// SwiftUI in the HUD root's top-left coordinate space. Consulted by
         /// ink capture so only rendered pixels pass clicks through.
         var visibleChromeFrames: [CGRect] = []
+        /// Open conversation card frame in the same HUD-root space, or nil.
+        var conversationCardFrame: CGRect?
     }
 
     private struct ArchiveUndoToastEntry {
@@ -76,6 +78,24 @@ final class PickyHUDOverlayManager {
         onHealthAction: { [weak self] in self?.daemonHealthStore?.perform($0) },
         onShowHealthDetails: { [weak self] in self?.onShowDaemonHealthDetails?() }
     ))
+    /// Report panel attached beside the open card. Owned here because only the
+    /// HUD knows where each display's card is.
+    private(set) lazy var reportSidePanel = PickyReportSidePanelController(environment: .init(
+        anchor: { [weak self] sessionID in
+            self?.reportSidePanelAnchor(for: sessionID) ?? .unavailable
+        },
+        makeHostingView: { [weak self] content in
+            guard let self else { return NSView() }
+            let root = PickyAppFontScaleRoot(store: self.fontScaleStore) {
+                content
+                    .environmentObject(self.appearanceStore)
+                    .modifier(PickyPreferredColorSchemeModifier(store: self.appearanceStore))
+            }
+            return NSHostingView(rootView: LocalizedHostingRoot { root })
+        },
+        makeViewerModel: { PickyReportViewerPresenter.shared.makeViewerModel(for: $0) }
+    ))
+    private var hudPanelFrameObservers: [NSObjectProtocol] = []
     private var screenParametersObserver: NSObjectProtocol?
     private var settingsObserver: NSObjectProtocol?
     private var defaultDockSizePreset: PickyHUDDockSizePreset
@@ -253,6 +273,7 @@ final class PickyHUDOverlayManager {
             }
         startScreenParametersObserver()
         startSettingsObserver()
+        startHUDPanelFrameObservers()
         actionFailureCancellable = viewModel.actionFailures
             .receive(on: DispatchQueue.main)
             .sink { [weak self] failure in
@@ -335,12 +356,67 @@ final class PickyHUDOverlayManager {
         actionFailureCancellable = nil
         stopScreenParametersObserver()
         stopSettingsObserver()
+        stopHUDPanelFrameObservers()
         viewModel.stop()
         tearDownPanels()
     }
 
+    // MARK: - Report side panel
+
+    /// Where `sessionID`'s card is on screen, for the report side panel.
+    func reportSidePanelAnchor(for sessionID: String) -> PickyReportSidePanelController.Anchor {
+        for (displayID, entry) in panelsByDisplayID
+        where actualPanelVisibilityStore.openedSessionID(for: displayID) == sessionID {
+            guard entry.panel.isVisible,
+                  !entry.placement.isMinimized,
+                  let cardFrame = entry.conversationCardFrame,
+                  let screen = screen(for: displayID),
+                  let screenCardFrame = PickyHUDInkPassThroughPolicy.screenRects(
+                      swiftUIFrames: [cardFrame],
+                      panelFrame: entry.panel.frame
+                  ).first
+            else { return .hidden }
+            return .visible(
+                cardFrame: screenCardFrame,
+                visibleFrame: screen.visibleFrame,
+                dockSide: position(for: displayID).side
+            )
+        }
+        return .unavailable
+    }
+
+    private func handleConversationCardFrameChange(displayID: CGDirectDisplayID, frame: CGRect?) {
+        guard var entry = panelsByDisplayID[displayID], entry.conversationCardFrame != frame else { return }
+        entry.conversationCardFrame = frame
+        panelsByDisplayID[displayID] = entry
+        reportSidePanel.refreshPlacement()
+    }
+
+    /// HUD panels move on dock drags and resize on card growth; the side panel
+    /// follows both.
+    private func startHUDPanelFrameObservers() {
+        guard hudPanelFrameObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            hudPanelFrameObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    guard let self, let window = notification.object as? NSWindow,
+                          self.panelsByDisplayID.values.contains(where: { $0.panel === window })
+                    else { return }
+                    self.reportSidePanel.refreshPlacement()
+                }
+            })
+        }
+    }
+
+    private func stopHUDPanelFrameObservers() {
+        hudPanelFrameObservers.forEach(NotificationCenter.default.removeObserver)
+        hudPanelFrameObservers.removeAll()
+    }
+
     private func applyDockVisibility(_ visibility: PickyHUDDockVisibilitySnapshot) {
         syncPanelsForCurrentScreens(visibility: visibility)
+        reportSidePanel.refreshPlacement()
         for (displayID, entry) in archiveUndoToastsByDisplayID {
             guard entry.toast != nil else { continue }
             if visibility.isVisible(for: displayID) {
@@ -353,6 +429,7 @@ final class PickyHUDOverlayManager {
     }
 
     private func tearDownPanels() {
+        reportSidePanel.tearDown()
         for (_, entry) in panelsByDisplayID {
             entry.pendingShrinkTask?.cancel()
             entry.panel.orderOut(nil)
@@ -507,6 +584,9 @@ final class PickyHUDOverlayManager {
             onVisibleChromeFramesChange: { [weak self] report in
                 self?.handleVisibleChromeFramesChange(displayID: displayID, report: report)
             },
+            onConversationCardFrameChange: { [weak self] frame in
+                self?.handleConversationCardFrameChange(displayID: displayID, frame: frame)
+            },
             onCardResizeDragChanged: { [weak self] delta in
                 self?.handleCardResizeChanged(displayID: displayID, delta: delta)
             },
@@ -530,6 +610,7 @@ final class PickyHUDOverlayManager {
             },
             onOpenedSessionChange: { [weak self] openedSessionID in
                 self?.actualPanelVisibilityStore.setOpenedSession(openedSessionID, for: displayID)
+                self?.reportSidePanel.refreshPlacement()
             }
         )
             .environmentObject(appearanceStore).environment(\.pickyUsageLimitsStore, usageLimitsStore)

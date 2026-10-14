@@ -42,6 +42,10 @@ struct PickyHUDView: View {
     /// them so ink capture only passes clicks through to pixels the HUD
     /// actually renders — never the transparent card-width reserve.
     var onVisibleChromeFramesChange: (PickyHUDVisibleChromeReport) -> Void = { _ in }
+    /// Frame of the open conversation card (with its utility panel) in the HUD
+    /// root's coordinate space, or nil without a card. The report side panel
+    /// attaches to it.
+    var onConversationCardFrameChange: (CGRect?) -> Void = { _ in }
     var onCardResizeDragChanged: (CGPoint) -> Void = { _ in }
     var onCardResizeDragEnded: () -> Void = { }
     var onCardResizeReset: () -> Void = { }
@@ -212,6 +216,9 @@ struct PickyHUDView: View {
             }
             .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { report in
                 onVisibleChromeFramesChange(report)
+            }
+            .onPreferenceChange(PickyHUDConversationCardFramePreferenceKey.self) { frame in
+                onConversationCardFrameChange(frame)
             }
             .onChange(of: placement.isMinimized) { _, isMinimized in
                 if isMinimized { clearMinimizedDockTransientState() }
@@ -454,6 +461,7 @@ struct PickyHUDView: View {
                 }
             }
             .background(PickyHUDVisibleChromeFrameReporter())
+            .background(PickyHUDConversationCardFrameReporter())
             .environment(\.pickyHUDDetailWidth, placement.cardWidth)
             .transition(.identity)
             .onAppear {
@@ -959,6 +967,10 @@ struct PickyHUDView: View {
            event.keyCode == Self.escKeyCode,
            heldSession != nil,
            !isEditableTextInputFocused(in: keyWindow) {
+            // An open report side panel closes before Esc stops or closes the card.
+            if let activeCard, PickyReportSidePanelState.shared.dismiss(ifPresentingSessionID: activeCard.id) {
+                return true
+            }
             switch PickyHUDKeyboardShortcutPolicy.cardEscapeOutcome(status: activeCard?.status) {
             case .stop:
                 // Routed through the composer so the background-task stop

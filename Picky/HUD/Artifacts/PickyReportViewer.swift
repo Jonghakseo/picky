@@ -823,7 +823,9 @@ struct PickyMarkdownReportView: View {
 
 @MainActor
 protocol PickyReportPresenting: AnyObject {
-    func openReport(sessionID: String, title: String, fileURL: URL, markdown: String) throws
+    /// Opens `document` as a tab in its Pickle's report window, creating the
+    /// window when the Pickle has none.
+    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity) throws
 }
 
 /// Window-scoped persistence hook so each open report panel can write its zoom
@@ -850,15 +852,21 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
 
     private struct ReportRecord {
         let panel: NSPanel
-        let model: PickyReportViewerModel
+        let windowModel: PickyReportWindowModel
         let delegate: PickyReportPanelDelegate
         // Held strongly so the underlying NotificationCenter observers stay
         // alive for the panel's lifetime. Dropping the autosaver tears down
         // observation; never hand it out by reference.
         let frameAutosaver: PickyDetachedPanelFrameAutosaver
+        let frameObservers: [NSObjectProtocol]
     }
 
+    /// One window per Pickle; each message opens as a tab inside it.
     private var records: [String: ReportRecord] = [:]
+    /// Last frame of each Pickle's window during this app run, so a reopened
+    /// Pickle window comes back where the user left it instead of stacking on
+    /// another Pickle's window.
+    private var lastFramesBySessionID: [String: NSRect] = [:]
     /// Held by the presenter for the lifetime of the app once `configure(appearanceStore:)`
     /// runs from `CompanionAppDelegate`. The fallback default keeps unit tests and
     /// previews working without crashing if `configure` was never called.
@@ -872,6 +880,8 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
     /// Falls back to the default settings location for tests and previews.
     private var settingsStore = PickySettingsStore()
     private var settingsPersistence = PickySettingsPersistenceCoordinator.shared()
+    /// Opens the Pickle's card in the HUD. Wired at startup to the overlay manager.
+    var onOpenPickle: ((String) -> Void)?
 
     private init() {}
 
@@ -888,22 +898,24 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
         self.settingsPersistence = .shared(for: settingsStore)
     }
 
-    func openReport(sessionID: String, title: String, fileURL: URL, markdown: String) throws {
-        if let existing = records[sessionID] {
-            existing.model.update(title: title, fileURL: fileURL, markdown: markdown)
-            existing.panel.title = L10n.t("hud.report.windowTitle", title)
+    var appearance: PickyAppearanceStore { appearanceStore }
+    var fontScale: PickyAppFontScaleStore { fontScaleStore }
+
+    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity) throws {
+        if let existing = records[document.sessionID] {
+            existing.windowModel.open(document, identity: identity)
+            existing.panel.title = L10n.t("hud.report.windowTitle", identity.title)
             NSApp.activate(ignoringOtherApps: true)
             existing.panel.orderFrontRegardless()
             existing.panel.makeKey()
             return
         }
 
-        let model = PickyReportViewerModel(
-            title: title,
-            fileURL: fileURL,
-            markdown: markdown,
-            fontScalePersister: makeFontScalePersister(),
-            outlineVisibilityPersister: makeOutlineVisibilityPersister()
+        let sessionID = document.sessionID
+        let windowModel = PickyReportWindowModel(
+            document: document,
+            identity: identity,
+            viewer: makeViewerModel(for: document)
         )
         let panel = PickyReportPanel(
             contentRect: targetFrame(),
@@ -911,13 +923,21 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
             backing: .buffered,
             defer: false
         )
-        panel.title = L10n.t("hud.report.windowTitle", title)
+        panel.title = L10n.t("hud.report.windowTitle", identity.title)
+        // The Pickle name and tools render inside the title bar row instead.
+        panel.titleVisibility = .hidden
         panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.isExcludedFromWindowsMenu = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.titlebarAppearsTransparent = true
+        // An empty compact toolbar gives the title bar the 38pt row the Pickle
+        // identity and tools sit in, with the window buttons centered on it.
+        let toolbar = NSToolbar(identifier: "PickyReportWindowToolbar")
+        toolbar.showsBaselineSeparator = false
+        panel.toolbar = toolbar
+        panel.toolbarStyle = .unifiedCompact
         panel.backgroundColor = PickyAppearancePanelChrome.windowBackground()
         panel.minSize = NSSize(width: 620, height: 420)
         // Persist the panel's user-moved frame across launches through
@@ -930,29 +950,63 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
             panel: panel,
             persister: PickyDetachedPanelFramePersister.backed(by: settingsStore, kind: .reportViewer)
         )
+        let initialFrame = PickyReportWindowPlacement.initialFrame(
+            base: panel.frame,
+            remembered: lastFramesBySessionID[sessionID],
+            occupied: records.values.map(\.panel.frame)
+        )
+        panel.setFrame(panel.constrainFrameRect(initialFrame, to: nil), display: false)
+        lastFramesBySessionID[sessionID] = panel.frame
 
         let rootView = PickyAppFontScaleRoot(store: fontScaleStore) {
-            PickyReportViewerWindowView(model: model)
-                .environmentObject(self.appearanceStore)
-                .modifier(PickyPreferredColorSchemeModifier(store: self.appearanceStore))
+            PickyReportWindowRootView(
+                windowModel: windowModel,
+                onOpenPickle: { [weak self] in self?.onOpenPickle?(sessionID) },
+                onCloseLastTab: { [weak panel] in panel?.performClose(nil) }
+            )
+            .environmentObject(self.appearanceStore)
+            .modifier(PickyPreferredColorSchemeModifier(store: self.appearanceStore))
         }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { rootView })
         hostingView.frame = NSRect(origin: .zero, size: panel.frame.size)
         hostingView.autoresizingMask = [.width, .height]
         panel.contentView = hostingView
 
-        let delegate = PickyReportPanelDelegate { [weak self, weak panel] in
-            if let panel { self?.remove(panel: panel) }
+        let delegate = PickyReportPanelDelegate { [weak self] in
+            self?.records.removeValue(forKey: sessionID)
         }
         panel.delegate = delegate
-        records[sessionID] = ReportRecord(panel: panel, model: model, delegate: delegate, frameAutosaver: frameAutosaver)
+        let center = NotificationCenter.default
+        let rememberFrame: @Sendable (Notification) -> Void = { [weak self, weak panel] _ in
+            MainActor.assumeIsolated {
+                guard let panel else { return }
+                self?.lastFramesBySessionID[sessionID] = panel.frame
+            }
+        }
+        let frameObservers = [
+            center.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main, using: rememberFrame),
+            center.addObserver(forName: NSWindow.didResizeNotification, object: panel, queue: .main, using: rememberFrame),
+        ]
+        records[sessionID] = ReportRecord(
+            panel: panel,
+            windowModel: windowModel,
+            delegate: delegate,
+            frameAutosaver: frameAutosaver,
+            frameObservers: frameObservers
+        )
         NSApp.activate(ignoringOtherApps: true)
         panel.orderFrontRegardless()
         panel.makeKey()
     }
 
-    private func remove(panel: NSPanel) {
-        records = records.filter { $0.value.panel !== panel }
+    func makeViewerModel(for document: PickyReportDocument) -> PickyReportViewerModel {
+        PickyReportViewerModel(
+            title: document.tabTitle,
+            fileURL: document.fileURL,
+            markdown: document.markdown,
+            fontScalePersister: makeFontScalePersister(),
+            outlineVisibilityPersister: makeOutlineVisibilityPersister()
+        )
     }
 
     private func makeFontScalePersister() -> PickyMarkdownReportFontScalePersister {
@@ -987,6 +1041,102 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
             y: visibleFrame.maxY - height - 24,
             width: width,
             height: height
+        )
+    }
+}
+
+/// Where a Pickle's report window opens. A window the Pickle had earlier in
+/// this run returns to its frame; otherwise the saved frame cascades until it
+/// no longer sits exactly on another open report window.
+enum PickyReportWindowPlacement {
+    static let cascadeOffset: CGFloat = 28
+    static let samePositionTolerance: CGFloat = 4
+
+    static func initialFrame(base: NSRect, remembered: NSRect?, occupied: [NSRect]) -> NSRect {
+        if let remembered { return remembered }
+        var frame = base
+        for _ in 0..<occupied.count where occupied.contains(where: { overlapsOrigin($0, frame) }) {
+            frame = frame.offsetBy(dx: cascadeOffset, dy: -cascadeOffset)
+        }
+        return frame
+    }
+
+    private static func overlapsOrigin(_ lhs: NSRect, _ rhs: NSRect) -> Bool {
+        abs(lhs.minX - rhs.minX) <= samePositionTolerance && abs(lhs.maxY - rhs.maxY) <= samePositionTolerance
+    }
+}
+
+/// Tabs of one Pickle's report window. The viewer model always shows the
+/// selected tab, so zoom and outline preferences carry across tabs.
+@MainActor
+final class PickyReportWindowModel: ObservableObject {
+    @Published private(set) var tabs: [PickyReportDocument]
+    @Published private(set) var selectedID: String?
+    @Published private(set) var identity: PickyReportPickleIdentity
+    let viewer: PickyReportViewerModel
+
+    init(document: PickyReportDocument, identity: PickyReportPickleIdentity, viewer: PickyReportViewerModel) {
+        self.tabs = [document]
+        self.selectedID = document.id
+        self.identity = identity
+        self.viewer = viewer
+    }
+
+    /// Adds the tab or refreshes the existing one, then selects it.
+    func open(_ document: PickyReportDocument, identity: PickyReportPickleIdentity) {
+        if self.identity != identity { self.identity = identity }
+        if let index = tabs.firstIndex(where: { $0.id == document.id }) {
+            tabs[index] = document
+        } else {
+            tabs.append(document)
+        }
+        show(document)
+    }
+
+    func select(_ id: String) {
+        guard id != selectedID, let document = tabs.first(where: { $0.id == id }) else { return }
+        show(document)
+    }
+
+    /// Removes a tab and selects its neighbor. Returns true when none remain.
+    @discardableResult
+    func close(_ id: String) -> Bool {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return tabs.isEmpty }
+        tabs.remove(at: index)
+        guard !tabs.isEmpty else {
+            selectedID = nil
+            return true
+        }
+        if selectedID == id {
+            show(tabs[max(0, index - 1)])
+        }
+        return false
+    }
+
+    private func show(_ document: PickyReportDocument) {
+        selectedID = document.id
+        viewer.update(title: document.tabTitle, fileURL: document.fileURL, markdown: document.markdown)
+    }
+}
+
+struct PickyReportWindowRootView: View {
+    @ObservedObject var windowModel: PickyReportWindowModel
+    let onOpenPickle: () -> Void
+    let onCloseLastTab: () -> Void
+
+    var body: some View {
+        PickyReportViewerWindowView(
+            model: windowModel.viewer,
+            chrome: .window(PickyReportWindowChrome(
+                identity: windowModel.identity,
+                tabs: windowModel.tabs.map { .init(id: $0.id, title: $0.tabTitle) },
+                selectedID: windowModel.selectedID,
+                onSelectTab: { windowModel.select($0) },
+                onCloseTab: { id in
+                    if windowModel.close(id) { onCloseLastTab() }
+                },
+                onOpenPickle: onOpenPickle
+            ))
         )
     }
 }
@@ -1054,8 +1204,46 @@ final class PickyReportViewerModel: ObservableObject {
     }
 }
 
+/// Header variant. The side panel shows a single tool row beside the HUD
+/// card; a Pickle's report window puts its identity and tools in the title
+/// bar row, with one tab per opened message below it.
+enum PickyReportViewerChrome {
+    case sidePanel(PickyReportSidePanelChrome)
+    case window(PickyReportWindowChrome)
+}
+
+struct PickyReportSidePanelChrome {
+    let title: String
+    let onDetach: () -> Void
+    let onClose: () -> Void
+}
+
+struct PickyReportWindowChrome {
+    struct Tab: Identifiable, Equatable {
+        let id: String
+        let title: String
+    }
+
+    let identity: PickyReportPickleIdentity
+    let tabs: [Tab]
+    let selectedID: String?
+    let onSelectTab: (String) -> Void
+    let onCloseTab: (String) -> Void
+    let onOpenPickle: () -> Void
+}
+
+enum PickyReportChromeMetrics {
+    static let toolRowHeight: CGFloat = 40
+    static let tabHeight: CGFloat = 28
+    static let identityStripeHeight: CGFloat = 3
+    /// Leading space the window buttons occupy in the title bar row.
+    static let windowButtonsInset: CGFloat = 82
+    static let minimumTitleBarHeight: CGFloat = 38
+}
+
 struct PickyReportViewerWindowView: View {
     @ObservedObject var model: PickyReportViewerModel
+    let chrome: PickyReportViewerChrome
     @State private var didCopyMarkdown = false
     @State private var copyFeedbackTask: Task<Void, Never>?
     @State private var isSearchPresented = false
@@ -1067,6 +1255,9 @@ struct PickyReportViewerWindowView: View {
     /// The nearest visible block is retained across a streamed report refresh,
     /// then restored after SwiftUI has laid out the new block tree.
     @State private var scrollAnchorID: String?
+    /// Document currently on screen. A different file (another tab or panel
+    /// message) starts at the top instead of restoring the old scroll anchor.
+    @State private var displayedFileURL: URL?
     @FocusState private var isSearchFieldFocused: Bool
 
     private var reportBlocks: [PickyReportBlockPresentation] {
@@ -1080,35 +1271,49 @@ struct PickyReportViewerWindowView: View {
     var body: some View {
         let blocks = reportBlocks
         let outline = PickyReportOutlineEntry.entries(from: blocks)
-        ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: 0) {
-                header(outline: outline)
-                if isSearchPresented {
-                    searchBar(blocks: blocks)
+        // The window variant draws its identity row inside the transparent
+        // title bar, so it reads the title bar height from the safe area.
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                VStack(alignment: .leading, spacing: 0) {
+                    topChrome(outline: outline, titleBarHeight: geometry.safeAreaInsets.top)
+                    if isSearchPresented {
+                        searchBar(blocks: blocks)
+                        PickyReportHairline()
+                    }
+                    reportBody(blocks: blocks, outline: outline, proxy: proxy)
                 }
-                Divider().overlay(DS.Colors.borderSubtle)
-                reportBody(blocks: blocks, outline: outline, proxy: proxy)
-            }
-            .onPreferenceChange(PickyReportBlockPositionPreferenceKey.self) { positions in
-                updateScrollTracking(with: positions)
-            }
-            .onChange(of: model.revision) { _, _ in
-                resetCopyFeedback()
-                searchState.update(query: searchState.query, in: reportBlocks)
-                restoreScrollPosition(using: proxy)
-            }
-            .onChange(of: searchState.currentMatchID) { _, matchID in
-                guard let matchID else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    proxy.scrollTo(matchID, anchor: .center)
+                .onPreferenceChange(PickyReportBlockPositionPreferenceKey.self) { positions in
+                    updateScrollTracking(with: positions)
+                }
+                .onAppear { displayedFileURL = model.fileURL }
+                .onChange(of: model.revision) { _, _ in
+                    resetCopyFeedback()
+                    searchState.update(query: searchState.query, in: reportBlocks)
+                    if displayedFileURL != model.fileURL {
+                        displayedFileURL = model.fileURL
+                        scrollAnchorID = nil
+                        scrollToTop(using: proxy)
+                    } else {
+                        restoreScrollPosition(using: proxy)
+                    }
+                }
+                .onChange(of: searchState.currentMatchID) { _, matchID in
+                    guard let matchID else { return }
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        proxy.scrollTo(matchID, anchor: .center)
+                    }
                 }
             }
+            .ignoresSafeArea(.container, edges: isWindowChrome ? .top : [])
         }
         .onExitCommand {
             if isSearchPresented {
                 closeSearch()
             } else if outlineIsVisible {
                 model.dismissOutline()
+            } else if case .sidePanel(let panel) = chrome {
+                panel.onClose()
             }
         }
         .background(PickyAppearancePanelChrome.overlayBackground)
@@ -1133,6 +1338,11 @@ struct PickyReportViewerWindowView: View {
                     model.toggleOutline()
                 }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            }
+            if case .sidePanel(let panel) = chrome {
+                // Cmd+R toggles the panel from the HUD; the same key closes it here.
+                Button(L10n.t("hud.report.sidePanel.close"), action: panel.onClose)
+                    .keyboardShortcut("r", modifiers: .command)
             }
         }
         .opacity(0)
@@ -1192,7 +1402,7 @@ struct PickyReportViewerWindowView: View {
     private func reportScroll(blocks: [PickyReportBlockPresentation]) -> some View {
         ScrollView {
             reportContent(blocks: blocks)
-                .padding(EdgeInsets(top: 22, leading: 24, bottom: 28, trailing: 24))
+                .padding(EdgeInsets(top: 18, leading: 24, bottom: 28, trailing: 24))
         }
         .coordinateSpace(name: PickyReportScrollCoordinateSpace.name)
     }
@@ -1223,59 +1433,138 @@ struct PickyReportViewerWindowView: View {
         viewerWidth = roundedWidth
     }
 
-    private func header(outline: [PickyReportOutlineEntry]) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .pickyFont(size: 18, weight: .semibold)
-                .foregroundStyle(DS.Colors.accentText)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(model.title)
-                    .pickyFont(size: 15, weight: .semibold, design: .rounded)
-                    .foregroundStyle(DS.Colors.textPrimary)
+    private var isWindowChrome: Bool {
+        if case .window = chrome { return true }
+        return false
+    }
+
+    @ViewBuilder
+    private func topChrome(outline: [PickyReportOutlineEntry], titleBarHeight: CGFloat) -> some View {
+        switch chrome {
+        case .sidePanel(let panel):
+            sidePanelHeader(panel, outline: outline)
+        case .window(let window):
+            windowHeader(window, outline: outline, titleBarHeight: titleBarHeight)
+        }
+    }
+
+    private func sidePanelHeader(_ panel: PickyReportSidePanelChrome, outline: [PickyReportOutlineEntry]) -> some View {
+        HStack(spacing: 8) {
+            Text(panel.title)
+                .pickyFont(size: 13, weight: .semibold)
+                .foregroundStyle(DS.Colors.textPrimary)
+                .lineLimit(1)
+                .fixedSize()
+            if let sections = PickyReportDocumentNaming.sectionSummary(outline) {
+                Text(sections)
+                    .pickyFont(size: 11.5)
+                    .foregroundStyle(DS.Colors.textTertiary)
                     .lineLimit(1)
-                Button(action: openReportFile) {
-                    Text(model.fileURL.lastPathComponent)
-                        .pickyFont(size: 11.5, weight: .regular, design: .monospaced)
-                        .foregroundStyle(DS.Colors.textTertiary)
-                        .underline()
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .buttonStyle(.plain)
-                .help(L10n.t("hud.report.reveal.help", model.fileURL.path))
+                    .truncationMode(.tail)
             }
-            Spacer()
+            Spacer(minLength: 8)
+            reportTools(outline: outline)
+            PickyReportToolDivider()
+            Button(action: panel.onDetach) {
+                Image(systemName: "macwindow")
+            }
+            .buttonStyle(PickyReportToolButtonStyle())
+            .help(L10n.t("hud.report.sidePanel.detach"))
+            .accessibilityLabel(L10n.t("hud.report.sidePanel.detach"))
+            Button(action: panel.onClose) {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(PickyReportToolButtonStyle())
+            .help(L10n.t("hud.report.sidePanel.close"))
+            .accessibilityLabel(L10n.t("hud.report.sidePanel.close"))
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .frame(height: PickyReportChromeMetrics.toolRowHeight)
+        .overlay(alignment: .bottom) { PickyReportHairline() }
+    }
+
+    private func windowHeader(
+        _ window: PickyReportWindowChrome,
+        outline: [PickyReportOutlineEntry],
+        titleBarHeight: CGFloat
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                PickyReportPickleIdentityLabel(identity: window.identity)
+                Button(action: window.onOpenPickle) {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .buttonStyle(PickyReportToolButtonStyle())
+                .help(L10n.t("hud.report.openPickle"))
+                .accessibilityLabel(L10n.t("hud.report.openPickle"))
+                Spacer(minLength: 8)
+                reportTools(outline: outline)
+            }
+            .padding(.leading, PickyReportChromeMetrics.windowButtonsInset)
+            .padding(.trailing, 8)
+            .frame(height: max(titleBarHeight, PickyReportChromeMetrics.minimumTitleBarHeight))
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(window.identity.color.accent)
+                    .frame(height: PickyReportChromeMetrics.identityStripeHeight)
+                    .accessibilityHidden(true)
+            }
+            PickyReportTabBar(
+                tabs: window.tabs,
+                selectedID: window.selectedID,
+                accent: window.identity.color.accent,
+                onSelect: window.onSelectTab,
+                onClose: window.onCloseTab
+            )
+        }
+    }
+
+    private func reportTools(outline: [PickyReportOutlineEntry]) -> some View {
+        HStack(spacing: 2) {
             if outline.count >= 2 {
                 Button { model.toggleOutline() } label: {
                     Image(systemName: "list.bullet.indent")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(PickyReportToolButtonStyle(isActive: model.isOutlinePresented))
                 .help(L10n.t("hud.report.outline.help"))
                 .accessibilityLabel(L10n.t("hud.report.outline.toggle"))
             }
             Button(action: openSearch) {
                 Image(systemName: "magnifyingglass")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(PickyReportToolButtonStyle(isActive: isSearchPresented))
             .help(L10n.t("hud.report.search.help"))
             .accessibilityLabel(L10n.t("hud.report.search"))
             Button(action: copyMarkdownToPasteboard) {
-                Label(
-                    didCopyMarkdown ? L10n.t("hud.report.copied") : L10n.t("hud.report.copy"),
-                    systemImage: didCopyMarkdown ? "checkmark" : "doc.on.doc"
-                )
-                .labelStyle(.titleAndIcon)
+                if didCopyMarkdown {
+                    Label(L10n.t("hud.report.copied"), systemImage: "checkmark")
+                        .labelStyle(.titleAndIcon)
+                        .lineLimit(1)
+                        .fixedSize()
+                } else {
+                    Image(systemName: "doc.on.doc")
+                }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(PickyReportToolButtonStyle(isActive: didCopyMarkdown))
             .disabled(model.markdown.isEmpty)
             .help(L10n.t("hud.report.copyMarkdown.help"))
+            .accessibilityLabel(didCopyMarkdown ? L10n.t("hud.report.copied") : L10n.t("hud.report.copy"))
+            Menu {
+                Button(L10n.t("hud.report.revealInFinder"), action: revealReportFile)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .pickyFont(size: 12.5, weight: .medium)
+                    .foregroundStyle(DS.Colors.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(L10n.t("hud.report.more"))
+            .accessibilityLabel(L10n.t("hud.report.more"))
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
     }
 
     private func searchBar(blocks: [PickyReportBlockPresentation]) -> some View {
@@ -1416,8 +1705,16 @@ struct PickyReportViewerWindowView: View {
         }
     }
 
-    private func openReportFile() {
-        NSWorkspace.shared.open(model.fileURL)
+    private func revealReportFile() {
+        NSWorkspace.shared.activateFileViewerSelecting([model.fileURL])
+    }
+
+    private func scrollToTop(using proxy: ScrollViewProxy) {
+        guard let firstID = reportBlocks.first?.id else { return }
+        Task { @MainActor in
+            await Task.yield()
+            proxy.scrollTo(firstID, anchor: .top)
+        }
     }
 
     private func copyMarkdownToPasteboard() {
@@ -1444,6 +1741,165 @@ struct PickyReportViewerWindowView: View {
             .pickyFont(size: 13.5, weight: .regular, design: .default)
             .foregroundStyle(DS.Colors.textTertiary)
             .frame(maxWidth: .infinity, minHeight: 240, alignment: .center)
+    }
+}
+
+/// Quiet, borderless tool button for the report header: no fill until hover,
+/// an accent tint while its tool is on.
+struct PickyReportToolButtonStyle: ButtonStyle {
+    var isActive = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PickyReportToolButtonBody(configuration: configuration, isActive: isActive)
+    }
+}
+
+private struct PickyReportToolButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let isActive: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    var body: some View {
+        configuration.label
+            .pickyFont(size: 12.5, weight: .medium)
+            .foregroundStyle(isActive ? DS.Colors.accentText : DS.Colors.textSecondary)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 28, minHeight: 28)
+            .background(
+                RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+                    .fill(background)
+            )
+            .opacity(isEnabled ? 1 : 0.45)
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
+    }
+
+    private var background: Color {
+        if isActive { return DS.Colors.accentSubtle }
+        if configuration.isPressed { return DS.Colors.surface3 }
+        return isHovered ? DS.Colors.surface2 : .clear
+    }
+}
+
+struct PickyReportToolDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(DS.Colors.borderSubtle)
+            .frame(width: 1, height: 16)
+            .padding(.horizontal, 4)
+            .accessibilityHidden(true)
+    }
+}
+
+struct PickyReportHairline: View {
+    var body: some View {
+        Rectangle().fill(DS.Colors.borderSubtle).frame(height: 0.5).accessibilityHidden(true)
+    }
+}
+
+/// Pickle name with its dock group color and name, matching the dock row.
+struct PickyReportPickleIdentityLabel: View {
+    let identity: PickyReportPickleIdentity
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(identity.color.accent)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text(identity.title)
+                .pickyFont(size: 13, weight: .semibold)
+                .foregroundStyle(DS.Colors.textPrimary)
+                .lineLimit(1)
+            if let groupName = identity.groupName {
+                Text(groupName)
+                    .pickyFont(size: 11)
+                    .foregroundStyle(DS.Colors.textTertiary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .frame(height: 17)
+                    .background(Capsule().fill(identity.color.accent.opacity(0.16)))
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One tab per message opened from this Pickle. The selected tab carries the
+/// group color underline; a hovered tab shows its close button.
+struct PickyReportTabBar: View {
+    let tabs: [PickyReportWindowChrome.Tab]
+    let selectedID: String?
+    let accent: Color
+    let onSelect: (String) -> Void
+    let onClose: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(tabs) { tab in
+                PickyReportTabItem(
+                    title: tab.title,
+                    isSelected: tab.id == selectedID,
+                    accent: accent,
+                    onSelect: { onSelect(tab.id) },
+                    onClose: { onClose(tab.id) }
+                )
+                if tab.id != tabs.last?.id {
+                    Rectangle().fill(DS.Colors.borderSubtle).frame(width: 0.5).accessibilityHidden(true)
+                }
+            }
+        }
+        .frame(height: PickyReportChromeMetrics.tabHeight)
+        .overlay(alignment: .top) { PickyReportHairline() }
+        .overlay(alignment: .bottom) { PickyReportHairline() }
+    }
+}
+
+private struct PickyReportTabItem: View {
+    let title: String
+    let isSelected: Bool
+    let accent: Color
+    let onSelect: () -> Void
+    let onClose: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            Text(title)
+                .pickyFont(size: 11.5, weight: isSelected ? .semibold : .regular)
+                .foregroundStyle(isSelected ? DS.Colors.textPrimary : DS.Colors.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.horizontal, 28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(isHovered && !isSelected ? DS.Colors.surface2.opacity(0.6) : Color.clear)
+        .overlay(alignment: .leading) {
+            if isHovered {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .pickyFont(size: 9, weight: .bold)
+                        .foregroundStyle(DS.Colors.textTertiary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 6)
+                .help(L10n.t("hud.report.tab.close"))
+                .accessibilityLabel(L10n.t("hud.report.tab.close"))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isSelected {
+                Rectangle().fill(accent).frame(height: 2).accessibilityHidden(true)
+            }
+        }
+        .onHover { isHovered = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

@@ -245,18 +245,37 @@ private final class FakeClipboardWriter: PickyClipboardWriting {
 
 private final class FakeReportPresenter: PickyReportPresenting {
     struct Call: Equatable {
-        let sessionID: String
-        let title: String
-        let fileURL: URL
-        let markdown: String
+        let document: PickyReportDocument
+        let identity: PickyReportPickleIdentity
     }
 
     private(set) var calls: [Call] = []
     var error: Error?
 
-    func openReport(sessionID: String, title: String, fileURL: URL, markdown: String) throws {
+    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity) throws {
         if let error { throw error }
-        calls.append(Call(sessionID: sessionID, title: title, fileURL: fileURL, markdown: markdown))
+        calls.append(Call(document: document, identity: identity))
+    }
+}
+
+/// Stands in for the HUD overlay that places the side panel beside the card.
+@MainActor
+private final class FakeReportSidePanelHost: PickyReportSidePanelHosting {
+    var acceptsPresentation = true
+    private(set) var presented: [PickyReportDocument] = []
+    private(set) var dismissCount = 0
+    private(set) var presentedReportDocumentID: String?
+
+    func presentReport(_ document: PickyReportDocument) -> Bool {
+        guard acceptsPresentation else { return false }
+        presented.append(document)
+        presentedReportDocumentID = document.id
+        return true
+    }
+
+    func dismissReport() {
+        dismissCount += 1
+        presentedReportDocumentID = nil
     }
 }
 
@@ -5185,11 +5204,13 @@ struct PickySessionViewModelTests {
         try await viewModel.openReport(sessionID: "msg-session", messageID: "msg-1")
 
         let call = try #require(presenter.calls.first)
-        #expect(call.sessionID == "msg-session:message:msg-1")
-        #expect(call.title == "Multi reply \u{2014} Response")
-        #expect(call.fileURL.lastPathComponent == "response-msg-1.md")
-        #expect(call.markdown == "# First")
-        #expect(FileManager.default.fileExists(atPath: call.fileURL.path))
+        #expect(call.document.id == "msg-session:message:msg-1")
+        #expect(call.document.sessionID == "msg-session")
+        #expect(call.document.summary == "First")
+        #expect(call.identity.title == "Multi reply")
+        #expect(call.document.fileURL.lastPathComponent == "response-msg-1.md")
+        #expect(call.document.markdown == "# First")
+        #expect(FileManager.default.fileExists(atPath: call.document.fileURL.path))
     }
 
     @MainActor @Test func openSubagentRunResponseOpensFullRunResultInDedicatedReport() async throws {
@@ -5228,11 +5249,13 @@ struct PickySessionViewModelTests {
         try await viewModel.openSubagentRunResponse(sessionID: "subagent-session", invocationID: "tool-1", runId: 12)
 
         let call = try #require(presenter.calls.first)
-        #expect(call.sessionID == "subagent-session:subagent-run:tool-1:12")
-        #expect(call.title == "reviewer #12 \u{2014} Response")
-        #expect(call.fileURL.lastPathComponent == "subagent-run-tool-1-12.md")
-        #expect(call.markdown == "# Review\n\nNo regressions found.")
-        #expect(FileManager.default.fileExists(atPath: call.fileURL.path))
+        #expect(call.document.id == "subagent-session:subagent-run:tool-1:12")
+        #expect(call.document.sessionID == "subagent-session")
+        #expect(call.document.title.contains("reviewer #12"))
+        #expect(call.identity.title == "Investigate")
+        #expect(call.document.fileURL.lastPathComponent == "subagent-run-tool-1-12.md")
+        #expect(call.document.markdown == "# Review\n\nNo regressions found.")
+        #expect(FileManager.default.fileExists(atPath: call.document.fileURL.path))
     }
 
     @MainActor @Test func openLatestAgentResponseReportOpensNewestAgentTextOnly() async throws {
@@ -5254,10 +5277,90 @@ struct PickySessionViewModelTests {
         try await viewModel.openLatestAgentResponseReport(sessionID: "latest-response-session")
 
         let call = try #require(presenter.calls.first)
-        #expect(call.sessionID == "latest-response-session:message:msg-2")
-        #expect(call.title == "Latest \u{2014} Response")
-        #expect(call.fileURL.lastPathComponent == "response-msg-2.md")
-        #expect(call.markdown == "# Second")
+        #expect(call.document.id == "latest-response-session:message:msg-2")
+        #expect(call.identity.title == "Latest")
+        #expect(call.document.fileURL.lastPathComponent == "response-msg-2.md")
+        #expect(call.document.markdown == "# Second")
+    }
+
+    @MainActor @Test func openReportShowsSidePanelAndTogglesOrSwapsWithoutOpeningWindows() async throws {
+        // Cmd+R and the bubble icon open the side panel beside the HUD card.
+        // The same message closes it again; another message swaps its content.
+        // No report window opens while the panel can be placed.
+        let presenter = FakeReportPresenter()
+        let host = FakeReportSidePanelHost()
+        let viewModel = PickySessionListViewModel(
+            client: FakePickyAgentClient(),
+            notificationCenter: PickyNoopNotificationCenter(),
+            reportPresenter: presenter,
+            generatedReportDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("picky-panel-report-\(UUID().uuidString)", isDirectory: true)
+        )
+        viewModel.reportSidePanelHost = host
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "panel-session", title: "Panel", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "panel-session", messageId: "msg-1", text: "# First", seq: 1))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "panel-session", messageId: "msg-2", text: "# Second", seq: 2))))
+
+        try await viewModel.openLatestAgentResponseReport(sessionID: "panel-session")
+        #expect(host.presented.map(\.id) == ["panel-session:message:msg-2"])
+
+        try await viewModel.openReport(sessionID: "panel-session", messageID: "msg-1")
+        #expect(host.presented.map(\.id) == ["panel-session:message:msg-2", "panel-session:message:msg-1"])
+        #expect(host.presentedReportDocumentID == "panel-session:message:msg-1")
+
+        try await viewModel.openReport(sessionID: "panel-session", messageID: "msg-1")
+        #expect(host.dismissCount == 1)
+        #expect(host.presentedReportDocumentID == nil)
+        #expect(host.presented.count == 2)
+        #expect(presenter.calls.isEmpty)
+    }
+
+    @MainActor @Test func openReportFallsBackToPickleWindowWhenSidePanelCannotBePlaced() async throws {
+        let presenter = FakeReportPresenter()
+        let host = FakeReportSidePanelHost()
+        host.acceptsPresentation = false
+        let viewModel = PickySessionListViewModel(
+            client: FakePickyAgentClient(),
+            notificationCenter: PickyNoopNotificationCenter(),
+            reportPresenter: presenter,
+            generatedReportDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("picky-fallback-report-\(UUID().uuidString)", isDirectory: true)
+        )
+        viewModel.reportSidePanelHost = host
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "fallback-session", title: "Fallback", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "fallback-session", messageId: "msg-1", text: "# Only", seq: 1))))
+
+        try await viewModel.openReport(sessionID: "fallback-session", messageID: "msg-1")
+
+        #expect(host.presented.isEmpty)
+        let call = try #require(presenter.calls.first)
+        #expect(call.document.id == "fallback-session:message:msg-1")
+        #expect(call.identity.title == "Fallback")
+    }
+
+    @MainActor @Test func detachingSidePanelReportOpensItInPickleWindowWithDockGroupIdentity() async throws {
+        // "Open in Window" closes the panel and puts the same message in the
+        // Pickle's window, colored and named like the Pickle's dock group.
+        let presenter = FakeReportPresenter()
+        let host = FakeReportSidePanelHost()
+        let viewModel = PickySessionListViewModel(
+            client: FakePickyAgentClient(),
+            notificationCenter: PickyNoopNotificationCenter(),
+            reportPresenter: presenter,
+            generatedReportDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("picky-detach-report-\(UUID().uuidString)", isDirectory: true)
+        )
+        viewModel.reportSidePanelHost = host
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "detach-session", title: "Login fix", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "detach-session", messageId: "msg-1", text: "# Cause\n\nCookie name changed.", seq: 1))))
+        let groupID = viewModel.createDockGroup(name: "web", withMemberIDs: ["detach-session"])
+        viewModel.setDockGroupColor(id: groupID, color: .teal)
+
+        try await viewModel.openReport(sessionID: "detach-session", messageID: "msg-1")
+        let document = try #require(host.presented.first)
+        viewModel.detachReportToWindow(document)
+
+        #expect(host.dismissCount == 1)
+        let call = try #require(presenter.calls.first)
+        #expect(call.document == document)
+        #expect(call.identity == PickyReportPickleIdentity(title: "Login fix", groupName: "web", color: .teal))
     }
 
     @MainActor @Test func openReportByMessageIDThrowsWhenMessageHasNoMarkdownContent() async throws {

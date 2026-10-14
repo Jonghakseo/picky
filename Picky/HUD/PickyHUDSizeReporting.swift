@@ -213,3 +213,24 @@ struct PickyHUDVisibleChromeFrameReporter: View {
         }
     }
 }
+
+struct PickyHUDConversationCardFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect?
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        if let next = nextValue() { value = next }
+    }
+}
+
+/// Reports the open conversation card's frame in the HUD root's named
+/// coordinate space so the report side panel can attach beside it.
+struct PickyHUDConversationCardFrameReporter: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: PickyHUDConversationCardFramePreferenceKey.self,
+                value: proxy.frame(in: .named(PickyHUDVisibleChromeCoordinateSpaceName))
+            )
+        }
+    }
+}

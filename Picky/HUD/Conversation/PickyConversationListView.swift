@@ -497,27 +497,28 @@ struct PickyConversationListView: View {
     ) -> some View {
         switch PickyConversationBubbleKind(message: message) {
         case .userText, .commandReceipt:
-            PickyUserBubbleView(
-                message: message,
-                onOpenAsReport: openMessageReportAction(for: message),
-                onCopyText: { viewModel.copyMessageText($0) },
-                onEditText: { viewModel.replaceComposerDraftText($0, sessionID: session.id) },
-                timestamp: .sent(at: message.createdAt)
-            )
-        case .agentText:
-            PickyAgentBubbleView(
-                message: message,
-                onOpenAsReport: openMessageReportAction(for: message),
-                onCopyText: { viewModel.copyMessageText($0) },
-                timestamp: .sent(at: message.createdAt),
-                isLatestAgentResponse: latestAgentResponseOverride ?? isLatestAgentResponse(message),
-                rendersFullResponse: rendersFullAgentResponseOverride ?? PickyAgentResponseVisibilityPolicy.rendersFullResponse(
+            VStack(alignment: .trailing, spacing: 4) {
+                PickyReportSidePanelMarker(sessionID: session.id, messageID: message.id)
+                PickyUserBubbleView(
                     message: message,
-                    isLatestTurn: group.isLatest,
-                    isLatestAgentResponse: isLatestAgentResponse(message)
-                ),
-                isLatestResponseShortcutHintVisible: latestResponseShortcutHintVisibleOverride ?? shouldShowLatestResponseShortcutHint(for: message)
-            )
+                    onOpenAsReport: openMessageReportAction(for: message),
+                    onCopyText: { viewModel.copyMessageText($0) },
+                    onEditText: { viewModel.replaceComposerDraftText($0, sessionID: session.id) },
+                    timestamp: .sent(at: message.createdAt)
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        case .agentText:
+            VStack(alignment: .leading, spacing: 4) {
+                PickyReportSidePanelMarker(sessionID: session.id, messageID: message.id)
+                agentTextBubble(
+                    message,
+                    in: group,
+                    latestAgentResponseOverride: latestAgentResponseOverride,
+                    rendersFullAgentResponseOverride: rendersFullAgentResponseOverride,
+                    latestResponseShortcutHintVisibleOverride: latestResponseShortcutHintVisibleOverride
+                )
+            }
         case .typing:
             // Thinking never renders in the messenger transcript; the presence line
             // reports it instead (`PickyTurnBodyPolicy`).
@@ -616,6 +617,28 @@ struct PickyConversationListView: View {
                 onCopyText: { viewModel.copyMessageText($0) }
             )
         }
+    }
+
+    private func agentTextBubble(
+        _ message: PickySessionMessage,
+        in group: PickyTurnGroup,
+        latestAgentResponseOverride: Bool?,
+        rendersFullAgentResponseOverride: Bool?,
+        latestResponseShortcutHintVisibleOverride: Bool?
+    ) -> some View {
+        PickyAgentBubbleView(
+            message: message,
+            onOpenAsReport: openMessageReportAction(for: message),
+            onCopyText: { viewModel.copyMessageText($0) },
+            timestamp: .sent(at: message.createdAt),
+            isLatestAgentResponse: latestAgentResponseOverride ?? isLatestAgentResponse(message),
+            rendersFullResponse: rendersFullAgentResponseOverride ?? PickyAgentResponseVisibilityPolicy.rendersFullResponse(
+                message: message,
+                isLatestTurn: group.isLatest,
+                isLatestAgentResponse: isLatestAgentResponse(message)
+            ),
+            isLatestResponseShortcutHintVisible: latestResponseShortcutHintVisibleOverride ?? shouldShowLatestResponseShortcutHint(for: message)
+        )
     }
 
     /// Returns a closure that opens this specific message in the report viewer,

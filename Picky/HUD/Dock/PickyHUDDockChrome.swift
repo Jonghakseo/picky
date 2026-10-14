@@ -9,6 +9,9 @@ struct PickyHUDDockChrome<Content: View, Utilities: View, Handle: View>: View, @
     let crossSize: CGFloat
     let onMinimize: () -> Void
     var compactWidth: CGFloat? = nil
+    /// Hangs from the top edge on the label side of a compact vertical shell.
+    /// It lives inside the clip, so collapsing hides it with the labels.
+    var labelEdgeAccessory: AnyView? = nil
     @ViewBuilder var content: () -> Content
     @ViewBuilder var utilities: () -> Utilities
     @ViewBuilder var handle: () -> Handle
@@ -45,6 +48,12 @@ struct PickyHUDDockChrome<Content: View, Utilities: View, Handle: View>: View, @
         .padding(.top, metrics.handleInset)
         .padding(.bottom, metrics.collapseInset)
         .frame(width: crossSize, height: railLength)
+        .overlay(alignment: dockSide == .left ? .topTrailing : .topLeading) {
+            if let labelEdgeAccessory {
+                labelEdgeAccessory
+                    .padding(dockSide == .left ? .trailing : .leading, PickyHUDDockPinRibbon.edgeInset)
+            }
+        }
         // The content never reflows during expansion. Only the shell grows,
         // with the icon column anchored to the display-facing edge.
         .frame(width: width, alignment: alignment)
@@ -198,6 +207,60 @@ struct PickyHUDDockCollapseNotch: View {
         .onHover { hovered = $0 }
         .help(L10n.t("dock.minimize"))
         .accessibilityLabel(L10n.t("dock.minimize"))
+    }
+}
+
+/// Bookmark-style ribbon that pins the compact vertical dock open. It hangs
+/// from the straight part of the top edge: a short gray tab while unpinned,
+/// a longer blue ribbon while pinned.
+struct PickyHUDDockPinRibbon: View {
+    let isPinned: Bool
+    let onToggle: () -> Void
+    @State private var hovered = false
+    @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Hit area's distance from the label-side edge. With the 24pt hit width
+    /// the ribbon starts 16pt in, where the 14pt shell corner has straightened.
+    static let edgeInset: CGFloat = 9
+    private static let ribbonWidth: CGFloat = 10
+
+    private var ribbonLength: CGFloat {
+        if isPinned { return 15 }
+        return hovered || focused ? 11 : 8
+    }
+
+    var body: some View {
+        Button(action: onToggle) {
+            PickyHUDDockRibbonShape()
+                .fill(isPinned ? (hovered ? DS.Colors.accentHover : DS.Colors.accent)
+                      : (hovered || focused ? DS.Colors.textTertiary : DS.Colors.surface4))
+                .frame(width: Self.ribbonWidth, height: ribbonLength)
+                .frame(width: 24, height: 16, alignment: .top)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focused($focused)
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: ribbonLength)
+        .help(L10n.t(isPinned ? "dock.pin.unpin" : "dock.pin.pin"))
+        .accessibilityLabel(L10n.t(isPinned ? "dock.pin.unpin" : "dock.pin.pin"))
+        .accessibilityAddTraits(isPinned ? .isSelected : [])
+    }
+}
+
+/// A bookmark ribbon with a V-cut tail.
+struct PickyHUDDockRibbonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let cut = min(4, rect.height / 3)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - cut))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 

@@ -81,6 +81,7 @@ final class PickyHUDOverlayManager {
     private var defaultDockSizePreset: PickyHUDDockSizePreset
     private var currentDockSizesByDisplayID: [String: PickyHUDDockSizePreset]
     private var currentGroupCollapseByDisplayID: [String: [String: Bool]]
+    private var currentDockExpansionPinnedByDisplayID: [String: Bool]
     private var currentCardSizesByDisplayID: [String: PickyHUDCardSize]
 
     /// Per-display dock position state. Each display remembers its own side,
@@ -119,6 +120,7 @@ final class PickyHUDOverlayManager {
         self.defaultDockSizePreset = settings.hudDockSizePreset
         self.currentDockSizesByDisplayID = settings.hudDockSizePresetsByDisplayID
         self.currentGroupCollapseByDisplayID = settings.hudDockGroupCollapseByDisplayID
+        self.currentDockExpansionPinnedByDisplayID = settings.hudDockExpansionPinnedByDisplayID
         self.currentCardSizesByDisplayID = settings.hudCardSizes
         self.dockSnapshotCancellable = viewModel.dockState.$snapshot.sink { [weak self] snapshot in
             self?.consumeAuthoritativeRemovalEvent(snapshot.authoritativeRemovalEvent)
@@ -447,6 +449,7 @@ final class PickyHUDOverlayManager {
             dockSide: initialPosition.side,
             dockSizePreset: dockSizePreset(for: displayID),
             dockGroupCollapseOverrides: currentGroupCollapseByDisplayID[String(displayID)] ?? [:],
+            isDockExpansionPinned: isDockExpansionPinned(for: displayID),
             cardSize: cardSize(for: displayID),
             panelWidth: initialPanelWidth,
             availableDockRailLength: initialAvailableDockRailLength(
@@ -521,6 +524,9 @@ final class PickyHUDOverlayManager {
             },
             onSetDockGroupCollapsed: { [weak self] id, collapsed in
                 self?.setDockGroupCollapsed(id: id, collapsed: collapsed, displayID: displayID)
+            },
+            onSetDockExpansionPinned: { [weak self] pinned in
+                self?.setDockExpansionPinned(pinned, displayID: displayID)
             },
             onOpenedSessionChange: { [weak self] openedSessionID in
                 self?.actualPanelVisibilityStore.setOpenedSession(openedSessionID, for: displayID)
@@ -1324,10 +1330,24 @@ final class PickyHUDOverlayManager {
         }
     }
 
+    func isDockExpansionPinned(for displayID: CGDirectDisplayID) -> Bool {
+        currentDockExpansionPinnedByDisplayID[String(displayID)] == true
+    }
+
+    /// Pins one display's dock open (or releases it); other displays keep their own state.
+    func setDockExpansionPinned(_ pinned: Bool, displayID: CGDirectDisplayID) {
+        guard pinned != isDockExpansionPinned(for: displayID) else { return }
+        let key = String(displayID)
+        currentDockExpansionPinnedByDisplayID[key] = pinned ? true : nil
+        refreshDockPresentation(displayID: displayID)
+        settingsPersistence.enqueue { $0.hudDockExpansionPinnedByDisplayID[key] = pinned ? true : nil }
+    }
+
     private func applyDockDisplaySettings(_ settings: PickySettings) {
         defaultDockSizePreset = settings.hudDockSizePreset
         currentDockSizesByDisplayID = settings.hudDockSizePresetsByDisplayID
         currentGroupCollapseByDisplayID = settings.hudDockGroupCollapseByDisplayID
+        currentDockExpansionPinnedByDisplayID = settings.hudDockExpansionPinnedByDisplayID
         for displayID in panelsByDisplayID.keys {
             refreshDockPresentation(displayID: displayID)
         }
@@ -1338,6 +1358,8 @@ final class PickyHUDOverlayManager {
         let preset = dockSizePreset(for: displayID)
         let collapsed = currentGroupCollapseByDisplayID[String(displayID)] ?? [:]
         let cardSize = cardSize(for: displayID)
+        let pinned = isDockExpansionPinned(for: displayID)
+        if entry.placement.isDockExpansionPinned != pinned { entry.placement.isDockExpansionPinned = pinned }
         guard entry.placement.dockSizePreset != preset
                 || entry.placement.dockGroupCollapseOverrides != collapsed
                 || entry.placement.cardSize != cardSize else { return }

@@ -139,6 +139,63 @@ struct PickyHUDDockChromeTests {
         #expect(host.frame.width == 168)
     }
 
+    @Test func pinnedRailStaysExpandedAfterThePointerLeavesAndCollapsesOnceUnpinned() async throws {
+        final class Frames { var values: [CGRect] = [] }
+        final class Pin: ObservableObject { @Published var pinned = true }
+        let frames = Frames()
+        let pin = Pin()
+        let controller = PickyHUDDockExpansionController()
+        struct Host: View {
+            @ObservedObject var pin: Pin
+            let rail: (Bool) -> AnyView
+            var body: some View { rail(pin.pinned) }
+        }
+        let data = fixtureData(state: .expandedGroup)
+        let view = Host(pin: pin) { pinned in
+            AnyView(self.dockRail(sessions: data.sessions, layout: data.layout, projection: data.projection,
+                                  dockSide: .right, metrics: .medium, availableRailLength: Self.fixtureAvailableLength,
+                                  isExpansionPinned: pinned, expansion: controller))
+        }
+            .environment(\.pickyAppFontScale, 1)
+            .transaction { $0.disablesAnimations = true }
+            .coordinateSpace(name: PickyHUDVisibleChromeCoordinateSpaceName)
+            .onPreferenceChange(PickyHUDVisibleChromeFramePreferenceKey.self) { frames.values = $0.frames }
+        let host = NSHostingView(rootView: AnyView(view))
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        defer {
+            controller.stop()
+            host.rootView = AnyView(EmptyView())
+        }
+
+        // A pinned dock is open from the start, with no hover at all.
+        #expect(controller.isExpanded)
+        #expect(frames.values.first?.width == 168)
+
+        // The pointer is outside the whole time; past the 0.3s collapse delay
+        // the rail is still open.
+        try await Task.sleep(for: .milliseconds(450))
+        host.layoutSubtreeIfNeeded()
+        #expect(controller.isExpanded)
+        #expect(frames.values.first?.width == 168)
+
+        // Unpinning returns to the normal auto-collapse.
+        pin.pinned = false
+        host.layoutSubtreeIfNeeded()
+        try await withPickyTestTimeout("unpinned dock collapses") {
+            for await expanded in controller.$isExpanded.values {
+                if !expanded { return }
+            }
+        }
+        host.layoutSubtreeIfNeeded()
+        #expect(frames.values.first?.width == 36)
+
+        // Pinning again opens it without waiting for a hover.
+        pin.pinned = true
+        host.layoutSubtreeIfNeeded()
+        #expect(controller.isExpanded)
+    }
+
     @Test func horizontalPreviewKeepsEveryIconFixedAndOnlyVisibleChromeClaimsInput() throws {
         final class Frames {
             var chrome: [CGRect] = []
@@ -407,6 +464,7 @@ struct PickyHUDDockChromeTests {
         unreadSessionIDs: Set<String> = [],
         screenContextTargetSessionID: String? = nil,
         archiveAccess: PickyHUDArchivedSessionAccess? = nil,
+        isExpansionPinned: Bool = false,
         expansion: PickyHUDDockExpansionController? = nil
     ) -> some View {
         PickyHUDDockRailView(
@@ -450,6 +508,7 @@ struct PickyHUDDockChromeTests {
             onDockHandleDragChanged: { _ in },
             onDockHandleDragEnded: {},
             onDockHandleDoubleClick: {},
+            isExpansionPinned: isExpansionPinned,
             archiveAccess: archiveAccess,
             expansion: expansion ?? PickyHUDDockExpansionController()
         )

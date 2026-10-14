@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "dock.pin.pin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep dock expanded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도크 펼친 채로 고정"
+          }
+        }
+      }
+    },
+    "dock.pin.unpin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin dock"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도크 고정 해제"
+          }
+        }
+      }
+    },
     "hub.stats.badge.pickleMaster.name": {
       "localizations": {
         "en": {

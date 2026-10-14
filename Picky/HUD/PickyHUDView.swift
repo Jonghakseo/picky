@@ -49,6 +49,8 @@ struct PickyHUDView: View {
     /// Persists and applies a dock size preset chosen with the resize tab.
     var onChangeDockSizePreset: (PickyHUDDockSizePreset) -> Void = { _ in }
     var onSetDockGroupCollapsed: (_ id: String, _ collapsed: Bool) -> Void = { _, _ in }
+    /// Persists this display's dock ribbon pin.
+    var onSetDockExpansionPinned: (Bool) -> Void = { _ in }
     /// Reports which Pickle card is open on this display (nil when none or minimized).
     var onOpenedSessionChange: (String?) -> Void = { _ in }
     @StateObject private var archiveActions = PickyHUDArchiveActionController()
@@ -616,6 +618,8 @@ struct PickyHUDView: View {
                 onDockHandleDragEnded: onDockHandleDragEnded,
                 onDockHandleDoubleClick: onDockHandleDoubleClick,
                 onChangeDockSizePreset: onChangeDockSizePreset,
+                isExpansionPinned: placement.isDockExpansionPinned,
+                onSetExpansionPinned: onSetDockExpansionPinned,
                 archiveAccess: viewModel.archivedSessionAccess,
                 onMinimize: minimizeDock
             )

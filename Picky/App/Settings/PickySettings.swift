@@ -681,6 +681,9 @@ struct PickySettings: Codable, Equatable {
     /// Screen-local group presentation; membership and ordering remain shared.
     /// Missing group entries inherit the legacy layout collapse state.
     var hudDockGroupCollapseByDisplayID: [String: [String: Bool]]
+    /// Displays whose vertical dock the user pinned open with the dock ribbon.
+    /// Only pinned displays have an entry; a missing entry auto-collapses.
+    var hudDockExpansionPinnedByDisplayID: [String: Bool]
     /// Per-display user-resized conversation card dimensions. Missing display entries
     /// use the built-in automatic card size.
     var hudCardSizes: [String: PickyHUDCardSize]
@@ -830,6 +833,7 @@ struct PickySettings: Codable, Equatable {
         hudDockSizePreset: PickyHUDDockSizePreset = .medium,
         hudDockSizePresetsByDisplayID: [String: PickyHUDDockSizePreset] = [:],
         hudDockGroupCollapseByDisplayID: [String: [String: Bool]] = [:],
+        hudDockExpansionPinnedByDisplayID: [String: Bool] = [:],
         hudCardSizes: [String: PickyHUDCardSize] = [:],
         updateChannel: PickyUpdateChannel = .stable,
         updatesAutomaticChecksEnabled: Bool = true,
@@ -914,6 +918,7 @@ struct PickySettings: Codable, Equatable {
         self.hudDockSizePreset = hudDockSizePreset
         self.hudDockSizePresetsByDisplayID = hudDockSizePresetsByDisplayID
         self.hudDockGroupCollapseByDisplayID = hudDockGroupCollapseByDisplayID
+        self.hudDockExpansionPinnedByDisplayID = hudDockExpansionPinnedByDisplayID
         self.hudCardSizes = hudCardSizes
         self.updateChannel = updateChannel
         self.updatesAutomaticChecksEnabled = updatesAutomaticChecksEnabled
@@ -1157,6 +1162,7 @@ struct PickySettings: Codable, Equatable {
         case hudDockSizePreset
         case hudDockSizePresetsByDisplayID
         case hudDockGroupCollapseByDisplayID
+        case hudDockExpansionPinnedByDisplayID
         case hudCardSizes
         case updateChannel
         case updatesAutomaticChecksEnabled
@@ -1245,6 +1251,7 @@ struct PickySettings: Codable, Equatable {
         hudDockSizePreset = try container.decodeIfPresent(PickyHUDDockSizePreset.self, forKey: .hudDockSizePreset) ?? defaults.hudDockSizePreset
         hudDockSizePresetsByDisplayID = try container.decodeIfPresent([String: PickyHUDDockSizePreset].self, forKey: .hudDockSizePresetsByDisplayID) ?? [:]
         hudDockGroupCollapseByDisplayID = try container.decodeIfPresent([String: [String: Bool]].self, forKey: .hudDockGroupCollapseByDisplayID) ?? [:]
+        hudDockExpansionPinnedByDisplayID = try container.decodeIfPresent([String: Bool].self, forKey: .hudDockExpansionPinnedByDisplayID) ?? [:]
         hudCardSizes = (try container.decodeIfPresent([String: PickyHUDCardSize].self, forKey: .hudCardSizes) ?? defaults.hudCardSizes)
             .mapValues { $0.clamped() }
         updateChannel = try container.decodeIfPresent(PickyUpdateChannel.self, forKey: .updateChannel) ?? defaults.updateChannel

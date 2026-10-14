@@ -1877,7 +1877,12 @@ private struct PickyReportTabItem: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(isHovered && !isSelected ? DS.Colors.surface2.opacity(0.6) : Color.clear)
+        // View-form background: the color form ignores safe areas and, since the
+        // tab bar starts at the title bar's safe-area edge, would paint the
+        // hover fill up through the title bar row and its color stripe.
+        .background {
+            Rectangle().fill(isHovered && !isSelected ? DS.Colors.surface2.opacity(0.6) : Color.clear)
+        }
         .overlay(alignment: .leading) {
             if isHovered {
                 Button(action: onClose) {

@@ -676,7 +676,7 @@ struct PickyMarkdownReportView: View {
                     .frame(width: widths[index], alignment: .topLeading)
             }
         }
-        .background(rowBackground(isHeader: isHeader, isAlternate: isAlternate))
+        .background { rowBackground(isHeader: isHeader, isAlternate: isAlternate) }
         .overlay(alignment: .bottom) { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 0.5) }
         .overlay(alignment: .topLeading) {
             GeometryReader { _ in

@@ -411,7 +411,7 @@ struct PickyHubCronCalendarView: View {
 
     private func repeatingLine(_ day: Date, events: [PickyCronCalendarOccurrence]) -> some View {
         let jobCount = Set(events.map(\.job.id)).count
-        let status = PickyCronCalendarPresentation.dayStatus(events) ?? .projected
+        let status = PickyCronCalendarPresentation.foldedStatus(events) ?? .projected
         let title = L10n.t("hub.calendar.repeatingCount", Int64(jobCount))
         return Button { openEvents(day, events) } label: {
             HStack(spacing: DS.Spacing.space1) {
@@ -434,6 +434,7 @@ struct PickyHubCronCalendarView: View {
         switch status {
         case .succeeded: PickyHubTheme.Colors.success
         case .failed: DS.Colors.destructiveText
+        case .mixed: DS.Colors.cautionText
         case .scheduled: PickyHubTheme.Colors.action
         case .executed, .projected: PickyHubTheme.Colors.textTertiary
         }
@@ -524,9 +525,10 @@ struct PickyHubCronCalendarView: View {
             }.padding(PickyHubTheme.Spacing.cardInset)
         }.frame(width: 400, height: 440)
     }
-    private var legend: some View {
+    private static let legendStatuses: [PickyCronCalendarDayStatus] = [.succeeded, .failed, .mixed, .executed, .scheduled, .projected]
+    private func legendRow(_ statuses: ArraySlice<PickyCronCalendarDayStatus>) -> some View {
         HStack(spacing: PickyHubTheme.Spacing.field) {
-            ForEach([PickyCronCalendarDayStatus.succeeded, .failed, .executed, .scheduled, .projected], id: \.self) { status in
+            ForEach(statuses, id: \.self) { status in
                 HStack(spacing: DS.Spacing.space1) {
                     if mode == .jobs {
                         PickyCronCalendarStatusMark(status: status)
@@ -538,12 +540,33 @@ struct PickyHubCronCalendarView: View {
                 }
                 .fixedSize()
             }
-            Spacer(minLength: 0)
-            switch mode {
-            case .jobs: Text("hub.calendar.cellHint").lineLimit(1)
-            case .month: Text("hub.calendar.repeatingHint").lineLimit(1)
-            case .week: EmptyView()
+        }
+    }
+    @ViewBuilder private var legendHint: some View {
+        switch mode {
+        case .jobs: Text("hub.calendar.cellHint").lineLimit(1)
+        case .month: Text("hub.calendar.repeatingHint").lineLimit(1)
+        case .week: EmptyView()
+        }
+    }
+    /// Drops the hint, then wraps the statuses into two rows, so a narrow pane never clips a label.
+    private var legend: some View {
+        let all = Self.legendStatuses[...]
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: PickyHubTheme.Spacing.field) {
+                legendRow(all)
+                Spacer(minLength: 0)
+                legendHint
             }
+            HStack(spacing: PickyHubTheme.Spacing.field) {
+                legendRow(all)
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                legendRow(all.prefix(3))
+                legendRow(all.dropFirst(3))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
         .foregroundColor(PickyHubTheme.Colors.textTertiary)

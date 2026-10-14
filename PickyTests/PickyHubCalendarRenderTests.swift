@@ -113,6 +113,9 @@ struct PickyHubCalendarRenderTests {
                 #expect(text.components(separatedBy: "Past backup").count >= 3,
                         "Both recorded execution days must be visible alongside the future job: \(text)")
                 if !month { #expect(text.contains("Agenda")) }
+                // The legend must wrap or drop its hint instead of clipping its labels at this width.
+                #expect(text.contains("Completed") && text.contains("Partly failed") && text.localizedCaseInsensitiveContains("estimated"),
+                        "Legend labels must not clip: \(text)")
             }
             // The default view lists each job once, with its planned run in the summary.
             let image = try rasterize(PickyHubCronCalendarView(jobs: [job, history], now: now)
@@ -121,6 +124,43 @@ struct PickyHubCalendarRenderTests {
             #expect(text.contains("By job") && text.contains("Next run"), "Job view must be the default: \(text)")
             #expect(text.contains("Backup documents"), "Name must remain readable: \(text)")
             #expect(text.components(separatedBy: "Past backup").count == 2, "One row for both executions: \(text)")
+        }
+    }
+
+    @Test func jobMatrixListsPendingOneTimeJobsAboveFinishedOnes() throws {
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 18, hour: 9)))
+        func once(_ id: String, _ name: String, hours: Double) -> PickyCronJobPresentation {
+            let date = now.addingTimeInterval(hours * 3600)
+            guard hours < 0 else {
+                return .init(id: id, name: name, status: .active, enabled: true, schedule: nil, runAtText: nil,
+                    nextRunAt: date, lastRunAt: nil, completedAt: nil, lastExitCode: nil, once: true)
+            }
+            var job = PickyCronJobPresentation(id: id, name: name, status: .completed, enabled: false, schedule: nil,
+                runAtText: nil, nextRunAt: nil, lastRunAt: date, completedAt: date, lastExitCode: 0, once: true)
+            job.executions = [.init(date: date, exitCode: 0)]
+            return job
+        }
+        // Two runs a day: all succeeded, mixed, then all failed.
+        var hourly = PickyCronJobPresentation(id: "hourly", name: "Hourly check", status: .active, enabled: true,
+            schedule: "0 13,16 * * 1-5", runAtText: nil, nextRunAt: nil, lastRunAt: nil, completedAt: nil, lastExitCode: nil)
+        hourly.executions = [(-3, 0), (-3, 0), (-2, 0), (-2, 1), (-1, 1), (-1, 1)].enumerated().map { index, run in
+            .init(date: now.addingTimeInterval(Double(run.0) * 86400 + Double(index % 2) * 3 * 3600), exitCode: run.1)
+        }
+        let jobs = [once("old", "Old cleanup", hours: -50), once("later", "Later backup", hours: 5), hourly,
+                    once("recent", "Recent report", hours: -1), once("soon", "Soon deploy", hours: 1)]
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            let image = try rasterize(PickyHubCronCalendarView(jobs: jobs, now: now)
+                .environment(\.locale, Locale(identifier: "en_US")), name: "calendar-jobs-order", width: 900, height: 520)
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            try VNImageRequestHandler(cgImage: #require(image.cgImage)).perform([request])
+            let names = ["Soon deploy", "Later backup", "Recent report", "Old cleanup"]
+            // Vision's origin is bottom-left, so a larger y is higher on screen.
+            let tops = try names.map { name in
+                try #require((request.results ?? []).first { $0.boundingBox.minX < 0.2 && $0.topCandidates(1).first?.string.contains(name) == true },
+                             "\(name) must be visible").boundingBox.midY
+            }
+            #expect(tops == tops.sorted(by: >), "Rows must read pending first, then latest run first: \(zip(names, tops).map { "\($0) \($1)" })")
         }
     }
 

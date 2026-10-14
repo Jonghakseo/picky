@@ -11,7 +11,7 @@ struct PickyCronCalendarGroup: Identifiable {
 /// One status for several occurrences shown as a single mark: a folded
 /// recurring-jobs line in the month grid or one cell of the job matrix.
 enum PickyCronCalendarDayStatus: Equatable {
-    case succeeded, failed, executed, scheduled, projected
+    case succeeded, failed, mixed, executed, scheduled, projected
 }
 
 /// A job row in the job matrix with its occurrences keyed by start of day.
@@ -27,22 +27,33 @@ enum PickyCronCalendarPresentation {
         job.schedule != nil && job.once != true
     }
 
-    /// Recorded results win over plans. A failure is never hidden behind an
-    /// earlier success, and a run without an exit code is not reported as a success.
+    /// Recorded results win over plans. Successes alongside failures read as mixed,
+    /// a failure is never hidden, and a run without an exit code is not reported as a success.
     static func dayStatus(_ events: [PickyCronCalendarOccurrence]) -> PickyCronCalendarDayStatus? {
         guard !events.isEmpty else { return nil }
-        let actual = events.filter { $0.kind == .actual }
-        if !actual.isEmpty {
-            if actual.contains(where: { ($0.execution?.exitCode).map { $0 != 0 } ?? false }) { return .failed }
-            return actual.allSatisfy({ $0.execution?.exitCode == 0 }) ? .succeeded : .executed
+        let codes = events.filter { $0.kind == .actual }.map { $0.execution?.exitCode }
+        if !codes.isEmpty {
+            let failed = codes.contains { $0.map { $0 != 0 } ?? false }
+            let succeeded = codes.contains { $0 == 0 }
+            if failed { return succeeded ? .mixed : .failed }
+            return codes.allSatisfy { $0 == 0 } ? .succeeded : .executed
         }
         return events.contains { $0.kind == .next } ? .scheduled : .projected
+    }
+
+    /// Status of a line that folds several jobs. A job whose runs all failed keeps the line red
+    /// even when another job succeeded; otherwise the combined events decide.
+    static func foldedStatus(_ events: [PickyCronCalendarOccurrence]) -> PickyCronCalendarDayStatus? {
+        let byJob = Dictionary(grouping: events, by: { $0.job.id })
+        if byJob.values.contains(where: { dayStatus($0) == .failed }) { return .failed }
+        return dayStatus(events)
     }
 
     static func symbol(_ status: PickyCronCalendarDayStatus) -> String {
         switch status {
         case .succeeded: "checkmark.circle.fill"
         case .failed: "exclamationmark.circle.fill"
+        case .mixed: "exclamationmark.triangle.fill"
         case .executed: "clock.arrow.circlepath"
         case .scheduled: "clock"
         case .projected: "repeat"
@@ -53,23 +64,78 @@ enum PickyCronCalendarPresentation {
         switch status {
         case .succeeded: L10n.t("hub.calendar.succeeded")
         case .failed: L10n.t("hub.calendar.failed")
+        case .mixed: L10n.t("hub.calendar.partlyFailed")
         case .executed: L10n.t("hub.calendar.executed")
         case .scheduled: L10n.t("hub.calendar.scheduled")
         case .projected: L10n.t("hub.calendar.estimated")
         }
     }
 
-    /// Repeating jobs first, then one-time jobs; each in order of first occurrence.
-    static func jobRows(_ events: [PickyCronCalendarOccurrence], calendar: Calendar) -> [PickyCronCalendarJobRow] {
-        var order: [String] = []
+    /// Repeating jobs first, then one-time jobs. Within each section, running jobs come
+    /// first, then other pending jobs by nearest planned run, then finished or stopped
+    /// jobs by most recent run; ties break by name, then id. Pending is the job's own
+    /// state, so a repeating job whose visible period holds only past runs still counts as pending.
+    static func jobRows(_ events: [PickyCronCalendarOccurrence], now: Date, calendar: Calendar) -> [PickyCronCalendarJobRow] {
         var jobs: [String: PickyCronJobPresentation] = [:]
         var cells: [String: [Date: [PickyCronCalendarOccurrence]]] = [:]
+        var firstPlanned: [String: Date] = [:]
+        var upcoming: [String: Date] = [:]
+        var lastRun: [String: Date] = [:]
         for event in events.sorted(by: { $0.date < $1.date }) {
-            if jobs[event.job.id] == nil { order.append(event.job.id); jobs[event.job.id] = event.job }
+            jobs[event.job.id] = jobs[event.job.id] ?? event.job
             cells[event.job.id, default: [:]][calendar.startOfDay(for: event.date), default: []].append(event)
+            if event.kind == .actual {
+                lastRun[event.job.id] = max(lastRun[event.job.id] ?? event.date, event.date)
+            } else {
+                firstPlanned[event.job.id] = min(firstPlanned[event.job.id] ?? event.date, event.date)
+                if event.date >= now { upcoming[event.job.id] = min(upcoming[event.job.id] ?? event.date, event.date) }
+            }
         }
-        let rows = order.map { PickyCronCalendarJobRow(job: jobs[$0]!, occurrencesByDay: cells[$0] ?? [:]) }
+        let rows = jobs.values.map { job in
+            (row: PickyCronCalendarJobRow(job: job, occurrencesByDay: cells[job.id] ?? [:]),
+             order: RowOrder(job: job, now: now, firstPlanned: firstPlanned[job.id], upcoming: upcoming[job.id], lastRun: lastRun[job.id]))
+        }
+        .sorted { $0.order.precedes($1.order) }
+        .map(\.row)
         return rows.filter { isRepeating($0.job) } + rows.filter { !isRepeating($0.job) }
+    }
+
+    private struct RowOrder {
+        let job: PickyCronJobPresentation
+        let pending: Bool
+        let planned: Date?
+        let lastRun: Date?
+
+        init(job: PickyCronJobPresentation, now: Date, firstPlanned: Date?, upcoming: Date?, lastRun: Date?) {
+            self.job = job
+            pending = job.status == .running || (job.enabled && job.status != .completed)
+            // A stored run time already in the past is stale: prefer the next occurrence still ahead.
+            let stored = job.nextRunAt ?? (job.schedule == nil ? PickyCronJobReader.parseDate(job.runAtText) : nil)
+            planned = stored.flatMap { $0 >= now ? $0 : nil } ?? upcoming ?? stored ?? firstPlanned
+            self.lastRun = [lastRun, job.lastRunAt ?? job.completedAt].compactMap { $0 }.max()
+        }
+
+        func precedes(_ other: RowOrder) -> Bool {
+            if (job.status == .running) != (other.job.status == .running) { return job.status == .running }
+            if pending != other.pending { return pending }
+            if pending {
+                switch (planned, other.planned) {
+                case let (left?, right?) where left != right: return left < right
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: break
+                }
+            }
+            switch (lastRun, other.lastRun) {
+            case let (left?, right?) where left != right: return left > right
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: break
+            }
+            let name = job.name.localizedCaseInsensitiveCompare(other.job.name)
+            if name != .orderedSame { return name == .orderedAscending }
+            return job.id < other.job.id
+        }
     }
 
     /// The earliest planned run at or after `now` across enabled jobs, independent

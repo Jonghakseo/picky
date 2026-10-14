@@ -177,6 +177,7 @@ struct PickyCronCalendarStatusMark: View {
             switch status {
             case .succeeded: shape.fill(PickyHubTheme.Colors.success)
             case .failed: shape.fill(PickyHubTheme.Colors.danger)
+            case .mixed: shape.fill(PickyHubTheme.Colors.caution)
             case .executed: shape.fill(PickyHubTheme.Colors.muted)
             case .scheduled: shape.stroke(PickyHubTheme.Colors.action, lineWidth: 1.5)
             case .projected: shape.stroke(PickyHubTheme.Colors.muted, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))

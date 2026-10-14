@@ -361,19 +361,14 @@ export const ARCHIVED_SESSION_RETENTION_DAYS = 30;
 const ARCHIVED_SESSION_RETENTION_MS = ARCHIVED_SESSION_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
 /**
- * Archived Pickles that stopped working (completed, failed, cancelled, or blocked) are deleted once
- * the retention period passes. Blocked is included on purpose: an archived Pickle that has been
- * unable to continue that long is treated as abandoned. The setting note names all four states.
+ * Every archived Pickle is deleted once it has been archived for the retention period, whatever its
+ * status or background work, exactly as the setting note says (user decision, 2026-10-13). This
+ * replaces the async design's TTL exemption for unknown or unsettled work. The caller deletes through
+ * the explicit delete path, which stops attached work first and keeps the Pickle when that cleanup
+ * cannot be confirmed, so it is retried at the next start.
  */
-export function shouldPurgeArchivedSession(
-  session: PickyAgentSession,
-  now: number,
-  hasRuntimeHandle: boolean,
-): boolean {
-  if (isAsyncTracked(session)) return false;
+export function shouldPurgeArchivedSession(session: PickyAgentSession, now: number): boolean {
   if (session.archived !== true) return false;
-  if (!isTerminalStatus(session.status)) return false;
-  if (hasRuntimeHandle) return false;
   const ageSource = session.archivedAt ?? session.updatedAt;
   return now - new Date(ageSource).getTime() >= ARCHIVED_SESSION_RETENTION_MS;
 }

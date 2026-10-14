@@ -527,10 +527,23 @@ it("keeps an archived Pickle when explicit deletion cannot confirm connected tas
   expect(f.supervisor.get("session-1")?.archived).toBe(true);
 });
 
-it("retains archived old-owner work across restart and TTL even when optional control metadata is absent", async () => {
+// The archive auto-delete covers every archived Pickle, background work included (user decision
+// 2026-10-13, replacing the TTL exemption for unknown work). After a restart nothing is attached
+// to an archived Pickle, so the delete path has nothing to stop and the record goes.
+it("deletes archived old-owner work once the archive TTL passes on restart", async () => {
   const f = await fixture(); await f.addTask(false);
   const original = f.supervisor.get("session-1")!;
   await f.store.save({ ...original, archived: true, archivedAt: "2020-01-01T00:00:00.000Z", status: "completed", asyncControl: undefined });
+  const restarted = new SessionSupervisor(new MockRuntime(), f.store);
+  await restarted.load();
+  expect(restarted.get("session-1")).toBeUndefined();
+  expect(await f.store.loadReadOnly("session-1")).toBeUndefined();
+});
+
+it("keeps archived work within the archive TTL across restart until it is deleted explicitly", async () => {
+  const f = await fixture(); await f.addTask(false);
+  const original = f.supervisor.get("session-1")!;
+  await f.store.save({ ...original, archived: true, archivedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), status: "completed", asyncControl: undefined });
   const restarted = new SessionSupervisor(new MockRuntime(), f.store);
   await restarted.load();
   const disk = await f.store.loadReadOnly("session-1");

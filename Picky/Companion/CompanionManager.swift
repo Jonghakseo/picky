@@ -406,8 +406,7 @@ final class CompanionManager: ObservableObject {
 
     var voiceInteractionState = PickyVoiceInteractionState()
     var activeSpeechID: UUID?
-    private var lastQuickReplyTTSDedupKey: String?
-    private var lastQuickReplyTTSDedupAt: Date?
+    private var quickReplyTTSDeduplicator = PickyQuickReplyTTSDeduplicator()
     var interactionSpeechID: UUID?
     var interactionVoiceInputID: UUID?
     /// Tracks the physical push-to-talk hold separately from dictation state so
@@ -559,8 +558,7 @@ final class CompanionManager: ObservableObject {
         deferredFinishAwaitingAgentResponseTask = nil
         deferredFinishAwaitingAgentResponseSessionID = nil
         activeSpeechID = nil
-        lastQuickReplyTTSDedupKey = nil
-        lastQuickReplyTTSDedupAt = nil
+        quickReplyTTSDeduplicator = PickyQuickReplyTTSDeduplicator()
         speechPlaybackProvider.stopSpeaking()
         pendingAgentResponseStartedAt = nil
         currentVoicePromptPreview = nil
@@ -1777,37 +1775,12 @@ final class CompanionManager: ObservableObject {
         PickyLog.notice(.speech, prefix: "🔊 Picky speech —", message: message)
     }
 
-    private func isInteractionTextReply(_ output: PickyOutputPhase) -> Bool {
-        switch output {
-        case .showingTextReply:
-            true
-        case .idle, .waitingForAgent, .speaking, .suppressedReply:
-            false
-        }
-    }
-
     func interactionOwner(for contextID: String) -> PickyContextOwner? {
         interactionCoordinator.projection.state.contextOwnership[contextID]
     }
 
     private func quickReplyWouldUseTTS(owner: PickyContextOwner?, replyKind: PickyQuickReplyKind) -> Bool {
         (owner?.isVoiceOwned == true) || (owner?.usesCursorResponsePresentation == true) || replyKind.announcesCompletion(for: owner)
-    }
-
-    private func shouldSuppressDuplicateQuickReplyTTS(_ reply: PickyQuickReplyEvent, replyKind: PickyQuickReplyKind) -> Bool {
-        let key = [
-            reply.contextId,
-            replyKind.rawValue,
-            reply.sessionId ?? "",
-            reply.text
-        ].joined(separator: "\u{1f}")
-        let now = Date()
-        defer {
-            lastQuickReplyTTSDedupKey = key
-            lastQuickReplyTTSDedupAt = now
-        }
-        guard lastQuickReplyTTSDedupKey == key, let previous = lastQuickReplyTTSDedupAt else { return false }
-        return now.timeIntervalSince(previous) <= 1.0
     }
 
     private func completeDirectMessage(inputID: UUID, success: Bool) {
@@ -2247,7 +2220,8 @@ final class CompanionManager: ObservableObject {
             )
             return
         }
-        if quickReplyWouldUseTTS(owner: owner, replyKind: replyKind), shouldSuppressDuplicateQuickReplyTTS(reply, replyKind: replyKind) {
+        if quickReplyWouldUseTTS(owner: owner, replyKind: replyKind),
+           quickReplyTTSDeduplicator.isDuplicate(contextID: reply.contextId, replyKind: replyKind, sessionID: reply.sessionId, text: reply.text) {
             return
         }
         if owner != nil || originSource != nil || reply.replyKind != nil {

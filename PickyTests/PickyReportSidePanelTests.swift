@@ -44,6 +44,54 @@ struct PickyReportSidePanelTests {
         #expect(frame.minX == leaningRight.maxX + PickyReportSidePanelLayout.gap)
     }
 
+    @Test func openButtonIconShowsWhereTheReportOpensForEveryDockSide() {
+        // The bubble's open button shows the panel on the side it will open,
+        // or a window when the panel has no room beside the card.
+        let leaningRight = CGRect(x: 480, y: 200, width: 446, height: 400)
+        let nearLeftEdge = CGRect(x: 100, y: 200, width: 446, height: 400)
+        let nearRightEdge = CGRect(x: 734, y: 200, width: 446, height: 400)
+        let filling = CGRect(x: 80, y: 200, width: 1120, height: 400)
+        func icon(_ card: CGRect, _ dock: PickyHUDDockSide) -> String {
+            PickyReportOpenSymbol.name(for: PickyReportSidePanelLayout.side(cardFrame: card, visibleFrame: visibleFrame, dockSide: dock))
+        }
+
+        #expect(icon(nearRightEdge, .right) == "sidebar.left")
+        #expect(icon(nearLeftEdge, .left) == "sidebar.right")
+        #expect(icon(nearLeftEdge, .top) == "sidebar.right")
+        #expect(icon(nearRightEdge, .bottom) == "sidebar.left")
+        #expect(icon(leaningRight, .top) == "sidebar.left")
+        #expect(icon(filling, .bottom) == "macwindow")
+        #expect(icon(nearLeftEdge, .right) == "macwindow")
+    }
+
+    @Test func iconSideAgreesWithWhereThePanelIsPlaced() throws {
+        for dock in PickyHUDDockSide.allCases {
+            for x in stride(from: 0, through: 834, by: 139) {
+                let card = CGRect(x: CGFloat(x), y: 150, width: 446, height: 500)
+                let side = PickyReportSidePanelLayout.side(cardFrame: card, visibleFrame: visibleFrame, dockSide: dock)
+                let frame = PickyReportSidePanelLayout.frame(cardFrame: card, visibleFrame: visibleFrame, dockSide: dock)
+                #expect((side == nil) == (frame == nil))
+                if let side, let frame {
+                    #expect(side == .left ? frame.maxX <= card.minX : frame.minX >= card.maxX)
+                }
+            }
+        }
+    }
+
+    @Test func openButtonSitsOnTheTimeLabelAndShortBubblesMakeRoomForIt() {
+        let time = CGRect(x: 354, y: 271, width: 56, height: 13)
+        let button = PickyBubbleReportButtonLayout.frame(timeLabelFrame: time)
+        #expect(button.minX == time.minX)
+        #expect(button.maxY == time.minY - PickyBubbleReportButtonLayout.gap)
+        #expect(button.width == PickyBubbleReportButtonLayout.size)
+
+        // A one-line bubble is shorter than button + gap + time: the surface
+        // adds the difference above the bubble so the button stays clickable.
+        let inset = PickyBubbleReportButtonLayout.topInset(bubbleHeight: 34, timeLabelHeight: 13, timeLabelBottomInset: 1)
+        #expect(inset == 5)
+        #expect(PickyBubbleReportButtonLayout.topInset(bubbleHeight: 200, timeLabelHeight: 13, timeLabelBottomInset: 1) == 0)
+    }
+
     // MARK: - Pickle report windows
 
     @Test func pickleWindowAddsOneTabPerMessageAndRefreshesReopenedTabs() {

@@ -20,6 +20,8 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
     let onOpenAsReport: (() -> Void)?
     let onCopyText: (() -> Void)?
     var timestamp: PickyBubbleTimestamp? = nil
+    /// Where the report opens, which picks the open button's icon.
+    var reportPanelSide: PickyReportSidePanelSide? = nil
     /// Declared so SwiftUI knows this representable depends on the global app
     /// font scale. Without this, when only the env value changes (no other
     /// input changes), SwiftUI short-circuits and never calls `updateNSView`,
@@ -45,7 +47,8 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
             showsShortcutBadge: showsShortcutBadge,
             onOpenAsReport: onOpenAsReport,
             onCopyText: onCopyText,
-            timestamp: timestamp
+            timestamp: timestamp,
+            reportPanelSide: reportPanelSide
         )
     }
 
@@ -92,6 +95,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
     private var showsShortcutBadge = false
     private var onCopyText: (() -> Void)?
     private var onOpenAsReport: (() -> Void)?
+    private var reportSymbolName: String?
     private var hoverTracker: PickyHoverTracker!
     private var isPointerInside: Bool { hoverTracker.isHovered }
 
@@ -118,9 +122,6 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
 
         hoverButton.isBordered = false
         hoverButton.bezelStyle = .regularSquare
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
-        hoverButton.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: L10n.t("hud.message.openReport.help"))?
-            .withSymbolConfiguration(symbolConfig)
         hoverButton.imagePosition = .imageOnly
         hoverButton.contentTintColor = NSColor(DS.Colors.textSecondary)
         hoverButton.target = self
@@ -169,9 +170,19 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
         showsShortcutBadge: Bool,
         onOpenAsReport: (() -> Void)?,
         onCopyText: (() -> Void)?,
-        timestamp: PickyBubbleTimestamp? = nil
+        timestamp: PickyBubbleTimestamp? = nil,
+        reportPanelSide: PickyReportSidePanelSide? = nil
     ) {
         timestampAccessory.configure(timestamp)
+        let symbolName = PickyReportOpenSymbol.name(for: reportPanelSide)
+        let help = L10n.t(PickyReportOpenSymbol.helpKey(for: reportPanelSide))
+        if reportSymbolName != symbolName {
+            reportSymbolName = symbolName
+            let symbolConfig = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
+            hoverButton.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: help)?
+                .withSymbolConfiguration(symbolConfig)
+        }
+        hoverButton.toolTip = help
         markdownView.configure(
             markdown: markdown,
             codeBlockMaxLines: codeBlockMaxLines,
@@ -186,7 +197,6 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
         self.onCopyText = onCopyText
         self.onOpenAsReport = onOpenAsReport
 
-        hoverButton.toolTip = L10n.t("hud.message.openReport.help")
         updateAccessibilityActions()
 
         needsLayout = true
@@ -214,13 +224,29 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
     func measuredSize(forRootWidth rootWidth: CGFloat) -> NSSize {
         let rootWidth = max(0, rootWidth)
         let metrics = bubbleMetrics(rootWidth: rootWidth)
-        return NSSize(width: rootWidth, height: ceil(metrics.bubbleHeight))
+        return NSSize(width: rootWidth, height: ceil(reportButtonTopInset(bubbleHeight: metrics.bubbleHeight) + metrics.bubbleHeight))
+    }
+
+    /// The open button sits on the time label beside the bubble. It needs a
+    /// time column; bubbles without one keep the button in the top corner.
+    private var stacksReportButtonOnTime: Bool {
+        onOpenAsReport != nil && timestampAccessory.timestamp != nil
+    }
+
+    private func reportButtonTopInset(bubbleHeight: CGFloat) -> CGFloat {
+        guard stacksReportButtonOnTime else { return 0 }
+        return PickyBubbleReportButtonLayout.topInset(
+            bubbleHeight: bubbleHeight,
+            timeLabelHeight: timestampAccessory.labelHeight,
+            timeLabelBottomInset: PickyBubbleTimestampAccessory.bottomInset
+        )
     }
 
     override func layout() {
         super.layout()
         let metrics = bubbleMetrics(rootWidth: bounds.width)
-        let bubbleRect = NSRect(x: 0, y: 0, width: metrics.bubbleWidth, height: metrics.bubbleHeight)
+        let topInset = reportButtonTopInset(bubbleHeight: metrics.bubbleHeight)
+        let bubbleRect = NSRect(x: 0, y: topInset, width: metrics.bubbleWidth, height: metrics.bubbleHeight)
         lastBubbleRect = bubbleRect
 
         let textWidth = max(0, bubbleRect.width - 2 * Metrics.horizontalPadding)
@@ -231,14 +257,18 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
             height: ceil(metrics.textHeight)
         )
 
-        hoverButton.frame = NSRect(
-            x: bubbleRect.maxX - Metrics.hoverIconSize - Metrics.hoverIconInset,
-            y: bubbleRect.minY + Metrics.hoverIconInset,
-            width: Metrics.hoverIconSize,
-            height: Metrics.hoverIconSize
-        )
-        hoverButton.isHidden = !(isPointerInside && onOpenAsReport != nil)
         timestampAccessory.layout(beside: bubbleRect, side: .agent, isPointerInside: isPointerInside)
+        if stacksReportButtonOnTime, let timeFrame = timestampAccessory.labelFrame {
+            hoverButton.frame = PickyBubbleReportButtonLayout.frame(timeLabelFrame: timeFrame)
+        } else {
+            hoverButton.frame = NSRect(
+                x: bubbleRect.maxX - Metrics.hoverIconSize - Metrics.hoverIconInset,
+                y: bubbleRect.minY + Metrics.hoverIconInset,
+                width: Metrics.hoverIconSize,
+                height: Metrics.hoverIconSize
+            )
+        }
+        hoverButton.isHidden = !(isPointerInside && onOpenAsReport != nil)
         needsDisplay = true
     }
 

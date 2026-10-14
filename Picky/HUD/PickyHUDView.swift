@@ -463,6 +463,7 @@ struct PickyHUDView: View {
             .background(PickyHUDVisibleChromeFrameReporter())
             .background(PickyHUDConversationCardFrameReporter())
             .environment(\.pickyHUDDetailWidth, placement.cardWidth)
+            .environment(\.pickyReportPanelSide, placement.reportPanelSide)
             .transition(.identity)
             .onAppear {
                 guard let openAttemptToken else { return }

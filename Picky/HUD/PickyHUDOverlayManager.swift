@@ -389,7 +389,30 @@ final class PickyHUDOverlayManager {
         guard var entry = panelsByDisplayID[displayID], entry.conversationCardFrame != frame else { return }
         entry.conversationCardFrame = frame
         panelsByDisplayID[displayID] = entry
+        updateReportPanelSide(displayID: displayID)
         reportSidePanel.refreshPlacement()
+    }
+
+    /// Publishes which side the report panel would open on for this display's
+    /// card, so the bubbles' open button can show it before it opens.
+    private func updateReportPanelSide(displayID: CGDirectDisplayID) {
+        guard let entry = panelsByDisplayID[displayID] else { return }
+        var side: PickyReportSidePanelSide?
+        if let cardFrame = entry.conversationCardFrame,
+           let screen = screen(for: displayID),
+           let screenCardFrame = PickyHUDInkPassThroughPolicy.screenRects(
+               swiftUIFrames: [cardFrame],
+               panelFrame: entry.panel.frame
+           ).first {
+            side = PickyReportSidePanelLayout.side(
+                cardFrame: screenCardFrame,
+                visibleFrame: screen.visibleFrame,
+                dockSide: position(for: displayID).side
+            )
+        }
+        if entry.placement.reportPanelSide != side {
+            entry.placement.reportPanelSide = side
+        }
     }
 
     /// HUD panels move on dock drags and resize on card growth; the side panel
@@ -401,8 +424,9 @@ final class PickyHUDOverlayManager {
             hudPanelFrameObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
                 MainActor.assumeIsolated {
                     guard let self, let window = notification.object as? NSWindow,
-                          self.panelsByDisplayID.values.contains(where: { $0.panel === window })
+                          let displayID = self.panelsByDisplayID.first(where: { $0.value.panel === window })?.key
                     else { return }
+                    self.updateReportPanelSide(displayID: displayID)
                     self.reportSidePanel.refreshPlacement()
                 }
             })

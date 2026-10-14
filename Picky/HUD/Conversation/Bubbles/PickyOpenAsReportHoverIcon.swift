@@ -19,10 +19,11 @@ import SwiftUI
 /// message uses it to expand into the full markdown viewer.
 struct PickyOpenAsReportHoverIcon: View {
     let action: () -> Void
+    @Environment(\.pickyReportPanelSide) private var reportPanelSide
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "arrow.up.right.square")
+            Image(systemName: PickyReportOpenSymbol.name(for: reportPanelSide))
                 .pickyFont(size: 11, weight: .semibold)
                 .foregroundColor(DS.Colors.accentText.opacity(0.95))
                 .frame(width: 20, height: 20)
@@ -36,7 +37,7 @@ struct PickyOpenAsReportHoverIcon: View {
                 )
         }
         .buttonStyle(.plain)
-        .help(L10n.t("hud.message.openReport.help"))
+        .help(L10n.t(PickyReportOpenSymbol.helpKey(for: reportPanelSide)))
     }
 }
 

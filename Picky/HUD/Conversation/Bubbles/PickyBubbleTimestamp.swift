@@ -63,7 +63,7 @@ extension View {
 @MainActor
 final class PickyBubbleTimestampAccessory {
     private static let gap: CGFloat = DS.Spacing.space1
-    private static let bottomInset: CGFloat = 1
+    static let bottomInset: CGFloat = 1
     /// Widest labels the accessory ever shows, in both supported languages.
     private static let widestSamples = ["오후 12:59", "12:59 PM"]
     private static var reserveByFontSize: [CGFloat: CGFloat] = [:]
@@ -96,6 +96,26 @@ final class PickyBubbleTimestampAccessory {
     }
 
     var reservedWidth: CGFloat { timestamp == nil ? 0 : Self.reserve }
+
+    /// Height of the label as laid out, used to stack the open-report button
+    /// above it. Zero without a timestamp.
+    var labelHeight: CGFloat {
+        switch timestamp?.content {
+        case .time: ceil(field.fittingSize.height)
+        case .symbol: ceil(iconView.image?.size.height ?? 0)
+        case nil: 0
+        }
+    }
+
+    /// Frame of the visible-or-hidden label after `layout(beside:)`, in the
+    /// surface's coordinates. Nil without a timestamp.
+    var labelFrame: NSRect? {
+        switch timestamp?.content {
+        case .time: field.frame
+        case .symbol: iconView.frame
+        case nil: nil
+        }
+    }
 
     private static func metaFont(size: CGFloat) -> NSFont {
         .monospacedDigitSystemFont(ofSize: size, weight: .regular)

@@ -38748,6 +38748,23 @@
           }
         }
       }
+    },
+    "hud.message.openReportPanel.help": {
+      "comment": "Help for the bubble button that opens the message in the report panel beside the HUD card.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in side panel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "옆 패널에서 크게 보기"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

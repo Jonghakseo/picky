@@ -360,7 +360,8 @@ struct PickyQuestionBubbleView: View {
                         kind: .radio,
                         label: option,
                         selected: false,
-                        keyHint: isQuestionFocused && offset < 9 ? "\(offset + 1)" : nil,
+                        keyHint: offset < 9 ? "\(offset + 1)" : nil,
+                        showsKeyHint: isQuestionFocused,
                         rowFill: DS.Colors.surface1
                     ) {
                         answer(.string(option))

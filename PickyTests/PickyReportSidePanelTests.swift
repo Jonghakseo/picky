@@ -1,0 +1,165 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyReportSidePanelTests {
+    private let visibleFrame = CGRect(x: 0, y: 0, width: 1280, height: 776)
+
+    // MARK: - Side panel placement
+
+    @Test func sidePanelAttachesOppositeTheRightDockAtCardHeight() throws {
+        let card = CGRect(x: 644, y: 136, width: 446, height: 640)
+        let frame = try #require(PickyReportSidePanelLayout.frame(cardFrame: card, visibleFrame: visibleFrame, dockSide: .right))
+
+        #expect(frame.maxX == card.minX - PickyReportSidePanelLayout.gap)
+        #expect(frame.width == PickyReportSidePanelLayout.preferredWidth)
+        #expect(frame.minY == card.minY)
+        #expect(frame.height == card.height)
+    }
+
+    @Test func sidePanelAttachesOppositeTheLeftDock() throws {
+        let card = CGRect(x: 190, y: 136, width: 446, height: 640)
+        let frame = try #require(PickyReportSidePanelLayout.frame(cardFrame: card, visibleFrame: visibleFrame, dockSide: .left))
+
+        #expect(frame.minX == card.maxX + PickyReportSidePanelLayout.gap)
+    }
+
+    @Test func sidePanelNarrowsToTheRoomLeftAndGivesUpBelowTheMinimum() throws {
+        let roomy = CGRect(x: 500, y: 100, width: 446, height: 500)
+        let narrowed = try #require(PickyReportSidePanelLayout.frame(cardFrame: roomy, visibleFrame: visibleFrame, dockSide: .right))
+        #expect(narrowed.width < PickyReportSidePanelLayout.preferredWidth)
+        #expect(narrowed.width >= PickyReportSidePanelLayout.minimumWidth)
+        #expect(narrowed.minX >= visibleFrame.minX)
+
+        // Not enough room beside the card: the caller opens a window instead.
+        let cramped = CGRect(x: 300, y: 100, width: 446, height: 500)
+        #expect(PickyReportSidePanelLayout.frame(cardFrame: cramped, visibleFrame: visibleFrame, dockSide: .right) == nil)
+    }
+
+    @Test func horizontalDockPutsSidePanelOnTheRoomierSide() throws {
+        let leaningRight = CGRect(x: 100, y: 200, width: 446, height: 400)
+        let frame = try #require(PickyReportSidePanelLayout.frame(cardFrame: leaningRight, visibleFrame: visibleFrame, dockSide: .bottom))
+        #expect(frame.minX == leaningRight.maxX + PickyReportSidePanelLayout.gap)
+    }
+
+    // MARK: - Pickle report windows
+
+    @Test func pickleWindowAddsOneTabPerMessageAndRefreshesReopenedTabs() {
+        let window = makeWindowModel(first: document("m1", markdown: "# First"))
+
+        window.open(document("m2", markdown: "# Second"), identity: identity)
+        #expect(window.tabs.map(\.id) == ["s:message:m1", "s:message:m2"])
+        #expect(window.selectedID == "s:message:m2")
+        #expect(window.viewer.markdown == "# Second")
+
+        window.open(document("m1", markdown: "# First, edited"), identity: identity)
+        #expect(window.tabs.map(\.id) == ["s:message:m1", "s:message:m2"])
+        #expect(window.selectedID == "s:message:m1")
+        #expect(window.viewer.markdown == "# First, edited")
+    }
+
+    @Test func closingSelectedTabShowsItsNeighborAndClosingLastTabEmptiesWindow() {
+        let window = makeWindowModel(first: document("m1"))
+        window.open(document("m2"), identity: identity)
+        window.open(document("m3"), identity: identity)
+
+        #expect(window.close("s:message:m3") == false)
+        #expect(window.selectedID == "s:message:m2")
+        #expect(window.viewer.fileURL.lastPathComponent == "m2.md")
+
+        #expect(window.close("s:message:m1") == false)
+        #expect(window.selectedID == "s:message:m2")
+        #expect(window.close("s:message:m2") == true)
+    }
+
+    @Test func reopenedPickleWindowReturnsToItsFrameAndNewWindowsDoNotStack() {
+        let base = NSRect(x: 396, y: 72, width: 860, height: 680)
+        let remembered = NSRect(x: 40, y: 60, width: 700, height: 500)
+        #expect(PickyReportWindowPlacement.initialFrame(base: base, remembered: remembered, occupied: [base]) == remembered)
+
+        let second = PickyReportWindowPlacement.initialFrame(base: base, remembered: nil, occupied: [base])
+        #expect(second.origin != base.origin)
+        let third = PickyReportWindowPlacement.initialFrame(base: base, remembered: nil, occupied: [base, second])
+        #expect(Set([base.origin.x, second.origin.x, third.origin.x]).count == 3)
+        #expect(PickyReportWindowPlacement.initialFrame(base: base, remembered: nil, occupied: []) == base)
+    }
+
+    @Test func pickleIdentityFollowsDockGroupAndFallsBackToDefaultColor() {
+        let layout = PickyDockLayout(entries: [
+            .group(PickyDockGroup(id: "g", name: "api", color: .amber, memberSessionIDs: ["webhook"])),
+            .session(id: "loose"),
+        ])
+        #expect(PickyReportPickleIdentity.resolve(sessionTitle: "Webhook", sessionID: "webhook", layout: layout)
+            == PickyReportPickleIdentity(title: "Webhook", groupName: "api", color: .amber))
+        #expect(PickyReportPickleIdentity.resolve(sessionTitle: "Loose", sessionID: "loose", layout: layout)
+            == PickyReportPickleIdentity(title: "Loose", groupName: nil, color: .defaultColor))
+    }
+
+    // MARK: - Labels
+
+    @Test func tabSummaryPrefersFirstHeadingAsPlainText() {
+        #expect(PickyReportDocumentNaming.summary(markdown: "CI log says 401.\n\n## Cause\nCookie") == "Cause")
+        #expect(PickyReportDocumentNaming.summary(markdown: "Use **`SESSION_COOKIE`** from [auth](https://x)") == "Use SESSION_COOKIE from auth")
+        let long = String(repeating: "가", count: 60)
+        let summary = PickyReportDocumentNaming.summary(markdown: long)
+        #expect(summary?.count == 40)
+        #expect(summary?.hasSuffix("…") == true)
+        #expect(PickyReportDocumentNaming.summary(markdown: "\n\n") == nil)
+    }
+
+    @Test func timeLabelIsTwentyFourHourClock() throws {
+        let date = try #require(Calendar(identifier: .gregorian).date(from: DateComponents(
+            timeZone: .current, year: 2026, month: 10, day: 14, hour: 22, minute: 5
+        )))
+        #expect(PickyReportDocumentNaming.timeLabel(date, locale: Locale(identifier: "ko_KR")) == "22:05")
+        #expect(PickyReportDocumentNaming.timeLabel(date, locale: Locale(identifier: "en_US")) == "22:05")
+    }
+
+    // MARK: - Side panel availability
+
+    @Test func sidePanelDeclinesWhenNoVisibleCardShowsThePickle() {
+        let state = PickyReportSidePanelState()
+        let controller = PickyReportSidePanelController(
+            environment: .init(
+                anchor: { _ in .unavailable },
+                makeHostingView: { _ in NSView() },
+                makeViewerModel: { _ in Issue.record("must not build a panel"); return self.viewer() }
+            ),
+            state: state
+        )
+
+        #expect(controller.presentReport(document("m1")) == false)
+        #expect(controller.presentedReportDocumentID == nil)
+        #expect(state.presentedDocumentID == nil)
+        #expect(state.dismiss(ifPresentingSessionID: "s") == false)
+    }
+
+    // MARK: - Fixtures
+
+    private let identity = PickyReportPickleIdentity(title: "Pickle", groupName: nil, color: .gray)
+
+    private func document(_ messageID: String, markdown: String = "# Body") -> PickyReportDocument {
+        PickyReportDocument(
+            id: PickyReportDocumentID.message(sessionID: "s", messageID: messageID),
+            sessionID: "s",
+            title: "10:15 response",
+            summary: PickyReportDocumentNaming.summary(markdown: markdown),
+            fileURL: URL(fileURLWithPath: "/tmp/\(messageID).md"),
+            markdown: markdown
+        )
+    }
+
+    private func viewer() -> PickyReportViewerModel {
+        PickyReportViewerModel(title: "", fileURL: URL(fileURLWithPath: "/tmp/x.md"), markdown: "")
+    }
+
+    private func makeWindowModel(first: PickyReportDocument) -> PickyReportWindowModel {
+        PickyReportWindowModel(
+            document: first,
+            identity: identity,
+            viewer: PickyReportViewerModel(title: first.tabTitle, fileURL: first.fileURL, markdown: first.markdown)
+        )
+    }
+}

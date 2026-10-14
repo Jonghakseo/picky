@@ -41,6 +41,10 @@ final class PickyHUDActualPanelVisibilityStore: ObservableObject {
         }
     }
 
+    func openedSessionID(for displayID: CGDirectDisplayID) -> String? {
+        openedSessionIDsByDisplayID[displayID]
+    }
+
     func setOpenedSession(_ sessionID: String?, for displayID: CGDirectDisplayID) {
         openedSessionIDsByDisplayID[displayID] = sessionID
     }

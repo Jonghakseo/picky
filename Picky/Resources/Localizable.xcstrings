@@ -38561,6 +38561,193 @@
         }
       },
       "comment": "Update restart confirmation when at least one Pickle is waiting for an answer to its question."
+    },
+    "hud.report.document.response": {
+      "comment": "Report label for an agent response: send time and kind, e.g. 10:15 response.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ response"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 응답"
+          }
+        }
+      }
+    },
+    "hud.report.document.request": {
+      "comment": "Report label for a user request: send time and kind.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 요청"
+          }
+        }
+      }
+    },
+    "hud.report.document.message": {
+      "comment": "Report label for another message: send time and kind.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ message"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 메시지"
+          }
+        }
+      }
+    },
+    "hud.report.document.subagentResponse": {
+      "comment": "Report label for a subagent run response: agent name and run number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ #%2$lld response"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ #%2$lld 응답"
+          }
+        }
+      }
+    },
+    "hud.report.tab.close": {
+      "comment": "Report window tab close button help.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Tab"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "탭 닫기"
+          }
+        }
+      }
+    },
+    "hud.report.more": {
+      "comment": "Report header menu with extra actions.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기"
+          }
+        }
+      }
+    },
+    "hud.report.revealInFinder": {
+      "comment": "Report menu item that reveals the report Markdown file in Finder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder에서 보기"
+          }
+        }
+      }
+    },
+    "hud.report.openPickle": {
+      "comment": "Report window button that opens the Pickle's card in the HUD.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle 열기"
+          }
+        }
+      }
+    },
+    "hud.report.sidePanel.detach": {
+      "comment": "Report side panel button that moves the report into the Pickle's report window.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창으로 분리"
+          }
+        }
+      }
+    },
+    "hud.report.sidePanel.close": {
+      "comment": "Report side panel close button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Panel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "패널 닫기"
+          }
+        }
+      }
+    },
+    "hud.report.sidePanel.marker": {
+      "comment": "Label above the message currently shown in the report side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in panel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "패널에서 보는 중"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

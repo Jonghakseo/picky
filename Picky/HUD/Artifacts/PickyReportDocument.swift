@@ -1,0 +1,182 @@
+//
+//  PickyReportDocument.swift
+//  Picky
+//
+//  Shared model and policies for showing one message as a readable report,
+//  either in the side panel beside the HUD card or as a tab in its Pickle's
+//  report window.
+//
+
+import AppKit
+import Combine
+import SwiftUI
+
+/// One report-sized message. `id` identifies the tab/panel content and stays
+/// stable for the same message, so reopening it selects the existing tab.
+struct PickyReportDocument: Equatable, Identifiable {
+    let id: String
+    /// Pickle that owns the message. Report windows group tabs by this ID.
+    let sessionID: String
+    /// Short label such as "10:15 응답", shown in the panel header and tab.
+    let title: String
+    /// First heading or line of the markdown, shown after the title in a tab.
+    let summary: String?
+    let fileURL: URL
+    let markdown: String
+
+    var tabTitle: String {
+        guard let summary, !summary.isEmpty else { return title }
+        return "\(title) · \(summary)"
+    }
+}
+
+/// Which Pickle a report window belongs to, mirrored from the dock so the
+/// window color and name match the dock row the user knows.
+struct PickyReportPickleIdentity: Equatable {
+    let title: String
+    let groupName: String?
+    let color: PickyDockGroupColor
+
+    static func resolve(sessionTitle: String, sessionID: String, layout: PickyDockLayout) -> Self {
+        let group = layout.groups.first { $0.memberSessionIDs.contains(sessionID) }
+        return Self(
+            title: sessionTitle,
+            groupName: group?.displayName,
+            color: group?.color ?? .defaultColor
+        )
+    }
+}
+
+enum PickyReportDocumentNaming {
+    private static let maxSummaryLength = 40
+
+    /// 24-hour "10:15" so the label width stays stable in tabs and headers.
+    static func timeLabel(_ date: Date, locale: Locale = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.setLocalizedDateFormatFromTemplate("Hm")
+        return formatter.string(from: date)
+    }
+
+    /// First markdown heading, or the first non-empty line when the message has
+    /// no heading. Markdown markers are dropped so the tab reads as plain text.
+    static func summary(markdown: String) -> String? {
+        let lines = markdown.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        let nonEmpty = lines.filter { !$0.isEmpty && !$0.hasPrefix("```") && !$0.hasPrefix("|") }
+        let heading = nonEmpty.first { $0.hasPrefix("#") }
+        guard let line = heading ?? nonEmpty.first else { return nil }
+        let plain = strippedMarkdown(line)
+        guard !plain.isEmpty else { return nil }
+        if plain.count <= maxSummaryLength { return plain }
+        return String(plain.prefix(maxSummaryLength - 1)) + "…"
+    }
+
+    /// Up to three section headings joined with " · ", shown after the title in
+    /// the side panel header so the user sees the reply's shape at a glance.
+    static func sectionSummary(_ entries: [PickyReportOutlineEntry]) -> String? {
+        let topLevel = entries.map(\.level).min() ?? 1
+        let titles = entries.filter { $0.level == topLevel }.prefix(3).map(\.title)
+        return titles.isEmpty ? nil : titles.joined(separator: " · ")
+    }
+
+    private static func strippedMarkdown(_ line: String) -> String {
+        var text = line
+        while text.hasPrefix("#") { text.removeFirst() }
+        for prefix in ["- ", "* ", "> "] where text.hasPrefix(prefix) {
+            text.removeFirst(prefix.count)
+        }
+        // Unwrap emphasis and code spans only; underscores inside identifiers
+        // such as SESSION_COOKIE stay.
+        let wrappers = [#"\*\*(.+?)\*\*"#, #"(?<!\w)__(.+?)__(?!\w)"#, #"\*(.+?)\*"#, #"(?<!\w)_(.+?)_(?!\w)"#, #"~~(.+?)~~"#, #"`([^`]*)`"#]
+        for pattern in wrappers {
+            text = text.replacingOccurrences(of: pattern, with: "$1", options: .regularExpression)
+        }
+        text = text.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespaces)
+    }
+}
+
+// MARK: - Side panel
+
+/// Hosts the report side panel beside the HUD card. Implemented by the HUD
+/// overlay manager, which knows where each display's card is.
+@MainActor
+protocol PickyReportSidePanelHosting: AnyObject {
+    var presentedReportDocumentID: String? { get }
+    /// Shows `document` beside the visible card of its Pickle. Returns false when
+    /// no visible card can host it (closed card, no room on screen); the caller
+    /// then falls back to the report window.
+    func presentReport(_ document: PickyReportDocument) -> Bool
+    func dismissReport()
+}
+
+/// Observable mirror of what the side panel shows. Bubbles read it to mark the
+/// message open in the panel; the HUD reads it to let Esc close the panel first.
+@MainActor
+final class PickyReportSidePanelState: ObservableObject {
+    static let shared = PickyReportSidePanelState()
+
+    @Published private(set) var presentedSessionID: String?
+    @Published private(set) var presentedDocumentID: String?
+    /// Set by the panel host. Kept as a closure so views never own the host.
+    var dismissHandler: (() -> Void)?
+
+    func setPresented(_ document: PickyReportDocument?) {
+        if presentedSessionID != document?.sessionID { presentedSessionID = document?.sessionID }
+        if presentedDocumentID != document?.id { presentedDocumentID = document?.id }
+    }
+
+    func isPresenting(sessionID: String, messageID: String) -> Bool {
+        presentedDocumentID == PickyReportDocumentID.message(sessionID: sessionID, messageID: messageID)
+    }
+
+    /// Closes the panel when it belongs to `sessionID`. Returns whether it did.
+    @discardableResult
+    func dismiss(ifPresentingSessionID sessionID: String) -> Bool {
+        guard presentedSessionID == sessionID, let dismissHandler else { return false }
+        dismissHandler()
+        return true
+    }
+}
+
+enum PickyReportDocumentID {
+    static func message(sessionID: String, messageID: String) -> String {
+        "\(sessionID):message:\(messageID)"
+    }
+
+    static func subagentRun(sessionID: String, invocationID: String, runId: Int) -> String {
+        "\(sessionID):subagent-run:\(invocationID):\(runId)"
+    }
+}
+
+/// Places the side panel next to the HUD card, on the side away from the dock.
+/// Frames are AppKit screen rects (bottom-left origin).
+enum PickyReportSidePanelLayout {
+    static let preferredWidth: CGFloat = 600
+    static let minimumWidth: CGFloat = 420
+    static let gap: CGFloat = PickyHUDDockLayout.panelGap
+    static let screenMargin: CGFloat = 8
+
+    static func frame(cardFrame: CGRect, visibleFrame: CGRect, dockSide: PickyHUDDockSide) -> CGRect? {
+        guard cardFrame.width > 0, cardFrame.height > 0, visibleFrame.width > 0 else { return nil }
+        let leftRoom = cardFrame.minX - gap - (visibleFrame.minX + screenMargin)
+        let rightRoom = (visibleFrame.maxX - screenMargin) - (cardFrame.maxX + gap)
+        let candidates: [(isLeft: Bool, room: CGFloat)]
+        switch dockSide {
+        // The dock sits on the card's other side, so only the free side works.
+        case .right: candidates = [(true, leftRoom)]
+        case .left: candidates = [(false, rightRoom)]
+        case .top, .bottom:
+            candidates = leftRoom >= rightRoom ? [(true, leftRoom), (false, rightRoom)] : [(false, rightRoom), (true, leftRoom)]
+        }
+        guard let side = candidates.first(where: { $0.room >= minimumWidth }) else { return nil }
+        let width = min(preferredWidth, side.room)
+        let x = side.isLeft ? cardFrame.minX - gap - width : cardFrame.maxX + gap
+        let minY = max(cardFrame.minY, visibleFrame.minY + screenMargin)
+        let maxY = min(cardFrame.maxY, visibleFrame.maxY)
+        guard maxY - minY > 0 else { return nil }
+        return CGRect(x: x, y: minY, width: width, height: maxY - minY).integral
+    }
+}

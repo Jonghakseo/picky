@@ -377,6 +377,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // secondary NSPanel flips with the rest of the app and the user's per-panel zoom
         // level (⌘+ / ⌘- / ⌘0) round-trips through the same settings file.
         PickyReportViewerPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
+        // Reports open beside the HUD card first; the panel's "Open in Window"
+        // and the fallback path both land in the Pickle's report window.
+        hudSessionViewModel.reportSidePanelHost = hudOverlayManager.reportSidePanel
+        hudOverlayManager.reportSidePanel.onDetach = { [weak self] document in
+            self?.hudSessionViewModel.detachReportToWindow(document)
+        }
+        PickyReportViewerPresenter.shared.onOpenPickle = { [weak self] sessionID in
+            self?.hudOverlayManager.focusSession(id: sessionID)
+        }
         PickyToolHistoryPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
         PickyReviewWindowPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
         let hubDependencies = PickyHubDependencies(

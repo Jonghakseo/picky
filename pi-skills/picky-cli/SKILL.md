@@ -49,6 +49,8 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
   - Reserve `--raw-json` for explicit diagnostics or legacy migration that truly needs omitted session details. It may expose sensitive data and its `messages` array may be unavailable rather than authoritative.
   - Use `--include-archived` or `--archived` only when archived Pickles are relevant.
   - Use `--query <text>` to filter sessions by their searchable fields. Filtering still includes hidden summary and final-answer text before compact projection.
+  - For counts, read `total` (JSON) or the final `# total=N scope=...` line (text with `--limit`/`--cursor`). It counts every Pickle matching the archive scope and query, across pages.
+  - To list everything in pages, pass `--limit <n>`, then repeat the same options with `--cursor <nextCursor>` until `nextCursor` is `null` (text: `end of list`). The first page is most recently active first.
 
 - `picky pickle-archive <session-id>` hides a Pickle from the dock; `picky pickle-unarchive <session-id>` restores it within the retention window.
 

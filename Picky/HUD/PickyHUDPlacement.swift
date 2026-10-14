@@ -37,6 +37,8 @@ final class PickyHUDPlacement: ObservableObject {
     /// Settings without rebuilding the hosting view, preserving HUD hover/open state.
     @Published var dockSizePreset: PickyHUDDockSizePreset
     @Published var dockGroupCollapseOverrides: [String: Bool]
+    /// The user pinned this display's vertical dock open with its ribbon.
+    @Published var isDockExpansionPinned: Bool
     /// User-resized card size for this display. Nil means the card uses the
     /// built-in default width and stable default height.
     @Published var cardSize: PickyHUDCardSize?
@@ -87,6 +89,7 @@ final class PickyHUDPlacement: ObservableObject {
         dockSide: PickyHUDDockSide = .right,
         dockSizePreset: PickyHUDDockSizePreset = .medium,
         dockGroupCollapseOverrides: [String: Bool] = [:],
+        isDockExpansionPinned: Bool = false,
         cardSize: PickyHUDCardSize? = nil,
         panelWidth: CGFloat = PickyHUDDockLayout.panelWidth,
         availableDockRailLength: CGFloat = PickyHUDPlacement.defaultAvailableCardMaxHeight
@@ -95,6 +98,7 @@ final class PickyHUDPlacement: ObservableObject {
         self.dockSide = dockSide
         self.dockSizePreset = dockSizePreset
         self.dockGroupCollapseOverrides = dockGroupCollapseOverrides
+        self.isDockExpansionPinned = isDockExpansionPinned
         self.cardSize = cardSize
         self.panelWidth = panelWidth
         self.availableDockRailLength = availableDockRailLength

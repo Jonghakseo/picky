@@ -36,6 +36,29 @@ struct PickyHUDDockDisplaySettingsTests {
         #expect(restored.dockSizePreset(for: 999) == .large)
     }
 
+    @Test func ribbonPinStaysOnItsDisplayAndSurvivesRestart() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let manager = fixture.makeManager()
+        let first = fixture.attachPanel(to: manager, displayID: 777)
+        let second = fixture.attachPanel(to: manager, displayID: 888)
+        #expect(!first.placement.isDockExpansionPinned)
+
+        manager.setDockExpansionPinned(true, displayID: 777)
+        #expect(first.placement.isDockExpansionPinned)
+        #expect(!second.placement.isDockExpansionPinned)
+        await fixture.flush()
+        #expect(try fixture.store.loadStrict().hudDockExpansionPinnedByDisplayID == ["777": true])
+
+        let restored = fixture.makeManager()
+        #expect(fixture.attachPanel(to: restored, displayID: 777).placement.isDockExpansionPinned)
+        #expect(!fixture.attachPanel(to: restored, displayID: 888).placement.isDockExpansionPinned)
+
+        restored.setDockExpansionPinned(false, displayID: 777)
+        await fixture.flush()
+        #expect(try fixture.store.loadStrict().hudDockExpansionPinnedByDisplayID.isEmpty)
+    }
+
     @Test func groupTogglesKeepOtherDisplaysAndSharedMembershipIntactAfterReload() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }

@@ -58,6 +58,10 @@ struct PickyHUDDockRailView: View {
     let onDockHandleDoubleClick: () -> Void
     /// Applies a size preset chosen by dragging the resize tab.
     var onChangeDockSizePreset: (PickyHUDDockSizePreset) -> Void = { _ in }
+    /// The user pinned the vertical dock open with its ribbon, so it stays
+    /// expanded after the pointer leaves.
+    var isExpansionPinned = false
+    var onSetExpansionPinned: (Bool) -> Void = { _ in }
     var archiveAccess: PickyHUDArchivedSessionAccess? = nil
     var onMinimize: () -> Void = {}
     @StateObject var expansion = PickyHUDDockExpansionController()
@@ -269,7 +273,11 @@ struct PickyHUDDockRailView: View {
             PickyHUDDockChrome(
                 dockSide: dockSide, metrics: metrics, railLength: overflowLayout.railLength,
                 crossSize: railCrossSize, onMinimize: onMinimize,
-                compactWidth: expansion.isExpanded ? railCrossSize : PickyHUDDockCompactLayout.iconColumnWidth
+                compactWidth: expansion.isExpanded ? railCrossSize : PickyHUDDockCompactLayout.iconColumnWidth,
+                labelEdgeAccessory: expansion.isExpanded ? AnyView(PickyHUDDockPinRibbon(
+                    isPinned: isExpansionPinned,
+                    onToggle: { onSetExpansionPinned(!isExpansionPinned) }
+                )) : nil
             ) {
                 listContent
             } utilities: {
@@ -327,7 +335,8 @@ struct PickyHUDDockRailView: View {
     private var holdsExpansion: Bool {
         // A key HUD window is not a dock interaction. Holding on window
         // activation would keep the rail open after the pointer leaves it.
-        activeSessionID != nil || isCommandShortcutHintVisible
+        (isExpansionPinned && orientation == .vertical)
+            || activeSessionID != nil || isCommandShortcutHintVisible
             || isRecentPickleFolderPickerPresented || isArchivePresented || isMenuTracking
             || isHandleDragging || draggingSessionID != nil || draggingGroupID != nil
             || isResizeTabHovered || resizeDragStartPreset != nil

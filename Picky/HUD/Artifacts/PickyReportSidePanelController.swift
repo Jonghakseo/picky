@@ -194,11 +194,12 @@ struct PickyReportSidePanelMarker: View {
     let sessionID: String
     let messageID: String
     @ObservedObject var state: PickyReportSidePanelState = .shared
+    @Environment(\.pickyReportPanelSide) private var panelSide
 
     var body: some View {
         if state.isPresenting(sessionID: sessionID, messageID: messageID) {
             HStack(spacing: 4) {
-                Image(systemName: "sidebar.left")
+                Image(systemName: PickyReportOpenSymbol.name(for: panelSide ?? .left))
                 Text(L10n.t("hud.report.sidePanel.marker"))
             }
             .pickyFont(size: 11, weight: .semibold)

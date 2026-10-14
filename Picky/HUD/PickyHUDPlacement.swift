@@ -50,6 +50,9 @@ final class PickyHUDPlacement: ObservableObject {
     /// margins, HUD shadow bleed, and the current dock anchor are accounted
     /// for. Vertical rails consume this as height; horizontal rails as width.
     @Published var availableDockRailLength: CGFloat
+    /// Side the report panel opens on beside this display's card, or nil when
+    /// there is no card or no room. Drives the bubble's open-report icon.
+    @Published var reportPanelSide: PickyReportSidePanelSide?
 
     /// Top-left of the 32pt restore button within the expanded rail's bounds.
     /// Both orientations keep its center on the existing leading/top drag handle.

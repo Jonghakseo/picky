@@ -21,6 +21,7 @@ struct PickyAgentBubbleView: View {
     var isLatestResponseShortcutHintVisible = false
 
     @Environment(\.pickyHUDDetailWidth) private var pickyHUDDetailWidth
+    @Environment(\.pickyReportPanelSide) private var reportPanelSide
 
     var body: some View {
         let _ = PickyPerf.event("agent_bubble_body")
@@ -32,7 +33,8 @@ struct PickyAgentBubbleView: View {
                 showsShortcutBadge: isLatestResponseShortcutHintVisible,
                 onOpenAsReport: hoverIconAction,
                 onCopyText: copyTextAction,
-                timestamp: timestamp
+                timestamp: timestamp,
+                reportPanelSide: reportPanelSide
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .leading)

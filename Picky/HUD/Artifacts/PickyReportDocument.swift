@@ -151,6 +151,42 @@ enum PickyReportDocumentID {
     }
 }
 
+/// Which side of the card the report panel opens on.
+enum PickyReportSidePanelSide: Equatable {
+    case left
+    case right
+}
+
+/// Icon for the "open as report" button and the open-in-panel marker. It shows
+/// where the report will open: the panel's side, or a window when the panel
+/// cannot be placed beside this card.
+enum PickyReportOpenSymbol {
+    static func name(for side: PickyReportSidePanelSide?) -> String {
+        switch side {
+        case .left: "sidebar.left"
+        case .right: "sidebar.right"
+        case nil: "macwindow"
+        }
+    }
+
+    static func helpKey(for side: PickyReportSidePanelSide?) -> String {
+        side == nil ? "hud.message.openReport.help" : "hud.message.openReportPanel.help"
+    }
+}
+
+private struct PickyReportPanelSideEnvironmentKey: EnvironmentKey {
+    static let defaultValue: PickyReportSidePanelSide? = nil
+}
+
+extension EnvironmentValues {
+    /// Side the report panel opens on for the card being rendered. Nil outside
+    /// the HUD card or when the panel has no room, where reports open as windows.
+    var pickyReportPanelSide: PickyReportSidePanelSide? {
+        get { self[PickyReportPanelSideEnvironmentKey.self] }
+        set { self[PickyReportPanelSideEnvironmentKey.self] = newValue }
+    }
+}
+
 /// Places the side panel next to the HUD card, on the side away from the dock.
 /// Frames are AppKit screen rects (bottom-left origin).
 enum PickyReportSidePanelLayout {
@@ -159,24 +195,56 @@ enum PickyReportSidePanelLayout {
     static let gap: CGFloat = PickyHUDDockLayout.panelGap
     static let screenMargin: CGFloat = 8
 
+    /// The side the panel opens on: away from a side dock, or the roomier side
+    /// with a top or bottom dock. Nil when neither usable side has room.
+    static func side(cardFrame: CGRect, visibleFrame: CGRect, dockSide: PickyHUDDockSide) -> PickyReportSidePanelSide? {
+        placement(cardFrame: cardFrame, visibleFrame: visibleFrame, dockSide: dockSide)?.side
+    }
+
     static func frame(cardFrame: CGRect, visibleFrame: CGRect, dockSide: PickyHUDDockSide) -> CGRect? {
-        guard cardFrame.width > 0, cardFrame.height > 0, visibleFrame.width > 0 else { return nil }
-        let leftRoom = cardFrame.minX - gap - (visibleFrame.minX + screenMargin)
-        let rightRoom = (visibleFrame.maxX - screenMargin) - (cardFrame.maxX + gap)
-        let candidates: [(isLeft: Bool, room: CGFloat)]
-        switch dockSide {
-        // The dock sits on the card's other side, so only the free side works.
-        case .right: candidates = [(true, leftRoom)]
-        case .left: candidates = [(false, rightRoom)]
-        case .top, .bottom:
-            candidates = leftRoom >= rightRoom ? [(true, leftRoom), (false, rightRoom)] : [(false, rightRoom), (true, leftRoom)]
-        }
-        guard let side = candidates.first(where: { $0.room >= minimumWidth }) else { return nil }
-        let width = min(preferredWidth, side.room)
-        let x = side.isLeft ? cardFrame.minX - gap - width : cardFrame.maxX + gap
+        guard let (side, room) = placement(cardFrame: cardFrame, visibleFrame: visibleFrame, dockSide: dockSide) else { return nil }
+        let width = min(preferredWidth, room)
+        let x = side == .left ? cardFrame.minX - gap - width : cardFrame.maxX + gap
         let minY = max(cardFrame.minY, visibleFrame.minY + screenMargin)
         let maxY = min(cardFrame.maxY, visibleFrame.maxY)
         guard maxY - minY > 0 else { return nil }
         return CGRect(x: x, y: minY, width: width, height: maxY - minY).integral
+    }
+
+    private static func placement(
+        cardFrame: CGRect,
+        visibleFrame: CGRect,
+        dockSide: PickyHUDDockSide
+    ) -> (side: PickyReportSidePanelSide, room: CGFloat)? {
+        guard cardFrame.width > 0, cardFrame.height > 0, visibleFrame.width > 0 else { return nil }
+        let leftRoom = cardFrame.minX - gap - (visibleFrame.minX + screenMargin)
+        let rightRoom = (visibleFrame.maxX - screenMargin) - (cardFrame.maxX + gap)
+        let candidates: [(side: PickyReportSidePanelSide, room: CGFloat)]
+        switch dockSide {
+        // The dock sits on the card's other side, so only the free side works.
+        case .right: candidates = [(.left, leftRoom)]
+        case .left: candidates = [(.right, rightRoom)]
+        case .top, .bottom:
+            candidates = leftRoom >= rightRoom ? [(.left, leftRoom), (.right, rightRoom)] : [(.right, rightRoom), (.left, leftRoom)]
+        }
+        return candidates.first { $0.room >= minimumWidth }
+    }
+}
+
+/// Places the bubble's "open as report" button on top of the send time,
+/// beside the bubble's end, so it sits where a long reply finishes instead of
+/// at a top corner that scrolls away. Coordinates are the surface's flipped space.
+enum PickyBubbleReportButtonLayout {
+    static let size: CGFloat = 22
+    static let gap: CGFloat = 3
+
+    static func frame(timeLabelFrame: CGRect) -> CGRect {
+        CGRect(x: timeLabelFrame.minX, y: timeLabelFrame.minY - gap - size, width: size, height: size)
+    }
+
+    /// Space added above a bubble shorter than the button and time stack, so
+    /// the button stays inside the surface where it can be clicked.
+    static func topInset(bubbleHeight: CGFloat, timeLabelHeight: CGFloat, timeLabelBottomInset: CGFloat) -> CGFloat {
+        max(0, ceil(size + gap + timeLabelHeight + timeLabelBottomInset - bubbleHeight))
     }
 }

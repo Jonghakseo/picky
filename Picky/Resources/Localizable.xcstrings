@@ -22173,6 +22173,22 @@
         }
       }
     },
+    "hub.calendar.partlyFailed": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 실패"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly failed"
+          }
+        }
+      }
+    },
     "hub.calendar.compactAgenda": {
       "localizations": {
         "ko": {

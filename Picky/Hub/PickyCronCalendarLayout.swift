@@ -43,7 +43,7 @@ struct PickyCronCalendarLayout {
             let items = day.filter { PickyCronCalendarPresentation.isRepeating($0.job) }
             return items.isEmpty ? nil : items
         }
-        jobRows = PickyCronCalendarPresentation.jobRows(events, calendar: input.calendar)
+        jobRows = PickyCronCalendarPresentation.jobRows(events, now: input.now, calendar: input.calendar)
     }
 }
 

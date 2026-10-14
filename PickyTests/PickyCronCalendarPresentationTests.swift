@@ -93,13 +93,34 @@ struct PickyCronCalendarPresentationTests {
         }
         let next = PickyCronCalendarOccurrence(job: job(), date: date, kind: .next)
         let projected = PickyCronCalendarOccurrence(job: job(), date: date, kind: .projected)
-        #expect(PickyCronCalendarPresentation.dayStatus([run(0), run(1), run(0)]) == .failed)
+        #expect(PickyCronCalendarPresentation.dayStatus([run(0), run(1), run(0)]) == .mixed)
+        #expect(PickyCronCalendarPresentation.dayStatus([run(1), run(2)]) == .failed)
+        #expect(PickyCronCalendarPresentation.dayStatus([run(1), run(nil)]) == .failed)
         #expect(PickyCronCalendarPresentation.dayStatus([run(0), run(0)]) == .succeeded)
         #expect(PickyCronCalendarPresentation.dayStatus([run(0), run(nil)]) == .executed)
         #expect(PickyCronCalendarPresentation.dayStatus([run(0), next]) == .succeeded)
         #expect(PickyCronCalendarPresentation.dayStatus([projected, next]) == .scheduled)
         #expect(PickyCronCalendarPresentation.dayStatus([projected]) == .projected)
         #expect(PickyCronCalendarPresentation.dayStatus([]) == nil)
+    }
+
+    @Test func foldedLineStaysRedWhenOneJobFailedEveryRun() {
+        let date = Date(timeIntervalSince1970: 100)
+        func run(_ id: String, _ code: Int) -> PickyCronCalendarOccurrence {
+            .init(job: job().renamed(id), date: date, kind: .actual, execution: .init(date: date, exitCode: code))
+        }
+        #expect(PickyCronCalendarPresentation.foldedStatus([run("a", 1), run("a", 1), run("b", 0)]) == .failed)
+        #expect(PickyCronCalendarPresentation.foldedStatus([run("a", 0), run("a", 1), run("b", 0)]) == .mixed)
+        #expect(PickyCronCalendarPresentation.foldedStatus([run("a", 0), run("b", 0)]) == .succeeded)
+        #expect(PickyCronCalendarPresentation.foldedStatus([]) == nil)
+    }
+
+    @Test func mixedDayReadsAsPartlyFailed() {
+        let date = Date(timeIntervalSince1970: 100)
+        let runs = [0, 1].map { PickyCronCalendarOccurrence(job: job(), date: date, kind: .actual, execution: .init(date: date, exitCode: $0)) }
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            #expect(PickyCronCalendarPresentation.dayStatus(runs).map(PickyCronCalendarPresentation.status) == "일부 실패")
+        }
     }
 
     @Test func monthFoldsRepeatingJobsAndJobRowsListThemFirst() throws {
@@ -136,6 +157,64 @@ struct PickyCronCalendarPresentationTests {
                     make("soon", next: now.addingTimeInterval(600))]
         #expect(PickyCronCalendarPresentation.nextRun(jobs: jobs, now: now)?.job.id == "soon")
         #expect(PickyCronCalendarPresentation.nextRun(jobs: Array(jobs.prefix(2)), now: now) == nil)
+    }
+
+    @Test func jobRowsPutPendingJobsAboveFinishedOnesWithinEachSection() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        let now = Date(timeIntervalSince1970: 1_789_696_800)
+        let day = calendar.startOfDay(for: now)
+        func once(_ id: String, name: String? = nil, enabled: Bool, runAt: TimeInterval) -> PickyCronJobPresentation {
+            let date = now.addingTimeInterval(runAt)
+            var job = PickyCronJobPresentation(id: id, name: name ?? id, status: enabled ? .active : .completed,
+                enabled: enabled, schedule: nil, runAtText: nil, nextRunAt: enabled ? date : nil,
+                lastRunAt: enabled ? nil : date, completedAt: enabled ? nil : date, lastExitCode: enabled ? nil : 0, once: true)
+            if !enabled { job.executions = [.init(date: date, exitCode: 0)] }
+            return job
+        }
+        var paused = PickyCronJobPresentation(id: "paused", name: "paused", status: .disabled, enabled: false,
+            schedule: "0 7 * * *", runAtText: nil, nextRunAt: nil, lastRunAt: nil, completedAt: nil, lastExitCode: 0)
+        paused.executions = [.init(date: now.addingTimeInterval(-3600), exitCode: 0)]
+        // Enabled but showing only past runs in the visible period must stay pending.
+        var daily = job("0 6 * * *").renamed("daily")
+        daily.executions = [.init(date: now.addingTimeInterval(-7200), exitCode: 0)]
+        let jobs = [
+            once("ran-earlier", enabled: false, runAt: -2 * 3600),
+            once("later", enabled: true, runAt: 5 * 3600),
+            once("ran-latest", enabled: false, runAt: -1800),
+            once("soon-b", name: "B", enabled: true, runAt: 3600),
+            once("soon-a", name: "A", enabled: true, runAt: 3600),
+            paused, daily
+        ]
+        let input = PickyCronCalendarInput(jobs: jobs,
+            interval: .init(start: day.addingTimeInterval(-86400), duration: 2 * 86400), now: now, calendar: calendar)
+        let ids = PickyCronCalendarLayout(input).jobRows.map(\.id)
+        #expect(ids == ["daily", "paused", "soon-a", "soon-b", "later", "ran-latest", "ran-earlier"])
+    }
+
+    @Test func jobRowsOrderRepeatingJobsByUpcomingRunNotByStaleOnesOrLastFailure() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        let now = Date(timeIntervalSince1970: 1_789_696_800)
+        let day = calendar.startOfDay(for: now)
+        func repeating(_ id: String, _ schedule: String, status: PickyCronJobStatus = .active, enabled: Bool = true,
+                       next: TimeInterval?, lastRun: TimeInterval? = nil, exitCode: Int? = nil) -> PickyCronJobPresentation {
+            PickyCronJobPresentation(id: id, name: id, status: status, enabled: enabled, schedule: schedule,
+                runAtText: nil, nextRunAt: next.map { now.addingTimeInterval($0) },
+                lastRunAt: lastRun.map { now.addingTimeInterval($0) }, completedAt: nil, lastExitCode: exitCode)
+        }
+        let jobs = [
+            // nextRunAt is hours old, so the job is really due at its next occurrence this evening.
+            repeating("stale", "0 18 * * *", next: -3 * 3600),
+            repeating("due-soon", "0 12 * * *", next: 3600),
+            repeating("due-mid", "0 14 * * *", next: 3 * 3600),
+            // A failed last run does not take an enabled job out of the pending group.
+            repeating("failed-but-enabled", "0 22 * * *", status: .failed, next: 11 * 3600, lastRun: -3600, exitCode: 1),
+            repeating("stopped", "0 7 * * *", status: .disabled, enabled: false, next: nil, lastRun: -1800, exitCode: 0)
+        ]
+        let input = PickyCronCalendarInput(jobs: jobs,
+            interval: .init(start: day, duration: 2 * 86400), now: now, calendar: calendar)
+        #expect(PickyCronCalendarLayout(input).jobRows.map(\.id) == ["due-soon", "due-mid", "stale", "failed-but-enabled", "stopped"])
     }
 
     private func job(_ schedule: String = "0 9 * * *") -> PickyCronJobPresentation {

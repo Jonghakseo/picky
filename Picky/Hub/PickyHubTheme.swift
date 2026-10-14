@@ -44,6 +44,8 @@ enum PickyHubTheme {
         static let danger = DS.Colors.destructiveText
         static let dangerTint = Color(light: Color(hex: "#FFF8F8"), dark: Color(hex: "#33201F"))
         static let warning = DS.Colors.warningText
+        /// Yellow status fill, such as a day where some runs succeeded and some failed.
+        static let caution = DS.Colors.caution
 
         /// Neutral pill used for installed badges and neutral status chips.
         static let badgeText = Color(light: Color(hex: "#595959"), dark: Color(hex: "#B8BDC4"))

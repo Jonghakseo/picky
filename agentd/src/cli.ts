@@ -9,6 +9,14 @@ import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { isFinalSessionStatus } from "./domain/session-status.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
+import {
+  decodePickleListCursor,
+  formatPickleListFooter,
+  pagePickleList,
+  pickleListFilterFingerprint,
+  PickleListCursorError,
+  type PickleListScope,
+} from "./cli/pickle-list-page.js";
 
 const VERSION = "0.1.0";
 
@@ -27,6 +35,7 @@ interface PickleListOptions extends SharedOptions {
   archived?: boolean;
   query?: string;
   limit?: string;
+  cursor?: string;
 }
 
 interface CompactPickleListDockGroup {
@@ -61,6 +70,9 @@ interface CompactPickleListEnvelope {
   type: "pickleList";
   schemaVersion: 1;
   sessions: CompactPickleListSession[];
+  /** Sessions matching the archive scope and query across all pages. */
+  total: number;
+  nextCursor: string | null;
 }
 
 interface PickleNotifyOptions {
@@ -116,6 +128,7 @@ Examples:
   $ picky pickle-list --json
   $ picky pickle-list --include-archived
   $ picky pickle-list --archived --query "sentry"
+  $ picky pickle-list --limit 20 --cursor <token-from-previous-page>
   $ picky pickle-archive pickle-abc
   $ picky pickle-unarchive pickle-abc
   $ picky pickle-notify pickle-abc --macos on
@@ -329,19 +342,31 @@ program
 
 program
   .command("pickle-list")
-  .description("List non-archived Pickle sessions shown in the Picky dock.")
+  .description("List non-archived Pickle sessions shown in the Picky dock, newest created first, with the matching total and a cursor for the next page.")
   .option("--json", "Emit stable compact JSON for automation (safe allowlisted session, artifact, and dock-group fields)")
   .option("--raw-json", "Emit the legacy filtered session snapshot; may contain sensitive session details")
   .option("--include-archived", "Include archived Pickle sessions hidden from the Picky dock")
   .option("--archived", "List only archived Pickle sessions hidden from the Picky dock")
   .option("--query <text>", "Filter the selected Pickle set by id, title, cwd, status, summary, or final answer")
-  .option("--limit <count>", "Maximum rows to print (main-agent calls default to 10 and cap at 20)")
+  .option("--limit <count>", "Maximum rows per page (main-agent calls default to 10 and cap at 20)")
+  .option("--cursor <token>", "Continue after the previous page; pass the token printed as next/nextCursor with the same archive and query options")
   .addHelpText("after", `
+Counting and paging:
+  total counts every Pickle matching the archive scope and --query at the time
+  of the call, across all pages: not archived by default, archived only with
+  --archived, both with --include-archived. Rows are ordered newest created
+  first, so following each next cursor visits every Pickle that exists for the
+  whole walk exactly once, even while running Pickles update. --json adds "total" and "nextCursor" (null on
+  the last page). Text output ends with a "# total=..." line when --limit or
+  --cursor is given, and always for main-agent calls.
+
 Examples:
   $ picky pickle-list
   $ picky pickle-list --json
   $ picky pickle-list --include-archived --json
   $ picky pickle-list --archived --query "sentry"
+  $ picky pickle-list --limit 20
+  $ picky pickle-list --limit 20 --cursor <token-from-previous-page>
   $ picky pickle-list --raw-json  # legacy snapshot; may expose sensitive session details
 `)
   .action(async (options: PickleListOptions) => {
@@ -352,17 +377,25 @@ Examples:
       if (options.json && options.rawJson) fail("--json cannot be combined with --raw-json", 64);
       if (isMainAgentCaller && options.json) fail("--json is not available from the Picky main agent; use --query and --limit", 64);
       if (isMainAgentCaller && options.rawJson) fail("--raw-json is not available from the Picky main agent; use --query and --limit", 64);
+      const scope = pickleListScope(options);
+      const queryApplied = (options.query?.trim().length ?? 0) > 0;
+      const fingerprint = pickleListFilterFingerprint(scope, options.query);
+      const limit = parseListLimit(options.limit);
+      const cursor = parseListCursor(options.cursor, fingerprint);
       const connection = await loadCliConnection();
       const snapshot = await fetchSessionSnapshot(connection);
       const dockGroups = await fetchDockGroups(connection);
       const groupBySessionId = indexDockGroupsBySessionId(dockGroups);
-      const sessions = filterSessionsForList(snapshot.sessions, options).slice(0, parseListLimit(options.limit));
+      const page = pagePickleList(filterSessionsForList(snapshot.sessions, options), { limit, cursor, fingerprint });
+      const sessions = page.sessions;
       const enrichedSessions = sessions.map((session) => sessionWithDockGroup(session, groupBySessionId.get(session.id)));
       if (options.json) {
         const compactList: CompactPickleListEnvelope = {
           type: "pickleList",
           schemaVersion: 1,
           sessions: enrichedSessions.map(compactSessionForList),
+          total: page.total,
+          nextCursor: page.nextCursor,
         };
         process.stdout.write(`${JSON.stringify(compactList, null, 2)}\n`);
         return;
@@ -371,17 +404,16 @@ Examples:
         const visibleSnapshot = {
           ...snapshot,
           sessions: enrichedSessions,
+          total: page.total,
+          nextCursor: page.nextCursor,
         };
         process.stdout.write(`${JSON.stringify(visibleSnapshot, null, 2)}\n`);
         return;
       }
-      if (sessions.length === 0) {
-        process.stdout.write("(no sessions)\n");
-        return;
-      }
-      for (const session of sessions) {
-        process.stdout.write(`${formatSessionListRow(session, groupBySessionId.get(session.id))}\n`);
-      }
+      const footer = isMainAgentCaller || options.limit !== undefined || options.cursor !== undefined
+        ? formatPickleListFooter(page, scope, queryApplied)
+        : undefined;
+      printSessionListText(sessions, groupBySessionId, footer);
     });
   });
 
@@ -784,6 +816,29 @@ function parseListLimit(raw: string | undefined): number {
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed < 1) fail("--limit must be a positive integer", 64);
   return isMainAgentCaller ? Math.min(parsed, MAIN_AGENT_LIST_MAX) : parsed;
+}
+
+function pickleListScope(options: { archived?: boolean; includeArchived?: boolean }): PickleListScope {
+  if (options.archived) return "archived";
+  return options.includeArchived ? "all" : "active";
+}
+
+function printSessionListText(sessions: PickyAgentSession[], groupBySessionId: Map<string, DockGroup>, footer: string | undefined): void {
+  if (sessions.length === 0) process.stdout.write("(no sessions)\n");
+  for (const session of sessions) {
+    process.stdout.write(`${formatSessionListRow(session, groupBySessionId.get(session.id))}\n`);
+  }
+  if (footer) process.stdout.write(`${footer}\n`);
+}
+
+function parseListCursor(raw: string | undefined, fingerprint: string): { createdAt: string; id: string } | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    return decodePickleListCursor(raw.trim(), fingerprint);
+  } catch (error) {
+    if (error instanceof PickleListCursorError) fail(error.message, 64);
+    throw error;
+  }
 }
 
 function rejectForMainAgent(command: string): void {

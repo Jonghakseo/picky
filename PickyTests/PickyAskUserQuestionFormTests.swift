@@ -3,11 +3,47 @@
 //  PickyTests
 //
 
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Picky
 
 struct PickyAskUserQuestionFormTests {
+    @Test @MainActor func numberHintsDoNotReflowLongOptionsWhenFocusChanges() {
+        let options = [
+            PickyExtensionUiQuestionOption(
+                value: "review", label: "Review the accessibility changes before continuing",
+                description: "Restore the original behavior, check keyboard navigation and focus, then apply the remaining changes on top of the reviewed version."
+            ),
+            PickyExtensionUiQuestionOption(
+                value: "wait", label: "Keep the current changes and review them later",
+                description: "Leave the working copy unchanged until the review is complete."
+            )
+        ]
+        for type in [PickyExtensionUiQuestionType.radio, .checkbox] {
+            let question = PickyExtensionUiQuestion(
+                id: "choice", type: type, prompt: "How should we continue?", label: nil,
+                options: options, allowOther: true, required: true, placeholder: nil, defaultValue: nil
+            )
+            for width: CGFloat in [280, 344, 424] {
+                func measuredSize(showsKeyHints: Bool) -> CGSize {
+                    let host = NSHostingView(rootView: PickyAskUserQuestionFormBody(
+                        questions: [question], form: .constant(PickyAskUserQuestionFormState()),
+                        stepper: .constant(PickyAskUserQuestionStepper()),
+                        showsKeyHints: showsKeyHints, rowFill: DS.Colors.surface1
+                    ).frame(width: width).fixedSize(horizontal: false, vertical: true))
+                    host.layoutSubtreeIfNeeded()
+                    return host.fittingSize
+                }
+                let unfocused = measuredSize(showsKeyHints: false)
+                let focused = measuredSize(showsKeyHints: true)
+                #expect(unfocused.height > 0)
+                #expect(unfocused == focused, "Number hints must not move an option under the pointer at width \(width)")
+            }
+        }
+    }
+
     @Test func omittedAllowOtherDefaultsToTrueWhileExplicitFalseDisablesIt() {
         let defaultQuestion = PickyExtensionUiQuestion(
             id: "default", type: .radio, prompt: "Default", label: nil,

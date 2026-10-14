@@ -641,6 +641,8 @@ Supported controls:
   - free-text
   - optional “Other…” entries
 
+Click an option to select it. When the question has keyboard focus, number hints appear beside the first nine options without moving them; press `1`–`9` to select or toggle an option.
+
 Answered or cancelled question bubbles collapse but can be expanded for review.
 
 ### 8.11 Background work

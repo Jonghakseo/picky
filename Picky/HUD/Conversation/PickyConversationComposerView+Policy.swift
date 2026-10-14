@@ -106,18 +106,6 @@ extension PickyConversationComposerView {
         )
     }
 
-    static func editorHeight(forMeasuredContentHeight contentHeight: CGFloat) -> CGFloat {
-        PickyComposerEditorHeightPolicy.height(forMeasuredContentHeight: contentHeight)
-    }
-
-    static func editorHeight(for text: String) -> CGFloat {
-        PickyComposerEditorHeightPolicy.height(for: text)
-    }
-
-    static func autocompletePanelHeight(forSuggestionCount suggestionCount: Int) -> CGFloat {
-        PickyComposerAutocompletePanelView.panelHeight(forSuggestionCount: suggestionCount)
-    }
-
     func returnKeyAction(for modifiers: EventModifiers) -> PickyConversationComposerReturnKeyAction {
         Self.returnKeyAction(for: modifiers)
     }

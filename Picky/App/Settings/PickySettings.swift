@@ -699,9 +699,9 @@ struct PickySettings: Codable, Equatable {
     /// recovery dialog when the UI becomes unresponsive. Off-switch is
     /// exposed for developers/QA who deliberately freeze the UI to debug.
     var mainThreadWatchdogEnabled: Bool
-    /// When true (default) agentd permanently deletes finished Pickles archived
-    /// more than 30 days ago each time it starts. Passed to every daemon launch
-    /// as `PICKY_ARCHIVED_PICKLE_AUTO_DELETE`.
+    /// When true (default) agentd permanently deletes every Pickle archived
+    /// more than 30 days ago, whatever its status, each time it starts. Passed
+    /// to every daemon launch as `PICKY_ARCHIVED_PICKLE_AUTO_DELETE`.
     var archivedPickleAutoDeleteEnabled: Bool
     /// Set once the open-at-login choice exists (default on a fresh install, an
     /// explicit switch, or an upgrade keeping its state). After that Picky never

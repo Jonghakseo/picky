@@ -9048,8 +9048,8 @@ describe("SessionSupervisor archived session purge", () => {
     expect(supervisor.get("legacy")).toBeUndefined();
   });
 
-  // Blocked is deleted on purpose: an archived Pickle unable to continue for 30 days is abandoned.
-  it.each(["failed", "cancelled", "blocked"] as const)("deletes archived %s sessions older than 30 days", async (status) => {
+  // Every archived Pickle goes after 30 days, whatever its status.
+  it.each(["failed", "cancelled", "blocked", "waiting_for_input"] as const)("deletes archived %s sessions older than 30 days", async (status) => {
     const dir = await mkdtemp(join(tmpdir(), "picky-purge-test-"));
     const store = new SessionStore(dir);
     await store.save(baseSession({

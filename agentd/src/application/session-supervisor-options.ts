@@ -32,8 +32,8 @@ export interface SessionSupervisorOptions {
   // daemons (per-Pickle agentd plan §3.2) override this with a single-use factory that returns
   // the env-supplied PICKY_AGENTD_SESSION_ID so the scoped SessionStore accepts the first save.
   sessionIdFactory?: () => string;
-  // Deletes archived terminal (completed, failed, cancelled, or blocked) Pickles older than
-  // ARCHIVED_SESSION_RETENTION_DAYS during load.
+  // Deletes every Pickle archived more than ARCHIVED_SESSION_RETENTION_DAYS ago during load,
+  // whatever its status or background work, through the explicit delete path.
   // Defaults to true; the app passes false when the user turns the setting off.
   purgeStaleArchivedSessions?: boolean;
   // Defaults to 1s; tests may lower it to avoid waiting on real-time intervals.

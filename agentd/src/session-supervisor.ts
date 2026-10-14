@@ -322,12 +322,11 @@ export class SessionSupervisor extends EventEmitter {
   private async purgeStaleArchivedSessions(now: number = Date.now()): Promise<void> {
     const removed: string[] = [];
     for (const session of [...this.sessions.values()]) {
-      if (this.asyncControls.retained(session.id) || !shouldPurgeArchivedSession(session, now, this.runtimeHandles.has(session.id))) continue;
+      if (!shouldPurgeArchivedSession(session, now)) continue;
       try {
-        await this.store.deleteSession(session.id);
-        this.sessions.delete(session.id);
-        this.messageBuilder.onSessionRemoved(session.id);
-        this.pickleSessionIds.delete(session.id);
+        // The same path as the user's Delete: attached work is stopped first, and a Pickle whose
+        // cleanup cannot be confirmed stays (logged below) and is tried again at the next start.
+        await this.deleteSession(session.id);
         removed.push(session.id);
       } catch (error) {
         logAgentd("archived session purge failed", {
@@ -900,7 +899,10 @@ export class SessionSupervisor extends EventEmitter {
     return this.mustGet(sessionId);
   }
 
-  /** Explicit user deletion, distinct from automatic retention and runtime release. */
+  /**
+   * Permanently deletes an archived Pickle: the user's Delete, and the archive auto-delete at load.
+   * Distinct from runtime release, which keeps the record.
+   */
   async deleteSession(sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (!session) {

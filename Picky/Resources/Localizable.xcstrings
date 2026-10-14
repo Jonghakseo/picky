@@ -12107,13 +12107,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When Picky starts, Pickles archived more than 30 days ago whose status is Done, Failed, Cancelled, or Unable to continue are permanently deleted. This cannot be undone."
+            "value": "When Picky starts, Pickles archived more than 30 days ago are permanently deleted. This cannot be undone."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky를 시작할 때 보관한 지 30일이 지난 Pickle 중 상태가 완료, 실패, 취소됨, 진행 불가인 Pickle을 영구 삭제해요. 삭제하면 되돌릴 수 없어요."
+            "value": "Picky를 시작할 때 보관한 지 30일이 지난 Pickle을 영구 삭제해요. 삭제하면 되돌릴 수 없어요."
           }
         }
       }

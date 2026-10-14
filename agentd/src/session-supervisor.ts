@@ -55,7 +55,8 @@ import { isTerminalStatus } from "./domain/session-status.js";
 import { countSystemMessages, sameTodoState, shouldReattachBlockedSessionOnStartup } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
 import { nextRevision } from "./domain/session-revision-policy.js";
-import { ARCHIVED_SESSION_RETENTION_DAYS, hasQuiescentReleasedAsyncOwner, recoverAsyncSession, shouldResumeIdleAsyncSession, buildArchivedSessionRestartCancellation, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildOrphanedChildRecoverySession, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildUnattachedRuntimeBlock, buildVisibleSession, restoredSessionNeedsCommit, shouldRestoreInterruptedRuntime, shouldPurgeArchivedSession } from "./domain/session-supervisor-projection-policy.js";
+import { ARCHIVED_SESSION_RETENTION_DAYS, hasQuiescentReleasedAsyncOwner, recoverAsyncSession, shouldResumeIdleAsyncSession, buildArchivedSessionRestartCancellation, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildOrphanedChildRecoverySession, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildUnattachedRuntimeBlock, buildVisibleSession, restoredSessionNeedsCommit, shouldRestoreInterruptedRuntime } from "./domain/session-supervisor-projection-policy.js";
+import { purgeStaleArchivedSessions } from "./application/archived-session-purge.js";
 import { HANDOFF_PREFIX, FOLLOWUP_PREFIX, STEER_PREFIX, EXTENSION_ANSWER_PREFIX } from "./domain/log-prefixes.js";
 import { settleActiveTools } from "./domain/tool-activity.js";
 import { titleFromContext, withExplicitSessionName } from "./domain/session-title.js";
@@ -319,29 +320,8 @@ export class SessionSupervisor extends EventEmitter {
     else logAgentd("archived session purge disabled", { retentionDays: ARCHIVED_SESSION_RETENTION_DAYS });
   }
 
-  private async purgeStaleArchivedSessions(now: number = Date.now()): Promise<void> {
-    const removed: string[] = [];
-    for (const session of [...this.sessions.values()]) {
-      if (!shouldPurgeArchivedSession(session, now)) continue;
-      try {
-        // The same path as the user's Delete: attached work is stopped first, and a Pickle whose
-        // cleanup cannot be confirmed stays (logged below) and is tried again at the next start.
-        await this.deleteSession(session.id);
-        removed.push(session.id);
-      } catch (error) {
-        logAgentd("archived session purge failed", {
-          sessionId: session.id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    if (removed.length > 0) {
-      logAgentd("archived sessions purged", {
-        count: removed.length,
-        retentionDays: ARCHIVED_SESSION_RETENTION_DAYS,
-        sampleIds: removed.slice(0, 10).join(","),
-      });
-    }
+  private purgeStaleArchivedSessions(now: number = Date.now()): Promise<void> {
+    return purgeStaleArchivedSessions(this.sessions.values(), (id) => this.deleteSession(id), now);
   }
 
   list(): PickyAgentSession[] {

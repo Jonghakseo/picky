@@ -410,6 +410,8 @@ describe("picky cli", () => {
         ],
         dockGroup: { id: "group-json", name: "JSON group", color: 4, collapsed: true },
       }],
+      total: 1,
+      nextCursor: null,
     });
     expect(result.stdout).not.toContain("SENSITIVE_");
     expect(result.stdout).not.toContain("memberSessionIds");
@@ -455,7 +457,7 @@ describe("picky cli", () => {
     const result = await runCli(["pickle-list", "--json"]);
 
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({ type: "pickleList", schemaVersion: 1, sessions: [] });
+    expect(JSON.parse(result.stdout)).toEqual({ type: "pickleList", schemaVersion: 1, sessions: [], total: 0, nextCursor: null });
   });
 
   it("pickle-list --archived prints only archived sessions with archive metadata", async () => {
@@ -497,9 +499,9 @@ describe("picky cli", () => {
       send({
         type: "pickleSessionsSnapshot", commandId: (command as { id: string }).id,
         sessions: [
-          sessionFixture({ id: "unmatched", title: "No match" }),
-          sessionFixture({ id: "summary-match", title: "First match", lastSummary: "hidden needle summary" }),
-          sessionFixture({ id: "answer-match", title: "Second match", finalAnswer: "hidden needle answer" }),
+          sessionFixture({ id: "unmatched", title: "No match", createdAt: "2026-08-28T03:00:00.000Z" }),
+          sessionFixture({ id: "summary-match", title: "First match", createdAt: "2026-08-28T02:00:00.000Z", lastSummary: "hidden needle summary" }),
+          sessionFixture({ id: "answer-match", title: "Second match", createdAt: "2026-08-28T01:00:00.000Z", finalAnswer: "hidden needle answer" }),
         ],
       });
     });
@@ -522,6 +524,167 @@ describe("picky cli", () => {
     const jsonConflict = await runCli(["pickle-list", "--json", "--raw-json"]);
     expect(jsonConflict.code).toBe(64);
     expect(jsonConflict.stderr).toContain("--json cannot be combined with --raw-json");
+  });
+
+  describe("pickle-list totals and paging", () => {
+    // 30 active + 5 archived Pickles. createdAt descends with the index, so
+    // the expected order is active-01, active-02, ... The app snapshot is
+    // reshuffled on every call, the way updatedAt-ordered snapshots move while
+    // Pickles run.
+    const activeIds = Array.from({ length: 30 }, (_, index) => `active-${String(index + 1).padStart(2, "0")}`);
+    const archivedIds = Array.from({ length: 5 }, (_, index) => `archived-${index + 1}`);
+    let listCalls = 0;
+
+    function fixtureSessions(): Record<string, unknown>[] {
+      const sessions = [
+        ...activeIds.map((id, index) => sessionFixture({
+          id,
+          title: index % 3 === 0 ? `Sentry triage ${id}` : `Release ${id}`,
+          createdAt: new Date(Date.UTC(2026, 8, 1) - index * 60_000).toISOString(),
+          updatedAt: new Date(Date.UTC(2026, 8, 2) + ((index * 7 + listCalls * 11) % 30) * 1_000).toISOString(),
+        })),
+        ...archivedIds.map((id, index) => sessionFixture({
+          id,
+          title: `Sentry archived ${id}`,
+          archived: true,
+          createdAt: new Date(Date.UTC(2026, 7, 1) - index * 60_000).toISOString(),
+        })),
+      ];
+      const rotation = (listCalls * 13) % sessions.length;
+      return [...sessions.slice(rotation), ...sessions.slice(0, rotation)];
+    }
+
+    beforeEach(() => {
+      listCalls = 0;
+      server.onCommand("listPickles", (command, send) => {
+        listCalls += 1;
+        send({ type: "pickleSessionsSnapshot", commandId: (command as { id: string }).id, sessions: fixtureSessions() });
+      });
+    });
+
+    async function walkJson(baseArgs: string[]): Promise<{ ids: string[]; totals: number[]; pages: number }> {
+      const ids: string[] = [];
+      const totals: number[] = [];
+      let cursor: string | null | undefined;
+      let pages = 0;
+      do {
+        const result = await runCli(["pickle-list", "--json", ...baseArgs, ...(cursor ? ["--cursor", cursor] : [])]);
+        expect(result.code).toBe(0);
+        const parsed = JSON.parse(result.stdout) as { sessions: Array<{ id: string }>; total: number; nextCursor: string | null };
+        ids.push(...parsed.sessions.map((session) => session.id));
+        totals.push(parsed.total);
+        cursor = parsed.nextCursor;
+        pages += 1;
+        expect(pages).toBeLessThan(20);
+      } while (cursor);
+      return { ids, totals, pages };
+    }
+
+    it("walks every non-archived Pickle exactly once in creation order with a stable total", async () => {
+      const walk = await walkJson(["--limit", "7"]);
+
+      expect(walk.ids).toEqual(activeIds);
+      expect(walk.pages).toBe(5);
+      expect(new Set(walk.totals)).toEqual(new Set([30]));
+    });
+
+    it("counts and pages the archived and included scopes separately", async () => {
+      const archived = await walkJson(["--archived", "--limit", "2"]);
+      expect(archived.ids).toEqual(archivedIds);
+      expect(new Set(archived.totals)).toEqual(new Set([5]));
+
+      const all = await walkJson(["--include-archived", "--limit", "20"]);
+      expect(all.ids).toEqual([...activeIds, ...archivedIds]);
+      expect(new Set(all.totals)).toEqual(new Set([35]));
+    });
+
+    it("applies --query before counting and paging", async () => {
+      const sentryActive = activeIds.filter((_, index) => index % 3 === 0);
+      const walk = await walkJson(["--query", "sentry", "--limit", "4"]);
+
+      expect(walk.ids).toEqual(sentryActive);
+      expect(new Set(walk.totals)).toEqual(new Set([10]));
+    });
+
+    it("ends exactly on a full last page without an extra empty page", async () => {
+      const walk = await walkJson(["--limit", "10"]);
+
+      expect(walk.pages).toBe(3);
+      expect(walk.ids).toHaveLength(30);
+    });
+
+    it("lets the main agent count and list every Pickle through bounded text pages", async () => {
+      const rows: string[] = [];
+      const footers: string[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 10; page += 1) {
+        const result = await runCli(["pickle-list", "--from-main", "--limit", "50", ...(cursor ? ["--cursor", cursor] : [])]);
+        expect(result.code).toBe(0);
+        const lines = result.stdout.trim().split("\n");
+        const footer = lines.at(-1)!;
+        footers.push(footer);
+        const pageRows = lines.slice(0, -1);
+        expect(pageRows.length).toBeLessThanOrEqual(20);
+        rows.push(...pageRows);
+        cursor = footer.match(/--cursor (\S+)$/)?.[1];
+        if (!cursor) break;
+      }
+
+      expect(rows.map((row) => row.split("\t")[0])).toEqual(activeIds);
+      expect(footers).toEqual([
+        expect.stringMatching(/^# total=30 scope=active \(not archived\) showing=1-20; next: /),
+        "# total=30 scope=active (not archived) showing=21-30; end of list",
+      ]);
+      expect(server.received.every((command) => (command as { type: string; caller?: string }).caller === "mainAgent")).toBe(true);
+    });
+
+    it("keeps plain text rows unchanged unless paging is requested", async () => {
+      const plain = await runCli(["pickle-list"]);
+      expect(plain.code).toBe(0);
+      expect(plain.stdout.trim().split("\n")).toHaveLength(30);
+      expect(plain.stdout).not.toContain("# total=");
+
+      const paged = await runCli(["pickle-list", "--archived", "--query", "sentry", "--limit", "3"]);
+      expect(paged.stdout.trim().split("\n").at(-1)).toMatch(/^# total=5 scope=archived \(archived only\) query=applied showing=1-3; next: /);
+    });
+
+    it("neither repeats nor skips surviving Pickles when others are archived mid-walk", async () => {
+      const removed = new Set<string>();
+      server.onCommand("listPickles", (command, send) => {
+        listCalls += 1;
+        send({
+          type: "pickleSessionsSnapshot", commandId: (command as { id: string }).id,
+          sessions: fixtureSessions().map((session) => removed.has(session.id as string) ? { ...session, archived: true } : session),
+        });
+      });
+
+      const first = JSON.parse((await runCli(["pickle-list", "--json", "--limit", "10"])).stdout) as { sessions: Array<{ id: string }>; nextCursor: string };
+      // One Pickle already listed and one not yet reached leave the active set.
+      removed.add("active-05");
+      removed.add("active-15");
+      const second = JSON.parse((await runCli(["pickle-list", "--json", "--limit", "10", "--cursor", first.nextCursor])).stdout) as { sessions: Array<{ id: string }>; total: number };
+
+      expect(second.total).toBe(28);
+      expect(second.sessions.map((session) => session.id)).toEqual(activeIds.slice(10, 21).filter((id) => id !== "active-15"));
+    });
+
+    it("reports the total on an empty page", async () => {
+      const walk = await runCli(["pickle-list", "--from-main", "--query", "no-such-pickle"]);
+
+      expect(walk.code).toBe(0);
+      expect(walk.stdout).toBe("(no sessions)\n# total=0 scope=active (not archived) query=applied showing=none; end of list\n");
+    });
+
+    it("rejects a cursor reused with different filters or a malformed cursor", async () => {
+      const first = JSON.parse((await runCli(["pickle-list", "--json", "--limit", "5"])).stdout) as { nextCursor: string };
+      const reused = await runCli(["pickle-list", "--json", "--archived", "--limit", "5", "--cursor", first.nextCursor]);
+      expect(reused.code).toBe(64);
+      expect(reused.stderr).toContain("repeat the original options");
+
+      const malformed = await runCli(["pickle-list", "--cursor", "not-a-cursor"]);
+      expect(malformed.code).toBe(64);
+      expect(malformed.stderr).toContain("--cursor is not a valid pickle-list cursor");
+    });
   });
 
   it("main-agent pickle-archive sends a caller-tagged setSessionArchived(true) and waits for the authoritative event", async () => {
@@ -778,6 +941,7 @@ describe("picky cli", () => {
         type: "pickleSessionsSnapshot", commandId: (command as { id: string }).id,
         sessions: Array.from({ length: 25 }, (_, index) => sessionFixture({
           id: index === 0 ? firstSessionId : `p-${index + 1}`,
+          createdAt: FIXTURE_CREATED_AT,
           title: index === 0 ? `Pickle\t${"y".repeat(240)}` : `Pickle ${index + 1}`,
           cwd: index === 0 ? `/tmp\n${"z".repeat(240)}` : undefined,
           ...(index === 0 ? { lastSummary: "Found a\nrelease risk", changedFiles: [{ path: "src/a.ts", status: "M" }] } : {}),
@@ -799,7 +963,9 @@ describe("picky cli", () => {
 
     const result = await runCli(["pickle-list", "--from-main"]);
     expect(result.code).toBe(0);
-    expect(result.stdout.trim().split("\n")).toHaveLength(10);
+    const lines = result.stdout.trim().split("\n");
+    expect(lines).toHaveLength(11);
+    expect(lines[10]).toMatch(/^# total=25 scope=active .* showing=1-10; next: repeat the same options with --cursor \S+$/);
     expect(result.stdout).toContain("p-1 spoofed-row-");
     expect(result.stdout).toContain("Pickle y");
     expect(result.stdout).toContain("cwd=/tmp z");

@@ -441,6 +441,60 @@ describe("picky CLI against a real agentd server", () => {
     })]);
   });
 
+  it("lets the main agent count and page more than 20 bridge Pickles through the daemon", async () => {
+    // 23 active + 2 archived summaries cross the real daemon bridge. The app
+    // answers in updatedAt order and moves Pickles between calls, as it does
+    // while they run; the walk must still visit each active Pickle once.
+    const template = await supervisor.create(context("paging template"));
+    const bridgeSessions: PickyAgentSession[] = Array.from({ length: 25 }, (_, index) => ({
+      ...template,
+      id: `bridge-${String(index + 1).padStart(2, "0")}`,
+      title: `Bridge Pickle ${index + 1}`,
+      createdAt: new Date(Date.UTC(2026, 8, 1) - index * 60_000).toISOString(),
+      archived: index >= 23,
+      messages: [],
+      messageJournalAvailable: false,
+    }));
+    let bridgeCalls = 0;
+    await connectApp(["pickleBridge", "externalEntry"], (event, socket) => {
+      if (event.type === "pickleBridgeRequested") {
+        bridgeCalls += 1;
+        const rotation = (bridgeCalls * 7) % bridgeSessions.length;
+        sendAppCommand(socket, {
+          type: "completePickleBridgeRequest",
+          requestId: event.requestId,
+          sessions: [...bridgeSessions.slice(rotation), ...bridgeSessions.slice(0, rotation)],
+        });
+      }
+      if (event.type === "dockGroupsRequested") {
+        sendAppCommand(socket, { type: "completeDockGroupsRequest", requestId: event.requestId, groups: [] });
+      }
+    });
+
+    const rows: string[] = [];
+    const footers: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 5; page += 1) {
+      const result = await runCli(["pickle-list", "--from-main", ...(cursor ? ["--cursor", cursor] : [])]);
+      expect(result.code).toBe(0);
+      const lines = result.stdout.trim().split("\n");
+      footers.push(lines.at(-1)!);
+      rows.push(...lines.slice(0, -1));
+      cursor = lines.at(-1)!.match(/--cursor (\S+)$/)?.[1];
+      if (!cursor) break;
+    }
+
+    expect(rows.map((row) => row.split("\t")[0])).toEqual(bridgeSessions.slice(0, 23).map((session) => session.id));
+    expect(footers).toEqual([
+      expect.stringMatching(/^# total=23 scope=active \(not archived\) showing=1-10; next: /),
+      expect.stringMatching(/^# total=23 scope=active \(not archived\) showing=11-20; next: /),
+      "# total=23 scope=active (not archived) showing=21-23; end of list",
+    ]);
+
+    const included = await runCli(["pickle-list", "--include-archived", "--json", "--limit", "30"]);
+    expect(JSON.parse(included.stdout)).toMatchObject({ total: 25, nextCursor: null });
+  });
+
   it("executes the installed wrapper as a caller-neutral external CLI", async () => {
     // Regression: the generated wrapper must execute with shell-safe arguments and
     // must not let ambient PICKY_CLI_CALLER route a Pickle through main handoff.

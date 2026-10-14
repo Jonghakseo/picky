@@ -29,7 +29,7 @@ private struct PickyReportToolButtonBody: View {
         configuration.label
             .pickyFont(size: 12.5, weight: .medium)
             .foregroundStyle(isActive ? DS.Colors.accentText : DS.Colors.textSecondary)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, PickyReportChromeMetrics.compactInset)
             .frame(minWidth: 28, minHeight: 28)
             .background(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
@@ -53,7 +53,7 @@ struct PickyReportToolDivider: View {
         Rectangle()
             .fill(DS.Colors.borderSubtle)
             .frame(width: 1, height: 16)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, DS.Spacing.space1)
             .accessibilityHidden(true)
     }
 }
@@ -83,7 +83,7 @@ struct PickyReportPickleIdentityLabel: View {
                     .pickyFont(size: 11)
                     .foregroundStyle(DS.Colors.textTertiary)
                     .lineLimit(1)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, PickyReportChromeMetrics.compactInset)
                     .frame(height: 17)
                     .background(Capsule().fill(identity.color.accent.opacity(0.16)))
             }
@@ -137,7 +137,7 @@ private struct PickyReportTabItem: View {
                 .foregroundStyle(isSelected ? DS.Colors.textPrimary : DS.Colors.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .padding(.horizontal, 28)
+                .padding(.horizontal, PickyReportChromeMetrics.tabTitleInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
@@ -158,7 +158,7 @@ private struct PickyReportTabItem: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.leading, 6)
+                .padding(.leading, PickyReportChromeMetrics.compactInset)
                 .help(L10n.t("hud.report.tab.close"))
                 .accessibilityLabel(L10n.t("hud.report.tab.close"))
             }

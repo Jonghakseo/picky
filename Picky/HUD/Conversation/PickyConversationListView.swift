@@ -497,28 +497,21 @@ struct PickyConversationListView: View {
     ) -> some View {
         switch PickyConversationBubbleKind(message: message) {
         case .userText, .commandReceipt:
-            VStack(alignment: .trailing, spacing: 4) {
-                PickyReportSidePanelMarker(sessionID: session.id, messageID: message.id)
-                PickyUserBubbleView(
-                    message: message,
-                    onOpenAsReport: openMessageReportAction(for: message),
-                    onCopyText: { viewModel.copyMessageText($0) },
-                    onEditText: { viewModel.replaceComposerDraftText($0, sessionID: session.id) },
-                    timestamp: .sent(at: message.createdAt)
-                )
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            PickyUserBubbleView(
+                message: message,
+                onOpenAsReport: openMessageReportAction(for: message),
+                onCopyText: { viewModel.copyMessageText($0) },
+                onEditText: { viewModel.replaceComposerDraftText($0, sessionID: session.id) },
+                timestamp: .sent(at: message.createdAt)
+            )
         case .agentText:
-            VStack(alignment: .leading, spacing: 4) {
-                PickyReportSidePanelMarker(sessionID: session.id, messageID: message.id)
-                agentTextBubble(
-                    message,
-                    in: group,
-                    latestAgentResponseOverride: latestAgentResponseOverride,
-                    rendersFullAgentResponseOverride: rendersFullAgentResponseOverride,
-                    latestResponseShortcutHintVisibleOverride: latestResponseShortcutHintVisibleOverride
-                )
-            }
+            agentTextBubble(
+                message,
+                in: group,
+                latestAgentResponseOverride: latestAgentResponseOverride,
+                rendersFullAgentResponseOverride: rendersFullAgentResponseOverride,
+                latestResponseShortcutHintVisibleOverride: latestResponseShortcutHintVisibleOverride
+            )
         case .typing:
             // Thinking never renders in the messenger transcript; the presence line
             // reports it instead (`PickyTurnBodyPolicy`).
@@ -631,6 +624,7 @@ struct PickyConversationListView: View {
             onOpenAsReport: openMessageReportAction(for: message),
             onCopyText: { viewModel.copyMessageText($0) },
             timestamp: .sent(at: message.createdAt),
+            reportDocumentID: PickyReportDocumentID.message(sessionID: session.id, messageID: message.id),
             isLatestAgentResponse: latestAgentResponseOverride ?? isLatestAgentResponse(message),
             rendersFullResponse: rendersFullAgentResponseOverride ?? PickyAgentResponseVisibilityPolicy.rendersFullResponse(
                 message: message,

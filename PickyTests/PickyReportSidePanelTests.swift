@@ -92,6 +92,42 @@ struct PickyReportSidePanelTests {
         #expect(PickyBubbleReportButtonLayout.topInset(bubbleHeight: 200, timeLabelHeight: 13, timeLabelBottomInset: 1) == 0)
     }
 
+    @Test func openingTheSidePanelPinsTheBubbleButtonWithoutResizingTheBubble() {
+        // The bubble whose message is in the panel shows its open button in the
+        // active state without hover. The row must keep its size, otherwise the
+        // transcript jumps when the panel opens or closes.
+        let state = PickyReportSidePanelState.shared
+        defer { state.setPresented(nil) }
+        state.setPresented(nil)
+        let documentID = PickyReportDocumentID.message(sessionID: "s", messageID: "m1")
+        let surface = PickyAgentBubbleSurfaceNSView()
+        surface.configure(
+            markdown: "## Cause\nThe session cookie name changed, so the fixture sent the old one.",
+            maxBubbleWidth: 400,
+            codeBlockMaxLines: 0,
+            showsShortcutBadge: false,
+            onOpenAsReport: {},
+            onCopyText: nil,
+            timestamp: .sent(at: Date(timeIntervalSince1970: 0)),
+            reportPanelSide: .left,
+            reportDocumentID: documentID
+        )
+        let closedSize = surface.measuredSize(forRootWidth: 400)
+        surface.frame = NSRect(origin: .zero, size: closedSize)
+        surface.layoutSubtreeIfNeeded()
+        #expect(!surface.isReportButtonVisible)
+
+        state.setPresented(document("m1"))
+        surface.layoutSubtreeIfNeeded()
+        #expect(surface.isReportButtonVisible)
+        #expect(surface.measuredSize(forRootWidth: 400) == closedSize)
+
+        state.setPresented(document("m2"))
+        surface.layoutSubtreeIfNeeded()
+        #expect(!surface.isReportButtonVisible)
+        #expect(surface.measuredSize(forRootWidth: 400) == closedSize)
+    }
+
     // MARK: - Pickle report windows
 
     @Test func pickleWindowAddsOneTabPerMessageAndRefreshesReopenedTabs() {

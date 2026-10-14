@@ -195,3 +195,32 @@ enum CompanionVoicePresentationReducer {
         return CompanionVoicePresentationState(voiceState: .idle, promptBubbleState: .hidden)
     }
 }
+
+/// Drops a spoken quick reply that repeats the previous one within a second.
+///
+/// The daemon can deliver the same final reply twice (for example a replayed
+/// event after a reconnect), and TTS would read it out twice. Every check
+/// records the reply, so a steady stream of repeats stays suppressed until a
+/// different reply or a gap longer than `window` breaks it.
+struct PickyQuickReplyTTSDeduplicator {
+    static let window: TimeInterval = 1.0
+
+    private var lastKey: String?
+    private var lastAt: Date?
+
+    mutating func isDuplicate(
+        contextID: String,
+        replyKind: PickyQuickReplyKind,
+        sessionID: String?,
+        text: String,
+        now: Date = Date()
+    ) -> Bool {
+        let key = [contextID, replyKind.rawValue, sessionID ?? "", text].joined(separator: "\u{1f}")
+        defer {
+            lastKey = key
+            lastAt = now
+        }
+        guard lastKey == key, let previous = lastAt else { return false }
+        return now.timeIntervalSince(previous) <= Self.window
+    }
+}

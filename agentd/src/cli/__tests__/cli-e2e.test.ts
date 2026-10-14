@@ -442,9 +442,9 @@ describe("picky CLI against a real agentd server", () => {
   });
 
   it("lets the main agent count and page more than 20 bridge Pickles through the daemon", async () => {
-    // 23 active + 2 archived summaries cross the real daemon bridge. The app
-    // answers in updatedAt order and moves Pickles between calls, as it does
-    // while they run; the walk must still visit each active Pickle once.
+    // 23 active + 2 archived summaries cross the real daemon bridge. Like the
+    // app, the bridge answers in updatedAt desc order and running Pickles move
+    // between calls; the walk must still visit each active Pickle once.
     const template = await supervisor.create(context("paging template"));
     const bridgeSessions: PickyAgentSession[] = Array.from({ length: 25 }, (_, index) => ({
       ...template,
@@ -459,11 +459,14 @@ describe("picky CLI against a real agentd server", () => {
     await connectApp(["pickleBridge", "externalEntry"], (event, socket) => {
       if (event.type === "pickleBridgeRequested") {
         bridgeCalls += 1;
-        const rotation = (bridgeCalls * 7) % bridgeSessions.length;
+        const moved = bridgeSessions.map((session, index) => ({
+          ...session,
+          updatedAt: new Date(Date.UTC(2026, 8, 2) + ((index * 7 + bridgeCalls * 5) % 25) * 1_000 + index).toISOString(),
+        }));
         sendAppCommand(socket, {
           type: "completePickleBridgeRequest",
           requestId: event.requestId,
-          sessions: [...bridgeSessions.slice(rotation), ...bridgeSessions.slice(0, rotation)],
+          sessions: moved.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
         });
       }
       if (event.type === "dockGroupsRequested") {
@@ -484,7 +487,9 @@ describe("picky CLI against a real agentd server", () => {
       if (!cursor) break;
     }
 
-    expect(rows.map((row) => row.split("\t")[0])).toEqual(bridgeSessions.slice(0, 23).map((session) => session.id));
+    const ids = rows.map((row) => row.split("\t")[0]);
+    expect(ids).toHaveLength(23);
+    expect([...ids].sort()).toEqual(bridgeSessions.slice(0, 23).map((session) => session.id));
     expect(footers).toEqual([
       expect.stringMatching(/^# total=23 scope=active \(not archived\) showing=1-10; next: /),
       expect.stringMatching(/^# total=23 scope=active \(not archived\) showing=11-20; next: /),

@@ -528,73 +528,97 @@ describe("picky cli", () => {
 
   describe("pickle-list totals and paging", () => {
     // 30 active + 5 archived Pickles. createdAt descends with the index, so
-    // the expected order is active-01, active-02, ... The app snapshot is
-    // reshuffled on every call, the way updatedAt-ordered snapshots move while
-    // Pickles run.
+    // the creation order is active-01, active-02, ... Like the app, the
+    // snapshot is sorted by updatedAt desc, and updatedAt changes on every
+    // call the way running Pickles move.
     const activeIds = Array.from({ length: 30 }, (_, index) => `active-${String(index + 1).padStart(2, "0")}`);
     const archivedIds = Array.from({ length: 5 }, (_, index) => `archived-${index + 1}`);
     let listCalls = 0;
+    let archivedMidWalk = new Set<string>();
 
     function fixtureSessions(): Record<string, unknown>[] {
       const sessions = [
         ...activeIds.map((id, index) => sessionFixture({
           id,
           title: index % 3 === 0 ? `Sentry triage ${id}` : `Release ${id}`,
+          archived: archivedMidWalk.has(id),
           createdAt: new Date(Date.UTC(2026, 8, 1) - index * 60_000).toISOString(),
-          updatedAt: new Date(Date.UTC(2026, 8, 2) + ((index * 7 + listCalls * 11) % 30) * 1_000).toISOString(),
+          updatedAt: new Date(Date.UTC(2026, 8, 2) + ((index * 7 + listCalls * 11) % 30) * 1_000 + index).toISOString(),
         })),
         ...archivedIds.map((id, index) => sessionFixture({
           id,
           title: `Sentry archived ${id}`,
           archived: true,
           createdAt: new Date(Date.UTC(2026, 7, 1) - index * 60_000).toISOString(),
+          updatedAt: new Date(Date.UTC(2026, 7, 2) + ((index * 3 + listCalls) % 5) * 1_000).toISOString(),
         })),
       ];
-      const rotation = (listCalls * 13) % sessions.length;
-      return [...sessions.slice(rotation), ...sessions.slice(0, rotation)];
+      return sessions.sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)));
     }
 
     beforeEach(() => {
       listCalls = 0;
+      archivedMidWalk = new Set();
       server.onCommand("listPickles", (command, send) => {
         listCalls += 1;
         send({ type: "pickleSessionsSnapshot", commandId: (command as { id: string }).id, sessions: fixtureSessions() });
       });
     });
 
-    async function walkJson(baseArgs: string[]): Promise<{ ids: string[]; totals: number[]; pages: number }> {
+    interface JsonPage { sessions: Array<{ id: string }>; total: number; nextCursor: string | null }
+
+    async function jsonPage(args: string[]): Promise<JsonPage> {
+      const result = await runCli(["pickle-list", "--json", ...args]);
+      expect(result.code).toBe(0);
+      return JSON.parse(result.stdout) as JsonPage;
+    }
+
+    async function walkJson(baseArgs: string[], betweenPages?: (page: number) => void): Promise<{ ids: string[]; totals: number[]; pages: number }> {
       const ids: string[] = [];
       const totals: number[] = [];
       let cursor: string | null | undefined;
       let pages = 0;
       do {
-        const result = await runCli(["pickle-list", "--json", ...baseArgs, ...(cursor ? ["--cursor", cursor] : [])]);
-        expect(result.code).toBe(0);
-        const parsed = JSON.parse(result.stdout) as { sessions: Array<{ id: string }>; total: number; nextCursor: string | null };
+        const parsed = await jsonPage([...baseArgs, ...(cursor ? ["--cursor", cursor] : [])]);
         ids.push(...parsed.sessions.map((session) => session.id));
         totals.push(parsed.total);
         cursor = parsed.nextCursor;
         pages += 1;
+        betweenPages?.(pages);
         expect(pages).toBeLessThan(20);
       } while (cursor);
       return { ids, totals, pages };
     }
 
-    it("walks every non-archived Pickle exactly once in creation order with a stable total", async () => {
+    it("keeps the app's recent-activity order on the first page", async () => {
+      listCalls = 1;
+      const appOrder = fixtureSessions().filter((session) => session.archived !== true).map((session) => session.id);
+      listCalls = 0;
+
+      const first = await jsonPage(["--limit", "7"]);
+
+      expect(first.sessions.map((session) => session.id)).toEqual(appOrder.slice(0, 7));
+      expect(first.total).toBe(30);
+    });
+
+    it("walks every non-archived Pickle exactly once with a stable total", async () => {
       const walk = await walkJson(["--limit", "7"]);
 
-      expect(walk.ids).toEqual(activeIds);
+      expect(walk.ids).toHaveLength(30);
+      expect([...walk.ids].sort()).toEqual(activeIds);
       expect(walk.pages).toBe(5);
       expect(new Set(walk.totals)).toEqual(new Set([30]));
     });
 
     it("counts and pages the archived and included scopes separately", async () => {
       const archived = await walkJson(["--archived", "--limit", "2"]);
-      expect(archived.ids).toEqual(archivedIds);
+      expect([...archived.ids].sort()).toEqual(archivedIds);
+      expect(archived.ids).toHaveLength(5);
       expect(new Set(archived.totals)).toEqual(new Set([5]));
 
       const all = await walkJson(["--include-archived", "--limit", "20"]);
-      expect(all.ids).toEqual([...activeIds, ...archivedIds]);
+      expect([...all.ids].sort()).toEqual([...activeIds, ...archivedIds].sort());
+      expect(all.ids).toHaveLength(35);
       expect(new Set(all.totals)).toEqual(new Set([35]));
     });
 
@@ -602,7 +626,8 @@ describe("picky cli", () => {
       const sentryActive = activeIds.filter((_, index) => index % 3 === 0);
       const walk = await walkJson(["--query", "sentry", "--limit", "4"]);
 
-      expect(walk.ids).toEqual(sentryActive);
+      expect([...walk.ids].sort()).toEqual(sentryActive);
+      expect(walk.ids).toHaveLength(10);
       expect(new Set(walk.totals)).toEqual(new Set([10]));
     });
 
@@ -611,6 +636,17 @@ describe("picky cli", () => {
 
       expect(walk.pages).toBe(3);
       expect(walk.ids).toHaveLength(30);
+    });
+
+    it("walks every Pickle once when the first page is larger than the cursor can remember", async () => {
+      activeIds.push(...Array.from({ length: 220 }, (_, index) => `active-x${String(index).padStart(3, "0")}`));
+      try {
+        const walk = await walkJson(["--limit", "201"]);
+        expect(walk.ids).toHaveLength(250);
+        expect(new Set(walk.ids).size).toBe(250);
+      } finally {
+        activeIds.splice(30);
+      }
     });
 
     it("lets the main agent count and list every Pickle through bounded text pages", async () => {
@@ -630,18 +666,25 @@ describe("picky cli", () => {
         if (!cursor) break;
       }
 
-      expect(rows.map((row) => row.split("\t")[0])).toEqual(activeIds);
+      const ids = rows.map((row) => row.split("\t")[0]);
+      expect(ids).toHaveLength(30);
+      expect([...ids].sort()).toEqual(activeIds);
       expect(footers).toEqual([
         expect.stringMatching(/^# total=30 scope=active \(not archived\) showing=1-20; next: /),
         "# total=30 scope=active (not archived) showing=21-30; end of list",
       ]);
+      expect(footers[0]!.length).toBeLessThan(600);
       expect(server.received.every((command) => (command as { type: string; caller?: string }).caller === "mainAgent")).toBe(true);
     });
 
     it("keeps plain text rows unchanged unless paging is requested", async () => {
+      listCalls = 1;
+      const appOrder = fixtureSessions().filter((session) => session.archived !== true).map((session) => session.id);
+      listCalls = 0;
+
       const plain = await runCli(["pickle-list"]);
       expect(plain.code).toBe(0);
-      expect(plain.stdout.trim().split("\n")).toHaveLength(30);
+      expect(plain.stdout.trim().split("\n").map((row) => row.split("\t")[0])).toEqual(appOrder);
       expect(plain.stdout).not.toContain("# total=");
 
       const paged = await runCli(["pickle-list", "--archived", "--query", "sentry", "--limit", "3"]);
@@ -649,23 +692,22 @@ describe("picky cli", () => {
     });
 
     it("neither repeats nor skips surviving Pickles when others are archived mid-walk", async () => {
-      const removed = new Set<string>();
-      server.onCommand("listPickles", (command, send) => {
-        listCalls += 1;
-        send({
-          type: "pickleSessionsSnapshot", commandId: (command as { id: string }).id,
-          sessions: fixtureSessions().map((session) => removed.has(session.id as string) ? { ...session, archived: true } : session),
-        });
+      let shownBeforeArchive: string[] = [];
+      const walk = await walkJson(["--limit", "8"], (page) => {
+        if (page !== 1) return;
+        listCalls = 1;
+        shownBeforeArchive = fixtureSessions().filter((session) => session.archived !== true).slice(0, 8).map((session) => String(session.id));
+        listCalls = page;
+        // One Pickle already shown and one not yet reached leave the active set.
+        archivedMidWalk = new Set([shownBeforeArchive[0]!, activeIds.find((id) => !shownBeforeArchive.includes(id))!]);
       });
 
-      const first = JSON.parse((await runCli(["pickle-list", "--json", "--limit", "10"])).stdout) as { sessions: Array<{ id: string }>; nextCursor: string };
-      // One Pickle already listed and one not yet reached leave the active set.
-      removed.add("active-05");
-      removed.add("active-15");
-      const second = JSON.parse((await runCli(["pickle-list", "--json", "--limit", "10", "--cursor", first.nextCursor])).stdout) as { sessions: Array<{ id: string }>; total: number };
-
-      expect(second.total).toBe(28);
-      expect(second.sessions.map((session) => session.id)).toEqual(activeIds.slice(10, 21).filter((id) => id !== "active-15"));
+      const survivors = activeIds.filter((id) => !archivedMidWalk.has(id));
+      const unreached = [...archivedMidWalk].find((id) => !shownBeforeArchive.includes(id))!;
+      expect(walk.ids).not.toContain(unreached);
+      expect(new Set(walk.ids).size).toBe(walk.ids.length);
+      expect(survivors.every((id) => walk.ids.includes(id))).toBe(true);
+      expect(walk.totals.slice(1).every((total) => total === 28)).toBe(true);
     });
 
     it("reports the total on an empty page", async () => {
@@ -676,8 +718,8 @@ describe("picky cli", () => {
     });
 
     it("rejects a cursor reused with different filters or a malformed cursor", async () => {
-      const first = JSON.parse((await runCli(["pickle-list", "--json", "--limit", "5"])).stdout) as { nextCursor: string };
-      const reused = await runCli(["pickle-list", "--json", "--archived", "--limit", "5", "--cursor", first.nextCursor]);
+      const first = await jsonPage(["--limit", "5"]);
+      const reused = await runCli(["pickle-list", "--json", "--archived", "--limit", "5", "--cursor", first.nextCursor!]);
       expect(reused.code).toBe(64);
       expect(reused.stderr).toContain("repeat the original options");
 

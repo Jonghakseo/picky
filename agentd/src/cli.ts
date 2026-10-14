@@ -15,6 +15,7 @@ import {
   pagePickleList,
   pickleListFilterFingerprint,
   PickleListCursorError,
+  type PickleListCursor,
   type PickleListScope,
 } from "./cli/pickle-list-page.js";
 
@@ -342,7 +343,7 @@ program
 
 program
   .command("pickle-list")
-  .description("List non-archived Pickle sessions shown in the Picky dock, newest created first, with the matching total and a cursor for the next page.")
+  .description("List non-archived Pickle sessions shown in the Picky dock, most recently active first, with the matching total and a cursor for the next page.")
   .option("--json", "Emit stable compact JSON for automation (safe allowlisted session, artifact, and dock-group fields)")
   .option("--raw-json", "Emit the legacy filtered session snapshot; may contain sensitive session details")
   .option("--include-archived", "Include archived Pickle sessions hidden from the Picky dock")
@@ -354,9 +355,10 @@ program
 Counting and paging:
   total counts every Pickle matching the archive scope and --query at the time
   of the call, across all pages: not archived by default, archived only with
-  --archived, both with --include-archived. Rows are ordered newest created
-  first, so following each next cursor visits every Pickle that exists for the
-  whole walk exactly once, even while running Pickles update. --json adds "total" and "nextCursor" (null on
+  --archived, both with --include-archived. The first page keeps recent-activity order; later pages continue in creation
+  order (newest first) and skip the rows already shown, so following each next
+  cursor visits every Pickle that exists for the whole walk exactly once, even
+  while running Pickles update. --json adds "total" and "nextCursor" (null on
   the last page). Text output ends with a "# total=..." line when --limit or
   --cursor is given, and always for main-agent calls.
 
@@ -831,7 +833,7 @@ function printSessionListText(sessions: PickyAgentSession[], groupBySessionId: M
   if (footer) process.stdout.write(`${footer}\n`);
 }
 
-function parseListCursor(raw: string | undefined, fingerprint: string): { createdAt: string; id: string } | undefined {
+function parseListCursor(raw: string | undefined, fingerprint: string): PickleListCursor | undefined {
   if (raw === undefined) return undefined;
   try {
     return decodePickleListCursor(raw.trim(), fingerprint);

@@ -618,7 +618,7 @@ settings.taskModels.details.apply
 | 문제 | 근거 | 조치 |
 |---|---|---|
 | 이름 입력창이 기본 macOS 테두리, 높이 약 22pt라 옆의 32pt 버튼과 어긋남 | Hub 컨트롤은 높이 32pt 이상, radius 8pt, 좌우 12pt | 공용 `pickyHubInputChrome`을 만들고, 잘못된 입력은 테두리를 danger 톤으로 바꾼다. 입력값은 regular 본문 굵기 |
-| 같은 원인의 Hub 입력 | MCP 서버 이름·Cloudflare 주소가 `.roundedBorder`, 설정 페이지의 경로·음성·API 키 입력이 예전 HUD 필드 | Hub에서는 같은 프레임(`pickySettingsFieldChrome`)을 쓰고 독립 Companion 패널은 기존 모양을 유지한다. 플러그인 검색창은 공용 프레임으로 정리한다 |
+| 같은 원인의 Hub 입력 | MCP 서버 이름·Cloudflare 주소가 `.roundedBorder`, 설정 페이지의 경로·음성·API 키 입력이 예전 HUD 필드 | Hub에서는 같은 프레임(`pickySettingsFieldChrome`)을 쓰고 독립 Companion 패널은 기존 모양을 유지한다. 플러그인 검색창은 공용 프레임으로 정리하되 기존 medium 굵기를 유지한다 |
 | 대화 헤더에 `이름 변경` 알약이 추가되며 세션 버튼 두 개가 두 줄로 줄바꿈 | 세션 동작과 설정 이동이 같은 줄에서 경쟁 | 이름 변경은 이름이 들어간 부제 옆 텍스트 링크로 옮긴다. 세션 버튼은 한 줄 고유 폭을 유지하고, 링크는 공간이 없을 때만 부제 아래로 내려간다. 부제와 버튼 사이 간격이 겹친 spacing 때문에 최소 48pt가 되던 것을 16pt로 바로잡고, 영어 부제를 간결하게 다듬었다 |
 | 설정 편집기가 저장할 것이 없어도 비활성 저장 버튼을 상시 표시 | 인지부하 최소화, 다른 설정의 수정 시 저장 표시 | 수정 중일 때만 저장·취소를 보인다. 가로 배치에서는 버튼 폭을 미리 확보해 첫 입력 때 입력창이 줄어들지 않는다. 쉬고 있을 때 같은 자리에 `Picky로 되돌리기`를 둔다 |
 | 상태 문구가 입력창과 16pt 간격 | 관련 요소 8pt | 8pt |
@@ -635,4 +635,4 @@ settings.taskModels.details.apply
 
 마우스 hover, 키보드 포커스 링, IME, VoiceOver는 정적 렌더의 범위 밖이다. MCP 서버 추가 대화상자는 렌더 장면이 없어 같은 공용 프레임을 쓰는 다른 입력으로 대신 확인했다.
 
-검증 결과는 다음과 같다. 이름 편집기, Hub 계약 스위트(페이지 마운트·설정 런타임·설정 그룹·레이아웃·모달), 가이드 카탈로그, Hub 갤러리 스위트를 합친 66개 중 65개가 통과했다. 실패한 1개는 `recommendationNoticeRendersAcrossInstalledStates`의 OCR 판정이다. 렌더에는 `Generative UI`가 정상으로 그려지지만 OCR이 `Generative uI`로 읽는다. 이 추천 알림 컴포넌트는 이번 변경에서 수정하지 않았다. 기준 커밋에서 같은 테스트를 실행해 비교하지는 않았다. 번역 누락, UI 토큰, 아키텍처, 테스트 데스크톱 격리 가드는 통과했다. 줄어든 `CompanionPanelSettingsView.swift`의 크기 상한 고정값은 1790으로 낮췄다.
+검증 결과는 다음과 같다. 이름 편집기, Hub 계약 스위트(페이지 마운트·설정 런타임·설정 그룹·레이아웃·모달), 가이드 카탈로그, Hub 갤러리 스위트 66개를 실행했다. 처음에는 `recommendationNoticeRendersAcrossInstalledStates`의 OCR 판정이 실패해 추천 알림과 무관하다고 기록했지만, 이는 틀렸다. 플러그인 검색창의 입력 굵기를 regular로 바꾼 것이 원인이었다. medium으로 되돌리자 통과했으므로 검색창은 기존 굵기를 유지한다. 번역 누락, UI 토큰, 아키텍처, 테스트 데스크톱 격리 가드는 통과했다. 줄어든 `CompanionPanelSettingsView.swift`의 크기 상한 고정값은 1790으로 낮췄다.

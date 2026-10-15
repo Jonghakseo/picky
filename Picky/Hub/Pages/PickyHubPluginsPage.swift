@@ -184,7 +184,7 @@ struct PickyHubPluginsPage: View {
                     .accessibilityHidden(true)
                 TextField("hub.plugins.search.placeholder", text: $catalog.query)
                     .textFieldStyle(.plain)
-                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .focused($searchFocused)
                     .accessibilityLabel(Text("hub.plugins.search.placeholder"))

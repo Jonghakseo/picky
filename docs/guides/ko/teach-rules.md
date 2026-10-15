@@ -24,6 +24,6 @@ Picky는 이번 요청에 규칙을 따르면서 AGENTS.md에 규칙을 적고, 
 
 ## 3
 
-규칙은 Picky 작업 폴더의 AGENTS.md(기본 위치 ~/Library/Application Support/Picky/Workspace)에 남고, 다음 메인 세션부터 자동으로 적용돼요. 이 파일은 직접 열어 고쳐도 돼요.
+규칙은 메인 에이전트 작업 폴더의 AGENTS.md(기본 위치 ~/Library/Application Support/Picky/Workspace)에 남고, 다음 메인 세션부터 자동으로 적용돼요. 이 파일은 직접 열어 고쳐도 돼요.
 
 ![Picky에게 규칙 가르치기 (3)](../../../Picky/Resources/HubGuides/guide-teach-rules-3-ko.png)

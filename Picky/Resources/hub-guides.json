@@ -443,8 +443,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Open the settings chip (model and thinking level) under the card to find “When done”. Turn on “Send a macOS notification” and you get an alert when this Pickle finishes; “Report to Main Picky” tells Main Picky instead. Both are off by default.",
-          "ko" : "카드 아래 설정 칩(모델·생각 수준)을 열면 '완료되면' 항목이 있어요. 'macOS 알림 보내기'를 켜면 이 Pickle이 끝날 때 알림이 와요. 'Main Picky에 보고'는 완료를 Main Picky에게 전해요. 기본은 둘 다 꺼져 있어요."
+          "en" : "Open the settings chip (model and thinking level) under the card to find “When done”. Turn on “Send a macOS notification” and you get an alert when this Pickle finishes; “Report to the main agent” reports completion to the main agent instead. Both are off by default.",
+          "ko" : "카드 아래 설정 칩(모델·생각 수준)을 열면 '완료되면' 항목이 있어요. 'macOS 알림 보내기'를 켜면 이 Pickle이 끝날 때 알림이 와요. '메인 에이전트에 보고'는 완료를 메인 에이전트에게 전해요. 기본은 둘 다 꺼져 있어요."
         },
         "media" : {
           "en" : "guide-notify-done-1-en.gif",
@@ -489,8 +489,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Click the Pickle badge in the card header once, or press Cmd + K. The composer says \"The next Picky voice or quick text input goes to this Pickle\", and the first request you send with Push-to-Talk or Quick Input goes to that Pickle along with your screen context. The target clears after one delivery.",
-          "ko" : "Pickle 카드 머리글의 Pickle 배지를 한 번 누르거나 Cmd + K를 눌러요. 입력창에 '다음 Picky 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요'가 뜨고, 눌러서 말하기나 빠른 입력으로 보낸 첫 요청이 화면 정보와 함께 그 Pickle로 가요. 한 번 보내면 대상은 풀려요."
+          "en" : "Click the Pickle badge in the card header once, or press Cmd + K. The composer says \"The next voice or quick text input goes to this Pickle\", and the first request you send with Push-to-Talk or Quick Input goes to that Pickle along with your screen context. The target clears after one delivery.",
+          "ko" : "Pickle 카드 머리글의 Pickle 배지를 한 번 누르거나 Cmd + K를 눌러요. 입력창에 '다음 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요'가 뜨고, 눌러서 말하기나 빠른 입력으로 보낸 첫 요청이 화면 정보와 함께 그 Pickle로 가요. 한 번 보내면 대상은 풀려요."
         },
         "media" : {
           "en" : "guide-arm-pickle-1-en.gif",
@@ -509,8 +509,8 @@
       },
       {
         "caption" : {
-          "en" : "You can also right-click (or Control-click) a Pickle icon in the Dock. \"Pin Picky Input to This Pickle\" keeps routing there, and \"Send Next Picky Input to This Pickle\" does it once. To stop, choose \"Unpin Picky Input\".",
-          "ko" : "Dock에서 Pickle 아이콘을 오른쪽 클릭(또는 Control-클릭)해도 돼요. 'Picky 입력을 이 Pickle에 고정'은 계속, '다음 Picky 입력을 이 Pickle로 보내기'는 한 번만 보내요. 고정을 풀 땐 'Picky 입력 고정 해제'를 골라요."
+          "en" : "You can also right-click (or Control-click) a Pickle icon in the Dock. \"Pin Input to This Pickle\" keeps routing there, and \"Send Next Input to This Pickle\" does it once. To stop, choose \"Unpin Input\".",
+          "ko" : "Dock에서 Pickle 아이콘을 오른쪽 클릭(또는 Control-클릭)해도 돼요. '입력을 이 Pickle에 고정'은 계속, '다음 입력을 이 Pickle로 보내기'는 한 번만 보내요. 고정을 풀 땐 '입력 고정 해제'를 골라요."
         },
         "media" : {
           "en" : "guide-arm-pickle-3-en.gif",
@@ -519,8 +519,8 @@
       }
     ],
     "summary" : {
-      "en" : "Send a voice or Quick Input request straight to the Pickle you choose instead of Picky.",
-      "ko" : "음성이나 빠른 입력을 Picky 대신 내가 고른 Pickle에게 바로 보내요."
+      "en" : "Send a voice or Quick Input request straight to the Pickle you choose instead of the main agent.",
+      "ko" : "음성이나 빠른 입력을 메인 에이전트 대신 내가 고른 Pickle에게 바로 보내요."
     },
     "title" : {
       "en" : "Send your next input to one Pickle",
@@ -627,8 +627,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "In Hub Quick Start, choose a task and click Start. To pick the folder yourself, click \"Start in another folder…\". Only Learn an app runs in your Picky conversation instead of a new Pickle.",
-          "ko" : "Hub의 빠른 시작에서 하고 싶은 작업을 골라 시작하기를 눌러요. 폴더를 직접 정하려면 '다른 폴더에서 시작…'을 눌러요. 앱 사용법 배우기만 새 Pickle 대신 Picky 대화에서 진행돼요."
+          "en" : "In Hub Quick Start, choose a task and click Start. To pick the folder yourself, click \"Start in another folder…\". Only Learn an app runs in your main-agent conversation instead of a new Pickle.",
+          "ko" : "Hub의 빠른 시작에서 하고 싶은 작업을 골라 시작하기를 눌러요. 폴더를 직접 정하려면 '다른 폴더에서 시작…'을 눌러요. 앱 사용법 배우기만 새 Pickle 대신 메인 에이전트 대화에서 진행돼요."
         },
         "media" : {
           "en" : "guide-quick-start-1-en.gif",
@@ -729,8 +729,8 @@
       },
       {
         "caption" : {
-          "en" : "The rule stays in AGENTS.md in Picky's workspace (~/Library/Application Support/Picky/Workspace by default) and applies from the next main session. You can also open and edit the file yourself.",
-          "ko" : "규칙은 Picky 작업 폴더의 AGENTS.md(기본 위치 ~/Library/Application Support/Picky/Workspace)에 남고, 다음 메인 세션부터 자동으로 적용돼요. 이 파일은 직접 열어 고쳐도 돼요."
+          "en" : "The rule stays in AGENTS.md in the main-agent workspace (~/Library/Application Support/Picky/Workspace by default) and applies from the next main session. You can also open and edit the file yourself.",
+          "ko" : "규칙은 메인 에이전트 작업 폴더의 AGENTS.md(기본 위치 ~/Library/Application Support/Picky/Workspace)에 남고, 다음 메인 세션부터 자동으로 적용돼요. 이 파일은 직접 열어 고쳐도 돼요."
         },
         "media" : {
           "en" : "guide-teach-rules-3-en.png",
@@ -857,8 +857,8 @@
       },
       {
         "caption" : {
-          "en" : "The new server appears with its connection state and tool count. Set Available to → Main Picky only and Pickles won't use it. Changes apply to live sessions automatically.",
-          "ko" : "추가한 서버는 연결 상태와 도구 수와 함께 목록에 나타나요. 사용 범위를 메인 Picky만으로 바꾸면 Pickle에서는 이 서버를 쓰지 않아요. 변경은 실행 중인 세션에 자동으로 적용돼요."
+          "en" : "The new server appears with its connection state and tool count. Set Available to → Main agent only and Pickles won't use it. Changes apply to live sessions automatically.",
+          "ko" : "추가한 서버는 연결 상태와 도구 수와 함께 목록에 나타나요. 사용 범위를 메인 에이전트만으로 바꾸면 Pickle에서는 이 서버를 쓰지 않아요. 변경은 실행 중인 세션에 자동으로 적용돼요."
         },
         "media" : {
           "en" : "guide-mcp-servers-2-en.png",
@@ -867,8 +867,8 @@
       }
     ],
     "summary" : {
-      "en" : "Add an MCP server and choose whether only main Picky can use it.",
-      "ko" : "MCP 서버를 추가하고, 메인 Picky만 쓰게 할지 정해요."
+      "en" : "Add an MCP server and choose whether only the main agent can use it.",
+      "ko" : "MCP 서버를 추가하고, 메인 에이전트만 쓰게 할지 정해요."
     },
     "title" : {
       "en" : "Connect an MCP server",

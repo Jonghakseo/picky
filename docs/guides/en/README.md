@@ -24,7 +24,7 @@ Read the same instructions, GIFs, and screenshots as the in-app guides, here on 
 
 ## Intermediate
 
-- [Send your next input to one Pickle](arm-pickle.md): Send a voice or Quick Input request straight to the Pickle you choose instead of Picky.
+- [Send your next input to one Pickle](arm-pickle.md): Send a voice or Quick Input request straight to the Pickle you choose instead of the main agent.
 - [Attach files, and use @ and / suggestions](attach-mention.md): Drop in files, then pick files with @ and commands with /.
 - [Check the results](results.md): Read a finished Pickle's reply as a report and see which tools it ran.
 - [Start your first task from Quick Start](quick-start.md): Pick a task in Hub Quick Start and Picky asks for what it needs, one question at a time.
@@ -35,6 +35,6 @@ Read the same instructions, GIFs, and screenshots as the in-app guides, here on 
 - [Teach Picky a rule](teach-rules.md): Tell Picky a rule to keep, and it writes the rule into AGENTS.md.
 - [Continue in your terminal](terminal-resume.md): Continue a Pickle's Pi session in your own terminal, then bring the work back to its card.
 - [Scheduled jobs](scheduled-jobs.md): Create a recurring job by asking, then check its runs and plan in the Hub calendar.
-- [Connect an MCP server](mcp-servers.md): Add an MCP server and choose whether only main Picky can use it.
+- [Connect an MCP server](mcp-servers.md): Add an MCP server and choose whether only the main agent can use it.
 - [Continue on your phone](phone-access.md): Turn on web access and pair your phone to check on Pickles while you're away.
 - [Hand a Pi session to Picky](pi-handoff.md): Hand the work from a Pi terminal to a new Pickle and keep going.

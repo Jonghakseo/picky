@@ -1127,12 +1127,8 @@ final class PickyHubRenderGalleryFixture {
         self.defaults = defaults
         self.defaultsSuiteName = defaultsSuite
 
-        let settingsStore = PickySettingsStore(appSupportRoot: temporaryRoot)
-        var initialSettings = settingsStore.load()
-        initialSettings.mainAgentNameSetupCompleted = mainAgentNameSetupCompleted
-        initialSettings.mainAgentDisplayName = mainAgentDisplayName
-        try settingsStore.save(initialSettings)
-        let mainAgentIdentity = PickyMainAgentIdentityStore(settingsStore: settingsStore)
+        let (settingsStore, mainAgentIdentity) = try Self.makeSettings(
+            root: temporaryRoot, nameSetupCompleted: mainAgentNameSetupCompleted, displayName: mainAgentDisplayName)
         self.mainAgentIdentity = mainAgentIdentity
         let client = PickyHubRenderGalleryClient(snapshot: snapshot ?? Self.statisticsSnapshot)
         let selectionStore = PickyHubRenderGallerySelectionStore()
@@ -1340,6 +1336,21 @@ final class PickyHubRenderGalleryFixture {
             pluginCatalog: pluginCatalog,
             remoteAccess: remoteAccess
         )
+    }
+
+    /// Temporary settings file holding the main-agent name state the scene
+    /// needs, and the writable identity that reads it.
+    private static func makeSettings(
+        root: URL,
+        nameSetupCompleted: Bool,
+        displayName: String
+    ) throws -> (PickySettingsStore, PickyMainAgentIdentityStore) {
+        let store = PickySettingsStore(appSupportRoot: root)
+        var settings = store.load()
+        settings.mainAgentNameSetupCompleted = nameSetupCompleted
+        settings.mainAgentDisplayName = displayName
+        try store.save(settings)
+        return (store, PickyMainAgentIdentityStore(settingsStore: store))
     }
 
     func readPersistedSettings() -> PickySettings {

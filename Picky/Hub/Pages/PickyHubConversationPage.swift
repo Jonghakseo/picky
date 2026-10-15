@@ -69,10 +69,15 @@ private struct PickyHubConversationTimeline: View {
                     headerActions
                 }
             } else {
-                HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
+                // The spacer alone sets the minimum 16pt gap. Stack spacing on
+                // both sides of it would triple the gap and squeeze the subtitle.
+                HStack(alignment: .top, spacing: 0) {
                     headerText
                     Spacer(minLength: PickyHubTheme.Spacing.field)
+                    // Session actions keep single-line labels; the text column
+                    // takes the rest, so the rename link fits beside the subtitle.
                     headerActions
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
@@ -86,17 +91,43 @@ private struct PickyHubConversationTimeline: View {
                 .tracking(-0.8)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            // The name is user text: shown verbatim, ellipsized on a narrow
-            // header, with the full name available on hover.
-            Text(verbatim: L10n.t("hub.page.conversation.subtitle", identity.displayName))
-                .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .lineLimit(2)
-                .truncationMode(.tail)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(identity.displayName)
-                .pickyHubSelectableText()
+            // The rename entry point sits next to the name it changes and
+            // drops below the subtitle only when the line has no room. The
+            // trailing action row stays for session actions.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                    subtitle
+                    changeNameLink
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    subtitle
+                    changeNameLink
+                        // The link pads its label by 4pt. Shift it without moving
+                        // the column, so the label lines up with the subtitle.
+                        .offset(x: -DS.Spacing.space1)
+                }
+            }
         }
+    }
+
+    /// The name is user text: shown verbatim, ellipsized on a narrow header,
+    /// with the full name available on hover.
+    private var subtitle: some View {
+        Text(verbatim: L10n.t("hub.page.conversation.subtitle", identity.displayName))
+            .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            .lineLimit(2)
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(identity.displayName)
+            .pickyHubSelectableText()
+    }
+
+    /// Opens the one shared editor in Hub settings. The label is fixed text,
+    /// so a long name never changes the link's size or hit area.
+    private var changeNameLink: some View {
+        PickyHubTextLink(title: "mainAgent.name.change", action: onChangeName)
+            .accessibilityValue(Text(verbatim: identity.displayName))
     }
 
     @ViewBuilder
@@ -114,15 +145,6 @@ private struct PickyHubConversationTimeline: View {
 
     @ViewBuilder
     private var sessionActionButtons: some View {
-        // Opens the one shared editor in Hub settings. The label is fixed text,
-        // so a long name never changes this button's size or hit area.
-        PickyHubPillButton(
-            title: "mainAgent.name.change",
-            systemImage: "pencil",
-            action: onChangeName
-        )
-        .help(identity.displayName)
-        .accessibilityValue(Text(verbatim: identity.displayName))
         if conversation.sessionInfo.canOpenInPi {
             PickyHubPillButton(
                 title: didCopyResumeCommand ? "hub.conversation.copied" : "hub.conversation.copyResume",

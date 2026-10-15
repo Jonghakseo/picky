@@ -184,15 +184,12 @@ struct PickyHubPluginsPage: View {
                     .accessibilityHidden(true)
                 TextField("hub.plugins.search.placeholder", text: $catalog.query)
                     .textFieldStyle(.plain)
-                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .focused($searchFocused)
                     .accessibilityLabel(Text("hub.plugins.search.placeholder"))
             }
-            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
-            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
-            .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas)
-            .pickyHubFocusRing(isFocused: searchFocused, cornerRadius: PickyHubTheme.Radius.control)
+            .pickyHubInputChrome(isFocused: searchFocused)
 
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                 Text("hub.plugins.category.label")

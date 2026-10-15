@@ -332,6 +332,44 @@ extension View {
     }
 }
 
+// MARK: - Text input chrome
+
+/// Frame for every Hub text field: the shared control height and inset,
+/// control radius, canvas fill, and border, so a field lines up with the
+/// 32pt buttons beside it. A rejected entry swaps the border for the danger
+/// tone, and keyboard focus uses the ring of the other custom Hub controls.
+/// The call site keeps the text role, because names, URLs, and identifiers
+/// use different fonts.
+struct PickyHubInputChrome: ViewModifier {
+    let isFocused: Bool
+    var isInvalid = false
+    /// A field that grows to several lines keeps a vertical inset; a single
+    /// line is centered in the control height instead.
+    var isMultiline = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+            .padding(.vertical, isMultiline ? DS.Spacing.space2 : 0)
+            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+            .pickyHubCard(
+                radius: PickyHubTheme.Radius.control,
+                fill: PickyHubTheme.Colors.canvas,
+                border: isInvalid ? PickyHubTheme.Colors.danger : PickyHubTheme.Colors.border
+            )
+            .opacity(isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
+            .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+    }
+}
+
+extension View {
+    /// Apply to a `.plain` text field, or to a row that holds one with an icon.
+    func pickyHubInputChrome(isFocused: Bool, isInvalid: Bool = false, isMultiline: Bool = false) -> some View {
+        modifier(PickyHubInputChrome(isFocused: isFocused, isInvalid: isInvalid, isMultiline: isMultiline))
+    }
+}
+
 // MARK: - Buttons
 
 /// Outline pill with Action Blue text (mockup `.action-button`).
@@ -430,7 +468,7 @@ struct PickyHubButton: View {
             RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
                 .stroke(borderColor, lineWidth: 1)
         )
-        .opacity(parentEnabled && !isBusy && isEnabled ? (isPressed ? 0.8 : 1) : 0.55)
+        .opacity(parentEnabled && !isBusy && isEnabled ? (isPressed ? 0.8 : 1) : PickyHubTheme.Control.disabledOpacity)
         .offset(y: isPressed && !reduceMotion ? 1 : 0)
         .overlay {
             PickyHubNativeButton(accessibilityLabel: titleIsLiteral ? title : L10n.t(title),
@@ -521,7 +559,7 @@ struct PickyHubPressStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.55)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : PickyHubTheme.Control.disabledOpacity)
             .offset(y: configuration.isPressed && !reduceMotion ? 1 : 0)
             .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: configuration.isPressed)
     }

@@ -288,6 +288,7 @@ private struct PickyHubMcpAddServerDialog: View {
     @State private var scope: PickyMcpScope = .all
     @State private var error: String?
     @State private var isAdding = false
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
@@ -295,9 +296,12 @@ private struct PickyHubMcpAddServerDialog: View {
 
             field(title: "hub.mcp.add.name", hint: "hub.mcp.add.name.hint") {
                 TextField("", text: $name, prompt: Text(verbatim: "sentry"))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular, design: .monospaced)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .focused($isNameFocused)
                     .accessibilityLabel(Text("hub.mcp.add.name"))
+                    .pickyHubInputChrome(isFocused: isNameFocused)
             }
 
             field(title: "hub.mcp.add.config", hint: "hub.mcp.add.config.hint") {

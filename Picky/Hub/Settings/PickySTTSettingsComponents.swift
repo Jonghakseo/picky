@@ -300,6 +300,8 @@ struct PickyVoiceFieldStyle {
     let labelColor: Color
     let supportingColor: Color
     let menuMaxWidth: CGFloat
+    /// True inside the Hub: fields use the shared Hub input frame.
+    let usesHubChrome: Bool
 
     func label(_ key: LocalizedStringKey) -> some View {
         Text(key).font(labelFont).foregroundColor(labelColor)
@@ -329,12 +331,7 @@ struct PickySTTKeySection: View {
                     .textFieldStyle(.plain)
                     .font(PickyHUDTypography.supportingMonospacedMedium)
                     .foregroundColor(DS.Colors.textSecondary)
-                    .padding(.horizontal, 9) // design-token-exception: matches the existing voice settings field inset
-                    .padding(.vertical, DS.Spacing.space2)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                            .stroke(isInvalid ? DS.Colors.destructiveText : DS.Colors.borderSubtle.opacity(0.6), lineWidth: isInvalid ? 1 : 0.5)
-                    )
+                    .pickySettingsFieldChrome(usesHubChrome: style.usesHubChrome, isInvalid: isInvalid)
                     .onChange(of: apiKey) { _, _ in onDraftChange() }
                     .onSubmit(onCommit)
                     .frame(maxWidth: 420)
@@ -442,12 +439,7 @@ struct PickySTTVocabularySection: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .padding(.horizontal, 9) // design-token-exception: matches the existing voice settings field inset
-                .padding(.vertical, DS.Spacing.space2)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-                )
+                .pickySettingsFieldChrome(usesHubChrome: style.usesHubChrome, isMultiline: true)
                 .onChange(of: terms) { _, _ in onDraftChange() }
                 .onSubmit(onCommit)
             Text("settings.voice.stt.vocabulary.note")

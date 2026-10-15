@@ -371,7 +371,8 @@ struct PickyHubRenderGalleryTests {
         conversationHost.frame = NSRect(x: 0, y: 0, width: 1020, height: 720)
         conversationHost.layoutSubtreeIfNeeded()
         let conversationFields = textFields(in: conversationHost).filter(\.isSelectable)
-        #expect(conversationFields.contains { $0.stringValue == "Pick up the most recent conversation with Picky." })
+        let subtitle = L10n.t("hub.page.conversation.subtitle", PickyMainAgentNamePolicy.defaultName)
+        #expect(conversationFields.contains { $0.stringValue == subtitle })
         #expect(conversationFields.allSatisfy { $0.stringValue != "Recent Conversation" })
     }
 
@@ -569,6 +570,7 @@ struct PickyHubRenderGalleryTests {
         }
 
         try renderMainAgentNameScenes(to: output.appendingPathComponent("main-agent-name", isDirectory: true))
+        try renderSettingsFieldScenes(to: output.appendingPathComponent("settings-fields", isDirectory: true))
 
         // Full-page inspection catches inconsistencies below the first
         // viewport; enlarged narrow scenes exercise every page's reflow.
@@ -793,29 +795,37 @@ struct PickyHubRenderGalleryTests {
         return pages + tabs + dialogs
     }
 
-    /// Production name editor in the states a reviewer needs: default, a
-    /// 24-character name, rejected input, and the first-run dashboard card.
+    /// Production name editor in the states a reviewer needs: untouched, mid-edit,
+    /// a saved custom name with its reset link, a 24-character name, rejected
+    /// input, the first-run dashboard card, and the conversation header with
+    /// the default and a 24-character name.
     private func renderMainAgentNameScenes(to output: URL) throws {
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let settled = try PickyHubRenderGalleryFixture()
         let firstRun = try PickyHubRenderGalleryFixture(mainAgentNameSetupCompleted: false)
+        let customName = try PickyHubRenderGalleryFixture(mainAgentDisplayName: "루미")
+        let longName = try PickyHubRenderGalleryFixture(mainAgentDisplayName: "Lumi, Research Assistant")
         defer {
-            settled.removeTemporaryState()
-            firstRun.removeTemporaryState()
+            for fixture in [settled, firstRun, customName, longName] { fixture.removeTemporaryState() }
         }
 
         struct EditorState {
             let name: String
             let style: PickyMainAgentNameEditor.Style
+            let fixture: PickyHubRenderGalleryFixture
             let initialDraft: String?
             let size: CGSize
         }
         let states = [
-            EditorState(name: "default", style: .settings, initialDraft: nil, size: CGSize(width: 560, height: 150)),
-            EditorState(name: "long-name", style: .settings, initialDraft: String(repeating: "가", count: 24), size: CGSize(width: 560, height: 150)),
-            EditorState(name: "empty-error", style: .settings, initialDraft: "", size: CGSize(width: 560, height: 190)),
-            EditorState(name: "too-long-error", style: .settings, initialDraft: String(repeating: "가", count: 25), size: CGSize(width: 560, height: 190)),
-            EditorState(name: "onboarding", style: .onboarding, initialDraft: nil, size: CGSize(width: 560, height: 220)),
+            EditorState(name: "default", style: .settings, fixture: settled, initialDraft: nil, size: CGSize(width: 560, height: 120)),
+            EditorState(name: "edited", style: .settings, fixture: settled, initialDraft: "루미", size: CGSize(width: 560, height: 120)),
+            EditorState(name: "custom-name", style: .settings, fixture: customName, initialDraft: nil, size: CGSize(width: 560, height: 120)),
+            EditorState(name: "long-name", style: .settings, fixture: settled, initialDraft: String(repeating: "가", count: 24), size: CGSize(width: 560, height: 120)),
+            EditorState(name: "empty-error", style: .settings, fixture: settled, initialDraft: "", size: CGSize(width: 560, height: 150)),
+            EditorState(name: "too-long-error", style: .settings, fixture: settled, initialDraft: String(repeating: "가", count: 25), size: CGSize(width: 560, height: 150)),
+            EditorState(name: "narrow-edited", style: .settings, fixture: settled, initialDraft: "루미", size: CGSize(width: 380, height: 160)),
+            EditorState(name: "narrow-custom-name", style: .settings, fixture: customName, initialDraft: nil, size: CGSize(width: 380, height: 160)),
+            EditorState(name: "onboarding", style: .onboarding, fixture: firstRun, initialDraft: nil, size: CGSize(width: 560, height: 180)),
         ]
         for (choice, language, locale) in [
             (PickyLanguage.english, "en", Locale(identifier: "en_US_POSIX")),
@@ -824,7 +834,7 @@ struct PickyHubRenderGalleryTests {
             try LocaleManager.shared.withTemporaryChoiceForTesting(choice) {
                 for appearance in [Appearance.dark, .light] {
                     for state in states {
-                        let fixture = state.style == .onboarding ? firstRun : settled
+                        let fixture = state.fixture
                         let root = PickyAppFontScaleRoot(store: fixture.fontScaleStore) {
                             PickyMainAgentNameEditor(
                                 identity: fixture.mainAgentIdentity,
@@ -866,6 +876,79 @@ struct PickyHubRenderGalleryTests {
                     let rendered = try render(scene, fixture: firstRun, locale: locale)
                     try validate(rendered.bitmap, for: scene)
                     try rendered.png.write(to: output.appendingPathComponent(scene.name), options: .atomic)
+                }
+                // The conversation header: the rename link beside the name,
+                // and the session actions on their own row of pills.
+                for (label, fixture) in [("default", settled), ("long", longName)] {
+                    for (appearance, size, widthClass) in [
+                        (Appearance.dark, PickyHubTheme.Layout.defaultWindowSize, "wide"),
+                        (.light, PickyHubTheme.Layout.defaultWindowSize, "wide"),
+                        (.dark, PickyHubTheme.Layout.minimumWindowSize, "narrow"),
+                    ] {
+                        fixture.navigator.select(.conversation)
+                        fixture.dependencies.modalHost.dismiss()
+                        let scene = Scene(
+                            page: .conversation,
+                            name: "hub-conversationName-\(label)-\(widthClass)-\(appearance.rawValue)-\(language).png",
+                            appearance: appearance,
+                            logicalSize: size,
+                            widthClass: widthClass
+                        )
+                        let rendered = try render(scene, fixture: fixture, locale: locale)
+                        try validate(rendered.bitmap, for: scene)
+                        try rendered.png.write(to: output.appendingPathComponent(scene.name), options: .atomic)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Shared settings fields that the default Apple Speech fixture hides: the
+    /// STT key field and the multi-line vocabulary field, in the Hub frame and
+    /// in the standalone Companion panel's compact field.
+    private func renderSettingsFieldScenes(to output: URL) throws {
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let size = CGSize(width: 620, height: 330)
+        for (label, usesHubChrome) in [("hub", true), ("standalone", false)] {
+            let style = PickyVoiceFieldStyle(
+                labelFont: usesHubChrome ? PickyHUDTypography.labelSemibold : PickyHUDTypography.metaSemibold,
+                labelColor: usesHubChrome ? PickyHubTheme.Colors.textPrimary : DS.Colors.textTertiary,
+                supportingColor: usesHubChrome ? PickyHubTheme.Colors.textSecondary : DS.Colors.textTertiary,
+                menuMaxWidth: 320,
+                usesHubChrome: usesHubChrome
+            )
+            for appearance in [Appearance.dark, .light] {
+                let root = VStack(alignment: .leading, spacing: DS.Spacing.space4) {
+                    PickySTTKeySection(
+                        provider: .openai,
+                        label: "settings.voice.openai.stt.apiKey",
+                        placeholder: "sk-…",
+                        apiKey: .constant("sk-gallery-1234"),
+                        style: style,
+                        checkRequest: { (OpenAIAudioConfiguration(apiKey: "sk-gallery-1234"), "gpt-4o-transcribe") },
+                        onDraftChange: {},
+                        onCommit: {}
+                    )
+                    PickySTTVocabularySection(
+                        terms: .constant("Picky, Pickle, SwiftUI\nXcode, Vercel"),
+                        includesContextTerms: .constant(true),
+                        style: style,
+                        onDraftChange: {},
+                        onCommit: {}
+                    )
+                }
+                .padding(PickyHubTheme.Spacing.cardInset)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .background(usesHubChrome ? PickyHubTheme.Colors.surface : DS.Colors.surface1)
+                .environment(\.pickyHubTypographyEnabled, usesHubChrome)
+                .environment(\.locale, Locale(identifier: "ko_KR"))
+                .preferredColorScheme(appearance.colorScheme)
+                try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+                    let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+                        root, logicalSize: size, scale: Self.renderScale, appearance: appearance.nsAppearance
+                    ))
+                    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                    try png.write(to: output.appendingPathComponent("stt-fields-\(label)-\(appearance.rawValue).png"), options: .atomic)
                 }
             }
         }

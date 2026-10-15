@@ -613,6 +613,37 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
 - lockfile 변화는 Pi 계열 패키지(`chord`, `pi-agent-core`, `pi-codemode`, `pi-mcp`,
   `pi-telemetry` 포함)뿐이다.
 
+### 1.1.0 -> 1.2.0
+
+공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md).
+`pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. 제거·이름 변경된 공개 API 중 Picky가 쓰는 것은 없다.
+
+- `before_agent_start`가 `pi.sendMessage(..., { triggerTurn: true })`로 시작한 run에서도 불리고,
+  `BeforeAgentStartEvent`가 `messageType` union이 됐다(#10739). Picky 핸들러
+  (`picky-runtime-contract-extension.ts`, `task/worker-bridge.ts`, `task/picky-task-runtime.ts`,
+  vendored subagent `handleBeforeAgentStart`)는 모두 `systemPrompt`·`systemPromptOptions`·`ctx`만
+  쓰고 `prompt`·`images`를 읽지 않는다. custom-message run에도 runtime contract와 Task worker
+  지침이 붙는 것은 의도한 방향이라 코드 변경 없이 받는다.
+- run 시작 중에도 세션이 busy로 잡힌다(`ctx.isIdle()` false, `sendMessage`는 시작 중인 run에 queue).
+  Picky 어댑터는 `session.isStreaming`·`isIdle`로 busy를 판단하고 "Agent is already processing"
+  오류에 기대는 분기가 없다. `pi-extensions/picky-handoff`의 `ctx.isIdle()` 판정은 시작 중 run을
+  진행 중으로 보게 되어 더 정확해진다.
+- `pi mcp list --json`의 `resources`가 개수 대신 boolean이 됐다(#10526). `mcp-server-admin.ts`는
+  `name`·`enabled`·`exposure`·`transport`·`state`·`tools`·`error`만 읽어 영향이 없다. dist에서 읽는
+  `extensions/mcp/config.js`, `core/mcp-servers.js`, `extensions/mcp/cli.js`, `core/auth-storage.js`
+  경로는 그대로다.
+- 배포되지 않던 experimental server/client와 `@earendil-works/chord` 의존이 빠졌다. lockfile에서
+  `chord`가 끌어오던 `esbuild@0.28.2`가 함께 사라진다. 저장소 devDependency `esbuild@0.27.7`은 그대로다.
+- theme schema 이동, OpenRouter 키별 모델 목록, `PI_CLIPBOARD_OSC52`, codemode 선언·시간 표시,
+  `reachesTools`·namespace `aliases`, `serializeConversation()`의 thinking 생략은 Picky가 직접 쓰지
+  않는 CLI·TUI·카탈로그 기능이다.
+- `createLocalShellOperations`는 1.2.0에서도 cwd 검사 뒤 abort를 다시 확인하지 않는다.
+  기존 패치를 `patches/pi-coding-agent@1.2.0.patch`로 옮긴다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.2.0`으로 바꾼다. 기대 동작은 그대로다.
+- 보류: vendored subagent의 `context` 훅은 "before_agent_start가 delivered completion으로 시작한
+  turn을 놓친다"는 전제로 남아 있다. 1.2.0에서 그 전제 일부가 사라졌지만 steer 경로는 여전히
+  해당하고 vendor 코드라 upstream 동기화 때 함께 판단한다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

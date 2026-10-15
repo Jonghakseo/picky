@@ -395,6 +395,9 @@ struct PickyHubButton: View {
     var isBusy = false
     var isEnabled = true
     var minWidth: CGFloat? = nil
+    /// True when `title` is final text (it may carry a user-chosen name), so it
+    /// is shown and announced as-is instead of being looked up as a key.
+    var titleIsLiteral = false
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var parentEnabled
@@ -410,7 +413,7 @@ struct PickyHubButton: View {
                 Image(systemName: systemImage)
                     .pickyFont(size: 11, weight: .medium)
             }
-            Text(LocalizedStringKey(title))
+            titleText
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -430,7 +433,7 @@ struct PickyHubButton: View {
         .opacity(parentEnabled && !isBusy && isEnabled ? (isPressed ? 0.8 : 1) : 0.55)
         .offset(y: isPressed && !reduceMotion ? 1 : 0)
         .overlay {
-            PickyHubNativeButton(accessibilityLabel: L10n.t(title),
+            PickyHubNativeButton(accessibilityLabel: titleIsLiteral ? title : L10n.t(title),
                                  onPress: action,
                                  onFocusChanged: { isFocused = $0 },
                                  onPressedChanged: { isPressed = $0 })
@@ -439,6 +442,10 @@ struct PickyHubButton: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
+    }
+
+    private var titleText: Text {
+        titleIsLiteral ? Text(verbatim: title) : Text(LocalizedStringKey(title))
     }
 
     private var foreground: Color {
@@ -571,11 +578,49 @@ struct PickyHubStatusBadge: View {
 /// Centered empty state (mockup `.empty-state`).
 struct PickyHubEmptyState: View {
     var systemImage: String = "tray"
-    let title: LocalizedStringKey
-    let message: LocalizedStringKey
+    let title: Text
+    let message: Text
     var actionTitle: String?
+    /// True when `actionTitle` is already-final text (it carries a user-chosen
+    /// name) instead of a localization key.
+    var actionTitleIsLiteral = false
     var actionSystemImage: String?
     var action: (() -> Void)?
+
+    init(
+        systemImage: String = "tray",
+        title: LocalizedStringKey,
+        message: LocalizedStringKey,
+        actionTitle: String? = nil,
+        actionSystemImage: String? = nil,
+        action: (() -> Void)? = nil
+    ) {
+        self.systemImage = systemImage
+        self.title = Text(title)
+        self.message = Text(message)
+        self.actionTitle = actionTitle
+        self.actionSystemImage = actionSystemImage
+        self.action = action
+    }
+
+    /// For copy that already contains a user-chosen name. The text is shown
+    /// as-is, never looked up as a localization key.
+    init(
+        systemImage: String = "tray",
+        literalTitle: String,
+        literalMessage: String,
+        literalActionTitle: String? = nil,
+        actionSystemImage: String? = nil,
+        action: (() -> Void)? = nil
+    ) {
+        self.systemImage = systemImage
+        self.title = Text(verbatim: literalTitle)
+        self.message = Text(verbatim: literalMessage)
+        self.actionTitle = literalActionTitle
+        self.actionTitleIsLiteral = true
+        self.actionSystemImage = actionSystemImage
+        self.action = action
+    }
 
     var body: some View {
         VStack(spacing: PickyHubTheme.Spacing.field) {
@@ -585,12 +630,12 @@ struct PickyHubEmptyState: View {
                 .frame(width: 52, height: 52)
                 .background(Circle().fill(PickyHubTheme.Colors.actionTint))
                 .accessibilityHidden(true)
-            Text(title)
+            title
                 .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                 .tracking(-0.4)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .multilineTextAlignment(.center)
-            Text(message)
+            message
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .multilineTextAlignment(.center)
@@ -598,8 +643,14 @@ struct PickyHubEmptyState: View {
                 .frame(maxWidth: 360)
                 .pickyHubSelectableText()
             if let actionTitle, let action {
-                PickyHubButton(title: actionTitle, role: .primary, systemImage: actionSystemImage, action: action)
-                    .padding(.top, 8)
+                PickyHubButton(
+                    title: actionTitle,
+                    role: .primary,
+                    systemImage: actionSystemImage,
+                    titleIsLiteral: actionTitleIsLiteral,
+                    action: action
+                )
+                .padding(.top, 8)
             }
         }
         .frame(maxWidth: .infinity)

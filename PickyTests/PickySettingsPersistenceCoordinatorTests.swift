@@ -90,7 +90,7 @@ struct PickySettingsPersistenceCoordinatorTests {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = PickySettingsStore(appSupportRoot: root)
-        let gate = TransactionGate()
+        let gate = PickySettingsTransactionGate()
         let persistence = PickySettingsPersistenceCoordinator(store: store, transactionObserver: { gate.observe() })
         let firstFlush = CallbackLatch()
         let allFlush = CallbackLatch()
@@ -116,7 +116,7 @@ struct PickySettingsPersistenceCoordinatorTests {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = PickySettingsStore(appSupportRoot: root)
-        let gate = TransactionGate()
+        let gate = PickySettingsTransactionGate()
         let persistence = PickySettingsPersistenceCoordinator(store: store, transactionObserver: { gate.observe() })
         let drainLatch = CallbackLatch()
         var drainSucceeded: Bool?
@@ -234,7 +234,7 @@ struct PickySettingsPersistenceCoordinatorTests {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = PickySettingsStore(appSupportRoot: root)
-        let gate = TransactionGate()
+        let gate = PickySettingsTransactionGate()
         let persistence = PickySettingsPersistenceCoordinator(store: store, transactionObserver: { gate.observe() })
         let viewModel = PickySettingsViewModel(store: store, persistence: persistence)
 
@@ -269,7 +269,7 @@ struct PickySettingsPersistenceCoordinatorTests {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = PickySettingsStore(appSupportRoot: root)
-        let gate = TransactionGate()
+        let gate = PickySettingsTransactionGate()
         let persistence = PickySettingsPersistenceCoordinator(store: store, transactionObserver: { gate.observe() })
         let viewModel = PickySettingsViewModel(store: store, persistence: persistence)
         let allFlush = CallbackLatch()
@@ -296,7 +296,7 @@ struct PickySettingsPersistenceCoordinatorTests {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = PickySettingsStore(appSupportRoot: root)
-        let gate = TransactionGate()
+        let gate = PickySettingsTransactionGate()
         let persistence = PickySettingsPersistenceCoordinator(store: store, transactionObserver: { gate.observe() })
         let viewModel = PickySettingsViewModel(store: store, persistence: persistence)
         let allFlush = CallbackLatch()
@@ -322,6 +322,45 @@ struct PickySettingsPersistenceCoordinatorTests {
         #expect(committed.appearance == .light)
     }
 
+    @MainActor
+    @Test func invalidMainAgentNameFailsClosedAndLeavesTheFileUntouched() async throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PickySettingsStore(appSupportRoot: root)
+        let persistence = PickySettingsPersistenceCoordinator(store: store)
+        _ = try await persistence.persist { $0.mainAgentDisplayName = "루미" }
+        let before = try Data(contentsOf: store.url)
+
+        for invalid in ["", "Lu\nmi", String(repeating: "가", count: 25)] {
+            do {
+                _ = try await persistence.persist { $0.mainAgentDisplayName = invalid }
+                Issue.record("Expected the invalid name to be rejected")
+            } catch is PickySettingsValidationError {}
+        }
+
+        #expect(try Data(contentsOf: store.url) == before)
+    }
+
+    @MainActor
+    @Test func nameAndUnrelatedSettingsAdmittedBackToBackBothSurvive() async throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PickySettingsStore(appSupportRoot: root)
+        let persistence = PickySettingsPersistenceCoordinator(store: store)
+
+        persistence.enqueue {
+            $0.mainAgentDisplayName = "루미"
+            $0.mainAgentNameSetupCompleted = true
+        }
+        persistence.enqueue { $0.appearance = .light }
+        await persistence.flush()
+
+        let saved = try store.loadStrict()
+        #expect(saved.mainAgentDisplayName == "루미")
+        #expect(saved.mainAgentNameSetupCompleted)
+        #expect(saved.appearance == .light)
+    }
+
     private func makeRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-persistence-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -333,7 +372,7 @@ struct PickySettingsPersistenceCoordinatorTests {
     }
 }
 
-private final class TransactionGate: @unchecked Sendable {
+final class PickySettingsTransactionGate: @unchecked Sendable {
     private let lock = NSLock()
     private let permits = DispatchSemaphore(value: 0)
     private var startedCount = 0

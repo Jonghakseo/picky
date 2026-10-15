@@ -24,7 +24,7 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
     let unavailableExplanation: String? = nil
 
     func startStreamingSession(
-        keyterms: [String],
+        hints: BuddyTranscriptionHints,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void

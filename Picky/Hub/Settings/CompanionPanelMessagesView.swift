@@ -11,6 +11,8 @@ import SwiftUI
 struct CompanionPanelMessagesView: View {
     @ObservedObject var companionManager: CompanionManager
     @ObservedObject var conversation: PickyMainAgentConversationStore
+    /// Same instance the Hub and quick input read, so a rename shows everywhere at once.
+    @ObservedObject private var identity: PickyMainAgentIdentityStore
     @State private var draftMessage = ""
     /// Brief checkmark on the "Copy resume command" button after a successful
     /// copy, so the user gets visible feedback without needing a toast.
@@ -20,6 +22,12 @@ struct CompanionPanelMessagesView: View {
     /// Scrolling to a fixed anchor keeps "start at bottom / stick to bottom" working
     /// even when the list is empty or the last message id changes mid-render.
     private let bottomAnchorID = "messages.bottomAnchor"
+
+    init(companionManager: CompanionManager, conversation: PickyMainAgentConversationStore) {
+        self.companionManager = companionManager
+        self.conversation = conversation
+        _identity = ObservedObject(wrappedValue: companionManager.mainAgentIdentity)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -36,7 +44,7 @@ struct CompanionPanelMessagesView: View {
                         } else {
                             LazyVStack(alignment: .leading, spacing: 14) {
                                 ForEach(conversation.messages) { message in
-                                    PickyMainAgentTranscriptRow(message: message)
+                                    PickyMainAgentTranscriptRow(message: message, mainAgentName: identity.displayName)
                                 }
                             }
                         }
@@ -159,7 +167,7 @@ struct CompanionPanelMessagesView: View {
             Text("messages.empty.title")
                 .pickyFont(size: 12, weight: .semibold)
                 .foregroundColor(DS.Colors.textSecondary)
-            Text("messages.empty.body")
+            Text(verbatim: L10n.t("messages.empty.body", identity.displayName))
                 .pickyFont(size: 11, weight: .medium)
                 .foregroundColor(DS.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -174,7 +182,7 @@ struct CompanionPanelMessagesView: View {
     private var directMessageComposer: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(L10n.t("quickInput.placeholder.main"), text: $draftMessage, axis: .vertical)
+                TextField(L10n.t("quickInput.placeholder.main", identity.displayName), text: $draftMessage, axis: .vertical)
                     .textFieldStyle(.plain)
                     .pickyFont(size: 11.5, weight: .medium)
                     .foregroundColor(DS.Colors.textPrimary)

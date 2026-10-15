@@ -50,7 +50,7 @@ struct ElevenLabsTranscriptionProviderTests {
         )
         await #expect(throws: ElevenLabsTranscriptionProviderError.self) {
             _ = try await provider.startStreamingSession(
-                keyterms: [],
+                hints: BuddyTranscriptionHints(),
                 onTranscriptUpdate: { _ in },
                 onFinalTranscriptReady: { _ in },
                 onError: { _ in }

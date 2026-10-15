@@ -5708,6 +5708,38 @@ describe("SessionSupervisor", () => {
     expect(mainRuntime.handle).toBe(handle);
   });
 
+  it("renames the main agent without touching the live turn, handle, or transcript", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-display-name-"));
+    const store = new SessionStore(dir);
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), store, { mainRuntime, mainAgentDisplayName: "루미" });
+    expect(supervisor.mainAgentDisplayName()).toBe("루미");
+
+    await supervisor.route(context("첫 질문"));
+    const handle = mainRuntime.handle!;
+    handle.emit({ type: "log", line: "pi session: /tmp/picky-main-name.jsonl" });
+    handle.emit({ type: "status", status: "running", summary: "Started" });
+    handle.emit({ type: "assistant_delta", delta: "진행 중인 답변" });
+    supervisor.setMainAgentDisplayName("새 이름");
+
+    expect(supervisor.mainAgentDisplayName()).toBe("새 이름");
+    expect(mainRuntime.createCalls).toBe(1);
+    expect(mainRuntime.handle).toBe(handle);
+    expect(handle.aborts).toBe(0);
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+    await waitUntilAsync(async () => {
+      const persisted = await store.loadMainAgentState();
+      return persisted.sessionFilePath === "/tmp/picky-main-name.jsonl"
+        && persisted.messages.some((message) => message.text === "진행 중인 답변");
+    });
+    expect(supervisor.listMainMessages().map((message) => message.text)).toContain("진행 중인 답변");
+    expect((await store.loadMainAgentState()).sessionFilePath).toBe("/tmp/picky-main-name.jsonl");
+
+    await supervisor.route(context("두 번째 질문"));
+    expect(mainRuntime.createCalls).toBe(1);
+    expect(handle.followUps.at(-1)?.text).toContain("두 번째 질문");
+  });
+
   it("interrupts the active Picky turn when newer voice input arrives", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const mainRuntime = new ManualRuntime({ supportsPrewarm: true });

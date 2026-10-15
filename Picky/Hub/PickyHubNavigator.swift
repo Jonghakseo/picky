@@ -52,12 +52,15 @@ enum PickyHubSettingsLeaf: Equatable {
     case cursorBubbles
     case notifications
     case builtinTools
+    /// The main-agent name editor at the top of the main-agent settings.
+    /// Reached from the Hub conversation header, not from a `picky://` path.
+    case mainAgentName
 
     var group: PickyHubSettingsGroup {
         switch self {
         case .cursorBubbles: .overlay
         case .notifications: .privacy
-        case .builtinTools: .agents
+        case .builtinTools, .mainAgentName: .agents
         }
     }
 
@@ -66,13 +69,14 @@ enum PickyHubSettingsLeaf: Equatable {
         case .cursorBubbles: "hub.settings.leaf.cursorBubbles"
         case .notifications: "hub.settings.leaf.notifications"
         case .builtinTools: "hub.settings.leaf.builtinTools"
+        case .mainAgentName: "hub.settings.leaf.mainAgentName"
         }
     }
 
     var disclosure: PickyHubSettingsDisclosureTarget? {
         switch self {
         case .builtinTools: .agentTools
-        case .cursorBubbles, .notifications: nil
+        case .cursorBubbles, .notifications, .mainAgentName: nil
         }
     }
 }

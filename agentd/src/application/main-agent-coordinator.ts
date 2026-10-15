@@ -17,6 +17,7 @@ import { isProviderAuthFailure } from "../domain/failed-turn-presentation.js";
 import { piSessionFilePathFromLogLine } from "../domain/pi-session-files.js";
 import { buildMainAgentRolloverSummary, MAIN_AGENT_COMPACT_IDLE_MS, MAIN_AGENT_MESSAGE_LIMIT, MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES, MAIN_AGENT_SUMMARY_PICKLE_SESSION_LIMIT, mainRolloverReason, normalizeMainAgentState, quickReplyOriginFromContextSource, RETIRED_PICKLE_CLI_CAPABILITIES, type QuickReplyMetadata } from "../domain/main-agent-policy.js";
 import { logAgentd } from "../local-log.js";
+import { DEFAULT_MAIN_AGENT_DISPLAY_NAME } from "../domain/main-agent-name.js";
 import { debugInputModality, recordDaemonTrace } from "../domain/debug-trace-ring.js";
 
 export interface MainAgentCoordinatorDependencies {
@@ -59,6 +60,11 @@ export class MainAgentCoordinator {
   private mainThinkingLevel?: ThinkingLevel;
   /** Settings choice, applied to every main handle; the app re-sends it on connect. */
   private mainFastMode = false;
+  /**
+   * Display name the next runtime turn introduces itself with. Starts from the launcher's env and
+   * is replaced synchronously by the app's `setMainAgentDisplayName`; nothing else reads or caches it.
+   */
+  private mainDisplayName = DEFAULT_MAIN_AGENT_DISPLAY_NAME;
   private mainDraft = "";
   private mainAssistantDeltaSeen = false;
   // The current assistant message's text was already spoken when its tool call began, so the
@@ -134,6 +140,7 @@ export class MainAgentCoordinator {
   private taskReplyOrigin?: { contextId: string; source?: string; announce: boolean };
 
   constructor(private readonly deps: MainAgentCoordinatorDependencies) {
+    this.mainDisplayName = deps.options.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME;
     this.mainVisualNarration = new MainVisualNarrationCoordinator({
       currentTurn: () => ({
         contextId: this.mainReplyContextId,
@@ -375,6 +382,19 @@ export class MainAgentCoordinator {
     this.mainFastMode = enabled;
     logAgentd("main fast mode configured", { enabled: enabled ? 1 : 0, hadHandle: this.mainHandle ? 1 : 0 });
     this.mainHandle?.setFastMode?.(enabled);
+  }
+
+  /**
+   * Value swap only: no handle recreation, reset, abort, or message append. A running turn keeps
+   * the system prompt it started with; the next `before_agent_start` reads the new name.
+   */
+  setMainAgentDisplayName(name: string): void {
+    this.mainDisplayName = name;
+    logAgentd("main display name configured", { chars: name.length, hadHandle: this.mainHandle ? 1 : 0 });
+  }
+
+  mainAgentDisplayName(): string {
+    return this.mainDisplayName;
   }
 
   async listMainAgentModels(): Promise<PickyMainAgentModelOption[]> {

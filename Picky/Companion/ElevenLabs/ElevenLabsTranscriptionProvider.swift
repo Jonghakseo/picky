@@ -118,7 +118,7 @@ final class ElevenLabsTranscriptionProvider: BuddyTranscriptionProvider {
     }
 
     func startStreamingSession(
-        keyterms: [String],
+        hints: BuddyTranscriptionHints,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -129,8 +129,8 @@ final class ElevenLabsTranscriptionProvider: BuddyTranscriptionProvider {
             )
         }
 
-        // ElevenLabs STT는 keyterms를 multipart 파라미터로 받지 않음 — 무시
-        _ = keyterms
+        // ElevenLabs STT는 hints를 multipart 파라미터로 받지 않음 — 무시
+        _ = hints
 
         return ElevenLabsTranscriptionSession(
             configuration: configuration,

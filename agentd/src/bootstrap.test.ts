@@ -1,15 +1,17 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
+import WebSocket from "ws";
 import { describe, expect, it, vi } from "vitest";
 
 
 import { composeAgentdServices as composeServices, createSingleUseSessionIdFactory, parseAgentdConfig, primeSessionIdFactoryForResume, type AgentdConfig } from "./bootstrap.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { PiSdkRuntime, type PiSdkRuntimeOptions } from "./runtime/pi-sdk-runtime.js";
-import type { PickyContextPacket } from "./protocol.js";
+import { PROTOCOL_VERSION, type PickyContextPacket } from "./protocol.js";
 import type { AgentRuntime, RuntimeCreateOptions } from "./runtime/types.js";
 
 const piSdkRuntimeOptions: PiSdkRuntimeOptions[] = [];
@@ -77,6 +79,13 @@ describe("parseAgentdConfig", () => {
     expect(config.port).toBe(17631);
     expect(config.sessionId).toBeUndefined();
     expect(config.sessionCwd).toBeUndefined();
+  });
+
+  it("reads the launch-time main agent display name and falls back to Picky for an unusable value", () => {
+    expect(parseAgentdConfig(envFor()).mainAgentDisplayName).toBe("Picky");
+    expect(parseAgentdConfig(envFor({ PICKY_MAIN_AGENT_DISPLAY_NAME: " 루미 " })).mainAgentDisplayName).toBe("루미");
+    expect(parseAgentdConfig(envFor({ PICKY_MAIN_AGENT_DISPLAY_NAME: "a\nb" })).mainAgentDisplayName).toBe("Picky");
+    expect(parseAgentdConfig(envFor({ PICKY_MAIN_AGENT_DISPLAY_NAME: "   " })).mainAgentDisplayName).toBe("Picky");
   });
 
   it("enables archived Pickle auto-delete unless the app passes PICKY_ARCHIVED_PICKLE_AUTO_DELETE=0", () => {
@@ -273,6 +282,62 @@ describe("composeAgentdServices", () => {
     expect(disabledPrompt).not.toContain("[LINE: x1=<number>");
     expect(disabledPrompt).not.toContain("[PATH: d=\"M <x> <y>");
     expect(disabledPrompt).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, or `[SCREEN:` tags");
+  });
+
+  it("starts the first main turn with the launch-time name and applies a command rename to the next turn only", async () => {
+    piSdkRuntimeOptions.length = 0;
+    const result = composeAgentdServices(baseConfig({ useMockRuntime: false, mainAgentDisplayName: "루미" }), {
+      runtimeFactory: () => new MockRuntime(),
+    });
+    const mainOptions = piSdkRuntimeOptions.find((options) => options.resourceLoaderOptions?.extensionFactories?.length);
+    const beforeAgentStart = await beforeAgentStartHandlerFrom(mainOptions!);
+    const nameLine = (prompt: string) => prompt.split("\n").find((line) => line.startsWith("Main agent display name"));
+
+    const firstTurn = beforeAgentStart({ systemPrompt: "Pi base prompt" })?.systemPrompt ?? "";
+    expect(nameLine(firstTurn)).toBe('Main agent display name (JSON string): "루미"');
+
+    const port = await result.server.start();
+    const socket = new WebSocket(`ws://127.0.0.1:${port}?token=test-token`);
+    try {
+      const messages: Array<{ type?: string; commandId?: string; code?: string }> = [];
+      socket.on("message", (data) => messages.push(JSON.parse(data.toString())));
+      await once(socket, "open");
+      socket.send(JSON.stringify({
+        id: "cmd-rename",
+        protocolVersion: PROTOCOL_VERSION,
+        type: "setMainAgentDisplayName",
+        mainAgentDisplayName: "  새 이름 ",
+      }));
+      await vi.waitFor(() => expect(messages.some((message) => message.commandId === "cmd-rename")).toBe(true));
+      expect(messages.find((message) => message.commandId === "cmd-rename")).toMatchObject({ type: "ack" });
+    } finally {
+      socket.close();
+      await result.server.stop();
+    }
+
+    // The turn that already started keeps the prompt it was built with.
+    expect(nameLine(firstTurn)).toBe('Main agent display name (JSON string): "루미"');
+    const nextTurn = beforeAgentStart({ systemPrompt: "Pi base prompt" })?.systemPrompt ?? "";
+    expect(nameLine(nextTurn)).toBe('Main agent display name (JSON string): "새 이름"');
+    expect(result.supervisor.mainAgentDisplayName()).toBe("새 이름");
+  });
+
+  it("refuses a rename the shared name policy rejects and keeps the current name", async () => {
+    const result = composeAgentdServices(baseConfig({ mainAgentDisplayName: "루미" }));
+    const port = await result.server.start();
+    const socket = new WebSocket(`ws://127.0.0.1:${port}?token=test-token`);
+    try {
+      const messages: Array<{ type?: string; commandId?: string }> = [];
+      socket.on("message", (data) => messages.push(JSON.parse(data.toString())));
+      await once(socket, "open");
+      socket.send(JSON.stringify({ id: "cmd-bad-name", protocolVersion: PROTOCOL_VERSION, type: "setMainAgentDisplayName", mainAgentDisplayName: "두\n줄" }));
+      await vi.waitFor(() => expect(messages.some((message) => message.type === "error")).toBe(true));
+      expect(messages.some((message) => message.type === "ack" && message.commandId === "cmd-bad-name")).toBe(false);
+    } finally {
+      socket.close();
+      await result.server.stop();
+    }
+    expect(result.supervisor.mainAgentDisplayName()).toBe("루미");
   });
 
   it("does not stabilize cwd or build a main runtime in primary mode", () => {

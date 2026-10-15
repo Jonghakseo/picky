@@ -355,6 +355,8 @@ export class SessionSupervisor extends EventEmitter {
   async abortMainAgent(): Promise<void> { await this.mainAgent.abortMainAgent(); }
   async setMainAgentThinkingLevel(level: ThinkingLevel): Promise<void> { await this.mainAgent.setMainAgentThinkingLevel(level); }
   setMainAgentFastMode(enabled: boolean): void { this.mainAgent.setMainAgentFastMode(enabled); }
+  setMainAgentDisplayName(name: string): void { this.mainAgent.setMainAgentDisplayName(name); }
+  mainAgentDisplayName(): string { return this.mainAgent.mainAgentDisplayName(); }
   async listMainAgentModels(): Promise<PickyMainAgentModelOption[]> { return this.mainAgent.listMainAgentModels(); }
   async setMainAgentModel(pattern: string): Promise<void> { await this.mainAgent.setMainAgentModel(pattern); }
   async setDisabledBuiltinTools(names: readonly string[]): Promise<void> { await this.mainAgent.setDisabledBuiltinTools(names); }

@@ -6,8 +6,10 @@
 //  what the Mac must not do while it runs, and what the hub tells the gateway.
 //
 
+import AVFoundation
 import Combine
 import Foundation
+import Speech
 import Testing
 @testable import Picky
 
@@ -90,9 +92,16 @@ private final class FakeHubTransport: PickyRemoteHubTransport {
 
     var sentTypes: [String] { sent.map(\.type) }
 
+    func lastMainAgentName() -> String? {
+        for message in sent.reversed() {
+            if case .config(_, _, let name) = message { return name }
+        }
+        return nil
+    }
+
     func lastConfig() -> (publicUrl: String?, dictation: PickyRemoteDictationAvailability)? {
         for message in sent.reversed() {
-            if case .config(let publicUrl, let dictation) = message { return (publicUrl, dictation) }
+            if case .config(let publicUrl, let dictation, _) = message { return (publicUrl, dictation) }
         }
         return nil
     }
@@ -431,7 +440,8 @@ struct PickyRemoteAccessControllerTests {
 
     private func make(
         _ harness: Harness,
-        settings: PickyRemoteAccessSettings = PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareURL: "https://picky.example.com")
+        settings: PickyRemoteAccessSettings = PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareURL: "https://picky.example.com"),
+        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName
     ) -> PickyRemoteAccessController {
         PickyRemoteAccessController(
             settings: settings,
@@ -445,6 +455,7 @@ struct PickyRemoteAccessControllerTests {
                 dictation: nil
             ),
             dictationReadiness: { harness.readiness },
+            mainAgentDisplayName: mainAgentDisplayName,
             tailscale: PickyTailscaleService(executableURL: nil),
             quickTunnel: harness.quickTunnel,
             quickTunnelAddressMemory: PickyQuickTunnelAddressMemory(
@@ -552,6 +563,54 @@ struct PickyRemoteAccessControllerTests {
         // Same readiness twice is not news.
         controller.refreshDictation()
         #expect(harness.transport.sentTypes.count == baseline + 1)
+    }
+
+    @Test func aRenameIsPushedToAConnectedGatewayWithoutRestartingIt() {
+        let harness = Harness()
+        let settings = PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareURL: "https://picky.example.com")
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        #expect(harness.transport.lastMainAgentName() == "Picky")
+        let startCount = harness.gateway.startCalls.count
+
+        controller.apply(settings: settings, mainAgentDisplayName: "루미")
+
+        #expect(harness.transport.lastMainAgentName() == "루미")
+        #expect(harness.gateway.startCalls.count == startCount)
+        #expect(harness.gateway.stopCount == 0)
+    }
+
+    /// The name is read before the "remote is off" early return, so a rename
+    /// made while remote access is off is what the first handshake carries.
+    @Test func aRenameMadeWhileRemoteAccessIsOffReachesTheNextHandshake() {
+        let harness = Harness()
+        let controller = make(harness, settings: .defaults)
+
+        controller.apply(settings: .defaults, mainAgentDisplayName: "루미")
+        #expect(harness.gateway.startCalls.isEmpty)
+
+        controller.apply(
+            settings: PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareURL: "https://picky.example.com"),
+            mainAgentDisplayName: nil
+        )
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+
+        #expect(harness.transport.lastMainAgentName() == "루미")
+    }
+
+    /// A reconnect after a brief Mac sleep re-handshakes with the saved name, not "Picky".
+    @Test func aReconnectKeepsTheLatestName() {
+        let harness = Harness()
+        let controller = make(harness, mainAgentDisplayName: "루미")
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.simulateDisconnected()
+        harness.transport.simulateConnected()
+
+        #expect(harness.transport.lastMainAgentName() == "루미")
+        #expect(controller.isHubConnected)
     }
 
     @Test func gatewayRequestsAreAnsweredOnTheSameSocket() async throws {
@@ -911,5 +970,88 @@ struct PickyRemoteGatewayLauncherPolicyTests {
         )
         #expect(needsKill == false)
         #expect(clock.timeIntervalSince1970 < PickyRemoteGatewayTermination.gracePeriod)
+    }
+}
+
+// MARK: - Phone dictation hints
+
+@MainActor
+struct PickyRemoteDictationHintsTests {
+    private final class RecordingProvider: BuddyTranscriptionProvider {
+        let displayName = "Recording"
+        let requiresSpeechRecognitionPermission = false
+        let isConfigured = true
+        let unavailableExplanation: String? = nil
+        private(set) var receivedHints: [BuddyTranscriptionHints] = []
+
+        private final class Session: BuddyStreamingTranscriptionSession {
+            let finalTranscriptFallbackDelaySeconds: TimeInterval = 0
+            let onFinal: (String) -> Void
+            init(onFinal: @escaping (String) -> Void) { self.onFinal = onFinal }
+            func appendAudioBuffer(_ audioBuffer: AVAudioPCMBuffer) {}
+            func requestFinalTranscript() { onFinal("안녕하세요") }
+            func cancel() {}
+        }
+
+        func startStreamingSession(
+            hints: BuddyTranscriptionHints,
+            onTranscriptUpdate: @escaping (String) -> Void,
+            onFinalTranscriptReady: @escaping (String) -> Void,
+            onError: @escaping (Error) -> Void
+        ) async throws -> any BuddyStreamingTranscriptionSession {
+            receivedHints.append(hints)
+            return Session(onFinal: onFinalTranscriptReady)
+        }
+    }
+
+    private func writeRecording() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("picky-hints-\(UUID().uuidString).wav")
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        // AVAudioFile's processing format defaults to Float32 even when the
+        // on-disk WAV is Int16. Its input buffer must match that format.
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1_600))
+        buffer.frameLength = 1_600
+        buffer.floatChannelData?[0].initialize(repeating: 0, count: 1_600)
+        try file.write(from: buffer)
+        return url
+    }
+
+    /// The phone path used to send no hints at all. It reads settings once per
+    /// request, so the provider and the hints cannot come from different saves.
+    @Test func aPhoneRecordingIsTranscribedWithTheSavedMainAgentName() async throws {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        settings.mainAgentDisplayName = "루미"
+        let provider = RecordingProvider()
+        var settingsReads = 0
+        let transcriber = PickyRemoteDictationTranscriber(
+            settingsProvider: {
+                settingsReads += 1
+                return settings
+            },
+            providerFactory: { _ in provider },
+            authorizationStatusProvider: { .authorized }
+        )
+
+        let text = try await transcriber.transcribe(filePath: writeRecording().path, mime: "audio/wav")
+
+        #expect(text == "안녕하세요")
+        #expect(settingsReads == 1)
+        #expect(provider.receivedHints == [BuddyTranscriptionHints(mainAgentDisplayName: "루미")])
+    }
+
+    @Test func aMalformedSavedNameFallsBackToThePhoneDefaultHint() async throws {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        settings.mainAgentDisplayName = "Lu\u{202E}mi"
+        let provider = RecordingProvider()
+        let transcriber = PickyRemoteDictationTranscriber(
+            settingsProvider: { settings },
+            providerFactory: { _ in provider },
+            authorizationStatusProvider: { .authorized }
+        )
+
+        _ = try await transcriber.transcribe(filePath: writeRecording().path, mime: "audio/wav")
+
+        #expect(provider.receivedHints.first?.mainAgentDisplayName == "Picky")
     }
 }

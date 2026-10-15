@@ -36,6 +36,10 @@ struct PickyHubDependencies {
     var loginItemController: PickyLoginItemController? = nil
 
     var permissions: PickyPermissionMonitor { companionManager.permissions }
+
+    /// The app-owned main-agent name store. Every Hub surface, the quick input
+    /// panels and the settings editor read this one instance.
+    var mainAgentIdentity: PickyMainAgentIdentityStore { companionManager.mainAgentIdentity }
 }
 
 extension PickyHubDependencies {

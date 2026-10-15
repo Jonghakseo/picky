@@ -11,10 +11,13 @@ import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { RemoteDockGroup, RemoteFolders, RemoteRoom, RemoteRoomStatus } from "../remote/protocol.js";
 import type { HubOverlay } from "./hub-link.js";
 
+/** The default only. The shown title is the user's main-agent name (`GatewayCore.mainRoomTitle`). */
 export const MAIN_ROOM_TITLE = "Picky";
 const PREVIEW_MAX_CHARS = 160;
 
 export interface MainRoomInput {
+  /** The user's name for the main agent. Falls back to the product name. */
+  title?: string;
   busy: boolean;
   pendingQuestion: boolean;
   /** A "hand this to a Pickle?" decision nobody answered yet. */
@@ -111,7 +114,7 @@ function mainRoom(main: MainRoomInput): RemoteRoom {
   return {
     id: MAIN_ROOM_ID,
     kind: "main",
-    title: MAIN_ROOM_TITLE,
+    title: main.title ?? MAIN_ROOM_TITLE,
     status,
     ...(preview ? { preview } : {}),
     ...(main.updatedAt ? { updatedAt: main.updatedAt } : {}),

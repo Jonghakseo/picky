@@ -16,6 +16,7 @@ struct PickyWorkspaceSeederTests {
         ("legacy-default-526c8e44.md", 6134, "a51cb73cc976670185eb0270eeb495920c00239a2d35c13b3a51a3e1df56933c"),
         // The strict Pickle-delegation default ("more than 4 tool calls") replaced by Task routing.
         ("legacy-default-b154e796.md", 6068, "eb764f2457de051cba5804b278b5ebd6b4479d174f1e31c93443905d39fa9ade"),
+        ("legacy-default-before-agent-name.md", 5194, "4c5e336c32a0f6edffcd344045bf0829b6927e0ba12b84c7eed5fc7253bfe302"),
     ]
 
     @Test func defaultWorkspacePathLivesUnderAppSupport() {

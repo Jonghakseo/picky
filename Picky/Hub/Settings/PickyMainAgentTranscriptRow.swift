@@ -15,13 +15,18 @@ import SwiftUI
 /// the prior right-aligned bubble + chrome.
 struct PickyMainAgentTranscriptRow: View {
     let message: PickyMainAgentMessage
+    /// The user's name for the main agent. Defaults for call sites that do not
+    /// show a custom name.
+    var mainAgentName: String = PickyMainAgentNamePolicy.defaultName
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(message.role == .user ? L10n.t("hub.conversation.you") : "Picky")
+                Text(verbatim: message.role == .user ? L10n.t("hub.conversation.you") : mainAgentName)
                     .pickyFont(size: 10.5, weight: .semibold)
                     .foregroundColor(message.role == .user ? DS.Colors.accentText : DS.Colors.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 Spacer(minLength: 8)
                 Text(message.createdAt.formatted(
                     Date.FormatStyle(date: .omitted, time: .shortened)

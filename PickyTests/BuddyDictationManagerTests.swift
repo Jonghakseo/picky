@@ -75,7 +75,7 @@ private struct BuddyDictationTestProvider: BuddyTranscriptionProvider {
     let unavailableExplanation: String? = nil
 
     func startStreamingSession(
-        keyterms: [String],
+        hints: BuddyTranscriptionHints,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -149,4 +149,24 @@ struct BuddyDictationManagerTests {
         manager.cancelCurrentDictation(preserveDraftText: false)
         _ = eventCancellable
     }
+
+    @MainActor
+    @Test func renamingMidRecordingKeepsTheCurrentRecordingActive() async {
+        let manager = BuddyDictationManager(transcriptionProvider: BuddyDictationTestProvider())
+
+        await manager.startPushToTalkFromKeyboardShortcut(
+            inputID: UUID(),
+            currentDraftText: "",
+            updateDraftText: { _ in },
+            submitDraftText: { _ in }
+        )
+        #expect(manager.isRecordingFromKeyboardShortcut)
+
+        manager.updateMainAgentDisplayName("루미")
+
+        #expect(manager.isRecordingFromKeyboardShortcut)
+        manager.cancelCurrentDictation(preserveDraftText: false)
+    }
+
+
 }

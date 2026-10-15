@@ -132,7 +132,9 @@ enum PickyHubToGatewayMessage: Equatable {
     case hello(protocolVersion: Int, appVersion: String, macName: String)
     case daemons(token: String, primary: PickyRemoteDaemonEndpoint?, children: [PickyRemoteDaemonChild])
     case overlay(PickyRemoteOverlaySnapshot)
-    case config(publicUrl: String?, dictation: PickyRemoteDictationAvailability)
+    /// `mainAgentDisplayName` is display data for the phone (room title, push title).
+    /// It is optional on the wire so a gateway or app from before the rename still interoperates.
+    case config(publicUrl: String?, dictation: PickyRemoteDictationAvailability, mainAgentDisplayName: String?)
     case pairingStart
     case pairingCancel
     /// "Open in browser": asks for a one-time loopback sign-in link (`gateway.localOpen`).
@@ -163,7 +165,7 @@ extension PickyHubToGatewayMessage: Codable {
         case protocolVersion, appVersion, macName
         case token, primary, children
         case activeSessionIds, archivedSessionIds, unreadSessionIds, groups, folders
-        case publicUrl, dictation
+        case publicUrl, dictation, mainAgentDisplayName
         case deviceId, name
         case requestId, ok, data, error
     }
@@ -200,7 +202,9 @@ extension PickyHubToGatewayMessage: Codable {
         case "hub.config":
             self = .config(
                 publicUrl: try container.decodeIfPresent(String.self, forKey: .publicUrl),
-                dictation: try container.decode(PickyRemoteDictationAvailability.self, forKey: .dictation)
+                dictation: try container.decode(PickyRemoteDictationAvailability.self, forKey: .dictation),
+                // A malformed name is dropped on its own; it must not fail the whole config.
+                mainAgentDisplayName: (try? container.decodeIfPresent(String.self, forKey: .mainAgentDisplayName)) ?? nil
             )
         case "hub.pairing.start":
             self = .pairingStart
@@ -249,9 +253,10 @@ extension PickyHubToGatewayMessage: Codable {
             try container.encode(overlay.unreadSessionIds, forKey: .unreadSessionIds)
             try container.encode(overlay.groups, forKey: .groups)
             try container.encode(overlay.folders, forKey: .folders)
-        case .config(let publicUrl, let dictation):
+        case .config(let publicUrl, let dictation, let mainAgentDisplayName):
             try container.encodeIfPresent(publicUrl, forKey: .publicUrl)
             try container.encode(dictation, forKey: .dictation)
+            try container.encodeIfPresent(mainAgentDisplayName.map(PickyMainAgentNamePolicy.displayName), forKey: .mainAgentDisplayName)
         case .pairingStart, .pairingCancel, .localOpenStart:
             break
         case .devicesRevoke(let deviceId):

@@ -48,6 +48,25 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         persistence: settingsPersistence
     )
     private lazy var notificationPreferencesStore = PickyNotificationPreferencesStore(settingsStore: settingsStore)
+    private lazy var mainAgentIdentity = PickyMainAgentIdentityStore(
+        settingsStore: settingsStore,
+        persistence: settingsPersistence,
+        sendName: { [weak self] name in
+            guard let self else { return PickyAgentClientRouterError.routerUnavailable }
+            do {
+                if let rejection = try await self.hudAgentClientRouter.sendAwaitingError(
+                    PickyCommandEnvelope(type: .setMainAgentDisplayName, mainAgentDisplayName: name),
+                    timeout: 5.0,
+                    requireAcknowledgement: true
+                ) {
+                    return PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)
+                }
+                return nil
+            } catch {
+                return error
+            }
+        }
+    )
     private var settingsSaveObserver: NSObjectProtocol?
     private var localeChangeObserver: NSObjectProtocol?
     /// Single bounded snapshot used to distinguish the prior crash/force-quit
@@ -141,7 +160,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             }
         ),
         appearanceStore: appearanceStore,
-        fontScaleStore: fontScaleStore
+        fontScaleStore: fontScaleStore,
+        mainAgentIdentity: mainAgentIdentity
     )
     private lazy var hudPrimaryAgentClient = WebSocketPickyAgentClient(
         configuration: WebSocketPickyAgentClient.Configuration(
@@ -289,7 +309,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             let updated = self.settingsStore.load()
             self.updaterController.updateAutomaticChecksPreference(updated.updatesAutomaticChecksEnabled)
-            self.remoteAccessController?.apply(settings: updated.remoteAccess)
+            self.remoteAccessController?.apply(
+                settings: updated.remoteAccess,
+                mainAgentDisplayName: updated.mainAgentDisplayName
+            )
             // Re-applying the same choice is cheap and idempotent; this
             // keeps the language in sync when the settings JSON is edited
             // externally (tests, debug tooling).
@@ -455,9 +478,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             wireDaemonHealth()
         }
         companionManager.start()
-        // Auto-open the hub only when the user still needs to finish macOS
-        // permissions setup; the dashboard hosts the prerequisites surface.
-        if !companionManager.permissions.allGranted {
+        // Missing permissions and first-run naming are independent setup tasks.
+        // An unreadable settings file is not a fresh install.
+        if !companionManager.permissions.allGranted || mainAgentIdentity.needsNameSetup {
             statusItemController?.showHubOnLaunch()
         }
         if !Self.isRunningUnitTests {
@@ -526,7 +549,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 mainAgent: remoteMainAgentAdapter,
                 dictation: transcriber
             ),
-            dictationReadiness: { transcriber.readiness() }
+            dictationReadiness: { transcriber.readiness() },
+            mainAgentDisplayName: mainAgentIdentity.displayName
         )
     }
 

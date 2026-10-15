@@ -80,9 +80,17 @@ final class PickyMainQuestionPanelViewModel: ObservableObject {
 
 struct PickyMainQuestionPanelView: View {
     @ObservedObject var viewModel: PickyMainQuestionPanelViewModel
+    /// Read for the asker label only. Form answers live in the view model, so a
+    /// rename while a question is open never touches what the user has entered.
+    @ObservedObject private var identity: PickyMainAgentIdentityStore
     /// Natural height of the scrolled form. The ScrollView takes this height up to
     /// its cap, so the panel grows with the question instead of a fixed guess.
     @State private var scrollContentHeight: CGFloat = 0
+
+    init(viewModel: PickyMainQuestionPanelViewModel, mainAgentIdentity: PickyMainAgentIdentityStore? = nil) {
+        self.viewModel = viewModel
+        _identity = ObservedObject(wrappedValue: mainAgentIdentity ?? .readOnlyFallbackForLeafViews())
+    }
 
     private var request: PickyExtensionUiRequest? { viewModel.request }
     private var questions: [PickyExtensionUiQuestion] { viewModel.questions }
@@ -159,9 +167,11 @@ struct PickyMainQuestionPanelView: View {
                 .pickyFont(size: 11, weight: .semibold)
                 .foregroundStyle(DS.Colors.accentText)
                 .accessibilityHidden(true)
-            Text(L10n.t("hud.question.mainAsks"))
+            Text(verbatim: L10n.t("hud.question.mainAsks", identity.displayName))
                 .font(PickyHUDTypography.metaSemibold)
                 .foregroundStyle(DS.Colors.accentText)
+                .lineLimit(1)
+                .truncationMode(.tail)
             Spacer(minLength: 4)
             if viewModel.usesSteps {
                 Text(verbatim: "\(viewModel.currentStepIndex + 1) / \(questions.count)")

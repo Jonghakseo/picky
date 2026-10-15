@@ -77,6 +77,9 @@ final class PickyRemoteAccessController: ObservableObject {
     private let topologySource: (any PickyRemoteDaemonTopologySource)?
     private let requestHandler: PickyRemoteHubRequestHandler
     private let dictationReadiness: () -> PickyRemoteDictationReadiness
+    /// Kept even while remote access is off, so turning it on later sends the
+    /// latest name in the first handshake instead of a stale or default one.
+    private var mainAgentDisplayName: String
     private let tailscale: PickyTailscaleService
     private let quickTunnel: any PickyQuickTunnelControlling
     private let quickTunnelAddressMemory: PickyQuickTunnelAddressMemory
@@ -100,6 +103,7 @@ final class PickyRemoteAccessController: ObservableObject {
         topologySource: (any PickyRemoteDaemonTopologySource)?,
         requestHandler: PickyRemoteHubRequestHandler,
         dictationReadiness: @escaping () -> PickyRemoteDictationReadiness,
+        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
         tailscale: PickyTailscaleService = PickyTailscaleService(),
         quickTunnel: (any PickyQuickTunnelControlling)? = nil,
         quickTunnelAddressMemory: PickyQuickTunnelAddressMemory = .userDefaults,
@@ -116,6 +120,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.topologySource = topologySource
         self.requestHandler = requestHandler
         self.dictationReadiness = dictationReadiness
+        self.mainAgentDisplayName = PickyMainAgentNamePolicy.displayName(mainAgentDisplayName)
         self.tailscale = tailscale
         self.quickTunnel = quickTunnel ?? PickyCloudflareQuickTunnel(appSupportRoot: appSupportRoot)
         self.quickTunnelAddressMemory = quickTunnelAddressMemory
@@ -165,7 +170,12 @@ final class PickyRemoteAccessController: ObservableObject {
     /// Called once at app start and again on every settings save. Restarting is
     /// limited to the two inputs the gateway process cannot change while it
     /// runs; everything else is pushed over the live socket.
-    func apply(settings updated: PickyRemoteAccessSettings) {
+    ///
+    /// `mainAgentDisplayName` is stored before anything can return early, so a
+    /// rename made while remote access is off is not lost. `nil` means the
+    /// caller has no new name to report.
+    func apply(settings updated: PickyRemoteAccessSettings, mainAgentDisplayName updatedName: String? = nil) {
+        if let updatedName { mainAgentDisplayName = PickyMainAgentNamePolicy.displayName(updatedName) }
         let previous = settings
         settings = updated
         defer { reconcileQuickTunnel() }
@@ -322,7 +332,11 @@ final class PickyRemoteAccessController: ObservableObject {
 
     private func sendConfig() {
         guard isHubConnected else { return }
-        transport.send(.config(publicUrl: publicURL, dictation: dictation.availability))
+        transport.send(.config(
+            publicUrl: publicURL,
+            dictation: dictation.availability,
+            mainAgentDisplayName: mainAgentDisplayName
+        ))
     }
 
     /// Re-read because the speech service or its permission can change while

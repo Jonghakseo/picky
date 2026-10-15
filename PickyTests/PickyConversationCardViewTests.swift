@@ -1718,7 +1718,10 @@ struct PickyConversationCardViewTests {
     @Test func userBubbleShowsByMainAgentLabelWhenOriginated() {
         let bubble = PickyUserBubbleView(message: message("m-main", kind: .userText, text: "delegated", originatedBy: .mainAgent))
 
-        #expect(bubble.displayedOriginLabel == "by Picky")
+        // The label names the role, not the user's name for the main agent, so a
+        // Pickle bubble never needs the identity store.
+        #expect(bubble.displayedOriginLabel == L10n.t("hud.message.fromMainAgent"))
+        #expect(bubble.displayedOriginLabel?.contains("Picky") == false)
     }
 
     @Test func userBubbleHidesOriginLabelForPiExtensionMessages() {

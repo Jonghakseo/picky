@@ -194,7 +194,7 @@ describe("picky CLI against a real agentd server", () => {
     callerBindings.push(binding);
     binding.bindPiSession("pi-identity");
     const pending = new Map<string, string>();
-    await connectApp(["pickleBridge"], (event, socket) => {
+    const app = await connectApp(["pickleBridge"], (event, socket) => {
       if (event.type === "pickleBridgeRequested" && event.operation === "resolveCaller") {
         const ownerId = `validate-${event.requestId}`;
         pending.set(ownerId, event.requestId);
@@ -212,12 +212,17 @@ describe("picky CLI against a real agentd server", () => {
       }
     });
     const env = { PICKY_CLI_CONTEXT: JSON.stringify(binding.current()), PI_SESSION_ID: "pi-identity" };
+    // The app's rename arrives as a normal command; whoami must report it while the id stays `picky`.
+    if (!created) {
+      sendAppCommand(app, { type: "setMainAgentDisplayName", mainAgentDisplayName: "루미" });
+      await waitUntil(() => supervisor.mainAgentDisplayName() === "루미");
+    }
     const result = await runCli(["whoami", "--json"], env);
     expect(result, result.stderr).toMatchObject({ code: 0 });
     if (created) {
       expect(JSON.parse(result.stdout)).toEqual({ schemaVersion: 1, kind: "pickle", id: created.id, name: created.title, status: created.status, cwd: created.cwd, createdAt: created.createdAt, group: { id: "group-research", name: "Research" } });
     } else {
-      expect(JSON.parse(result.stdout)).toMatchObject({ schemaVersion: 1, kind: "picky", id: "picky", name: "Picky", status: "idle", createdAt: null, group: null });
+      expect(JSON.parse(result.stdout)).toMatchObject({ schemaVersion: 1, kind: "picky", id: "picky", name: "루미", status: "idle", createdAt: null, group: null });
       expect(supervisor.list()).toEqual([]);
     }
     binding.invalidate();

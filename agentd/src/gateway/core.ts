@@ -17,7 +17,8 @@ import { PushService } from "./push/push-service.js";
 import { PushThrottle, badgeCount, diffRoomPushEvents, isWithinMainReplyWindow, roomPushState, shouldNotifyDevice, type RoomPushState } from "./push/triggers.js";
 import { UploadStore } from "./uploads.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
-import { buildRoomList, MAIN_ROOM_TITLE, type RoomListResult } from "./rooms.js";
+import { mainAgentDisplayName } from "../domain/main-agent-name.js";
+import { buildRoomList, type RoomListResult } from "./rooms.js";
 import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
@@ -174,8 +175,16 @@ export class GatewayCore {
     return this.roomsResult;
   }
 
+  /**
+   * The one place the main room's name comes from: the latest `hub.config`, or "Picky" before the
+   * Mac has said anything. The last name survives a Mac disconnect on purpose.
+   */
+  mainRoomTitle(): string {
+    return mainAgentDisplayName(this.hub.config?.mainAgentDisplayName);
+  }
+
   roomTitle(roomId: string): string {
-    if (roomId === MAIN_ROOM_ID) return MAIN_ROOM_TITLE;
+    if (roomId === MAIN_ROOM_ID) return this.mainRoomTitle();
     return this.roomsResult.rooms.find((room) => room.id === roomId)?.title ?? roomId;
   }
 
@@ -216,6 +225,7 @@ export class GatewayCore {
       sessions,
       ...(this.hub.overlay ? { overlay: this.hub.overlay } : {}),
       main: {
+        title: this.mainRoomTitle(),
         busy: this.main.busy,
         pendingQuestion: this.main.hasPendingQuestion,
         pendingDecision: this.main.hasPendingDecision,
@@ -279,7 +289,7 @@ export class GatewayCore {
     for (const deviceId of deviceIds) this.mainUnread.add(deviceId);
     if (deviceIds.length === 0 || !this.throttle.allow(MAIN_ROOM_ID)) return;
     void this.push
-      .notify(deviceIds, { roomId: MAIN_ROOM_ID, roomTitle: MAIN_ROOM_TITLE, kind: "reply", badge })
+      .notify(deviceIds, { roomId: MAIN_ROOM_ID, roomTitle: this.mainRoomTitle(), kind: "reply", badge })
       .catch((error: unknown) => {
         logGateway("push notify failed", { roomId: MAIN_ROOM_ID, error: errorMessage(error), textChars: text.length });
         return 0;
@@ -377,6 +387,12 @@ export class GatewayCore {
       onConfig: (config: HubConfig) => {
         this.push.setSubject(config.publicUrl);
         this.broadcast({ type: "mac", mac: this.macState() });
+        // HubLink has already replaced `hub.config`, so comparing it with `config` would always
+        // say "unchanged". Compare with what the room list shows instead. Until a list exists the
+        // next rebuild reads the latest name anyway, and a config that only moved publicUrl or
+        // dictation must not resend rooms.
+        const projectedTitle = this.roomsResult.rooms.find((room) => room.id === MAIN_ROOM_ID)?.title;
+        if (projectedTitle !== undefined && projectedTitle !== this.mainRoomTitle()) this.scheduleRoomRebuild();
       },
       onPairingStart: () => {
         const code = this.pairing.start();

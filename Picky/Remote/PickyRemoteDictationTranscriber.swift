@@ -102,7 +102,10 @@ final class PickyRemoteDictationTranscriber: PickyRemoteDictationTranscribing {
         let url = URL(fileURLWithPath: filePath)
         defer { try? fileManager.removeItem(at: url) }
 
-        let provider = providerFactory(settingsProvider())
+        // One read feeds both the provider and the hints, so a rename that
+        // lands mid-request cannot split them.
+        let settings = settingsProvider()
+        let provider = providerFactory(settings)
         let readiness = PickyRemoteDictationReadiness.evaluate(
             isConfigured: provider.isConfigured,
             requiresSpeechRecognitionPermission: provider.requiresSpeechRecognitionPermission,
@@ -120,7 +123,10 @@ final class PickyRemoteDictationTranscriber: PickyRemoteDictationTranscribing {
             )
         }
 
-        let transcript = try await runSession(provider: provider, buffers: buffers)
+        let hints = BuddyTranscriptionHints(
+            mainAgentDisplayName: PickyMainAgentNamePolicy.displayName(settings.mainAgentDisplayName)
+        )
+        let transcript = try await runSession(provider: provider, hints: hints, buffers: buffers)
         let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw PickyRemoteHubError(
@@ -158,10 +164,14 @@ final class PickyRemoteDictationTranscriber: PickyRemoteDictationTranscribing {
         return buffers
     }
 
-    private func runSession(provider: any BuddyTranscriptionProvider, buffers: [AVAudioPCMBuffer]) async throws -> String {
+    private func runSession(
+        provider: any BuddyTranscriptionProvider,
+        hints: BuddyTranscriptionHints,
+        buffers: [AVAudioPCMBuffer]
+    ) async throws -> String {
         let mailbox = PickyRemoteTranscriptMailbox()
         let session = try await provider.startStreamingSession(
-            keyterms: [],
+            hints: hints,
             onTranscriptUpdate: { _ in },
             onFinalTranscriptReady: { text in
                 Task { @MainActor in mailbox.deliver(.text(text)) }

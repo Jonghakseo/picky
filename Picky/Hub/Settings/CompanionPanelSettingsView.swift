@@ -530,6 +530,7 @@ struct CompanionPanelSettingsView: View {
     private var mainAgentSettingsContent: some View {
         PickyMainAgentSettingsContent(
             presentation: presentation,
+            mainAgentIdentity: companionManager.mainAgentIdentity,
             modelOptions: mainConversation.modelOptions,
             isLoadingModelOptions: mainConversation.isLoadingModelOptions,
             automaticTaskModels: mainConversation.automaticTaskModels,

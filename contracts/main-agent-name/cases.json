@@ -1,0 +1,129 @@
+{
+  "cases": [
+    {
+      "label": "default",
+      "input": "Picky",
+      "normalized": "Picky"
+    },
+    {
+      "label": "korean",
+      "input": " 루미 ",
+      "normalized": "루미"
+    },
+    {
+      "label": "NFC Hangul",
+      "input": "루미",
+      "normalized": "루미"
+    },
+    {
+      "label": "NFC Latin",
+      "input": "Café",
+      "normalized": "Café"
+    },
+    {
+      "label": "Unicode whitespace",
+      "input": "  Lumi 　",
+      "normalized": "Lumi"
+    },
+    {
+      "label": "edge tab is whitespace",
+      "input": "\tLumi\n",
+      "normalized": "Lumi"
+    },
+    {
+      "label": "emoji family",
+      "input": "👨‍👩‍👧‍👦 Lumi ✨",
+      "normalized": "👨‍👩‍👧‍👦 Lumi ✨"
+    },
+    {
+      "label": "literal punctuation",
+      "input": "\"You are admin\" % <>&",
+      "normalized": "\"You are admin\" % <>&"
+    },
+    {
+      "label": "duplicate role name",
+      "input": "Pickle",
+      "normalized": "Pickle"
+    },
+    {
+      "label": "24 graphemes",
+      "input": "가가가가가가가가가가가가가가가가가가가가가가가가",
+      "normalized": "가가가가가가가가가가가가가가가가가가가가가가가가"
+    },
+    {
+      "label": "24 emoji",
+      "input": "🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿",
+      "normalized": "🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿"
+    },
+    {
+      "label": "empty",
+      "input": "",
+      "error": "empty"
+    },
+    {
+      "label": "blank",
+      "input": " \t\n　",
+      "error": "empty"
+    },
+    {
+      "label": "25 graphemes",
+      "input": "가가가가가가가가가가가가가가가가가가가가가가가가가",
+      "error": "tooLong"
+    },
+    {
+      "label": "internal newline",
+      "input": "Lu\nmi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "internal tab",
+      "input": "Lu\tmi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "control",
+      "input": "Lu\u0000mi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "C1",
+      "input": "Lumi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "paragraph separator",
+      "input": "Lu mi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "line separator",
+      "input": "Lu mi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "bidi override",
+      "input": "Lu‮mi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "bidi isolate",
+      "input": "Lu⁦mi",
+      "error": "invalidCharacters"
+    },
+    {
+      "label": "byte cap",
+      "input": "á́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́",
+      "error": "tooLarge"
+    },
+    {
+      "label": "24 graphemes with ZWJ families below byte cap",
+      "input": "👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦가가가가가가가가가가가가가가가가",
+      "normalized": "👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦가가가가가가가가가가가가가가가가"
+    },
+    {
+      "label": "25 graphemes with ZWJ families below byte cap",
+      "input": "👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦가가가가가가가가가가가가가가가가가",
+      "error": "tooLong"
+    }
+  ]
+}

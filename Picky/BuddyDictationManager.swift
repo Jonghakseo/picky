@@ -126,6 +126,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     private var activeStartRequestIdentifier: UUID?
     private var activeRecordingStartedAt: Date?
     private var contextualKeyterms: [String] = []
+    /// Snapshot read when a new STT session starts. Renaming never touches a
+    /// session that is already recording; the next one picks the new name up.
+    private var mainAgentDisplayName = PickyMainAgentNamePolicy.defaultName
+    private var mainAgentIdentityCancellable: AnyCancellable?
     private var lastRecordedAudioPowerSampleDate = Date.distantPast
     private var activePermissionRequestTask: Task<Bool, Never>?
     private let startPreparation: @MainActor () async -> Void
@@ -160,6 +164,17 @@ final class BuddyDictationManager: NSObject, ObservableObject {
 
     func updateContextualKeyterms(_ contextualKeyterms: [String]) {
         self.contextualKeyterms = contextualKeyterms
+    }
+
+    func bindMainAgentIdentity(_ identity: PickyMainAgentIdentityStore) {
+        mainAgentIdentityCancellable = identity.$displayName.removeDuplicates().sink { [weak self] name in
+            self?.updateMainAgentDisplayName(name)
+        }
+    }
+
+    /// Deliberately does not cancel dictation or rebuild the provider.
+    func updateMainAgentDisplayName(_ name: String) {
+        mainAgentDisplayName = PickyMainAgentNamePolicy.displayName(name)
     }
 
     func updateTranscriptionProvider(_ provider: any BuddyTranscriptionProvider) {
@@ -510,7 +525,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         }
 
         let activeTranscriptionSession = try await transcriptionProvider.startStreamingSession(
-            keyterms: buildTranscriptionKeyterms(),
+            hints: buildTranscriptionHints(),
             onTranscriptUpdate: { transcriptText in
                 continuation.yield(.partial(transcriptText))
             },
@@ -769,7 +784,15 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         lastRecordedAudioPowerSampleDate = .distantPast
     }
 
-    private func buildTranscriptionKeyterms() -> [String] {
+    /// Hints the next STT session will start with.
+    private func buildTranscriptionHints() -> BuddyTranscriptionHints {
+        BuddyTranscriptionHints(
+            mainAgentDisplayName: mainAgentDisplayName,
+            contextTerms: buildContextTerms()
+        )
+    }
+
+    private func buildContextTerms() -> [String] {
         let baseKeyterms = [
             "Picky",
             "Pi",

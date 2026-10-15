@@ -54,6 +54,18 @@ struct ProtocolContractTests {
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder().encode(explicit)) == explicit)
     }
 
+    @Test func mainAgentDisplayNameCommandIsSessionlessAndRoundTrips() throws {
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "set-main-agent-display-name.request.json"
+        })
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let command = try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: fixture))
+        #expect(command.type == .setMainAgentDisplayName)
+        #expect(command.sessionId == nil)
+        #expect(command.mainAgentDisplayName == "루미")
+        #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder().encode(command)) == command)
+    }
+
     @Test func exposesCurrentProtocolVersion() {
         #expect(pickyAgentProtocolVersion == "2026-08-25")
     }

@@ -747,6 +747,15 @@ struct PickySettings: Codable, Equatable {
     /// Remote phone access over the user's own tailnet or tunnel. Off by
     /// default; see docs/remote-pwa-plan.md.
     var remoteAccess: PickyRemoteAccessSettings
+    /// User-chosen display name of the always-on main agent. Picky stays the
+    /// product name; this value is display data only (never an identifier).
+    /// Malformed stored values read as `Picky` without writing. An explicit
+    /// later settings save persists that fallback alongside the requested change.
+    var mainAgentDisplayName: String
+    /// True once the user has picked a name (the default included). Fresh
+    /// installs start `false`; files written before this field existed decode
+    /// as `true` so existing users are not sent through naming.
+    var mainAgentNameSetupCompleted: Bool
 
     /// Absolute persistence bounds. The live drag clamp narrows the upper bound
     /// further per-screen so at least one dock handle slot (`keepVisible`) stays
@@ -850,7 +859,9 @@ struct PickySettings: Codable, Equatable {
         reviewDiffLayout: PickyReviewDiffLayout = .unified,
         reviewSidebarWidth: Double? = nil,
         dockLayout: PickyDockLayout = .empty,
-        remoteAccess: PickyRemoteAccessSettings = .defaults
+        remoteAccess: PickyRemoteAccessSettings = .defaults,
+        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
+        mainAgentNameSetupCompleted: Bool = true
     ) {
         self.defaultCwd = defaultCwd
         self.mainAgentCwd = mainAgentCwd ?? defaultCwd
@@ -937,6 +948,8 @@ struct PickySettings: Codable, Equatable {
         self.reviewSidebarWidth = reviewSidebarWidth
         self.dockLayout = dockLayout
         self.remoteAccess = remoteAccess
+        self.mainAgentDisplayName = mainAgentDisplayName
+        self.mainAgentNameSetupCompleted = mainAgentNameSetupCompleted
     }
 
     static func defaultUpdateChannel(forReleaseChannel releaseChannel: String) -> PickyUpdateChannel {
@@ -1038,7 +1051,12 @@ struct PickySettings: Codable, Equatable {
             reviewDiffLayout: .unified,
             reviewSidebarWidth: nil,
             dockLayout: .empty,
-            remoteAccess: .defaults
+            remoteAccess: .defaults,
+            // A fresh install has not named its agent yet. Only a missing
+            // settings file reaches this value; the decoder below treats a
+            // missing field in an existing file as already completed.
+            mainAgentDisplayName: PickyMainAgentNamePolicy.defaultName,
+            mainAgentNameSetupCompleted: false
         )
     }
 
@@ -1092,6 +1110,10 @@ struct PickySettings: Codable, Equatable {
         copy.hudCardSizes = hudCardSizes.mapValues { $0.clamped() }
         copy.pinnedPickleCwds = Self.normalizedPinnedPickleCwds(pinnedPickleCwds)
         copy.recentPickleCwds = Self.normalizedRecentPickleCwds(recentPickleCwds, excluding: copy.pinnedPickleCwds)
+        // Invalid names from explicit mutations stay invalid so validation rejects the save.
+        if let normalizedName = try? PickyMainAgentNamePolicy.normalize(mainAgentDisplayName) {
+            copy.mainAgentDisplayName = normalizedName
+        }
         return copy
     }
 
@@ -1180,6 +1202,8 @@ struct PickySettings: Codable, Equatable {
         case reviewSidebarWidth
         case dockLayout
         case remoteAccess
+        case mainAgentDisplayName
+        case mainAgentNameSetupCompleted
     }
 
     init(from decoder: Decoder) throws {
@@ -1288,6 +1312,16 @@ struct PickySettings: Codable, Equatable {
         // Missing on every settings file written before remote access shipped.
         // Decoding to the defaults keeps remote access off after an update.
         remoteAccess = try container.decodeIfPresent(PickyRemoteAccessSettings.self, forKey: .remoteAccess) ?? defaults.remoteAccess
+        // Only the name may be malformed without losing the rest of the file:
+        // a missing, wrong-typed, or policy-violating value displays as `Picky`
+        // and is never rewritten until the user saves a name.
+        let storedMainAgentName = try? container.decodeIfPresent(String.self, forKey: .mainAgentDisplayName)
+        mainAgentDisplayName = PickyMainAgentNamePolicy.displayName(storedMainAgentName)
+        // Deliberately `true`, not `defaults.mainAgentNameSetupCompleted`: the
+        // field is absent from every file written before naming existed, and
+        // those users must not be forced through onboarding. A missing file
+        // never reaches this decoder; `.defaults()` supplies `false` there.
+        mainAgentNameSetupCompleted = try container.decodeIfPresent(Bool.self, forKey: .mainAgentNameSetupCompleted) ?? true
         if let storedScales = try container.decodeIfPresent(PickyFontScales.self, forKey: .fontScales) {
             fontScales = PickyFontScales(
                 markdownReport: PickyFontScales.clamped(storedScales.markdownReport),
@@ -1339,6 +1373,7 @@ enum PickySettingsValidationError: LocalizedError, Equatable {
     case invalidWorktreeParent(String)
     case invalidPiCodingAgentDir(String)
     case invalidPiBinaryPath(String)
+    case invalidMainAgentDisplayName(PickyMainAgentNamePolicy.ValidationError)
 
     var errorDescription: String? {
         switch self {
@@ -1347,6 +1382,7 @@ enum PickySettingsValidationError: LocalizedError, Equatable {
         case .invalidWorktreeParent(let path): L10n.t("settings.validation.worktreeFolder", path)
         case .invalidPiCodingAgentDir(let path): L10n.t("settings.validation.piFolder", path)
         case .invalidPiBinaryPath(let path): L10n.t("settings.validation.piExecutable", path)
+        case .invalidMainAgentDisplayName(let reason): reason.errorDescription
         }
     }
 }

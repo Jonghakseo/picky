@@ -465,7 +465,7 @@ Examples:
 program
   .command("pickle-notify <session-id>")
   .description("Show or change one Pickle's completion notifications. Without --main or --macos, prints the current settings.")
-  .option("--main <on|off>", "Report this Pickle's completion to Main Picky")
+  .option("--main <on|off>", "Report this Pickle's completion to the main agent")
   .option("--macos <on|off>", "Show a macOS notification when this Pickle completes")
   .option("--json", "Emit { schemaVersion: 1, id, notifications: { main, macos }, changed } to stdout")
   .addHelpText("after", `
@@ -484,7 +484,7 @@ Examples:
         main: parsePickleNotifyChannel("--main", options.main),
         macos: parsePickleNotifyChannel("--macos", options.macos),
       };
-      if (sessionId === "picky") fail("Notification settings apply only to Pickles, not the main Picky agent", 64);
+      if (sessionId === "picky") fail("Notification settings apply only to Pickles, not the main agent", 64);
       const connection = await loadCliConnection();
       const session = await fetchSessionByID(connection, sessionId);
       if (!session) fail(`Pickle session not found: ${sessionId}`, 1);

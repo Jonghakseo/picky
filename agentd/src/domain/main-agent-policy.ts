@@ -55,9 +55,9 @@ export function buildMainAgentRolloverSummary(reason: string, state: PickyMainAg
   if (previousSummary) lines.push("", "Prior rollover summary:", truncateMainSummaryText(previousSummary, 1_200));
   const recentMessages = state.messages.slice(-MAIN_AGENT_SUMMARY_MESSAGE_LIMIT);
   if (recentMessages.length > 0) {
-    lines.push("", "Recent visible Picky messages:");
+    lines.push("", "Recent visible messages:");
     for (const message of recentMessages) {
-      const role = message.role === "user" ? "User" : "Picky";
+      const role = message.role === "user" ? "User" : "Assistant";
       lines.push(`- ${role}: ${truncateMainSummaryText(message.text, 360)}`);
     }
   }

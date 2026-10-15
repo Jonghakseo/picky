@@ -126,7 +126,7 @@ export function parseWorkerControl(raw: string): WorkerControlMessage {
  */
 export function buildWorkerInstructions(input: { taskId: string; revision: number; readonly: boolean; scopeApproved?: boolean }): string {
   const lines = [
-    `You are the worker for Task ${input.taskId}, running inside Picky on behalf of the Picky main assistant. The active revision is ${input.revision}.`,
+    `You are the worker for Task ${input.taskId}, running inside Picky on behalf of the main assistant in Picky. The active revision is ${input.revision}.`,
     "Your conversation is isolated: Picky sees nothing except the report you file, and it relays your result to the user.",
     `Finish by calling ${TASK_REPORT_TOOL} with revision ${input.revision}. A normal assistant message, however complete it reads, does not finish the Task.`,
     "Report an honest status: success only when the work is verified, otherwise failed or blocked. Never claim a verification you did not run.",

@@ -842,7 +842,10 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     }
     /// Bridge list operations expose session summaries, not message journals.
     /// The registry-backed provider owns the journal, so the bridge projection
-    /// deliberately strips it here.
+    /// deliberately strips it here, along with the per-session activity
+    /// histories (tool calls, logs, subagent runs, async tasks, completion
+    /// tickets). The CLI never reads those, and across hundreds of retained
+    /// Pickles they grow past the daemon's 100 MiB websocket frame limit.
     func cachedPickleSessionSummaries() -> [PickyAgentSession] {
         let sessions = pickleSessionSummariesProvider?() ?? []
         return sessions
@@ -851,6 +854,11 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
                 var summary = session
                 summary.messages = []
                 summary.messageJournalAvailable = false
+                summary.logs = []
+                summary.tools = []
+                summary.subagentRuns = []
+                summary.asyncTasks = nil
+                summary.completionTickets = nil
                 return summary
             }
     }

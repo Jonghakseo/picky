@@ -324,6 +324,14 @@ export class AgentdServer {
   private accept(ws: WebSocket): void {
     this.clients.add(ws);
     logAgentd("ws connected", { clients: this.clients.size });
+    // A protocol violation on one socket (for example a frame above ws's
+    // maxPayload) must close only that socket. Without a listener, ws re-emits
+    // it as an uncaught error and the whole daemon, including the main agent
+    // turn, dies. ws closes the socket itself, so the close handler below
+    // still runs the per-client cleanup.
+    ws.on("error", (error: Error & { code?: string }) => {
+      logAgentd("ws client error", { error: error.message, code: error.code });
+    });
     ws.on("close", () => {
       this.v2ProjectionBroadcaster.unregister(ws); this.projectionSubscribers.delete(ws); this.clients.delete(ws);
       const lostCapabilities = this.appCapabilities.get(ws);

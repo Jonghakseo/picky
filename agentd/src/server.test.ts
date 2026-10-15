@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import type { Socket } from "node:net";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -2203,6 +2204,28 @@ describe("AgentdServer", () => {
     const snapshot = await waitForEvent(cli.ws, "dockGroupsSnapshot");
     expect(snapshot).toMatchObject({ groups });
     app.ws.close();
+    cli.ws.close();
+  });
+
+  it("survives a protocol error on the app socket and fails the pending CLI list instead of crashing", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-bad-frame", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
+    await waitForRegisteredCapability("pickleBridge");
+    const cli = await connectWithHello();
+
+    cli.ws.send(JSON.stringify({ id: "cmd-cli-list-bad-frame", protocolVersion: PROTOCOL_VERSION, type: "listPickles", caller: "mainAgent" }));
+    await waitForEvent(app.ws, "pickleBridgeRequested");
+    const cliError = waitForEvent(cli.ws, "error");
+    const appClosed = once(app.ws, "close");
+    // An unmasked client frame is a protocol violation; ws reports it through the
+    // same socket "error" path as an oversized reply frame.
+    (app.ws as unknown as { _socket: Socket })._socket.write(Buffer.from([0x81, 0x00]));
+
+    await appClosed;
+    await expect(cliError).resolves.toMatchObject({ commandId: "cmd-cli-list-bad-frame", message: "Picky app handoff unavailable" });
+    const next = await connectWithHello();
+    expect(next.hello).toMatchObject({ type: "hello" });
+    next.ws.close();
     cli.ws.close();
   });
 

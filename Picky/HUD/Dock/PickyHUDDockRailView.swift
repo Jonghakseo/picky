@@ -594,6 +594,7 @@ struct PickyHUDDockRailView: View {
             orientation: orientation,
             members: members,
             unreadCount: unreadCount,
+            runningCount: PickyHUDDockRowStatusPresentation.groupRunningCount(members: members),
             metrics: metrics,
             isSelected: selectedGroupID == group.id,
             // An expanded group's card owns the drop highlight; a second

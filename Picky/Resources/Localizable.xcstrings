@@ -5747,6 +5747,22 @@
         }
       }
     },
+    "group.folder.accessibility.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld running"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 중 %lld개"
+          }
+        }
+      }
+    },
     "group.folder.action.rename": {
       "localizations": {
         "en": {

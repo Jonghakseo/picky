@@ -36,6 +36,29 @@ struct PickyHUDDockRailPolicyTests {
         ) == 0)
     }
 
+    /// A collapsed folder's running badge counts only Pickles actually running:
+    /// queued or finished members must not make a quiet group look busy.
+    /// One running member shows the Pickle glyph, then a count capped at 9+.
+    @MainActor @Test func collapsedGroupRunningBadgeCountsOnlyRunningMembers() {
+        func member(_ id: String, _ status: PickySessionStatus) -> PickyHUDDockSession {
+            PickyHUDDockSession(session: PickySessionCard.fromAgentSession(PickyAgentSession(
+                id: id, title: id, status: status, cwd: "/fixture", createdAt: Date(timeIntervalSince1970: 0),
+                updatedAt: Date(timeIntervalSince1970: 0), lastSummary: nil, logs: [], tools: [], artifacts: [], changedFiles: [])))
+        }
+        let members = [
+            member("r1", .running), member("r2", .running), member("queued", .queued),
+            member("waiting", .waiting_for_input), member("done", .completed), member("failed", .failed),
+        ]
+        #expect(PickyHUDDockRowStatusPresentation.groupRunningCount(members: members) == 2)
+        #expect(PickyHUDDockRowStatusPresentation.groupRunningCount(members: [member("q", .queued)]) == 0)
+
+        typealias Badge = PickyHUDDockGroupRunningBadgeLayout
+        #expect(Badge.label(runningCount: 1) == nil)
+        #expect(Badge.label(runningCount: 2) == "2")
+        #expect(Badge.label(runningCount: 9) == "9")
+        #expect(Badge.label(runningCount: 10) == "9+")
+    }
+
     /// Blocked is waiting on something outside the Pickle, not a failure, so
     /// the dock must tell the two apart by glyph, dot shape, color, and spoken
     /// status rather than by color alone (reduced rail, color-blind users).

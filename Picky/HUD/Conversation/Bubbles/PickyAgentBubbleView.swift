@@ -17,7 +17,7 @@ struct PickyAgentBubbleView: View {
     /// button stays visible in its active state instead of hiding after hover.
     var reportDocumentID: String? = nil
     /// The globally newest response owns latest-response shortcuts.
-    /// Report actions remain available on every nonempty agent response.
+    /// Report actions are available on agent responses with at least 150 characters.
     var isLatestAgentResponse = false
     var rendersFullResponse = false
     var isLatestResponseShortcutHintVisible = false
@@ -61,11 +61,11 @@ struct PickyAgentBubbleView: View {
         return { onCopyText(text) }
     }
 
-    /// Every nonempty LLM response can open in the panel, regardless of its
-    /// length or position in the turn. Other message kinds keep their preview policy.
+    /// LLM responses offer the panel from 150 characters, regardless of their
+    /// position in the turn. Other message kinds keep their preview policy.
     var shouldOfferReport: Bool {
         if message.kind == .agentText || isLatestAgentResponse {
-            return message.openAsReportMarkdown != nil
+            return (message.openAsReportMarkdown?.count ?? 0) >= 150
         }
         if rendersFullResponse { return false }
         return PickyAgentResponsePreview.isTruncated(displayText)

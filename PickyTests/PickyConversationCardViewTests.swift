@@ -1886,7 +1886,7 @@ struct PickyConversationCardViewTests {
     }
 
     @Test func latestTurnAgentSegmentsShowFullMarkdownWhileOnlyNewestOwnsShortcutState() {
-        let eightLines = (1...8).map { "line \($0)" }.joined(separator: "\n")
+        let eightLines = (1...8).map { "A longer response line \($0)" }.joined(separator: "\n")
         let nineLines = eightLines + "\nline 9"
         let agentMessage = message("m-agent", kind: .agentText, text: nineLines)
 
@@ -1913,10 +1913,11 @@ struct PickyConversationCardViewTests {
         #expect(latestBubble.shouldOfferReport)
     }
 
-    @Test(arguments: ["Short reply", "  \n  "])
-    func everyAgentBubbleOffersReportOnlyWhenItHasContent(text: String) {
+    @Test(arguments: [0, 149, 150, 151])
+    func everyAgentBubbleOffersReportFrom150Characters(characterCount: Int) {
+        let text = String(repeating: "가", count: characterCount)
         let agentMessage = message("m-agent", kind: .agentText, text: text)
-        let expected = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let expected = characterCount >= 150
         let olderBubble = PickyAgentBubbleView(message: agentMessage, onOpenAsReport: {})
         let intermediateBubble = PickyAgentBubbleView(
             message: agentMessage, onOpenAsReport: {}, rendersFullResponse: true

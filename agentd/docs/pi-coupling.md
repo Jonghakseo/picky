@@ -625,9 +625,15 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
   쓰고 `prompt`·`images`를 읽지 않는다. custom-message run에도 runtime contract와 Task worker
   지침이 붙는 것은 의도한 방향이라 코드 변경 없이 받는다.
 - run 시작 중에도 세션이 busy로 잡힌다(`ctx.isIdle()` false, `sendMessage`는 시작 중인 run에 queue).
-  Picky 어댑터는 `session.isStreaming`·`isIdle`로 busy를 판단하고 "Agent is already processing"
-  오류에 기대는 분기가 없다. `pi-extensions/picky-handoff`의 `ctx.isIdle()` 판정은 시작 중 run을
-  진행 중으로 보게 되어 더 정확해진다.
+  `isStreaming`은 이제 `before_agent_start` 핸들러가 도는 동안에도 true다. Picky 어댑터의 busy 판단,
+  `interrupt()` abort, `pendingAbortAcknowledgements`가 이 구간을 진행 중 run으로 본다. 그 구간의
+  abort는 `agent_start`(첫 provider 요청 전에 await됨)에서 SDK가 실제 run을 중단하므로 첫 요청이
+  나가지 않고, 이어지는 `agent_start`가 abort 억제를 푼다. `transient-runtime-error.ts`와
+  `pi-sdk-runtime-session.ts`는 "Agent is already processing" 문자열로 busy 거절을 판정한다. 1.2.0도
+  같은 문구를 던지고, 시작 중 run에 들어온 `sendMessage`는 거절 대신 queue되므로 이 분기는 덜 탄다.
+  `pi-extensions/picky-handoff`의 `ctx.isIdle()` 판정은 시작 중 run을 진행 중으로 보게 되어 더
+  정확해진다. vendored subagent `delivery-guard.ts`는 `agent_start` 전에 queue된 completion을 추적하지
+  않는다. 1.1.0에서는 같은 상황이 거절됐으므로 순손실은 아니고 upstream 동기화 때 판단한다.
 - `pi mcp list --json`의 `resources`가 개수 대신 boolean이 됐다(#10526). `mcp-server-admin.ts`는
   `name`·`enabled`·`exposure`·`transport`·`state`·`tools`·`error`만 읽어 영향이 없다. dist에서 읽는
   `extensions/mcp/config.js`, `core/mcp-servers.js`, `extensions/mcp/cli.js`, `core/auth-storage.js`

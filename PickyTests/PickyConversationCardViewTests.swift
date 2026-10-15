@@ -1907,10 +1907,27 @@ struct PickyConversationCardViewTests {
         #expect(olderBubble.shouldOfferReport)
         #expect(latestTurnSegment.displayedMarkdown == nineLines)
         #expect(!latestTurnSegment.isLatestResponseShortcutHintVisible)
-        #expect(!latestTurnSegment.shouldOfferReport)
+        #expect(latestTurnSegment.shouldOfferReport)
         #expect(latestBubble.displayedMarkdown == nineLines)
         #expect(latestBubble.isLatestResponseShortcutHintVisible)
         #expect(latestBubble.shouldOfferReport)
+    }
+
+    @Test(arguments: ["Short reply", "  \n  "])
+    func everyAgentBubbleOffersReportOnlyWhenItHasContent(text: String) {
+        let agentMessage = message("m-agent", kind: .agentText, text: text)
+        let expected = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let olderBubble = PickyAgentBubbleView(message: agentMessage, onOpenAsReport: {})
+        let intermediateBubble = PickyAgentBubbleView(
+            message: agentMessage, onOpenAsReport: {}, rendersFullResponse: true
+        )
+        let latestBubble = PickyAgentBubbleView(
+            message: agentMessage, onOpenAsReport: {}, isLatestAgentResponse: true
+        )
+
+        #expect(olderBubble.shouldOfferReport == expected)
+        #expect(intermediateBubble.shouldOfferReport == expected)
+        #expect(latestBubble.shouldOfferReport == expected)
     }
 
     @Test func agentBubblesNeverFoldLongText() {

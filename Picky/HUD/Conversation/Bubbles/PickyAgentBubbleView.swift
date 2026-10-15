@@ -16,9 +16,8 @@ struct PickyAgentBubbleView: View {
     /// Report the open button toggles. While the side panel shows it, the
     /// button stays visible in its active state instead of hiding after hover.
     var reportDocumentID: String? = nil
-    /// The globally newest response owns latest-response shortcuts and report
-    /// behavior. `rendersFullResponse` additionally keeps every agent segment
-    /// in the latest turn untruncated without granting those shortcuts.
+    /// The globally newest response owns latest-response shortcuts.
+    /// Report actions remain available on every nonempty agent response.
     var isLatestAgentResponse = false
     var rendersFullResponse = false
     var isLatestResponseShortcutHintVisible = false
@@ -62,15 +61,12 @@ struct PickyAgentBubbleView: View {
         return { onCopyText(text) }
     }
 
-    /// Older bubbles expose the report affordance only when their text is long
-    /// enough that a preview would truncate it. The latest LLM response keeps
-    /// the same large-window report affordance on hover/context menu.
+    /// Every nonempty LLM response can open in the panel, regardless of its
+    /// length or position in the turn. Other message kinds keep their preview policy.
     var shouldOfferReport: Bool {
-        if isLatestAgentResponse {
+        if message.kind == .agentText || isLatestAgentResponse {
             return message.openAsReportMarkdown != nil
         }
-        // Intermediate segments in the latest turn are already fully visible;
-        // keep the report affordance owned by the globally newest response.
         if rendersFullResponse { return false }
         return PickyAgentResponsePreview.isTruncated(displayText)
     }

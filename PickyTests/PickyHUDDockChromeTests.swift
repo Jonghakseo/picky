@@ -389,6 +389,9 @@ struct PickyHUDDockChromeTests {
         /// Two expanded groups back to back, then a loose Pickle: the group
         /// cards must keep their gap instead of merging into one tinted run.
         case adjacentGroups = "adjacent-groups"
+        /// Two collapsed groups with running members: a two-member count badge
+        /// beside a waiting dot, and a single running Pickle badge.
+        case runningGroups = "running-groups"
     }
 
     private func fixtureData(state: FixtureState) -> (sessions: [PickyHUDDockSession], layout: PickyDockLayout, projection: PickyDockProjection) {
@@ -398,6 +401,16 @@ struct PickyHUDDockChromeTests {
         let group = PickyDockGroup(id: "group", name: "제품 디자인 검토", color: .gray,
                                    memberSessionIDs: state == .emptyGroup ? [] : ["b", "c"],
                                    isCollapsed: state == .collapsedGroup || state == .overflow)
+        if state == .runningGroups {
+            let running = sessions + [session("e", .running), session("f", .running), session("g", .running)]
+            let review = PickyDockGroup(id: "group", name: "제품 디자인 검토", color: .gray,
+                                        memberSessionIDs: ["b", "e", "f"], isCollapsed: true)
+            let ops = PickyDockGroup(id: "second", name: "운영", color: .teal,
+                                     memberSessionIDs: ["g"], isCollapsed: true)
+            let layout = PickyDockLayout(entries: [.session(id: "a"), .group(review), .group(ops), .session(id: "d")])
+            let projection = PickyDockProjector.project(layout: layout, visibleSessionIDs: running.map(\.id))
+            return (running, layout, projection)
+        }
         if state == .adjacentGroups {
             let second = PickyDockGroup(id: "second", name: "운영", color: .teal,
                                         memberSessionIDs: ["a"], isCollapsed: false)

@@ -82,14 +82,56 @@ struct PickyHUDDockGroupFolderGlyph: View {
     let unreadDotSide: CGFloat
     let badgeAlignment: Alignment
     let badgeOffset: CGSize
+    /// Members currently running. Shown only while collapsed; an expanded
+    /// group's member rows carry their own running rings.
+    var runningCount: Int = 0
+    /// Corner for the running badge, diagonal to the unread badge so both
+    /// can show at once.
+    var runningBadgeAlignment: Alignment = .bottomTrailing
 
     private var showsUnreadBadge: Bool { group.isCollapsed && unreadCount > 0 }
+    private var showsRunningBadge: Bool { group.isCollapsed && runningCount > 0 }
+
+    /// Pushes the running badge out of the folder's corner, away from center.
+    private var runningBadgeOffset: CGSize {
+        let outset = PickyHUDDockGroupRunningBadgeLayout.outset
+        let x: CGFloat = runningBadgeAlignment.horizontal == .leading ? -outset : outset
+        let y: CGFloat = runningBadgeAlignment.vertical == .top ? -outset : outset
+        return CGSize(width: x, height: y)
+    }
 
     var body: some View {
         Image(systemName: group.isCollapsed ? "folder.fill" : "folder")
             .font(PickyHUDTypography.supporting)
             .foregroundStyle(group.color.accent)
             .frame(width: side, height: side)
+            .mask {
+                // Cut a transparent gap around the running badge so it reads
+                // on any shell material.
+                ZStack(alignment: runningBadgeAlignment) {
+                    Rectangle()
+                    if showsRunningBadge {
+                        let knockout = PickyHUDDockGroupRunningBadgeLayout.side
+                            + PickyHUDDockGroupRunningBadgeLayout.knockoutGap * 2
+                        // Same frame as the badge, so the gap stays concentric.
+                        Color.clear
+                            .frame(
+                                width: PickyHUDDockGroupRunningBadgeLayout.side,
+                                height: PickyHUDDockGroupRunningBadgeLayout.side
+                            )
+                            .overlay(Circle().frame(width: knockout, height: knockout))
+                            .offset(runningBadgeOffset)
+                            .blendMode(.destinationOut)
+                    }
+                }
+                .compositingGroup()
+            }
+            .overlay(alignment: runningBadgeAlignment) {
+                if showsRunningBadge {
+                    PickyHUDDockGroupRunningBadge(runningCount: runningCount)
+                        .offset(runningBadgeOffset)
+                }
+            }
             .overlay(alignment: badgeAlignment) {
                 if showsUnreadBadge {
                     Circle()

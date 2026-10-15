@@ -45,6 +45,12 @@ enum PickyHUDDockRowStatusPresentation {
         }
     }
 
+    /// Members a collapsed group folder marks as running.
+    @MainActor
+    static func groupRunningCount(members: [PickyHUDDockSession]) -> Int {
+        members.reduce(0) { $0 + ($1.status == .running ? 1 : 0) }
+    }
+
     /// Display title: the session title, then the cwd leaf, then "Pickle".
     @MainActor
     static func title(for session: PickyHUDDockSession) -> String {
@@ -621,6 +627,8 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
     let members: [PickyHUDDockSession]
     /// See `PickyHUDDockRowStatusPresentation.groupUnreadCount`.
     let unreadCount: Int
+    /// See `PickyHUDDockRowStatusPresentation.groupRunningCount`.
+    var runningCount: Int = 0
     let metrics: PickyHUDDockMetrics
     let isSelected: Bool
     let isDropTargeted: Bool
@@ -740,13 +748,16 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
             if isHorizontalCompact {
                 folderIcon(
                     badgeAlignment: PickyHUDDockHorizontalCompactLayout.badgeAlignment,
-                    badgeOffset: PickyHUDDockHorizontalCompactLayout.badgeOffset(2)
+                    badgeOffset: PickyHUDDockHorizontalCompactLayout.badgeOffset(2),
+                    runningBadgeAlignment: .bottomTrailing
                 )
             } else if let compactLayout {
                 PickyHUDDockCompactLanes(layout: compactLayout) {
                     folderIcon(
                         badgeAlignment: compactLayout.badgeAlignment,
-                        badgeOffset: compactLayout.badgeOffset(3)
+                        badgeOffset: compactLayout.badgeOffset(3),
+                        // Diagonal to the unread dot, which faces the labels.
+                        runningBadgeAlignment: compactLayout.iconOnLeadingEdge ? .bottomLeading : .bottomTrailing
                     )
                 } label: {
                     headerContent
@@ -790,12 +801,18 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
         .help(isHorizontalCompact ? "" : group.displayName)
         .accessibilityElement(children: isHorizontalCompact ? .ignore : .contain)
         .accessibilityLabel(group.displayName)
-        .accessibilityValue(
-            L10n.t("group.folder.accessibility.value", members.count, unreadCount) + ", "
-                + L10n.t(group.isCollapsed ? "common.collapsed" : "common.expanded")
-        )
+        .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
         .accessibilityAction(named: Text(L10n.t(group.isCollapsed ? "group.menu.expand" : "group.menu.collapse")), onToggleCollapsed)
+    }
+
+    private var accessibilityValue: String {
+        var parts = [L10n.t("group.folder.accessibility.value", members.count, unreadCount)]
+        if runningCount > 0 {
+            parts.append(L10n.t("group.folder.accessibility.running", runningCount))
+        }
+        parts.append(L10n.t(group.isCollapsed ? "common.collapsed" : "common.expanded"))
+        return parts.joined(separator: ", ")
     }
 
     private func updateHover(_ hovering: Bool) {
@@ -806,14 +823,20 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
     /// Group identity that survives a layout with no room for the name: the
     /// group color on a folder, plus the collapsed unread mark that would
     /// otherwise sit in the labels.
-    private func folderIcon(badgeAlignment: Alignment, badgeOffset: CGSize) -> some View {
+    private func folderIcon(
+        badgeAlignment: Alignment,
+        badgeOffset: CGSize,
+        runningBadgeAlignment: Alignment
+    ) -> some View {
         PickyHUDDockGroupFolderGlyph(
             group: group,
             unreadCount: unreadCount,
             side: metrics.rowActionSide,
             unreadDotSide: metrics.rowUnreadDotSide,
             badgeAlignment: badgeAlignment,
-            badgeOffset: badgeOffset
+            badgeOffset: badgeOffset,
+            runningCount: runningCount,
+            runningBadgeAlignment: runningBadgeAlignment
         )
     }
 

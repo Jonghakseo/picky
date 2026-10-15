@@ -12,7 +12,7 @@ Picky runs on Apple Silicon Macs with macOS 14.2 or later. Intel Macs are not su
 
 If permissions setup is incomplete, Picky opens Hub automatically and shows the required prerequisites on the Dashboard. When Picky finds no model it can sign in to, the same card shows an **AI account** row with **Connect account**, which opens **Connected accounts** in Settings.
 
-On a new install, the Dashboard also asks what to call your main agent. Enter a name and choose **Use this name**, or choose **Start with Picky**. Closing Hub without choosing leaves this card available next time; it does not block conversations or permission setup. Existing installs keep **Picky** without being asked to repeat onboarding. You can change the name later in **Settings → Accounts and agents → Main agent**, or use **Change name** in the conversation header. Picky remains the product name.
+On a new install, the Dashboard also asks what to call your main agent. The field starts with **Picky**; keep it or enter another name, then choose **Use this name**. Closing Hub without choosing leaves this card available next time; it does not block conversations or permission setup. Existing installs keep **Picky** without being asked to repeat onboarding. You can change the name later in **Settings → Accounts and agents → Main agent**, or use the **Change name** link beside the conversation subtitle. Picky remains the product name.
 
 Picky includes its own Pi runtime, so you do not need to install Pi separately. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings.
 
@@ -996,7 +996,7 @@ When saved changes require a fresh process (currently the effective `PI_CODING_A
 
 The name belongs to this Mac installation and is shared with paired phones. It does not rename the app, your Pickles, the `picky` CLI, or the internal `picky` / `main` identifiers.
 
-- Edit **Agent name** and choose **Save changes**. **Cancel** discards only the unsaved edit; leaving the field does not save it. **Reset to Picky** saves the default name.
+- Edit **Agent name**: **Save changes** and **Cancel** appear while the field differs from the saved name. **Cancel** discards only the unsaved edit; leaving the field does not save it. When no edit is open and the saved name is not Picky, **Reset to Picky** saves the default name.
 - Names support 1–24 characters, including Korean and emoji, up to 256 UTF-8 bytes. Leading/trailing whitespace is removed and Unicode is normalized. Empty names, internal line breaks, tabs, and hidden control characters are rejected. Names do not need to be unique.
 - A saved name updates sender labels and remote room titles. Once the agent confirms receipt, new replies use it; the current response, recording, speech playback, conversation, and background work continue unchanged. While disconnected, the app keeps the saved name and applies it after reconnection. A failed apply can be retried without saving again.
 - Earlier message text and delivered notifications are not rewritten. Future phone notifications use the current name, which may appear on the lock screen. The name can also be sent to the selected AI provider and, where supported, the transcription provider as a recognition hint. Apple Speech and ElevenLabs do not use this hint.

@@ -16897,7 +16897,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick up the most recent conversation with %1$@."
+            "value": "Pick up your latest conversation with %1$@."
           }
         },
         "ko": {
@@ -38829,22 +38829,6 @@
         }
       }
     },
-    "mainAgent.name.onboarding.default": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start with Picky"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky로 시작"
-          }
-        }
-      }
-    },
     "mainAgent.name.change": {
       "localizations": {
         "en": {
@@ -39033,6 +39017,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "메인 에이전트가 전달"
+          }
+        }
+      }
+    },
+    "settings.mainAgent.summary.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main agent goes by this name in conversations and notifications."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화와 알림에서 메인 에이전트를 이 이름으로 불러요."
           }
         }
       }

@@ -1267,12 +1267,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, DS.Spacing.space2)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-                )
+                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1287,12 +1282,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, DS.Spacing.space2)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-                )
+                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1305,7 +1295,8 @@ struct CompanionPanelSettingsView: View {
             labelFont: presentation.showsNavigationChrome ? PickyHUDTypography.metaSemibold : PickyHUDTypography.labelSemibold,
             labelColor: presentation.showsNavigationChrome ? DS.Colors.textTertiary : PickyHubTheme.Colors.textPrimary,
             supportingColor: supportingTextColor,
-            menuMaxWidth: embeddedMenuMaximumWidth
+            menuMaxWidth: embeddedMenuMaximumWidth,
+            usesHubChrome: !presentation.showsNavigationChrome
         )
     }
 
@@ -1338,12 +1329,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, DS.Spacing.space2)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-                )
+                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1358,12 +1344,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, DS.Spacing.space2)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-                )
+                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1417,12 +1398,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, DS.Spacing.space2)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-                )
+                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
                 .onChange(of: text.wrappedValue) { _, newValue in onChange(newValue) }
                 .onSubmit { onSubmit() }
             Button("common.choose") { onChoose() }

@@ -116,8 +116,8 @@ final class PickyMainAgentNameEditorModel: ObservableObject {
         }
     }
 
-    /// Saves the default name directly. Used by "Start with Picky" and
-    /// "Reset to Picky", which are explicit commits rather than draft edits.
+    /// Saves the default name directly. Used by "Reset to Picky", which is an
+    /// explicit commit rather than a draft edit.
     func saveDefaultName() async {
         guard identity.canEdit, !isSaving else { return }
         draft = PickyMainAgentNamePolicy.defaultName
@@ -168,9 +168,12 @@ final class PickyMainAgentNameEditorModel: ObservableObject {
 /// Name field with its commit actions and a single status line.
 struct PickyMainAgentNameEditor: View {
     enum Style {
-        /// Hub settings: Save, Cancel when edited, Reset to Picky.
+        /// Hub settings: Save and Cancel while the field is edited, otherwise
+        /// Reset to Picky when the saved name is not the default.
         case settings
-        /// Dashboard first run: title, help, "Use this name" and "Start with Picky".
+        /// Dashboard first run: title, help, and one "Use this name" action.
+        /// The field starts at Picky, so a separate default action would only
+        /// repeat it.
         case onboarding
     }
 
@@ -205,8 +208,12 @@ struct PickyMainAgentNameEditor: View {
             // An unreadable settings file switches editing off; a read-only
             // store (no settings file at all) just shows the name.
             if identity.loadError == nil {
-                field
-                status
+                // The status line explains the field, so it sits at the
+                // related-element distance rather than a section gap.
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                    field
+                    status
+                }
             } else {
                 unavailable
             }
@@ -220,12 +227,12 @@ struct PickyMainAgentNameEditor: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: PickyHubTheme.Spacing.related) {
                 nameField
-                actions
+                inlineActions
                 Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                 nameField
-                HStack(spacing: PickyHubTheme.Spacing.related) { actions }
+                stackedActions
             }
         }
     }
@@ -234,10 +241,12 @@ struct PickyMainAgentNameEditor: View {
         // Leave composition with the field editor and never clamp marked text
         // to the length limit. Validation runs on the complete draft.
         TextField(L10n.t("mainAgent.name.field"), text: $model.draft)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.plain)
+            // An entered value is content, not a control label: regular body.
+            .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+            .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFieldFocused)
-            .disabled(!identity.canEdit)
-            .frame(minWidth: 160, maxWidth: PickyHubTheme.Control.maximumFieldWidth)
+            .accessibilityLabel(Text("mainAgent.name.field"))
             .onSubmit {
                 guard !hasMarkedText else { return }
                 Task { await model.save() }
@@ -246,47 +255,83 @@ struct PickyMainAgentNameEditor: View {
                 guard !hasMarkedText else { return }
                 model.cancel()
             }
-            .accessibilityLabel(Text("mainAgent.name.field"))
+            .pickyHubInputChrome(isFocused: isFieldFocused, isInvalid: model.visibleValidationMessage != nil)
+            .disabled(!identity.canEdit)
+            .frame(minWidth: 160, maxWidth: PickyHubTheme.Control.maximumFieldWidth)
     }
 
     private var hasMarkedText: Bool {
         (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true
     }
 
+    /// Beside the field. Save and Cancel appear with the first edit, like the
+    /// other dirty-state saves in Settings, but their width is always held:
+    /// otherwise the field would shrink under the cursor on the first
+    /// keystroke. At rest the same slot shows Reset to Picky when it applies.
     @ViewBuilder
-    private var actions: some View {
+    private var inlineActions: some View {
         switch style {
         case .onboarding:
-            PickyHubButton(
-                title: "mainAgent.name.onboarding.confirm",
-                role: .primary,
-                isBusy: model.isSaving,
-                isEnabled: model.canSave
-            ) { Task { await model.save() } }
-            PickyHubButton(
-                title: "mainAgent.name.onboarding.default",
-                role: .secondary,
-                isEnabled: identity.canEdit && !model.isSaving
-            ) { Task { await model.saveDefaultName() } }
+            confirmButton
         case .settings:
+            ZStack(alignment: .leading) {
+                commitButtons
+                    .opacity(model.isDirty ? 1 : 0)
+                    .disabled(!model.isDirty)
+                    .allowsHitTesting(model.isDirty)
+                    .accessibilityHidden(!model.isDirty)
+                if !model.isDirty, model.canResetToDefault {
+                    resetLink
+                }
+            }
+        }
+    }
+
+    /// Below the field on a narrow card. Growing downward never moves the
+    /// field, so nothing is reserved here.
+    @ViewBuilder
+    private var stackedActions: some View {
+        switch style {
+        case .onboarding:
+            confirmButton
+        case .settings:
+            if model.isDirty {
+                commitButtons
+            } else if model.canResetToDefault {
+                // The link pads its label by 4pt; align the label with the field edge.
+                resetLink.offset(x: -DS.Spacing.space1)
+            }
+        }
+    }
+
+    private var confirmButton: some View {
+        PickyHubButton(
+            title: "mainAgent.name.onboarding.confirm",
+            role: .primary,
+            isBusy: model.isSaving,
+            isEnabled: model.canSave
+        ) { Task { await model.save() } }
+    }
+
+    private var commitButtons: some View {
+        HStack(spacing: PickyHubTheme.Spacing.related) {
             PickyHubButton(
                 title: "common.save",
                 role: .primary,
                 isBusy: model.isSaving,
                 isEnabled: model.canSave
             ) { Task { await model.save() } }
-            if model.isDirty {
-                PickyHubButton(
-                    title: "common.cancel",
-                    role: .secondary,
-                    isEnabled: identity.canEdit
-                ) { model.cancel() }
-            }
-            if model.canResetToDefault {
-                PickyHubTextLink(title: "mainAgent.name.reset") {
-                    Task { await model.saveDefaultName() }
-                }
-            }
+            PickyHubButton(
+                title: "common.cancel",
+                role: .secondary,
+                isEnabled: identity.canEdit
+            ) { model.cancel() }
+        }
+    }
+
+    private var resetLink: some View {
+        PickyHubTextLink(title: "mainAgent.name.reset") {
+            Task { await model.saveDefaultName() }
         }
     }
 

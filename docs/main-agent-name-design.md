@@ -106,7 +106,7 @@ Hub 대시보드 인사말 다음에 이름 선택 카드를 둔다. 권한·계
 
 - 입력란 기본값은 `Picky`다.
 - 주 행동 `이 이름으로 시작`은 이름과 완료 상태를 저장한다.
-- 보조 행동 `Picky로 시작`은 기본 이름과 완료 상태를 저장한다. 빈 이름을 저장하는 skip은 없다.
+- 입력란이 `Picky`로 시작하므로 주 행동 하나로 기본 이름도 선택할 수 있다. 같은 결과를 내는 `Picky로 시작` 보조 행동은 두지 않는다(14.3절). 빈 이름을 저장하는 skip은 없다.
 - 사용자가 Hub를 닫거나 다른 페이지로 가도 앱의 대화·권한 설정을 막지 않는다. 저장하지 않은 draft는 버리고 다음 방문에 카드를 다시 보여준다.
 - 저장 실패면 카드와 draft를 유지한다. 성공 전에는 완료 카드를 없애지 않는다.
 - 이름을 정하는 과정에서 AI 호출·자동 인사·음성 재생·권한 요청을 하지 않는다.
@@ -115,7 +115,7 @@ Hub 대시보드 인사말 다음에 이름 선택 카드를 둔다. 권한·계
 
 Hub `설정 > 계정 및 에이전트 > 메인 에이전트`의 맨 위에 이름 편집기를 둔다. 기존 `Picky` 설정 섹션은 역할명 `메인 에이전트`로 바꾼다. 제품 전체 설정과 혼동하지 않도록 한다.
 
-Hub 대화 헤더에도 현재 이름과 `이름 변경` 진입점을 둔다. 이 버튼은 기존 `picky://settings/mainAgent` 경로와 navigator를 재사용해 같은 편집기로 이동한다. 두 번째 저장 폼이나 새 rename modal은 만들지 않는다.
+Hub 대화 헤더에도 현재 이름과 `이름 변경` 진입점을 둔다. 세션 동작 버튼 줄과 섞지 않고, 이름이 들어간 부제 옆의 텍스트 링크로 둔다. 이 링크는 기존 `picky://settings/mainAgent` 경로와 navigator를 재사용해 같은 편집기로 이동한다. 두 번째 저장 폼이나 새 rename modal은 만들지 않는다.
 
 - 현재 이름을 바로 수정하고 `저장`으로 확정한다. 포커스 이탈로 자동 저장하지 않는다.
 - 정규화 후 같은 이름이면 불필요한 저장·동기화를 하지 않는다. 단, 미완료 온보딩을 완료하는 저장은 한다.
@@ -134,7 +134,6 @@ Hub 대화 헤더에도 현재 이름과 `이름 변경` 진입점을 둔다. �
 | 온보딩 제목 | 에이전트를 뭐라고 부를까요? | What would you like to call your agent? |
 | 필드 | 에이전트 이름 | Agent name |
 | 도움말 | 나중에 Hub 설정에서 바꿀 수 있어요. | You can change this later in Hub settings. |
-| 기본 이름 선택 | Picky로 시작 | Start with Picky |
 | 변경 진입점 | 이름 변경 | Change name |
 | 기본 이름 복원 | Picky로 되돌리기 | Reset to Picky |
 | 저장 오류 | 이름을 저장하지 못했어요. 다시 시도해 주세요. | Could not save the name. Try again. |
@@ -483,7 +482,7 @@ settings.taskModels.details.apply
 | `mainAgent.name.field` | 에이전트 이름 | Agent name |
 | `mainAgent.name.help` | 나중에 Hub 설정에서 바꿀 수 있어요. | You can change this later in Hub settings. |
 | `mainAgent.name.onboarding.confirm` | 이 이름으로 시작 | Use this name |
-| `mainAgent.name.onboarding.default` | Picky로 시작 | Start with Picky |
+| `settings.mainAgent.summary.name` | 대화와 알림에서 메인 에이전트를 이 이름으로 불러요. | The main agent goes by this name in conversations and notifications. |
 | `mainAgent.name.change` | 이름 변경 | Change name |
 | `mainAgent.name.reset` | Picky로 되돌리기 | Reset to Picky |
 | `mainAgent.name.validation.empty` | 이름을 입력해 주세요. | Enter a name. |
@@ -610,4 +609,30 @@ settings.taskModels.details.apply
 
 정적 화면 검수를 실제 데스크톱 E2E로 보지는 않는다. 다음 실앱 사용 때 한국어 IME 조합 중 Enter/Escape와 VoiceOver를 수동 확인해야 한다. 실행 중인 Picky를 재시작하거나 signing을 바꾸지 않았다. Apple Speech·ElevenLabs의 이름 힌트 지원, 실제 음성 인식 정확도, 플랫폼 Web Push 전달은 검증 범위 밖이다.
 
-가이드 변경은 `runbook/hub-guides.md` 5.4절에 따라 검수 승인 전 커밋하지 않는다. 제품 코드·테스트·설계/매뉴얼 변경과 분리하며, `notify-done`(초급), `arm-pickle`·`quick-start`(중급), `mcp-servers`(고급)의 새 미디어와 캡션을 확인한 뒤 반영한다.
+가이드 변경은 `runbook/hub-guides.md` 5.4절에 따라 사용자 검수를 받은 뒤 제품 변경과 분리해 `e8ba862c2`로 커밋했다. 대상은 `notify-done`(초급), `arm-pickle`·`quick-start`(중급), `mcp-servers`(고급)의 한·영 미디어와 캡션이다.
+
+### 14.3 디자인 폴리싱
+
+구현 후 사용자 검토에서 이름 입력창의 미감이 떨어진다는 지적을 받았다. 이후 디자인 가이드와 Hub 규칙(`docs/hub-component-rules.md`)에 맞춰 이번 변경 화면 전체를 다시 감사했다. 원인은 새 화면이 Hub 공용 컨트롤 규격을 쓰지 않은 데 있었다.
+
+| 문제 | 근거 | 조치 |
+|---|---|---|
+| 이름 입력창이 기본 macOS 테두리, 높이 약 22pt라 옆의 32pt 버튼과 어긋남 | Hub 컨트롤은 높이 32pt 이상, radius 8pt, 좌우 12pt | 공용 `pickyHubInputChrome`을 만들고, 잘못된 입력은 테두리를 danger 톤으로 바꾼다. 입력값은 regular 본문 굵기 |
+| 같은 원인의 Hub 입력 | MCP 서버 이름·Cloudflare 주소가 `.roundedBorder`, 설정 페이지의 경로·음성·API 키 입력이 예전 HUD 필드 | Hub에서는 같은 프레임(`pickySettingsFieldChrome`)을 쓰고 독립 Companion 패널은 기존 모양을 유지한다. 플러그인 검색창은 공용 프레임으로 정리한다 |
+| 대화 헤더에 `이름 변경` 알약이 추가되며 세션 버튼 두 개가 두 줄로 줄바꿈 | 세션 동작과 설정 이동이 같은 줄에서 경쟁 | 이름 변경은 이름이 들어간 부제 옆 텍스트 링크로 옮긴다. 세션 버튼은 한 줄 고유 폭을 유지하고, 링크는 공간이 없을 때만 부제 아래로 내려간다. 부제와 버튼 사이 간격이 겹친 spacing 때문에 최소 48pt가 되던 것을 16pt로 바로잡고, 영어 부제를 간결하게 다듬었다 |
+| 설정 편집기가 저장할 것이 없어도 비활성 저장 버튼을 상시 표시 | 인지부하 최소화, 다른 설정의 수정 시 저장 표시 | 수정 중일 때만 저장·취소를 보인다. 가로 배치에서는 버튼 폭을 미리 확보해 첫 입력 때 입력창이 줄어들지 않는다. 쉬고 있을 때 같은 자리에 `Picky로 되돌리기`를 둔다 |
+| 상태 문구가 입력창과 16pt 간격 | 관련 요소 8pt | 8pt |
+| 설정 카드만 제목 구조가 다름 | 같은 페이지의 메인 에이전트 그룹은 제목과 요약 한 줄 | 기존 `settingsGroup`을 재사용하고 `settings.mainAgent.summary.name`을 추가 |
+| 온보딩의 `Picky로 시작`이 주 버튼과 같은 결과 | 입력란이 `Picky`로 시작 | 주 버튼 하나로 정리하고 `mainAgent.name.onboarding.default`를 제거 |
+
+비활성 컨트롤 투명도는 `PickyHubTheme.Control.disabledOpacity` 하나로 모았다. 정적 렌더로 확인한 범위는 한·영, 라이트·다크, 기본·좁은 폭에서의 다음 상태다.
+
+- 편집기: 기본, 수정 중, 사용자 이름, 24자, 빈 이름, 25자, 좁은 폭, 온보딩
+- 대화 헤더: 기본 이름, 24자 이름
+- 설정 전체 페이지
+- 원격 페이지 전체 높이
+- 키·단어 힌트 입력: Hub와 독립 패널
+
+마우스 hover, 키보드 포커스 링, IME, VoiceOver는 정적 렌더의 범위 밖이다. MCP 서버 추가 대화상자는 렌더 장면이 없어 같은 공용 프레임을 쓰는 다른 입력으로 대신 확인했다.
+
+검증 결과는 다음과 같다. 이름 편집기, Hub 계약 스위트(페이지 마운트·설정 런타임·설정 그룹·레이아웃·모달), 가이드 카탈로그, Hub 갤러리 스위트를 합친 66개 중 65개가 통과했다. 실패한 1개는 `recommendationNoticeRendersAcrossInstalledStates`의 OCR 판정이다. 렌더에는 `Generative UI`가 정상으로 그려지지만 OCR이 `Generative uI`로 읽는다. 이 추천 알림 컴포넌트는 이번 변경에서 수정하지 않았다. 기준 커밋에서 같은 테스트를 실행해 비교하지는 않았다. 번역 누락, UI 토큰, 아키텍처, 테스트 데스크톱 격리 가드는 통과했다. 줄어든 `CompanionPanelSettingsView.swift`의 크기 상한 고정값은 1790으로 낮췄다.

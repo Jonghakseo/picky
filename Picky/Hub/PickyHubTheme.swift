@@ -83,6 +83,8 @@ enum PickyHubTheme {
         static let minimumHeight = DS.Spacing.space8
         static let horizontalInset = DS.Spacing.space3
         static let maximumFieldWidth: CGFloat = 320
+        /// Disabled controls and text fields fade to the same level.
+        static let disabledOpacity: Double = 0.55
     }
 
     enum Layout {

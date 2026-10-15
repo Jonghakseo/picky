@@ -278,23 +278,14 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     }
 
     /// The name the user gives the main agent. Picky stays the product name.
-    @ViewBuilder
+    /// Same card, heading, and summary as the other main-agent groups.
     private var nameGroup: some View {
-        if usesHubCards {
-            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                Text("mainAgent.name.field")
-                    .font(PickyHUDTypography.title)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                PickyMainAgentNameEditor(identity: mainAgentIdentity, style: .settings)
-            }
-            .padding(DS.Spacing.space5)
-            .pickyHubCard(radius: DS.CornerRadius.surface)
-        } else {
-            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                fieldLabel("mainAgent.name.field")
-                PickyMainAgentNameEditor(identity: mainAgentIdentity, style: .settings)
-            }
+        settingsGroup(
+            "mainAgent.name.field",
+            summary: "settings.mainAgent.summary.name",
+            details: []
+        ) {
+            PickyMainAgentNameEditor(identity: mainAgentIdentity, style: .settings)
         }
     }
 

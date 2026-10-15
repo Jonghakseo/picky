@@ -426,14 +426,22 @@ private struct PickyHubRemoteCloudflareRow: View {
         PickyRemoteAccessSettings.normalizedPublicURL(draft)
     }
 
+    /// The same condition shows the error line and the field's danger border.
+    private var isDraftInvalid: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && normalizedDraft == nil
+    }
+
     var body: some View {
         PickyHubSettingsRow(
             title: "settings.remote.cloudflare.url",
             detail: "settings.remote.cloudflare.url.detail"
         ) {
             TextField(L10n.t("settings.remote.cloudflare.url.placeholder"), text: $draft)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .focused($isFocused)
+                .pickyHubInputChrome(isFocused: isFocused, isInvalid: isDraftInvalid)
                 .onSubmit(commit)
                 .onChange(of: isFocused) { _, focused in
                     if !focused { commit() }
@@ -444,7 +452,7 @@ private struct PickyHubRemoteCloudflareRow: View {
             hasLoadedDraft = true
             draft = saved
         }
-        if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, normalizedDraft == nil {
+        if isDraftInvalid {
             PickyHubRemoteRowMessage(tone: .error, message: L10n.t("settings.remote.cloudflare.url.invalid"))
         } else if let normalizedDraft, normalizedDraft == saved {
             PickyHubRemoteRowMessage(tone: .success, message: L10n.t("settings.remote.cloudflare.url.saved", normalizedDraft))

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Picky
 
@@ -218,6 +219,88 @@ struct PickyReportSidePanelTests {
         #expect(controller.presentedReportDocumentID == nil)
         #expect(state.presentedDocumentID == nil)
         #expect(state.dismiss(ifPresentingSessionID: "s") == false)
+    }
+
+    // MARK: - Report viewport
+
+    @Test func reopeningTheSameMessageKeepsTheFullTopInsetVisible() async throws {
+        let first = document("m1", markdown: longReport)
+        let content = PickyReportSidePanelContent(
+            document: first,
+            viewer: PickyReportViewerModel(title: first.title, fileURL: first.fileURL, markdown: first.markdown)
+        )
+        try await withReportViewport(content) { host, scroll in
+            #expect(abs(scroll.contentView.bounds.minY + scroll.contentInsets.top) <= 0.5)
+
+            // The controller retains the host when closed and calls show on reopening.
+            content.show(first)
+            try await settleReportLayout(host)
+
+            #expect(abs(scroll.contentView.bounds.minY + scroll.contentInsets.top) <= 0.5,
+                    "Reopening must not scroll away the report's top padding")
+        }
+    }
+
+    @Test func switchingMessagesStartsAtTheDocumentTopIncludingItsInset() async throws {
+        let first = document("m1", markdown: longReport)
+        let content = PickyReportSidePanelContent(
+            document: first,
+            viewer: PickyReportViewerModel(title: first.title, fileURL: first.fileURL, markdown: first.markdown)
+        )
+        try await withReportViewport(content) { host, scroll in
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: 240))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try await settleReportLayout(host)
+            try #require(scroll.contentView.bounds.minY > 100)
+
+            content.show(document("m2", markdown: "# Another response\n\n" + longReport))
+            try await settleReportLayout(host)
+
+            #expect(abs(scroll.contentView.bounds.minY + scroll.contentInsets.top) <= 0.5,
+                    "A different message must start at the padded document top, not the first text block")
+        }
+    }
+
+    private var longReport: String {
+        "# Report start\n\n" + (1...40).map { "Paragraph \($0). This response is longer than the panel viewport." }.joined(separator: "\n\n")
+    }
+
+    private func withReportViewport(
+        _ content: PickyReportSidePanelContent,
+        body: (NSHostingView<AnyView>, NSScrollView) async throws -> Void
+    ) async throws {
+        let host = NSHostingView(rootView: AnyView(PickyReportSidePanelRootView(
+            content: content, onDetach: {}, onClose: {}
+        )))
+        host.frame = NSRect(x: 0, y: 0, width: 560, height: 400)
+        let window = NSWindow(contentRect: host.frame, styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+            host.rootView = AnyView(EmptyView())
+        }
+        try await settleReportLayout(host)
+        let scroll = try #require(reportScrollViews(in: host).first {
+            ($0.documentView?.bounds.height ?? 0) > $0.contentView.bounds.height
+        }, "The production report must mount a scrollable document")
+        try await body(host, scroll)
+    }
+
+    private func settleReportLayout(_ host: NSHostingView<AnyView>) async throws {
+        // Observe a bounded interval, including deferred scroll commands. Returning
+        // at the first zero offset would miss a jump on the next main-loop turn.
+        let deadline = Date().addingTimeInterval(0.2)
+        repeat {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        } while Date() < deadline
+        host.layoutSubtreeIfNeeded()
+    }
+
+    private func reportScrollViews(in view: NSView) -> [NSScrollView] {
+        ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(reportScrollViews(in:))
     }
 
     // MARK: - Fixtures

@@ -1855,6 +1855,50 @@ struct PickyAgentClientRouterTests {
         }
     }
 
+    /// Regression: the list reply used to carry every Pickle's full tool and log
+    /// history, which grew past the daemon's websocket frame limit and crashed it.
+    @Test func pickleBridgeListOmitsActivityHistoriesButKeepsCliFields() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
+        let pool = PickyAgentDaemonPool(
+            configuration: PickyAgentDaemonPool.Configuration(token: "tok", appSupportRoot: root)
+        )
+        var session = PickyAgentSession(
+            id: "history-pickle",
+            title: "History",
+            status: .completed,
+            cwd: "/tmp/history",
+            createdAt: Date(),
+            updatedAt: Date(),
+            lastSummary: "summary",
+            logs: [String(repeating: "log ", count: 1_000)],
+            tools: [PickyToolActivity(toolCallId: "tool-1", name: "bash", status: "succeeded", resultPreview: String(repeating: "x", count: 10_000))],
+            artifacts: [],
+            changedFiles: []
+        )
+        session.finalAnswer = "Available to CLI"
+        session.archived = true
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory())
+        router.pickleSessionSummariesProvider = { [session] }
+        await router.connect()
+
+        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "listSessions")))
+        try await waitUntil {
+            primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.sessions?.first?.id == "history-pickle" }
+        }
+        let listed = try #require(primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.sessions?.first)
+        #expect(listed.tools.isEmpty)
+        #expect(listed.logs.isEmpty)
+        #expect(listed.title == "History")
+        #expect(listed.cwd == "/tmp/history")
+        #expect(listed.status == .completed)
+        #expect(listed.lastSummary == "summary")
+        #expect(listed.finalAnswer == "Available to CLI")
+        #expect(listed.archived == true)
+        // Commands that act on one Pickle still see its full live state.
+        #expect(router.pickleSessionSummary(id: "history-pickle")?.tools.count == 1)
+    }
+
     @Test func pickleBridgeListIncludesDockGroupsWithCachedSessions() async throws {
         let primary = StubAgentClient(id: "primary")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)

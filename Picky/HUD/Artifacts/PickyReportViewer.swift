@@ -28,6 +28,10 @@ private enum PickyReportScrollCoordinateSpace {
     static let name = "PickyReportScrollCoordinateSpace"
 }
 
+private enum PickyReportScrollTarget {
+    static let documentTop = "report-document-top"
+}
+
 struct PickyMarkdownReportView: View {
     let blocks: [PickyReportBlockPresentation]
     /// Multiplier applied to every font size in this view. 1.0 maps to the report's
@@ -798,8 +802,8 @@ struct PickyReportViewerWindowView: View {
     /// Rounded before storage so sub-point AppKit layout updates do not trigger
     /// report-body recomputation while the panel is resized.
     @State private var viewerWidth: CGFloat = 0
-    /// The nearest visible block is retained across a streamed report refresh,
-    /// then restored after SwiftUI has laid out the new block tree.
+    /// The padded document top or nearest visible block is retained across a
+    /// report refresh, then restored after SwiftUI lays out the new block tree.
     @State private var scrollAnchorID: String?
     /// Document currently on screen. A different file (another tab or panel
     /// message) starts at the top instead of restoring the old scroll anchor.
@@ -949,6 +953,21 @@ struct PickyReportViewerWindowView: View {
         ScrollView {
             reportContent(blocks: blocks)
                 .padding(EdgeInsets(top: 18, leading: 24, bottom: 28, trailing: 24))
+                .id(PickyReportScrollTarget.documentTop)
+                .background {
+                    GeometryReader { proxy in
+                        // Track the padded origin as well as text blocks. Restoring
+                        // the first block to .top would scroll away the top inset.
+                        Color.clear.preference(
+                            key: PickyReportBlockPositionPreferenceKey.self,
+                            value: [PickyReportBlockPosition(
+                                id: PickyReportScrollTarget.documentTop,
+                                minY: proxy.frame(in: .named(PickyReportScrollCoordinateSpace.name)).minY.rounded(),
+                                isHeading: false
+                            )]
+                        )
+                    }
+                }
         }
         .coordinateSpace(name: PickyReportScrollCoordinateSpace.name)
     }
@@ -1256,10 +1275,9 @@ struct PickyReportViewerWindowView: View {
     }
 
     private func scrollToTop(using proxy: ScrollViewProxy) {
-        guard let firstID = reportBlocks.first?.id else { return }
         Task { @MainActor in
             await Task.yield()
-            proxy.scrollTo(firstID, anchor: .top)
+            proxy.scrollTo(PickyReportScrollTarget.documentTop, anchor: .top)
         }
     }
 

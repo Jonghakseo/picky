@@ -24,6 +24,6 @@ Picky follows the rule for this request, writes it into AGENTS.md, and tells you
 
 ## 3
 
-The rule stays in AGENTS.md in Picky's workspace (~/Library/Application Support/Picky/Workspace by default) and applies from the next main session. You can also open and edit the file yourself.
+The rule stays in AGENTS.md in the main-agent workspace (~/Library/Application Support/Picky/Workspace by default) and applies from the next main session. You can also open and edit the file yourself.
 
 ![Teach Picky a rule (3)](../../../Picky/Resources/HubGuides/guide-teach-rules-3-en.png)

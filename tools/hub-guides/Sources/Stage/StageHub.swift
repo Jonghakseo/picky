@@ -35,6 +35,13 @@ final class StageHubFixture {
         self.defaultsSuiteName = defaultsSuite
 
         let settingsStore = PickySettingsStore(appSupportRoot: temporaryRoot)
+        // Guides show an installed app, so the name is already settled and the
+        // dashboard does not carry the first-run name card. The identity reads
+        // this temporary file, never the user's real settings.
+        var initialSettings = settingsStore.load()
+        initialSettings.mainAgentNameSetupCompleted = true
+        try settingsStore.save(initialSettings)
+        let mainAgentIdentity = PickyMainAgentIdentityStore(settingsStore: settingsStore)
         let client = StageHubClient(snapshot: snapshot ?? Self.statisticsSnapshot)
         let selectionStore = StageHubSelectionStore()
         let sessionListViewModel = PickySessionListViewModel(
@@ -65,6 +72,7 @@ final class StageHubFixture {
             initialSettings: settingsStore.load(),
             appearanceStore: PickyAppearanceStore(settingsStore: settingsStore),
             fontScaleStore: PickyAppFontScaleStore(settingsStore: settingsStore),
+            mainAgentIdentity: mainAgentIdentity,
             permissions: permissionMonitor
         )
         let conversationStart = Date(timeIntervalSince1970: 1_784_000_000)

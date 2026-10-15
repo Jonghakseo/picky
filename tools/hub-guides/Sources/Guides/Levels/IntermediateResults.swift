@@ -83,8 +83,18 @@ extension IntermediateGuides {
             let model = PickyReportViewerModel(title: resultsTitle, fileURL: reportFileURL, markdown: resultsReply)
             if outline { model.toggleOutline() }
             let title = L10n.t("hud.report.windowTitle", resultsTitle)
+            let chrome = PickyReportViewerChrome.window(PickyReportWindowChrome(
+                identity: .init(title: resultsTitle, groupName: nil, color: .defaultColor),
+                tabs: [.init(id: "report", title: resultsTitle)],
+                selectedID: "report",
+                onSelectTab: { _ in },
+                onCloseTab: { _ in },
+                onOpenPickle: {}
+            ))
             try StageLayers.render(outline ? "ia-res-report-outline" : "ia-res-report", size: reportWindowSize, pad: windowPad) {
-                IntermediateWindow(title: title, size: reportWindowSize) { PickyReportViewerWindowView(model: model) }
+                IntermediateWindow(title: title, size: reportWindowSize) {
+                    PickyReportViewerWindowView(model: model, chrome: chrome)
+                }
             }
         }
 

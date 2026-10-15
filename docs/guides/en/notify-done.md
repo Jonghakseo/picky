@@ -12,7 +12,7 @@ Turn on completion alerts per Pickle and macOS tells you when the work is done.
 
 ## 1
 
-Open the settings chip (model and thinking level) under the card to find “When done”. Turn on “Send a macOS notification” and you get an alert when this Pickle finishes; “Report to Main Picky” tells Main Picky instead. Both are off by default.
+Open the settings chip (model and thinking level) under the card to find “When done”. Turn on “Send a macOS notification” and you get an alert when this Pickle finishes; “Report to the main agent” reports completion to the main agent instead. Both are off by default.
 
 ![Get notified when it's done (1)](../../../Picky/Resources/HubGuides/guide-notify-done-1-en.gif)
 

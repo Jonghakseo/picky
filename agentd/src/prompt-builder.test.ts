@@ -48,6 +48,13 @@ describe("neutral prompt builder", () => {
     expect(pair.user).not.toContain("You are Picky, the always-on assistant");
   });
 
+  it("lets the runtime contract, not AGENTS.md, decide the agent's name", () => {
+    const pair = buildMainAgentBootstrapPair();
+
+    expect(pair.user).toContain("but not for your name");
+    expect(pair.user).toContain("your current display name comes from the runtime contract");
+  });
+
   it("surfaces typed-text source per turn", () => {
     const context = PickyContextPacketSchema.parse({
       ...readJson("context/plain-text.context.json"),

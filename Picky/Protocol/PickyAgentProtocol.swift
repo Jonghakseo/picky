@@ -76,6 +76,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var defaultCwd: String?
     var mainAgentThinkingLevel: PickyMainAgentThinkingLevel?
     var mainAgentModelPattern: String?
+    var mainAgentDisplayName: String?
     var direction: PickyModelCycleDirection?
     var kind: PickyQueueClearKind?
     /// `abort` only. `.response` stops the model turn and keeps background async tasks running.
@@ -173,6 +174,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         defaultCwd: String? = nil,
         mainAgentThinkingLevel: PickyMainAgentThinkingLevel? = nil,
         mainAgentModelPattern: String? = nil,
+        mainAgentDisplayName: String? = nil,
         direction: PickyModelCycleDirection? = nil,
         kind: PickyQueueClearKind? = nil,
         scope: PickyAbortScope? = nil,
@@ -251,6 +253,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.defaultCwd = defaultCwd
         self.mainAgentThinkingLevel = mainAgentThinkingLevel
         self.mainAgentModelPattern = mainAgentModelPattern
+        self.mainAgentDisplayName = mainAgentDisplayName
         self.direction = direction
         self.kind = kind
         self.scope = scope
@@ -371,6 +374,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case reloadPiAuthentication
     case setDefaultCwd
     case setMainAgentModel
+    case setMainAgentDisplayName
     case resetMainAgent
     case abortMainAgent
     case setMainAgentThinkingLevel

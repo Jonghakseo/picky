@@ -649,13 +649,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky is asking"
+            "value": "Question from %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky가 물어봐요"
+            "value": "%1$@의 질문"
           }
         }
       }
@@ -977,13 +977,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run long shell commands such as builds and tests in the background, and get the result in the conversation when they finish. Pickles use the version built into Picky; installing adds it to main Picky and Pi terminals."
+            "value": "Run long shell commands such as builds and tests in the background, and get the result in the conversation when they finish. Pickles use the version built into Picky; installing adds it to the main agent and Pi terminals."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빌드·테스트처럼 오래 걸리는 셸 명령을 백그라운드에서 실행하고, 끝나면 결과를 대화로 알려줘요. Pickle에는 Picky에 들어 있는 버전이 쓰이고, 설치하면 메인 Picky와 Pi 터미널에서도 쓸 수 있어요."
+            "value": "빌드·테스트처럼 오래 걸리는 셸 명령을 백그라운드에서 실행하고, 끝나면 결과를 대화로 알려줘요. Pickle에는 Picky에 들어 있는 버전이 쓰이고, 설치하면 메인 에이전트와 Pi 터미널에서도 쓸 수 있어요."
           }
         }
       }
@@ -3387,13 +3387,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cancel Next Picky Input Target"
+            "value": "Cancel Next Input Target"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 Picky 입력 대상 해제"
+            "value": "다음 입력 대상 해제"
           }
         }
       }
@@ -3421,13 +3421,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pin Picky Input to This Pickle"
+            "value": "Pin Input to This Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 입력을 이 Pickle에 고정"
+            "value": "입력을 이 Pickle에 고정"
           }
         }
       }
@@ -3438,13 +3438,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send Next Picky Input to This Pickle"
+            "value": "Send Next Input to This Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 Picky 입력을 이 Pickle로 보내기"
+            "value": "다음 입력을 이 Pickle로 보내기"
           }
         }
       }
@@ -3472,13 +3472,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpin Picky Input"
+            "value": "Unpin Input"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 입력 고정 해제"
+            "value": "입력 고정 해제"
           }
         }
       }
@@ -7071,13 +7071,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The next Picky voice or quick text input goes to this Pickle"
+            "value": "The next voice or quick text input goes to this Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 Picky 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요"
+            "value": "다음 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요"
           }
         }
       }
@@ -7595,13 +7595,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Report completion to Main Picky"
+            "value": "Report completion to the main agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "완료 시 Main Picky에 보고"
+            "value": "완료 시 메인 에이전트에 보고"
           }
         }
       }
@@ -9709,13 +9709,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use voice input or type below. Your messages and Picky’s replies will appear here."
+            "value": "Use voice input or type below. Your messages and %1$@’s replies will appear here."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "음성으로 말하거나 아래에 입력하세요. 보낸 메시지와 Picky의 답변이 여기에 표시돼요."
+            "value": "음성으로 말하거나 아래에 입력하세요. 보낸 메시지와 %1$@의 답변이 여기에 표시돼요."
           }
         }
       }
@@ -9870,13 +9870,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky task failed"
+            "value": "Pickle task failed"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 작업이 실패했어요"
+            "value": "Pickle 작업이 실패했어요"
           }
         }
       }
@@ -9886,13 +9886,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky is waiting for input"
+            "value": "Input needed"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky가 입력을 기다리고 있어요"
+            "value": "입력이 필요해요"
           }
         }
       }
@@ -10351,13 +10351,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let Picky point at locations and draw shapes on your screen. Turning this off disables these visual guides."
+            "value": "Let the main agent point at locations and draw shapes on your screen. Turning this off disables these visual guides."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky가 화면의 위치를 가리키거나 도형을 그려 안내할 수 있게 해요. 끄면 이 시각적 안내를 표시하지 않아요."
+            "value": "메인 에이전트가 화면의 위치를 가리키거나 도형을 그려 안내할 수 있게 해요. 끄면 이 시각적 안내를 표시하지 않아요."
           }
         }
       }
@@ -10415,13 +10415,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky reply text"
+            "value": "Main agent reply text"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 응답 텍스트"
+            "value": "메인 에이전트 응답 텍스트"
           }
         }
       }
@@ -10575,13 +10575,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit Picky’s persona and Pickle routing instructions in the workspace’s AGENTS.md. Reset the Picky conversation or restart the app to apply changes to the current conversation."
+            "value": "Edit the main agent’s persona and Pickle routing instructions in the workspace’s AGENTS.md. Reset the main agent conversation or restart the app to apply changes to the current conversation."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 작업 폴더의 AGENTS.md에서 말투와 Pickle 작업 배분 지침을 편집해요. 현재 대화에 변경사항을 적용하려면 Picky 대화를 초기화하거나 앱을 재시작해 주세요."
+            "value": "메인 에이전트 작업 폴더의 AGENTS.md에서 말투와 Pickle 작업 배분 지침을 편집해요. 현재 대화에 변경사항을 적용하려면 메인 에이전트 대화를 초기화하거나 앱을 재시작해 주세요."
           }
         }
       }
@@ -10848,7 +10848,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Automatic to follow Pi settings, or pick a model to pin Picky. Reasoning level below is applied with the pinned model."
+            "value": "Choose Automatic to follow Pi settings, or pick a model to pin the main agent. Reasoning level below is applied with the pinned model."
           }
         },
         "ko": {
@@ -10896,13 +10896,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky working folder"
+            "value": "Main agent working folder"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 작업 폴더"
+            "value": "메인 에이전트 작업 폴더"
           }
         }
       }
@@ -10912,13 +10912,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies to captured Picky context and the next Picky session."
+            "value": "Applies to captured context and the next main agent session."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "캡처되는 Picky 컨텍스트와 다음 Picky 세션에 적용돼요."
+            "value": "캡처되는 컨텍스트와 다음 메인 에이전트 세션에 적용돼요."
           }
         }
       }
@@ -11040,13 +11040,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Controls the longest screenshot edge sent to Picky. Higher quality improves small text but uses more image tokens."
+            "value": "Controls the longest screenshot edge sent to the main agent. Higher quality improves small text but uses more image tokens."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky에 전달되는 스크린샷의 가장 긴 변을 조절해요. 품질이 높을수록 작은 글자가 선명해지지만 이미지 토큰이 더 소요돼요."
+            "value": "메인 에이전트에 전달되는 스크린샷의 가장 긴 변을 조절해요. 품질이 높을수록 작은 글자가 선명해지지만 이미지 토큰이 더 소요돼요."
           }
         }
       }
@@ -11638,13 +11638,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Report new Pickles to Main Picky when complete"
+            "value": "Report new Pickles to the main agent when complete"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle 완료 시 Picky에 보고"
+            "value": "새 Pickle 완료 시 메인 에이전트에 보고"
           }
         }
       }
@@ -12414,13 +12414,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky"
+            "value": "Main agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky"
+            "value": "메인 에이전트"
           }
         }
       }
@@ -14075,13 +14075,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld running Pickle task(s) and Picky’s current response will be interrupted. Pickles compacting their conversation history will reload when compaction finishes."
+            "value": "%lld running Pickle task(s) and the main agent’s current response will be interrupted. Pickles compacting their conversation history will reload when compaction finishes."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "진행 중인 Pickle 작업 %lld개와 Picky의 현재 응답이 중단돼요. 대화 기록을 정리 중인 Pickle은 정리가 끝나면 자동으로 다시 불러와요."
+            "value": "진행 중인 Pickle 작업 %lld개와 메인 에이전트의 현재 응답이 중단돼요. 대화 기록을 정리 중인 Pickle은 정리가 끝나면 자동으로 다시 불러와요."
           }
         }
       }
@@ -14107,13 +14107,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky’s current response will be interrupted."
+            "value": "The main agent’s current response will be interrupted."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky의 현재 응답이 중단돼요."
+            "value": "메인 에이전트의 현재 응답이 중단돼요."
           }
         }
       }
@@ -14267,13 +14267,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "main Picky refreshed"
+            "value": "main agent refreshed"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 Picky 새로고침"
+            "value": "메인 에이전트 새로고침"
           }
         }
       }
@@ -14413,13 +14413,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messages with Picky’s main agent. Open to read or send."
+            "value": "Messages with the main agent. Open to read or send."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 메인 에이전트와 주고받은 메시지를 읽거나 직접 보낼 수 있어요."
+            "value": "메인 에이전트와 주고받은 메시지를 읽거나 직접 보낼 수 있어요."
           }
         }
       }
@@ -14671,7 +14671,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky is processing your speech or waiting for the AI response."
+            "value": "Processing your speech or waiting for the AI response."
           }
         },
         "ko": {
@@ -16224,13 +16224,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The next Picky voice or quick text input goes to this Pickle. Click or press ⌘K to cancel. Long-press to keep sending inputs here."
+            "value": "The next voice or quick text input goes to this Pickle. Click or press ⌘K to cancel. Long-press to keep sending inputs here."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 Picky 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요. 해제하려면 클릭하거나 ⌘K를 누르세요. 계속 보내려면 길게 눌러 고정하세요."
+            "value": "다음 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요. 해제하려면 클릭하거나 ⌘K를 누르세요. 계속 보내려면 길게 눌러 고정하세요."
           }
         }
       }
@@ -16272,13 +16272,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky voice and Quick Input keep going to this Pickle. Click again to unpin, or click another Pickle’s input-target badge to switch. Long-press its badge to pin it."
+            "value": "Voice and Quick Input keep going to this Pickle. Click again to unpin, or click another Pickle’s input-target badge to switch. Long-press its badge to pin it."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 음성과 빠른 입력을 계속 이 Pickle로 보내요. 고정을 풀려면 다시 클릭하세요. 대상을 바꾸려면 다른 Pickle의 입력 대상 배지를 클릭하고, 고정하려면 그 배지를 길게 누르세요."
+            "value": "음성과 빠른 입력을 계속 이 Pickle로 보내요. 고정을 풀려면 다시 클릭하세요. 대상을 바꾸려면 다른 Pickle의 입력 대상 배지를 클릭하고, 고정하려면 그 배지를 길게 누르세요."
           }
         }
       }
@@ -16288,13 +16288,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@. Click or press ⌘K to send the next Picky voice or quick text input here. Long-press to keep sending inputs here."
+            "value": "%@. Click or press ⌘K to send the next voice or quick text input here. Long-press to keep sending inputs here."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@. 다음 Picky 음성 또는 빠른 텍스트 입력을 여기로 보내려면 클릭하거나 ⌘K를 누르세요. 계속 보내려면 길게 눌러 고정하세요."
+            "value": "%@. 다음 음성 또는 빠른 텍스트 입력을 여기로 보내려면 클릭하거나 ⌘K를 누르세요. 계속 보내려면 길게 눌러 고정하세요."
           }
         }
       }
@@ -16865,13 +16865,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a task. Picky asks for the details it needs to get started."
+            "value": "Choose a task. The agent asks for the details it needs to get started."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "원하는 작업을 고르면 Picky가 필요한 내용을 물어보며 시작해요."
+            "value": "원하는 작업을 고르면 필요한 내용을 물어보며 시작해요."
           }
         }
       }
@@ -16897,13 +16897,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick up the most recent conversation with Picky."
+            "value": "Pick up the most recent conversation with %1$@."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky와 나눈 가장 최근 대화를 확인하세요."
+            "value": "%1$@ 대화의 가장 최근 내용을 확인하세요."
           }
         }
       }
@@ -17201,13 +17201,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky looks at the app on your screen and shows you what to do, one step at a time."
+            "value": "The main agent looks at the app on your screen and shows you what to do, one step at a time."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky가 화면 속 앱을 보며 사용법을 한 단계씩 알려 줘요."
+            "value": "메인 에이전트가 화면 속 앱을 보며 사용법을 한 단계씩 알려 줘요."
           }
         }
       }
@@ -18599,7 +18599,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 위임"
+            "value": "위임"
           }
         }
       }
@@ -18647,7 +18647,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "후속 지시, Picky 위임, 검토는 완료한 작업 수가 아니라 각 Pickle에서 주고받은 횟수예요."
+            "value": "후속 지시, 위임, 검토는 완료한 작업 수가 아니라 각 Pickle에서 주고받은 횟수예요."
           }
         }
       }
@@ -19121,13 +19121,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Most tasks open a new Pickle that asks for what it needs, one question at a time. You can return to that Pickle later. Learn an app continues in your Picky conversation instead."
+            "value": "Most tasks open a new Pickle that asks for what it needs, one question at a time. You can return to that Pickle later. Learn an app continues in the main agent conversation instead."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대부분의 작업은 새 Pickle에서 필요한 내용을 하나씩 물어보며 진행해요. 시작한 Pickle은 나중에 이어서 할 수 있어요. 앱 사용법 배우기는 Picky 대화에서 진행해요."
+            "value": "대부분의 작업은 새 Pickle에서 필요한 내용을 하나씩 물어보며 진행해요. 시작한 Pickle은 나중에 이어서 할 수 있어요. 앱 사용법 배우기는 메인 에이전트 대화에서 진행해요."
           }
         }
       }
@@ -20033,13 +20033,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No conversations with Picky yet"
+            "value": "No conversations with %1$@ yet"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 Picky와 나눈 대화가 없어요"
+            "value": "아직 %1$@ 대화가 없어요"
           }
         }
       }
@@ -20993,13 +20993,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Completion in Picky"
+            "value": "Completion reports to the main agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 작업 완료 알림"
+            "value": "메인 에이전트 완료 보고"
           }
         }
       }
@@ -21057,13 +21057,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shares new Pickles’ completion results in the main Picky conversation."
+            "value": "Shares new Pickles’ completion results in the main agent conversation."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle의 완료 결과를 메인 Picky 대화에서 알려드려요."
+            "value": "새 Pickle의 완료 결과를 메인 에이전트 대화에서 알려드려요."
           }
         }
       }
@@ -21522,13 +21522,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talk to Picky"
+            "value": "Talk to %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky와 대화하기"
+            "value": "%1$@에게 말하기"
           }
         }
       }
@@ -21538,13 +21538,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create your first schedule by talking to Picky. For example: “Summarize my tasks every day at 9 AM.”"
+            "value": "Create your first schedule by talking to %1$@. For example: “Summarize my tasks every day at 9 AM.”"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky와 대화하며 첫 예약을 만들어 보세요. 예: “매일 오전 9시에 오늘 할 일을 정리해 줘.”"
+            "value": "%1$@에게 말해서 첫 예약을 만들어 보세요. 예: “매일 오전 9시에 오늘 할 일을 정리해 줘.”"
           }
         }
       }
@@ -22994,13 +22994,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Message Picky…"
+            "value": "Message %1$@…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky에게 메시지 보내기…"
+            "value": "%1$@에게 메시지 보내기…"
           }
         }
       }
@@ -24978,13 +24978,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky’s working folder does not exist or is not a folder: %@"
+            "value": "The main agent’s working folder does not exist or is not a folder: %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 작업 폴더가 없거나 폴더가 아닌 경로예요: %@"
+            "value": "메인 에이전트 작업 폴더가 없거나 폴더가 아닌 경로예요: %@"
           }
         }
       }
@@ -26322,13 +26322,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect MCP servers so Picky and Pickles can use external tools and data. Settings are saved in the same mcp.json that Pi uses."
+            "value": "Connect MCP servers so the main agent and Pickles can use external tools and data. Settings are saved in the same mcp.json that Pi uses."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP 서버를 연결하면 Picky와 Pickle이 외부 도구와 데이터를 쓸 수 있어요. 설정은 Pi와 같은 mcp.json에 저장돼요."
+            "value": "MCP 서버를 연결하면 메인 에이전트와 Pickle이 외부 도구와 데이터를 쓸 수 있어요. 설정은 Pi와 같은 mcp.json에 저장돼요."
           }
         }
       }
@@ -26466,13 +26466,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Main Picky and Pickles"
+            "value": "Main agent and Pickles"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 Picky와 Pickle"
+            "value": "메인 에이전트와 Pickle"
           }
         }
       }
@@ -26482,13 +26482,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Main Picky only"
+            "value": "Main agent only"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 Picky만"
+            "value": "메인 에이전트만"
           }
         }
       }
@@ -29100,13 +29100,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Report to Main Picky"
+            "value": "Report to the main agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Main Picky에 보고"
+            "value": "메인 에이전트에 보고"
           }
         }
       }
@@ -33696,13 +33696,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not handed off. Picky is on it"
+            "value": "Not handed off. The main agent is on it"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "맡기지 않고 Picky가 진행해요"
+            "value": "맡기지 않고 메인 에이전트가 진행해요"
           }
         }
       },
@@ -34003,13 +34003,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each time Picky takes on multi-step work, it rates it Fast, Balanced, or Powerful and runs it on that level's model."
+            "value": "Each time the main agent takes on multi-step work, it rates it Fast, Balanced, or Powerful and runs it on that level's model."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky는 여러 단계 작업을 맡을 때마다 빠름, 균형, 강력 중 한 단계로 정하고 그 단계의 모델로 실행해요."
+            "value": "메인 에이전트는 여러 단계 작업을 맡을 때마다 빠름, 균형, 강력 중 한 단계로 정하고 그 단계의 모델로 실행해요."
           }
         }
       }
@@ -34139,13 +34139,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic matches the account of Picky's own model. If you choose only a model, its reasoning stays at the level's automatic value."
+            "value": "Automatic matches the account of the main agent's own model. If you choose only a model, its reasoning stays at the level's automatic value."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동은 Picky가 쓰는 모델의 계정에 맞춘 기본값이에요. 모델만 고르면 추론 수준은 그 단계의 자동값을 따라요."
+            "value": "자동은 메인 에이전트가 쓰는 모델의 계정에 맞춘 기본값이에요. 모델만 고르면 추론 수준은 그 단계의 자동값을 따라요."
           }
         }
       }
@@ -34156,7 +34156,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes apply to Tasks that start next; running Tasks keep their model. If you're signed out of a chosen model, Tasks at that level don't start and Picky tells you why."
+            "value": "Changes apply to Tasks that start next; running Tasks keep their model. If you're signed out of a chosen model, Tasks at that level don't start and the main agent tells you why."
           }
         },
         "ko": {
@@ -34348,13 +34348,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t send this to your Picky conversation. Try again."
+            "value": "Couldn’t send this to the main agent conversation. Try again."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 대화로 보내지 못했어요. 다시 시도해 주세요."
+            "value": "메인 에이전트 대화로 보내지 못했어요. 다시 시도해 주세요."
           }
         }
       }
@@ -38761,6 +38761,278 @@
           "stringUnit": {
             "state": "translated",
             "value": "옆 패널에서 크게 보기"
+          }
+        }
+      }
+    },
+    "mainAgent.name.onboarding.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What would you like to call your agent?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트를 뭐라고 부를까요?"
+          }
+        }
+      }
+    },
+    "mainAgent.name.field": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트 이름"
+          }
+        }
+      }
+    },
+    "mainAgent.name.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change this later in Hub settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나중에 Hub 설정에서 바꿀 수 있어요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.onboarding.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 이름으로 시작"
+          }
+        }
+      }
+    },
+    "mainAgent.name.onboarding.default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky로 시작"
+          }
+        }
+      }
+    },
+    "mainAgent.name.change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 변경"
+          }
+        }
+      }
+    },
+    "mainAgent.name.reset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky로 되돌리기"
+          }
+        }
+      }
+    },
+    "mainAgent.name.validation.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 입력해 주세요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.validation.tooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use 24 characters or fewer."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름은 24자 이내로 입력해 주세요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.validation.invalidCharacters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove line breaks and hidden control characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "줄바꿈이나 숨겨진 제어문자 없이 입력해 주세요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.validation.tooLarge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This name exceeds the storage limit. Use a shorter name."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 이름은 저장 길이 제한을 넘었어요. 더 짧게 입력해 주세요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.loadFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read settings. Check the settings file and try again before changing the name."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정을 읽지 못해 이름을 바꿀 수 없어요. 설정 파일을 확인한 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.saveFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the name. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 저장하지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.syncPending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name saved. It will apply to new replies once the agent receives it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 저장했어요. 에이전트에 반영되면 다음 응답부터 사용해요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.syncFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not confirm the name was applied to the agent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름이 에이전트에 반영됐는지 확인하지 못했어요."
+          }
+        }
+      }
+    },
+    "mainAgent.name.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name saved."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 저장했어요."
+          }
+        }
+      }
+    },
+    "hud.message.fromMainAgent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From main agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트가 전달"
           }
         }
       }

@@ -22,6 +22,7 @@ extension CompanionManager {
                     await MainActor.run { self.handleAgentClientDisconnected() }
                 case .connected:
                     await MainActor.run {
+                        self.mainAgentIdentity.connectionChanged(isConnected: true)
                         self.latestAgentSessionSummary = "picky-agentd connected"
                         self.syncDaemonSettings()
                     }

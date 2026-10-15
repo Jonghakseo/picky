@@ -7,6 +7,7 @@ struct PickyHubCalendarPage: View {
     @ObservedObject private var catalog: PickyHubPluginCatalogViewModel
     @ObservedObject private var navigator: PickyHubNavigator
     @ObservedObject private var reloadController: PickyPluginReloadController
+    @ObservedObject private var identity: PickyMainAgentIdentityStore
     @State private var result: PickyCronJobReadResult?
     @State private var loadedHistoryInterval: DateInterval?
     @State private var visibleInterval = Calendar.current.dateInterval(of: .weekOfYear, for: Date())!
@@ -16,6 +17,7 @@ struct PickyHubCalendarPage: View {
         _catalog = ObservedObject(wrappedValue: dependencies.pluginCatalog)
         _navigator = ObservedObject(wrappedValue: dependencies.navigator)
         _reloadController = ObservedObject(wrappedValue: dependencies.pluginReloadController)
+        _identity = ObservedObject(wrappedValue: dependencies.mainAgentIdentity)
     }
 
     private var plugin: PickyHubPluginItem? { catalog.item(id: "cron") }
@@ -103,8 +105,10 @@ struct PickyHubCalendarPage: View {
             ProgressView().frame(maxWidth: .infinity)
         case .missing, .empty:
             PickyHubEmptyState(
-                systemImage: "calendar", title: "hub.calendar.empty.title",
-                message: "hub.calendar.empty.message", actionTitle: "hub.calendar.conversation",
+                systemImage: "calendar",
+                literalTitle: L10n.t("hub.calendar.empty.title"),
+                literalMessage: L10n.t("hub.calendar.empty.message", identity.displayName),
+                literalActionTitle: L10n.t("hub.calendar.conversation", identity.displayName),
                 action: { navigator.select(.conversation) }
             )
         case .jobs(let jobs):

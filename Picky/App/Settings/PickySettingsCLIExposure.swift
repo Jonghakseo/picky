@@ -42,7 +42,7 @@ enum PickySettingsCLIExposure {
         .init(key: "mainAgent.fastMode", type: .bool, choices: nil, writable: true, mainAgentAllowed: false, supportsToggle: true, restartRequired: false, description: "Main agent provider fast mode (faster replies at a higher price, supported models only)."),
         .init(key: "pickleAgent.model", type: .string, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default model pattern for new Pickles."),
         .init(key: "pickleAgent.thinkingLevel", type: .enum, choices: PickyPickleAgentThinkingLevel.allCases.map(\.rawValue), writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default thinking level for new Pickles."),
-        .init(key: "notifications.newPicklesNotifyMainOnCompletion", type: .bool, choices: nil, writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles report completion to Main Picky."),
+        .init(key: "notifications.newPicklesNotifyMainOnCompletion", type: .bool, choices: nil, writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles report completion to the main agent."),
         .init(key: "notifications.newPicklesNotifyMacOSOnCompletion", type: .bool, choices: nil, writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles send a macOS completion notification."),
         .init(key: "cursor.visible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Picky cursor.")
     ]

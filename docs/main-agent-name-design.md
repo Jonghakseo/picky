@@ -1,6 +1,6 @@
 # 메인 에이전트 이름 설정 설계
 
-상태는 구현 전 설계다. 제품 코드는 아직 바꾸지 않았다. 조사 기준은 `4c6dfde2b`이며, 아래 파일 수는 이 설계를 적용할 때의 변경 범위이지 완료된 구현량이 아니다.
+제품 구현과 대상 회귀 검증을 마쳤다. 가이드 미디어·카탈로그는 사용자 검수 대기 상태로 별도 관리한다. 설계 조사 기준은 `4c6dfde2b`, 승인된 설계 커밋은 `f45aa615f`다. 10절의 파일 수는 구현 전 산정치이며, 추가로 확인한 영향과 실제 검증 결과는 14절에 기록한다.
 
 ## 1. 요구사항과 범위
 
@@ -72,7 +72,7 @@ Swift의 `PickyMainAgentNamePolicy`와 TypeScript의 `main-agent-name` 모듈은
 5. 대소문자나 사용자가 적은 언어는 바꾸지 않는다. `Picky`를 한국어 UI에서 자동으로 `피키`로 바꾸지 않는다.
 6. 이름이 중복되거나 `Picky`, `Pickle`과 같아도 거부하지 않는다. 이름은 권한이 아니다.
 
-새 입력은 양쪽 경계에서 검증하고 잘못된 값은 거절한다. 예전 데이터의 누락·잘못된 필드만 표시 fallback을 허용한다. 잘못된 이름 하나 때문에 다른 정상 설정까지 전부 기본값으로 decode되지 않게 한다. fallback을 파일에 자동 덮어쓰지는 않는다.
+새 입력은 양쪽 경계에서 검증하고 잘못된 값은 거절한다. 예전 데이터의 누락·잘못된 필드만 표시 fallback을 허용한다. 잘못된 이름 하나 때문에 다른 정상 설정까지 전부 기본값으로 decode되지 않게 한다. 읽기나 앱 시작만으로 fallback을 파일에 덮어쓰지는 않는다. 이후 사용자가 다른 설정을 명시적으로 저장하면 정상 모델 전체를 쓰는 기존 저장 계약에 따라 잘못된 이름도 `Picky`로 정규화되어 저장된다. 수동 편집한 유효하지 않은 이름의 원문을 그 이후까지 보존하지는 않는다. 새 저장 요청이 전달한 잘못된 이름은 decode fallback이 아니라 validation 오류로 거절한다.
 
 이름 저장도 기존 settings validation을 거친다. 작업 폴더 삭제 같은 다른 필드의 오류 때문에 저장이 거절될 수 있으므로 공통 저장 실패 문구와 실제 검증 원인을 함께 보여주고 해당 설정에서 수정하게 한다. 이름 변경을 위해 경로를 몰래 초기화하거나 전체 설정 검증을 건너뛰지 않는다.
 
@@ -138,8 +138,8 @@ Hub 대화 헤더에도 현재 이름과 `이름 변경` 진입점을 둔다. �
 | 변경 진입점 | 이름 변경 | Change name |
 | 기본 이름 복원 | Picky로 되돌리기 | Reset to Picky |
 | 저장 오류 | 이름을 저장하지 못했어요. 다시 시도해 주세요. | Could not save the name. Try again. |
-| 반영 대기 | 이름을 저장했어요. 연결되면 다음 응답부터 사용해요. | Name saved. It will apply to new replies after reconnection. |
-| 반영 실패 | 이름은 저장됐지만 에이전트에 적용하지 못했어요. | Name saved, but it could not be applied to the agent. |
+| 반영 대기 | 이름을 저장했어요. 에이전트에 반영되면 다음 응답부터 사용해요. | Name saved. It will apply to new replies once the agent receives it. |
+| 반영 실패 | 이름이 에이전트에 반영됐는지 확인하지 못했어요. | Could not confirm the name was applied to the agent. |
 | 입력 placeholder | %1$@에게 메시지 보내기… | Message %1$@… |
 | 질문 출처 | %1$@의 질문 | Question from %1$@ |
 
@@ -492,8 +492,8 @@ settings.taskModels.details.apply
 | `mainAgent.name.validation.tooLarge` | 이 이름은 저장 길이 제한을 넘었어요. 더 짧게 입력해 주세요. | This name exceeds the storage limit. Use a shorter name. |
 | `mainAgent.name.loadFailed` | 설정을 읽지 못해 이름을 바꿀 수 없어요. 설정 파일을 확인한 뒤 다시 시도해 주세요. | Could not read settings. Check the settings file and try again before changing the name. |
 | `mainAgent.name.saveFailed` | 이름을 저장하지 못했어요. 다시 시도해 주세요. | Could not save the name. Try again. |
-| `mainAgent.name.syncPending` | 이름을 저장했어요. 연결되면 다음 응답부터 사용해요. | Name saved. It will apply to new replies after reconnection. |
-| `mainAgent.name.syncFailed` | 이름은 저장됐지만 에이전트에 적용하지 못했어요. | Name saved, but it could not be applied to the agent. |
+| `mainAgent.name.syncPending` | 이름을 저장했어요. 에이전트에 반영되면 다음 응답부터 사용해요. | Name saved. It will apply to new replies once the agent receives it. |
+| `mainAgent.name.syncFailed` | 이름이 에이전트에 반영됐는지 확인하지 못했어요. | Could not confirm the name was applied to the agent. |
 | `mainAgent.name.saved` | 이름을 저장했어요. | Name saved. |
 | `hud.message.fromMainAgent` | 메인 에이전트가 전달 | From main agent |
 
@@ -556,3 +556,58 @@ settings.taskModels.details.apply
 - [Swift concurrency](swift-concurrency.md)
 - [원격 구현](remote-pwa-implementation.md), [Hub wire fixture](../contracts/remote/hub/README.md)
 - [Task 라우팅](picky-task-routing-plan.md)
+
+## 14. 구현 기록
+
+이 절은 실제 구현 중 확인한 추가 범위와 검증 결과를 기록한다. 완료 표시는 검증 결과가 나온 뒤 갱신한다.
+
+- Swift 정책과 TypeScript 정책은 같은 Unicode White_Space 집합을 사용한다. Foundation 공백 집합과 JavaScript `trim()`의 차이를 피하고 공통 fixture로 대조한다.
+- CLI의 `whoami` 표시명은 기존 `agentd/src/cli/__tests__/cli-e2e.test.ts`에서 실제 CLI 경로로 검증한다. 역할 기반 rollover 문구는 `agentd/src/domain/main-agent-policy.test.ts`에서 확인한다.
+- PWA의 `AppStore`에 이름 갱신 이벤트 후 방 ID·미전송 draft·실행 중 대화가 보존되는 회귀 테스트(`agentd/web/src/app/store.test.ts`)를 추가한다. 화면은 기존 room title projection을 그대로 사용한다.
+- 문서와 가이드·렌더 하네스 변경은 10.6절의 별도 범위로 추적한다. 가이드 미디어와 카탈로그는 사용자 검수 전 커밋하지 않는다.
+
+
+### 14.1 스트레스 인터뷰와 보완
+
+`verifier`, `reviewer`, `challenger`가 독립적으로 구현을 검토했다. 세 검토 모두 첫 Swift 컴파일 실패와 그 때문에 실행되지 않은 Mac 테스트를 공통 차단 사유로 지적했다. 아래는 초기 판정을 숨기지 않고 실제 후속 조치를 정리한 것이다. 검증의 최종 판정은 다음 절의 실행 결과로 결정한다.
+
+| 지적 | 출처·교차 판정 | 조치 |
+|---|---|---|
+| `Text` 값을 `Text(...)`로 다시 감싼 컴파일 오류와 Mac 증거 없음 | 세 검토 공통 | 저장된 `Text`를 직접 렌더. 후속 테스트 컴파일의 `Speech` import와 중첩 test harness의 `@MainActor` 누락도 수정. 성공 전까지 Mac 테스트는 미통과로 기록 |
+| 검증 뒤 supervisor 테스트가 수정됨 | Reviewer F2 | 고정 `settle()` 두 개를 최종 저장 메시지·sessionFilePath 조건 대기로 바꾼 변경. 해당 테스트를 다시 실행해 통과 |
+| 원격·PWA 통과 로그가 증거 폴더에 없음 | Verifier | 이미 완료된 도구 실행 기록에서 원문을 추출. 변경되지 않은 코드의 검증을 파일 복사 때문에 반복하지 않음 |
+| 잘못된 이름이 다른 설정 저장 때 기본값으로 쓰임 | Reviewer F3, 해석 일부 불일치 | 읽기에는 파일을 보존하고, 명시적 설정 저장에는 정상 모델 전체를 쓰는 기존 계약을 유지. 그 한계를 3.2절·매뉴얼에 명시하고 파일 바이트 보존과 이후 저장을 함께 검사 |
+| 이름 validation이 도달 불가능하다는 주장 | Reviewer F3 | 채택하지 않음. decoder fallback과 새 mutation은 다른 경로다. 실제 persistence에 잘못된 이름을 넣는 기존 회귀가 validation 거절·파일 보존을 확인하므로 검증을 제거하지 않음 |
+| CLI·플러그인 설명의 `main Picky` 잔존 | Reviewer F4 | 역할명으로 수정 |
+| 저장 버튼을 새 번역 키로 줄이자는 제안 | Reviewer F5 | 10.5절의 `common.save` 재사용을 유지. 매뉴얼을 실제 `Save changes` 라벨과 일치시킴 |
+| 복합 grapheme의 24자 경계가 미검증 | Challenger Q2, 결함은 미확인 가설 | 가족 ZWJ 8개+한글 16/17개로 24/25자, 248/251바이트 사례를 공통 fixture에 추가. 가족 이모지 24개만 쓰면 바이트 한도를 넘으므로 길이 경계와 분리 |
+| 전역 동기화 상태를 방금 저장한 결과처럼 표현 | Challenger Q3 | 전역 실패·재시도는 유지. pending은 연결 여부를 단정하지 않고, 실패는 실제 미적용 대신 반영 확인 실패로 표현 |
+
+통합 검토에서도 두 순서 문제를 고쳤다. 재연결 시 이전 send의 settlement까지 기다려 전송 중첩을 막는다. 새 send를 시작하면 예전 ACK를 무효화하여 A→B→A 변경에서 B가 적용되고 ACK만 유실돼도 A를 다시 확인한다. 둘 다 실제 설정 파일과 외부 ACK 경계 fake를 사용하는 회귀 테스트로 다룬다.
+
+문구 보완은 새 상태를 만들지 않는다.
+
+| 키 | 이전 | 현재 |
+|---|---|---|
+| `mainAgent.name.syncPending` ko | 이름을 저장했어요. 연결되면 다음 응답부터 사용해요. | 이름을 저장했어요. 에이전트에 반영되면 다음 응답부터 사용해요. |
+| `mainAgent.name.syncPending` en | Name saved. It will apply to new replies after reconnection. | Name saved. It will apply to new replies once the agent receives it. |
+| `mainAgent.name.syncFailed` ko | 이름은 저장됐지만 에이전트에 적용하지 못했어요. | 이름이 에이전트에 반영됐는지 확인하지 못했어요. |
+| `mainAgent.name.syncFailed` en | Name saved, but it could not be applied to the agent. | Could not confirm the name was applied to the agent. |
+
+
+### 14.2 실행 결과와 남은 검수
+
+| 범위 | 실제 결과 |
+|---|---|
+| Swift 대상 560개 | 최초 실행 557개 통과, 갤러리 명령 guard와 새 오디오 fixture 3개 실패. 테스트 fixture를 보완한 뒤 그 3개만 재실행해 모두 통과. 바뀌지 않은 production 코드의 나머지 결과는 재사용 |
+| agentd 대상 783개 | 이름 정책·프로토콜·실제 WS/CLI·다음 실행 프롬프트·진행 중 대화 보존 통과. fixture 추가와 CLI 문구 수정 후 관련 42개 재실행 통과 |
+| gateway 65개, PWA 1개 | 실제 Hub 소켓에서 방 제목·다음 push payload 갱신, PWA 방·메시지·질문 draft·구독 보존 통과 |
+| 타입·정적 검사 | agentd/PWA/SW typecheck, oxlint, localization, architecture guard, test-environment isolation, lint suppression 검사 통과. architecture의 기존 경고 4개는 그대로 |
+| 화면 | 기존 Hub 42개와 이름 전용 26개 렌더. 이름 전용 한·영·라이트/다크·좁은 대시보드의 주요 화면을 직접 확인 |
+| 가이드 | Markdown 계약 22개와 catalog 검사 통과. 역할명이 바뀐 4종의 양언어 미디어는 사용자 검수 전 별도 변경으로 남김 |
+
+제품 변경은 기존 53개와 신규 4개, 총 57개 파일이다. 설계 인벤토리 밖의 추가 연결은 `PickyHubComponents.swift`의 literal 문자열 경로, `PickyHubNavigator.swift`와 `PickyHubSettingsPage.swift`의 같은 이름 편집기 앵커, `CompanionPanelSettingsView.swift`의 identity 주입이다. 별도 이름 저장소, 계정, 원격 편집 기능은 추가하지 않았다.
+
+정적 화면 검수를 실제 데스크톱 E2E로 보지는 않는다. 다음 실앱 사용 때 한국어 IME 조합 중 Enter/Escape와 VoiceOver를 수동 확인해야 한다. 실행 중인 Picky를 재시작하거나 signing을 바꾸지 않았다. Apple Speech·ElevenLabs의 이름 힌트 지원, 실제 음성 인식 정확도, 플랫폼 Web Push 전달은 검증 범위 밖이다.
+
+가이드 변경은 `runbook/hub-guides.md` 5.4절에 따라 검수 승인 전 커밋하지 않는다. 제품 코드·테스트·설계/매뉴얼 변경과 분리하며, `notify-done`(초급), `arm-pickle`·`quick-start`(중급), `mcp-servers`(고급)의 새 미디어와 캡션을 확인한 뒤 반영한다.

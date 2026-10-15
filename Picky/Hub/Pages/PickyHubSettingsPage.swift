@@ -173,6 +173,7 @@ struct PickyHubSettingsPage: View {
         case .agents:
             embedded(.oauth)
             embedded(.mainAgent)
+                .id(PickyHubSettingsLeaf.mainAgentName.scrollTargetID)
             PickyHubSettingsDisclosure(
                 title: "hub.settings.agents.advanced",
                 isExpanded: Binding(

@@ -104,6 +104,49 @@ struct GroqTranscriptionSettingsTests {
         #expect(!withoutContext.contains("Slack"))
     }
 
+    @Test func mainAgentNameLeadsHintsAndSurvivesTheScreenTermsToggle() throws {
+        let hints = BuddyTranscriptionHints(mainAgentDisplayName: " 루미 ", contextTerms: ["Xcode", "루미", "Slack"])
+
+        let withContext = PickyTranscriptionVocabulary(termsText: "Pickle, 오르빗랩", includesContextTerms: true)
+        #expect(withContext.keyterms(for: hints) == ["루미", "Pickle", "오르빗랩", "Xcode", "Slack"])
+
+        let withoutContext = PickyTranscriptionVocabulary(termsText: "Pickle, 오르빗랩", includesContextTerms: false)
+        #expect(withoutContext.keyterms(for: hints) == ["루미", "Pickle", "오르빗랩"])
+        #expect(withoutContext.userTerms == ["Pickle", "오르빗랩"])
+    }
+
+    @Test func hintCapKeepsTheNameAndUserTermsAheadOfScreenTerms() {
+        let screenTerms = (1...60).map { "screen\($0)" }
+        let vocabulary = PickyTranscriptionVocabulary(termsText: "Pickle", includesContextTerms: true)
+
+        let keyterms = vocabulary.keyterms(for: BuddyTranscriptionHints(mainAgentDisplayName: "루미", contextTerms: screenTerms))
+
+        #expect(keyterms.count == PickyTranscriptionVocabulary.maximumKeytermCount)
+        #expect(Array(keyterms.prefix(2)) == ["루미", "Pickle"])
+        #expect(keyterms.last == "screen38")
+    }
+
+    @Test func requestPromptCarriesTheMainAgentNameEvenWithoutScreenTerms() async throws {
+        let prompt = try await sentPrompt(
+            vocabulary: PickyTranscriptionVocabulary(termsText: "Pickle", includesContextTerms: false),
+            sessionKeyterms: ["Xcode"],
+            mainAgentName: "루미"
+        )
+        #expect(prompt.contains("루미, Pickle"))
+        #expect(!prompt.contains("Xcode"))
+    }
+
+    @Test func requestPromptNoLongerTellsTheModelToReadOtherNamesAsPicky() async throws {
+        let prompt = try await sentPrompt(
+            vocabulary: PickyTranscriptionVocabulary(termsText: "", includesContextTerms: true),
+            sessionKeyterms: [],
+            mainAgentName: "미키"
+        )
+        #expect(prompt.contains("미키"))
+        #expect(!prompt.contains("비키"))
+        #expect(!prompt.contains("Mickey"))
+    }
+
     @Test(arguments: [
         (200, PickySTTConnectionCheckResult?.none),
         (401, .some(.invalidKey)),
@@ -158,7 +201,11 @@ struct GroqTranscriptionSettingsTests {
 
     // MARK: Helpers
 
-    private func sentPrompt(vocabulary: PickyTranscriptionVocabulary, sessionKeyterms: [String]) async throws -> String {
+    private func sentPrompt(
+        vocabulary: PickyTranscriptionVocabulary,
+        sessionKeyterms: [String],
+        mainAgentName: String = "Picky"
+    ) async throws -> String {
         GroqStubURLProtocol.reset(statusCode: 200)
         let provider = OpenAITranscriptionProvider(
             configuration: OpenAIAudioConfiguration(apiKey: "gsk_test", baseURL: GroqTranscriptionDefaults.baseURL),
@@ -168,7 +215,7 @@ struct GroqTranscriptionSettingsTests {
         )
         let finished = AsyncStream<Void>.makeStream()
         let session = try await provider.startStreamingSession(
-            keyterms: sessionKeyterms,
+            hints: BuddyTranscriptionHints(mainAgentDisplayName: mainAgentName, contextTerms: sessionKeyterms),
             onTranscriptUpdate: { _ in },
             onFinalTranscriptReady: { _ in finished.continuation.finish() },
             onError: { _ in finished.continuation.finish() }

@@ -4,6 +4,9 @@ import SwiftUI
 /// retains draft ownership, persistence, and every side-effecting callback.
 struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     let presentation: CompanionPanelSettingsPresentation
+    /// Owner of the saved main-agent name. The editor keeps its own draft; this
+    /// view never writes a name into the shared settings draft.
+    let mainAgentIdentity: PickyMainAgentIdentityStore
     let modelOptions: [PickyMainAgentModelOption]
     let isLoadingModelOptions: Bool
     /// What each Task level runs on automatic; nil until the daemon reports it.
@@ -34,6 +37,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
 
     init(
         presentation: CompanionPanelSettingsPresentation,
+        mainAgentIdentity: PickyMainAgentIdentityStore,
         modelOptions: [PickyMainAgentModelOption],
         isLoadingModelOptions: Bool,
         automaticTaskModels: PickyMainTaskAutomaticModels?,
@@ -54,6 +58,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         @ViewBuilder openAgentsFile: () -> OpenAgentsFile
     ) {
         self.presentation = presentation
+        self.mainAgentIdentity = mainAgentIdentity
         self.modelOptions = modelOptions
         self.isLoadingModelOptions = isLoadingModelOptions
         self.automaticTaskModels = automaticTaskModels
@@ -83,6 +88,8 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: usesHubCards ? DS.Spacing.space4 : DS.Spacing.space6) {
+            nameGroup
+
             settingsGroup(
                 "settings.mainAgent.group.workspace",
                 summary: "settings.mainAgent.summary.workspace",
@@ -268,6 +275,27 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
 
     private var usesHubCards: Bool {
         presentation == .embedded
+    }
+
+    /// The name the user gives the main agent. Picky stays the product name.
+    @ViewBuilder
+    private var nameGroup: some View {
+        if usesHubCards {
+            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
+                Text("mainAgent.name.field")
+                    .font(PickyHUDTypography.title)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                PickyMainAgentNameEditor(identity: mainAgentIdentity, style: .settings)
+            }
+            .padding(DS.Spacing.space5)
+            .pickyHubCard(radius: DS.CornerRadius.surface)
+        } else {
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                fieldLabel("mainAgent.name.field")
+                PickyMainAgentNameEditor(identity: mainAgentIdentity, style: .settings)
+            }
+        }
     }
 
     // design-token-exception: 320pt popup measure accommodates model/provider names without spanning a Hub card

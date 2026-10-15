@@ -321,16 +321,18 @@ struct PickyAgentDaemonConfiguration: Equatable {
             applyChildEnvironment(to: &env, sessionId: sessionId, sessionCwd: sessionCwd, primaryUrl: primaryUrl)
         }
         if let runtime { env["PICKY_AGENTD_RUNTIME"] = runtime }
-        applyArchivedPickleAutoDeleteEnvironment(to: &env)
+        applyPersistedSettingsEnvironment(to: &env)
         return env
     }
 
-    /// Deletion is irreversible, so read the current setting on every launch instead of
-    /// capturing it in this configuration: the primary configuration is built once at app
-    /// launch, and a daemon restart after the user turned the setting off must not purge.
-    private func applyArchivedPickleAutoDeleteEnvironment(to env: inout [String: String]) {
-        let enabled = PickySettingsStore(appSupportRoot: appSupportRoot).load().archivedPickleAutoDeleteEnabled
-        env["PICKY_ARCHIVED_PICKLE_AUTO_DELETE"] = enabled ? "1" : "0"
+    /// This configuration outlives individual daemon processes. Read settings at launch
+    /// so a restart neither restores an old name nor re-enables irreversible deletion.
+    private func applyPersistedSettingsEnvironment(to env: inout [String: String]) {
+        let settings = PickySettingsStore(appSupportRoot: appSupportRoot).load()
+        env["PICKY_ARCHIVED_PICKLE_AUTO_DELETE"] = settings.archivedPickleAutoDeleteEnabled ? "1" : "0"
+        if case .primary = role {
+            env["PICKY_MAIN_AGENT_DISPLAY_NAME"] = PickyMainAgentNamePolicy.displayName(settings.mainAgentDisplayName)
+        }
     }
 
     private func baseLaunchEnvironment() -> [String: String] {
@@ -396,6 +398,7 @@ struct PickyAgentDaemonConfiguration: Equatable {
         env.removeValue(forKey: "PICKY_MAIN_AGENT_CWD")
         env.removeValue(forKey: "PICKY_MAIN_AGENT_THINKING_LEVEL")
         env.removeValue(forKey: "PICKY_MAIN_AGENT_MODEL")
+        env.removeValue(forKey: "PICKY_MAIN_AGENT_DISPLAY_NAME")
     }
 
     private func applyMainAgentModelEnvironment(to env: inout [String: String]) {

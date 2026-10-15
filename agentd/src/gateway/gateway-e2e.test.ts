@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
 import { parseGatewayConfig } from "./config.js";
 import { GatewayServer } from "./server.js";
@@ -296,6 +296,100 @@ describe("a phone from pairing to revocation", () => {
   }, 60_000);
 });
 
+/**
+ * The Mac renames the main agent. The phone has to see it on the room it already has open and on
+ * every push after it, without the gateway restarting or the room list being rebuilt for
+ * unrelated config changes. This replaces the stand-in hub, so it must stay the last block.
+ */
+describe("renaming the main agent while a phone is connected", () => {
+  const publicUrl = "https://mac.tail1234.ts.net";
+  const subscription = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/rename-e2e",
+    keys: {
+      p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+      auth: "BTBZMqHH6r4Tts7J_aSIgg",
+    },
+  };
+
+  it("updates the room title for the open phone and titles the next push with the new name", async () => {
+    const macSocket = new WebSocket(`ws://127.0.0.1:${port}/hub`, { headers: { Authorization: `Bearer ${hubToken}` } });
+    await new Promise<void>((resolveOpen, rejectOpen) => {
+      macSocket.once("open", () => resolveOpen());
+      macSocket.once("error", rejectOpen);
+    });
+    const sendFromMac = (message: Record<string, unknown>) => macSocket.send(JSON.stringify(message));
+    const config = (extra: Record<string, unknown> = {}) => ({
+      type: "hub.config",
+      publicUrl,
+      dictation: { available: true },
+      ...extra,
+    });
+    let client: TestClient | undefined;
+    try {
+      sendFromMac({ type: "hub.hello", protocolVersion: 1, appVersion: "rename-e2e", macName: "Rename Mac" });
+      sendFromMac(config());
+      sendFromMac({ type: "hub.pairing.start" });
+      await until(() => gateway.core.pairing.current() !== undefined, "no pairing code was issued");
+      const paired = await pair(gateway.core.pairing.current()?.display ?? "");
+      const phoneCookie = (paired.headers.get("set-cookie") ?? "").split(";")[0];
+      expect(phoneCookie).not.toBe("");
+      const subscribed = await fetch(`${origin}/api/push/subscription`, {
+        method: "POST",
+        headers: { cookie: phoneCookie, origin, "content-type": "application/json" },
+        body: JSON.stringify(subscription),
+      });
+      expect(subscribed.status).toBe(200);
+      const deviceId = gateway.core.devices.list().find((device) => device.pushSubscriptions.length > 0)?.id ?? "";
+      expect(deviceId).not.toBe("");
+
+      client = await openSocket({ cookie: phoneCookie, origin });
+      client.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: false, locale: "ko-KR" });
+      const mainTitles = (message: Message) => (message.rooms as Array<{ id: string; title: string }>).find((room) => room.id === "main")?.title;
+      const firstRooms = await client.waitFor((message) => message.type === "rooms");
+      expect(mainTitles(firstRooms)).toBe("Picky");
+
+      const notifications: Array<{ roomId: string; roomTitle: string }> = [];
+      vi.spyOn(gateway.core.push, "notify").mockImplementation(async (_deviceIds, notification) => {
+        notifications.push({ roomId: notification.roomId, roomTitle: notification.roomTitle });
+        return 1;
+      });
+
+      // A config that only moves the public address leaves the room list alone.
+      const roomsBefore = () => (client as TestClient).count((message) => message.type === "rooms");
+      const roomsSeen = roomsBefore();
+      sendFromMac(config({ publicUrl: "https://mac2.tail1234.ts.net" }));
+      sendFromMac(config());
+      await delay(600);
+      expect(roomsBefore()).toBe(roomsSeen);
+
+      // A rename reaches the open phone as a new room list, with the room id unchanged.
+      sendFromMac(config({ mainAgentDisplayName: "  루미  " }));
+      const renamed = await client.waitFor((message) => message.type === "rooms" && mainTitles(message) === "루미");
+      expect((renamed.rooms as Array<{ id: string }>)[0].id).toBe("main");
+      expect(gateway.core.roomTitle("main")).toBe("루미");
+
+      // The next push uses the saved name, and the rename itself pushed nothing.
+      expect(notifications).toEqual([]);
+      gateway.core.commandContext().onMainSend(deviceId);
+      gateway.core.main.handleEvent({
+        type: "mainMessageAppended",
+        message: { role: "assistant", text: "끝났어요", createdAt: new Date().toISOString() },
+      });
+      await until(() => notifications.length > 0, "no push followed the rename");
+      expect(notifications).toEqual([{ roomId: "main", roomTitle: "루미" }]);
+
+      // An invalid name costs only the name: the address keeps working and the title falls back.
+      sendFromMac(config({ mainAgentDisplayName: "Lu\u202emi" }));
+      await client.waitFor((message) => message.type === "rooms" && mainTitles(message) === "Picky");
+      expect(gateway.core.push.enabled).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      client?.close();
+      macSocket.close();
+    }
+  }, 30_000);
+});
+
 /* ------------------------------------------------------------------ */
 
 type Message = Record<string, unknown> & { type: string };
@@ -303,6 +397,7 @@ type Message = Record<string, unknown> & { type: string };
 interface TestClient {
   send: (message: Record<string, unknown>) => void;
   waitFor: (predicate: (message: Message) => boolean, timeoutMs?: number, skip?: number) => Promise<Message>;
+  count: (predicate: (message: Message) => boolean) => number;
   closed: () => Promise<number>;
   close: () => void;
 }
@@ -335,6 +430,7 @@ async function openSocket(options: { cookie?: string; origin: string }): Promise
       }
       throw new Error(`no matching message within ${timeoutMs} ms (saw ${received.map((item) => item.type).join(", ")})`);
     },
+    count: (predicate) => received.filter(predicate).length,
     closed: () => new Promise<number>((resolveClose) => socket.once("close", (code) => resolveClose(code))),
     close: () => socket.close(),
   };

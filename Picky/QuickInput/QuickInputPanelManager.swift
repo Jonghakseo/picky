@@ -39,6 +39,7 @@ final class QuickInputPanelManager {
     private var scrollWheelMonitor: Any?
     private let appearanceStore: PickyAppearanceStore
     private let fontScaleStore: PickyAppFontScaleStore
+    private let mainAgentIdentity: PickyMainAgentIdentityStore
     private var panel: QuickInputKeyablePanel?
     /// The original cursor anchor remains fixed while the transcript changes
     /// height, so newly appended messages grow above the pill instead of
@@ -77,10 +78,13 @@ final class QuickInputPanelManager {
 
     init(
         appearanceStore: PickyAppearanceStore? = nil,
-        fontScaleStore: PickyAppFontScaleStore? = nil
+        fontScaleStore: PickyAppFontScaleStore? = nil,
+        mainAgentIdentity: PickyMainAgentIdentityStore? = nil
     ) {
         self.appearanceStore = appearanceStore ?? PickyAppearanceStore()
         self.fontScaleStore = fontScaleStore ?? PickyAppFontScaleStore()
+        // The fallback is read-only and in-memory; it never opens the user's settings.
+        self.mainAgentIdentity = mainAgentIdentity ?? .readOnlyFallbackForLeafViews()
         viewModel.onSubmit = { [weak self] text, recipient in
             self?.handleSubmit(text, recipient: recipient)
         }
@@ -202,7 +206,7 @@ final class QuickInputPanelManager {
     }
 
     private func createPanel() {
-        let quickInputView = QuickInputPanelView(viewModel: viewModel, tasks: mainTasks)
+        let quickInputView = QuickInputPanelView(viewModel: viewModel, tasks: mainTasks, mainAgentIdentity: mainAgentIdentity)
             .environmentObject(appearanceStore)
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
         let rootView = PickyAppFontScaleRoot(store: fontScaleStore) { quickInputView }

@@ -72,6 +72,14 @@ const HubEventSchema = z.discriminatedUnion("type", [
     /** https origin the phone uses (Tailscale Serve or Cloudflare), without a trailing slash. */
     publicUrl: z.string().url().max(500).optional(),
     dictation: HubDictationAvailabilitySchema,
+    /**
+     * Display name the user gave the main agent (room title and push title). Optional so an
+     * app from before the rename still connects. A value that is not a string is dropped on its
+     * own instead of rejecting the whole config; the gateway validates the name itself
+     * (`mainAgentDisplayName` in domain/main-agent-name.ts) because `.max()` counts UTF-16 units,
+     * not the 24 graphemes the policy allows.
+     */
+    mainAgentDisplayName: z.string().optional().catch(undefined),
   }),
   /** The user opened "connect a phone" on the Mac. The gateway answers with `gateway.pairing`. */
   z.object({ type: z.literal("hub.pairing.start") }),

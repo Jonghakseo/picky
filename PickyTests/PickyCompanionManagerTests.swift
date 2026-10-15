@@ -299,7 +299,7 @@ private final class FakeTranscriptionProvider: BuddyTranscriptionProvider {
     let unavailableExplanation: String? = nil
 
     func startStreamingSession(
-        keyterms: [String],
+        hints: BuddyTranscriptionHints,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -2928,6 +2928,46 @@ struct PickyCompanionManagerTests {
         let didSend = await success
         #expect(didSend)
         #expect(manager.voiceState != .responding)
+    }
+
+    @Test func savingAnAgentNamePreservesActiveSpeechAndKeepsVoiceProviders() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-name-voice-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PickySettingsStore(appSupportRoot: root)
+        var settings = deterministicVoiceSettings()
+        settings.defaultCwd = root.path
+        settings.mainAgentCwd = root.path
+        settings.mainAgentNameSetupCompleted = true
+        try store.save(settings)
+        let identity = PickyMainAgentIdentityStore(settingsStore: store)
+        let factory = FakeVoiceProviderFactory()
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            initialSettings: settings,
+            transcriptionProviderFactory: { factory.makeTranscriptionProvider(settings: $0) },
+            speechPlaybackProviderFactory: { factory.makeSpeechPlaybackProvider(settings: $0) },
+            interactionTimerScheduler: FakeInteractionTimerScheduler(),
+            mainAgentIdentity: identity
+        )
+        let speech = try #require(factory.speechProviders.first)
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
+            contextId: "context-name-change", text: "계속 읽고 있는 답변",
+            originSource: .cli, replyKind: .main
+        )))
+        try await waitUntil { manager.voiceState == .responding && speech.isSpeaking }
+        let stoppedBeforeRename = speech.stopCount
+
+        try await identity.save(name: "루미")
+        manager.reloadVoiceProvidersFromSettings(try store.loadStrict())
+
+        #expect(manager.mainAgentIdentity.displayName == "루미")
+        #expect(factory.transcriptionSettings.count == 1)
+        #expect(factory.speechProviders.count == 1)
+        #expect(speech.stopCount == stoppedBeforeRename)
+        #expect(speech.isSpeaking)
+        #expect(manager.voiceState == .responding)
     }
 
     @Test func mainModelSettingsChangeDoesNotInterruptActiveReply() async throws {

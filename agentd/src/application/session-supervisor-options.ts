@@ -26,6 +26,8 @@ export interface SessionSupervisorOptions {
   enableAsyncTasksForSession?: (sessionId: string) => boolean;
   taskRouter?: TaskRouter;
   mainRuntime?: AgentRuntime;
+  /** Initial main-agent display name from the launcher env. Defaults to Picky; the app re-sends it on connect. */
+  mainAgentDisplayName?: string;
   /** Background Tasks of the main agent; their results are delivered into the main conversation. */
   mainTasks?: MainTaskCoordinatorPort;
   // Optional factory used to mint new session ids. Defaults to a random UUID generator. Child

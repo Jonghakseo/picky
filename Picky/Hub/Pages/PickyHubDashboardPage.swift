@@ -10,6 +10,7 @@ struct PickyHubDashboardPage: View {
     let dependencies: PickyHubDependencies
     @ObservedObject private var permissions: PickyPermissionMonitor
     @ObservedObject private var mainConversation: PickyMainAgentConversationStore
+    @ObservedObject private var identity: PickyMainAgentIdentityStore
     @EnvironmentObject private var navigator: PickyHubNavigator
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @EnvironmentObject private var statisticsStore: PickyHubStatisticsStore
@@ -27,6 +28,7 @@ struct PickyHubDashboardPage: View {
         self.dependencies = dependencies
         _permissions = ObservedObject(wrappedValue: dependencies.permissions)
         _mainConversation = ObservedObject(wrappedValue: dependencies.companionManager.mainConversation)
+        _identity = ObservedObject(wrappedValue: dependencies.mainAgentIdentity)
     }
 
     private var needsPrerequisitesCard: Bool {
@@ -38,6 +40,13 @@ struct PickyHubDashboardPage: View {
         PickyHubPageScroll(page: .dashboard) {
             VStack(alignment: .leading, spacing: 0) {
                 greetingCard
+
+                // Independent of permissions and accounts. It stays until a name
+                // (or the default) is saved; closing the Hub does not complete it.
+                if identity.needsNameSetup {
+                    mainAgentNameCard
+                        .padding(.top, PickyHubTheme.Spacing.field)
+                }
 
                 if let daemonHealthStore = dependencies.daemonHealthStore {
                     PickyHubDaemonHealthSection(store: daemonHealthStore)
@@ -107,6 +116,14 @@ struct PickyHubDashboardPage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.canvas)
         .accessibilityElement(children: .combine)
+    }
+
+    private var mainAgentNameCard: some View {
+        PickyMainAgentNameEditor(identity: identity, style: .onboarding)
+            .padding(PickyHubTheme.Spacing.cardInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .pickyHubCard(radius: PickyHubTheme.Radius.card)
+            .accessibilityElement(children: .contain)
     }
 
     private var prerequisitesCard: some View {

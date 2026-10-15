@@ -30,7 +30,7 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
             let vocabularyLine = vocabulary.isEmpty ? "" : "\n주요 용어: \(vocabulary)."
             return """
             이 음성은 Picky macOS 앱을 조작하는 한국어/영어 혼합 명령입니다.
-            "Picky"는 앱 이름이며 "피키" 또는 "Picky야"로 불릴 수 있습니다. "비키"나 "미키"처럼 들려도 문맥상 Picky일 수 있습니다.
+            "Picky"는 앱 이름이며 "피키"로 불릴 수 있습니다.
             "Pickle"은 Picky 안의 작업 세션 이름이고, "Pi"는 로컬 코딩 에이전트 이름입니다.
             제품명과 개발 용어는 그대로 보존하고, 말한 내용을 요약하지 말고 그대로 전사하세요.\(vocabularyLine)
             """
@@ -38,7 +38,7 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
             let vocabularyLine = vocabulary.isEmpty ? "" : "\nKey terms: \(vocabulary)."
             return """
             This audio is a voice command for the Picky macOS app, possibly mixing English and other languages.
-            "Picky" is the app name. Names like "Picki" or "Mickey" should still be treated as Picky in context.
+            "Picky" is the app name.
             "Pickle" is a work session inside Picky, and "Pi" is the local coding agent name.
             Preserve product and developer terminology verbatim, and transcribe what is said without summarising.\(vocabularyLine)
             """
@@ -77,7 +77,7 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
     }
 
     func startStreamingSession(
-        keyterms: [String],
+        hints: BuddyTranscriptionHints,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -96,7 +96,7 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
             modelName: modelName,
             preferredLanguage: preferredLanguage,
             transcriptionPrompt: Self.defaultTranscriptionPrompt(
-                keyterms: vocabulary?.keyterms(merging: keyterms) ?? keyterms
+                keyterms: PickyTranscriptionVocabulary.keyterms(for: hints, vocabulary: vocabulary)
             ),
             urlSession: urlSession,
             targetSampleRate: Self.targetSampleRate,

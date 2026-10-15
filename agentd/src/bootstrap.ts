@@ -18,6 +18,7 @@ import { ThinkingLevelSchema, type ThinkingLevel } from "./protocol.js";
 import type { AgentRuntime, RuntimeTextCompleter } from "./runtime/types.js";
 import { logAgentd } from "./local-log.js";
 import { buildPickyRuntimeContract } from "./domain/picky-runtime-contract.js";
+import { DEFAULT_MAIN_AGENT_DISPLAY_NAME, mainAgentDisplayName } from "./domain/main-agent-name.js";
 import { createPickyRuntimeContractExtension } from "./runtime/picky-runtime-contract-extension.js";
 import { EdgeTTSService } from "./edge-tts-service.js";
 import { PiOAuthService } from "./runtime/pi-oauth-service.js";
@@ -50,6 +51,8 @@ export interface AgentdConfig {
   mainAgentCwd: string;
   mainAgentThinkingLevel: ThinkingLevel;
   mainAgentModelPattern?: string;
+  /** Launch-time main-agent display name (`PICKY_MAIN_AGENT_DISPLAY_NAME`); the app re-sends it on connect and on every rename. */
+  mainAgentDisplayName?: string;
   pickleThinkingLevel?: ThinkingLevel;
   pickleModelPattern?: string;
   useMockRuntime: boolean;
@@ -109,6 +112,8 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     mainAgentCwd: env.PICKY_MAIN_AGENT_CWD ?? initialDefaultCwd,
     mainAgentThinkingLevel: parseThinkingLevel(env.PICKY_MAIN_AGENT_THINKING_LEVEL, { fallback: "medium", label: "main" }) ?? "medium",
     mainAgentModelPattern: env.PICKY_MAIN_AGENT_MODEL?.trim() || undefined,
+    // An unusable value falls back to the default instead of failing startup; the app's sync repairs it.
+    mainAgentDisplayName: mainAgentDisplayName(env.PICKY_MAIN_AGENT_DISPLAY_NAME),
     pickleThinkingLevel: parseThinkingLevel(env.PICKY_PICKLE_THINKING_LEVEL, { label: "pickle" }),
     pickleModelPattern: env.PICKY_PICKLE_MODEL?.trim() || undefined,
     useMockRuntime: env.PICKY_AGENTD_RUNTIME === "mock",
@@ -215,7 +220,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     ? createSingleUseSessionIdFactory(config.sessionId)
     : undefined;
   // Every Pickle completion goes through the app-owned coordinator so its
-  // Main Picky/macOS/Both destination is honored. This includes external CLI
+  // Main agent/macOS/Both destination is honored. This includes external CLI
   // Pickles hosted by the primary daemon as well as per-Pickle child daemons.
   const forwardPickleCompletionToPrimary = async (request: {
     sessionId: string;
@@ -234,6 +239,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const supervisor = new SessionSupervisor(runtime, store, {
     taskRouter: config.useMockRuntime ? new ConservativeMockTaskRouter() : undefined,
     mainRuntime,
+    mainAgentDisplayName: config.mainAgentDisplayName,
     sessionIdFactory,
     purgeStaleArchivedSessions: config.purgeStaleArchivedSessions,
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
@@ -455,7 +461,12 @@ function buildPrimaryMainRuntime(
     // discovered user extensions, so this runs as a late `before_agent_start` modifier.
     resourceLoaderOptions: {
       extensionFactories: [
-        createPickyRuntimeContractExtension(() => buildPickyRuntimeContract(disabledMainBuiltinTools)),
+        // The coordinator owns the live name; reading it here at turn time is what lets a rename
+        // reach the next run without a second copy of the value or a new handle.
+        createPickyRuntimeContractExtension(() => buildPickyRuntimeContract(
+          disabledMainBuiltinTools,
+          supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME,
+        )),
         ...(mainTasks ? [mainTasks.evaluation.extension()] : []),
       ],
       ...(mainTasks ? { extensionsOverride: withoutExtensionTaskTools } : {}),

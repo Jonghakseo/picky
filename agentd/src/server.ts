@@ -45,6 +45,7 @@ import type { CommandHandlerMap, EventPayload, ParsedCommand } from "./features/
 import type { HubStatisticsServiceLike } from "./application/hub-statistics-service.js";
 import type { PickleClassifier } from "./application/pickle-classifier.js";
 import { PiModelScopeConflictError } from "./runtime/model-scope-errors.js";
+import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 export { APP_SETTINGS_CONTROL_UNAVAILABLE } from "./features/settings/settings-control-broker.js";
 export interface AgentdServerOptions {
   port: number;
@@ -444,6 +445,7 @@ export class AgentdServer {
       abortMainAgent: (cmd) => this.options.supervisor.abortMainAgent(),
       setMainAgentThinkingLevel: (cmd) => this.options.supervisor.setMainAgentThinkingLevel(cmd.mainAgentThinkingLevel),
       setMainAgentFastMode: (cmd) => this.options.supervisor.setMainAgentFastMode(cmd.enabled),
+      setMainAgentDisplayName: (cmd) => this.options.supervisor.setMainAgentDisplayName(normalizeMainAgentName(cmd.mainAgentDisplayName)),
       listSlashCommands: async (cmd) => {
         const commands = await this.options.supervisor.listSlashCommands(cmd.sessionId);
         this.send(ws, { type: "slashCommandsSnapshot", sessionId: cmd.sessionId, requestId: cmd.id, commands });
@@ -566,7 +568,7 @@ export class AgentdServer {
         const group = memberships[0];
         this.send(ws, { type: "cliIdentity", commandId: cmd.id, identity: {
           schemaVersion: 1, kind: isMain ? "picky" : "pickle", id: cmd.callerContext.sessionId,
-          name: isMain ? "Picky" : session!.title,
+          name: isMain ? this.options.supervisor.mainAgentDisplayName() : session!.title,
           status: isMain ? (this.options.supervisor.mainActiveActivity() ? "running" : "idle") : session!.status,
           cwd: (isMain ? this.options.supervisor.mainAgentSessionInfo().cwd : session!.cwd) ?? null,
           createdAt: isMain ? null : session!.createdAt,
@@ -921,7 +923,7 @@ export class AgentdServer {
         const [notifyMainOnCompletion, notifyMacOSOnCompletion, runtimeDefaults] = await Promise.all([
           this.newPicklesCompletionDefault(
             "notifications.newPicklesNotifyMainOnCompletion",
-            "Main Picky",
+            "Main agent",
           ),
           this.newPicklesCompletionDefault(
             "notifications.newPicklesNotifyMacOSOnCompletion",
@@ -1363,6 +1365,9 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, mainAgentThinkingLevel: command.mainAgentThinkingLevel };
     case "setMainAgentFastMode":
       return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
+    // The name is user-chosen text, so the log carries its size only.
+    case "setMainAgentDisplayName":
+      return { commandId: command.id, type: command.type, nameChars: command.mainAgentDisplayName.length };
   }
 }
 

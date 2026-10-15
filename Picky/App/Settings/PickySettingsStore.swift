@@ -40,6 +40,11 @@ struct PickySettingsStore {
     }
 
     func validate(_ settings: PickySettings) throws {
+        do {
+            _ = try PickyMainAgentNamePolicy.normalize(settings.mainAgentDisplayName)
+        } catch let reason as PickyMainAgentNamePolicy.ValidationError {
+            throw PickySettingsValidationError.invalidMainAgentDisplayName(reason)
+        }
         try validateDirectory(settings.defaultCwd, error: .invalidDefaultCwd(settings.defaultCwd))
         try validateDirectory(settings.mainAgentCwd, error: .invalidMainAgentCwd(settings.mainAgentCwd))
         if !settings.worktreeParent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

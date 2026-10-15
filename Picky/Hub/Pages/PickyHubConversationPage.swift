@@ -14,7 +14,12 @@ struct PickyHubConversationPage: View {
             companionManager: dependencies.companionManager,
             conversation: dependencies.companionManager.mainConversation,
             tasks: dependencies.companionManager.mainTasks,
-            pickleOpener: dependencies.pickleOpener
+            identity: dependencies.mainAgentIdentity,
+            pickleOpener: dependencies.pickleOpener,
+            onChangeName: {
+                // One editor, in Hub settings. No second rename form here.
+                dependencies.navigator.showSettings(group: .agents, leaf: .mainAgentName)
+            }
         )
     }
 }
@@ -24,7 +29,10 @@ private struct PickyHubConversationTimeline: View {
     @ObservedObject var conversation: PickyMainAgentConversationStore
     /// Observed by the transcript alone, so a Task update never re-renders the header or composer.
     let tasks: PickyMainTaskStore
+    /// The header names the agent; the transcript observes the same store itself.
+    @ObservedObject var identity: PickyMainAgentIdentityStore
     let pickleOpener: PickyPickleOpener
+    let onChangeName: () -> Void
     @State private var draft = ""
     @State private var didCopyResumeCommand = false
     @State private var composerFocused = false
@@ -41,7 +49,12 @@ private struct PickyHubConversationTimeline: View {
 
             Divider().overlay(PickyHubTheme.Colors.borderSoft)
 
-            PickyHubConversationTranscript(conversation: conversation, tasks: tasks, pickleOpener: pickleOpener)
+            PickyHubConversationTranscript(
+                conversation: conversation,
+                tasks: tasks,
+                identity: identity,
+                pickleOpener: pickleOpener
+            )
             composer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -73,10 +86,15 @@ private struct PickyHubConversationTimeline: View {
                 .tracking(-0.8)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text("hub.page.conversation.subtitle")
+            // The name is user text: shown verbatim, ellipsized on a narrow
+            // header, with the full name available on hover.
+            Text(verbatim: L10n.t("hub.page.conversation.subtitle", identity.displayName))
                 .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .lineLimit(2)
+                .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
+                .help(identity.displayName)
                 .pickyHubSelectableText()
         }
     }
@@ -96,6 +114,15 @@ private struct PickyHubConversationTimeline: View {
 
     @ViewBuilder
     private var sessionActionButtons: some View {
+        // Opens the one shared editor in Hub settings. The label is fixed text,
+        // so a long name never changes this button's size or hit area.
+        PickyHubPillButton(
+            title: "mainAgent.name.change",
+            systemImage: "pencil",
+            action: onChangeName
+        )
+        .help(identity.displayName)
+        .accessibilityValue(Text(verbatim: identity.displayName))
         if conversation.sessionInfo.canOpenInPi {
             PickyHubPillButton(
                 title: didCopyResumeCommand ? "hub.conversation.copied" : "hub.conversation.copyResume",
@@ -206,6 +233,7 @@ private struct PickyHubConversationTimeline: View {
 private struct PickyHubConversationTranscript: View {
     @ObservedObject var conversation: PickyMainAgentConversationStore
     @ObservedObject var tasks: PickyMainTaskStore
+    @ObservedObject var identity: PickyMainAgentIdentityStore
     let pickleOpener: PickyPickleOpener
     @State private var isNearBottom = true
     @State private var hasUnreadMessages = false
@@ -228,8 +256,8 @@ private struct PickyHubConversationTranscript: View {
                             if items.isEmpty {
                                 PickyHubEmptyState(
                                     systemImage: "bubble.left.and.bubble.right",
-                                    title: "hub.conversation.empty.title",
-                                    message: "hub.conversation.empty.message"
+                                    literalTitle: L10n.t("hub.conversation.empty.title", identity.displayName),
+                                    literalMessage: L10n.t("hub.conversation.empty.message")
                                 )
                                 .padding(.vertical, PickyHubTheme.Spacing.group)
                             } else {
@@ -306,7 +334,7 @@ private struct PickyHubConversationTranscript: View {
     private func entry(_ item: PickyMainConversationTimelineItem, viewportHeight: CGFloat) -> some View {
         switch item {
         case .message(let message):
-            PickyHubConversationMessage(message: message)
+            PickyHubConversationMessage(message: message, mainAgentName: identity.displayName)
         case .task(let row):
             PickyHubMainTaskBlock(row: row, store: tasks)
         case .decision(let row) where row.isRecord:
@@ -360,10 +388,11 @@ enum PickyHubConversationEntryLayout {
 
 private struct PickyHubConversationMessage: View {
     let message: PickyMainAgentMessage
+    let mainAgentName: String
 
     var body: some View {
         VStack(alignment: message.role == .user ? .trailing : .leading, spacing: PickyHubTheme.Spacing.related) {
-            Text(metadata)
+            Text(verbatim: metadata)
                 .pickyFont(size: 11, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             Group {
@@ -392,7 +421,7 @@ private struct PickyHubConversationMessage: View {
         formatter.doesRelativeDateFormatting = true
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        let sender = message.role == .user ? L10n.t("hub.conversation.you") : "Picky"
+        let sender = message.role == .user ? L10n.t("hub.conversation.you") : mainAgentName
         return "\(sender) · \(formatter.string(from: message.createdAt))"
     }
 

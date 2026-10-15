@@ -15,6 +15,22 @@ protocol BuddyStreamingTranscriptionSession: AnyObject {
     func cancel()
 }
 
+/// Spelling hints for one transcription session. The main-agent name is kept
+/// apart from the screen-derived terms so the "include screen terms" toggle can
+/// only ever switch off what was read from the screen.
+struct BuddyTranscriptionHints: Equatable {
+    var mainAgentDisplayName: String
+    var contextTerms: [String]
+
+    init(
+        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
+        contextTerms: [String] = []
+    ) {
+        self.mainAgentDisplayName = mainAgentDisplayName
+        self.contextTerms = contextTerms
+    }
+}
+
 protocol BuddyTranscriptionProvider {
     var displayName: String { get }
     var requiresSpeechRecognitionPermission: Bool { get }
@@ -22,7 +38,7 @@ protocol BuddyTranscriptionProvider {
     var unavailableExplanation: String? { get }
 
     func startStreamingSession(
-        keyterms: [String],
+        hints: BuddyTranscriptionHints,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -205,7 +221,7 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
     var unavailableExplanation: String? { isConfigured ? nil : "Groq speech recognition is missing: api key." }
 
     func startStreamingSession(
-        keyterms: [String],
+        hints: BuddyTranscriptionHints,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -218,7 +234,7 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
             displayName: displayName,
             urlSession: urlSession
         ).startStreamingSession(
-            keyterms: keyterms,
+            hints: hints,
             onTranscriptUpdate: onTranscriptUpdate,
             onFinalTranscriptReady: onFinalTranscriptReady,
             onError: onError

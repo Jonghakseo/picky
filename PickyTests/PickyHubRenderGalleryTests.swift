@@ -568,6 +568,8 @@ struct PickyHubRenderGalleryTests {
             }
         }
 
+        try renderMainAgentNameScenes(to: output.appendingPathComponent("main-agent-name", isDirectory: true))
+
         // Full-page inspection catches inconsistencies below the first
         // viewport; enlarged narrow scenes exercise every page's reflow.
         let auditOutput = output.appendingPathComponent("component-audit", isDirectory: true)
@@ -673,7 +675,7 @@ struct PickyHubRenderGalleryTests {
             try png.write(to: settingsOutput.appendingPathComponent("disclosure-expanded-\(appearance.rawValue).png"))
         }
 
-        #expect(fixture.client.usedOnlyGalleryCommands)
+        #expect(fixture.client.usedOnlyGalleryCommands, "Unexpected gallery commands: \(fixture.client.sentCommandTypes)")
     }
 
     /// Opt-in, local-only audit. Never reads the live application directory itself.
@@ -789,6 +791,84 @@ struct PickyHubRenderGalleryTests {
         }
         // Dialog scenes go last: a dismissed modal can linger in the next offscreen render.
         return pages + tabs + dialogs
+    }
+
+    /// Production name editor in the states a reviewer needs: default, a
+    /// 24-character name, rejected input, and the first-run dashboard card.
+    private func renderMainAgentNameScenes(to output: URL) throws {
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let settled = try PickyHubRenderGalleryFixture()
+        let firstRun = try PickyHubRenderGalleryFixture(mainAgentNameSetupCompleted: false)
+        defer {
+            settled.removeTemporaryState()
+            firstRun.removeTemporaryState()
+        }
+
+        struct EditorState {
+            let name: String
+            let style: PickyMainAgentNameEditor.Style
+            let initialDraft: String?
+            let size: CGSize
+        }
+        let states = [
+            EditorState(name: "default", style: .settings, initialDraft: nil, size: CGSize(width: 560, height: 150)),
+            EditorState(name: "long-name", style: .settings, initialDraft: String(repeating: "가", count: 24), size: CGSize(width: 560, height: 150)),
+            EditorState(name: "empty-error", style: .settings, initialDraft: "", size: CGSize(width: 560, height: 190)),
+            EditorState(name: "too-long-error", style: .settings, initialDraft: String(repeating: "가", count: 25), size: CGSize(width: 560, height: 190)),
+            EditorState(name: "onboarding", style: .onboarding, initialDraft: nil, size: CGSize(width: 560, height: 220)),
+        ]
+        for (choice, language, locale) in [
+            (PickyLanguage.english, "en", Locale(identifier: "en_US_POSIX")),
+            (.korean, "ko", Locale(identifier: "ko_KR")),
+        ] {
+            try LocaleManager.shared.withTemporaryChoiceForTesting(choice) {
+                for appearance in [Appearance.dark, .light] {
+                    for state in states {
+                        let fixture = state.style == .onboarding ? firstRun : settled
+                        let root = PickyAppFontScaleRoot(store: fixture.fontScaleStore) {
+                            PickyMainAgentNameEditor(
+                                identity: fixture.mainAgentIdentity,
+                                style: state.style,
+                                initialDraft: state.initialDraft
+                            )
+                            .padding(PickyHubTheme.Spacing.cardInset)
+                            .frame(width: state.size.width, height: state.size.height, alignment: .topLeading)
+                            .background(PickyHubTheme.Colors.surface)
+                            .environment(\.pickyHubTypographyEnabled, true)
+                            .environment(\.locale, locale)
+                            .preferredColorScheme(appearance.colorScheme)
+                        }
+                        let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+                            root, logicalSize: state.size, scale: Self.renderScale, appearance: appearance.nsAppearance
+                        ))
+                        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                        try png.write(
+                            to: output.appendingPathComponent("name-editor-\(state.name)-\(language)-\(appearance.rawValue).png"),
+                            options: .atomic
+                        )
+                    }
+                }
+                // The whole dashboard while the name is still unset.
+                for (appearance, size, widthClass) in [
+                    (Appearance.dark, PickyHubTheme.Layout.defaultWindowSize, "wide"),
+                    (.light, PickyHubTheme.Layout.defaultWindowSize, "wide"),
+                    (.dark, PickyHubTheme.Layout.minimumWindowSize, "narrow"),
+                ] {
+                    firstRun.navigator.select(.dashboard)
+                    firstRun.dependencies.modalHost.dismiss()
+                    let scene = Scene(
+                        page: .dashboard,
+                        name: "hub-dashboardNameOnboarding-\(widthClass)-\(appearance.rawValue)-\(language).png",
+                        appearance: appearance,
+                        logicalSize: size,
+                        widthClass: widthClass
+                    )
+                    let rendered = try render(scene, fixture: firstRun, locale: locale)
+                    try validate(rendered.bitmap, for: scene)
+                    try rendered.png.write(to: output.appendingPathComponent(scene.name), options: .atomic)
+                }
+            }
+        }
     }
 
     private func configureModal(_ scene: Scene, fixture: PickyHubRenderGalleryFixture) {
@@ -935,12 +1015,25 @@ final class PickyHubRenderGalleryFixture {
     let statisticsStore: PickyHubStatisticsStore
     let dependencies: PickyHubDependencies
     let remoteAccess: PickyRemoteAccessController
+    /// Writable identity over this fixture's temporary settings file, so name
+    /// saves reach a real file the tests can read back.
+    let mainAgentIdentity: PickyMainAgentIdentityStore
 
     private let temporaryRoot: URL
     private let defaults: UserDefaults
     private let defaultsSuiteName: String
 
-    init(snapshot: PickyHubStatisticsSnapshot? = nil, packageSettings: Data? = nil, includeBundledPlugins: Bool = false) throws {
+    /// - Parameters:
+    ///   - mainAgentNameSetupCompleted: Existing scenes run as an installed app
+    ///     whose name is already settled. Only the onboarding scene passes false.
+    ///   - mainAgentDisplayName: Name stored in the temporary settings file.
+    init(
+        snapshot: PickyHubStatisticsSnapshot? = nil,
+        packageSettings: Data? = nil,
+        includeBundledPlugins: Bool = false,
+        mainAgentNameSetupCompleted: Bool = true,
+        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName
+    ) throws {
         temporaryRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("PickyHubRenderGallery-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: temporaryRoot, withIntermediateDirectories: true)
@@ -952,6 +1045,12 @@ final class PickyHubRenderGalleryFixture {
         self.defaultsSuiteName = defaultsSuite
 
         let settingsStore = PickySettingsStore(appSupportRoot: temporaryRoot)
+        var initialSettings = settingsStore.load()
+        initialSettings.mainAgentNameSetupCompleted = mainAgentNameSetupCompleted
+        initialSettings.mainAgentDisplayName = mainAgentDisplayName
+        try settingsStore.save(initialSettings)
+        let mainAgentIdentity = PickyMainAgentIdentityStore(settingsStore: settingsStore)
+        self.mainAgentIdentity = mainAgentIdentity
         let client = PickyHubRenderGalleryClient(snapshot: snapshot ?? Self.statisticsSnapshot)
         let selectionStore = PickyHubRenderGallerySelectionStore()
         let sessionListViewModel = PickySessionListViewModel(
@@ -982,6 +1081,7 @@ final class PickyHubRenderGalleryFixture {
             initialSettings: settingsStore.load(),
             appearanceStore: PickyAppearanceStore(settingsStore: settingsStore),
             fontScaleStore: PickyAppFontScaleStore(settingsStore: settingsStore),
+            mainAgentIdentity: mainAgentIdentity,
             permissions: permissionMonitor
         )
         let conversationStart = Date(timeIntervalSince1970: 1_784_000_000)
@@ -1205,7 +1305,12 @@ final class PickyHubRenderGalleryClient: PickyAgentClient, @unchecked Sendable {
     }
 
     @MainActor var usedOnlyGalleryCommands: Bool {
-        sentCommandTypes.allSatisfy { [.getHubStatistics, .checkPackageUpdates, .inspectPackageConflicts].contains($0) }
+        // Full-page settings mount the production model picker, which fetches
+        // model choices and automatic Task presets. These are read-only too.
+        sentCommandTypes.allSatisfy {
+            [.getHubStatistics, .checkPackageUpdates, .inspectPackageConflicts,
+             .listMainAgentModels, .getMainTaskModelPresets].contains($0)
+        }
     }
 
     func connect() async { emit(.connected) }

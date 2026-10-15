@@ -127,6 +127,7 @@ final class PickyMainQuestionPanelManager {
     private let viewModel = PickyMainQuestionPanelViewModel()
     private let appearanceStore: PickyAppearanceStore
     private let fontScaleStore: PickyAppFontScaleStore
+    private let mainAgentIdentity: PickyMainAgentIdentityStore
     private var panel: PickyMainQuestionKeyablePanel?
     /// Set once the user drags the panel, so a later answer-failure reopen keeps
     /// their chosen spot instead of snapping back to the cursor. Reset per request.
@@ -145,10 +146,13 @@ final class PickyMainQuestionPanelManager {
 
     init(
         appearanceStore: PickyAppearanceStore? = nil,
-        fontScaleStore: PickyAppFontScaleStore? = nil
+        fontScaleStore: PickyAppFontScaleStore? = nil,
+        mainAgentIdentity: PickyMainAgentIdentityStore? = nil
     ) {
         self.appearanceStore = appearanceStore ?? PickyAppearanceStore()
         self.fontScaleStore = fontScaleStore ?? PickyAppFontScaleStore()
+        // The fallback is read-only and in-memory; it never opens the user's settings.
+        self.mainAgentIdentity = mainAgentIdentity ?? .readOnlyFallbackForLeafViews()
         viewModel.onAnswer = { [weak self] requestID, value in
             self?.sendAnswer(requestID: requestID, value: value)
         }
@@ -214,7 +218,7 @@ final class PickyMainQuestionPanelManager {
     }
 
     private func createPanel() {
-        let questionView = PickyMainQuestionPanelView(viewModel: viewModel)
+        let questionView = PickyMainQuestionPanelView(viewModel: viewModel, mainAgentIdentity: mainAgentIdentity)
             .environmentObject(appearanceStore)
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
         let rootView = PickyAppFontScaleRoot(store: fontScaleStore) { questionView }

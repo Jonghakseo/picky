@@ -15,14 +15,20 @@ enum QuickInputRecipientProjection: Equatable {
     case main
     case pickle(sessionID: String, label: String)
 
-    var prompt: String {
+    /// Placeholder for the composer. The main agent's name is user-chosen, so
+    /// the caller supplies the durable name; a Pickle is named by its label.
+    func prompt(mainAgentName: String) -> String {
         switch self {
         case .main:
-            L10n.t("quickInput.placeholder.main")
+            L10n.t("quickInput.placeholder.main", mainAgentName)
         case .pickle(_, let label):
             L10n.t("quickInput.placeholder.pickle", label)
         }
     }
+
+    /// Prompt with the default main-agent name, for callers that do not show
+    /// the user's name (the Pickle prompt never uses it).
+    var prompt: String { prompt(mainAgentName: PickyMainAgentNamePolicy.defaultName) }
 
     var showsMainAgentHistory: Bool {
         if case .main = self { return true }
@@ -144,12 +150,25 @@ struct QuickInputPanelView: View {
     @ObservedObject var viewModel: QuickInputPanelViewModel
     /// Tasks and delegation questions shown among the recent messages.
     @ObservedObject var tasks: PickyMainTaskStore
+    /// Only the name label and prompt read this, so a rename re-renders this
+    /// panel and nothing else.
+    @ObservedObject private var identity: PickyMainAgentIdentityStore
     @FocusState private var isFieldFocused: Bool
 
     /// Capsule height — matches the reference pill shape.
     private let capsuleHeight: CGFloat = QuickInputPanelLayout.capsuleHeight
     private let pillWidth: CGFloat = QuickInputPanelLayout.pillWidth
     private let shadowOutset: CGFloat = QuickInputPanelLayout.shadowOutset
+
+    init(
+        viewModel: QuickInputPanelViewModel,
+        tasks: PickyMainTaskStore,
+        mainAgentIdentity: PickyMainAgentIdentityStore? = nil
+    ) {
+        self.viewModel = viewModel
+        self.tasks = tasks
+        _identity = ObservedObject(wrappedValue: mainAgentIdentity ?? .readOnlyFallbackForLeafViews())
+    }
 
     var body: some View {
         let items = PickyMainTaskPresentation.timelineItems(messages: viewModel.recentMessages, snapshot: tasks.snapshot)
@@ -159,11 +178,11 @@ struct QuickInputPanelView: View {
                 for: items,
                 cardHeightLimit: viewModel.historyCardHeightLimit
             ) {
-                QuickInputHistorySection(viewModel: viewModel, tasks: tasks, items: items)
+                QuickInputHistorySection(viewModel: viewModel, tasks: tasks, items: items, mainAgentName: identity.displayName)
             }
 
             HStack(spacing: 6) {
-                TextField(viewModel.recipient.prompt, text: $viewModel.draftText, axis: .horizontal)
+                TextField(viewModel.recipient.prompt(mainAgentName: identity.displayName), text: $viewModel.draftText, axis: .horizontal)
                     .textFieldStyle(.plain)
                     .font(PickyHUDTypography.bodyMedium)
                     .foregroundColor(DS.Colors.textPrimary)
@@ -280,6 +299,7 @@ private struct QuickInputHistorySection: View {
     @ObservedObject var viewModel: QuickInputPanelViewModel
     let tasks: PickyMainTaskStore
     let items: [PickyMainConversationTimelineItem]
+    let mainAgentName: String
     @Environment(\.accessibilityReduceTransparency) private var accessibilityReduceTransparency
 
     private var showsNewSessionAction: Bool {
@@ -331,7 +351,7 @@ private struct QuickInputHistorySection: View {
                 value: showsNewSessionAction
             )
 
-            QuickInputHistoryCard(viewModel: viewModel, tasks: tasks, items: items)
+            QuickInputHistoryCard(viewModel: viewModel, tasks: tasks, items: items, mainAgentName: mainAgentName)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -369,6 +389,7 @@ private struct QuickInputHistoryCard: View {
     @ObservedObject var viewModel: QuickInputPanelViewModel
     let tasks: PickyMainTaskStore
     let items: [PickyMainConversationTimelineItem]
+    let mainAgentName: String
     @Environment(\.accessibilityReduceTransparency) private var accessibilityReduceTransparency
     @State private var trailingTurnHeight: CGFloat = 0
     /// Starts true so the initial scroll-to-last-turn presentation immediately
@@ -588,7 +609,7 @@ private struct QuickInputHistoryCard: View {
     private func entry(_ item: PickyMainConversationTimelineItem) -> some View {
         switch item {
         case .message(let message):
-            PickyMainAgentTranscriptRow(message: message)
+            PickyMainAgentTranscriptRow(message: message, mainAgentName: mainAgentName)
         case .task(let row):
             QuickInputMainTaskRow(row: row)
         case .decision(let row) where row.isRecord:

@@ -74,6 +74,11 @@ describe("room ordering", () => {
     expect(before[0].title).toBe(MAIN_ROOM_TITLE);
   });
 
+  it("titles the main room with the name it was given, and with the product name otherwise", () => {
+    expect(build([], { main: { ...IDLE_MAIN, title: "루미" } }).rooms[0].title).toBe("루미");
+    expect(build([], { main: IDLE_MAIN }).rooms[0].title).toBe(MAIN_ROOM_TITLE);
+  });
+
   it("leaves a pinned group member inside its group", () => {
     const rooms = build(
       [session("a"), session("b", { pinned: true })],

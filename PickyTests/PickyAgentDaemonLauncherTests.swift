@@ -610,6 +610,30 @@ struct PickyAgentDaemonLauncherTests {
         #expect(presentation.primaryAction == .retry)
     }
 
+    @Test func mainAgentNameUsesDurableSettingsOnEveryLaunchAndNeverLeaksToChildren() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-name-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        var configuration = PickyAgentDaemonConfiguration(
+            port: 19037, token: "token-123", appSupportRoot: temp, defaultCwd: "/tmp", runtime: nil,
+            workingDirectory: temp, executableURL: URL(fileURLWithPath: "/usr/bin/env"), arguments: ["pnpm", "dev"]
+        )
+        configuration.baseEnvironment = ["PICKY_MAIN_AGENT_DISPLAY_NAME": "stale shell name"]
+        #expect(configuration.environment["PICKY_MAIN_AGENT_DISPLAY_NAME"] == "Picky")
+
+        let store = PickySettingsStore(appSupportRoot: temp)
+        var settings = store.load()
+        settings.mainAgentDisplayName = "루미"
+        try store.save(settings)
+        #expect(configuration.environment["PICKY_MAIN_AGENT_DISPLAY_NAME"] == "루미")
+
+        settings.mainAgentDisplayName = "Café"
+        try store.save(settings)
+        #expect(configuration.environment["PICKY_MAIN_AGENT_DISPLAY_NAME"] == "Café")
+
+        configuration.role = .child(sessionId: "child-test", sessionCwd: temp.path, primaryUrl: nil)
+        #expect(configuration.environment["PICKY_MAIN_AGENT_DISPLAY_NAME"] == nil)
+    }
+
     @Test func archivedPickleAutoDeleteEnvironmentFollowsTheCurrentSettingOnEveryLaunch() throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }

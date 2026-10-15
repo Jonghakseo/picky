@@ -133,7 +133,7 @@ struct PickyUserBubbleView: View {
     /// Pi-extension origin is conveyed by the bubble tint (and the skill chip when
     /// present) — the "from Pi terminal" caption was pure chrome and is gone.
     private var originLabel: String? {
-        message.originatedBy == .mainAgent ? "by Picky" : nil
+        message.originatedBy == .mainAgent ? L10n.t("hud.message.fromMainAgent") : nil
     }
 
     var displayedOriginLabel: String? { originLabel }

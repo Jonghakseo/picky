@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AgentCycleSchema, AsyncWorkSummarySchema, AsyncTaskSchema, CompletionTicketSchema, AsyncTaskDetailSchema, AsyncControlStateSchema, AsyncTaskCommandSchema, AsyncTaskCommandResultSchema, ReleaseApprovalSchema } from "./domain/async-task-contract.js";
 import { ANNOTATION_TEXT_MAX_LENGTH } from "./domain/annotation-validation.js";
 import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
+import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
@@ -28,6 +29,14 @@ export const SessionStatusSchema = z.enum([
 
 export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 
+const MainAgentDisplayNameSchema = z.string().refine((value) => {
+  try {
+    normalizeMainAgentName(value);
+    return true;
+  } catch {
+    return false;
+  }
+}, { message: "Invalid main agent display name" });
 const BoundsSchema = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() });
 const PointSchema = z.object({ x: z.number(), y: z.number() });
 const CursorContextSchema = z.object({
@@ -848,6 +857,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("abortMainAgent") }),
   CommandBaseSchema.extend({ type: z.literal("setMainAgentThinkingLevel"), mainAgentThinkingLevel: ThinkingLevelSchema }),
   CommandBaseSchema.extend({ type: z.literal("setMainAgentFastMode"), enabled: z.boolean() }),
+  // Names the shared policy rejects fail at the wire boundary; the server stores the normalized form.
+  CommandBaseSchema.extend({ type: z.literal("setMainAgentDisplayName"), mainAgentDisplayName: MainAgentDisplayNameSchema }),
   CommandBaseSchema.extend({ type: z.literal("listSlashCommands"), sessionId: z.string() }),
   CommandBaseSchema.extend({ type: z.literal("getAutocompleteCapabilities"), sessionId: z.string() }),
   CommandBaseSchema.extend({

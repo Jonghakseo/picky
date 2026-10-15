@@ -132,6 +132,7 @@ final class CompanionManager: ObservableObject {
     /// Single owner of overlay visibility reasons, the on-screen flag, and the
     /// transient-hide timer. CompanionManager only calls its mutators.
     let overlayVisibility: PickyOverlayVisibilityController
+    let mainAgentIdentity: PickyMainAgentIdentityStore
     let quickInputPanelManager: QuickInputPanelManager
     let mainQuestionPanelManager: PickyMainQuestionPanelManager
     let mainCancelPillPanelManager = PickyMainCancelPillPanelManager()
@@ -200,6 +201,7 @@ final class CompanionManager: ObservableObject {
         inkCaptureCoordinator: any PickyInkCaptureCoordinating = PickyInkCaptureCenter.shared,
         appearanceStore: PickyAppearanceStore? = nil,
         fontScaleStore: PickyAppFontScaleStore? = nil,
+        mainAgentIdentity: PickyMainAgentIdentityStore? = nil,
         speechWatchdogTimeout: TimeInterval? = nil,
         armedPickleDispatchMode: PickyArmedPickleDispatchMode? = nil,
         annotationSceneMonitor: PickyAnnotationSceneMonitor? = nil,
@@ -208,6 +210,7 @@ final class CompanionManager: ObservableObject {
         self.permissions = permissions ?? PickyPermissionMonitor()
         let resolvedInitialSettings = initialSettings
             ?? Self.migrateLegacyCursorPreferenceIfNeeded(store: PickySettingsStore())
+        self.mainAgentIdentity = mainAgentIdentity ?? PickyMainAgentIdentityStore(initialSettings: resolvedInitialSettings)
         self.isCursorPreferenceEnabled = resolvedInitialSettings.cursor.showPiCursor
         let resolvedTranscriptionProviderFactory = transcriptionProviderFactory
             ?? { BuddyTranscriptionProviderFactory.makeDefaultProvider(settings: $0) }
@@ -247,11 +250,13 @@ final class CompanionManager: ObservableObject {
         self.inkCaptureCoordinator = inkCaptureCoordinator
         self.quickInputPanelManager = QuickInputPanelManager(
             appearanceStore: appearanceStore,
-            fontScaleStore: fontScaleStore
+            fontScaleStore: fontScaleStore,
+            mainAgentIdentity: self.mainAgentIdentity
         )
         self.mainQuestionPanelManager = PickyMainQuestionPanelManager(
             appearanceStore: appearanceStore,
-            fontScaleStore: fontScaleStore
+            fontScaleStore: fontScaleStore,
+            mainAgentIdentity: self.mainAgentIdentity
         )
         self.overlayVisibility.windowEffects = PickyOverlayWindowEffects(
             show: { [weak self] in
@@ -282,6 +287,7 @@ final class CompanionManager: ObservableObject {
         self.annotationSceneMonitor?.onOutput = { [weak self] output in
             self?.applyAnnotationSceneMonitorOutput(output)
         }
+        resolvedDictationManager.bindMainAgentIdentity(self.mainAgentIdentity)
         mainConversationCancellable = mainConversation.$messages
             .dropFirst()
             .sink { [weak self] messages in
@@ -2108,6 +2114,7 @@ final class CompanionManager: ObservableObject {
     /// re-runs the current pill presentation and ordinary disconnect cleanup
     /// resumes for subsequent lifecycle events.
     func handleAgentClientDisconnected() {
+        mainAgentIdentity.connectionChanged(isConnected: false)
         guard pendingMainTurnCancellationCommandIDs.isEmpty else { return }
         finishAwaitingAgentResponse(visibleText: "picky-agentd disconnected", spokenText: nil)
         clearInteractionStateForConnectionLoss()

@@ -27,7 +27,7 @@ export interface MainTasksFeatureContext {
   send: (socket: WebSocket, event: EventPayload) => void;
 }
 
-const UNAVAILABLE = "Main Picky Tasks are not available in this daemon";
+const UNAVAILABLE = "Main agent Tasks are not available in this daemon";
 
 /**
  * User controls from the app or a paired device. Both are explicit user actions, so a decision

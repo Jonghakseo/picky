@@ -73,12 +73,29 @@ struct PickyRemoteProtocolTests {
     /// not leak back out when the hub re-encodes its own config.
     @Test func dictationAvailabilityDropsTheReasonWhenAvailable() throws {
         let availability = PickyRemoteDictationAvailability(available: true, reason: .macPermission)
-        let encoded = try PickyRemoteProtocolCodec.encodeHubMessage(.config(publicUrl: nil, dictation: availability))
+        let encoded = try PickyRemoteProtocolCodec.encodeHubMessage(.config(publicUrl: nil, dictation: availability, mainAgentDisplayName: "Picky"))
         let object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         let dictation = try #require(object["dictation"] as? [String: Any])
         #expect(dictation["available"] as? Bool == true)
         #expect(dictation["reason"] == nil)
         #expect(object["publicUrl"] == nil)
+    }
+
+    @Test func aMalformedMainAgentNameDoesNotRejectTheRestOfTheConfig() throws {
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let malformed = Data(#"{"type":"hub.config","publicUrl":"https://mac.example","dictation":{"available":true},"mainAgentDisplayName":42}"#.utf8)
+        guard case .config(let publicUrl, _, let name) = try decoder.decode(PickyHubToGatewayMessage.self, from: malformed) else {
+            Issue.record("expected a config")
+            return
+        }
+        #expect(publicUrl == "https://mac.example")
+        #expect(name == nil)
+
+        let encoded = try PickyRemoteProtocolCodec.encodeHubMessage(
+            .config(publicUrl: nil, dictation: PickyRemoteDictationAvailability(available: true, reason: nil), mainAgentDisplayName: "  루미 ")
+        )
+        let object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(object["mainAgentDisplayName"] as? String == "루미")
     }
 
     private static func requestName(_ request: PickyRemoteHubRequest) -> String {

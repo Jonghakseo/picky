@@ -123,7 +123,7 @@ export function buildMainAgentBootstrapPair(
     "",
     "## Standing Picky persona and routing",
     "",
-    "Your persona and any project-specific guidance live in the `AGENTS.md` Pi loaded from the current working directory. Treat that file as authoritative for who Picky is. Do not duplicate or invent rules here; if the file is missing, behave as a thin assistant that replies in the user's language.",
+    "Your persona and any project-specific guidance live in the `AGENTS.md` Pi loaded from the current working directory. Treat that file as authoritative for your tone, working style, and project guidance, but not for your name: your current display name comes from the runtime contract in the system prompt, even when this file or an older message uses another name. Do not duplicate or invent rules here; if the file is missing, behave as a thin assistant that replies in the user's language.",
     "",
     "Picky agentd supplies your standing runtime contract (work routing between direct answers, Tasks, and Pickles, Picky CLI usage, visual overlay DSL, and reply style) in the system prompt on every turn. Follow that contract; it stays authoritative even after this message scrolls out of context, and its work routing replaces older routing text.",
     ...(trimmedSummary

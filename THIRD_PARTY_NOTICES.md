@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Picky itself is licensed under the Apache License 2.0 (see `LICENSE`). The packaged Picky.app also contains the third-party software below. Each entry names the component, its version, its license, and where the full text lives.
+Picky itself is proprietary software; see `LICENSE` (versions published before 2026-10-17 were Apache License 2.0). The packaged Picky.app also contains the third-party software below. Each entry names the component, its version, its license, and where the full text lives.
 
 A packaged app carries this file and the full texts at `Contents/Resources/THIRD_PARTY_NOTICES.md` and `Contents/Resources/licenses/` (copied by `scripts/package-signed-app.sh`). In the repository they are at the top level and in `licenses/`.
 

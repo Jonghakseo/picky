@@ -91,7 +91,7 @@ Picky uses Microphone access for voice input, Accessibility for global shortcuts
 
 ## License
 
-See [LICENSE](LICENSE) for licensing details.
+Picky is proprietary software; see [LICENSE](LICENSE). Versions published before 2026-10-17 were released under the Apache License 2.0.
 
 - Inspired by [Clicky](https://github.com/farzaa/clicky).
 - Inspired by [Pi](https://github.com/earendil-works/pi).

@@ -31,8 +31,8 @@ flowchart LR
 - [x] Verified with throwaway objects (deleted afterwards): appcast `200`, `cf-cache-status: DYNAMIC`, overwrite visible on the next request; zip `MISS` then `HIT`, body identical; unknown key and `/` return `404` (no listing); TLS 1.1 rejected.
 - [?] Retention: R2 lifecycle rules are age-based only, which could delete the newest beta zip that the feed still points at. Prune old betas from the release script instead (keep the newest N); not implemented yet.
 - [x] Zone setting `browser_cache_ttl` = 0 (respect origin headers). The default 4 h override had turned `Picky.dmg`'s `max-age=300` into `max-age=14400`.
-- [x] Temporary landing page: `picky.day` is a second custom domain of the same bucket, and a transform rule (`http_request_transform` entrypoint) rewrites `picky.day/` to `/index.html`. Source is `distribution/site/index.html`; upload it by hand (`aws s3 cp ... --content-type "text/html; charset=utf-8" --cache-control "public, max-age=300"`). It links to `/Picky.dmg` and reads `/latest.json` from the same origin, so no CORS is needed.
-- [ ] Real download page. To replace the placeholder, detach `picky.day` from the bucket (`cf r2 buckets domains custom delete picky.day --bucket-name picky-releases`), delete the transform rule, and point the domain at the new site. Keep `https://picky.day` working: shipped builds open it from the reinstall and share buttons.
+- [x] Landing page: `picky.day` is served by the `picky-day` Worker (static assets, source in `picky-day/`, deploy with `cf deploy` there; see `picky-day/README.md`). It replaced the earlier placeholder (R2 custom domain + `http_request_transform` rewrite to an R2 `index.html`), both removed on 2026-10-17. `picky.day/Picky.dmg`, `/latest.json`, and `/appcast.xml` redirect (302) to `dl.picky.day`. Shipped builds open `https://picky.day` from the reinstall and share buttons, so the root must keep working.
+- [x] Bucket CORS rule `picky-day-site`: `GET`/`HEAD` from `https://picky.day` and local dev origins, so the page can read `dl.picky.day/latest.json`.
 
 ### Upload contract (enforced by `scripts/publish-r2-release.sh`)
 
@@ -43,9 +43,8 @@ flowchart LR
 | `releases/<tag>/<update zip>` | `public, max-age=31536000, immutable` | `application/zip` |
 | `Picky.dmg` (newest stable) | `public, max-age=300` | `application/x-apple-diskimage` |
 | `latest.json` (newest stable) | `no-cache` | `application/json` |
-| `index.html` (placeholder page, manual) | `public, max-age=300` | `text/html; charset=utf-8` |
 
-Public URLs are `https://dl.picky.day/<key>` (also reachable as `https://picky.day/<key>`). The script uploads the feed last and then checks that the public feed lists the new build. It bootstraps a feed only when `appcast.xml` is missing (HTTP 404); any other read error aborts without touching the feed. `PICKY_R2_KEY_PREFIX` puts every key under a throwaway prefix for local tests.
+Public URLs are `https://dl.picky.day/<key>` . The script uploads the feed last and then checks that the public feed lists the new build. It bootstraps a feed only when `appcast.xml` is missing (HTTP 404); any other read error aborts without touching the feed. `PICKY_R2_KEY_PREFIX` puts every key under a throwaway prefix for local tests.
 
 ### CLI access
 
@@ -62,7 +61,7 @@ History: the R2 step was first added to the GitHub Actions release workflow (`f5
 - [x] Publish script verified against the real bucket under `_smoke/` prefixes (deleted afterwards): beta bootstrap, stable publish, rerun of the same build replaces its item, enclosure URLs, cache headers, `latest.json`, and a forced `head-object` 403 aborts with the feed unchanged.
 - [x] GitHub secrets `PICKY_R2_*` registered on 2026-10-17. No workflow reads them since the move to local; kept as a backup.
 - [x] Seeded the R2 feed with the newest GitHub stable (0.15.0, build 2097) and beta (0.16.2-beta.1, build 2183) through `scripts/publish-r2-release.sh`, reusing their original EdDSA signatures. The R2 zips match the GitHub assets byte for byte (SHA-256), so the signatures stay valid; `Picky.dmg` and `latest.json` point at 0.15.0.
-- [ ] First real release with `scripts/release-local.sh`: confirm the UI gate, both appcasts, and `https://dl.picky.day/appcast.xml` list the build. The publish half (GitHub Release, appcasts, notes, Slack) has not run end to end yet.
+- [x] First real release with `scripts/release-local.sh`: `0.17.0-beta.1` (build 2188). UI gate succeeded, GitHub Release has the dmg, zip, and notes block, both appcasts list 2188 first, the R2 zip matches the locally signed zip.
 - [ ] Prune old betas on R2 (keep newest N).
 - [ ] Later, after adoption: drop the GitHub upload/appcast steps, switch release-notes and Slack links fully to `dl.picky.day`.
 
@@ -73,7 +72,7 @@ Do not ship before the R2 feed contains the latest stable and beta items, or upg
 - [x] `Picky/Info.plist` `SUFeedURL` -> `https://dl.picky.day/appcast.xml`.
 - [x] `Picky/App/DaemonHealth/PickyDaemonHealthPresentation.swift` `downloadPageURL` (reinstall link) -> `https://picky.day`.
 - [x] `Picky/Hub/Pages/PickyHubDashboardPage.swift` `homepage` (share/copy link) -> `https://picky.day`.
-- [ ] Ship it as a stable and a beta release (normal `runbook/release.md` flow). Both feeds get the item, so old installs pick it up from GitHub and then read R2 from then on.
+- [~] Shipped as beta `0.17.0-beta.1`. Stable `0.17.0` (same commit, per `runbook/release.md`) still to do. Both feeds get the item, so old installs pick it up from GitHub and then read R2 from then on.
 - Keep unchanged: Sparkle EdDSA key, bundle identifier.
 
 ## CI moved to local (2026-10-17)
@@ -115,3 +114,4 @@ Ready once the intermediate release is out and adopted. Then:
 - 2026-10-17: Publish script + workflow step verified; browser cache TTL fixed; `picky.day` placeholder page live; GitHub R2 secrets registered; app URLs switched; runbooks updated; R2 feed seeded with 0.15.0 (stable) and 0.16.2-beta.1. Infra commit `f505be97d`.
 - 2026-10-17: CI moved to local: `scripts/release-local.sh`, UI gate dispatch-only, agentd and release workflows deleted, runbooks/docs/AGENTS.md updated.
 - 2026-10-17: Local build-only release run of 0.16.2-beta.1 passed (details under "CI moved to local").
+- 2026-10-17: `0.17.0-beta.1` released with `scripts/release-local.sh` (first local release; UI gate run 39007078061; both feeds list build 2188). `picky.day` moved from the R2 placeholder to the `picky-day` Worker; bucket CORS added.

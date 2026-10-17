@@ -1,0 +1,9 @@
+# Separate pnpm root: keeps the site's dependencies out of the repo-root
+# workspace (agentd) and its lockfile.
+# pnpm 10 reads onlyBuiltDependencies; pnpm 11 reads allowBuilds.
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+allowBuilds:
+  esbuild: true
+  workerd: true

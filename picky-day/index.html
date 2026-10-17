@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Picky for macOS</title>
+		<meta name="description" content="A macOS client for local Pi sessions, right beside your cursor." />
+		<meta property="og:title" content="Picky for macOS" />
+		<meta property="og:description" content="A macOS client for local Pi sessions, right beside your cursor." />
+		<meta property="og:image" content="https://picky.day/images/01-hero.jpg" />
+		<meta property="og:url" content="https://picky.day" />
+		<link rel="icon" href="/images/logo.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<header class="hero">
+			<img class="logo" src="/images/logo.svg" alt="Picky" width="200" />
+			<p class="tagline">A macOS client for local Pi sessions, right beside your cursor.</p>
+			<a class="download" href="https://dl.picky.day/Picky.dmg" data-download>Download for macOS</a>
+			<p class="meta"><span data-version></span>Apple silicon, macOS 14.2 or later. Updates install from inside the app.</p>
+			<img
+				class="hero-shot"
+				src="/images/01-hero.jpg"
+				alt="Picky beside a browser window: a Pickle conversation card fixing failing login tests, the Picky Dock listing six Pickles, and a cursor reply saying the work was handed to a Pickle"
+				width="1600"
+			/>
+		</header>
+
+		<main>
+			<section class="intro">
+				<p>
+					Use push-to-talk or quick text input without switching apps. For each request, Picky can gather the active
+					app and window, browser URL, selected text, screenshots, and working directory, depending on permissions and
+					screen-context settings. You can also mark the part of the screen you mean.
+				</p>
+				<p>
+					Pi can answer directly or hand longer work to a <b>Pickle</b>, a separate Pi session. Pickles appear as icons
+					in the Picky Dock; open one to check its progress, logs, and artifacts or send a follow-up.
+				</p>
+			</section>
+
+			<section class="tour">
+				<figure>
+					<img src="/images/02-voice.jpg" alt="Hold Control + Option and talk: the Picky cursor turns amber and shows the spoken request next to the pointer" loading="lazy" />
+					<figcaption><b>Hold Control + Option and talk.</b> Release to send. The request carries your screen context.</figcaption>
+				</figure>
+				<figure>
+					<img src="/images/03-annotate.jpg" alt="Original text on a web page is boxed and linked to numbered translation cards" loading="lazy" />
+					<figcaption><b>Answers on the screen.</b> Picky boxes the original text and pins a numbered translation or explanation beside it.</figcaption>
+				</figure>
+				<figure>
+					<img src="/images/04-pickles.jpg" alt="The Picky Dock shows running, waiting, done, and failed Pickles, including a group" loading="lazy" />
+					<figcaption><b>Hand long work to a Pickle.</b> Each one runs in its own Pi session. The Dock shows running, waiting, done, and failed at a glance.</figcaption>
+				</figure>
+				<figure>
+					<img src="/images/05-conversation.jpg" alt="A Pickle conversation with replies, tool activity, the current step, and the composer" loading="lazy" />
+					<figcaption><b>Follow the work in one card.</b> Replies, tool activity, and the current step stay in one thread.</figcaption>
+				</figure>
+			</section>
+
+			<section class="privacy">
+				<p>Picky is the client layer for local Pi sessions and sends no separate telemetry. The models and tools you choose may still use the network.</p>
+			</section>
+		</main>
+
+		<footer>
+			<a href="https://dl.picky.day/Picky.dmg" data-download>Download Picky</a>
+		</footer>
+
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

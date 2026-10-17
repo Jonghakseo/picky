@@ -11,7 +11,7 @@
 #   releases/<tag>/<dmg>           public, max-age=31536000, immutable
 #   releases/<tag>/<update zip>    public, max-age=31536000, immutable
 #   Picky.dmg                      public, max-age=300   (stable only, newest stable dmg)
-#   latest.json                    no-cache              (stable only, read by index.html)
+#   latest.json                    no-cache              (stable only, read by the picky.day page)
 #
 # Required environment:
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY  R2 API token (bucket-scoped)

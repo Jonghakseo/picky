@@ -3,14 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Jonghakseo/picky/releases/latest">
+  <a href="https://picky.day">
     <img src="https://img.shields.io/badge/Download-macOS-000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://deepwiki.com/Jonghakseo/picky">
-    Ask DeepWiki
   </a>
 </p>
 
@@ -77,11 +71,11 @@ Picky is the client layer for local Pi sessions and sends no separate telemetry.
 
 The optional phone web app lets you check progress, answer questions, and send instructions to the same Picky and Pickle conversations while away from your Mac. Sessions still run on the Mac; the phone is another way to control them, not a separate agent service.
 
-Enable **Web access** in the Hub and pair your phone over your own Tailscale or Cloudflare connection. Web access is off by default, requires Picky to be running and the Mac awake, and uses no Picky-operated server. See [phone setup and usage](docs/user-manual.md#15-web-access-this-macs-browser-and-your-phone). For beta builds, use the [release list](https://github.com/Jonghakseo/picky/releases).
+Enable **Web access** in the Hub and pair your phone over your own Tailscale or Cloudflare connection. Web access is off by default, requires Picky to be running and the Mac awake, and uses no Picky-operated server. See [phone setup and usage](docs/user-manual.md#15-web-access-this-macs-browser-and-your-phone).
 
 ## Getting started
 
-You need a Mac with Apple Silicon running macOS 14.2 or later. Intel Macs are not supported. Picky includes its own Pi runtime, so you do not need to install Pi separately. Download Picky from [Releases](https://github.com/Jonghakseo/picky/releases/latest) or build it from source.
+You need a Mac with Apple Silicon running macOS 14.2 or later. Intel Macs are not supported. Picky includes its own Pi runtime, so you do not need to install Pi separately. Download Picky from [picky.day](https://picky.day).
 
 On first launch, follow the setup checklist for macOS permissions. See the [User Manual](docs/user-manual.md) for setup and usage.
 

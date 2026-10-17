@@ -43,7 +43,7 @@ enum AppBundleConfiguration {
     /// Release channel from `PickyBuildInfo.json` (`stable` / `beta` / `alpha`).
     /// Local dev builds without the bundled JSON file fall back to `alpha`,
     /// which intentionally disables Sparkle updates so unsigned local runs do
-    /// not try to swap themselves with a notarized GitHub Release.
+    /// not try to swap themselves with a notarized release from dl.picky.day.
     static var releaseChannel: String {
         guard let buildInfoPath = Bundle.main.path(forResource: "PickyBuildInfo", ofType: "json"),
               let data = try? Data(contentsOf: URL(fileURLWithPath: buildInfoPath)),

@@ -16,7 +16,7 @@
 
 | 상태 | 결정 | 결정 후 풀리는 작업 |
 |---|---|---|
-| 결정 | 최종 bundle ID와 appcast 저장소 소유자. **현재 값(`com.jonghakseo.picky`, `Jonghakseo/picky`)을 유지한다** | 변경 작업 없음 |
+| 결정 | 최종 bundle ID와 appcast 위치. **bundle ID `com.jonghakseo.picky`를 유지하고, appcast는 0.17.0부터 R2(`https://dl.picky.day/appcast.xml`)로 옮겼다** | 변경 작업 없음 |
 | 결정 | Pi CLI 필수 여부. **필수가 아니다. Cron도 번들 런타임으로 돌게 고치고, 매뉴얼과 온보딩에서 Pi 로컬 설치 요구를 뺀다** | Cron의 `pi` 바이너리 의존 제거(`cron-package-lifecycle.ts:96-98`), README·매뉴얼 §1·온보딩 수정 (2.2) |
 | 결정 | Intel Mac 지원 여부. **Apple Silicon 전용** | README에 명시, Intel에서는 "재설치" 대신 미지원 안내, 가능하면 설치 단계에서 차단 (2.2) |
 | 결정 | 오류 표시 UI 형태. **나눠서 표시한다. 데몬 실패는 해결될 때까지 남는 배너(HUD 상단과 Hub 대시보드 카드, 원인별 복구 버튼), 세션 작업 실패는 몇 초 뒤 사라지는 토스트** | 데몬 실패 상태 표시 (1.1 잔여), 세션 `lastError` 표시 (2.1), 재연결 문구 노출 |

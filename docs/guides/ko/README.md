@@ -1,8 +1,8 @@
 # Picky 가이드
 
-앱의 가이드와 같은 설명·GIF·스크린샷을 GitHub에서도 볼 수 있어요.
+앱의 가이드와 같은 설명·GIF·스크린샷을 [picky.day](https://picky.day/ko/guides/)에서도 볼 수 있어요.
 
-[English](../en/README.md) · [프로젝트](../../../README.ko.md)
+[English](../en/README.md) · [Picky](https://picky.day/ko/)
 
 ## 입문
 

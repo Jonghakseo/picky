@@ -346,8 +346,9 @@ gh release upload "${tag}" -R "${repo}" "${final_dmg}" --clobber
 if [[ "${channel}" != alpha ]]; then
   gh release upload "${tag}" -R "${repo}" "${update_zip}" --clobber
 
-  # Legacy GitHub feed for builds released before SUFeedURL moved to
-  # dl.picky.day. Only a release without appcast.xml may bootstrap a feed.
+  # GitHub feed read by builds before 0.17.0. The repository is private, so it
+  # is a maintainer-only archive now; installs read the R2 feed. Only a
+  # release without appcast.xml may bootstrap a feed.
   log "Updating the GitHub auto-update appcast"
   appcast_dir="$(mktemp -d "${TMPDIR:-/tmp}/picky-appcast.XXXXXX")"
   appcast_args=()

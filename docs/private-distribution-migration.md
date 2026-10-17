@@ -87,6 +87,19 @@ Decisions (user, 2026-10-17):
 - [x] `agentd-lint.yml`, `agentd-tests.yml`, `beta-notarized-release.yml` deleted. `scripts/pre-push-checks.sh` already ran the same checks; it now also runs `test:lint-rules`, the one check only the lint workflow had. The release script reruns agentd typecheck/tests on the tag source.
 - [x] `scripts/release-local.sh 0.16.2-beta.1 --build-only` (34 min): agentd tests 2158 + 472 passed, helper tests 92 OK, Release build, DMG notarization `Accepted` (submission `22281ce3-68c5-4e7b-9a2e-8b4f45387a3c`), DMG and app stapled, Gatekeeper `Notarized Developer ID`, team `84KNP3KS9U`, channel beta, build 2183 (same as the CI build), feedback Slack values baked in, and the update zip's EdDSA signature verifies with the keychain key whose public half equals `SUPublicEDKey`. The publish half (gate wait, GitHub Release, appcasts, notes, Slack) has not run yet.
 
+## Decisions before going private (2026-10-17)
+
+All installs reported 0.17.1 or later, so the GitHub feed is no longer needed by any client.
+
+- [x] UI gate runs for stable releases only (`scripts/release-local.sh`); beta and alpha skip it to save billed macOS minutes. Same-commit stable promotion still has to pass it.
+- [x] Ruleset "main: owner-only updates" (id 24834552: branch `refs/heads/main`, rules `update` and `pull_request`) deleted; GitHub Free does not enforce rulesets on private repos and the user chose not to subscribe to Pro.
+- [x] GitHub Releases and the `auto-update` appcast stay as a private archive; the release script keeps writing them.
+- [x] R2 keeps only the newest 3 betas (`scripts/prune-r2-betas.sh`, run at the end of every `publish-r2-release.sh`; `PICKY_R2_KEEP_BETAS`). It drops the old items from the R2 appcast, re-reads the public feed, then deletes `releases/<tag>/`. Stable releases are never pruned. Three because the install gate installs over the previous beta. Verified on the real bucket under a `_smoke/` prefix.
+- [x] Bug reports: in-app Slack feedback only.
+- [x] License: proprietary (`LICENSE`, "All rights reserved", with a use grant for official builds); `THIRD_PARTY_NOTICES.md`, READMEs, and `package.json` (`UNLICENSED`) updated. Sources published under Apache-2.0 before 2026-10-17 stay Apache for those who received them. The text was drafted without legal review.
+- [x] Obfuscation: `scripts/package-agentd-runtime.sh` now drops `build/`, `lint/`, `scratch/`, `scripts/`, `vendor/` from the bundled agentd and minifies `dist` with esbuild (`scripts/minify-agentd-dist.mjs`; per file, `keepNames`, no comments or source maps; `dist/web` is already minified). About 2.2 MB to 1.2 MB of JS. `PICKY_SKIP_AGENTD_MINIFY=1` keeps readable output for debugging. Verified with `scripts/verify-packaged-async-runtime.mjs` (real Pi runtime, both async providers): PASS. This is minification, not strong obfuscation: module structure, strings, and prompts stay readable.
+- [ ] Make the repo private: `gh repo edit Jonghakseo/picky --visibility private --accept-visibility-change-consequences` (needs the user's final go-ahead).
+
 ## Going private (the switch itself)
 
 Ready once the intermediate release is out and adopted. Then:
@@ -123,3 +136,4 @@ Ready once the intermediate release is out and adopted. Then:
 - 2026-10-17: Hotfix `0.17.1-beta.1` and `0.17.1` (build 2198, commit `8900fd312`) released with the clean update zip. A real Sparkle install (sparkle CLI) succeeded from 0.16.2 (2183) and 0.17.0 (2188) through both feeds.
 - 2026-10-17: Release guards added after the two outages. `scripts/release-local.sh` now installs the signed update zip over the previous published build of the channel with Sparkle's own updater before anything is published (`scripts/sparkle-install-smoke.py`; it reproduces the 0.17.0 failure as error 4005), and reads back every public endpoint after publishing (`scripts/check-distribution-health.py`, also run by `pnpm run deploy` in `picky-day/`). `scripts/tests/test_picky_day_domains.py` fails pre-push if Cloudflare Previews are turned back on for picky.day.
 - 2026-10-17: Scheduled monitoring: LaunchAgent `com.picky.distribution-health` on the maintainer Mac runs the distribution check every 10 minutes and alerts the release Slack channel after two failed runs in a row (`scripts/distribution-health-monitor.py`, installed by `scripts/install-distribution-health-monitor.sh`). This covers Cloudflare/R2/DNS changes made outside the release script and `pnpm run deploy`.
+- 2026-10-17: Pre-private decisions applied: stable-only UI gate, ruleset deleted, R2 beta pruning, proprietary license, agentd minification.

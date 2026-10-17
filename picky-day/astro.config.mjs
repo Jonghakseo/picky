@@ -36,7 +36,7 @@ export default defineConfig({
 		pickyContent(),
 		starlight({
 			title: "Picky",
-			description: "A macOS client for local Pi sessions, right beside your cursor.",
+			description: "Your AI team on Mac. Delegate by voice or text with screen context, keep working while tasks run, and check progress and results when you need them.",
 			logo: { src: "./public/images/logo.svg", alt: "Picky", replacesTitle: true },
 			favicon: "/images/logo.svg",
 			defaultLocale: "root",

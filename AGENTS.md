@@ -2,7 +2,9 @@
 
 ## Product intent
 
-Picky is a local-first macOS command center for Pi sessions. It captures neutral desktop context, sends it to local Pi through `picky-agentd`, and shows long-running Pickles in the Picky dock. Picky should stay thin: context capture, overlay/session UI, and session control. Pi remains responsible for interpreting intent, choosing skills/tools/MCPs, and doing the work.
+Picky helps people delegate work from the Mac app they are already using and keep going while longer tasks run. Product changes should reduce the effort needed to explain work, follow its progress, and intervene when needed. Keep questions, failures, and results visible without requiring users to understand session or daemon internals. Approved public wording and claim boundaries live in [design/UX_WRITING.md](design/UX_WRITING.md).
+
+The implementation is a local-first macOS command center for Pi sessions. The app captures neutral desktop context, sends it to local Pi through `picky-agentd`, and shows long-running Pickles in the Picky dock. Keep the macOS app layer thin, focused on context capture, overlay/session UI, and session control. Pi remains responsible for interpreting intent, choosing skills/tools/MCPs, and doing the work.
 
 The optional phone PWA is another control surface for the same local sessions, not a separate agent runtime. The Mac app owns desktop integration and local process lifecycle; the gateway authenticates paired devices and connects them to the app and session-owning daemons. Keep product structure in [ARCHITECTURE.md](ARCHITECTURE.md), with remote implementation details in [docs/remote-pwa-implementation.md](docs/remote-pwa-implementation.md).
 

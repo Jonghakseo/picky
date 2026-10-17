@@ -4,7 +4,9 @@ _Last updated: 2026-10-05_
 
 ## 1. Product shape
 
-Picky is a local-first macOS command center for Pi sessions. It is not a generic chat app and it should not become a workflow router. The app captures neutral desktop context, sends it to local Pi through `picky-agentd`, and renders long-running Pickles in the Picky dock.
+Picky helps people delegate work from the Mac app they are already using and keep going while longer tasks run. Voice or text requests can include the relevant screen context, reducing the effort needed to explain the work. Users can follow progress, inspect results, give direction, and stop work without managing the underlying sessions themselves.
+
+The implementation is a local-first macOS command center for Pi sessions. It is not a generic chat app and it should not become a workflow router. The app captures neutral desktop context, sends it to local Pi through `picky-agentd`, and renders long-running Pickles in the Picky dock.
 
 The Mac app and optional phone PWA are two control surfaces for the same local sessions. The Mac provides desktop context and local process lifecycle; the phone lets the user follow and direct work remotely. Neither the browser nor the gateway becomes an agent runtime, and remote access does not move execution to a Picky-operated backend.
 

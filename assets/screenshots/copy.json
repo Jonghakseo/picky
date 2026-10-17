@@ -1,0 +1,82 @@
+{
+  "01-hero": {
+    "title": {
+      "ko": "지금 보는 화면에서 일을 맡기세요",
+      "en": "Hand off work from the app you're in"
+    },
+    "subtitle": {
+      "ko": "Mac에서 함께 일하는 나만의 AI 팀. 하던 일은 계속하세요.",
+      "en": "Your AI team on Mac. Keep going."
+    }
+  },
+  "02-voice": {
+    "title": {
+      "ko": "앱을 바꾸지 않고, 말로 맡기세요",
+      "en": "Speak without switching apps"
+    },
+    "subtitle": {
+      "ko": "화면 정보는 권한과 설정에 따라 요청에 함께 담겨요",
+      "en": "Screen context accompanies your request according to your permissions and settings"
+    }
+  },
+  "03-annotate": {
+    "title": {
+      "ko": "답은 화면 위에 바로",
+      "en": "Answers on the screen"
+    },
+    "subtitle": {
+      "ko": "원문 옆에서 번역과 설명을 읽어요",
+      "en": "Read translations and explanations beside the original text"
+    }
+  },
+  "04-pickles": {
+    "title": {
+      "ko": "Pickle에 맡겨두고, 내 일을 이어가세요",
+      "en": "Let a Pickle work while you keep going"
+    },
+    "subtitle": {
+      "ko": "여러 Pickle의 진행 상황과 결과를 도크에서 확인해요",
+      "en": "Keep track of progress, questions, and results in the Dock"
+    }
+  },
+  "05-conversation": {
+    "title": {
+      "ko": "어디까지 됐는지 보고, 이어서 지시하세요",
+      "en": "Check progress and give the next instruction"
+    },
+    "subtitle": {
+      "ko": "같은 대화에서 답변과 도구 기록을 확인하고 후속 요청을 보내요",
+      "en": "Read replies and tool activity, then follow up in the same conversation"
+    }
+  },
+  "06-quick-input": {
+    "title": {
+      "ko": "말하기 어려울 땐, 글로 맡기세요",
+      "en": "Type when you can't talk"
+    },
+    "subtitle": {
+      "ko": "커서 옆 입력창에서 요청해요. 같은 화면 정보 설정이 적용돼요.",
+      "en": "Ask from a text box beside your cursor. The same screen-context settings apply."
+    }
+  },
+  "07-hub": {
+    "title": {
+      "ko": "맡긴 일을 Hub에서 돌아보세요",
+      "en": "Look back on your work in the Hub"
+    },
+    "subtitle": {
+      "ko": "작업 이력과 AI 사용량을 살펴보고, 필요한 설정을 한곳에서 관리해요",
+      "en": "Review work history and AI usage, and manage your settings in one place"
+    }
+  },
+  "08-phone": {
+    "title": {
+      "ko": "자리를 비워도\n폰에서 이어가세요",
+      "en": "Keep work moving\nfrom your phone"
+    },
+    "subtitle": {
+      "ko": "내 Tailscale·Cloudflare 연결로 진행을 확인하고 답해요.\nMac이 깨어 있고 Picky가 실행 중이어야 해요.",
+      "en": "Check progress and reply over your own Tailscale or Cloudflare connection.\nYour Mac must stay awake with Picky running."
+    }
+  }
+}

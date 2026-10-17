@@ -1,6 +1,8 @@
 # picky.day
 
-The official Picky website at <https://picky.day>: landing page, download, getting started, guides, user manual, updates, and privacy notice. It is a static [Astro](https://astro.build) site with [Starlight](https://starlight.astro.build) for everything except the landing page, served as an assets-only Cloudflare Worker (`picky-day`) and deployed with the Cloudflare CLI (`cf`).
+The official Picky website at <https://picky.day> helps people see how they can hand off work from the Mac app they are already using and keep going while AI works. The landing page explains that experience; getting started, guides, and the user manual help them try it and stay in control of their work.
+
+The site also includes downloads, updates, and a privacy notice. It is a static [Astro](https://astro.build) site with [Starlight](https://starlight.astro.build) for everything except the landing page, served as an assets-only Cloudflare Worker (`picky-day`) and deployed with the Cloudflare CLI (`cf`).
 
 The downloads themselves are not here: dmg, Sparkle update zips, `appcast.xml`, and `latest.json` live in the R2 bucket behind `https://dl.picky.day`, written by `scripts/release-local.sh` (see `docs/private-distribution-migration.md`).
 
@@ -31,7 +33,7 @@ Each language has its own URL (`/path` and `/ko/path`), and every page lists bot
 - **Suggestion banner** (`src/language-suggestion.ts`): on Starlight pages, a small banner offers the same page in the other language when the browser prefers it. It never redirects.
 - **Remembered choice**: the landing language link (`data-lang-switch`), the banner's link or close button, and Starlight's language picker store `en` or `ko` in `localStorage["picky-day:language"]` (`src/language.ts`). Once set, the landing does not redirect and the banner stays hidden.
 
-Korean landing screenshots in `public/images/ko/` are copies of `assets/screenshots/ko/`.
+Korean landing screenshots in `public/images/ko/` are copies of `assets/screenshots/ko/`. Embedded image titles and captions come from [`assets/screenshots/copy.json`](../assets/screenshots/copy.json); see the [screenshot refresh notes](../assets/screenshots/README.md) when changing product wording.
 
 ## Where content comes from
 
@@ -43,6 +45,12 @@ Content that already exists in the repository is generated at build time instead
 All generated paths are git-ignored. **Edit the source files, not the generated pages.** Only the manual and the guide catalog are published; nothing else under `docs/` reaches the site.
 
 Hand-written pages (download, getting started, privacy, changelog entries) live in `src/content/docs/`. Keep user-facing wording consistent with the app's labels in `Picky/Resources/Localizable.xcstrings` and `design/UX_WRITING.md`.
+
+### Product positioning
+
+Use the bilingual positioning and claim boundaries in [the UX Writing Guide](../design/UX_WRITING.md). Lead with what people can do, then explain the interaction and its conditions. Keep Pi/runtime details in setup or technical explanations; users should not need to understand sessions to see why Picky is useful.
+
+The landing page keeps `headline` and `summary` separate from `title` and `description` in its language-specific `copy` objects. The latter supply search, sharing, and structured metadata. When the site-wide English description changes, update `astro.config.mjs` and the matching default-description guard in `scripts/check-site.mjs` as well. Keep page-specific descriptions useful and distinct. Historical release notes are not rewritten to match new positioning.
 
 ### Adding a release to the changelog
 

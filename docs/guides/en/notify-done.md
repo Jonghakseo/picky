@@ -8,7 +8,7 @@ order: 12
 
 # Get notified when it's done
 
-Turn on completion alerts per Pickle and macOS tells you when the work is done.
+Keep working on something else. Turn on completion alerts per Pickle and macOS tells you when its work is done.
 
 ## 1
 

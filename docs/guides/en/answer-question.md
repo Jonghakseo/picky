@@ -8,7 +8,7 @@ order: 9
 
 # Answer a Pickle's question
 
-When a Pickle asks something, a dot appears at the end of its Dock row. Answer right in its card.
+See which Pickle needs your input and answer in the same conversation.
 
 ## 1
 

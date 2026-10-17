@@ -14,8 +14,10 @@ const images = lang === "ko" ? "/images/ko" : "/images";
 
 const copy = {
 	en: {
-		title: "Picky for macOS",
-		description: "A macOS client for local Pi sessions, right beside your cursor.",
+		title: "Picky | Your AI team on Mac",
+		description: "Your AI team on Mac. Delegate by voice or text with screen context, keep working while tasks run, and check progress and results when you need them.",
+		headline: ["Hand off work from the app you're in.", "Keep going."],
+		summary: "Picky is your AI team on Mac. Speak or type a request and keep working while longer tasks run.",
 		nav: { docs: "Docs", guides: "Guides", updates: "Updates" },
 		switchLabel: "한국어",
 		switchLang: "ko",
@@ -24,43 +26,45 @@ const copy = {
 		heroAlt:
 			"Picky beside a browser window: a Pickle conversation card fixing failing login tests, the Picky Dock listing six Pickles, and a cursor reply saying the work was handed to a Pickle",
 		intro: [
-			"Use push-to-talk or quick text input without switching apps. For each request, Picky can gather the active app and window, browser URL, selected text, screenshots, and working directory, depending on permissions and screen-context settings. You can also mark the part of the screen you mean.",
-			"Pi can answer directly or hand longer work to a <b>Pickle</b>, a separate Pi session. Pickles appear as icons in the Picky Dock; open one to check its progress, logs, and artifacts or send a follow-up.",
+			"Ask about the page you're reading, research a question, or work on files without first moving everything into a chat window. Your request can include the current app and window, browser URL, selected text, screenshots, and working directory, depending on permissions and screen-context settings. You can mark the exact part of the screen you mean.",
+			"Quick questions get a direct reply; multi-step work can run in the background while you continue. For work you want to follow separately, ask for a <b>Pickle</b>, a dedicated work conversation. Check its progress and results in the Picky Dock, then give direction or stop the task in the same conversation. For product code work, you can choose whether to hand it to a Pickle.",
 		],
 		tour: [
 			{
 				file: "02-voice.jpg",
-				alt: "Hold Control + Option and talk: the Picky cursor turns amber and shows the spoken request next to the pointer",
-				title: "Hold Control + Option and talk.",
-				body: "Release to send. The request carries your screen context.",
+				alt: "Picky showing a spoken request beside the cursor during Push-to-Talk",
+				title: "Speak without switching apps.",
+				body: "Hold the Push-to-Talk shortcut (Control + Option by default), say what you need, and release to send.",
 			},
 			{
 				file: "03-annotate.jpg",
 				alt: "Original text on a web page is boxed and linked to numbered translation cards",
 				title: "Answers on the screen.",
-				body: "Picky boxes the original text and pins a numbered translation or explanation beside it.",
+				body: "Read a translation or explanation beside the original text, with numbered cards showing what each answer refers to.",
 			},
 			{
 				file: "04-pickles.jpg",
 				alt: "The Picky Dock shows running, waiting, done, and failed Pickles, including a group",
-				title: "Hand long work to a Pickle.",
-				body: "Each one runs in its own Pi session. The Dock shows running, waiting, done, and failed at a glance.",
+				title: "Let a Pickle work while you keep going.",
+				body: "Keep several Pickles moving. Check the Dock to see what is running, what needs your input, and what finished or failed.",
 			},
 			{
 				file: "05-conversation.jpg",
 				alt: "A Pickle conversation with replies, tool activity, the current step, and the composer",
-				title: "Follow the work in one card.",
-				body: "Replies, tool activity, and the current step stay in one thread.",
+				title: "Check progress and give the next instruction.",
+				body: "Read replies, inspect tool activity, and send a follow-up in the same conversation.",
 			},
 		],
 		privacy:
-			'The Picky app sends no telemetry. The models and tools you choose may still use the network. This website uses Google Analytics to count visits and downloads; see the <a href="/privacy/">privacy notice</a>.',
+			'Work runs on your Mac with a built-in agent runtime; no separate Pi installation is needed. The Picky app sends no telemetry. Local execution does not mean models run offline. Your chosen AI and voice providers and tools may send data over the network and require sign-in or payment. This website uses Google Analytics to count visits and downloads; see the <a href="/privacy/">privacy notice</a>.',
 		footerDownload: "Download Picky",
 		privacyLink: "Privacy",
 	},
 	ko: {
-		title: "Picky for macOS | 커서 옆에서 쓰는 로컬 Pi 클라이언트",
-		description: "커서 바로 옆에서 쓰는 로컬 Pi 세션용 macOS 클라이언트예요.",
+		title: "Picky | Mac에서 함께 일하는 나만의 AI 팀",
+		description: "Picky는 Mac에서 함께 일하는 AI 팀이에요. 앱을 바꾸지 않고 화면 정보를 담아 일을 맡기고, 여러 작업의 진행과 결과를 확인하세요.",
+		headline: ["지금 보는 화면에서 일을 맡기세요.", "하던 일은 계속하세요."],
+		summary: "Picky는 Mac에서 함께 일하는 나만의 AI 팀이에요. 말이나 글로 요청하고, 오래 걸리는 일이 진행되는 동안 내 일을 이어가세요.",
 		nav: { docs: "문서", guides: "가이드", updates: "업데이트" },
 		switchLabel: "English",
 		switchLang: "en",
@@ -69,37 +73,37 @@ const copy = {
 		heroAlt:
 			"브라우저 옆의 Picky: 로그인 테스트를 고치는 Pickle 대화 카드, 여러 Pickle이 있는 Picky Dock, 작업을 Pickle에 맡겼다는 커서 옆 답변",
 		intro: [
-			"앱을 바꾸지 않고 눌러서 말하기나 빠른 텍스트 입력으로 물어보세요. 권한과 화면 맥락 설정에 따라 요청마다 사용 중인 앱과 창, 브라우저 URL, 선택한 텍스트, 스크린샷, 작업 폴더를 함께 보낼 수 있어요. 말하려는 화면 부분을 직접 표시할 수도 있어요.",
-			"Pi는 바로 답하거나, 긴 작업을 별도 Pi 세션인 <b>Pickle</b>에 맡겨요. Pickle은 Picky Dock에 아이콘으로 나타나요. 열어서 진행 상황, 로그, 결과물을 보거나 이어서 지시할 수 있어요.",
+			"읽고 있는 페이지에 대해 묻거나, 필요한 조사와 파일 작업을 맡겨보세요. 채팅창에 맥락을 복사해 옮기는 수고를 줄일 수 있어요. 권한과 화면 정보 설정에 따라 현재 앱과 창, 브라우저 URL, 선택한 텍스트, 스크린샷, 작업 폴더를 요청에 함께 담아요. 말하려는 화면 부분을 직접 표시할 수도 있어요.",
+			"간단한 질문은 바로 답하고, 여러 단계가 필요한 일은 백그라운드에서 진행할 수 있어요. 따로 챙기며 이어갈 일은 전용 작업 대화인 <b>Pickle</b>에 맡겨보세요. Picky 도크에서 진행 상황과 결과를 확인하고, 같은 대화에서 이어서 지시하거나 작업을 멈출 수 있어요. 제품 코드 작업은 Pickle에 맡길지 선택할 수 있어요.",
 		],
 		tour: [
 			{
 				file: "02-voice.jpg",
-				alt: "Control + Option을 누른 채 말하는 모습: Picky 커서가 주황색으로 바뀌고 말한 요청이 포인터 옆에 보여요",
-				title: "Control + Option을 누른 채 말하세요.",
-				body: "손을 떼면 보내요. 요청에 화면 맥락이 함께 가요.",
+				alt: "눌러서 말하기로 입력한 요청이 커서 옆에 표시된 모습",
+				title: "앱을 바꾸지 않고, 말로 맡기세요.",
+				body: "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 말하고, 손을 떼면 보내요.",
 			},
 			{
 				file: "03-annotate.jpg",
 				alt: "웹 페이지의 원문에 상자가 쳐지고 번호가 붙은 번역 카드가 연결된 모습",
 				title: "답은 화면 위에 바로.",
-				body: "원문에 상자를 치고, 번호를 붙인 번역이나 설명을 옆에 붙여요.",
+				body: "원문 옆에서 번역이나 설명을 읽어요. 번호가 붙은 카드로 어느 부분에 대한 답인지 알 수 있어요.",
 			},
 			{
 				file: "04-pickles.jpg",
 				alt: "실행 중, 대기, 완료, 실패 상태의 Pickle과 그룹이 보이는 Picky Dock",
-				title: "오래 걸리는 일은 Pickle에게.",
-				body: "Pickle마다 각자의 Pi 세션에서 일해요. Dock에서 실행 중, 대기, 완료, 실패를 한눈에 봐요.",
+				title: "Pickle에 맡겨두고, 내 일을 이어가세요.",
+				body: "여러 Pickle에 일을 나눠 맡겨보세요. 어떤 일이 진행 중이고, 내 답변이 필요하고, 끝나거나 실패했는지 도크에서 확인해요.",
 			},
 			{
 				file: "05-conversation.jpg",
 				alt: "답변, 도구 활동, 현재 단계, 입력창이 있는 Pickle 대화 카드",
-				title: "작업은 카드 하나에서.",
-				body: "답변, 도구 활동, 현재 단계가 한 대화에 모여요.",
+				title: "어디까지 됐는지 보고, 이어서 지시하세요.",
+				body: "답변과 도구 기록을 확인하고, 같은 대화에서 후속 요청을 보내요.",
 			},
 		],
 		privacy:
-			'Picky 앱은 텔레메트리를 보내지 않아요. 직접 고른 모델과 도구는 네트워크를 쓸 수 있어요. 이 웹사이트는 방문과 다운로드 수를 세려고 Google Analytics를 써요. 자세한 내용은 <a href="/ko/privacy/">개인정보 처리 안내</a>에 있어요.',
+			'작업은 내 Mac에서 내장 에이전트 런타임으로 실행해요. Pi를 따로 설치하지 않아도 돼요. Picky 앱은 텔레메트리를 보내지 않아요. 로컬 실행이 모델의 오프라인 실행을 뜻하지는 않아요. 선택한 AI·음성 서비스와 도구는 데이터를 네트워크로 보내거나 로그인·요금을 요구할 수 있어요. 이 웹사이트는 방문과 다운로드 수를 세려고 Google Analytics를 써요. 자세한 내용은 <a href="/ko/privacy/">개인정보 처리 안내</a>에 있어요.',
 		footerDownload: "Picky 다운로드",
 		privacyLink: "개인정보 처리 안내",
 	},
@@ -119,7 +123,7 @@ const structuredData = {
 			name: "Picky",
 			url,
 			description: copy.description,
-			applicationCategory: "DeveloperApplication",
+			applicationCategory: "ProductivityApplication",
 			operatingSystem: "macOS 14.2 or later (Apple silicon)",
 			downloadUrl: "https://dl.picky.day/Picky.dmg",
 			image,
@@ -193,7 +197,8 @@ const structuredData = {
 
 		<header class="hero">
 			<img class="logo" src="/images/logo.svg" alt="Picky" width="200" />
-			<p class="tagline">{copy.description}</p>
+			<h1 class="tagline">{copy.headline.map((line) => <span>{line}</span>)}</h1>
+			<p class="hero-summary">{copy.summary}</p>
 			<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
 			<p class="meta"><span data-version></span>{copy.meta}</p>
 			<img class="hero-shot" src={`${images}/01-hero.jpg`} alt={copy.heroAlt} width="1600" />

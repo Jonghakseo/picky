@@ -8,7 +8,7 @@ order: 5
 
 # See which screen is shared
 
-A blue edge marks the screen that goes with your request. Leave it out if you prefer.
+See which screens will go with your next request and leave out any you don't want to share.
 
 ## 1
 

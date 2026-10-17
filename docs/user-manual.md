@@ -2,7 +2,9 @@
 
 <!-- Published on https://picky.day/docs/manual/ (picky-day/src/integrations/picky-content.mjs splits it at each "## N." heading). Keep it user-facing. -->
 
-Picky is a local-first macOS command center for Pi sessions. Its menu bar icon opens Hub, and it captures neutral desktop context only when invoked before handing work to local Pi/Pickle sessions.
+Picky is your AI team on Mac. Send a request by voice or text from the app you're using, and keep working while longer tasks run. Follow progress, check results, give further instructions, or stop a task when you need to.
+
+Picky uses the Pi runtime built into the app. Task execution and conversation storage are local to your Mac; your chosen AI and voice providers and tools may still send data over the network and require sign-in or payment. When you make a request, Picky can include screen context according to your permissions and settings. While showing screen annotations, it may capture again to check whether the screen has changed.
 
 This document describes the current user-facing behavior: menu bar usage, shortcuts, HUD interactions, Pickle controls, and settings.
 
@@ -289,7 +291,7 @@ Turn **Screen pointing & drawing** off under **Hub → Settings → Accounts and
 
 ## 7. Pickle HUD and dock
 
-Pickles are independent Pi sessions shown in the Picky HUD dock. They are useful for long-running work that should continue in the background.
+A Pickle is a dedicated work conversation shown in the Picky HUD dock. Each has its own Pi session, so work can continue in the background while you do other things. Open it to follow progress, read results, send a follow-up, or stop it. Quick questions and background Tasks do not need a Pickle (see [5.2](#52-tasks-and-pickle-choices)).
 
 The dock can be vertical or horizontal and can attach to the screen edge. When pinned, its visible edge sits 4pt inside the screen's usable area (excluding the menu bar and macOS Dock); transparent shadow padding does not add to that gap. The vertical dock rests as a narrow icon column and widens to show names and controls when you hover. The horizontal dock keeps square icon cells and reveals one shared title-and-actions row on hover instead of widening every cell. Its handle sits at the top in vertical mode (left in horizontal mode); the compact action controls and collapse notch sit at the opposite end. When no conversation card is open, the transparent space reserved beside the dock passes clicks to the app underneath.
 

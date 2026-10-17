@@ -1,26 +1,26 @@
 # Picky guides
 
-Read the same instructions, GIFs, and screenshots as the in-app guides, also on [picky.day](https://picky.day/guides/).
+Picky lets you hand off work from the app you're in and keep going with your own. Read the same instructions, GIFs, and screenshots as the in-app guides, also on [picky.day](https://picky.day/guides/).
 
 [한국어](../ko/README.md) · [Picky](https://picky.day)
 
 ## Getting started
 
-- [Ask by voice](voice.md): Ask out loud about what's on screen and get the answer right on it.
-- [Ask by typing](quick-input.md): When you can't talk, type into a box beside your cursor.
-- [Hand long work to a Pickle](pickle.md): Give work to its own Pi session and follow it from the Dock.
+- [Ask by voice](voice.md): Ask from the app you're using and include screen context to spend less time explaining.
+- [Ask by typing](quick-input.md): When you can't talk, type a request beside your cursor without switching apps.
+- [Hand work to a Pickle](pickle.md): Keep working while a Pickle handles the task. Check its progress and results from the Dock.
 - [Mark the screen while you ask](ink-mark.md): Draw a dot or a circle while you ask, so Picky knows exactly where you mean.
-- [See which screen is shared](screen-context.md): A blue edge marks the screen that goes with your request. Leave it out if you prefer.
+- [See which screen is shared](screen-context.md): See which screens will go with your next request and leave out any you don't want to share.
 - [Clear a drawing or stop a reply](clear-stop.md): Clear drawings left on screen, or stop an answer while it is in progress.
 - [Tour the Hub](hub-tour.md): Open Hub from the menu bar and look at the Dashboard and Recent Conversation.
 
 ## Basics
 
-- [Follow up or steer a running Pickle](follow-up-steer.md): While a Pickle is working, Return steers it now and Option + Return queues a follow-up for after its reply.
-- [Answer a Pickle's question](answer-question.md): When a Pickle asks something, a dot appears at the end of its Dock row. Answer right in its card.
+- [Follow up or steer a running Pickle](follow-up-steer.md): Give a running Pickle more direction. Return sends guidance for the current work; Option + Return queues a follow-up for after its reply.
+- [Answer a Pickle's question](answer-question.md): See which Pickle needs your input and answer in the same conversation.
 - [Organize your Dock](dock-organize.md): Group related Pickles, and press and hold one to archive it. Undo is one click away.
 - [Move fast with shortcuts](shortcuts.md): Hold Command to see numbers in the Dock. Open a Pickle by number, or jump to an unread one with a single shortcut.
-- [Get notified when it's done](notify-done.md): Turn on completion alerts per Pickle and macOS tells you when the work is done.
+- [Get notified when it's done](notify-done.md): Keep working on something else. Turn on completion alerts per Pickle and macOS tells you when its work is done.
 
 ## Intermediate
 
@@ -36,5 +36,5 @@ Read the same instructions, GIFs, and screenshots as the in-app guides, also on 
 - [Continue in your terminal](terminal-resume.md): Continue a Pickle's Pi session in your own terminal, then bring the work back to its card.
 - [Scheduled jobs](scheduled-jobs.md): Create a recurring job by asking, then check its runs and plan in the Hub calendar.
 - [Connect an MCP server](mcp-servers.md): Add an MCP server and choose whether only the main agent can use it.
-- [Continue on your phone](phone-access.md): Turn on web access and pair your phone to check on Pickles while you're away.
+- [Continue on your phone](phone-access.md): Turn on web access and pair your phone to check on Pickles and answer them while you're away. The Mac must be awake with Picky running.
 - [Hand a Pi session to Picky](pi-handoff.md): Hand the work from a Pi terminal to a new Pickle and keep going.

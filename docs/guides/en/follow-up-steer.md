@@ -8,7 +8,7 @@ order: 8
 
 # Follow up or steer a running Pickle
 
-While a Pickle is working, Return steers it now and Option + Return queues a follow-up for after its reply.
+Give a running Pickle more direction. Return sends guidance for the current work; Option + Return queues a follow-up for after its reply.
 
 ## 1
 

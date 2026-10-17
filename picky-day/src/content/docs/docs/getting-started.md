@@ -1,7 +1,9 @@
 ---
 title: Getting started
-description: Install Picky, grant permissions, and send your first request.
+description: Install Picky, grant permissions, and hand off your first request from the app you're in.
 ---
+
+Use Picky to hand off work from the app you're in and keep working while longer tasks run. Install it, set up permissions and an AI model, then send your first request by voice or text.
 
 Picky lives in the macOS menu bar. Click its icon to open **Picky Hub**, the window where you set things up and review your work. Picky appears in the Dock and app switcher only while Hub is open.
 
@@ -24,14 +26,18 @@ Choose **Grant** on each row. If Picky finds no AI model it can sign in to, the 
 
 ## 3. Ask something
 
-- **By voice**: hold **Control + Option**, talk, and let go to send.
+With the default shortcuts:
+
+- **By voice**: open the app or page you care about, hold **Control + Option**, say what you need, and let go to send.
 - **By text**: double-tap **Control** to open a text box next to the cursor.
 
-Each request can carry the app and window you are looking at, the browser URL, selected text, and a screenshot, depending on your permissions and screen-context settings.
+Try opening a web page and asking, "Summarize this page." Depending on your permissions and screen-context settings, the request can include your current app and window, browser URL, selected text, and a screenshot, reducing what you need to copy or explain.
 
 ## 4. Hand off longer work
 
-Picky can answer right away or start a **Pickle**, a separate Pi session for longer work. Pickles appear in the Picky Dock. Open one to follow its progress, read its results, or send a follow-up.
+Picky answers quick questions right away. Multi-step work, such as finding and editing files or researching several sources, runs as a background **Task** in your conversation while Picky keeps talking with you. For product code changes, Picky first asks whether to hand the work to a **Pickle**, a dedicated work conversation you open from the Picky Dock. If you ask for a Pickle directly, Picky creates one.
+
+Open a Pickle to follow its progress, read its results, send a follow-up, or stop it. A Task shows its state and result in Conversation, with **Stop** and **Continue**.
 
 ## Next steps
 

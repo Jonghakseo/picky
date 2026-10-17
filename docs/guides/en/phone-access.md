@@ -8,7 +8,7 @@ order: 22
 
 # Continue on your phone
 
-Turn on web access and pair your phone to check on Pickles while you're away.
+Turn on web access and pair your phone to check on Pickles and answer them while you're away. The Mac must be awake with Picky running.
 
 ## 1
 

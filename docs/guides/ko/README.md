@@ -1,26 +1,26 @@
 # Picky 가이드
 
-앱의 가이드와 같은 설명·GIF·스크린샷을 [picky.day](https://picky.day/ko/guides/)에서도 볼 수 있어요.
+Picky는 지금 보는 화면에서 일을 맡기고, 하던 일은 계속하게 해줘요. 앱의 가이드와 같은 설명·GIF·스크린샷을 [picky.day](https://picky.day/ko/guides/)에서도 볼 수 있어요.
 
 [English](../en/README.md) · [Picky](https://picky.day/ko/)
 
 ## 입문
 
-- [말로 물어보기](voice.md): 보고 있는 화면에 대해 말로 묻고, 답을 화면 위에서 받아요.
-- [글로 물어보기](quick-input.md): 말하기 어려울 땐 커서 옆 입력창에 적어서 보내요.
-- [오래 걸리는 일은 Pickle에게](pickle.md): 별도 Pi 세션에 일을 맡기고 Dock에서 진행 상황을 확인해요.
+- [말로 물어보기](voice.md): 보고 있는 화면 정보를 요청에 담아, 말로 설명하는 수고를 줄여요.
+- [글로 물어보기](quick-input.md): 말하기 어려울 땐 앱을 바꾸지 않고 커서 옆 입력창에서 일을 맡겨요.
+- [Pickle에게 맡기기](pickle.md): Pickle이 일하는 동안 하던 일을 이어가세요. 진행 상황과 결과는 도크에서 확인해요.
 - [화면에 표시하며 묻기](ink-mark.md): 물어보는 동안 화면에 점이나 동그라미를 그려서 어디를 말하는지 알려줘요.
-- [어떤 화면이 같이 가는지](screen-context.md): 요청에 담길 화면은 파란 테두리로 보여요. 보내고 싶지 않으면 뺄 수 있어요.
+- [어떤 화면이 같이 가는지](screen-context.md): 다음 요청에 보낼 화면을 파란 테두리로 확인하고, 원하지 않는 화면은 제외해요.
 - [답 지우고 멈추기](clear-stop.md): 화면에 남은 그림은 지우고, 진행 중인 답변은 중간에 멈춰요.
 - [Hub 둘러보기](hub-tour.md): 메뉴 막대에서 Hub를 열고 대시보드와 최근 대화를 살펴봐요.
 
 ## 초급
 
-- [후속 요청과 끼어들기](follow-up-steer.md): Pickle이 일하는 중에는 Return으로 지시를 바꾸고, Option + Return으로 응답이 끝난 뒤에 이어서 시켜요.
-- [Pickle 질문에 답하기](answer-question.md): Pickle이 물어보면 Dock에 점이 붙어요. 카드 안 질문에서 바로 골라 답해요.
+- [후속 요청과 끼어들기](follow-up-steer.md): 맡긴 일이 진행 중이어도 추가 지시를 보낼 수 있어요. Return은 실행 중 지시를, Option + Return은 응답 뒤에 처리할 후속 요청을 보내요.
+- [Pickle 질문에 답하기](answer-question.md): 답변이 필요한 Pickle을 도크에서 확인하고, 같은 대화에서 바로 답해요.
 - [Dock 정리하기](dock-organize.md): Pickle을 그룹으로 묶고, 필요 없는 Pickle은 꾹 눌러 보관해요. 실수하면 바로 되돌릴 수 있어요.
 - [단축키로 빠르게 이동](shortcuts.md): Command를 길게 누르면 Dock에 번호가 떠요. 번호로 Pickle을 열고, 안 읽은 Pickle은 단축키 하나로 열어요.
-- [끝나면 알림 받기](notify-done.md): Pickle마다 완료 알림을 켜 두면 일이 끝났을 때 macOS 알림으로 알려줘요.
+- [끝나면 알림 받기](notify-done.md): 다른 일을 하다가도 끝난 때를 알 수 있어요. Pickle마다 완료 알림을 켜 두면 macOS 알림으로 알려줘요.
 
 ## 중급
 
@@ -36,5 +36,5 @@
 - [터미널로 이어가기](terminal-resume.md): Pickle의 Pi 세션을 내 터미널에서 이어 쓰고, 한 일을 카드로 가져와요.
 - [예약 작업](scheduled-jobs.md): 반복 일정을 말로 만들고, Hub 캘린더에서 실행 기록과 예정을 확인해요.
 - [MCP 서버 연결](mcp-servers.md): MCP 서버를 추가하고, 메인 에이전트만 쓰게 할지 정해요.
-- [폰에서 이어가기](phone-access.md): 웹 접속을 켜고 폰을 연결해, 자리를 비운 사이에도 Pickle을 확인해요.
+- [폰에서 이어가기](phone-access.md): 웹 접속을 켜고 폰을 연결하면 자리를 비운 사이에도 Pickle을 확인하고 답할 수 있어요. Mac이 잠자기 상태가 아니고 Picky가 실행 중이어야 해요.
 - [Pi에서 Picky로 넘기기](pi-handoff.md): Pi 터미널에서 하던 일을 새 Pickle로 넘겨 이어가요.

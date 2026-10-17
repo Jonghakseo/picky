@@ -9,7 +9,29 @@ const GTM_ID = "GTM-TKJ46NGF";
 // Only the production host is measured. Previews (*.picky.day), `astro dev`,
 // and `astro preview` load nothing, so test traffic never reaches GA4.
 const MEASURED_HOST = "picky.day";
-const enabled = Boolean(GTM_ID) && location.hostname === MEASURED_HOST;
+
+// Team and test browsers opt out once with https://picky.day/?picky_internal=1
+// (undo with ?picky_internal=0). The choice stays in this browser's
+// localStorage, so its visits and download clicks never reach GA4.
+const INTERNAL_KEY = "picky-day:internal";
+
+function isInternalBrowser(): boolean {
+	try {
+		const url = new URL(location.href);
+		const flag = url.searchParams.get("picky_internal");
+		if (flag === "1") localStorage.setItem(INTERNAL_KEY, "1");
+		if (flag === "0") localStorage.removeItem(INTERNAL_KEY);
+		if (flag !== null) {
+			url.searchParams.delete("picky_internal");
+			history.replaceState(history.state, "", url);
+		}
+		return localStorage.getItem(INTERNAL_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
+const enabled = Boolean(GTM_ID) && location.hostname === MEASURED_HOST && !isInternalBrowser();
 
 type DataLayerEvent = Record<string, unknown>;
 

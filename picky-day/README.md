@@ -125,7 +125,7 @@ pnpm run deploy   # cf deploy to https://picky.day, then the distribution check
 
 `cf` uses the `picky` auth profile (personal account `7232a7fd…`), which `cf auth activate picky` bound to the repository directory. `cloudflare.config.ts` also pins `accountId`, so a deploy cannot land on another account. Never use the `default` profile here; it is the company account.
 
-Before deploying, check the build locally. After `cf deploy`, `pnpm run deploy` runs `pnpm run check:distribution` (`scripts/check-distribution-health.py`): both Sparkle feeds, the newest update zips (including their layout), `latest.json`, `Picky.dmg`, the site root, and the `/Picky.dmg` redirect. A failing check fails the deploy command; fix or roll back right away, because installed apps cannot update while it fails. After any other change to Cloudflare (`cf workers triggers deploy`, DNS, R2 custom domain), run `pnpm run check:distribution` yourself.
+Before deploying, check the build locally. After `cf deploy`, `pnpm run deploy` runs `pnpm run check:distribution` (`scripts/check-distribution-health.py`): both Sparkle feeds, the newest update zips (including their layout), `latest.json`, `Picky.dmg`, the site root, and the `/Picky.dmg` redirect. A failing check fails the deploy command; fix or roll back right away, because installed apps cannot update while it fails. After any other change to Cloudflare (`cf workers triggers deploy`, DNS, R2 custom domain), run `pnpm run check:distribution` yourself. The maintainer Mac also runs the check every 10 minutes and alerts Slack (`runbook/rollback.md` section 0).
 
 ## Rules
 

@@ -142,11 +142,13 @@ def check_feed(report: Report, name: str, url: str) -> dict[str, Item]:
     return newest
 
 
-def check_enclosure(report: Report, label: str, item: Item, app_name: str) -> None:
+def check_enclosure(report: Report, label: str, item: Item, app_name: str, layout: bool = True) -> None:
     response = request(item.url, method="HEAD")
     size = int(response.headers.get("Content-Length", "0") or 0)
     if not report.check(response.status == 200 and size == item.length,
                         f"{label} zip downloads", f"{response.status}, {size} bytes, feed says {item.length}"):
+        return
+    if not layout:
         return
     try:
         problems = ZIP_PROBLEMS(RangeFile(response.geturl(), size), app_name)
@@ -168,7 +170,8 @@ def run(args: argparse.Namespace) -> int:
         for name, item in (("github", github), ("r2", r2)):
             if item and item.url not in checked_urls:
                 checked_urls.add(item.url)
-                check_enclosure(report, f"{name} {channel} {item.version} ({item.build})", item, args.app_name)
+                check_enclosure(report, f"{name} {channel} {item.version} ({item.build})", item, args.app_name,
+                                layout=not args.skip_zip_layout)
 
     latest = request(f"{args.dl_base}/latest.json")
     stable = feeds["r2"].get("stable")
@@ -207,6 +210,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dl-base", default="https://dl.picky.day")
     parser.add_argument("--site", default="https://picky.day")
     parser.add_argument("--app-name", default="Picky")
+    parser.add_argument("--skip-zip-layout", action="store_true",
+                        help="only check that zips answer with the right size (for frequent monitoring; "
+                             "published zips are immutable and their layout is checked at release)")
     return run(parser.parse_args(argv))
 
 

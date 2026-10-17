@@ -31,7 +31,9 @@ GitHub의 이미지 구성은 변할 수 있다. 따라서 `PICKY_DEVELOPER_DIR`
 
 ## 릴리즈 게이트
 
-릴리즈는 이 맥에서 `scripts/release-local.sh`가 만든다. 스크립트는 시작할 때 `isolated-ui-tests.yml`을 태그 기준(`-f ref=<tag>`)으로 띄우고, 로컬 빌드·서명·notarization을 그동안 진행한 뒤 배포 직전에 `gh run watch`로 결과를 기다린다. run이 `success`가 아니면 GitHub Release 생성·업로드, Sparkle appcast 갱신, R2 업로드, 릴리즈 노트·Slack 알림을 하나도 하지 않고 멈춘다. 그때 Apple notarization 제출은 이미 끝났을 수 있으나, 그 산출물은 로컬 릴리즈 worktree에만 남는다. 게이트 자체는 계속 GitHub-hosted VM에서만 돈다. 로컬 스크립트가 데스크톱에서 UI-effect 모드를 대신 실행하지 않는다.
+릴리즈는 이 맥에서 `scripts/release-local.sh`가 만든다. stable 태그에서 스크립트는 시작할 때 `isolated-ui-tests.yml`을 태그 기준(`-f ref=<tag>`)으로 띄우고, 로컬 빌드·서명·notarization을 그동안 진행한 뒤 배포 직전에 `gh run watch`로 결과를 기다린다. run이 `success`가 아니면 GitHub Release 생성·업로드, Sparkle appcast 갱신, R2 업로드, 릴리즈 노트·Slack 알림을 하나도 하지 않고 멈춘다. 그때 Apple notarization 제출은 이미 끝났을 수 있으나, 그 산출물은 로컬 릴리즈 worktree에만 남는다. 게이트 자체는 계속 GitHub-hosted VM에서만 돈다. 로컬 스크립트가 데스크톱에서 UI-effect 모드를 대신 실행하지 않는다.
+
+beta·alpha 태그는 이 게이트 없이 배포한다. 레포가 private가 되면서 GitHub-hosted macOS 분이 과금되기 때문이다(2026-10 결정). 그래서 beta 사용자는 WindowServer 회귀를 먼저 겪을 수 있고, 같은 커밋을 stable로 승격할 때 게이트가 그 회귀를 막는다.
 
 UI-effect 모드는 `build-for-testing`으로 한 번만 컴파일하고, 각 UI 계약을 `test-without-building`으로 따로 실행한다. 호출마다 새 테스트 호스트가 뜨므로 "계약마다 새 호스트에서 한 번" 규칙은 그대로다.
 

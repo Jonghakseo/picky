@@ -8,7 +8,7 @@ Last updated: 2026-10-17
 
 ## Why the order matters
 
-Every installed Picky reads `SUFeedURL` from its own `Info.plist`, currently `https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml`. Once the repo is private that URL returns 404 to anonymous clients, so any install still on an old build stops receiving updates forever. The feed URL change must therefore ship **through the old GitHub feed** first, and the repo goes private only after users have moved to a build that reads `dl.picky.day`.
+Every installed Picky reads `SUFeedURL` from its own `Info.plist`; before 0.17.0 that was `https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml`. Once the repo is private that URL returns 404 to anonymous clients, so any install still on an old build stops receiving updates forever. The feed URL change must therefore ship **through the old GitHub feed** first, and the repo goes private only after users have moved to a build that reads `dl.picky.day`.
 
 ```mermaid
 flowchart LR

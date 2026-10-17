@@ -68,7 +68,7 @@ Node version is single-sourced from `agentd/package.json#engines.node` (exact pi
 
 ## Distribution identity
 
-The upstream appcast URL, bundle identifier, logging subsystem, and keychain service currently use the maintainer's personal namespace (`Jonghakseo` / `com.jonghakseo.picky`). Forks or downstream distributions must replace those identifiers, Sparkle appcast URL, signing settings, and feedback Slack configuration with their own values before shipping.
+Picky is proprietary and the repository is private. Builds update from `https://dl.picky.day/appcast.xml` (Cloudflare R2) and are downloaded from `https://picky.day`. The bundle identifier, logging subsystem, and keychain service use the maintainer's namespace (`com.jonghakseo.picky`); changing any of them, the Sparkle key, or `SUFeedURL` breaks updates for installed builds.
 
 ## Optional Pi handoff command
 

@@ -6,7 +6,7 @@
 
 - Picky는 Sparkle로 업데이트한다. 앱은 `appcast.xml`에서 **자기 채널 항목**(stable 앱은 `stable`, beta 앱은 `beta`)만 보고, 설치된 build number(`<sparkle:version>`)보다 높은 항목만 제안받는다. 다운그레이드를 제안하는 기능은 없다.
 - 따라서 appcast에서 항목을 빼면 **아직 업데이트하지 않은 사용자**에게 그 버전을 더는 제안하지 않는다. **이미 설치한 사용자**는 그대로 남고, 더 높은 build의 수정본이 나와야 벗어난다.
-- appcast는 두 곳이다. `SUFeedURL`이 `https://dl.picky.day/appcast.xml`인 빌드는 R2 피드를, 그 이전 빌드는 `auto-update` 릴리즈의 `appcast.xml`(`https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml`)을 읽는다. 레포가 public인 동안은 **두 피드에서 모두** 항목을 지운다. `auto-update` 태그/릴리즈는 **절대 삭제하지 않는다**. 지우면 옛 설치본의 업데이트 피드가 끊긴다.
+- 설치본이 읽는 appcast는 R2 피드(`https://dl.picky.day/appcast.xml`) 하나다. 0.17.0 이전 빌드가 읽던 GitHub `auto-update` 릴리즈의 `appcast.xml`은 레포가 private가 된 뒤 익명 요청에 404를 주므로, 이제 비공개 보관용이다. 기록을 맞추려고 같은 편집을 하지만 사용자 영향은 R2 쪽만 있다. `auto-update` 태그/릴리즈는 보관용이므로 지우지 않는다.
 - 공개된 태그는 이동하거나 덮어쓰지 않는다(`runbook/release.md` 2절).
 - alpha는 Sparkle이 꺼져 있어 appcast 대상이 아니다. alpha 회수는 배포한 zip/패키지를 직접 거두는 수동 작업이다.
 - 업데이트 확인은 4시간마다, 앱 시작 20초 뒤 첫 확인이 돈다. Hub의 **Check for updates**나 앱 메뉴의 `Check for Updates…`로 바로 확인할 수도 있다. 자동 다운로드는 꺼져 있어, 사용자가 Hub의 **Update**를 눌러야 설치가 시작된다.
@@ -46,7 +46,7 @@
 
    ```bash
    gh release upload auto-update "$work/appcast.xml" --clobber
-   curl -fsSL https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml | grep -c "<sparkle:version>"
+   gh release download auto-update --pattern appcast.xml --output - | grep -c "<sparkle:version>"
    ```
 
 6. R2 피드에도 같은 편집을 한다. 자격 증명은 `~/.config/picky/r2-release-credentials.env`(레포 밖, `docs/private-distribution-migration.md` 참고)에 있다. 반드시 `no-cache`로 올려야 바로 반영된다.
@@ -82,7 +82,7 @@
 
 - 릴리즈는 `runbook/release.md`의 일반 절차를 그대로 쓴다. 문제가 stable이면 수정 커밋으로 새 beta를 먼저 내고, 검증한 같은 커밋을 새 stable로 낸다(stable은 테스트한 beta 커밋에서만 낸다). 호환성 영향이 없으면 beta 번호나 patch를 올리는 2절의 규칙을 따른다.
 - 새 항목이 올라간 뒤 appcast에 문제 항목이 남아 있지 않은지 1절 5단계의 방법으로 한 번 더 확인한다.
-- appcast나 R2를 손으로 고친 뒤에는 `python3 scripts/check-distribution-health.py`로 두 피드, 채널별 최신 zip, `latest.json`, `Picky.dmg`가 정상인지 확인한다.
+- appcast나 R2를 손으로 고친 뒤에는 `python3 scripts/check-distribution-health.py`로 R2 피드, 채널별 최신 zip, `latest.json`, `Picky.dmg`가 정상인지 확인한다.
 
 ## 3. 채널별 주의
 

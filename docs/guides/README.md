@@ -2,7 +2,7 @@
 
 [한국어 가이드](ko/README.md) · [English guides](en/README.md)
 
-These Markdown files are the source for the guides shown in Picky Hub. Each language has one file per guide with its title, summary, numbered steps, and links to the same GIFs and screenshots shipped in the app. GitHub can display them without a site build or MDX runtime.
+These Markdown files are the source for the guides shown in Picky Hub. Each language has one file per guide with its title, summary, numbered steps, and links to the same GIFs and screenshots shipped in the app. Any Markdown viewer can render them without a site build or MDX runtime.
 
 To edit copy, change both language files and run:
 

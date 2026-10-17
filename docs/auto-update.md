@@ -165,11 +165,14 @@ git push origin auto-update
 gh release create auto-update --title "Picky appcast" --notes "Sparkle appcast asset anchor — do not delete."
 ```
 
-`SUFeedURL` in `Info.plist`:
+`SUFeedURL` in `Info.plist` (since 0.17.0):
 
 ```text
-https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml
+https://dl.picky.day/appcast.xml
 ```
+
+The `auto-update` release asset was the feed for builds before 0.17.0. The
+repository is private now, so it serves only as an authenticated archive.
 
 ## Release version policy
 
@@ -219,8 +222,8 @@ Sparkle technically supports DMG enclosures, but DMGs require a mount step that
 inflates install time and increases the chance of a partially-installed update.
 Sparkle's own [code-signing guide](https://sparkle-project.github.io/documentation/code-signing/)
 recommends zip for delta-friendly, fast installs. The DMG remains the
-first-install acquisition path for users who download from the GitHub Release
-page.
+first-install acquisition path for users who download from
+[picky.day](https://picky.day).
 
 ## Local validation
 

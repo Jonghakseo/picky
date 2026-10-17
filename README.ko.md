@@ -3,14 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Jonghakseo/picky/releases/latest">
+  <a href="https://picky.day">
     <img src="https://img.shields.io/badge/Download-macOS-000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS용 다운로드" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://deepwiki.com/Jonghakseo/picky">
-    <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki" />
   </a>
 </p>
 
@@ -77,11 +71,11 @@ Picky는 로컬 Pi 세션의 클라이언트 레이어이며 별도의 텔레메
 
 선택 기능인 휴대폰 웹 앱에서 Mac을 떠나서도 같은 Picky·Pickle 대화의 진행 상태를 확인하고, 질문에 답하고, 새 지시를 보낼 수 있습니다. 세션은 계속 Mac에서 실행됩니다. 폰은 별도 에이전트 서비스가 아니라 같은 작업을 조작하는 또 하나의 화면입니다.
 
-Hub의 **웹 접속**을 켜고 사용자의 Tailscale 또는 Cloudflare 연결을 통해 폰을 페어링하세요. 웹 접속은 기본으로 꺼져 있으며, Picky가 실행 중이고 Mac이 깨어 있어야 합니다. Picky가 운영하는 서버는 사용하지 않습니다. 자세한 내용은 [폰 연결과 사용법](docs/user-manual.md#15-web-access-this-macs-browser-and-your-phone)을 참고하세요. 베타 빌드는 [릴리즈 목록](https://github.com/Jonghakseo/picky/releases)에서 받을 수 있습니다.
+Hub의 **웹 접속**을 켜고 사용자의 Tailscale 또는 Cloudflare 연결을 통해 폰을 페어링하세요. 웹 접속은 기본으로 꺼져 있으며, Picky가 실행 중이고 Mac이 깨어 있어야 합니다. Picky가 운영하는 서버는 사용하지 않습니다. 자세한 내용은 [폰 연결과 사용법](docs/user-manual.md#15-web-access-this-macs-browser-and-your-phone)을 참고하세요.
 
 ## 시작하기
 
-macOS 14.2 이상을 쓰는 Apple Silicon Mac이 필요합니다. Intel Mac은 지원하지 않습니다. Picky에 Pi 런타임이 들어 있어서 Pi를 따로 설치하지 않아도 됩니다. [Releases](https://github.com/Jonghakseo/picky/releases/latest)에서 Picky를 내려받거나 소스에서 직접 빌드하세요.
+macOS 14.2 이상을 쓰는 Apple Silicon Mac이 필요합니다. Intel Mac은 지원하지 않습니다. Picky에 Pi 런타임이 들어 있어서 Pi를 따로 설치하지 않아도 됩니다. [picky.day](https://picky.day)에서 Picky를 내려받으세요.
 
 처음 실행하면 설정 체크리스트에 따라 macOS 권한을 설정하세요. 자세한 사용법은 [사용자 매뉴얼](docs/user-manual.md)을 참고하세요.
 

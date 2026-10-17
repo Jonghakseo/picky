@@ -1,8 +1,8 @@
 # Picky guides
 
-Read the same instructions, GIFs, and screenshots as the in-app guides, here on GitHub.
+Read the same instructions, GIFs, and screenshots as the in-app guides, also on [picky.day](https://picky.day/guides/).
 
-[한국어](../ko/README.md) · [Project](../../../README.md)
+[한국어](../ko/README.md) · [Picky](https://picky.day)
 
 ## Getting started
 

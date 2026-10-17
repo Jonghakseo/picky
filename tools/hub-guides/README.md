@@ -1,6 +1,6 @@
 # Hub guides
 
-Hub → **Guides** shows step-by-step guides made of GIFs and screenshots. [Markdown guides](../../docs/guides/README.md) are the source for their copy and can be read directly on GitHub. The generated catalog and media ship in the app bundle, so the feed works offline and changes only with an app update.
+Hub → **Guides** shows step-by-step guides made of GIFs and screenshots. [Markdown guides](../../docs/guides/README.md) are the source for their copy and can be read directly as Markdown in the repository. The generated catalog and media ship in the app bundle, so the feed works offline and changes only with an app update.
 
 | Path | Role |
 |---|---|

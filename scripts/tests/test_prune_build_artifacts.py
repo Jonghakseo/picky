@@ -39,6 +39,11 @@ esac
             encoding="utf-8",
         )
         self.fake_lsregister.chmod(0o755)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        pgrep = self.bin / "pgrep"
+        pgrep.write_text('#!/bin/sh\nexit "${FAKE_PGREP_STATUS:-1}"\n', encoding="utf-8")
+        pgrep.chmod(0o755)
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -52,13 +57,17 @@ esac
         os.utime(candidate, (old, old))
         return candidate
 
-    def run_prune(self, *, registry_dump: str = "", dump_status: int = 0) -> subprocess.CompletedProcess[str]:
+    def run_prune(
+        self, *, registry_dump: str = "", dump_status: int = 0, pgrep_status: int = 1
+    ) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
         environment.update(
             {
                 "PICKY_LSREGISTER_PATH": str(self.fake_lsregister),
                 "FAKE_LSREGISTER_DUMP": registry_dump,
                 "FAKE_DUMP_STATUS": str(dump_status),
+                "FAKE_PGREP_STATUS": str(pgrep_status),
+                "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             }
         )
         return subprocess.run(
@@ -85,6 +94,26 @@ esac
         self.assertFalse(candidate.exists())
         self.assertIn("lsregister unregister reported failure", result.stderr)
         self.assertIn("removed 1 directories", result.stdout)
+
+    def test_preserves_legacy_shared_cache_while_removing_abandoned_build(self):
+        shared = self.make_candidate("PickyAgentDD")
+        abandoned = self.make_candidate("PickyVerifyDD.fixture")
+
+        result = self.run_prune()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((shared / "Build" / "Products" / "artifact").is_file())
+        self.assertFalse(abandoned.exists())
+
+    def test_refuses_deletion_when_build_is_running_or_status_is_unknown(self):
+        candidate = self.make_candidate()
+        for status in (0, 2):
+            with self.subTest(pgrep_status=status):
+                result = self.run_prune(pgrep_status=status)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue((candidate / "Build" / "Products" / "artifact").is_file())
+                self.assertIn("refusing to prune", result.stderr)
 
     def test_retains_directory_when_registry_dump_still_references_it(self):
         candidate = self.make_candidate()

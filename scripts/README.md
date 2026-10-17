@@ -165,8 +165,9 @@ Build a styled DMG locally:
 
 ## `prune-build-artifacts.sh` — reclaim abandoned DerivedData
 
-Parallel and subagent-driven `xcodebuild` runs each create a throwaway
-`-derivedDataPath` (see AGENTS.md). Runs that skip their teardown leave behind
+Agent builds reuse `~/Library/Caches/Picky/AgentDD`, outside macOS temporary-file
+cleanup. Only runs that cannot use that shared path create a throwaway
+`-derivedDataPath` under `/private/tmp` (see AGENTS.md). Runs that skip teardown leave behind
 roughly 1 GB of disk plus a permanent LaunchServices bundle record, and enough
 of those records push `launchservicesd` into sustained high CPU. This script
 unregisters the built bundle and then removes the directory:
@@ -176,8 +177,16 @@ unregisters the built bundle and then removes the directory:
 ./scripts/prune-build-artifacts.sh --apply
 ```
 
-Directories modified within `--keep-hours` (default 24) are left alone, which
-is what protects a build that is currently running. During `--apply`, an
+The scan stays under `/private/tmp` by default. The persistent shared cache is
+outside that root, and the legacy `PickyAgentDD` name is always excluded even
+with `--root`. Retire the legacy directory manually only after checking its
+ownership and unregistering its bundles. Do not move its absolute-path module
+caches into the new location; build fresh instead.
+
+Directories whose top-level mtime is within `--keep-hours` (default 24) are left
+alone. Descendant writes do not necessarily update that timestamp, so `--apply`
+refuses to run while any `xcodebuild` is active or its status cannot be checked.
+Do not start a build during pruning. During `--apply`, an
 `lsregister` command failure is treated as advisory because Spotlight can return
 an error after the record is already gone. The script checks the LaunchServices
 dump before deletion and retains any directory whose path is still registered.

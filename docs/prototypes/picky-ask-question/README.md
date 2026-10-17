@@ -21,7 +21,7 @@ bash .agents/skills/picky-swift-ui-mockup/scripts/render-mockup.sh \
 open build/render-gallery/ask-question-swift/index.html
 ```
 
-하네스는 `/private/tmp/PickyAgentDD`의 Debug 모듈에 링크하고 앱·데몬에 연결하지 않는다. 절차는 `runbook/swift-ui-mockup.md`. 렌더는 정적 모양만 보여 준다. hover·포커스 링은 고정 상태로 그린 것이고 키 입력·IME·스크롤은 검증하지 않는다. `PickyHUDTypography` 정적 폰트는 `pickyAppFontScale` 환경값을 받지 않아 130% 장면을 넣지 않았다.
+하네스는 `~/Library/Caches/Picky/AgentDD`의 Debug 모듈에 링크하고 앱·데몬에 연결하지 않는다. 절차는 `runbook/swift-ui-mockup.md`. 렌더는 정적 모양만 보여 준다. hover·포커스 링은 고정 상태로 그린 것이고 키 입력·IME·스크롤은 검증하지 않는다. `PickyHUDTypography` 정적 폰트는 `pickyAppFontScale` 환경값을 받지 않아 130% 장면을 넣지 않았다.
 
 ## 결정 카드
 

@@ -9,7 +9,7 @@ HOST_ARCH="$(uname -m)"
 DESTINATION="${PICKY_XCODE_DESTINATION:-platform=macOS,arch=${HOST_ARCH}}"
 # Hub renders share the agent DerivedData path by default so this command does
 # not contend with a developer's GUI build or leave another multi-GB cache.
-HUB_DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-/private/tmp/PickyAgentDD}"
+HUB_DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}"
 
 if [ "$TARGET" = "async-tasks" ]; then
   if pgrep -x xcodebuild >/dev/null; then

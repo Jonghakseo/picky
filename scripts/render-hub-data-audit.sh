@@ -27,7 +27,7 @@ trap 'rm -f "$REQUEST"' EXIT
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath /private/tmp/PickyAgentDD -parallel-testing-enabled NO \
+  -derivedDataPath "${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}" -parallel-testing-enabled NO \
   test -only-testing:PickyTests/PickyHubRenderGalleryTests \
   -only-testing:PickyTests/PickyHubLayoutPolicyTests
 python3 - "$2" <<'PY'

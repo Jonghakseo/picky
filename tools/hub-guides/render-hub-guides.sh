@@ -11,7 +11,7 @@
 #   GUIDE_ONLY=voice,pickle tools/hub-guides/render-hub-guides.sh
 #   tools/hub-guides/render-hub-guides.sh --validate-catalog   # compile and check only
 #
-# Needs Xcode 16.3, ffmpeg, and a current Debug build in /private/tmp/PickyAgentDD
+# Needs Xcode 16.3, ffmpeg, and a current Debug build in ~/Library/Caches/Picky/AgentDD
 # (or PICKY_DERIVED_DATA_PATH). See tools/hub-guides/README.md.
 set -euo pipefail
 TOOL="$(cd "$(dirname "$0")" && pwd)"
@@ -20,7 +20,7 @@ VALIDATE_ONLY=0
 if [ "${1:-}" = "--validate-catalog" ]; then VALIDATE_ONLY=1; shift; fi
 LANGS=("$@")
 [ ${#LANGS[@]} -gt 0 ] || LANGS=(ko en)
-DD="${PICKY_DERIVED_DATA_PATH:-/private/tmp/PickyAgentDD}"
+DD="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}"
 PRODUCTS="$DD/Build/Products/Debug"
 APP="$PRODUCTS/Picky.app"
 BINARY="$APP/Contents/MacOS/Picky.debug.dylib"

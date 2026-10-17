@@ -27,7 +27,7 @@ The command writes 102 production dock images to `build/render-gallery/dock-chro
 
 To compare before and after a change, copy `build/render-gallery/dock-chrome/` aside before regenerating; the command overwrites the same files. If coverage is missing, add a `FixtureState` case in `PickyTests/PickyHUDDockChromeTests.swift`, add it to the expected matrix in `scripts/render-ui-gallery.sh`, and update the count here.
 
-The same command runs the geometry contract tests: the rendered rail must match `PickyHUDDockRailLayoutPolicy` (the length and thickness panel placement uses before SwiftUI measures anything), plus the minimization, drop-candidate, resize-snap, and core policy suites. It uses Xcode 16.3 and the shared `/private/tmp/PickyAgentDD`. Offscreen renders can drop bare SF Symbols and asset-catalog status glyphs (the `+` utility, waiting/failed Pickle glyphs); check those in the running app. Static rendering does not prove real panel anchoring, desktop pass-through, drag gestures, or keyboard focus.
+The same command runs the geometry contract tests: the rendered rail must match `PickyHUDDockRailLayoutPolicy` (the length and thickness panel placement uses before SwiftUI measures anything), plus the minimization, drop-candidate, resize-snap, and core policy suites. It uses Xcode 16.3 and the shared `~/Library/Caches/Picky/AgentDD`. Offscreen renders can drop bare SF Symbols and asset-catalog status glyphs (the `+` utility, waiting/failed Pickle glyphs); check those in the running app. Static rendering does not prove real panel anchoring, desktop pass-through, drag gestures, or keyboard focus.
 
 ## Conversation context gallery
 
@@ -79,7 +79,7 @@ The fixture is local and disposable. It uses a unique temporary `PickySettingsSt
 
 Guide cards and the guide viewer read the shipped `hub-guides.json` and its bundled PNG/GIF files, so the scenes show real guide media without network access. A static render shows only the first GIF frame; it does not prove animation playback, step navigation, or arrow-key handling.
 
-The Hub target passes `-derivedDataPath "${PICKY_DERIVED_DATA_PATH:-/private/tmp/PickyAgentDD}"`. Do not point it at a per-run directory unless the shared agent path is unavailable, and do not run it concurrently with another `xcodebuild` using that path. The test verifies every scene has its exact 2× pixel dimensions, PNG encoding, non-empty alpha, and a multi-color production layout sample. The script independently validates the complete filename matrix, `manifest.json`, `index.html`, and PNG dimensions.
+The Hub target passes `-derivedDataPath "${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}"`. Do not point it at a per-run directory unless the shared agent path is unavailable, and do not run it concurrently with another `xcodebuild` using that path. The test verifies every scene has its exact 2× pixel dimensions, PNG encoding, non-empty alpha, and a multi-color production layout sample. The script independently validates the complete filename matrix, `manifest.json`, `index.html`, and PNG dimensions.
 
 The gallery intentionally has no byte-for-byte golden images. Dashboard greeting copy reads the current clock and local account name, and a few existing page labels use system date formatting, so visual geometry and static state are the reliable oracle. It also cannot prove native menu/popover focus, `NSOpenPanel`, permission requests, updater interactions, WebKit playback, hover/press/focus transitions, or scroll restoration. Inspect those behaviors live only when the changed feature requires them.
 
@@ -193,7 +193,7 @@ the shared agent DerivedData path; do not run it alongside another Xcode job.
 ./scripts/render-ui-gallery.sh async-tasks
 ```
 
-This target uses Xcode 16.3 and shared `/private/tmp/PickyAgentDD`, refuses a
+This target uses Xcode 16.3 and shared `~/Library/Caches/Picky/AgentDD`, refuses a
 competing Xcode job, and runs `PickyAsyncTaskShelfTests`,
 `PickyRunningTaskFooterTests` and `PickyAsyncTaskShelfRenderGalleryTests` in the
 ordinary desktop-isolated host.

@@ -65,7 +65,7 @@ python3 "$SKILL/scripts/make-gallery.py" "$OUT" \
 
 이 예제는 16개 상황의 dark/light와 좁은 폭/130%를 합쳐 34개 PNG를 만든다. 제안 막대를 그리되 실제 도구 기록과 입력창을 재사용한다. 출력을 다른 디렉터리로 지정하면 기존 리뷰 자료를 덮어쓰지 않고 보존할 수 있다. 같은 출력 디렉터리를 두 작업에서 동시에 사용하지 않는다.
 
-하네스는 Xcode 16.3과 기존 `/private/tmp/PickyAgentDD/Build/Products/Debug`를 사용한다. `PICKY_DERIVED_DATA_PATH`로 다른 준비된 DerivedData를 지정할 수 있으나, [AGENTS.md](../AGENTS.md)의 공유 경로·고유 경로 소유권 규칙을 따른다. 같은 DerivedData를 쓰거나 DerivedData를 확인할 수 없는 `xcodebuild`가 있으면 완료를 기다린다. 다른 경로를 명시한 Xcode 작업은 선택한 모듈을 덮어쓰지 않으므로 기존 모듈에 링크할 수 있다. 하네스는 추가 `xcodebuild`를 시작하지 않는다.
+하네스는 Xcode 16.3과 기존 `~/Library/Caches/Picky/AgentDD/Build/Products/Debug`를 사용한다. `PICKY_DERIVED_DATA_PATH`로 다른 준비된 DerivedData를 지정할 수 있으나, [AGENTS.md](../AGENTS.md)의 공유 경로·고유 경로 소유권 규칙을 따른다. 같은 DerivedData를 쓰거나 DerivedData를 확인할 수 없는 `xcodebuild`가 있으면 완료를 기다린다. 다른 경로를 명시한 Xcode 작업은 선택한 모듈을 덮어쓰지 않으므로 기존 모듈에 링크할 수 있다. 하네스는 추가 `xcodebuild`를 시작하지 않는다.
 
 모듈·dylib·번역 리소스가 없거나 production 소스/프로젝트 설정이 빌드보다 새로우면 하네스가 중단된다. 이 timestamp 검사는 보수적인 stale 탐지이며, 오래된 binary의 정확한 빌드 커밋을 역으로 증명하지 않는다. 다른 checkout에서 복사한 빌드는 쓰지 않는다. 불확실하면 같은 소스로 아래 incremental build만 수행한다. 새 DerivedData나 전체 제품 테스트를 매번 만들지 않는다.
 
@@ -73,7 +73,7 @@ python3 "$SKILL/scripts/make-gallery.py" "$OUT" \
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
   xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath /private/tmp/PickyAgentDD build
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build
 ```
 
 이 빌드는 컴파일만 증명한다. 앱을 실행하지 않는다. toolchain을 바꿔 오류를 우회하거나 서명 설정을 변경하지 않는다.

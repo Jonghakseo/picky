@@ -4,7 +4,7 @@ Picky uses [Sparkle 2](https://sparkle-project.org) for in-app updates. Updates
 are signed with EdDSA, hosted on Cloudflare R2 behind `https://dl.picky.day`,
 and delivered through a single appcast that splits stable and beta into
 channels. Builds released before the R2 switch still read the GitHub
-`auto-update` feed, which the release workflow keeps updating until the repo
+`auto-update` feed, which the release script keeps updating until the repo
 goes private (`docs/private-distribution-migration.md`).
 
 ## Design summary
@@ -134,49 +134,29 @@ SPARKLE_BIN="$(/usr/bin/find ~/Library/Developer/Xcode/DerivedData -path '*/arti
 matching public key. Copy that public key into `Picky/Info.plist` under
 `SUPublicEDKey`.
 
-### 2. Export the private key for CI
+### 2. Release machine inputs
 
-```bash
-"${SPARKLE_BIN}/generate_keys" -x ~/picky-sparkle-private.txt
-```
-
-Add the exported file's contents to GitHub Secrets:
-
-| Secret name                      | Value                                                                  |
-| -------------------------------- | ---------------------------------------------------------------------- |
-| `PICKY_SPARKLE_ED_PRIVATE_KEY`   | Contents of `~/picky-sparkle-private.txt` (EdDSA private key)          |
-| `PICKY_SLACK_BOT_TOKEN`          | Slack Bot User OAuth Token with `chat:write` for release notifications |
-
-The CI workflow imports this secret into a temporary file and passes it to
-`sign_update -f <file> <zip>` per release.
-
-After exporting, **shred the local copy**:
-
-```bash
-rm -P ~/picky-sparkle-private.txt
-```
+Releases are signed on the release Mac by `scripts/release-local.sh`.
+`sign_update` reads the private key straight from the login keychain (account
+`ed25519`), so the key never leaves the keychain. A copy also exists in the
+GitHub secret `PICKY_SPARKLE_ED_PRIVATE_KEY` from the former CI pipeline; to set
+up another release Mac, import it with `generate_keys -f <file>`.
 
 ### 3. Configure Slack release notifications
 
-The notarized release workflow posts a success message after the DMG is
-notarized, uploaded to the GitHub Release, and release notes are updated. It
-uses Slack Web API `chat.postMessage`, not the in-app feedback webhook/token.
-
-1. Add a repository secret named `PICKY_SLACK_BOT_TOKEN` with a Slack Bot User
-   OAuth token that has the `chat:write` scope.
-2. Invite the bot to the release-notification channel.
-3. The destination channel is configured in
-   `.github/workflows/beta-notarized-release.yml` as
-   `PICKY_RELEASE_SLACK_CHANNEL_ID` (`C0B41QL02SU`).
+After a successful publish the release script posts to Slack with
+`chat.postMessage`, using `PICKY_SLACK_BOT_TOKEN` (a bot token with
+`chat:write`) and `PICKY_RELEASE_SLACK_CHANNEL_ID` (`C0B41QL02SU`) from
+`~/.config/picky/release.env`. Invite the bot to that channel. The same token
+and `PICKY_SLACK_CHANNEL_ID` are baked into the app for in-app feedback.
 
 References:
 - Slack `chat.postMessage`: <https://api.slack.com/methods/chat.postMessage>
-- Slack message formatting: <https://api.slack.com/reference/surfaces/formatting>
 
 ### 4. Pre-create the `auto-update` tag
 
 The appcast lives at a stable URL so we never need to update `SUFeedURL` in
-`Info.plist`. Create a tag named `auto-update` once and the CI workflow attaches
+`Info.plist`. Create a tag named `auto-update` once and the release script attaches
 `appcast.xml` to that tag's release on every notarized build.
 
 ```bash
@@ -200,34 +180,34 @@ marketing version numeric:
 | --- | --- | --- | --- |
 | stable | `X.Y.Z` | normal release, Latest | `X.Y.Z` |
 | beta | `X.Y.Z-beta.N` | Pre-release, not Latest | `X.Y.Z` |
-| alpha (when CI-published) | `X.Y.Z-alpha.N` | Pre-release, not Latest | `X.Y.Z` |
+| alpha (when published) | `X.Y.Z-alpha.N` | Pre-release, not Latest | `X.Y.Z` |
 
 The tag has no `v` prefix. Existing plain-number beta and `*-stable` releases
-remain untouched. Manual reruns of an existing historical GitHub Release must
-set `allow_legacy_tag=true` and `create_release_if_missing=false`; new releases
-must never use that escape hatch.
+remain untouched; the local release script refuses to rebuild them.
 `scripts/release-version-policy.py` validates the tag, channel, GitHub
 prerelease state, and numeric marketing version before packaging.
 
 ## Release flow
 
-1. Push a canonical tag. Publish `X.Y.Z` as a normal GitHub Release to run
-   `.github/workflows/beta-notarized-release.yml` as a **stable** build, or
-   publish `X.Y.Z-beta.N` as a GitHub Pre-release for a **beta** build. A manual
-   `workflow_dispatch` must provide matching `release_channel` and `prerelease`
-   values.
-2. The workflow:
-   - Builds the signed app, notarizes the `.app`, staples it.
-   - Builds the user-facing `.dmg` and notarizes/staples that.
-   - Builds an additional **zip enclosure** (`Picky-<ver>-<label>-update.zip`).
-   - Calls `sign_update` with the imported EdDSA private key on the zip.
-   - Updates `appcast.xml` (downloaded from the `auto-update` release, same
-     build/channel item replaced on rerun, new `<item>` prepended, then
-     re-uploaded with `gh release upload --clobber`).
-   - Uploads both the user `.dmg` and the update `.zip` to the version tag's
-     release.
-   - Sends a Slack notification to the release channel with direct links to the
-     GitHub Release page, DMG asset, and GitHub Actions run.
+1. Push a canonical tag (`X.Y.Z` stable, `X.Y.Z-beta.N` beta) and run
+   `scripts/release-local.sh <tag> --notes-file <notes>` on the release Mac
+   (`runbook/release.md`).
+2. The script:
+   - Dispatches the GitHub-hosted WindowServer UI gate for the tag.
+   - Runs agentd typecheck/tests on the tag source, builds the signed app,
+     re-signs nested Mach-O files, and verifies the channel and Node JIT
+     entitlement.
+   - Builds the user-facing `.dmg`, notarizes it, and staples the DMG and the
+     app.
+   - Builds an additional **zip enclosure** (`Picky-<ver>-<label>-update.zip`)
+     and signs it with `sign_update` using the keychain EdDSA key.
+   - Waits for the UI gate; nothing below runs unless it succeeded.
+   - Creates the GitHub Release, uploads the `.dmg` and update `.zip`, and
+     updates the GitHub `auto-update` appcast (same build/channel item replaced
+     on rerun, new `<item>` prepended).
+   - Publishes the same files and an R2 appcast to `https://dl.picky.day` via
+     `scripts/publish-r2-release.sh`, then re-reads the public feed.
+   - Records build metadata in the release notes and notifies Slack.
 3. When users running stable launch the app, Picky reads `appcast.xml` every
    4 hours, finds the newest item tagged `stable`, and shows the Hub card.
    Nothing is downloaded until the user presses Update.

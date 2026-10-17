@@ -252,6 +252,7 @@ run_step "agentd: typecheck" pnpm --dir agentd run typecheck
 run_step "agentd: typecheck (remote web app)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
 run_step "Lint suppression guard" pnpm run check:eslint-suppressions
+run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
 # Most files run in Vitest's parallel pool. The WebSocket-heavy server and
 # session-supervisor suites have load-sensitive delivery deadlines, so test:ci
 # runs those two files in a second, serial phase.
@@ -268,7 +269,7 @@ run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -de
 # ~20% of consecutive runs). Serializing the runners avoids the cross-process collision
 # and trades ~5-9s for deterministic results.
 # Real UI contracts run in isolated-ui-tests.yml, never on the user's desktop.
-# Release packaging depends on that workflow's successful UI job.
+# scripts/release-local.sh publishes only after that workflow's UI job succeeds.
 run_picky_tests
 
 echo

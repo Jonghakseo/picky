@@ -145,7 +145,7 @@ sidebar/toolbar, and `Picky.app -> Applications` icon layout.
   CoreGraphics. Run only when the design changes; the resulting images are
   committed.
 - `create-styled-dmg.sh` — bundles an existing `Picky.app` into a compressed,
-  styled DMG. Used by the beta release workflow. Does not sign/notarize; the
+  styled DMG. Used by `release-local.sh`. Does not sign/notarize; the
   caller handles that on the resulting `.dmg`.
 
 Regenerate the background:
@@ -206,9 +206,8 @@ python3 scripts/release-version-policy.py resolve \
 New stable tags use `X.Y.Z`; new beta tags use `X.Y.Z-beta.N`. Both produce a
 numeric `CFBundleShortVersionString=X.Y.Z`. Existing plain-number beta and
 `*-stable` tags can be rerun only with the explicit `--allow-legacy` escape
-hatch. The release workflow exposes that as `allow_legacy_tag=true` and also
-requires `create_release_if_missing=false` so the escape hatch cannot create a
-new legacy release.
+hatch. `release-local.sh` refuses legacy tags, so the escape hatch cannot create
+a new legacy release.
 
 Run release helper tests with:
 
@@ -220,4 +219,4 @@ python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 
 Currently delegates to `package-signed-app.sh` for local packaging smoke tests.
 
-The notarized DMG, Sparkle update zip/appcast, GitHub Release asset upload, and Slack notification pipeline lives in `.github/workflows/beta-notarized-release.yml`. Keep `release.sh` as a small local delegate unless it is intentionally wired into that CI distribution workflow.
+The notarized DMG, Sparkle update zip/appcast, GitHub Release and R2 upload, and Slack notification pipeline lives in `release-local.sh` (see `runbook/release.md`). Keep `release.sh` as a small local packaging delegate.

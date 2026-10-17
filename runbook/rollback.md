@@ -13,12 +13,12 @@
 
 ## 1. 신규 제안 중단: appcast 항목 제거
 
-`scripts/update-sparkle-appcast.py`는 항목을 추가하거나 같은 build number·채널 항목을 교체만 한다. **제거 모드는 없으므로** workflow가 하는 방식(`gh release download` → 수정 → `gh release upload --clobber`)으로 직접 편집한다.
+`scripts/update-sparkle-appcast.py`는 항목을 추가하거나 같은 build number·채널 항목을 교체만 한다. **제거 모드는 없으므로** 릴리즈 스크립트가 하는 방식(`gh release download` → 수정 → `gh release upload --clobber`)으로 직접 편집한다.
 
-1. 진행 중인 릴리즈 workflow가 없는지 확인한다. appcast 갱신은 태그별 concurrency 그룹만 있어서, 다른 run이 같은 시간에 appcast를 읽고 쓰면 한쪽 변경이 덮어써질 수 있다.
+1. 진행 중인 `scripts/release-local.sh`가 없는지 확인한다. 다른 실행이 같은 시간에 appcast를 읽고 쓰면 한쪽 변경이 덮어써질 수 있다.
 
    ```bash
-   gh run list --workflow beta-notarized-release.yml --limit 5
+   ls -d "${TMPDIR:-/tmp}/picky-release-local.lock" 2>/dev/null && echo "release in progress"
    ```
 
 2. 현재 appcast를 내려받고 백업한다.
@@ -60,7 +60,7 @@
 
    문제 버전이 stable이면 `Picky.dmg`와 `latest.json`도 직전 정상 stable을 가리키게 다시 올린다(`scripts/publish-r2-release.sh`의 stable 분기 참고).
 
-7. 문제 버전의 release workflow를 **다시 실행하지 않는다.** 재실행하면 appcast 갱신 단계가 같은 항목을 다시 추가한다.
+7. 문제 버전으로 `scripts/release-local.sh`를 **다시 실행하지 않는다.** 재실행하면 appcast 갱신 단계가 같은 항목을 다시 추가한다.
 
 릴리즈 페이지의 DMG와 Sparkle zip 자산은 appcast와 별개다. 수동 다운로드를 막으려면 릴리즈 노트 맨 위에 문제와 대체 버전을 적고, 필요하면 해당 자산을 삭제한다. 태그는 지우지 않는다. 자산 삭제는 되돌릴 수 없으니 판단은 릴리즈 담당자가 한다.
 
@@ -68,7 +68,7 @@
 
 업데이트 판정은 build number로 한다. 수정본은 문제 버전보다 **높은 build number**여야 업데이트로 제안된다.
 
-- build number는 패키징 시 `git rev-list --count HEAD`로 정해진다(`scripts/package-signed-app.sh`의 `PICKY_BUILD_NUMBER`로 덮어쓸 수 있지만 release workflow는 이 값을 넘기지 않는다). 문제 릴리즈를 낸 브랜치에서 이어 커밋한 수정본은 자동으로 더 높다.
+- build number는 패키징 시 `git rev-list --count HEAD`로 정해진다(`scripts/package-signed-app.sh`의 `PICKY_BUILD_NUMBER`로 덮어쓸 수 있지만 릴리즈 스크립트는 이 값을 넘기지 않는다). 문제 릴리즈를 낸 브랜치에서 이어 커밋한 수정본은 자동으로 더 높다.
 - 오래된 태그에서 가지를 따 핫픽스를 만들면 커밋 수가 문제 버전보다 작을 수 있다. 태그를 만들기 전에 두 값을 비교한다.
 
   ```bash

@@ -14,80 +14,41 @@ Use this flow when all of the following are true:
 - You have a working `notarytool` credential profile.
 - The build is intended for beta distribution, not local-only smoke testing.
 
-Do **not** use this flow for App Store/TestFlight distribution. The current CI distribution flow publishes a signed/notarized DMG for testers and a separate Sparkle update zip/appcast for automatic updates. Local zip steps below are kept as a manual fallback/debugging path, not the primary beta artifact.
+Do **not** use this flow for App Store/TestFlight distribution. The current release flow (`scripts/release-local.sh`) publishes a signed/notarized DMG for testers and a separate Sparkle update zip/appcast for automatic updates. Local zip steps below are kept as a manual fallback/debugging path, not the primary beta artifact.
 
-## GitHub Actions release automation
+## Release automation
 
-The repo includes `.github/workflows/beta-notarized-release.yml` for CI-based beta distribution. It runs the current release flow on a macOS runner:
+Notarized releases are built on the release Mac by `scripts/release-local.sh` (see `runbook/release.md`). For a pushed tag it:
 
-1. import the Developer ID `.p12` certificate into a temporary keychain,
-2. run `./scripts/package-signed-app.sh` with `PICKY_RELEASE_CHANNEL=beta` or `stable`,
-3. re-sign nested native Node add-ons, the bundled Node runtime, and the final app with secure timestamps,
-4. create a styled DMG with `scripts/dmg/create-styled-dmg.sh`,
-5. sign, notarize, staple, and validate the DMG,
-6. create and Sparkle-sign a separate update zip from the notarized app,
-7. upload the DMG and update zip to the GitHub Release,
-8. update the `auto-update` release's `appcast.xml`, and
-9. insert/update a release-note block between `<!-- picky-notarized-build:start -->` and `<!-- picky-notarized-build:end -->`.
-
-Supported triggers:
-
-- **Manual:** Actions → **Build notarized release** → Run workflow → provide an existing `X.Y.Z-beta.N` tag, set `release_channel=beta`, and set `prerelease=true`.
-- **Release publish:** publishing an `X.Y.Z-beta.N` GitHub Pre-release builds beta; publishing a normal `X.Y.Z` release builds stable.
+1. dispatches the GitHub-hosted WindowServer UI gate (`.github/workflows/isolated-ui-tests.yml`),
+2. runs `./scripts/package-signed-app.sh` with `PICKY_RELEASE_CHANNEL=beta` or `stable` and the keychain Developer ID identity,
+3. re-signs nested native Node add-ons, the bundled Node runtime, and the final app with secure timestamps,
+4. creates a styled DMG with `scripts/dmg/create-styled-dmg.sh`,
+5. signs, notarizes (`notarytool --keychain-profile picky-notary`), staples, and validates the DMG,
+6. creates and Sparkle-signs a separate update zip from the notarized app,
+7. after the UI gate succeeds, uploads the DMG and update zip to the GitHub Release and to `https://dl.picky.day`,
+8. updates both appcasts (GitHub `auto-update` and R2), and
+9. inserts/updates a release-note block between `<!-- picky-notarized-build:start -->` and `<!-- picky-notarized-build:end -->`.
 
 New beta tags must use `X.Y.Z-beta.N` with `N` starting at 1. The app bundle
 keeps numeric `CFBundleShortVersionString=X.Y.Z`; channel identity stays in
 `PickyBuildInfo.json`, the build label, GitHub release metadata, and Sparkle's
-explicit channel. Existing historical plain-number beta tags are not renamed;
-rerunning an existing historical release requires `allow_legacy_tag=true` and
-`create_release_if_missing=false`.
+explicit channel. Existing historical plain-number beta tags are not renamed,
+and the local release script refuses to rebuild them.
 
-The workflow uses `macos-15` by default. If an Apple Silicon runner is required, set repository variable `PICKY_MACOS_RUNNER` to the runner label available to the repository, for example `macos-15-xlarge`. GitHub documents runner labels and custom runner selection here: <https://docs.github.com/actions/using-jobs/choosing-the-runner-for-a-job>.
+### Release machine inputs
 
-### Required GitHub Actions secrets
+The release Mac needs, outside the repo:
 
-Add these under GitHub repository **Settings → Secrets and variables → Actions → Repository secrets**. GitHub's encrypted secrets documentation is here: <https://docs.github.com/actions/security-guides/using-secrets-in-github-actions>.
-
-| Secret | Example / value source |
+| Input | Where |
 | --- | --- |
-| `PICKY_DEVELOPER_ID_CERT_BASE64` | Base64-encoded `.p12` export of the Developer ID Application certificate and private key. |
-| `PICKY_DEVELOPER_ID_CERT_PASSWORD` | Password used when exporting the `.p12`. |
-| `PICKY_CODE_SIGN_IDENTITY` | `Developer ID Application: Example Org (TEAMID)` |
-| `PICKY_DEVELOPMENT_TEAM` | Apple Developer Team ID, for example `TEAMID`. |
-| `PICKY_SLACK_BOT_TOKEN` | Slack Bot User OAuth Token used by release notifications and in-app feedback. |
-| `PICKY_SLACK_CHANNEL_ID` | Slack channel ID used by in-app feedback, for example `C0123456789`. |
-| `PICKY_NOTARY_APPLE_ID` | Apple ID email used for notarization. |
-| `PICKY_NOTARY_APP_PASSWORD` | App-specific password for that Apple ID. |
-| `PICKY_SPARKLE_ED_PRIVATE_KEY` | Sparkle EdDSA private key used to sign update zips for beta/stable appcast entries. |
+| Developer ID Application certificate and key | login keychain (`security find-identity -v -p codesigning`) |
+| notarytool credentials | keychain profile `picky-notary` (`xcrun notarytool store-credentials picky-notary`) |
+| Sparkle EdDSA private key | login keychain, account `ed25519` |
+| Signing identity, team, notary profile name, Slack token/channels | `~/.config/picky/release.env` (mode 600) |
+| R2 upload token | `~/.config/picky/r2-release-credentials.env` (mode 600) |
 
-Create the base64 certificate secret from a local `.p12` file:
-
-```bash
-base64 -i DeveloperIDApplication.p12 | pbcopy
-```
-
-Then paste the clipboard into `PICKY_DEVELOPER_ID_CERT_BASE64`. Do not commit the `.p12` file or the decoded certificate. Apple documents Developer ID distribution and notarization as the path for distributing outside the Mac App Store: <https://developer.apple.com/developer-id/> and <https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution>.
-
-### Manual workflow run
-
-Before running CI, create and push a canonical beta tag:
-
-```bash
-git tag -a 0.8.5-beta.1 -m "0.8.5-beta.1"
-git push origin 0.8.5-beta.1
-```
-
-Run the workflow with:
-
-```text
-tag_name: 0.8.5-beta.1
-release_channel: beta
-create_release_if_missing: true
-prerelease: true
-allow_legacy_tag: false
-```
-
-The workflow creates the GitHub Release if missing, uploads the final `Picky-<version>-beta.<build>-<sha>-<timestamp>.dmg` plus the Sparkle update zip, updates the appcast, and appends SHA256/notary/appcast metadata to the release notes. GitHub's release automation APIs are documented here: <https://docs.github.com/rest/releases/releases>.
+The GitHub repository secrets from the former CI pipeline (`PICKY_DEVELOPER_ID_CERT_*`, `PICKY_NOTARY_*`, `PICKY_SPARKLE_ED_PRIVATE_KEY`, `PICKY_SLACK_*`, `PICKY_R2_*`) are no longer read by any workflow. They remain as a backup for setting up another release Mac.
 
 ## Required local credentials
 
@@ -144,9 +105,9 @@ It also embeds build metadata in:
 build/package/export/Picky.app/Contents/Resources/PickyBuildInfo.json
 ```
 
-The package script signs the app bundle and bundles pinned Node by default. The CI beta/stable workflow still performs a final explicit Developer ID re-sign before DMG creation because notarization validates nested native Node add-ons, the bundled Node binary, secure timestamps, and release entitlements strictly.
+The package script signs the app bundle and bundles pinned Node by default. The release script still performs a final explicit Developer ID re-sign before DMG creation because notarization validates nested native Node add-ons, the bundled Node binary, secure timestamps, and release entitlements strictly.
 
-The sections below describe the legacy/manual zip fallback that is useful for debugging notarization locally. The primary CI release artifact is the signed/notarized/stapled DMG created later by `.github/workflows/beta-notarized-release.yml`.
+The sections below describe the legacy/manual zip fallback that is useful for debugging notarization locally. The primary release artifact is the signed/notarized/stapled DMG created by `scripts/release-local.sh`.
 
 ## Re-sign for notarization
 
@@ -254,7 +215,7 @@ Expected results:
 
 ## Legacy final distribution zip
 
-If you used the manual zip fallback, create the zip **after stapling**. CI beta/stable releases should instead share the notarized DMG artifact:
+If you used the manual zip fallback, create the zip **after stapling**. Beta/stable releases should instead share the notarized DMG artifact:
 
 ```bash
 read MARKETING_VERSION BUILD_LABEL < <(python3 - <<'PY'
@@ -287,7 +248,7 @@ rm -rf "$TMP_DIR"
 
 ## Share with beta testers
 
-For CI releases, send the final notarized `.dmg` link from the GitHub Release. Do not send the raw app bundle or any pre-staple upload container. If you used the legacy manual zip fallback, send only the final `*-notarized.zip` created after stapling.
+For regular releases, send `https://picky.day` or the release's `https://dl.picky.day/releases/<tag>/` DMG link. Do not send the raw app bundle or any pre-staple upload container. If you used the legacy manual zip fallback, send only the final `*-notarized.zip` created after stapling.
 
 Suggested message:
 

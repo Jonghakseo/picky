@@ -256,12 +256,6 @@ class UIDesignTokenLintTests(unittest.TestCase):
             [],
         )
 
-    def test_agentd_lint_checkout_keeps_history_for_baseline_provenance(self):
-        workflow = (REPO_ROOT / ".github" / "workflows" / "agentd-lint.yml").read_text(encoding="utf-8")
-        checkout_step = workflow.split("- name: Check out source", maxsplit=1)[1].split("- name:", maxsplit=1)[0]
-
-        self.assertIn("fetch-depth: 0", checkout_step)
-
 
 if __name__ == "__main__":
     unittest.main()

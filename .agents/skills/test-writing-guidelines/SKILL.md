@@ -26,6 +26,7 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 
 - `references/picky-test-use-cases.md` — voice, HUD, protocol, agentd lifecycle, installer 등 구체 사례
 - `references/rule-gaps.md` — 문서와 기존 패턴이 부족하거나 충돌할 때의 처리
+- `references/unnecessary-test-audit.md` — 기존 테스트가 불필요한지 체크리스트로 판정하고 삭제할 때의 절차
 
 참조 문서는 저장소 원본 규칙을 복제하지 않는다. `references/doc-map.md`가 가리키는 원본 문서와 가까운 기존 테스트를 직접 확인한다.
 

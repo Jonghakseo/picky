@@ -14,99 +14,110 @@ const images = lang === "ko" ? "/images/ko" : "/images";
 
 const copy = {
 	en: {
-		title: "Picky | Your AI team on Mac",
-		description: "Your AI team on Mac. Delegate by voice or text with screen context, keep working while tasks run, and check progress and results when you need them.",
-		headline: ["Hand off work from the app you're in.", "Keep going."],
-		summary: "Picky is your AI team on Mac. Speak or type a request and keep working while longer tasks run.",
-		nav: { docs: "Docs", guides: "Guides", updates: "Updates" },
+		title: "Picky | Where do I click?",
+		description: "Stuck on a busy screen? Ask by voice or text right there. Read the answer next to the spot you need, and hand off longer work such as comparing documents.",
+		headline: [
+			"“Where do I click?”"
+		],
+		summary: "Stuck on a busy screen? Ask by voice or text right there. Read the answer next to the spot you need.",
+		nav: {
+			docs: "Docs",
+			guides: "Guides",
+			updates: "Updates"
+		},
 		switchLabel: "한국어",
 		switchLang: "ko",
 		download: "Download for macOS",
 		meta: "Apple silicon, macOS 14.2 or later. Updates install from inside the app.",
-		heroAlt:
-			"Picky beside a browser window: a Pickle conversation card fixing failing login tests, the Picky Dock listing six Pickles, and a cursor reply saying the work was handed to a Pickle",
+		heroAlt: "“Where do I click?” Picky marks Pivot table in a spreadsheet menu with a numbered card and replies beside the cursor",
 		intro: [
-			"Ask about what's on your screen, or hand off research and file tasks.",
-			"Check progress and results, and give more direction when you need to.",
+			"“Where do I click to see total sales by client?” Mark the part you mean and ask.",
+			"Connect an AI account and allow the macOS permissions your features need. Your AI and voice services and tools may send data over the network and require sign-in or payment.",
+			"Illustrative screens use sample data. The spreadsheet is a mockup."
 		],
 		tour: [
 			{
 				file: "02-voice.jpg",
-				alt: "Picky showing a spoken request beside the cursor during Push-to-Talk",
-				title: "Speak without switching apps.",
-				body: "Hold the Push-to-Talk shortcut (Control + Option by default), say what you need, and release to send.",
+				alt: "“Ask right on a busy screen” A voice question asking where to click to group a sales sheet by client",
+				title: "Ask right on a busy screen.",
+				body: "Hold the Push-to-Talk shortcut (Control + Option by default), speak, and release to send. Screen context depends on permissions and settings."
 			},
 			{
 				file: "03-annotate.jpg",
-				alt: "Original text on a web page is boxed and linked to numbered translation cards",
+				alt: "“Answers on the screen” A numbered card next to Pivot table in the Insert menu, with a reply beside the cursor",
 				title: "Answers on the screen.",
-				body: "Read a translation or explanation beside the original text, with numbered cards showing what each answer refers to.",
+				body: "A numbered card attaches beside the menu item to click, and a bubble beside the cursor explains the next step. You do the clicking."
 			},
 			{
 				file: "04-pickles.jpg",
-				alt: "The Picky Dock shows running, waiting, done, and failed Pickles, including a group",
-				title: "Let a Pickle work while you keep going.",
-				body: "Keep several Pickles moving. Check the Dock to see what is running, what needs your input, and what finished or failed.",
+				alt: "“Let the research run. Keep writing.” A quote-comparison Pickle runs in the Dock while shoot notes stay open",
+				title: "Let the research run. Keep writing.",
+				body: "Ask for a Pickle to compare the extra costs in two quotes. Keep writing your shoot notes while the job runs in the Dock."
 			},
 			{
 				file: "05-conversation.jpg",
-				alt: "A Pickle conversation with replies, tool activity, the current step, and the composer",
-				title: "Check progress and give the next instruction.",
-				body: "Read replies, inspect tool activity, and send a follow-up in the same conversation.",
-			},
+				alt: "“Include this condition too.” A request in the same quote conversation to compare totals for two revisions",
+				title: "“Include this condition too.”",
+				body: "“Compare the total for two revisions.” Add a missing condition in the same conversation."
+			}
 		],
-		privacy:
-			'Conversations are saved on your Mac. Data may be sent to the AI and voice services you use. <a href="/privacy/">Privacy</a>',
+		privacy: "Conversations are saved on your Mac. Data may be sent to the AI and voice services you use. <a href=\"/privacy/\">Privacy</a>",
 		footerDownload: "Download Picky",
-		privacyLink: "Privacy",
+		privacyLink: "Privacy"
 	},
 	ko: {
-		title: "Picky | Mac에서 함께 일하는 나만의 AI 팀",
-		description: "Picky는 Mac에서 함께 일하는 AI 팀이에요. 앱을 바꾸지 않고 화면 정보를 담아 일을 맡기고, 여러 작업의 진행과 결과를 확인하세요.",
-		headline: ["지금 보는 화면에서 일을 맡기세요.", "하던 일은 계속하세요."],
-		summary: "Picky는 Mac에서 함께 일하는 나만의 AI 팀이에요. 말이나 글로 요청하고, 오래 걸리는 일이 진행되는 동안 내 일을 이어가세요.",
-		nav: { docs: "문서", guides: "가이드", updates: "업데이트" },
+		title: "Picky | 여기서 뭘 눌러야 해?",
+		description: "복잡한 화면에서 막히면 그 자리에서 말이나 글로 물어보세요. 눌러야 할 곳 옆에서 답을 읽고, 자료 비교처럼 시간이 걸리는 일은 따로 맡길 수 있어요.",
+		headline: [
+			"“여기서 뭘",
+			"눌러야 해?”"
+		],
+		summary: "복잡한 화면에서 막히면 그 자리에서 말이나 글로 물어보세요. 눌러야 할 곳 옆에서 답을 읽을 수 있어요.",
+		nav: {
+			docs: "문서",
+			guides: "가이드",
+			updates: "업데이트"
+		},
 		switchLabel: "English",
 		switchLang: "en",
 		download: "macOS용 다운로드",
 		meta: "Apple silicon, macOS 14.2 이상. 업데이트는 앱 안에서 설치해요.",
-		heroAlt:
-			"브라우저 옆의 Picky: 로그인 테스트를 고치는 Pickle 대화 카드, 여러 Pickle이 있는 Picky Dock, 작업을 Pickle에 맡겼다는 커서 옆 답변",
+		heroAlt: "“여기서 뭘 눌러야 해?” Picky가 스프레드시트의 피벗 테이블 메뉴에 번호 카드를 붙이고 커서 옆에서 답하는 화면",
 		intro: [
-			"보고 있는 화면에 대해 묻고, 조사나 파일 작업을 맡겨보세요.",
-			"진행 상황과 결과를 확인하고, 필요할 때 추가로 지시하세요.",
+			"“거래처별 매출 합계를 보려면 어디 눌러?” 막힌 곳을 표시하고 바로 물어보세요.",
+			"시작하려면 AI 계정 연결과 필요한 macOS 권한이 있어야 해요. 선택한 AI·음성 서비스와 도구는 데이터를 외부로 보내거나 로그인·요금을 요구할 수 있어요.",
+			"예시 화면에는 가상 데이터를 썼어요. 스프레드시트는 목업이에요."
 		],
 		tour: [
 			{
 				file: "02-voice.jpg",
-				alt: "눌러서 말하기로 입력한 요청이 커서 옆에 표시된 모습",
-				title: "앱을 바꾸지 않고, 말로 맡기세요.",
-				body: "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 말하고, 손을 떼면 보내요.",
+				alt: "“복잡한 화면에서 바로 질문하세요” 매출표에서 거래처별 합계를 만드는 위치를 묻는 음성 질문이 표시된 화면",
+				title: "복잡한 화면에서 바로 질문하세요.",
+				body: "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 말하고, 손을 떼면 보내요. 화면 정보는 권한과 설정에 따라 함께 가요."
 			},
 			{
 				file: "03-annotate.jpg",
-				alt: "웹 페이지의 원문에 상자가 쳐지고 번호가 붙은 번역 카드가 연결된 모습",
+				alt: "“답은 화면 위에 바로” 삽입 메뉴의 피벗 테이블 항목 옆 번호 카드와 커서 옆 답변",
 				title: "답은 화면 위에 바로.",
-				body: "원문 옆에서 번역이나 설명을 읽어요. 번호가 붙은 카드로 어느 부분에 대한 답인지 알 수 있어요.",
+				body: "눌러야 할 메뉴 항목 옆에 번호 카드가 붙고, 커서 옆 말풍선이 다음 단계를 알려줘요. 누르는 건 직접 해요."
 			},
 			{
 				file: "04-pickles.jpg",
-				alt: "실행 중, 대기, 완료, 실패 상태의 Pickle과 그룹이 보이는 Picky Dock",
-				title: "Pickle에 맡겨두고, 내 일을 이어가세요.",
-				body: "여러 Pickle에 일을 나눠 맡겨보세요. 어떤 일이 진행 중이고, 내 답변이 필요하고, 끝나거나 실패했는지 도크에서 확인해요.",
+				alt: "“조사는 맡겨두고, 문서는 계속 쓰세요” 견적 비교가 도크에서 실행되는 동안 촬영 준비 메모가 열린 화면",
+				title: "조사는 맡겨두고, 문서는 계속 쓰세요.",
+				body: "견적서의 추가 비용 비교를 Pickle에 맡겨보세요. 진행 상황은 도크에 두고, 촬영 준비 메모는 계속 쓸 수 있어요."
 			},
 			{
 				file: "05-conversation.jpg",
-				alt: "답변, 도구 활동, 현재 단계, 입력창이 있는 Pickle 대화 카드",
-				title: "어디까지 됐는지 보고, 이어서 지시하세요.",
-				body: "답변과 도구 기록을 확인하고, 같은 대화에서 후속 요청을 보내요.",
-			},
+				alt: "“이 조건도 추가해줘.” 견적 비교 대화에 수정 2회 기준으로 다시 계산해 달라는 요청을 보낸 화면",
+				title: "“이 조건도 추가해줘.”",
+				body: "“수정 2회 기준으로 비교해줘.” 빠뜨린 조건이 있으면 같은 대화에서 추가로 요청해요."
+			}
 		],
-		privacy:
-			'대화는 내 Mac에 저장돼요. AI·음성 서비스 이용 시 데이터가 전송될 수 있어요. <a href="/ko/privacy/">개인정보 처리 안내</a>',
+		privacy: "대화는 내 Mac에 저장돼요. AI·음성 서비스 이용 시 데이터가 전송될 수 있어요. <a href=\"/ko/privacy/\">개인정보 처리 안내</a>",
 		footerDownload: "Picky 다운로드",
-		privacyLink: "개인정보 처리 안내",
-	},
+		privacyLink: "개인정보 처리 안내"
+	}
 }[lang];
 
 const url = `https://picky.day${prefix}/`;

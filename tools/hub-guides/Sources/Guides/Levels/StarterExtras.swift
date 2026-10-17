@@ -9,13 +9,7 @@ import SwiftUI
 
 extension StarterGuides {
     static var extraGuides: [GuideDefinition] { [
-        GuideDefinition(
-            id: "ink-mark",
-            steps: [
-                .init(clip: inkDraw),
-                .init(clip: inkReply),
-            ]
-        ),
+        GuideDefinition(id: "ink-mark", steps: [.native, .native]),
         GuideDefinition(
             id: "screen-context",
             steps: [
@@ -170,43 +164,6 @@ extension StarterGuides {
     static func centered(_ name: String, on center: CGPoint, opacity: Double = 1) -> StageOverlay {
         let size = StageLayers.load(name).size
         return overlay(name, at: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2), opacity: opacity)
-    }
-
-    // MARK: Mark the screen while you ask
-
-    static func inkTip(_ progress: Double) -> CGPoint {
-        inkPoints[min(inkPoints.count - 1, Int(progress * Double(inkPoints.count - 1)))]
-    }
-
-    static let inkDraw = GuideClip(duration: 5.4) { t in
-        var s = DesktopState()
-        let draw = easeInOut(prog(t, 1.3, 2.4))
-        s.cursor = draw > 0 ? inkTip(draw) : inkPoints[0]
-        s.mascotTime = t
-        s.mascot = t < 0.6 ? .idle : (t < 4.3 ? .listening : .processing)
-        s.captureBorder = window(t, 0.7, 4.9, fade: 0.25)
-        if t >= 1.0 { s.voice = prefixLayer("ink-voice", inkSpoken, words: false, prog(t, 1.0, 0.9)) }
-        if draw > 0 {
-            let layer = max(1, min(inkLayerCount, Int(ceil(draw * Double(inkLayerCount)))))
-            s.aboveHUD = [overlay("ink-ring-\(layer)", at: inkCrop.origin)]
-        }
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.55, focus: CGPoint(x: 480, y: 545)),
-                          keys: pushToTalkKeys(t, show: 0.2, press: 0.6, release: 4.3, hide: 4.9))
-    }
-
-    static let inkReply = GuideClip(duration: 6.6) { t in
-        var s = DesktopState()
-        s.cursor = inkPoints[inkPoints.count - 1]
-        s.mascotTime = t
-        s.mascot = t < 0.4 ? .listening : (t < 2.6 ? .processing : .responding)
-        s.captureBorder = 1 - prog(t, 0.4, 0.3)
-        let fade = 1 - prog(t, 0.5, 0.3)
-        if fade > 0 { s.aboveHUD = [overlay("ink-ring-\(inkLayerCount)", at: inkCrop.origin, opacity: fade)] }
-        if t >= 0.8 && t < 2.7 { s.chips = "chips-thinking"; s.chipsOpacity = window(t, 0.8, 2.7, fade: 0.2) }
-        if t >= 2.6 { s.reply = prefixLayer("ink-reply", inkReplyText, words: true, prog(t, 2.6, 1.5)) }
-        if t >= 3.4 { s.annotations = "ink-annot"; s.annotationsOpacity = prog(t, 3.4, 0.3) }
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.55, focus: CGPoint(x: 480, y: 545)),
-                          keys: pushToTalkKeys(t, show: -1, press: -0.5, release: 0.4, hide: 1.0))
     }
 
     // MARK: Which screen is shared

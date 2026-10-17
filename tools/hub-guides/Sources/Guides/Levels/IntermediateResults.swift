@@ -110,56 +110,6 @@ extension IntermediateGuides {
             IntermediateWindow(title: historyTitle, size: historyWindowSize) { PickyToolHistoryViewerWindowView(model: history) }
         }
     }
-
-    // MARK: Clips
-
-    private static func overlayOrigin() -> CGPoint {
-        CGPoint(x: resultsWindowOrigin.x - windowPad, y: resultsWindowOrigin.y - windowPad)
-    }
-
-    /// Cmd + R on a finished Pickle opens its latest reply as a report.
-    static let resultsReport = GuideClip(duration: 5.4) { t in
-        var s = DesktopState()
-        s.mascot = nil
-        s.showPointer = false
-        s.card = "ia-res-card"
-        s.dock = "ia-dock-idle"
-        if t >= 1.6 {
-            let p = easeOut(prog(t, 1.6, 0.3))
-            s.aboveHUD = [StageOverlay(name: "ia-res-report", origin: CGPoint(x: overlayOrigin().x, y: overlayOrigin().y + (1 - p) * 12), opacity: p)]
-        }
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 1150, y: 385)),
-                          keys: shortcutKeys([("⌘", "command"), ("R", "")], t, show: 0.5, press: 1.1, release: 1.7, hide: 2.4))
-    }
-
-    /// Cmd + Shift + O shows the outline of a report with two or more headings.
-    static let resultsOutline = GuideClip(duration: 4.6) { t in
-        var s = DesktopState()
-        s.mascot = nil
-        s.showPointer = false
-        s.card = "ia-res-card"
-        s.dock = "ia-dock-idle"
-        let shown = t >= 1.6
-        s.aboveHUD = [StageOverlay(name: shown ? "ia-res-report-outline" : "ia-res-report", origin: overlayOrigin())]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 1150, y: 385)),
-                          keys: shortcutKeys([("⌘", "command"), ("⇧", "shift"), ("O", "")], t, show: 0.4, press: 1.1, release: 1.7, hide: 2.4))
-    }
-
-    /// Click the activity summary in a card to open Tool History.
-    static let resultsHistory = GuideClip(duration: 5.4) { t in
-        var s = DesktopState()
-        s.mascot = nil
-        s.card = "ia-res-card"
-        s.dock = "ia-dock-idle"
-        let target = CGPoint(x: DesktopState.cardOrigin.x + activityRowInCard.x, y: DesktopState.cardOrigin.y + activityRowInCard.y)
-        s.cursor = lerp(CGPoint(x: 700, y: 640), target, easeInOut(prog(t, 0.3, 0.9)))
-        if t >= 1.4 && t < 1.85 { s.clickRipple = (target, prog(t, 1.4, 0.45)) }
-        if t >= 1.6 {
-            let p = easeOut(prog(t, 1.6, 0.3))
-            s.aboveHUD = [StageOverlay(name: "ia-res-history", origin: CGPoint(x: overlayOrigin().x, y: overlayOrigin().y + (1 - p) * 12), opacity: p)]
-        }
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 1150, y: 385)))
-    }
 }
 
 /// A macOS window around a production view. The report and Tool History panels

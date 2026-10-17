@@ -7,28 +7,38 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default) and talk, then let go to send. Depending on your permissions and screen-context settings, your active app and window, selected text, and a screenshot go with the request.",
-          "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 말하고, 손을 떼면 보내요. 권한과 화면 정보 설정에 따라 보고 있는 앱과 창, 선택한 텍스트, 스크린샷이 요청과 함께 가요."
+          "en" : "This scene has the sales data selected and the Insert menu open. Hold the Push-to-Talk shortcut (Control + Option by default), say “Where do I click to see total sales by client?”, then release to send. If your permissions and screen-context settings allow it, your app and window, selected text, and a screenshot go with the request.",
+          "ko" : "매출표의 데이터 범위를 선택하고 삽입 메뉴를 연 장면이에요. 눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하고, 손을 떼면 보내요. 화면 정보 권한과 설정이 허용하면 앱과 창, 선택한 텍스트, 스크린샷이 요청에 함께 담겨요."
         },
         "media" : {
-          "en" : "guide-voice-1-en.gif",
-          "ko" : "guide-voice-1-ko.gif"
+          "en" : "native-guide-voice-1-en.png",
+          "ko" : "native-guide-voice-1-ko.png"
         }
       },
       {
         "caption" : {
-          "en" : "The reply appears in a bubble beside your cursor. When an answer points at part of the screen, like a translation, numbered cards attach next to the original.",
-          "ko" : "답은 커서 옆 말풍선으로 와요. 번역처럼 화면의 특정 부분을 가리키는 답은 원문 옆에 번호 카드로 붙어요."
+          "en" : "The cursor reply gives the Insert → Pivot table path, and a numbered card marks the menu item. Follow the guidance and click it yourself. The answer and its annotations depend on your question and screen.",
+          "ko" : "커서 옆 말풍선이 삽입 → 피벗 테이블 경로를 알려주고, 눌러야 할 메뉴 옆에 번호 카드가 붙어요. 안내를 보고 직접 눌러요. 답 내용과 표시는 질문과 화면에 따라 달라져요."
         },
         "media" : {
-          "en" : "guide-voice-2-en.gif",
-          "ko" : "guide-voice-2-ko.gif"
+          "en" : "native-guide-voice-2-en.png",
+          "ko" : "native-guide-voice-2-ko.png"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "After adding the fields in the pivot editor, ask again with the new screen: “Is this set up right?” Check Client in Rows, Sales in Values, and SUM, alongside the client totals. The spreadsheet and totals are a mockup with fictional data.",
+          "ko" : "피벗 편집기에 필드를 넣은 뒤 “이렇게 맞추면 돼?”라고 새 화면으로 다시 물어본 장면이에요. 행은 거래처, 값은 매출액, 집계는 합계로 맞춘 설정과 거래처별 결과를 확인해요. 스프레드시트와 집계 결과는 가상 데이터로 만든 목업이에요."
+        },
+        "media" : {
+          "en" : "native-guide-voice-3-en.png",
+          "ko" : "native-guide-voice-3-ko.png"
         }
       }
     ],
     "summary" : {
-      "en" : "Ask from the app you're using and include screen context to spend less time explaining.",
-      "ko" : "보고 있는 화면 정보를 요청에 담아, 말로 설명하는 수고를 줄여요."
+      "en" : "Ask where to click when you want to group a sales sheet by client.",
+      "ko" : "매출표에서 거래처별 합계를 만들고 싶을 때, 어디를 눌러야 하는지 물어봐요."
     },
     "title" : {
       "en" : "Ask by voice",
@@ -43,18 +53,18 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Press the Quick Input shortcut (double-tap Control by default) to open a text box beside your cursor. Press Return to send; depending on your permissions and screen-context settings, your screen context goes with it, just like voice. Press Escape to close.",
-          "ko" : "빠른 입력 단축키(기본값 Control 두 번)를 누르면 커서 옆에 입력창이 열려요. Return으로 보내면 권한과 화면 정보 설정에 따라 음성 입력처럼 화면 정보도 함께 가요. 닫으려면 Esc를 눌러요."
+          "en" : "Open Quick Input with its shortcut (double-tap Control by default). Type “Total sales by client?” and press Return. Screen context goes with the request according to your permissions and settings. Press Escape to close. The sales sheet is a mockup with fictional data.",
+          "ko" : "빠른 입력 단축키(기본값 Control 두 번)로 커서 옆 입력창을 열어요. “거래처별 매출 합계를 보려면 어디 눌러?”라고 쓰고 Return으로 보내요. 권한과 화면 정보 설정에 따라 화면 정보도 함께 가요. 닫으려면 Esc를 눌러요. 매출표는 가상 데이터로 만든 목업이에요."
         },
         "media" : {
-          "en" : "guide-quick-input-1-en.gif",
-          "ko" : "guide-quick-input-1-ko.gif"
+          "en" : "native-guide-quick-input-1-en.png",
+          "ko" : "native-guide-quick-input-1-ko.png"
         }
       }
     ],
     "summary" : {
-      "en" : "When you can't talk, type a request beside your cursor without switching apps.",
-      "ko" : "말하기 어려울 땐 앱을 바꾸지 않고 커서 옆 입력창에서 일을 맡겨요."
+      "en" : "When you can't talk, type your question in a box beside your cursor without switching apps.",
+      "ko" : "말하기 어려울 땐 앱을 바꾸지 않고 커서 옆 입력창에 질문을 써서 보내요."
     },
     "title" : {
       "en" : "Ask by typing",
@@ -69,38 +79,48 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Ask Picky to hand something to a Pickle and it creates a new Pickle in the Dock. For product code work, you can choose whether to hand it to a Pickle.",
-          "ko" : "Pickle에게 맡겨 달라고 하면 Picky가 새 Pickle을 만들어 도크에 추가해요. 제품 코드 작업은 Pickle에 맡길지 선택할 수 있어요."
+          "en" : "Put two quote files in Documents/Quotes. Open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a separate conversation in the Dock. Replace the folder with the path to your own files.",
+          "ko" : "문서 폴더의 Quotes에 견적서 두 개를 준비해요. 빠른 입력 단축키(기본값 Control 두 번)를 누르고 “Pickle로 ~/Documents/Quotes 비교”라고 보내요. Pickle을 직접 요청하면 도크에 새 대화가 생겨요. 폴더 이름은 내 자료가 있는 경로로 바꿔요."
         },
         "media" : {
-          "en" : "guide-pickle-1-en.gif",
-          "ko" : "guide-pickle-1-ko.gif"
+          "en" : "native-guide-pickle-1-en.png",
+          "ko" : "native-guide-pickle-1-ko.png"
         }
       },
       {
         "caption" : {
-          "en" : "Click a Pickle in the Dock to open its conversation card. Follow its replies and tool runs, and send a follow-up right there.",
-          "ko" : "Dock에서 Pickle을 누르면 대화 카드가 열려요. 답변과 도구 실행 기록을 보면서 바로 후속 요청을 보낼 수 있어요."
+          "en" : "While the Pickle works, you can keep the conversation card closed and carry on with what you were doing. The running quote comparison shows in the Dock.",
+          "ko" : "Pickle이 일하는 동안 대화 카드를 닫아 두고 하던 일을 이어가도 돼요. 도크에서 실행 중인 견적 비교를 볼 수 있어요."
         },
         "media" : {
-          "en" : "guide-pickle-2-en.gif",
-          "ko" : "guide-pickle-2-ko.gif"
+          "en" : "native-guide-pickle-2-en.png",
+          "ko" : "native-guide-pickle-2-ko.png"
         }
       },
       {
         "caption" : {
-          "en" : "When it finishes, the Dock icon's color shows the result. A Pickle that needs input or failed also gets a dot at the end of its row.",
-          "ko" : "끝나면 Dock 아이콘 색으로 상태를 알려줘요. 입력을 기다리거나 실패한 Pickle은 줄 끝에 점이 붙어요."
+          "en" : "Click the Pickle in the Dock to open its conversation card. Follow its reply comparing the quote terms and its tool runs to see how far along it is.",
+          "ko" : "도크에서 Pickle을 누르면 대화 카드가 열려요. 견적 조건을 비교하는 답변과 도구 실행 기록을 보면서 진행 상황을 확인해요."
         },
         "media" : {
-          "en" : "guide-pickle-3-en.png",
-          "ko" : "guide-pickle-3-ko.png"
+          "en" : "native-guide-pickle-3-en.png",
+          "ko" : "native-guide-pickle-3-ko.png"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "Send another instruction in the same card. After the first calculation, add the missing condition: “Compare the total for two revisions.”",
+          "ko" : "같은 카드에서 바로 후속 요청을 보낼 수 있어요. 첫 계산이 나온 뒤 '수정 2회 기준으로 비교해줘.'처럼 조건을 바꿔 요청해요."
+        },
+        "media" : {
+          "en" : "native-guide-pickle-4-en.png",
+          "ko" : "native-guide-pickle-4-ko.png"
         }
       }
     ],
     "summary" : {
-      "en" : "Keep working while a Pickle handles the task. Check its progress and results from the Dock.",
-      "ko" : "Pickle이 일하는 동안 하던 일을 이어가세요. 진행 상황과 결과는 도크에서 확인해요."
+      "en" : "Hand a long job like a quote comparison to a Pickle, and check its progress from the Dock.",
+      "ko" : "견적 비교처럼 시간이 걸리는 일은 Pickle에게 맡기고, 진행 상황은 도크에서 확인해요."
     },
     "title" : {
       "en" : "Hand work to a Pickle",
@@ -115,28 +135,28 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default), talk, and mark the screen. A click leaves a dot; a drag draws a freehand stroke. You can draw the same way while Quick Input is open.",
-          "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 말하면서 화면을 표시해요. 클릭하면 점이, 드래그하면 자유 곡선이 남아요. 빠른 입력 중에도 똑같이 그릴 수 있어요."
+          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open. The sales sheet is a mockup with fictional data.",
+          "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하면서 거래처 열 제목을 둘러싸요. 클릭하면 점이, 드래그하면 자유 곡선이 남아요. 빠른 입력 중에도 그릴 수 있어요. 매출표는 가상 데이터로 만든 목업이에요."
         },
         "media" : {
-          "en" : "guide-ink-mark-1-en.gif",
-          "ko" : "guide-ink-mark-1-ko.gif"
+          "en" : "native-guide-ink-mark-1-en.png",
+          "ko" : "native-guide-ink-mark-1-ko.png"
         }
       },
       {
         "caption" : {
-          "en" : "Let go and your marks are mapped onto the screenshot and sent with the request. The answer can point right at the area you marked.",
-          "ko" : "손을 떼면 표시한 곳이 스크린샷에 맞춰져 요청과 함께 가요. 답이 표시한 곳을 직접 가리킬 수 있어요."
+          "en" : "Release the shortcut and your marks are mapped onto the screenshot and sent with the request. The answer can point to Pivot table as the next menu item to click.",
+          "ko" : "손을 떼면 표시한 위치가 스크린샷에 맞춰져 요청과 함께 가요. 답이 다음에 눌러야 할 피벗 테이블 메뉴를 가리킬 수 있어요."
         },
         "media" : {
-          "en" : "guide-ink-mark-2-en.gif",
-          "ko" : "guide-ink-mark-2-ko.gif"
+          "en" : "native-guide-ink-mark-2-en.png",
+          "ko" : "native-guide-ink-mark-2-ko.png"
         }
       }
     ],
     "summary" : {
-      "en" : "Draw a dot or a circle while you ask, so Picky knows exactly where you mean.",
-      "ko" : "물어보는 동안 화면에 점이나 동그라미를 그려서 어디를 말하는지 알려줘요."
+      "en" : "Circle a column heading while you ask to show which field you want to group by.",
+      "ko" : "물어보는 동안 열 제목에 동그라미를 그려 어느 항목을 기준으로 묶을지 알려줘요."
     },
     "title" : {
       "en" : "Mark the screen while you ask",
@@ -581,38 +601,18 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "With a Pickle card open, press Cmd + R to open its latest reply as a report in its own window, with the Markdown rendered.",
-          "ko" : "Pickle 카드가 열려 있을 때 Cmd + R을 누르면 가장 최근 답변이 별도 창의 보고서로 열려요. Markdown이 그대로 렌더돼요."
+          "en" : "With the quote comparison card open, press Cmd + R to open its latest reply as a report. Check the two-revision totals against the quoted terms. With two or more headings, Cmd + Shift + O toggles the outline. Use Cmd + F to search, or Copy to take the Markdown.",
+          "ko" : "견적 비교 카드를 열고 Cmd + R을 누르면 가장 최근 답변이 별도 보고서 창으로 열려요. 수정 2회 기준 합계와 원문 조건을 대조해 보세요. 제목이 둘 이상인 보고서는 Cmd + Shift + O로 목차를 열고 닫아요. Cmd + F로 검색하고, 복사 버튼으로 Markdown을 가져갈 수 있어요."
         },
         "media" : {
-          "en" : "guide-results-1-en.gif",
-          "ko" : "guide-results-1-ko.gif"
-        }
-      },
-      {
-        "caption" : {
-          "en" : "When a report has two or more headings, Cmd + Shift + O shows or hides its outline. Cmd + F searches the report, and Copy puts its Markdown on your clipboard.",
-          "ko" : "제목이 둘 이상인 보고서에서는 Cmd + Shift + O로 목차를 열고 닫아요. Cmd + F로 검색하고, 복사 버튼으로 Markdown을 가져갈 수 있어요."
-        },
-        "media" : {
-          "en" : "guide-results-2-en.gif",
-          "ko" : "guide-results-2-ko.gif"
-        }
-      },
-      {
-        "caption" : {
-          "en" : "Click the activity summary in the card to open Tool History in its own window. Calls like read, bash, and edit are listed with their status, and an edit call shows the file path it changed.",
-          "ko" : "카드의 작업 요약을 누르면 도구 실행 내역 창이 열려요. read, bash, edit 같은 호출이 상태와 함께 나오고, 파일을 바꾼 edit 호출은 파일 경로를 제목으로 보여줘요."
-        },
-        "media" : {
-          "en" : "guide-results-3-en.gif",
-          "ko" : "guide-results-3-ko.gif"
+          "en" : "native-guide-results-1-en.png",
+          "ko" : "native-guide-results-1-ko.png"
         }
       }
     ],
     "summary" : {
-      "en" : "Read a finished Pickle's reply as a report and see which tools it ran.",
-      "ko" : "끝난 Pickle의 답을 보고서로 읽고, 어떤 도구를 썼는지 확인해요."
+      "en" : "Open the quote comparison in a larger window and check the totals against the quoted terms.",
+      "ko" : "견적 비교의 마지막 답변을 큰 창에서 읽고, 합계와 원문 조건을 확인해요."
     },
     "title" : {
       "en" : "Check the results",
@@ -903,18 +903,18 @@
       },
       {
         "caption" : {
-          "en" : "On the phone, open a Pickle from the list. It looks like the card on your Mac, and you can answer a question it is waiting on with a tap.",
-          "ko" : "폰에서는 목록에서 Pickle을 열어요. Mac의 대화 카드와 비슷하게 보이고, 입력을 기다리는 질문에는 버튼으로 바로 답할 수 있어요."
+          "en" : "Open the Pickle on your paired phone. The conversation is shared with your Mac. For the question “Include travel costs in the comparison?”, choose Include or Exclude in the question itself.",
+          "ko" : "연결한 폰에서 목록의 Pickle을 열면 Mac의 대화 카드와 비슷하게 보여요. 입력을 기다리는 질문에는 선택지에서 골라 답할 수 있어요. 예를 들어 견적 비교 중 '출장비도 포함해서 비교할까요?'에는 포함 또는 제외를 골라요."
         },
         "media" : {
-          "en" : "guide-phone-access-3-en.gif",
-          "ko" : "guide-phone-access-3-ko.gif"
+          "en" : "native-guide-phone-access-3-en.png",
+          "ko" : "native-guide-phone-access-3-ko.png"
         }
       }
     ],
     "summary" : {
-      "en" : "Turn on web access and pair your phone to check on Pickles and answer them while you're away. The Mac must be awake with Picky running.",
-      "ko" : "웹 접속을 켜고 폰을 연결하면 자리를 비운 사이에도 Pickle을 확인하고 답할 수 있어요. Mac이 잠자기 상태가 아니고 Picky가 실행 중이어야 해요."
+      "en" : "Turn on web access and pair your phone ahead of time to check on Pickles and answer them while you're away. The Mac must be awake with Picky running, and you need a path you set up yourself, Tailscale Serve or Cloudflare Tunnel.",
+      "ko" : "웹 접속을 켜고 폰을 미리 연결해 두면 자리를 비운 사이에도 Pickle을 확인하고 답할 수 있어요. Mac이 잠자기 상태가 아니고 Picky가 실행 중이어야 하며, 직접 마련한 Tailscale Serve나 Cloudflare Tunnel 경로가 필요해요."
     },
     "title" : {
       "en" : "Continue on your phone",

@@ -12,7 +12,7 @@ import { join, relative } from "node:path";
 
 const dist = new URL("../dist/", import.meta.url).pathname;
 const SITE = "https://picky.day";
-const DEFAULT_DESCRIPTION = "Your AI team on Mac. Delegate by voice or text with screen context, keep working while tasks run, and check progress and results when you need them.";
+const DEFAULT_DESCRIPTION = "Ask about your screen by voice or text, read answers beside the spot you need, and hand off longer work such as comparing documents.";
 // Pages that may keep the site description: the landing page and 404.
 const DEFAULT_DESCRIPTION_ALLOWED = new Set(["/", "/404.html"]);
 

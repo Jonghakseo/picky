@@ -111,7 +111,8 @@ struct GuideRenderer {
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
         let english = StageLang.isEnglish
         if only == nil {
-            // Drop this language's files so removed guides leave nothing behind.
+            // Drop this language's rendered files so removed guides leave nothing behind.
+            // `native-guide-*` stills belong to tools/product-content and are never touched.
             let suffix = english ? "-en" : "-ko"
             for file in try FileManager.default.contentsOfDirectory(atPath: media.path)
             where file.hasPrefix("guide-") && (file as NSString).deletingPathExtension.hasSuffix(suffix) {
@@ -122,10 +123,19 @@ struct GuideRenderer {
             for (index, step) in guide.steps.enumerated() {
                 let url = media.appendingPathComponent(guide.mediaName(step: index, english: english))
                 let started = Date()
-                if step.clip.stillTime != nil {
-                    try GuideEncoder.renderStill(step.clip, to: url)
+                guard let clip = step.clip else {
+                    // Owned by tools/product-content: keep it, never redraw or delete it here.
+                    guard FileManager.default.fileExists(atPath: url.path) else {
+                        FileHandle.standardError.write(Data("\(url.lastPathComponent) is missing; run tools/product-content/export.py --apply\n".utf8))
+                        exit(1)
+                    }
+                    print("\(url.lastPathComponent) kept (rendered by tools/product-content)")
+                    continue
+                }
+                if clip.stillTime != nil {
+                    try GuideEncoder.renderStill(clip, to: url)
                 } else {
-                    try GuideEncoder.renderGIF(step.clip, to: url, work: work.appendingPathComponent("frames", isDirectory: true))
+                    try GuideEncoder.renderGIF(clip, to: url, work: work.appendingPathComponent("frames", isDirectory: true))
                 }
                 let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
                 print(String(format: "%@ %.0f KB (%.1fs)", url.lastPathComponent, Double(bytes) / 1024, Date().timeIntervalSince(started)))

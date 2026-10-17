@@ -2,7 +2,7 @@
 
 <!-- Published on https://picky.day/docs/manual/ (picky-day/src/integrations/picky-content.mjs splits it at each "## N." heading). Keep it user-facing. -->
 
-Picky is your AI team on Mac. Send a request by voice or text from the app you're using, and keep working while longer tasks run. Follow progress, check results, give further instructions, or stop a task when you need to.
+Picky is a Mac app for asking about what is on your screen. When you're stuck on a busy screen, mark what you mean and ask by voice or text, then read the answer next to the spot you need. Hand off longer work, such as comparing documents, and keep working while it runs. Follow progress, check results, give further instructions, or stop a task when you need to.
 
 Work runs on your Mac, and conversations are saved there. Your chosen AI and voice services and tools may still send data over the network and require sign-in or payment. When you make a request, Picky can include screen context according to your permissions and settings. While showing screen annotations, it may capture again to check whether the screen has changed.
 

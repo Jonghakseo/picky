@@ -28,20 +28,30 @@ struct GuideFrame {
     var overlays: [StageOverlay] = []
 }
 
-/// The motion half of a guide. Title, summary, level, date, and captions live
+/// The media half of a guide. Title, summary, level, date, and captions live
 /// in `docs/guides/{ko,en}/<id>.md`; `catalog.py` compiles them into
-/// `hub-guides.json`, which the renderer reads and checks against these clips.
+/// `hub-guides.json`, which the renderer reads and checks against these steps.
 struct GuideDefinition {
     struct Step {
-        let clip: GuideClip
+        /// `nil` marks an approved still that tools/product-content owns.
+        let clip: GuideClip?
+
+        init(clip: GuideClip) { self.clip = clip }
+        private init(native: Void) { clip = nil }
+
+        /// A static scene rendered by `tools/product-content` (see its
+        /// `guide-scenes.json`) and installed as `native-guide-<id>-<step>-<lang>.png`.
+        /// This renderer validates the name and never writes or deletes the file.
+        static var native: Step { Step(native: ()) }
     }
 
     let id: String
     let steps: [Step]
 
     func mediaName(step index: Int, english: Bool) -> String {
-        let ext = steps[index].clip.stillTime == nil ? "gif" : "png"
-        return "guide-\(id)-\(index + 1)-\(english ? "en" : "ko").\(ext)"
+        let language = english ? "en" : "ko"
+        guard let clip = steps[index].clip else { return "native-guide-\(id)-\(index + 1)-\(language).png" }
+        return "guide-\(id)-\(index + 1)-\(language).\(clip.stillTime == nil ? "gif" : "png")"
     }
 }
 

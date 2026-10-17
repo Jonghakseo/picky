@@ -42,7 +42,7 @@ enum AdvancedGuides {
             steps: [
                 .init(clip: phoneSetup),
                 .init(clip: phonePair),
-                .init(clip: phoneUse),
+                .native,
             ]
         ),
         GuideDefinition(
@@ -374,17 +374,6 @@ enum AdvancedGuides {
         GuideFrame(replacement: AnyView(AdvCrop(layer: "adv-hub-remote", rect: CGRect(x: 0, y: 500, width: 1020, height: 637.5))))
     }
 
-    static let phoneUse = GuideClip(duration: 7.0) { t in
-        let list = "pwa-rooms-dark", room = "pwa-room-deploy-dark"
-        let mix = easeInOut(prog(t, 1.7, 0.5))
-        var taps: [AdvPhoneScene.Tap] = []
-        // CSS pixel positions inside the 402×778 web viewport.
-        if t >= 1.4 && t < 1.9 { taps.append(.init(point: CGPoint(x: 190, y: 462), progress: prog(t, 1.4, 0.5))) }
-        if t >= 4.6 && t < 5.1 { taps.append(.init(point: CGPoint(x: 201, y: 259), progress: prog(t, 4.6, 0.5))) }
-        let scene = AdvPhoneScene(screen: t < 1.7 ? list : room, previous: t >= 1.7 && mix < 1 ? list : nil, mix: mix, taps: taps)
-        return GuideFrame(replacement: AnyView(scene))
-    }
-
     // MARK: pi-handoff
 
     static var handoffCamera: Camera { Camera(zoom: 1.5, focus: CGPoint(x: 1120, y: 330)) }
@@ -444,40 +433,5 @@ struct AdvCrop: View {
             .offset(x: -rect.minX * scale, y: -rect.minY * scale)
             .frame(width: GuideFrameView.size.width, height: GuideFrameView.size.height, alignment: .topLeading)
             .clipped()
-    }
-}
-
-/// A phone bezel on the shared wallpaper with optional touch ripples (PWA captures are staged chrome).
-struct AdvPhoneScene: View {
-    struct Tap { let point: CGPoint; let progress: Double }
-
-    let screen: String
-    var previous: String? = nil
-    var mix: Double = 1
-    var taps: [Tap] = []
-    static let phoneHeight: CGFloat = 544
-    static let phoneTop: CGFloat = 28
-
-    var body: some View {
-        let height = Self.phoneHeight
-        let unit = PhoneFrame.screenScale(height: height)
-        let width = PhoneFrame.screenSize.width * unit
-        let displayInset = (height - PhoneFrame.screenSize.height * unit) / 2
-        let origin = CGPoint(x: GuideFrameView.size.width / 2 - width / 2, y: Self.phoneTop + displayInset)
-        ZStack(alignment: .topLeading) {
-            Image(nsImage: StageLayers.load("wallpaper")).resizable().interpolation(.high)
-                .frame(width: GuideFrameView.size.width, height: GuideFrameView.size.height)
-            PhoneFrame(screen: screen, previous: previous, mix: mix, height: height)
-                .frame(width: GuideFrameView.size.width, height: GuideFrameView.size.height)
-                .offset(y: Self.phoneTop + height / 2 - GuideFrameView.size.height / 2)
-            ForEach(Array(taps.enumerated()), id: \.offset) { _, tap in
-                let p = CGPoint(x: origin.x + tap.point.x * unit, y: origin.y + (PhoneFrame.statusHeight + tap.point.y) * unit)
-                Circle().fill(Color.white.opacity(0.35 * (1 - tap.progress)))
-                    .overlay(Circle().stroke(Color.white.opacity(0.85 * (1 - tap.progress)), lineWidth: 2))
-                    .frame(width: 22 + 30 * tap.progress, height: 22 + 30 * tap.progress)
-                    .position(p)
-            }
-        }
-        .frame(width: GuideFrameView.size.width, height: GuideFrameView.size.height)
     }
 }

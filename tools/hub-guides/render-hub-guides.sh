@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Renders the Hub guide media (Picky/Resources/HubGuides/*.gif|png) from
-# production SwiftUI components with mock data. Captions and metadata come from
+# Renders the Hub guide media (Picky/Resources/HubGuides/guide-*.gif|png) from
+# production SwiftUI components with mock data. Steps marked `.native` belong to
+# tools/product-content (native-guide-*.png): they are checked, never rewritten. Captions and metadata come from
 # docs/guides/*.md via catalog.py, which writes Picky/Resources/hub-guides.json
 # first; the renderer then checks that JSON against the clips before touching
 # any media. Links the existing Debug module; it does not run xcodebuild,

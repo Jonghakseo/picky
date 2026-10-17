@@ -759,6 +759,28 @@ jobs:
 
           gh release upload auto-update "${appcast_path}" --clobber
 
+      # Publish to Cloudflare R2 (https://dl.picky.day). Builds whose SUFeedURL
+      # is https://dl.picky.day/appcast.xml update only from this feed, so a
+      # missing secret fails the release instead of silently skipping it.
+      # See docs/private-distribution-migration.md.
+      - name: Publish release to R2 (dl.picky.day)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.PICKY_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.PICKY_R2_SECRET_ACCESS_KEY }}
+          PICKY_R2_ENDPOINT: ${{ secrets.PICKY_R2_ENDPOINT }}
+          TARGET_TAG: ${{ needs.build-notarized-release.outputs.meta_target_tag }}
+          RELEASE_CHANNEL: ${{ needs.build-notarized-release.outputs.package_release_channel }}
+          FINAL_DMG: build/package/${{ needs.build-notarized-release.outputs.package_final_dmg_name }}
+          UPDATE_ZIP: build/package/${{ needs.build-notarized-release.outputs.sparkle_update_zip_name }}
+          ED_SIGNATURE: ${{ needs.build-notarized-release.outputs.sparkle_ed_signature }}
+          LENGTH_BYTES: ${{ needs.build-notarized-release.outputs.sparkle_length_bytes }}
+          MARKETING_VERSION: ${{ needs.build-notarized-release.outputs.package_marketing_version }}
+          BUILD_NUMBER: ${{ needs.build-notarized-release.outputs.package_build_number }}
+          DMG_SHA256: ${{ needs.build-notarized-release.outputs.package_sha256 }}
+        run: |
+          set -euo pipefail
+          ./scripts/publish-r2-release.sh
+
       - name: Update release notes with notarized build metadata
         env:
           GH_TOKEN: ${{ github.token }}

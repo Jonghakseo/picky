@@ -166,6 +166,28 @@ class UpdateSparkleAppcastTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertFalse(path.exists())
 
+    def test_cli_bootstraps_a_feed_with_the_given_channel_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "appcast.xml"
+
+            status = update_sparkle_appcast.main(
+                [
+                    "--appcast", str(path),
+                    "--repository", "Jonghakseo/picky",
+                    "--channel-link", "https://picky.day",
+                    "--marketing-version", "0.7.1",
+                    "--build-number", "992",
+                    "--release-channel", "beta",
+                    "--download-url", "https://dl.picky.day/releases/0.7.1/a.zip",
+                    "--ed-signature", "sig",
+                    "--length-bytes", "1",
+                ]
+            )
+
+            self.assertEqual(status, 0)
+            self.assertEqual(ET.parse(path).getroot().findtext("./channel/link"), "https://picky.day")
+            self.assertEqual(len(self.items(path)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

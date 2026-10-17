@@ -193,7 +193,8 @@ gh release view <tag>
 
 정식 채널(stable/beta) 릴리즈는 GitHub Actions가 notarize + Sparkle appcast 갱신까지 처리한다. 전체 설계는 `docs/auto-update.md` 참고.
 
-- **appcast 앵커**: `auto-update` 태그/릴리즈가 `appcast.xml` 호스팅 앵커다. `https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml` — **절대 삭제 금지.**
+- **appcast는 두 곳**: R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`, `SUFeedURL`이 이 주소인 빌드가 읽음)와 GitHub `auto-update` 릴리즈의 `appcast.xml`(그 이전 빌드가 읽음). 레포를 private로 바꾸기 전까지 workflow가 둘 다 갱신한다. `auto-update` 태그/릴리즈는 **절대 삭제 금지.** 전환 상태는 `docs/private-distribution-migration.md`.
+- **R2 배포**: `publish-release`의 "Publish release to R2" 단계가 `scripts/publish-r2-release.sh`로 dmg·update zip·R2 appcast(stable이면 `Picky.dmg`, `latest.json`까지)를 올리고 공개 URL에 새 build가 보이는지 확인한다. 시크릿 `PICKY_R2_ACCESS_KEY_ID`, `PICKY_R2_SECRET_ACCESS_KEY`, `PICKY_R2_ENDPOINT`가 없으면 실패한다.
 - **workflow**: `.github/workflows/beta-notarized-release.yml`. 트리거는 `release: published` 또는 `workflow_dispatch`. `.github/workflows/isolated-ui-tests.yml`을 재사용한 GitHub-hosted `macos-15` WindowServer UI-effect gate와 빌드·notarization job이 병렬로 돌고, 배포 job(`publish-release`)은 둘 다 성공해야 시작한다.
 - **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`.
 - **legacy 재실행**: 기존 숫자형 beta 또는 `*-stable` GitHub Release만 manual dispatch에서 `allow_legacy_tag=true`, `create_release_if_missing=false`로 허용한다.

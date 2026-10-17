@@ -6,7 +6,8 @@
 		"dev": "astro dev",
 		"build": "cf build",
 		"preview": "astro preview",
-		"deploy": "cf deploy",
+		"deploy": "cf deploy && pnpm run check:distribution",
+		"check:distribution": "python3 ../scripts/check-distribution-health.py",
 		"typecheck": "astro sync && tsc --noEmit",
 		"check": "node scripts/check-site.mjs",
 		"downloads": "node scripts/download-stats.mjs"

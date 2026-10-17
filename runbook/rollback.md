@@ -78,6 +78,7 @@
 
 - 릴리즈는 `runbook/release.md`의 일반 절차를 그대로 쓴다. 문제가 stable이면 수정 커밋으로 새 beta를 먼저 내고, 검증한 같은 커밋을 새 stable로 낸다(stable은 테스트한 beta 커밋에서만 낸다). 호환성 영향이 없으면 beta 번호나 patch를 올리는 2절의 규칙을 따른다.
 - 새 항목이 올라간 뒤 appcast에 문제 항목이 남아 있지 않은지 1절 5단계의 방법으로 한 번 더 확인한다.
+- appcast나 R2를 손으로 고친 뒤에는 `python3 scripts/check-distribution-health.py`로 두 피드, 채널별 최신 zip, `latest.json`, `Picky.dmg`가 정상인지 확인한다.
 
 ## 3. 채널별 주의
 

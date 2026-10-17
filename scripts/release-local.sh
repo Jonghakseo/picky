@@ -45,6 +45,22 @@ LOCK_DIR="${TMPDIR:-/tmp}/picky-release-local.lock"
 log() { printf '\n==> %s\n' "$*" >&2; }
 die() { printf 'release-local: %s\n' "$*" >&2; exit 1; }
 
+# Install the signed update zip over the newest older published build of the
+# same channel with Sparkle's own updater. 0.17.0 passed every other check and
+# still failed every install; this is the check that would have stopped it.
+# Args: metadata file, package dir.
+install_gate() {
+  local meta="$1" dir="$2"
+  log "Installing the update over the previous $(jq -r .channel "${meta}") build with Sparkle"
+  python3 "${POLICY_ROOT}/scripts/sparkle-install-smoke.py" \
+    --zip "${dir}/$(jq -r .update_zip_name "${meta}")" \
+    --ed-signature "$(jq -r .ed_signature "${meta}")" --length "$(jq -r .length_bytes "${meta}")" \
+    --build "$(jq -r .build_number "${meta}")" --version "$(jq -r .marketing_version "${meta}")" \
+    --channel "$(jq -r .channel "${meta}")" --baseline-feed https://dl.picky.day/appcast.xml \
+    --package-resolved "${WORKTREE}/Picky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" \
+    || die "the update did not install over the previous build; nothing was published"
+}
+
 tag=""
 notes_file=""
 title=""
@@ -272,6 +288,7 @@ PY
 fi
 
 if [[ "${build_only}" == true ]]; then
+  [[ "${channel}" == alpha ]] || install_gate "${meta_file}" "${package_dir}"
   log "build-only: artifacts and metadata are in ${package_dir}"
   jq . "${meta_file}"
   exit 0
@@ -283,7 +300,11 @@ m() { jq -r ".$1" "${meta_file}"; }
 final_dmg="${package_dir}/$(m final_dmg_name)"
 update_zip="${package_dir}/$(m update_zip_name)"
 
-# --- Gate before any public side effect --------------------------------------
+# --- Gates before any public side effect -------------------------------------
+# Also runs on --publish-only, so artifacts left by a run that died in the gate
+# cannot be published without passing it.
+[[ "${channel}" == alpha ]] || install_gate "${meta_file}" "${package_dir}"
+
 log "Waiting for the isolated UI gate (run ${ui_gate_run})"
 gh run watch "${ui_gate_run}" -R "${repo}" --exit-status --interval 30 >/dev/null \
   || die "isolated UI gate failed: https://github.com/${repo}/actions/runs/${ui_gate_run}"
@@ -390,6 +411,12 @@ if [[ "${channel}" == stable ]]; then
   gh release edit "${tag}" -R "${repo}" --latest
 fi
 rm -rf "${notes_dir}"
+
+# Every public endpoint installed apps depend on, read back from the internet.
+# Runs before Slack so a broken distribution is never announced as released.
+log "Checking the public distribution"
+python3 "${POLICY_ROOT}/scripts/check-distribution-health.py" \
+  || die "${tag} is published but the distribution check failed; follow runbook/rollback.md"
 
 if [[ -n "${PICKY_SLACK_BOT_TOKEN:-}" && -n "${PICKY_RELEASE_SLACK_CHANNEL_ID}" ]]; then
   log "Notifying Slack"

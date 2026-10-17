@@ -11,6 +11,7 @@ This directory is its own pnpm root (`pnpm-workspace.yaml`), so its dependencies
 | `index.html` | The page. Vite entry. |
 | `404.html` | Served for unknown paths (`assets.notFoundHandling: "404-page"`). |
 | `src/style.css`, `src/main.ts` | Styles and the small script that shows the current stable version from `https://dl.picky.day/latest.json`. |
+| `src/analytics.ts` | Google Tag Manager for this site only (container `GTM-TKJ46NGF` in the maintainer's personal Google account, GA4 stream `G-SPEQCCSYWP`; an empty `GTM_ID` disables it) and the `download_click` dataLayer event with `download_location` (`hero` or `footer`). |
 | `public/` | Copied as-is: `images/` and `_redirects`. |
 | `public/_redirects` | Keeps old paths working: `/Picky.dmg`, `/latest.json`, `/appcast.xml` redirect to `dl.picky.day`. |
 | `cloudflare.config.ts` | Worker name, account, custom domain `picky.day`, asset handling. |

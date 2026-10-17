@@ -1,3 +1,5 @@
+import "./analytics.ts";
+
 // Shows the current stable version next to the download button. latest.json is
 // written by scripts/publish-r2-release.sh on every stable release; the button
 // still works without it.

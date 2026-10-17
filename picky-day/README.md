@@ -1,39 +1,120 @@
 # picky.day
 
-Landing page for <https://picky.day>. It is an assets-only Cloudflare Worker (`picky-day`) built with Vite and deployed with the Cloudflare CLI (`cf`). The downloads themselves are not here: dmg, Sparkle update zips, `appcast.xml`, and `latest.json` live in the R2 bucket behind `https://dl.picky.day`, written by `scripts/release-local.sh` (see `docs/private-distribution-migration.md`).
+The official Picky website at <https://picky.day>: landing page, download, getting started, guides, user manual, updates, and privacy notice. It is a static [Astro](https://astro.build) site with [Starlight](https://starlight.astro.build) for everything except the landing page, served as an assets-only Cloudflare Worker (`picky-day`) and deployed with the Cloudflare CLI (`cf`).
+
+The downloads themselves are not here: dmg, Sparkle update zips, `appcast.xml`, and `latest.json` live in the R2 bucket behind `https://dl.picky.day`, written by `scripts/release-local.sh` (see `docs/private-distribution-migration.md`).
 
 This directory is its own pnpm root (`pnpm-workspace.yaml`), so its dependencies stay out of the repository's root workspace and lockfile.
 
-## Layout
+## Site map
 
-| Path | Purpose |
-| --- | --- |
-| `index.html` | The page. Vite entry. |
-| `404.html` | Served for unknown paths (`assets.notFoundHandling: "404-page"`). |
-| `src/style.css`, `src/main.ts` | Styles and the small script that shows the current stable version from `https://dl.picky.day/latest.json`. |
-| `src/analytics.ts` | Google Tag Manager for this site only (container `GTM-TKJ46NGF` in the maintainer's personal Google account, GA4 stream `G-SPEQCCSYWP`; an empty `GTM_ID` disables it) and the `download_click` dataLayer event with `download_location` (`hero` or `footer`). |
-| `public/` | Copied as-is: `images/` and `_redirects`. |
-| `public/_redirects` | Keeps old paths working: `/Picky.dmg`, `/latest.json`, `/appcast.xml` redirect to `dl.picky.day`. |
-| `cloudflare.config.ts` | Worker name, account, custom domain `picky.day`, asset handling. |
+| URL | Source | Languages |
+| --- | --- | --- |
+| `/` | `src/pages/index.astro` (own layout, not Starlight) | en |
+| `/download/` | `src/content/docs/download.mdx`, `ko/download.mdx` | en, ko |
+| `/docs/getting-started/` | `src/content/docs/docs/getting-started.md`, `ko/...` | en, ko |
+| `/guides/...` | Generated from `Picky/Resources/hub-guides.json` | en, ko |
+| `/docs/manual/...` | Generated from `docs/user-manual.md` | en (ko shows the English page with a notice) |
+| `/changelog/` | `src/content/docs/changelog/<version>.md`, listed by `src/components/ReleaseList.astro` | en notes, ko index |
+| `/privacy/` | `src/content/docs/privacy.md`, `ko/privacy.md` | en, ko |
+| `/404.html` | Starlight | en, ko |
 
-Screenshots in `public/images/` are copies of `assets/screenshots/en/`. Refresh them when those change.
+Korean pages live under `/ko/`. When a Korean page is missing, Starlight serves the English page at the `/ko/` URL with a "not translated yet" notice, so links never break.
 
-## Develop and deploy
+## Where content comes from
+
+Content that already exists in the repository is generated at build time instead of copied, so the site cannot drift from the app. `src/integrations/picky-content.mjs` runs at the start of every `astro dev` and `astro build`:
+
+- **User manual**: `docs/user-manual.md` is split at each `## N. Title` into `src/content/docs/docs/manual/<slug>.md`. Section numbers are dropped from headings, and `#anchor` links are rewritten to the page that now holds the target. Links to internal design docs are reduced to plain text, because `docs/` is not published.
+- **Guides**: each `kind: "guide"` entry in `Picky/Resources/hub-guides.json` becomes one page per language under `guides/<level>/<id>.md`, with the same GIFs copied from `Picky/Resources/HubGuides/` into `public/guides-media/`. Level names match the Hub (`hub.guides.level.*`).
+
+All generated paths are git-ignored. **Edit the source files, not the generated pages.** Only the manual and the guide catalog are published; nothing else under `docs/` reaches the site.
+
+Hand-written pages (download, getting started, privacy, changelog entries) live in `src/content/docs/`. Keep user-facing wording consistent with the app's labels in `Picky/Resources/Localizable.xcstrings` and `design/UX_WRITING.md`.
+
+### Adding a release to the changelog
+
+Create `src/content/docs/changelog/<version>.md`:
+
+```markdown
+---
+title: "0.18.0"
+slug: changelog/0.18.0
+description: Picky 0.18.0 release notes.
+releaseDate: 2026-11-01
+sidebar:
+  hidden: true
+---
+
+### Highlights
+
+- ...
+
+### Changes
+
+- ...
+```
+
+Use `###` headings so they nest under the version heading on `/changelog/`. The `slug` keeps the dots in the URL (`/changelog/0.18.0/`). Only stable releases are listed. Copy Highlights and Changes from the GitHub release notes, without the GitHub compare link (the repository will go private). Automating this from `scripts/release-local.sh` is a planned follow-up.
+
+## Analytics and privacy
+
+`src/analytics.ts` loads Google Tag Manager container `GTM-TKJ46NGF` (GA4 stream `G-SPEQCCSYWP`, in the maintainer's personal Google account) on every page: the landing page imports it directly, and Starlight pages get it through the `Head` override in `src/components/Head.astro`. Download links carry `data-download="<location>"` and push a `download_click` event with `download_location`.
+
+Analytics runs only when `location.hostname` is exactly `picky.day`. Previews, `astro dev`, and local previews send nothing.
+
+`/privacy/` describes what the site and the app collect. Update it in both languages, and its `lastUpdated` date, whenever analytics, hosting, or any app network call changes.
+
+## Develop
 
 ```bash
 cd picky-day
 pnpm install
-cf dev            # local dev server
-cf build          # writes .cloudflare/output/v0/
-cf deploy         # builds and deploys to picky.day
+pnpm dev          # astro dev on http://localhost:4321
+pnpm typecheck    # astro sync && tsc
+pnpm build        # cf build -> dist/ and .cloudflare/output/v0/
+```
+
+`cf build` runs `astro build`. Astro does not produce Cloudflare's Build Output by itself, so `src/integrations/cloudflare-build-output.mjs` writes `.cloudflare/output/v0/` from `dist/` in `astro:build:done`, using `@cloudflare/build-output-utils` and the parsed `cloudflare.config.ts`. It records `isPreview` from the `CLOUDFLARE_PREVIEW_BUILD` variable that `cf previews deploy` sets. Keep `@cloudflare/build-output-utils` and `@cloudflare/config` pinned to the versions bundled with `cf`; they are not yet stable APIs.
+
+## Previews
+
+Every change should be checked on a Preview before it goes to production. Previews are served on subdomains of `picky.day`:
+
+```bash
+pnpm exec cf previews deploy <name>   # -> https://<name>.picky.day
+pnpm exec cf previews delete <name>   # remove it when done
+```
+
+`<name>` defaults to the current Git branch. Each deploy also prints a per-deployment URL (`https://<id>.picky.day`). A Preview does not change `https://picky.day`.
+
+How this is wired:
+
+- `cloudflare.config.ts` sets `domains: [{ hostname: "picky.day", production: true, previews: true }]`. The setting is applied by `cf deploy` or `cf workers triggers deploy`; a Preview upload alone does not apply it.
+- `public/_headers` adds `X-Robots-Tag: noindex, nofollow` on `https://:preview.picky.day/*`, so Previews stay out of search results. Production is not matched.
+- Analytics is off on Previews (see above).
+
+Previews are public URLs. Do not put unreleased secrets or private screenshots on them.
+
+## Deploy to production
+
+```bash
+pnpm deploy       # cf deploy: build and deploy to https://picky.day
 ```
 
 `cf` uses the `picky` auth profile (personal account `7232a7fd…`), which `cf auth activate picky` bound to the repository directory. `cloudflare.config.ts` also pins `accountId`, so a deploy cannot land on another account. Never use the `default` profile here; it is the company account.
 
-There is no workers.dev subdomain on the account, so there is no staging URL. Check changes with `cf dev` or `pnpm exec vite preview` before `cf deploy`.
+Before deploying, check the Preview, then confirm after deploy:
+
+```bash
+curl -sI https://picky.day/ | head -1                     # 200
+curl -sI https://picky.day/Picky.dmg | grep -i location   # dl.picky.day
+```
 
 ## Rules
 
 - `https://picky.day` must keep returning the page. Shipped app builds open it from the reinstall link and the Hub share button.
+- URLs are a contract. Shipped apps and external posts link to them. When a page moves, add the old path to `public/_redirects` in the same change.
 - The download button points at `https://dl.picky.day/Picky.dmg`, the newest stable dmg that the release script refreshes. Do not hard-code versioned file names.
 - Reading anything else from `dl.picky.day` in the browser needs the origin in the bucket's CORS rule (`cf r2 buckets cors get picky-releases`).
+- Screenshots in `public/images/` are copies of `assets/screenshots/en/`. Refresh them when those change.

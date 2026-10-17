@@ -1,0 +1,33 @@
+---
+// Renders every changelog entry, newest first. Entries are plain Markdown files
+// in src/content/docs/changelog/<version>.md with a `releaseDate`.
+import { getCollection, render } from "astro:content";
+
+const entries = (await getCollection("docs", (entry) => entry.id.startsWith("changelog/") && entry.data.releaseDate))
+	.sort((a, b) => b.data.releaseDate!.getTime() - a.data.releaseDate!.getTime());
+const rendered = await Promise.all(entries.map(async (entry) => ({ entry, ...(await render(entry)) })));
+const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "Asia/Seoul" });
+---
+
+{rendered.length === 0 && <p>No releases yet.</p>}
+{
+	rendered.map(({ entry, Content }) => (
+		<section class="release">
+			<h2 id={entry.data.title}>
+				<a href={`/${entry.id}/`}>{entry.data.title}</a>
+			</h2>
+			<p class="release-date">{dateFormat.format(entry.data.releaseDate)}</p>
+			<Content />
+		</section>
+	))
+}
+
+<style>
+	.release + .release {
+		margin-top: 2.5rem;
+	}
+	.release-date {
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+	}
+</style>

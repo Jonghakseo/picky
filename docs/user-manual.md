@@ -1,5 +1,7 @@
 # Picky User Manual
 
+<!-- Published on https://picky.day/docs/manual/ (picky-day/src/integrations/picky-content.mjs splits it at each "## N." heading). Keep it user-facing. -->
+
 Picky is a local-first macOS command center for Pi sessions. Its menu bar icon opens Hub, and it captures neutral desktop context only when invoked before handing work to local Pi/Pickle sessions.
 
 This document describes the current user-facing behavior: menu bar usage, shortcuts, HUD interactions, Pickle controls, and settings.

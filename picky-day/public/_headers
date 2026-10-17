@@ -1,0 +1,4 @@
+# Previews are served on subdomains of picky.day (cf previews deploy <name>).
+# Keep them out of search results; production picky.day is not matched.
+https://:preview.picky.day/*
+  X-Robots-Tag: noindex, nofollow

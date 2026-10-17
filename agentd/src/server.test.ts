@@ -1670,15 +1670,16 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
-  it("broadcasts mainTurnSettled with its contextId", async () => {
+  it.each([undefined, false, true])("broadcasts mainTurnSettled with its contextId and final marker %s", async (isFinal) => {
     const { ws } = await connectWithHello();
     const pendingSettled = waitForEvent(ws, "mainTurnSettled");
 
-    supervisor.emit("mainTurnSettled", "context-overlay-only-001");
+    supervisor.emit("mainTurnSettled", "context-overlay-only-001", isFinal);
 
     await expect(pendingSettled).resolves.toMatchObject({
       type: "mainTurnSettled",
       contextId: "context-overlay-only-001",
+      ...(isFinal === undefined ? {} : { isFinal }),
     });
     ws.close();
   });

@@ -41,6 +41,13 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// the first launch of a new install, the only time open-at-login defaults on.
     private let isFreshInstall: Bool
     private lazy var loginItemController = PickyLoginItemController(settingsStore: settingsStore)
+    private lazy var onboardingStore = PickyOnboardingStore(settingsStore: settingsStore)
+    private lazy var onboardingCoordinator = PickyOnboardingCoordinator(
+        store: onboardingStore,
+        companion: companionManager,
+        settingsStore: settingsStore,
+        navigator: hubNavigator
+    )
     private lazy var settingsPersistence = PickySettingsPersistenceCoordinator.shared(for: settingsStore)
     private let settingsTerminationDrain = PickySettingsTerminationDrain()
     private lazy var settingsMutationCoordinator = PickySettingsMutationCoordinator(
@@ -452,13 +459,23 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             remoteAccess: remoteAccessController,
             usageLimitsStore: Self.isRunningUnitTests ? nil : usageLimitsStore,
             daemonHealthStore: Self.isRunningUnitTests ? nil : daemonHealthStore,
-            loginItemController: Self.isRunningUnitTests ? nil : loginItemController
+            loginItemController: Self.isRunningUnitTests ? nil : loginItemController,
+            onboarding: Self.isRunningUnitTests ? nil : onboardingStore,
+            onboardingCoordinator: Self.isRunningUnitTests ? nil : onboardingCoordinator,
+            onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
+            onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() }
         )
         let hubWindowController = PickyHubWindowController(
             dependencies: hubDependencies,
             foregroundContextPreserver: hubForegroundContextPreserver
         )
         self.hubWindowController = hubWindowController
+        if !Self.isRunningUnitTests {
+            onboardingCoordinator.showHub = { [weak hubWindowController] in hubWindowController?.show() }
+            onboardingCoordinator.dismissHub = { [weak hubWindowController] in hubWindowController?.close() }
+            hudSessionViewModel.requestReadinessGate = { [weak self] in self?.onboardingCoordinator.admitRequest() ?? false }
+            hubDependencies.quickStartLauncher.requestReadinessGate = { [weak self] in self?.onboardingCoordinator.admitRequest() ?? false }
+        }
         statusItemController = PickyStatusItemController(
             hubWindowController: hubWindowController,
             hudVisibilityStore: hudVisibilityStore,
@@ -478,10 +495,13 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             wireDaemonHealth()
         }
         companionManager.start()
-        // Missing permissions and first-run naming are independent setup tasks.
-        // An unreadable settings file is not a fresh install.
-        if !companionManager.permissions.allGranted || mainAgentIdentity.needsNameSetup {
-            statusItemController?.showHubOnLaunch()
+        // Setup can resume, but launch never replays an unfinished request.
+        // Existing installs keep their completed setup and editable name.
+        if !Self.isRunningUnitTests {
+            onboardingCoordinator.refreshReadiness()
+            if onboardingStore.isPresented {
+                statusItemController?.showHubOnLaunch()
+            }
         }
         if !Self.isRunningUnitTests {
             loginItemController.applyLaunchPolicy(isFreshInstall: isFreshInstall)

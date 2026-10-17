@@ -298,12 +298,20 @@ describe("protocol contract fixtures", () => {
     });
   });
 
+  it("keeps Task completion routing and its independent failure flag", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "quick-reply-task-completion-failed.event.json"), "utf8"));
+    expect(EventEnvelopeSchema.parse(fixture)).toMatchObject({
+      type: "quickReply", replyKind: "taskCompletion", isError: true,
+    });
+  });
+
   it("pins the mainTurnSettled fixture variant and contextId", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "main-turn-settled.event.json"), "utf8"));
 
     expect(EventEnvelopeSchema.parse(fixture)).toMatchObject({
       type: "mainTurnSettled",
       contextId: "context-overlay-only-001",
+      isFinal: true,
     });
   });
 

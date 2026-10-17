@@ -14,9 +14,9 @@ Picky is menu-bar-first. On launch, click the Picky icon in the macOS menu bar t
 
 Picky runs on Apple Silicon Macs with macOS 14.2 or later. Intel Macs are not supported.
 
-If permissions setup is incomplete, Picky opens Hub automatically and shows the required prerequisites on the Dashboard. When Picky finds no model it can sign in to, the same card shows an **AI account** row with **Connect account**, which opens **Connected accounts** in Settings.
+A new install opens a dedicated setup screen with three steps: connect an AI account, grant permissions, and try a first request. Connecting an account and checking for an available model are separate steps. A successful model check does not guarantee remaining subscription quota. Settings and Help remain available during setup.
 
-On a new install, the Dashboard also asks what to call your main agent. The field starts with **Picky**; keep it or enter another name, then choose **Use this name**. Closing Hub without choosing leaves this card available next time; it does not block conversations or permission setup. Existing installs keep **Picky** without being asked to repeat onboarding. You can change the name later in **Settings → Accounts and agents → Main agent**, or use the **Change name** link beside the conversation subtitle. Picky remains the product name.
+Existing installations keep their settings and do not repeat the practice. If a required permission is later revoked, starting a desktop request opens the missing setup step before capturing or sending anything. Naming is optional and comes later. Change the main agent's name in **Settings → Accounts and agents → Main agent**, or choose **Change name** from the conversation's **…** menu. Picky remains the product name.
 
 You do not need to install Pi separately. If you already use Pi, see [Plugins](#24-plugins) for shared settings and custom-agent setup.
 
@@ -27,17 +27,16 @@ Required items:
 | Microphone | Captures Push-to-Talk voice input. |
 | Accessibility | Enables global shortcuts and capture interactions. |
 | Screen Recording | Captures screenshots for context. |
-| Screen Content | Includes screen information with your request. This row appears after Screen Recording has been granted. |
+| Screen Content | Confirms Picky can read the screen. The row stays visible but becomes actionable only after Screen Recording is granted. |
+| Speech Recognition | Required when Apple Speech is the selected transcription provider. Other providers do not require this permission. |
 
-Speech Recognition is not part of the initial setup gate. If you use Apple Speech STT, macOS may separately request Speech Recognition during dictation.
+Each permission button requests access or opens the matching macOS settings pane. A failed screen-content check stays visible so you can retry. If you have just allowed Screen Recording but Picky still cannot use it, setup offers a restart, with confirmation before quitting.
 
-Setup actions shown in Hub include:
+**Open Picky at login** is on by default for a new install. You can change it on the ready screen or later in **Settings → General**. Existing choices are preserved.
 
-- **Grant**: requests or opens the matching macOS permission pane.
-- **Find App**: reveals Picky in Finder and opens Accessibility settings, useful for unsigned/dev builds.
-- **Open Picky at login**: on by default for a new install; switch it off here or later in Settings > General. If every permission is already granted (for example after a reinstall), the same switch appears on its own card on the Dashboard until you have seen it.
+Once setup is ready, open the bundled sample page in your browser or skip the practice. The page contains a fictional Seoul travel note. Open Quick Input with your configured shortcut, check the screens included with the request, and explicitly send a request such as “Summarize this page in three lines.” Opening the page does not send anything. Only a matching successful reply completes the practice, not the send acknowledgement.
 
-When all prerequisites are satisfied, Picky shows Hub's Dashboard and its nine-page sidebar.
+Choose **Open in conversation** to return to that reply in the saved conversation. Closing or reopening Picky never resends an unfinished practice. After a failed or interrupted request, check the conversation before sending again; retrying opens the sample so you can review and capture the current screen again. After setup, **Conversation** is Hub's default page.
 
 ## 2. Picky Hub
 
@@ -81,11 +80,15 @@ Closing a guide, plugin detail, or settings confirmation returns keyboard focus 
 
 ### 2.3 Conversation
 
-**Conversation** is the Picky main-agent chat. You can review Markdown-rendered prompts and replies, send a direct message from the bottom composer, or start a **New session**. Direct messages capture current desktop context through the same local-first flow as voice and Quick Input.
+**Conversation**, the first sidebar page, is the Picky main-agent chat. Review prompts and replies, send a direct message from the bottom composer, or open the **…** menu for **New session**, **Copy resume command**, and **Change name**. Direct messages capture current desktop context through the same local-first flow as voice and Quick Input.
 
 Picky's background Tasks and its questions about handing work to a Pickle appear inside the conversation, in the turn where they started (see [5.2](#52-tasks-and-pickle-choices)). A Task block follows the reply in which Picky started it; a question follows what Picky said right before asking. When a waiting question has scrolled out of view, a bar above the composer shows it with **Answer**, which scrolls back to it.
 
-Once the daemon reports a session file, Hub also shows **Copy resume command**, which copies `cd <cwd> && pi --session <file>` so you can continue the same session in your own shell.
+After a Pickle handoff, its card follows the real task status and offers **Open task**. A completed task can offer **Open result** for an existing file, web link, or saved reply. Files that can run code are revealed in Finder instead of launched. The card updates even when completion notifications are off; its macOS notification setting is independent of completion reports to the main agent.
+
+After the first practice reply, optional cards lead to voice guidance and Quick Start. Opening either card does not send a request or create a Pickle.
+
+Once the daemon reports a session file, the **…** menu includes **Copy resume command**, which copies `cd <cwd> && pi --session <file>` so you can continue the same session in your own shell.
 
 ### 2.4 Plugins
 

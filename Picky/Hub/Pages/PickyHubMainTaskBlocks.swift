@@ -304,9 +304,10 @@ struct PickyHubMainDelegationBlock: View {
 }
 
 /// An answered question, kept as one line so the conversation keeps what was decided.
+/// A question handed to a Pickle is not shown here: its live card
+/// (`PickyHubPickleCardEntry`) carries that outcome and the way into the Pickle.
 struct PickyHubMainDelegationRecord: View {
     let row: PickyMainDelegationRowModel
-    let opener: PickyPickleOpener?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -328,10 +329,6 @@ struct PickyHubMainDelegationRecord: View {
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize()
-            if let sessionID = row.pickleSessionID, let opener, opener.canOpen(sessionID) {
-                PickyHubTextLink(title: "hub.tasks.decision.openPickle") { opener.open(sessionID) }
-                    .fixedSize()
-            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)

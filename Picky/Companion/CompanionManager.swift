@@ -74,6 +74,8 @@ final class CompanionManager: ObservableObject {
     /// Owner of the macOS permission flags. Observe it directly from views;
     /// CompanionManager only reacts to its transitions (event tap, cursor overlay).
     let permissions: PickyPermissionMonitor
+    var requestReadinessGate: (() -> Bool)?
+    var onboarding: PickyOnboardingRequestTracker?
     /// Single owner of the Companion-side armed screen-context target.
     let screenContextTarget: PickyScreenContextTargetController
 
@@ -738,17 +740,7 @@ final class CompanionManager: ObservableObject {
     }
 
     func refreshMainAgentModelOptions() {
-        mainConversation.beginLoadingModelOptions()
-        Task {
-            do {
-                try await agentClient.send(PickyCommandEnvelope(type: .listMainAgentModels))
-            } catch {
-                mainConversation.failLoadingModelOptions()
-                print("⚠️ Failed to list Picky models: \(error.localizedDescription)")
-            }
-            // What the Task levels run on automatic, for the same settings screen.
-            try? await agentClient.send(PickyCommandEnvelope(type: .getMainTaskModelPresets))
-        }
+        mainConversation.refreshModelOptions(using: agentClient)
     }
 
     private func bindSettingsChanges() {
@@ -1134,6 +1126,7 @@ final class CompanionManager: ObservableObject {
         guard activeShortcutCaptureCount == 0,
               !isPushToTalkShortcutHeld,
               !buddyDictationManager.isDictationInProgress else { return }
+        guard requestReadinessGate?() != false else { return }
         if !quickInputPanelManager.isPanelVisible {
             resetScreenContextDisplayOverrides()
             beginInkCapture(source: .text)
@@ -1246,6 +1239,7 @@ final class CompanionManager: ObservableObject {
         if activeShortcutCaptureCount > 0 { return }
         switch transition {
         case .pressed:
+            guard requestReadinessGate?() != false else { return }
             isPushToTalkShortcutHeld = true
             guard !buddyDictationManager.isDictationInProgress,
                   !quickInputPanelManager.isSending else { return }
@@ -1621,6 +1615,10 @@ final class CompanionManager: ObservableObject {
     ) async -> Bool {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return false }
+        guard requestReadinessGate?() != false else {
+            directMessageError = L10n.t("onboarding.input.finishSetup")
+            return false
+        }
 
         // Text submissions can route either to the main agent or an armed
         // Pickle. Advance before context capture so no-screenshot armed paths
@@ -1653,6 +1651,7 @@ final class CompanionManager: ObservableObject {
         }
 
         activeMainTurnFollowUpSessionID = nil
+        onboarding?.beginRequest(inputID: inputID)
         if source == .quickInput {
             screenContextDisplayOverridesByTextInputID[inputID] = displayOverrides
             if let effectiveDisplaySelectionSnapshot {
@@ -1799,12 +1798,14 @@ final class CompanionManager: ObservableObject {
 
     /// For a failure Picky explains in its own words; the sentence is shown as is.
     func failDirectMessage(inputID: UUID, userFacingMessage: String) {
+        onboarding?.requestFailed(inputID: inputID, message: userFacingMessage)
         directMessageError = userFacingMessage
         latestAgentSessionSummary = directMessageError
         completeDirectMessage(inputID: inputID, success: false)
     }
 
     private func runSubmitTextEffect(inputID: UUID, context: PickyContextPacket, text: String) {
+        onboarding?.capturedRequest(inputID: inputID, contextID: context.id)
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -1814,6 +1815,7 @@ final class CompanionManager: ObservableObject {
                     .textSubmissionAccepted(contextID: context.id, inputID: inputID),
                     correlation: PickyInteractionCorrelation(inputID: inputID, contextID: context.id, source: .agent)
                 )
+                onboarding?.requestAccepted(inputID: inputID)
                 completeDirectMessage(inputID: inputID, success: true)
             } catch {
                 let message = error.localizedDescription
@@ -2024,6 +2026,7 @@ final class CompanionManager: ObservableObject {
     /// turn, queued speech, speaking output) but does NOT clear persisted messages or
     /// send a daemon command, so a later reconnect keeps the transcript intact.
     private func clearInteractionStateForConnectionLoss() {
+        onboarding?.cancelRequest(message: L10n.t("onboarding.request.interrupted"))
         mainActivity.clearImmediately()
         mainActivity.setPendingQuestion(nil)
         annotationSceneMonitor?.stop()
@@ -2114,6 +2117,7 @@ final class CompanionManager: ObservableObject {
     /// re-runs the current pill presentation and ordinary disconnect cleanup
     /// resumes for subsequent lifecycle events.
     func handleAgentClientDisconnected() {
+        mainConversation.failLoadingModelOptions(message: L10n.t("onboarding.model.disconnected"))
         mainAgentIdentity.connectionChanged(isConnected: false)
         guard pendingMainTurnCancellationCommandIDs.isEmpty else { return }
         finishAwaitingAgentResponse(visibleText: "picky-agentd disconnected", spokenText: nil)
@@ -2121,6 +2125,7 @@ final class CompanionManager: ObservableObject {
     }
 
     func applyAgentEvent(_ event: PickyEvent) {
+        mainConversation.apply(event)
         switch event {
         case .sessionProjectionSnapshot, .sessionProjectionTransaction, .sessionProjectionBootstrapComplete, .pickleSessionUpdated:
             // Projection frames are folded into session state by the session view
@@ -2145,9 +2150,10 @@ final class CompanionManager: ObservableObject {
                 message: "event=quickReplyReceived contextID=\(reply.contextId) sessionID=\(reply.sessionId ?? "none") chars=\(reply.text.count)"
             )
             applyQuickReplyEvent(reply)
-        case .mainTurnSettled(let contextID):
+        case .mainTurnSettled(let contextID, let isFinal):
             mainActivity.scheduleClear()
             applyMainTurnSettled(contextID: contextID)
+            onboarding?.mainTurnSettled(contextID: contextID, isFinal: isFinal)
         case .mainNarrationChunk(let chunk):
             applyMainNarrationChunk(chunk)
         case .mainVisualNarrationSegmentPrepared(let segment):
@@ -2162,14 +2168,10 @@ final class CompanionManager: ObservableObject {
                 .agentSubmissionAccepted(contextID: accepted.contextId, sessionID: sessionId, inputID: nil),
                 correlation: PickyInteractionCorrelation(contextID: accepted.contextId, sessionID: sessionId, source: .agent)
             )
-        case .mainMessagesSnapshot(let messages):
-            mainConversation.replaceMessages(messages)
-            // Snapshot fires on session load/reset for the whole transcript,
-            // so do not auto-dispatch deep links here — we would re-open
-            // panels for stale replies the user already saw.
-        case .mainMessageAppended(let message):
-            mainConversation.appendMessage(message)
-            autoDispatchPickyDeepLinkIfPresent(in: message)
+        case .mainMessagesSnapshot(let messages): onboarding?.restoreReply(from: messages)
+        case .mainMessageAppended(let message): autoDispatchPickyDeepLinkIfPresent(in: message)
+        case .mainAgentSessionInfoUpdated, .mainAgentModelsSnapshot, .mainTaskModelPresets:
+            break // The conversation owner applies these; snapshots never dispatch links.
         case .mainActivityUpdated(let activity):
             guard let activity else {
                 mainActivity.scheduleClear()
@@ -2180,12 +2182,7 @@ final class CompanionManager: ObservableObject {
             mainActivity.setPendingQuestion(request)
         case .mainExtensionUiCancelled(let requestId):
             mainActivity.clearPendingQuestion(id: requestId)
-        case .mainAgentSessionInfoUpdated(let sessionFilePath, let cwd):
-            mainConversation.updateSessionInfo(sessionFilePath: sessionFilePath, cwd: cwd)
-        case .mainAgentModelsSnapshot(let models):
-            mainConversation.applyModelOptions(models)
         case .mainTasksUpdated(let snapshot): mainTasks.apply(snapshot)
-        case .mainTaskModelPresets(let automatic): mainConversation.applyAutomaticTaskModels(automatic)
         case .pointerOverlayRequested(let request):
             applyPointerOverlayRequest(request)
         case .annotationOverlayRequested(let request):
@@ -2210,6 +2207,7 @@ final class CompanionManager: ObservableObject {
     }
 
     private func applyQuickReplyEvent(_ reply: PickyQuickReplyEvent) {
+        onboarding?.receivedReply(reply, messages: mainConversation.messages)
         let owner = interactionOwner(for: reply.contextId)
         let originSource = reply.originSource ?? owner.map { $0.isVoiceOwned ? .voice : .text }
         let replyKind = reply.replyKind ?? .main

@@ -34,6 +34,12 @@ struct PickyHubDependencies {
     var daemonHealthStore: PickyDaemonHealthStore? = nil
     /// Open-at-login switch. Absent under unit tests, which hides it.
     var loginItemController: PickyLoginItemController? = nil
+    var onboarding: PickyOnboardingStore? = nil
+    var onboardingCoordinator: PickyOnboardingCoordinator? = nil
+    var onOpenVoicePractice: (() -> Void)? = nil
+    var onPrepareFirstPickle: (() -> Void)? = nil
+    /// The unsent conversation message. Held here so it survives setup replacing the page.
+    let conversationDraft = PickyHubConversationDraftStore()
 
     var permissions: PickyPermissionMonitor { companionManager.permissions }
 

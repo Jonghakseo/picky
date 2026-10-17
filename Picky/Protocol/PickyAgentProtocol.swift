@@ -457,8 +457,8 @@ enum PickyEvent: Equatable {
     case asyncTaskCommandResult(PickyAsyncTaskCommandResult)
     case hello(PickyHelloEvent)
     case quickReply(PickyQuickReplyEvent)
-    /// Main-agent turn finished without user-visible reply text (for example, DSL-only screen guidance).
-    case mainTurnSettled(contextId: String)
+    /// A text-free step settled. Only `isFinal` confirms that the entire turn ended.
+    case mainTurnSettled(contextId: String, isFinal: Bool = false)
     case mainNarrationChunk(PickyMainNarrationChunkEvent)
     case mainVisualNarrationSegmentPrepared(PickyVisualNarrationSegmentPreparedEvent)
     case mainVisualNarrationSegmentSentence(PickyVisualNarrationSegmentSentenceEvent)
@@ -550,7 +550,8 @@ enum PickyEvent: Equatable {
         case "quickReply":
             return .quickReply(try PickyQuickReplyEvent(from: decoder))
         case "mainTurnSettled":
-            return .mainTurnSettled(contextId: try PickyMainTurnSettledPayload(from: decoder).contextId)
+            let payload = try PickyMainTurnSettledPayload(from: decoder)
+            return .mainTurnSettled(contextId: payload.contextId, isFinal: payload.isFinal ?? false)
         case "mainNarrationChunk":
             return .mainNarrationChunk(try PickyMainNarrationChunkEvent(from: decoder))
         case "mainVisualNarrationSegmentPrepared":
@@ -772,12 +773,16 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
     let sessionId: String?
     let inputId: UUID?
     let didStreamNarration: Bool?
+    /// Independent of replyKind, so a failed Task/Pickle report still announces completion.
+    let isError: Bool?
+    /// False for a tool-step preamble. Absent on older daemon replies.
+    let isFinal: Bool?
     /// Set when Picky, not the agent, authored this reply; `text` then keeps the
     /// daemon's English or verbatim fallback.
     let presentation: PickyMessagePresentation?
 
     private enum CodingKeys: String, CodingKey {
-        case contextId, text, originSource, replyKind, sessionId, inputId, didStreamNarration, presentation
+        case contextId, text, originSource, replyKind, sessionId, inputId, didStreamNarration, presentation, isError, isFinal
     }
 
     init(
@@ -788,7 +793,9 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
         sessionId: String? = nil,
         inputId: UUID? = nil,
         didStreamNarration: Bool? = nil,
-        presentation: PickyMessagePresentation? = nil
+        presentation: PickyMessagePresentation? = nil,
+        isError: Bool? = nil,
+        isFinal: Bool? = nil
     ) {
         self.contextId = contextId
         self.text = text
@@ -798,6 +805,8 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
         self.inputId = inputId
         self.didStreamNarration = didStreamNarration
         self.presentation = presentation
+        self.isError = isError
+        self.isFinal = isFinal
     }
 
     /// What the cursor shows and speaks: Picky's own sentence when it authored
@@ -819,6 +828,8 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
             inputId = nil
         }
         didStreamNarration = try c.decodeIfPresent(Bool.self, forKey: .didStreamNarration)
+        isError = try c.decodeIfPresent(Bool.self, forKey: .isError)
+        isFinal = try c.decodeIfPresent(Bool.self, forKey: .isFinal)
         // Never fails the reply: an unknown or malformed presentation decodes as no code.
         presentation = (try? c.decodeIfPresent(PickyMessagePresentation.self, forKey: .presentation)) ?? nil
     }

@@ -756,6 +756,10 @@ struct PickySettings: Codable, Equatable {
     /// installs start `false`; files written before this field existed decode
     /// as `true` so existing users are not sent through naming.
     var mainAgentNameSetupCompleted: Bool
+    /// First-run setup milestones. Fresh installs start in setup; files written
+    /// before this field existed decode as completed, so existing users are never
+    /// sent back through it. Accounts and permissions are not stored here.
+    var onboardingProgress: PickyOnboardingProgress
 
     /// Absolute persistence bounds. The live drag clamp narrows the upper bound
     /// further per-screen so at least one dock handle slot (`keepVisible`) stays
@@ -861,7 +865,8 @@ struct PickySettings: Codable, Equatable {
         dockLayout: PickyDockLayout = .empty,
         remoteAccess: PickyRemoteAccessSettings = .defaults,
         mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
-        mainAgentNameSetupCompleted: Bool = true
+        mainAgentNameSetupCompleted: Bool = true,
+        onboardingProgress: PickyOnboardingProgress = .legacyCompleted
     ) {
         self.defaultCwd = defaultCwd
         self.mainAgentCwd = mainAgentCwd ?? defaultCwd
@@ -950,6 +955,7 @@ struct PickySettings: Codable, Equatable {
         self.remoteAccess = remoteAccess
         self.mainAgentDisplayName = mainAgentDisplayName
         self.mainAgentNameSetupCompleted = mainAgentNameSetupCompleted
+        self.onboardingProgress = onboardingProgress
     }
 
     static func defaultUpdateChannel(forReleaseChannel releaseChannel: String) -> PickyUpdateChannel {
@@ -1056,7 +1062,9 @@ struct PickySettings: Codable, Equatable {
             // settings file reaches this value; the decoder below treats a
             // missing field in an existing file as already completed.
             mainAgentDisplayName: PickyMainAgentNamePolicy.defaultName,
-            mainAgentNameSetupCompleted: false
+            mainAgentNameSetupCompleted: false,
+            // Same rule as the name: only a missing settings file starts setup.
+            onboardingProgress: .fresh
         )
     }
 
@@ -1204,6 +1212,7 @@ struct PickySettings: Codable, Equatable {
         case remoteAccess
         case mainAgentDisplayName
         case mainAgentNameSetupCompleted
+        case onboardingProgress
     }
 
     init(from decoder: Decoder) throws {
@@ -1322,6 +1331,11 @@ struct PickySettings: Codable, Equatable {
         // those users must not be forced through onboarding. A missing file
         // never reaches this decoder; `.defaults()` supplies `false` there.
         mainAgentNameSetupCompleted = try container.decodeIfPresent(Bool.self, forKey: .mainAgentNameSetupCompleted) ?? true
+        // Deliberately completed when absent, for the same reason: only a missing
+        // file reaches `.defaults()`, which supplies the fresh state. A malformed
+        // value also reads as completed instead of failing the whole file.
+        onboardingProgress = (try? container.decodeIfPresent(PickyOnboardingProgress.self, forKey: .onboardingProgress))
+            ?? .legacyCompleted
         if let storedScales = try container.decodeIfPresent(PickyFontScales.self, forKey: .fontScales) {
             fontScales = PickyFontScales(
                 markdownReport: PickyFontScales.clamped(storedScales.markdownReport),

@@ -379,6 +379,398 @@ private final class FakeNSSpeechSynthesizer: PickyNSSpeechSynthesizing {
 struct PickyCompanionManagerTests {
     private let events = PickyProjectionEventFixtures()
 
+    @Test func onboardingGateStopsCaptureAndVoiceBeforeAnyExternalEffect() async throws {
+        for legacy in [false, true] {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let settings = try onboardingSettings(at: root)
+            if legacy {
+                var previous = settings.load()
+                previous.onboardingProgress = .legacyCompleted
+                try settings.save(previous)
+            }
+            let client = FakeVoiceClient()
+            var captures = 0
+            var probes = PickyPermissionMonitor.Probes()
+            probes.accessibility = { true }
+            probes.screenRecording = { true }
+            probes.microphone = { false }
+            probes.persistedScreenContent = { true }
+            let manager = CompanionManager(
+                agentClient: client,
+                selectionStore: FakeVoiceSelectionStore(),
+                initialSettings: settings.load(),
+                voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(onScreenCapture: { _ in captures += 1 }),
+                permissions: PickyPermissionMonitor(probes: probes, forceMissing: false)
+            )
+            defer { manager.stop() }
+            let store = PickyOnboardingStore(settingsStore: settings)
+            let navigator = PickyHubNavigator()
+            let coordinator = PickyOnboardingCoordinator(store: store, companion: manager, settingsStore: settings, navigator: navigator)
+            var presented = false
+            coordinator.showHub = { presented = true }
+            manager.applyAgentEvent(.mainAgentModelsSnapshot([onboardingModel]))
+
+            #expect(await manager.sendDirectMessage("should stay local") == false)
+            manager.handleShortcutTransition(.pressed)
+
+            #expect(presented)
+            #expect(store.isPresented)
+            #expect(store.stage == .permissions)
+            #expect(!manager.isPushToTalkShortcutHeld)
+            #expect(captures == 0)
+            #expect(client.submissions.isEmpty)
+            #expect(client.commands.isEmpty)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func onboardingInitialModelLookupOnlyBlocksUnconfiguredInstalls(completed: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        if completed {
+            var previous = settings.load()
+            previous.onboardingProgress = .legacyCompleted
+            try settings.save(previous)
+        }
+        let client = FakeVoiceClient()
+        var captures = 0
+        let manager = CompanionManager(
+            agentClient: client, selectionStore: FakeVoiceSelectionStore(), initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(onScreenCapture: { _ in captures += 1 }),
+            permissions: grantedPermissionMonitor()
+        )
+        defer { manager.stop() }
+        let store = PickyOnboardingStore(settingsStore: settings)
+        let coordinator = PickyOnboardingCoordinator(
+            store: store, companion: manager, settingsStore: settings, navigator: PickyHubNavigator()
+        )
+        #expect(store.readiness.modelState == .checking)
+        #expect(await manager.sendDirectMessage("startup request") == completed)
+        #expect(store.isPresented == !completed)
+        #expect(client.submissions.count == (completed ? 1 : 0))
+        let capturesBeforeMissing = captures
+
+        manager.applyAgentEvent(.mainAgentModelsSnapshot([]))
+        #expect(await manager.sendDirectMessage("account missing") == false)
+        #expect(store.isPresented)
+        #expect(store.stage == .account)
+        #expect(captures == capturesBeforeMissing)
+        withExtendedLifetime(coordinator) {}
+    }
+
+    @Test func onboardingMatchingReplyPersistsAndReopensTheActualConversation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            speechPlaybackProvider: FakeSpeechPlaybackProvider(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            permissions: grantedPermissionMonitor()
+        )
+        defer { manager.stop() }
+        let store = PickyOnboardingStore(settingsStore: settings)
+        let navigator = PickyHubNavigator()
+        let coordinator = PickyOnboardingCoordinator(store: store, companion: manager, settingsStore: settings, navigator: navigator)
+        manager.applyAgentEvent(.mainAgentModelsSnapshot([onboardingModel]))
+        coordinator.refreshReadiness()
+        store.confirmPermissions()
+        store.beginPractice()
+        #expect(await manager.sendDirectMessage("summarize the sample"))
+        #expect(client.submissions.count == 1)
+        let contextID = try #require(client.submissions.first?.context.id)
+        let preamble = PickyMainAgentMessage(role: .assistant, text: "Checking the sample…", createdAt: Date(timeIntervalSince1970: 1_800_000_001))
+        manager.applyAgentEvent(.mainMessageAppended(preamble))
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(contextId: contextID, text: preamble.text, replyKind: .main, isFinal: false)))
+        manager.applyAgentEvent(.mainTurnSettled(contextId: contextID, isFinal: false))
+        #expect(store.requestState == .waitingForReply)
+        #expect(!store.hasCompletedFirstRequest)
+        let reply = PickyMainAgentMessage(role: .assistant, text: "Four days in Seoul.", createdAt: Date(timeIntervalSince1970: 1_800_000_002.125))
+        manager.applyAgentEvent(.mainMessageAppended(reply))
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(contextId: "unrelated", text: reply.text, replyKind: .main)))
+        #expect(!store.hasCompletedFirstRequest)
+
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(contextId: contextID, text: reply.text, replyKind: .main, isFinal: true)))
+        coordinator.openConversation()
+        await store.flushPersistence()
+
+        #expect(navigator.selectedPage == .conversation)
+        #expect(navigator.pendingConversationReplyDate == reply.createdAt)
+        let restored = PickyOnboardingStore(settingsStore: settings)
+        restored.restoreReply(from: manager.mainConversation.messages)
+        #expect(restored.hasCompletedFirstRequest)
+        #expect(restored.firstReplyDate == reply.createdAt)
+        #expect(restored.firstReplyText == reply.text)
+        #expect(!restored.isPresented)
+        #expect(client.submissions.count == 1)
+    }
+
+    @Test func onboardingCancelledRequestCannotCompleteFromALateReply() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            speechPlaybackProvider: FakeSpeechPlaybackProvider(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator()
+        )
+        defer { manager.stop() }
+        let store = PickyOnboardingStore(settingsStore: settings)
+        manager.onboarding = PickyOnboardingRequestTracker(store: store)
+        store.updateReadiness(.allReady())
+        store.beginPractice()
+        #expect(await manager.sendDirectMessage("summarize the sample"))
+        #expect(await manager.cancelMainTurn())
+        let contextID = try #require(client.submissions.first?.context.id)
+        let reply = PickyMainAgentMessage(role: .assistant, text: "Late response", createdAt: Date(timeIntervalSince1970: 1_800_000_003))
+        manager.applyAgentEvent(.mainMessageAppended(reply))
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(contextId: contextID, text: reply.text, replyKind: .main)))
+        await store.flushPersistence()
+        #expect(!store.hasCompletedFirstRequest)
+        #expect(settings.load().onboardingProgress.firstReplyDate == nil)
+    }
+
+    @Test(arguments: [PickyQuickReplyKind.error, .main, .taskCompletion, .pickleCompletion])
+    func onboardingFailedReplyNeverCountsAsFirstSuccess(kind: PickyQuickReplyKind) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            speechPlaybackProvider: FakeSpeechPlaybackProvider(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator()
+        )
+        defer { manager.stop() }
+        let store = PickyOnboardingStore(settingsStore: settings)
+        manager.onboarding = PickyOnboardingRequestTracker(store: store)
+        store.updateReadiness(.allReady())
+        store.beginPractice()
+        #expect(await manager.sendDirectMessage("summarize the sample"))
+        let contextID = try #require(client.submissions.first?.context.id)
+        let presentation = kind == .main ? PickyMessagePresentation(code: .providerAuthRequired) : nil
+        manager.applyAgentEvent(.mainMessageAppended(PickyMainAgentMessage(
+            role: .assistant, text: "request failed", createdAt: Date(timeIntervalSince1970: 1_800_000_004), presentation: presentation
+        )))
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
+            contextId: contextID, text: "request failed", replyKind: kind, presentation: presentation,
+            isError: kind == .taskCompletion || kind == .pickleCompletion ? true : nil
+        )))
+        await store.flushPersistence()
+        #expect(!store.hasCompletedFirstRequest)
+        #expect(settings.load().onboardingProgress.firstReplyDate == nil)
+        if case .failed = store.requestState {} else { Issue.record("A failed request must offer recovery") }
+    }
+
+    @Test func onboardingSampleArmsPracticeOnlyAfterThePageOpenedAndRetryReturnsToInstructions() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            permissions: grantedPermissionMonitor()
+        )
+        defer { manager.stop() }
+        let store = PickyOnboardingStore(settingsStore: settings)
+        var opened: [URL] = []
+        var canOpen = false
+        var hasSample = true
+        let sample = URL(fileURLWithPath: "/tmp/onboarding-sample.html")
+        let coordinator = PickyOnboardingCoordinator(
+            store: store,
+            companion: manager,
+            settingsStore: settings,
+            navigator: PickyHubNavigator(),
+            environment: .init(
+                sampleURL: { hasSample ? sample : nil },
+                openURL: { url in
+                    opened.append(url)
+                    return canOpen
+                }
+            )
+        )
+        manager.applyAgentEvent(.mainAgentModelsSnapshot([onboardingModel]))
+        coordinator.refreshReadiness()
+        #expect(store.stage == .ready)
+
+        // A page that cannot open never arms the practice, and the user is told.
+        coordinator.actions.openSamplePage()
+        #expect(!store.isPracticing)
+        #expect(store.stage == .ready)
+        #expect(store.sampleOpenFailure != nil)
+        hasSample = false
+        coordinator.actions.openSamplePage()
+        #expect(opened.count == 1)
+        #expect(store.sampleOpenFailure != nil)
+
+        hasSample = true
+        canOpen = true
+        coordinator.actions.openSamplePage()
+        #expect(opened == [sample, sample])
+        #expect(store.isPracticing)
+        #expect(store.sampleOpenFailure == nil)
+
+        // A failed request returns to the instructions only once the page reopened.
+        let input = UUID()
+        store.beginRequest(inputID: input)
+        store.requestFailed(inputID: input, message: "offline")
+        canOpen = false
+        coordinator.actions.retryPractice()
+        #expect(store.requestState == .failed("offline"))
+        #expect(store.sampleOpenFailure != nil)
+
+        canOpen = true
+        coordinator.actions.retryPractice()
+        #expect(store.requestState == .idle)
+        #expect(store.sampleOpenFailure == nil)
+    }
+
+    @Test func onboardingExampleIsCopiedOnlyOnClickAndNeverSent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            permissions: grantedPermissionMonitor()
+        )
+        defer { manager.stop() }
+        var copied: [String] = []
+        let coordinator = PickyOnboardingCoordinator(
+            store: PickyOnboardingStore(settingsStore: settings),
+            companion: manager,
+            settingsStore: settings,
+            navigator: PickyHubNavigator(),
+            environment: .init(copyText: { copied.append($0) })
+        )
+        #expect(copied.isEmpty)
+        coordinator.actions.copyExample()
+        #expect(copied == [L10n.t("onboarding.practice.example.text")])
+        #expect(client.submissions.isEmpty)
+        #expect(client.commands.isEmpty)
+    }
+
+    @Test func onboardingModelRefreshKeepsAUsableListButFreshLookupWaitsAndRealFailureIsReported() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            permissions: grantedPermissionMonitor()
+        )
+        defer { manager.stop() }
+        let store = PickyOnboardingStore(settingsStore: settings)
+        let coordinator = PickyOnboardingCoordinator(
+            store: store, companion: manager, settingsStore: settings, navigator: PickyHubNavigator()
+        )
+
+        manager.mainConversation.beginLoadingModelOptions()
+        coordinator.refreshReadiness()
+        #expect(store.readiness.modelState == .checking)
+        manager.mainConversation.failLoadingModelOptions(message: "offline")
+        coordinator.refreshReadiness()
+        #expect(store.readiness.modelState == .failed("offline"))
+
+        manager.applyAgentEvent(.mainAgentModelsSnapshot([onboardingModel]))
+        manager.mainConversation.beginLoadingModelOptions()
+        coordinator.refreshReadiness()
+        #expect(store.readiness.modelState == .ready)
+        manager.mainConversation.failLoadingModelOptions(message: L10n.t("onboarding.model.disconnected"))
+        coordinator.refreshReadiness()
+        #expect(store.readiness.modelState == .ready, "A daemon disconnect does not mean the account was disconnected")
+
+        manager.applyAgentEvent(.mainAgentModelsSnapshot([]))
+        coordinator.refreshReadiness()
+        #expect(store.readiness.modelState == .missing)
+    }
+
+    @Test func onboardingVoiceChoiceOpensTheGuidesFeed() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            permissions: grantedPermissionMonitor()
+        )
+        defer { manager.stop() }
+        let navigator = PickyHubNavigator()
+        var shown = false
+        let coordinator = PickyOnboardingCoordinator(
+            store: PickyOnboardingStore(settingsStore: settings), companion: manager, settingsStore: settings, navigator: navigator
+        )
+        coordinator.showHub = { shown = true }
+        coordinator.openVoicePractice()
+        #expect(navigator.selectedPage == .guides)
+        #expect(shown)
+    }
+
+    @Test func onboardingTurnThatSettlesWithoutAReplyLeavesRecoveryInsteadOfWaiting() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try onboardingSettings(at: root)
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            speechPlaybackProvider: FakeSpeechPlaybackProvider(),
+            initialSettings: settings.load(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator()
+        )
+        defer { manager.stop() }
+        let store = PickyOnboardingStore(settingsStore: settings)
+        manager.onboarding = PickyOnboardingRequestTracker(store: store)
+        store.updateReadiness(.allReady())
+        store.beginPractice()
+        #expect(await manager.sendDirectMessage("summarize the sample"))
+        let contextID = try #require(client.submissions.first?.context.id)
+        #expect(store.requestState == .waitingForReply)
+
+        manager.applyAgentEvent(.mainTurnSettled(contextId: contextID, isFinal: false))
+        #expect(store.requestState == .waitingForReply)
+        manager.applyAgentEvent(.mainTurnSettled(contextId: contextID, isFinal: true))
+        if case .failed = store.requestState {} else { Issue.record("A turn that ended without a reply must offer recovery") }
+        #expect(!store.hasCompletedFirstRequest)
+    }
+
+    private var onboardingModel: PickyMainAgentModelOption {
+        PickyMainAgentModelOption(provider: "test", modelId: "sample", displayName: "Sample", pattern: "test/sample")
+    }
+
+    private func onboardingSettings(at root: URL) throws -> PickySettingsStore {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = PickySettingsStore(appSupportRoot: root)
+        var settings = PickySettings.defaults(appSupportRoot: root)
+        settings.defaultCwd = root.path
+        settings.mainAgentCwd = root.path
+        settings.worktreeParent = ""
+        settings.piCodingAgentDir = ""
+        settings.piBinaryPath = ""
+        try store.save(settings)
+        return store
+    }
+
     @Test func screenContextDisplayToggleExcludesAndReincludesOneDisplay() {
         let manager = CompanionManager(
             agentClient: FakeVoiceClient(),

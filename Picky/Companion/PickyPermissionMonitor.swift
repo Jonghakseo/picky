@@ -12,6 +12,7 @@ import AVFoundation
 import Combine
 import Foundation
 import ScreenCaptureKit
+import Speech
 
 @MainActor
 final class PickyPermissionMonitor: ObservableObject {
@@ -19,6 +20,9 @@ final class PickyPermissionMonitor: ObservableObject {
         var accessibility: @MainActor () -> Bool = { WindowPositionManager.hasAccessibilityPermission() }
         var screenRecording: @MainActor () -> Bool = { WindowPositionManager.hasScreenRecordingPermission() }
         var microphone: @MainActor () -> Bool = { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
+        var speechRecognition: @MainActor () -> SFSpeechRecognizerAuthorizationStatus = {
+            PickyRuntimeEnvironment.isRunningUnitTests ? .authorized : SFSpeechRecognizer.authorizationStatus()
+        }
         var persistedScreenContent: @MainActor () -> Bool = { PickyRuntimeEnvironment.userDefaults.bool(forKey: screenContentDefaultsKey) }
         var persistScreenContent: @MainActor () -> Void = { PickyRuntimeEnvironment.userDefaults.set(true, forKey: screenContentDefaultsKey) }
         var forgetScreenContent: @MainActor () -> Void = { PickyRuntimeEnvironment.userDefaults.removeObject(forKey: screenContentDefaultsKey) }
@@ -32,6 +36,11 @@ final class PickyPermissionMonitor: ObservableObject {
     @Published private(set) var hasMicrophone = false
     @Published private(set) var hasScreenContent = false
     @Published private(set) var isRequestingScreenContent = false
+    @Published private(set) var speechRecognitionStatus: SFSpeechRecognizerAuthorizationStatus = .notDetermined
+    @Published private(set) var screenContentError: String?
+
+    /// Emitted after all flags have been assigned, never from @Published's willSet.
+    let readinessChanged = PassthroughSubject<Void, Never>()
 
     /// Emits after every refresh with the current accessibility state, so the
     /// global event-tap owners can start or stop on each probe.
@@ -63,6 +72,8 @@ final class PickyPermissionMonitor: ObservableObject {
         let previouslyHadScreenRecording = hasScreenRecording
         let previouslyHadMicrophone = hasMicrophone
         let previouslyHadAll = allGranted
+        let previousFlags = [hasAccessibility, hasScreenRecording, hasMicrophone, hasScreenContent]
+        let previousSpeechStatus = speechRecognitionStatus
 
         // Probe into locals and assign once at the end. Polling runs every
         // 1.5s, and a `@Published` assignment invalidates every observer
@@ -71,6 +82,7 @@ final class PickyPermissionMonitor: ObservableObject {
         accessibilityProbed.send(probedAccessibility)
         let probedScreenRecording = probes.screenRecording()
         let probedMicrophone = probes.microphone()
+        let probedSpeech = forceMissing ? .notDetermined : probes.speechRecognition()
 
         if previouslyHadAccessibility != probedAccessibility
             || previouslyHadScreenRecording != probedScreenRecording
@@ -102,6 +114,11 @@ final class PickyPermissionMonitor: ObservableObject {
         if hasScreenRecording != published.screenRecording { hasScreenRecording = published.screenRecording }
         if hasMicrophone != published.microphone { hasMicrophone = published.microphone }
         if hasScreenContent != published.screenContent { hasScreenContent = published.screenContent }
+        if speechRecognitionStatus != probedSpeech { speechRecognitionStatus = probedSpeech }
+        if previousFlags != [hasAccessibility, hasScreenRecording, hasMicrophone, hasScreenContent]
+            || previousSpeechStatus != speechRecognitionStatus {
+            readinessChanged.send()
+        }
 
         if !previouslyHadAll && allGranted {
             PickyAnalytics.trackAllPermissionsGranted()
@@ -130,10 +147,12 @@ final class PickyPermissionMonitor: ObservableObject {
     func requestScreenContent() {
         guard !isRequestingScreenContent else { return }
         isRequestingScreenContent = true
+        screenContentError = nil
         Task {
             do {
                 let content = try await PickySystemPermissionGateway.shared.screenShareableContent()
                 guard let display = content.displays.first else {
+                    screenContentError = L10n.t("onboarding.permission.captureFailed")
                     isRequestingScreenContent = false
                     return
                 }
@@ -145,10 +164,14 @@ final class PickyPermissionMonitor: ObservableObject {
                 let didCapture = image.width > 0 && image.height > 0
                 print("🔑 Screen content capture result — width: \(image.width), height: \(image.height), didCapture: \(didCapture)")
                 isRequestingScreenContent = false
-                guard didCapture else { return }
+                guard didCapture else {
+                    screenContentError = L10n.t("onboarding.permission.captureFailed")
+                    return
+                }
                 markScreenContentGranted()
             } catch {
                 print("⚠️ Screen content permission request failed: \(error)")
+                screenContentError = L10n.t("onboarding.permission.captureFailed")
                 isRequestingScreenContent = false
             }
         }
@@ -160,13 +183,18 @@ final class PickyPermissionMonitor: ObservableObject {
     /// capture request.
     func invalidateScreenContentGrant() {
         probes.forgetScreenContent()
-        if hasScreenContent { hasScreenContent = false }
+        if hasScreenContent {
+            hasScreenContent = false
+            readinessChanged.send()
+        }
     }
 
     func markScreenContentGranted() {
         let previouslyHadAll = allGranted
         hasScreenContent = true
         probes.persistScreenContent()
+        screenContentError = nil
+        readinessChanged.send()
         PickyAnalytics.trackPermissionGranted(permission: "screen_content")
         if !previouslyHadAll && allGranted {
             becameAllGranted.send()

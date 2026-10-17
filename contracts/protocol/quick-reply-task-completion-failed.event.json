@@ -1,0 +1,11 @@
+{
+  "id": "event-task-completion-failed-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-18T00:00:00.000Z",
+  "type": "quickReply",
+  "contextId": "context-original-request",
+  "text": "Could not summarize the Task result.",
+  "originSource": "text",
+  "replyKind": "taskCompletion",
+  "isError": true
+}

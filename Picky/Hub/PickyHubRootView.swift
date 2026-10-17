@@ -36,6 +36,26 @@ struct PickyHubRootView: View {
     }
 
     var body: some View {
+        Group {
+            if let onboarding = dependencies.onboarding,
+               let coordinator = dependencies.onboardingCoordinator {
+                PickyHubOnboardingShell(
+                    store: onboarding,
+                    coordinator: coordinator,
+                    dependencies: dependencies
+                ) { workspace }
+            } else {
+                workspace
+            }
+        }
+        .frame(minWidth: PickyHubTheme.Layout.minimumWindowSize.width, minHeight: PickyHubTheme.Layout.minimumWindowSize.height)
+        .background(PickyHubTheme.Colors.canvas)
+        .environmentObject(navigator)
+        .environmentObject(modalHost)
+        .environment(\.pickyHubTypographyEnabled, true)
+    }
+
+    private var workspace: some View {
         PickyHubModalOverlay(host: modalHost) {
             HStack(spacing: 0) {
                 PickyHubSidebarView(

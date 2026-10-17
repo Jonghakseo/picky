@@ -980,13 +980,16 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     text: z.string().min(1),
     originSource: QuickReplyOriginSourceSchema.optional(),
     replyKind: QuickReplyKindSchema.optional(),
+    // Failure is independent of completion routing (Task/Pickle notifications).
+    isError: z.boolean().optional(),
+    isFinal: z.boolean().optional(),
     sessionId: z.string().optional(),
     inputId: z.string().optional(),
     didStreamNarration: z.boolean().optional(),
     // Same meaning as on PickyMainAgentMessage: the app shows and speaks its own sentence.
     presentation: PickyMessagePresentationSchema.optional().catch(undefined),
   }),
-  EventBaseSchema.extend({ type: z.literal("mainTurnSettled"), contextId: z.string() }),
+  EventBaseSchema.extend({ type: z.literal("mainTurnSettled"), contextId: z.string(), isFinal: z.boolean().optional() }),
   EventBaseSchema.extend({
     type: z.literal("mainNarrationChunk"),
     contextId: z.string(),

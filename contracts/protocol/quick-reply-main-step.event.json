@@ -1,0 +1,11 @@
+{
+  "id": "event-quick-reply-main-step-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-18T00:00:00.000Z",
+  "type": "quickReply",
+  "contextId": "context-main-step-001",
+  "text": "Checking the sample.",
+  "originSource": "text",
+  "replyKind": "main",
+  "isFinal": false
+}

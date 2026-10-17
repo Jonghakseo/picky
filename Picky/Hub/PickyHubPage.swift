@@ -10,13 +10,15 @@ import Foundation
 import SwiftUI
 
 enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
+    // Declaration order is the sidebar order. The conversation leads because it
+    // is where a first request, its answer and a handed-off Pickle all show up.
+    case conversation
     case dashboard
-    case statistics
-    case guides
     case quickStart
+    case guides
+    case statistics
     case calendar
     case plugins
-    case conversation
     case remote
     case settings
 

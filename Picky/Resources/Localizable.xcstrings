@@ -16791,10 +16791,11 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 대화"
+            "value": "대화"
           }
         }
-      }
+      },
+      "extractionState": "manual"
     },
     "hub.nav.settings": {
       "localizations": {
@@ -20113,16 +20114,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue this conversation…"
+            "value": "Message %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 대화에 이어서 메시지를 입력하세요."
+            "value": "%@에게 메시지를 보내세요"
           }
         }
-      }
+      },
+      "extractionState": "manual"
     },
     "hub.conversation.composer.hint": {
       "localizations": {
@@ -39033,6 +39035,2658 @@
           "stringUnit": {
             "state": "translated",
             "value": "대화와 알림에서 메인 에이전트를 이 이름으로 불러요."
+          }
+        }
+      }
+    },
+    "hub.conversation.moreActions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation options"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 옵션"
+          }
+        }
+      }
+    },
+    "hub.onboarding.menuBarHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you close this window, you can reopen Picky from the menu bar."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창을 닫아도 메뉴 막대에서 Picky를 다시 열 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.onboarding.next.pickle.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can hand code or file work to a Pickle."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드나 파일 작업은 Pickle에게 맡길 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.onboarding.next.pickle.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand off longer work"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오래 걸리는 일 맡기기"
+          }
+        }
+      }
+    },
+    "hub.onboarding.next.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to try next"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음에 해 볼 수 있어요"
+          }
+        }
+      }
+    },
+    "hub.onboarding.next.voice.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can make requests with the Push to Talk shortcut you set."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정한 눌러서 말하기 단축키로 요청할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.onboarding.next.voice.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try speaking"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성으로 말해 보기"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.detail.blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Pickle can't continue. Open the task to see why."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 진행하지 못하고 있어요. 작업을 열어 이유를 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.detail.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This task was stopped before it finished."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업이 끝나기 전에 중지됐어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.detail.completed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Pickle finished its work."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 작업을 마쳤어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.detail.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Pickle couldn't finish this task."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 작업을 끝내지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.detail.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Pickle works on this as a separate task. You can make other requests in this conversation while you wait."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 별도 작업으로 진행해요. 기다리는 동안 이 대화에서 다른 요청을 할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.detail.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky can't read this Pickle's status right now. It may still be loading, or it may have been removed from this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Pickle의 상태를 지금 확인할 수 없어요. 아직 불러오는 중이거나 이 Mac에서 삭제됐을 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.detail.waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Pickle is waiting for your answer. Open the task to reply."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 답을 기다리고 있어요. 작업을 열어 답해 주세요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.error.fileMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find %@. It may have been moved or deleted."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 파일을 찾을 수 없어요. 옮기거나 삭제했을 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.error.notification": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the notification: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림을 바꾸지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.error.report": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the result: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결과를 열지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.detail.blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS isn't allowing Picky notifications, so nothing will pop up when it finishes. Allow them in System Settings > Notifications. You can still see the result on this card and in the Dock."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS에서 Picky 알림이 허용되어 있지 않아 끝나도 알림이 뜨지 않아요. 시스템 설정 > 알림에서 허용해 주세요. 결과는 이 카드와 도크에서 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.detail.blockedOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Picky notifications in System Settings, then turn on completion notifications here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 Picky 알림을 허용한 뒤, 이 카드에서 완료 알림을 켜세요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.detail.finishedOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS notifications arrive only if you turned them on. This Pickle didn't have them on. You can see the result on this card and on the Pickle card in the Dock."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 알림은 켜 둔 경우에만 도착해요. 이 Pickle은 알림을 켜지 않았어요. 결과는 이 카드와 도크의 Pickle 카드에서 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.detail.finishedOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Pickle had macOS notifications turned on. You can also see the result on this card and on the Pickle card in the Dock."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Pickle은 macOS 알림을 켜 두었어요. 이 카드와 도크의 Pickle 카드에서도 결과를 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.detail.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, you get a macOS notification when it finishes. It's off now. Even if you leave it off, you can see the result on this card and in the Dock."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 끝났을 때 macOS 알림을 보내요. 지금은 꺼져 있어요. 켜지 않아도 이 카드와 도크에서 결과를 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.detail.on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completion notifications are on. Results also appear here and in the Dock."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료 알림이 켜져 있어요. 이 카드와 도크에서도 결과를 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.openSettings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정 열기"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completion notification"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료 알림"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.turnOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림 끄기"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.notify.turnOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림 켜기"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.openResult": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open result"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결과 열기"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.openTask": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open task"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 열기"
+          }
+        }
+      }
+    },
+    "hub.pickleCard.status.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status unknown"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상태 확인 불가"
+          }
+        }
+      }
+    },
+    "onboarding.account.chatgpt.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a ChatGPT Plus or Pro account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT Plus·Pro 계정을 연결해요."
+          }
+        }
+      }
+    },
+    "onboarding.account.chatgpt.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT"
+          }
+        }
+      }
+    },
+    "onboarding.account.chatgpt.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 계정"
+          }
+        }
+      }
+    },
+    "onboarding.account.checkFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check the available models. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델 목록을 확인하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "onboarding.account.checkingModels": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking your connection."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 상태를 확인하는 중이에요."
+          }
+        }
+      }
+    },
+    "onboarding.account.claude.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a Claude Pro or Max account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Pro·Max 계정을 연결해요."
+          }
+        }
+      }
+    },
+    "onboarding.account.claude.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude"
+          }
+        }
+      }
+    },
+    "onboarding.account.claude.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 계정"
+          }
+        }
+      }
+    },
+    "onboarding.account.connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하기"
+          }
+        }
+      }
+    },
+    "onboarding.account.connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결됨"
+          }
+        }
+      }
+    },
+    "onboarding.account.disclosure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You sign in to that service in your browser. Your requests and any screen you include are sent to the AI service you connect."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 해당 서비스에 로그인해요. 요청과 포함한 화면은 연결한 AI 서비스로 전송돼요."
+          }
+        }
+      }
+    },
+    "onboarding.account.noAccountLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I don't have a supported account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지원하는 계정이 없어요"
+          }
+        }
+      }
+    },
+    "onboarding.account.noModel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account is connected, but no usable model was found."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정은 연결됐지만 사용할 수 있는 모델을 찾지 못했어요."
+          }
+        }
+      }
+    },
+    "onboarding.account.recheck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 확인"
+          }
+        }
+      }
+    },
+    "onboarding.account.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky works through the AI service account you connect. You don't need a separate Picky account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky는 연결한 AI 서비스 계정으로 일해요. Picky 계정을 따로 만들 필요는 없어요."
+          }
+        }
+      }
+    },
+    "onboarding.account.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start your first task with Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky와 첫 작업을 시작해요"
+          }
+        }
+      }
+    },
+    "onboarding.backToSetup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to setup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비 화면으로 돌아가기"
+          }
+        }
+      }
+    },
+    "onboarding.failed.causeTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What we found"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인된 내용"
+          }
+        }
+      }
+    },
+    "onboarding.failed.checkAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check account status"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 상태 확인"
+          }
+        }
+      }
+    },
+    "onboarding.failed.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying again opens the sample page. Check what will be included, then send a new request yourself. Nothing is resent automatically."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도하면 예제 페이지가 열려요. 보낼 화면을 확인하고 새 요청을 직접 보내세요. 자동으로 다시 보내지는 않아요."
+          }
+        }
+      }
+    },
+    "onboarding.failed.retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        }
+      }
+    },
+    "onboarding.failed.subtitle.known": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your account connection, or open the sample page and send a new request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 연결을 확인하거나, 예제 페이지를 열어 새 요청을 보내 주세요."
+          }
+        }
+      }
+    },
+    "onboarding.failed.subtitle.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cause couldn't be determined. Check your account connection, or open the sample page and send a new request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원인은 확인하지 못했어요. 계정 연결을 확인하거나, 예제 페이지를 열어 새 요청을 보내 주세요."
+          }
+        }
+      }
+    },
+    "onboarding.failed.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't confirm the first reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 답변을 확인하지 못했어요"
+          }
+        }
+      }
+    },
+    "onboarding.footer.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도움말"
+          }
+        }
+      }
+    },
+    "onboarding.footer.retrySave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try saving again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 저장"
+          }
+        }
+      }
+    },
+    "onboarding.footer.saveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your setup progress."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진행 상황을 저장하지 못했어요."
+          }
+        }
+      }
+    },
+    "onboarding.footer.saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your setup progress is saved."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비한 내용은 저장돼요."
+          }
+        }
+      }
+    },
+    "onboarding.footer.settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정"
+          }
+        }
+      }
+    },
+    "onboarding.input.finishSetup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish connecting an AI account and granting permissions before sending."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 보내려면 AI 연결과 권한 설정을 먼저 마쳐 주세요."
+          }
+        }
+      }
+    },
+    "onboarding.model.checkFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t check available models. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용할 모델을 확인하지 못했어요. 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "onboarding.model.disconnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky is reconnecting. Try again once it is connected."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 다시 연결하고 있어요. 연결되면 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "onboarding.permission.accessibility.purpose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lets you call Picky with a shortcut from other apps."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 앱에서 단축키로 Picky를 불러와요."
+          }
+        }
+      }
+    },
+    "onboarding.permission.accessibility.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "손쉬운 사용"
+          }
+        }
+      }
+    },
+    "onboarding.permission.captureFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky couldn’t read the screen. Check Screen Recording in System Settings, then try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면을 읽지 못했어요. 시스템 설정에서 화면 기록 권한을 확인한 뒤 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "onboarding.permission.check": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인하기"
+          }
+        }
+      }
+    },
+    "onboarding.permission.microphone.purpose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hears your voice when you speak a request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "말로 요청할 때 목소리를 들어요."
+          }
+        }
+      }
+    },
+    "onboarding.permission.microphone.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마이크"
+          }
+        }
+      }
+    },
+    "onboarding.permission.openSettings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정 열기"
+          }
+        }
+      }
+    },
+    "onboarding.permission.screenContent.purpose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After Screen Recording is allowed, check that Picky can capture the screen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록을 허용한 뒤 화면을 캡처할 수 있는지 확인해요."
+          }
+        }
+      }
+    },
+    "onboarding.permission.screenContent.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen content"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 콘텐츠"
+          }
+        }
+      }
+    },
+    "onboarding.permission.screenRecording.purpose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes what you're looking at in a request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청에 지금 보는 화면을 포함해요."
+          }
+        }
+      }
+    },
+    "onboarding.permission.screenRecording.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록"
+          }
+        }
+      }
+    },
+    "onboarding.permission.speech.purpose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns what you say into text."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "말한 내용을 글로 바꿔요."
+          }
+        }
+      }
+    },
+    "onboarding.permission.speech.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Speech Recognition"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 음성 인식"
+          }
+        }
+      }
+    },
+    "onboarding.permissions.allGranted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All required permissions are allowed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "필요한 권한을 모두 허용했어요."
+          }
+        }
+      }
+    },
+    "onboarding.permissions.continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속"
+          }
+        }
+      }
+    },
+    "onboarding.permissions.progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld permissions allowed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한 %1$lld/%2$lld 허용됨"
+          }
+        }
+      }
+    },
+    "onboarding.permissions.remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow %lld more to continue."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개를 더 허용하면 계속할 수 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.permissions.screenRecordingFirst": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록 먼저"
+          }
+        }
+      }
+    },
+    "onboarding.permissions.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needed for voice input, shortcuts, and screen attachments. Each permission is requested only when you select it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성 입력, 단축키, 화면 첨부에 필요해요. 항목마다 직접 눌러야 허용을 요청해요."
+          }
+        }
+      }
+    },
+    "onboarding.permissions.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Mac permissions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 권한을 허용해 주세요"
+          }
+        }
+      }
+    },
+    "onboarding.practice.disclosure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The included screen and your request are sent to the connected AI service."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "포함한 화면과 요청은 연결한 AI 서비스로 전송돼요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.example.copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사했어요"
+          }
+        }
+      }
+    },
+    "onboarding.practice.example.copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy example"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예시 복사"
+          }
+        }
+      }
+    },
+    "onboarding.practice.example.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예시 요청"
+          }
+        }
+      }
+    },
+    "onboarding.practice.example.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize this page in three lines."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 페이지를 세 줄로 요약해 줘."
+          }
+        }
+      }
+    },
+    "onboarding.practice.previewCaption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sample page that opens in your browser looks like this."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 열리는 예제 페이지는 이렇게 생겼어요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.reopenSample": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen sample page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예제 페이지 다시 열기"
+          }
+        }
+      }
+    },
+    "onboarding.practice.skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip practice and start using Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연습 건너뛰고 바로 사용하기"
+          }
+        }
+      }
+    },
+    "onboarding.practice.status.preparing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing your request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 준비하는 중이에요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.status.sending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending your request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 보내는 중이에요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.status.waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the reply. It's saved to the conversation when it arrives."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답을 기다리는 중이에요. 답이 오면 대화에 저장돼요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.step1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the %@ shortcut to open Quick Input. You can change the shortcut in Settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 단축키로 빠른 입력을 열어요. 단축키는 설정에서 바꿀 수 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.step2": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The screen outlined in blue will be included with this request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파란 테두리로 표시된 화면이 이번 요청에 포함돼요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.step3": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the request, then press Return to send."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 확인하고 Return을 눌러 보내요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you request while the sample page is open, that screen is sent along."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예제 페이지를 연 채로 요청하면 그 화면이 함께 전달돼요."
+          }
+        }
+      }
+    },
+    "onboarding.practice.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a request with Quick Input"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠른 입력으로 요청해 보세요"
+          }
+        }
+      }
+    },
+    "onboarding.ready.account": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ connected. The model to use is confirmed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 연결됨. 사용할 모델을 확인했어요."
+          }
+        }
+      }
+    },
+    "onboarding.ready.account.noName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model to use is confirmed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용할 모델을 확인했어요."
+          }
+        }
+      }
+    },
+    "onboarding.ready.accountTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 계정"
+          }
+        }
+      }
+    },
+    "onboarding.ready.openSample": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open sample page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예제 페이지 열기"
+          }
+        }
+      }
+    },
+    "onboarding.ready.permissions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All %lld required permissions are allowed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "필수 권한 %lld개를 모두 허용했어요."
+          }
+        }
+      }
+    },
+    "onboarding.ready.permissionsTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac permissions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 권한"
+          }
+        }
+      }
+    },
+    "onboarding.ready.practiceDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a sample page without personal information in your browser. Check the screen you will send, then ask for a summary. You can try voice input later."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "개인정보 없는 예제 페이지를 브라우저에서 열어요. 보낼 화면을 확인하고 요약을 요청해 보세요. 음성 입력도 나중에 연습할 수 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.ready.practiceTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make your first request on a sample page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예제 페이지에서 첫 요청 해 보기"
+          }
+        }
+      }
+    },
+    "onboarding.ready.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your AI account and Mac permissions are confirmed. Try Picky with one small request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 계정과 Mac 권한을 확인했어요. 작은 요청 하나로 Picky를 써 봐요."
+          }
+        }
+      }
+    },
+    "onboarding.ready.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're all set"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비가 끝났어요"
+          }
+        }
+      }
+    },
+    "onboarding.reply.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 답변"
+          }
+        }
+      }
+    },
+    "onboarding.reply.openConversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View in conversation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화에서 다시 보기"
+          }
+        }
+      }
+    },
+    "onboarding.reply.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your request and the reply are saved to the conversation. You can reopen them there later."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방금 요청과 답은 대화에 저장됐어요. 나중에 대화에서 다시 열어 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.reply.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your first reply is here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 응답이 도착했어요"
+          }
+        }
+      }
+    },
+    "onboarding.reply.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can see the first reply again in the conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화에서 첫 답변을 다시 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.request.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request stopped. Open the sample page and send when you’re ready."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 멈췄어요. 예제 페이지를 열고 준비되면 다시 보내세요."
+          }
+        }
+      }
+    },
+    "onboarding.request.interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection stopped before a reply arrived. Check the conversation before sending again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변을 받기 전에 연결이 끊겼어요. 다시 보내기 전에 대화를 확인하세요."
+          }
+        }
+      }
+    },
+    "onboarding.request.noReply": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky finished without a reply. Check the conversation, or open the sample page and send a new request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답을 받지 못한 채 끝났어요. 대화를 확인하거나, 예제 페이지를 열어 새 요청을 보내 주세요."
+          }
+        }
+      }
+    },
+    "onboarding.restart.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 다시 열기"
+          }
+        }
+      }
+    },
+    "onboarding.restart.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you just allowed Screen Recording, Picky has to reopen to apply it. This step is saved, and setup picks up here when you reopen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록을 방금 허용했다면 Picky를 다시 열어야 적용돼요. 지금 단계는 저장되고, 다시 열면 이 화면에서 이어져요."
+          }
+        }
+      }
+    },
+    "onboarding.restart.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions you've already allowed aren't asked again. If work is in progress, Picky asks before closing."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 허용한 권한은 다시 묻지 않아요. 진행 중인 작업이 있으면 먼저 확인해요."
+          }
+        }
+      }
+    },
+    "onboarding.sample.addressLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예제 페이지"
+          }
+        }
+      }
+    },
+    "onboarding.sample.day1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day 1  Seongsu cafe street and pop-up stores"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1일차  성수동 카페 거리와 팝업 스토어"
+          }
+        }
+      }
+    },
+    "onboarding.sample.day2": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day 2  Gyeongbokgung and a walk through Bukchon"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2일차  경복궁과 북촌 산책"
+          }
+        }
+      }
+    },
+    "onboarding.sample.day3": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day 3  Han River park and a night market"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3일차  한강 공원과 야시장"
+          }
+        }
+      }
+    },
+    "onboarding.sample.day4": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day 4  Lunch, then a trip to the airport"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4일차  점심 먹고 공항으로 이동"
+          }
+        }
+      }
+    },
+    "onboarding.sample.language": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ko"
+          }
+        }
+      }
+    },
+    "onboarding.sample.openFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the sample page. Check your default browser and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예제 페이지를 열지 못했어요. 기본 브라우저를 확인하고 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "onboarding.sample.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seoul 4-day trip notes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서울 3박 4일 여행 메모"
+          }
+        }
+      }
+    },
+    "onboarding.saveFailed.continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue without saving"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 않고 계속"
+          }
+        }
+      }
+    },
+    "onboarding.saveFailed.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can start using Picky now. Setup may open again next time unless saving works."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 바로 Picky를 쓸 수 있어요. 저장하지 못하면 다음에 준비 화면이 다시 열릴 수 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.saveFailed.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your setup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비한 내용을 저장하지 못했어요"
+          }
+        }
+      }
+    },
+    "onboarding.shortcut.twice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ twice"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 두 번"
+          }
+        }
+      }
+    },
+    "onboarding.skip.start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start using Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바로 사용하기"
+          }
+        }
+      }
+    },
+    "onboarding.step.accessibility": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %1$lld, %2$@, %3$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld단계 %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "onboarding.step.account": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect AI"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 연결"
+          }
+        }
+      }
+    },
+    "onboarding.step.permissions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac permissions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 권한"
+          }
+        }
+      }
+    },
+    "onboarding.step.request": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 요청"
+          }
+        }
+      }
+    },
+    "onboarding.step.state.active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in progress"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진행 중"
+          }
+        }
+      }
+    },
+    "onboarding.step.state.attention": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "needs attention"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인 필요"
+          }
+        }
+      }
+    },
+    "onboarding.step.state.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료"
+          }
+        }
+      }
+    },
+    "onboarding.step.state.pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기 중"
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.back": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to account connection"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 연결로 돌아가기"
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.chatgpt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT subscription terms"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 구독 조건"
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.claude": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude subscription terms"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 구독 조건"
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue later"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나중에 이어하기"
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "열기"
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.return": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once you have an account, you can return to this step from Picky in the menu bar. The setup you've done so far is saved."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정을 준비한 뒤 메뉴 막대의 Picky에서 이 단계로 돌아올 수 있어요. 지금까지 한 준비는 저장돼요."
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.rowDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the service's information in your browser."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 서비스 안내를 열어요."
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky connects with a ChatGPT Plus or Pro account, or a Claude Pro or Max account. Check subscription terms and pricing with each service."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky는 ChatGPT Plus·Pro 또는 Claude Pro·Max 계정으로 연결해요. 구독 조건과 요금은 각 서비스에서 확인해 주세요."
+          }
+        }
+      }
+    },
+    "onboarding.unavailable.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You need an account to connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결할 계정이 필요해요"
+          }
+        }
+      }
+    },
+    "onboarding.waiting.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sign-in page is open. Finish signing in in your browser."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 페이지를 열었어요. 브라우저에서 로그인을 마쳐 주세요."
+          }
+        }
+      }
+    },
+    "onboarding.waiting.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can choose this after you finish or cancel the %@ connection."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 연결을 마치거나 취소한 뒤 선택할 수 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.waiting.reopen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen sign-in page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 페이지 다시 열기"
+          }
+        }
+      }
+    },
+    "onboarding.waiting.status": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing in"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 중"
+          }
+        }
+      }
+    },
+    "onboarding.waiting.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once you finish signing in, setup continues. You can't move on until you do."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인을 마치면 이어서 진행해요. 로그인하기 전에는 다음 단계로 넘어가지 않아요."
+          }
+        }
+      }
+    },
+    "onboarding.waiting.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in in your browser"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 로그인해 주세요"
           }
         }
       }

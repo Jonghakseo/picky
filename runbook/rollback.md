@@ -11,6 +11,10 @@
 - alpha는 Sparkle이 꺼져 있어 appcast 대상이 아니다. alpha 회수는 배포한 zip/패키지를 직접 거두는 수동 작업이다.
 - 업데이트 확인은 4시간마다, 앱 시작 20초 뒤 첫 확인이 돈다. Hub의 **Check for updates**나 앱 메뉴의 `Check for Updates…`로 바로 확인할 수도 있다. 자동 다운로드는 꺼져 있어, 사용자가 Hub의 **Update**를 눌러야 설치가 시작된다.
 
+## 0. 장애 감지
+
+관리자 Mac의 LaunchAgent `com.picky.distribution-health`가 10분마다 `scripts/check-distribution-health.py --skip-zip-layout`를 돌리고, 2회 연속 실패하면 릴리즈 Slack 채널에 `FAIL` 줄을 올린다. 계속 실패하면 6시간마다 다시 알리고, 복구되면 한 번 알린다. Mac이 오프라인이면 건너뛴다. 설치·해제·상태는 `scripts/install-distribution-health-monitor.sh install|uninstall|status`, 로그는 `~/Library/Logs/Picky/distribution-health.log`. launchd는 `~/Documents`를 읽지 못하므로 스크립트를 `~/Library/Application Support/PickyDistributionHealth/scripts`에 복사해 실행한다. 감시 스크립트를 고친 뒤에는 `install`을 다시 실행한다.
+
 ## 1. 신규 제안 중단: appcast 항목 제거
 
 `scripts/update-sparkle-appcast.py`는 항목을 추가하거나 같은 build number·채널 항목을 교체만 한다. **제거 모드는 없으므로** 릴리즈 스크립트가 하는 방식(`gh release download` → 수정 → `gh release upload --clobber`)으로 직접 편집한다.

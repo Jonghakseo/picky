@@ -82,7 +82,18 @@ Use `###` headings so they nest under the version heading on `/changelog/`. The 
 
 `src/analytics.ts` loads Google Tag Manager container `GTM-TKJ46NGF` (GA4 stream `G-SPEQCCSYWP`, in the maintainer's personal Google account) on every page: the landing page imports it directly, and Starlight pages get it through the `Head` override in `src/components/Head.astro`. Download links carry `data-download="<location>"` and push a `download_click` event with `download_location`.
 
-Analytics runs only when `location.hostname` is exactly `picky.day`. Previews, `astro dev`, and local previews send nothing.
+Analytics runs only when `location.hostname` is exactly `picky.day`. Previews, `astro dev`, and local previews send nothing. Team and test browsers opt out once by opening `https://picky.day/?picky_internal=1` (undo with `?picky_internal=0`); the flag stays in that browser's localStorage and the parameter is removed from the URL.
+
+### Download counts
+
+`download_click` in GA4 is intent: it misses visitors with content blockers and anyone who opens a dmg link directly. The download count of record comes from the server:
+
+```bash
+pnpm run downloads            # update ~/Documents/picky-metrics and print totals
+pnpm run downloads -- --dry   # print only
+```
+
+`scripts/download-stats.mjs` counts successful `GET` requests for any `*.dmg` on `dl.picky.day` per UTC day from Cloudflare's GraphQL Analytics API, excluding scripted clients, crawlers, link previewers, and the IPs in `~/Documents/picky-metrics/config.json` (`excludeIps`). It adds the GitHub release dmg `download_count` total, which covers downloads from before `dl.picky.day`. Cloudflare keeps about 30 days of this data; each run rewrites the last 28 days, so a weekly run keeps the record complete. The record holds counts only, never IP addresses. Authentication uses `CLOUDFLARE_API_TOKEN` when set, otherwise the `picky` cf profile token (refreshed through `cf auth whoami` when it is about to expire).
 
 `/privacy/` describes what the site and the app collect. Update it in both languages, and its `lastUpdated` date, whenever analytics, hosting, or any app network call changes.
 

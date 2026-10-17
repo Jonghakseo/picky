@@ -15,6 +15,8 @@
 | 사이트맵 | `/sitemap-index.xml`. 번역 없는 `/ko/` 대체 페이지는 제외. robots.txt에 등록하고 Search Console에 제출함 | `astro.config.mjs`, `public/robots.txt` |
 | 색인 제어 | 번역 없는 `/ko/` 페이지는 `noindex, follow`, hreflang 짝 제거. 404는 hreflang 없음 | `src/route-middleware.ts` |
 | 메타데이터 | 페이지별 description, canonical, 언어별 `og:image`(1920×1200). 랜딩에는 `WebSite`·`SoftwareApplication` JSON-LD | frontmatter, `route-middleware.ts`, `Landing.astro` |
+| 다운로드 집계 | Cloudflare의 `dl.picky.day` `*.dmg` 성공 응답(스크립트·봇·제외 IP 빼고)에 GitHub 릴리즈 dmg 수를 더함. 주 1회 자동 실행 | `pnpm run downloads`, `~/Documents/picky-metrics/` |
+| 내부 트래픽 | `?picky_internal=1`로 한 번 연 브라우저는 GA를 아예 불러오지 않음 | `src/analytics.ts` |
 | 자동 점검 | 깨진 링크, description 누락, 사이트맵·noindex 충돌, hreflang 오류를 잡음 | `pnpm check` (`scripts/check-site.mjs`) |
 
 ## 2. 기본 절차
@@ -111,6 +113,17 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 1. 다운로드 링크는 `data-download="<위치>"` 속성만 붙이면 `download_click`에 위치가 기록된다. 새 위치 이름은 짧은 영문 소문자로 짓는다.
 2. 새 이벤트가 필요하면 `src/analytics.ts`의 `track()`을 쓴다. GTM에 같은 이름의 맞춤 이벤트 트리거와 GA4 이벤트 태그를 만들고 게시한다. 보고서에서 나눠 볼 매개변수는 GA4 관리 > 맞춤 정의에 측정기준으로 등록한다.
 3. 수집 범위가 바뀌면 3.5절대로 안내를 고친다.
+
+### 3.10 다운로드 수 확인
+
+퀘스트나 보고에 쓰는 다운로드 수는 GA의 `download_click`이 아니라 서버 집계를 정본으로 한다. GA는 광고 차단기를 쓰는 방문자와 dmg 직링크로 받은 사람을 놓친다.
+
+1. `cd picky-day && pnpm run downloads`. 마지막 줄의 `Total downloads (quest count)`가 퀘스트 기준 숫자다.
+2. 기록은 `~/Documents/picky-metrics/downloads-daily.csv`(일별 Cloudflare 집계)와 `downloads-github.csv`(GitHub 누적 스냅숏)에 남는다. 이 폴더는 저장소 밖에 있으니 지우지 않는다.
+3. Cloudflare 데이터는 약 30일만 남는다. 4주 넘게 실행하지 않으면 그 사이 기록이 사라진다. 주간 예약 작업(`picky-day-download-stats`)이 실행되는지 가끔 확인한다.
+4. 본인 기기에서 받은 다운로드를 빼려면 그 기기의 공인 IP를 `config.json`의 `excludeIps`에 넣는다. 사무실 IP는 넣지 않는다. 같은 IP를 쓰는 동료 사용자까지 빠진다.
+5. 테스트 중인 브라우저는 `https://picky.day/?picky_internal=1`을 한 번 열어 GA에서 뺀다. 새 브라우저나 시크릿 창에서는 다시 해야 한다.
+6. 같은 사람이 여러 번 받은 것도 각각 센다. 사람 수에 가까운 값이 필요하면 `unique_ips` 열을 참고하되, 같은 사무실이나 같은 통신망을 쓰는 사람은 한 IP로 묶인다는 점을 감안한다.
 
 ## 4. SEO 유지 규칙
 

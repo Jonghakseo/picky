@@ -67,6 +67,15 @@ sidebar:
 
 Use `###` headings so they nest under the version heading on `/changelog/`. The `slug` keeps the dots in the URL (`/changelog/0.18.0/`). Only stable releases are listed. Copy Highlights and Changes from the GitHub release notes, without the GitHub compare link (the repository will go private). Automating this from `scripts/release-local.sh` is a planned follow-up.
 
+## Search (SEO)
+
+- **Search Console**: domain property `picky.day` in the maintainer's personal Google account, verified by a `google-site-verification=...` TXT record on the zone apex (comment "Google Search Console domain verification"). Deleting that record unverifies the property. It is linked to the GA4 property, so search queries appear in GA4 too.
+- **Sitemap**: `@astrojs/sitemap` writes `/sitemap-index.xml` with en/ko alternates; it is submitted in Search Console and listed in `public/robots.txt`. It is configured in `astro.config.mjs` instead of Starlight's built-in copy so `/ko/` fallback pages can be filtered out.
+- **Untranslated Korean pages**: Starlight serves English text at `/ko/...` when no Korean file exists. `src/route-middleware.ts` marks those `noindex, follow` and removes hreflang links between untranslated pairs, and the sitemap leaves them out, so each text is indexed once at its English URL. Adding a Korean file brings the page back automatically.
+- **Metadata**: every page has a description (manual pages use their first paragraph, generated in `picky-content.mjs`), a canonical URL, and a language-specific `og:image`. The landing page adds `WebSite` and `SoftwareApplication` JSON-LD. Pricing (`offers`) is left out until it is stated on the site.
+- **robots.txt**: `public/robots.txt` allows everything and points to the sitemap. Cloudflare's managed robots.txt prepends its content-signal comments on production.
+- **Previews** send `X-Robots-Tag: noindex` (see Previews).
+
 ## Analytics and privacy
 
 `src/analytics.ts` loads Google Tag Manager container `GTM-TKJ46NGF` (GA4 stream `G-SPEQCCSYWP`, in the maintainer's personal Google account) on every page: the landing page imports it directly, and Starlight pages get it through the `Head` override in `src/components/Head.astro`. Download links carry `data-download="<location>"` and push a `download_click` event with `download_location`.

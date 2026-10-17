@@ -1,0 +1,40 @@
+// SEO adjustments to Starlight's <head>, applied per page.
+//
+// - Untranslated Korean pages: Starlight serves the English text at /ko/...
+//   (a "fallback" page). Those duplicates get `noindex`, are left out of the
+//   sitemap (see astro.config.mjs), and lose their hreflang pairs, so search
+//   engines index each text once, at its English URL.
+// - Every page gets an og:image in its own language.
+import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
+import { getCollection } from "astro:content";
+
+let translatedIds: Promise<Set<string>> | undefined;
+
+/** Ids of English entries that have a Korean translation (`ko/<id>` exists). */
+function koreanTranslations(): Promise<Set<string>> {
+	translatedIds ??= getCollection("docs").then(
+		(entries) => new Set(entries.filter((e) => e.id.startsWith("ko/")).map((e) => e.id.slice(3))),
+	);
+	return translatedIds;
+}
+
+export const onRequest = defineRouteMiddleware(async (context) => {
+	const route = context.locals.starlightRoute;
+	const isKorean = route.lang === "ko";
+	const englishId = isKorean ? route.id.replace(/^ko\//, "") : route.id;
+	const translated = (await koreanTranslations()).has(englishId) || route.id === "404" || route.id === "ko/404";
+
+	if (route.isFallback) {
+		route.head.push({ tag: "meta", attrs: { name: "robots", content: "noindex, follow" } });
+	}
+	if (route.isFallback || !translated) {
+		route.head = route.head.filter((tag) => !(tag.tag === "link" && tag.attrs?.rel === "alternate" && tag.attrs.hreflang));
+	}
+
+	const image = isKorean ? "https://picky.day/images/ko/01-hero.jpg" : "https://picky.day/images/01-hero.jpg";
+	route.head.push(
+		{ tag: "meta", attrs: { property: "og:image", content: image } },
+		{ tag: "meta", attrs: { property: "og:image:width", content: "1920" } },
+		{ tag: "meta", attrs: { property: "og:image:height", content: "1200" } },
+	);
+});

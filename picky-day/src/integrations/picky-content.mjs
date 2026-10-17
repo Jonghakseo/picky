@@ -60,6 +60,37 @@ function resetDir(dir) {
 	mkdirSync(dir, { recursive: true });
 }
 
+/**
+ * A search-result description from the first prose paragraph: Markdown
+ * removed, cut at a sentence end within 160 characters when possible.
+ */
+function describe(markdown) {
+	const paragraph = markdown
+		.split(/\n\s*\n/)
+		.map((block) => block.trim())
+		.find((block) => block && !/^(#|\||-|\*|\d+\.|>|```|<)/.test(block));
+	if (!paragraph) return undefined;
+	const text = paragraph
+		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+		.replace(/[*_`]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	if (text.length <= 160) return text;
+	const cut = text.slice(0, 160);
+	const sentenceEnd = cut.lastIndexOf(". ");
+	return sentenceEnd > 60 ? cut.slice(0, sentenceEnd + 1) : `${cut.slice(0, cut.lastIndexOf(" "))}…`;
+}
+
+/** Pixel size of a GIF or PNG, read from its header. */
+function imageSize(file) {
+	try {
+		const header = readFileSync(file).subarray(0, 24);
+		if (header.toString("ascii", 0, 3) === "GIF") return { width: header.readUInt16LE(6), height: header.readUInt16LE(8) };
+		if (header.toString("ascii", 1, 4) === "PNG") return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
+	} catch {}
+	return undefined;
+}
+
 const stripNumber = (title) => title.replace(/^\d+(\.\d+)*\.?\s+/, "");
 
 /**
@@ -114,7 +145,11 @@ function generateManual() {
 	resetDir(paths.manualOut);
 	writeFileSync(
 		join(paths.manualOut, "index.md"),
-		frontmatter({ title: "User manual", sidebar: { label: "Overview", order: 0 } }) +
+		frontmatter({
+			title: "User manual",
+			description: "Every Picky screen, shortcut, and setting: Hub, voice and text input, Pickles and the Dock, conversations, and settings reference.",
+			sidebar: { label: "Overview", order: 0 },
+		}) +
 			rewriteLinks(intro.join("\n").trim()) +
 			"\n\n" +
 			sections.map((s) => `- [${s.title}](${MANUAL_BASE}/${s.slug}/)`).join("\n") +
@@ -123,7 +158,11 @@ function generateManual() {
 	sections.forEach((section, index) => {
 		writeFileSync(
 			join(paths.manualOut, `${section.slug}.md`),
-			frontmatter({ title: section.title, sidebar: { order: index + 1 } }) + rewriteLinks(section.body.join("\n").trim()) + "\n",
+			(() => {
+				const body = rewriteLinks(section.body.join("\n").trim());
+				const description = describe(body);
+				return frontmatter({ title: section.title, ...(description && { description }), sidebar: { order: index + 1 } }) + body + "\n";
+			})(),
 		);
 	});
 	return sections.length;
@@ -144,7 +183,7 @@ function generateGuides() {
 			const dir = join(out, guide.level);
 			mkdirSync(dir, { recursive: true });
 			const steps = guide.steps
-				.map((step) => {
+				.map((step, stepIndex) => {
 					const file = step.media?.[lang] ?? step.media?.en;
 					if (file && !copied.has(file)) {
 						const from = join(paths.guidesMedia, file);
@@ -152,8 +191,19 @@ function generateGuides() {
 						copied.add(file);
 					}
 					const caption = step.caption[lang] ?? step.caption.en;
+					if (!file) return caption;
 					// Empty alt: the caption right below already describes the step.
-					return `${file ? `![](/guides-media/${file})\n\n` : ""}${caption}`;
+					// Size and lazy loading keep these multi-MB GIFs from shifting the
+					// layout or blocking the first screen.
+					const size = imageSize(join(paths.guidesMedia, file));
+					const attrs = [
+						`src="/guides-media/${file}"`,
+						`alt=""`,
+						size && `width="${size.width}" height="${size.height}"`,
+						stepIndex > 0 && `loading="lazy"`,
+						`decoding="async"`,
+					].filter(Boolean);
+					return `<img ${attrs.join(" ")} />\n\n${caption}`;
 				})
 				.join("\n\n");
 			writeFileSync(

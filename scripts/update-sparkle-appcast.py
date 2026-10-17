@@ -34,11 +34,11 @@ def normalized_channel(raw: str) -> str:
     raise ValueError(f"unsupported release channel for Sparkle appcast: {raw!r}")
 
 
-def create_empty_appcast(repository: str) -> ET.ElementTree:
+def create_empty_appcast(repository: str, channel_link: str | None = None) -> ET.ElementTree:
     root = ET.Element("rss", {"version": "2.0"})
     channel = ET.SubElement(root, "channel")
     ET.SubElement(channel, "title").text = "Picky"
-    ET.SubElement(channel, "link").text = f"https://github.com/{repository}"
+    ET.SubElement(channel, "link").text = channel_link or f"https://github.com/{repository}"
     ET.SubElement(channel, "description").text = "Picky release feed"
     ET.SubElement(channel, "language").text = "en"
     return ET.ElementTree(root)
@@ -48,7 +48,9 @@ class AppcastError(ValueError):
     pass
 
 
-def load_or_create_appcast(path: Path, repository: str, *, require_existing: bool = False) -> ET.ElementTree:
+def load_or_create_appcast(
+    path: Path, repository: str, *, require_existing: bool = False, channel_link: str | None = None
+) -> ET.ElementTree:
     if path.exists() and path.stat().st_size > 0:
         return ET.parse(path)
     if require_existing:
@@ -56,7 +58,7 @@ def load_or_create_appcast(path: Path, repository: str, *, require_existing: boo
             f"existing appcast {path} is missing or empty; refusing to bootstrap a new feed "
             "over a published one"
         )
-    return create_empty_appcast(repository)
+    return create_empty_appcast(repository, channel_link)
 
 
 def appcast_channel(tree: ET.ElementTree) -> ET.Element:
@@ -170,9 +172,12 @@ def update_appcast(
     pub_date: str | None = None,
     require_existing: bool = False,
     require_no_shrink: bool = False,
+    channel_link: str | None = None,
 ) -> None:
     resolved_pub_date = pub_date or email.utils.formatdate(usegmt=True)
-    tree = load_or_create_appcast(appcast_path, repository, require_existing=require_existing)
+    tree = load_or_create_appcast(
+        appcast_path, repository, require_existing=require_existing, channel_link=channel_link
+    )
     keys_before = item_keys(tree)
     new_item = build_item(
         marketing_version=marketing_version,
@@ -193,6 +198,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Update Picky Sparkle appcast.xml")
     parser.add_argument("--appcast", required=True, type=Path)
     parser.add_argument("--repository", required=True, help="owner/repo, used for the appcast <link>")
+    parser.add_argument(
+        "--channel-link",
+        default=None,
+        help="<link> for a newly created feed (defaults to the GitHub repository URL)",
+    )
     parser.add_argument("--marketing-version", required=True)
     parser.add_argument("--build-number", required=True)
     parser.add_argument("--release-channel", required=True)
@@ -228,6 +238,7 @@ def main(argv: list[str]) -> int:
             pub_date=args.pub_date,
             require_existing=args.require_existing,
             require_no_shrink=args.require_no_shrink,
+            channel_link=args.channel_link,
         )
     except Exception as error:  # noqa: BLE001 - CLI should print concise failures
         print(f"update-sparkle-appcast: {error}", file=sys.stderr)

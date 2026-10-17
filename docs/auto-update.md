@@ -1,8 +1,11 @@
 # Auto-update Guide
 
 Picky uses [Sparkle 2](https://sparkle-project.org) for in-app updates. Updates
-are signed with EdDSA, hosted as GitHub Release assets, and delivered through a
-single appcast that splits stable and beta into channels.
+are signed with EdDSA, hosted on Cloudflare R2 behind `https://dl.picky.day`,
+and delivered through a single appcast that splits stable and beta into
+channels. Builds released before the R2 switch still read the GitHub
+`auto-update` feed, which the release workflow keeps updating until the repo
+goes private (`docs/private-distribution-migration.md`).
 
 ## Design summary
 
@@ -11,7 +14,7 @@ single appcast that splits stable and beta into channels.
 | Framework         | Sparkle 2 via SwiftPM (`https://github.com/sparkle-project/Sparkle`)               |
 | Signature         | EdDSA (`SUPublicEDKey` in `Info.plist`, private key in GitHub Secrets)             |
 | Update payload    | Notarized `.zip` (separate from the user-facing `.dmg`)                            |
-| Appcast hosting   | `appcast.xml` uploaded as a GitHub Release asset on a fixed tag (`auto-update`)    |
+| Appcast hosting   | `https://dl.picky.day/appcast.xml` (R2 bucket `picky-releases`, never edge-cached); legacy GitHub `auto-update` asset kept in sync during the transition |
 | Channels          | Single `appcast.xml` with explicit `<sparkle:channel>` tags on every item          |
 | stable on appcast | Items with `<sparkle:channel>stable</sparkle:channel>` only                        |
 | beta on appcast   | Items with `<sparkle:channel>beta</sparkle:channel>` only                          |

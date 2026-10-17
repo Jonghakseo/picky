@@ -1,0 +1,157 @@
+# Runbook: picky.day 콘텐츠 수정·배포·SEO 관리
+
+공식 사이트 `https://picky.day`의 내용을 바꾸고 배포할 때 따르는 절차다. 사이트 구조, 생성 방식, 배포 설정의 정본은 [picky-day/README.md](../picky-day/README.md)이고, 이 런북은 작업 순서, 변경 유형별 처리 항목, SEO 유지 규칙을 다룬다.
+
+## 1. 지금 갖춰진 것
+
+| 영역 | 상태 | 위치 |
+|---|---|---|
+| 사이트 | Astro + Starlight 정적 사이트, en(`/`)·ko(`/ko/`) | `picky-day/` |
+| 콘텐츠 원본 | 매뉴얼은 `docs/user-manual.md`, 가이드는 `Picky/Resources/hub-guides.json`과 `HubGuides/`에서 빌드 때 생성 | `src/integrations/picky-content.mjs` |
+| 언어 | `/` 첫 방문만 한국어 브라우저를 `/ko/`로 보냄. 문서 페이지는 안내 배너만 띄움. 사용자가 고른 언어를 기억함 | `src/components/Landing.astro`, `src/language*.ts` |
+| 미리보기 | `cf previews deploy <이름>` 실행 시 `https://<이름>.picky.day`에 올라가고 `noindex` 헤더가 붙음 | `cloudflare.config.ts`, `public/_headers` |
+| 분석 | GTM `GTM-TKJ46NGF`에서 GA4 `G-SPEQCCSYWP`로 보냄. `picky.day` 호스트에서만 동작. 다운로드 클릭은 `download_click`과 `download_location`으로 기록 | `src/analytics.ts` |
+| Search Console | 도메인 속성 `picky.day`. DNS TXT(`google-site-verification=...`)로 인증하고 GA4와 연결함 | Cloudflare DNS, Google 개인 계정 |
+| 사이트맵 | `/sitemap-index.xml`. 번역 없는 `/ko/` 대체 페이지는 제외. robots.txt에 등록하고 Search Console에 제출함 | `astro.config.mjs`, `public/robots.txt` |
+| 색인 제어 | 번역 없는 `/ko/` 페이지는 `noindex, follow`, hreflang 짝 제거. 404는 hreflang 없음 | `src/route-middleware.ts` |
+| 메타데이터 | 페이지별 description, canonical, 언어별 `og:image`(1920×1200). 랜딩에는 `WebSite`·`SoftwareApplication` JSON-LD | frontmatter, `route-middleware.ts`, `Landing.astro` |
+| 자동 점검 | 깨진 링크, description 누락, 사이트맵·noindex 충돌, hreflang 오류를 잡음 | `pnpm check` (`scripts/check-site.mjs`) |
+
+## 2. 기본 절차
+
+어떤 변경이든 이 순서로 한다. 운영 배포는 사용자가 배포를 요청했을 때만 한다.
+
+1. **수정**: 아래 3절에서 변경 유형에 맞는 파일을 고친다. 생성된 파일(`src/content/docs/docs/manual/`, `src/content/docs/{,ko/}guides/`, `public/guides-media/`)은 고치지 않는다. 다음 빌드에서 덮어쓰인다.
+2. **빌드와 점검**:
+   ```bash
+   cd picky-day
+   pnpm typecheck
+   pnpm exec astro build
+   pnpm check
+   ```
+   `pnpm check`가 실패하면 고치고 다시 돌린다. 경고를 무시하고 배포하지 않는다.
+3. **눈으로 확인**: `pnpm dev`로 바뀐 페이지를 en과 ko로 각각 연다. 화면이 바뀌었으면 라이트·다크 모드에서도 본다.
+4. **미리보기**: `pnpm exec cf previews deploy <이름>`. 이름은 브랜치명이나 작업명으로 짓고, `ko`·`en`·`www`처럼 실제 경로나 하위 도메인으로 쓸 만한 이름은 피한다. 받은 URL을 사용자에게 넘긴다.
+5. **운영 배포**: `pnpm run deploy`. `run`을 빼면 같은 이름의 pnpm 내장 명령이 실행된다.
+6. **배포 후 확인**: 5절의 명령으로 운영 응답을 확인한다.
+7. **정리**: 미리보기가 더 필요 없으면 `pnpm exec cf previews delete <이름>`. 커밋은 `.agents/skills/picky-commit/SKILL.md`를 따른다.
+
+## 3. 변경 유형별 처리
+
+### 3.1 사용자 매뉴얼 (`docs/user-manual.md`)
+
+매뉴얼은 저장소의 문서이면서 사이트의 `/docs/manual/` 페이지다. 고치면 다음 배포 때 그대로 공개된다.
+
+- `## N. 제목`이 페이지 하나가 된다. 장 순서와 번호 형식을 유지한다.
+- **장 제목을 바꾸면 URL이 바뀐다**(`/docs/manual/<제목 slug>/`). 같은 커밋에서 `picky-day/public/_redirects`에 `옛경로 새경로 301`을 추가한다. 하위 제목(`###`)을 바꾸면 그 앵커로 걸린 외부 링크만 끊기므로 리디렉션은 필요 없다.
+- 매뉴얼 안 링크는 `[...](#52-tasks-and-pickle-choices)`처럼 원래 단일 파일 기준 앵커로 쓴다. 생성기가 새 페이지 주소로 바꿔 준다. `docs/` 안의 다른 내부 문서 링크는 공개되지 않으므로 텍스트만 남는다.
+- **각 장의 첫 문단이 검색 결과 설명(description)이 된다.** 장을 새로 쓰거나 첫 문단을 바꿀 때는 첫 문단을 그 장의 요약으로 쓴다. 표나 목록으로 시작하지 않는다.
+- 공개 문서이므로 내부 계획, 미완성 기능, 개발자용 우회법, 내부 경로를 쓰지 않는다. 저장소 관리자용 메모는 `<!-- -->` 주석으로 남긴다(생성기가 지운다).
+- 한국어 번역을 추가하려면 `picky-day/src/content/docs/ko/docs/manual/<slug>.md`에 손으로 쓴다. 이 파일은 영어 원문이 바뀌어도 자동으로 따라가지 않으므로, 영어 장을 고칠 때 한국어 파일도 함께 고친다. 번역이 생기면 `noindex`, 사이트맵 제외, hreflang 처리가 자동으로 풀린다.
+
+### 3.2 가이드 (`Picky/Resources/hub-guides.json`)
+
+가이드 제작과 검수는 [runbook/hub-guides.md](hub-guides.md)를 따른다. 사이트 쪽에서 추가로 볼 것은 다음과 같다.
+
+- URL은 `/guides/<level>/<id>/`다. **`id`를 바꾸거나 레벨을 옮기면 URL이 바뀐다.** `_redirects`에 en과 ko 경로를 둘 다 추가한다.
+- 가이드 `summary`가 그 페이지의 description이 된다. 한 문장으로, 무엇을 할 수 있는지 쓴다.
+- GIF 용량이 페이지 속도를 좌우한다. 첫 단계 이미지만 즉시 불러오고 나머지는 지연 로딩되지만, 하나가 1.5MB를 넘지 않게 한다는 가이드 런북의 기준을 지킨다.
+- `kind: "update"` 항목은 사이트에 실리지 않는다. 사이트의 업데이트 내역은 3.3절로 따로 관리한다.
+
+### 3.3 릴리즈 노트 (`src/content/docs/changelog/`)
+
+정식(stable) 릴리즈를 배포한 뒤 사이트에도 올린다. beta는 올리지 않는다.
+
+1. `picky-day/src/content/docs/changelog/<version>.md`를 만든다. 형식은 README "Adding a release to the changelog"를 따른다(`slug: changelog/<version>`, `releaseDate`, `description`, `sidebar.hidden: true`, `###` 제목).
+2. 내용은 GitHub 릴리즈 노트의 Highlights와 Changes를 옮긴다. GitHub compare 링크, 빌드 메타데이터 블록, 내부 파이프라인 설명(릴리즈 스크립트, CI 게이트 등 사용자와 무관한 항목)은 뺀다.
+3. 한국어 업데이트 페이지(`/ko/changelog/`)는 같은 목록을 자동으로 보여 주므로 따로 만들지 않는다. 개별 버전 페이지는 영어만 있고 `/ko/` 쪽은 `noindex`다.
+4. 2절 절차대로 점검하고 배포한다.
+
+### 3.4 직접 쓴 페이지 (다운로드, 시작하기, 개인정보 처리 안내)
+
+- en과 ko 파일을 **항상 함께** 고친다. 한쪽만 고치면 두 언어가 서로 다른 사실을 말하게 된다.
+- 앱 화면의 버튼·메뉴 이름은 `Picky/Resources/Localizable.xcstrings`의 실제 문자열과 같게 쓴다(예: Grant는 `허용하기`, Check Now는 `지금 확인`). 문구 규칙은 [design/UX_WRITING.md](../design/UX_WRITING.md)를 따른다.
+- frontmatter의 `description`을 빼먹지 않는다. 빠지면 `pnpm check`가 실패한다.
+
+### 3.5 개인정보 처리 안내 (`privacy.md`, `ko/privacy.md`)
+
+다음 중 하나라도 바뀌면 안내를 고친다. en·ko 둘 다 고치고 `lastUpdated` 날짜를 바꾼다.
+
+- 사이트의 분석·추적: GTM 태그 추가, GA 설정(Google 신호, 광고 기능, 데이터 보관 기간), 새 쿠키, 새 외부 스크립트.
+- 앱이 Picky 운영 주소로 보내는 네트워크 요청: 업데이트 확인, 피드백, 휴대폰 접속, 새로 생기는 요청.
+- 호스팅·다운로드 제공 업체.
+- 문의 경로.
+
+GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수집 범위를 바꾼다. GTM 게시 전에 이 안내부터 확인한다.
+
+### 3.6 새 페이지 추가
+
+1. `picky-day/src/content/docs/<경로>.md`(영어)와 `src/content/docs/ko/<경로>.md`(한국어)를 만든다. 한국어를 바로 못 쓰면 영어만 만들어도 된다. 그동안 `/ko/` 쪽은 영어 본문과 `noindex`로 나간다.
+2. frontmatter에 `title`과 `description`을 쓴다.
+3. 사이드바에 넣으려면 `astro.config.mjs`의 `sidebar`에 추가한다. 자동 생성 그룹(매뉴얼, 가이드 레벨) 안이면 따로 할 일이 없다.
+4. 랜딩이나 다른 페이지에서 링크할 때는 en은 `/경로/`, ko는 `/ko/경로/`로 각각 건다.
+
+### 3.7 페이지 이동·삭제
+
+- **URL은 계약이다.** 출시된 앱, 외부 글, 검색 결과가 옛 주소를 들고 있다. 옮기거나 지울 때 같은 커밋에서 `public/_redirects`에 `옛경로 새경로 301`을 추가한다. 지운 페이지는 가장 가까운 상위 페이지로 보낸다.
+- en과 ko 경로를 둘 다 적는다.
+- 사이트맵은 다음 빌드에서 자동으로 갱신된다. Search Console에서 따로 삭제 요청을 하지 않는다.
+- 앱이 여는 주소(재설치 링크, 공유 버튼, Hub에서 여는 문서 링크)를 바꾸려면 앱 코드에서 해당 URL을 `rg -n "picky.day" Picky`로 찾아 영향부터 확인한다.
+
+### 3.8 랜딩 페이지 (`src/components/Landing.astro`)
+
+- en과 ko 문구가 한 파일의 `copy` 객체에 같이 있다. 한쪽만 고치지 않는다.
+- 스크린샷은 `assets/screenshots/en/`과 `assets/screenshots/ko/`의 복사본이다(`public/images/`, `public/images/ko/`). 원본이 바뀌면 같이 복사한다.
+- 대표 이미지(`01-hero.jpg`)의 크기가 1920×1200에서 바뀌면 `Landing.astro`와 `src/route-middleware.ts`의 `og:image:width`/`height`도 고친다.
+- Picky의 가격 정책이 사이트에 공개되면 `Landing.astro`의 JSON-LD `SoftwareApplication`에 `offers`를 추가한다. 공개 전에는 넣지 않는다.
+- `<head>` 맨 앞의 리디렉션 스크립트는 `/`에서만 돈다. `/ko/`나 다른 페이지에 리디렉션을 추가하지 않는다. 검색 크롤러와 공유 링크가 꼬인다.
+
+### 3.9 분석 이벤트 추가
+
+1. 다운로드 링크는 `data-download="<위치>"` 속성만 붙이면 `download_click`에 위치가 기록된다. 새 위치 이름은 짧은 영문 소문자로 짓는다.
+2. 새 이벤트가 필요하면 `src/analytics.ts`의 `track()`을 쓴다. GTM에 같은 이름의 맞춤 이벤트 트리거와 GA4 이벤트 태그를 만들고 게시한다. 보고서에서 나눠 볼 매개변수는 GA4 관리 > 맞춤 정의에 측정기준으로 등록한다.
+3. 수집 범위가 바뀌면 3.5절대로 안내를 고친다.
+
+## 4. SEO 유지 규칙
+
+- **DNS TXT 레코드를 지우지 않는다.** Cloudflare `picky.day` 영역의 `google-site-verification=...` TXT(주석 "Google Search Console domain verification")가 Search Console 인증의 근거다. 지우면 인증이 풀리고 데이터 접근이 끊긴다.
+- **번역 없는 `/ko/` 페이지는 색인하지 않는다.** 미들웨어와 사이트맵 필터가 자동으로 처리한다. 이 규칙을 끄면 같은 영어 본문이 두 주소로 색인돼 중복 콘텐츠가 된다.
+- **미리보기는 색인하지 않는다.** `public/_headers`의 `https://:preview.picky.day/*` 규칙을 지우지 않는다.
+- **페이지마다 고유한 title과 description을 둔다.** 같은 제목의 페이지가 둘 생기면 하나를 구체적으로 바꾼다.
+- **robots.txt의 `Sitemap:` 줄을 유지한다.** Cloudflare가 운영 robots.txt 앞에 콘텐츠 신호 주석을 붙이는 것은 정상이다.
+- **Starlight 기본 사이트맵을 다시 켜지 않는다.** `astro.config.mjs`에서 `@astrojs/sitemap`을 직접 설정해야 `/ko/` 대체 페이지를 거를 수 있다.
+
+## 5. 배포 후 확인
+
+```bash
+for u in / /ko/ /docs/getting-started/ /ko/docs/getting-started/ /guides/ /changelog/ /privacy/ /sitemap-index.xml /robots.txt; do
+  curl -s -o /dev/null -w "$u %{http_code}\n" https://picky.day$u
+done
+curl -s -o /dev/null -w "/nope %{http_code}\n" https://picky.day/nope               # 404
+curl -sI https://picky.day/Picky.dmg | grep -i location                              # dl.picky.day
+curl -sI https://picky.day/ | grep -ci x-robots                                     # 0 (운영에는 noindex 없음)
+curl -s -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" \
+  -o /dev/null -w "googlebot %{http_code}\n" https://picky.day/sitemap-0.xml         # 200
+```
+
+URL을 옮겼다면 옛 주소가 301로 새 주소를 가리키는지 `curl -sI`로 확인한다.
+
+새 페이지나 크게 바뀐 페이지를 빨리 반영하고 싶으면 Search Console의 URL 검사에서 해당 URL의 "색인 생성 요청"을 누른다. 사이트맵은 다시 제출하지 않아도 Google이 주기적으로 다시 읽는다.
+
+## 6. 정기 점검 (월 1회 또는 큰 릴리즈 뒤)
+
+| 어디서 | 무엇을 |
+|---|---|
+| Search Console > Sitemaps | `sitemap-index.xml` 상태가 "성공"이고 발견된 URL 수가 사이트맵 URL 수(`pnpm check` 출력의 `sitemap N`)와 비슷한지 |
+| Search Console > 페이지 | "색인이 생성되지 않음" 사유. `/ko/` 대체 페이지가 `noindex`로 빠진 것은 정상, 그 외 사유는 조사 |
+| Search Console > 실적 | 노출·클릭이 많은 검색어. 찾는 내용이 문서에 없으면 매뉴얼이나 가이드 보강 후보 |
+| Search Console > 핵심 웹 지표 | 느린 URL. 대개 GIF가 많은 가이드 페이지 |
+| GA4 | `page_view`, `download_click`(주요 이벤트), `download_location`별 비율 |
+
+## 7. 알려진 함정
+
+- **오래된 Build Output 업로드**: `cf build`는 `astro build`를 실행만 하고 Cloudflare Build Output을 만들지 않는다. `src/integrations/cloudflare-build-output.mjs`가 `dist/`에서 만들어 준다. 이 통합을 빼거나 순서를 바꾸면 `cf deploy`가 예전 `.cloudflare/output`을 그대로 올린다. 의심되면 `.cloudflare/output/v0/workers/default/assets/index.html`이 방금 빌드와 같은지 본다.
+- **도메인 설정 반영 시점**: `cloudflare.config.ts`의 `domains`(미리보기 허용 포함)는 `cf deploy`나 `cf workers triggers deploy`로만 반영된다. 미리보기 배포만으로는 바뀌지 않는다.
+- **미리보기 이름 충돌**: 미리보기는 `<이름>.picky.day`를 쓴다. `dl`처럼 이미 쓰는 하위 도메인 이름은 쓰지 않는다.
+- **분석 테스트**: 분석은 `picky.day`에서만 돈다. 미리보기나 로컬에서는 GA에 아무것도 가지 않는 것이 정상이다. 운영에서 확인할 때는 GA4 DebugView나 GTM 미리보기를 쓴다.
+- **빌드 경고**: `The collection "i18n" does not exist or is empty`는 UI 번역 덮어쓰기를 쓰지 않아서 나오는 경고이고 무시해도 된다.

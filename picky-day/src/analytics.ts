@@ -1,10 +1,15 @@
-// Google Tag Manager for the landing page only. The Picky app itself sends no
-// telemetry; this script never ships inside Picky.app.
+// Google Tag Manager for the picky.day website only. The Picky app itself
+// sends no telemetry; this script never ships inside Picky.app.
 //
 // The container ID is public (it appears in the page source), so it lives here
 // rather than in a git-ignored .env file that a fresh checkout would lack.
 // Leave it empty to disable GTM entirely.
 const GTM_ID = "GTM-TKJ46NGF";
+
+// Only the production host is measured. Previews (*.picky.day), `astro dev`,
+// and `astro preview` load nothing, so test traffic never reaches GA4.
+const MEASURED_HOST = "picky.day";
+const enabled = Boolean(GTM_ID) && location.hostname === MEASURED_HOST;
 
 type DataLayerEvent = Record<string, unknown>;
 
@@ -15,13 +20,13 @@ declare global {
 }
 
 export function track(event: string, params: DataLayerEvent = {}): void {
-	if (!GTM_ID) return;
+	if (!enabled) return;
 	window.dataLayer ??= [];
 	window.dataLayer.push({ event, ...params });
 }
 
 function loadTagManager(): void {
-	if (!GTM_ID) return;
+	if (!enabled) return;
 	window.dataLayer ??= [];
 	window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
 	const script = document.createElement("script");

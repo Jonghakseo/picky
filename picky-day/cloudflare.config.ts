@@ -1,6 +1,6 @@
 import { defineConfig } from "cf/config";
 
-// Assets-only Worker: Vite builds index.html + public/ and cf deploys them.
+// Assets-only Worker: `cf build` runs `astro build` and cf deploys dist/.
 // The download files themselves live in the R2 bucket behind dl.picky.day.
 export default defineConfig({
 	accountId: "7232a7fd7726b6f888a5e2cfa5b87917",
@@ -11,7 +11,9 @@ export default defineConfig({
 			htmlHandling: "auto-trailing-slash",
 			notFoundHandling: "404-page",
 		},
-		domains: ["picky.day"],
+		// Production on picky.day; `cf previews deploy <name>` serves Previews on
+		// subdomains of picky.day (see README "Previews").
+		domains: [{ hostname: "picky.day", production: true, previews: true }],
 		// No workers.dev subdomain is registered on this account.
 		workersDev: false,
 		previewUrls: false,

@@ -3,15 +3,20 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "cf dev",
+		"dev": "astro dev",
 		"build": "cf build",
+		"preview:deploy": "cf previews deploy",
 		"deploy": "cf deploy",
-		"typecheck": "tsc"
+		"typecheck": "astro sync && tsc --noEmit"
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "beta",
+		"@cloudflare/build-output-utils": "0.9.3",
+		"@cloudflare/config": "0.27.0",
 		"cf": "^1.0.0-beta.18",
-		"typescript": "^7.0.2",
-		"vite": "^8.3.0"
+		"typescript": "^7.0.2"
+	},
+	"dependencies": {
+		"@astrojs/starlight": "^0.42.6",
+		"astro": "^7.4.0"
 	}
 }

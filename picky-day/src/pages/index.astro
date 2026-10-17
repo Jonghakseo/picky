@@ -1,3 +1,9 @@
+---
+// Landing page. Kept outside Starlight so it can use its own full-width layout;
+// every other page on the site is a Starlight page.
+import "../styles/landing.css";
+---
+
 <!doctype html>
 <html lang="en">
 	<head>
@@ -9,10 +15,17 @@
 		<meta property="og:description" content="A macOS client for local Pi sessions, right beside your cursor." />
 		<meta property="og:image" content="https://picky.day/images/01-hero.jpg" />
 		<meta property="og:url" content="https://picky.day" />
+		<link rel="canonical" href="https://picky.day/" />
 		<link rel="icon" href="/images/logo.svg" type="image/svg+xml" />
-		<link rel="stylesheet" href="/src/style.css" />
 	</head>
 	<body>
+		<nav class="site-nav" aria-label="Site">
+			<a href="/docs/getting-started/">Docs</a>
+			<a href="/guides/">Guides</a>
+			<a href="/changelog/">Updates</a>
+			<a href="/ko/docs/getting-started/" lang="ko">한국어</a>
+		</nav>
+
 		<header class="hero">
 			<img class="logo" src="/images/logo.svg" alt="Picky" width="200" />
 			<p class="tagline">A macOS client for local Pi sessions, right beside your cursor.</p>
@@ -59,14 +72,24 @@
 			</section>
 
 			<section class="privacy">
-				<p>Picky is the client layer for local Pi sessions and sends no separate telemetry. The models and tools you choose may still use the network.</p>
+				<p>
+					The Picky app sends no telemetry. The models and tools you choose may still use the network. This website uses
+					Google Analytics to count visits and downloads; see the <a href="/privacy/">privacy notice</a>.
+				</p>
 			</section>
 		</main>
 
 		<footer>
 			<a href="https://dl.picky.day/Picky.dmg" data-download="footer">Download Picky</a>
+			<p class="footer-links">
+				<a href="/docs/getting-started/">Docs</a> · <a href="/guides/">Guides</a> · <a href="/changelog/">Updates</a> ·
+				<a href="/privacy/">Privacy</a>
+			</p>
 		</footer>
 
-		<script type="module" src="/src/main.ts"></script>
+		<script>
+			import "../analytics.ts";
+			import "../landing-version.ts";
+		</script>
 	</body>
 </html>

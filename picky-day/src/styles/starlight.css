@@ -1,0 +1,11 @@
+/* Match the landing page's Action Blue (#0a84ff) in both color schemes. */
+:root {
+	--sl-color-accent-low: #00234a;
+	--sl-color-accent: #0a84ff;
+	--sl-color-accent-high: #b8dcff;
+}
+:root[data-theme="light"] {
+	--sl-color-accent-low: #cfe6ff;
+	--sl-color-accent: #0066d6;
+	--sl-color-accent-high: #00315f;
+}

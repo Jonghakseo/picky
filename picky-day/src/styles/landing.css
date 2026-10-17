@@ -60,6 +60,19 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
 .tour figcaption b { color: var(--text); }
 
 .privacy { max-width: 44rem; margin: 3rem auto; color: var(--muted); text-align: center; }
+.privacy a { color: inherit; }
+
+.site-nav {
+	display: flex;
+	justify-content: flex-end;
+	gap: 1.25rem;
+	padding: 1rem 1.5rem 0;
+	font-size: 0.9rem;
+}
+.site-nav a { color: var(--muted); text-decoration: none; }
+.site-nav a:hover { color: var(--text); }
 
 footer { text-align: center; padding: 2rem 1.5rem 4rem; }
 footer a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.footer-links { margin-top: 1rem; color: var(--muted); font-size: 0.875rem; }
+.footer-links a { color: var(--muted); font-weight: 400; }

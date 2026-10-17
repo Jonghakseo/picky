@@ -41,13 +41,13 @@ struct PickyAgentBubbleView: View {
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .leading)
-            Spacer(minLength: PickyConversationBubbleLayout.oppositeSideReserve)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var bubbleMaxWidth: CGFloat {
-        PickyConversationBubbleLayout.maxBubbleWidth(forDetailWidth: pickyHUDDetailWidth)
+        PickyConversationBubbleLayout.agentMaxBubbleWidth(forDetailWidth: pickyHUDDetailWidth)
     }
 
     /// LLM replies always render in full, with no show-more / collapse toggle.

@@ -68,6 +68,14 @@ enum PickyConversationBubbleLayout {
         return quantized(min(relativeWidth, narrativeMaxWidth))
     }
 
+    /// LLM replies carry most of the reading in a card, so they skip the relative
+    /// fraction and the opposite-side reserve and use the whole content column.
+    /// The surface still keeps its own hover-time strip, and the user bubble's
+    /// leading reserve keeps the two sides distinguishable.
+    static func agentMaxBubbleWidth(forDetailWidth detailWidth: CGFloat) -> CGFloat {
+        maxBubbleWidth(forDetailWidth: detailWidth, fraction: 1, oppositeSideReserve: 0)
+    }
+
     /// Snaps down so a quantized cap never exceeds the width the caller offered.
     static func quantized(_ width: CGFloat, quantum: CGFloat = widthQuantum) -> CGFloat {
         guard quantum > 0, width > quantum else { return width }

@@ -64,13 +64,13 @@ Keep metadata identical across languages. `order` is a unique positive reading-o
 
 ## Re-render
 
-Needs Xcode 16.3, `ffmpeg`, and a Debug build in `/private/tmp/PickyAgentDD` that is newer than every `Picky/**/*.swift` file (the script checks this). Build first if needed:
+Needs Xcode 16.3, `ffmpeg`, and a Debug build in `~/Library/Caches/Picky/AgentDD` that is newer than every `Picky/**/*.swift` file (the script checks this). Build first if needed:
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
   xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath /private/tmp/PickyAgentDD build
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build
 
 tools/hub-guides/render-hub-guides.sh --validate-catalog # compile/check clips, no rendering
 tools/hub-guides/render-hub-guides.sh          # ko and en
@@ -101,7 +101,7 @@ If other `xcodebuild` runs keep the shared DerivedData busy, render from a froze
 
 ```bash
 SNAP="$(mktemp -d /private/tmp/PickyGuideDD.XXXXXX)"
-mkdir -p "$SNAP/Build/Products" && cp -cR /private/tmp/PickyAgentDD/Build/Products/Debug "$SNAP/Build/Products/"
+mkdir -p "$SNAP/Build/Products" && cp -cR "$HOME/Library/Caches/Picky/AgentDD/Build/Products/Debug" "$SNAP/Build/Products/"
 PICKY_DERIVED_DATA_PATH="$SNAP" GUIDE_ALLOW_STALE=1 tools/hub-guides/render-hub-guides.sh
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u -R "$SNAP"; rm -rf "$SNAP"
 ```

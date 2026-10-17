@@ -35,7 +35,7 @@ fi
 HOST_ARCH="$(uname -m)"
 DESTINATION="${PICKY_XCODE_DESTINATION:-platform=macOS,arch=${HOST_ARCH}}"
 # Reuse the agent cache instead of contending with a GUI Xcode build.
-DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-/private/tmp/PickyAgentDD}"
+DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}"
 
 # shellcheck source=scripts/lib/pinned-toolchain.sh
 . "$SCRIPT_ROOT/scripts/lib/pinned-toolchain.sh"

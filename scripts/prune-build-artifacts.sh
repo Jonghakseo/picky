@@ -15,7 +15,9 @@ usage() {
   cat <<'EOF'
 Usage: prune-build-artifacts.sh [--apply] [--keep-hours N] [--root DIR]
 
-Lists (default) or removes stale Picky DerivedData directories.
+Lists (default) or removes stale temporary Picky DerivedData directories.
+The persistent ~/Library/Caches/Picky/AgentDD is outside the default scan.
+The legacy PickyAgentDD name is always excluded; retire it manually.
 
   --apply         perform the unregister + delete; without it, dry-run only
   --keep-hours N  protect directories modified within N hours (default 24)
@@ -38,17 +40,23 @@ if [[ ! -x "${LSREGISTER}" ]]; then
   exit 1
 fi
 
-# An in-flight build keeps touching its DerivedData, so the keep-hours mtime
-# filter below already excludes it. Warn rather than refuse.
-if pgrep -x xcodebuild >/dev/null 2>&1; then
-  echo "note: xcodebuild is running; directories it touched are protected by --keep-hours" >&2
+# Descendant writes need not update the root mtime. It is not a build lock.
+# Fail closed for deletion; dry runs remain available during builds.
+process_status=0
+pgrep -x xcodebuild >/dev/null 2>&1 || process_status=$?
+if [[ ${process_status} -ne 1 ]]; then
+  if [[ ${APPLY} -eq 1 ]]; then
+    echo "refusing to prune: xcodebuild is running or its status could not be checked" >&2
+    exit 1
+  fi
+  echo "note: xcodebuild is running or its status could not be checked; dry run only" >&2
 fi
 
 candidates=()
 while IFS= read -r dir; do
   [[ -d "${dir}/Build/Products" ]] && candidates+=("${dir}")
 done < <(find "${SCAN_ROOT}" -maxdepth 1 -type d -name '*[Pp]icky*' \
-  -mmin "+$((KEEP_HOURS * 60))" 2>/dev/null | sort)
+  ! -name 'PickyAgentDD' -mmin "+$((KEEP_HOURS * 60))" 2>/dev/null | sort)
 
 if [[ ${#candidates[@]} -eq 0 ]]; then
   echo "nothing to prune under ${SCAN_ROOT} (keep-hours=${KEEP_HOURS})"

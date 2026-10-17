@@ -11,6 +11,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Wrap Korean at word boundaries, not between syllables. */
+:lang(ko) { word-break: keep-all; }
 body { margin: 0; }
 img { max-width: 100%; height: auto; display: block; }
 

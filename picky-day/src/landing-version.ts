@@ -9,6 +9,7 @@ fetch("https://dl.picky.day/latest.json", { cache: "no-store" })
 	.then((response) => (response.ok ? (response.json() as Promise<Latest>) : null))
 	.then((latest) => {
 		if (!latest?.version || !label) return;
-		label.textContent = `Version ${latest.version} · `;
+		const prefix = document.documentElement.lang.startsWith("ko") ? "버전" : "Version";
+		label.textContent = `${prefix} ${latest.version} · `;
 	})
 	.catch(() => {});

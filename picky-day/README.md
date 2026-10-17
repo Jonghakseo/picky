@@ -10,7 +10,7 @@ This directory is its own pnpm root (`pnpm-workspace.yaml`), so its dependencies
 
 | URL | Source | Languages |
 | --- | --- | --- |
-| `/` | `src/pages/index.astro` (own layout, not Starlight) | en |
+| `/`, `/ko/` | `src/components/Landing.astro` (own layout, not Starlight), mounted by `src/pages/index.astro` and `src/pages/ko/index.astro` | en, ko |
 | `/download/` | `src/content/docs/download.mdx`, `ko/download.mdx` | en, ko |
 | `/docs/getting-started/` | `src/content/docs/docs/getting-started.md`, `ko/...` | en, ko |
 | `/guides/...` | Generated from `Picky/Resources/hub-guides.json` | en, ko |
@@ -20,6 +20,16 @@ This directory is its own pnpm root (`pnpm-workspace.yaml`), so its dependencies
 | `/404.html` | Starlight | en, ko |
 
 Korean pages live under `/ko/`. When a Korean page is missing, Starlight serves the English page at the `/ko/` URL with a "not translated yet" notice, so links never break.
+
+## Languages
+
+Each language has its own URL (`/path` and `/ko/path`), and every page lists both in `hreflang` links. Language handling never hides a page behind the browser setting:
+
+- **Landing redirect**: only `/` redirects. An inline script at the top of its `<head>` sends a visitor to `/ko/` when the browser prefers Korean (the first of `navigator.languages` that is `ko*` or `en*`), the visitor has not chosen a language, and they did not arrive from another picky.day page. Search crawlers do not prefer Korean, so they index `/`. `/ko/` never redirects.
+- **Suggestion banner** (`src/language-suggestion.ts`): on Starlight pages, a small banner offers the same page in the other language when the browser prefers it. It never redirects.
+- **Remembered choice**: the landing language link (`data-lang-switch`), the banner's link or close button, and Starlight's language picker store `en` or `ko` in `localStorage["picky-day:language"]` (`src/language.ts`). Once set, the landing does not redirect and the banner stays hidden.
+
+Korean landing screenshots in `public/images/ko/` are copies of `assets/screenshots/ko/`.
 
 ## Where content comes from
 
@@ -117,4 +127,4 @@ curl -sI https://picky.day/Picky.dmg | grep -i location   # dl.picky.day
 - URLs are a contract. Shipped apps and external posts link to them. When a page moves, add the old path to `public/_redirects` in the same change.
 - The download button points at `https://dl.picky.day/Picky.dmg`, the newest stable dmg that the release script refreshes. Do not hard-code versioned file names.
 - Reading anything else from `dl.picky.day` in the browser needs the origin in the bucket's CORS rule (`cf r2 buckets cors get picky-releases`).
-- Screenshots in `public/images/` are copies of `assets/screenshots/en/`. Refresh them when those change.
+- Screenshots in `public/images/` and `public/images/ko/` are copies of `assets/screenshots/en/` and `assets/screenshots/ko/`. Refresh them when those change.

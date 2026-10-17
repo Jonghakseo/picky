@@ -1,0 +1,211 @@
+---
+// The landing page in both languages: `/` (en) and `/ko/` (ko). Kept outside
+// Starlight so it can use its own full-width layout.
+import "../styles/landing.css";
+import { LANGUAGE_STORAGE_KEY } from "../language.ts";
+
+interface Props {
+	lang: "en" | "ko";
+}
+
+const { lang } = Astro.props;
+const prefix = lang === "ko" ? "/ko" : "";
+const images = lang === "ko" ? "/images/ko" : "/images";
+
+const copy = {
+	en: {
+		description: "A macOS client for local Pi sessions, right beside your cursor.",
+		nav: { docs: "Docs", guides: "Guides", updates: "Updates" },
+		switchLabel: "한국어",
+		switchLang: "ko",
+		download: "Download for macOS",
+		meta: "Apple silicon, macOS 14.2 or later. Updates install from inside the app.",
+		heroAlt:
+			"Picky beside a browser window: a Pickle conversation card fixing failing login tests, the Picky Dock listing six Pickles, and a cursor reply saying the work was handed to a Pickle",
+		intro: [
+			"Use push-to-talk or quick text input without switching apps. For each request, Picky can gather the active app and window, browser URL, selected text, screenshots, and working directory, depending on permissions and screen-context settings. You can also mark the part of the screen you mean.",
+			"Pi can answer directly or hand longer work to a <b>Pickle</b>, a separate Pi session. Pickles appear as icons in the Picky Dock; open one to check its progress, logs, and artifacts or send a follow-up.",
+		],
+		tour: [
+			{
+				file: "02-voice.jpg",
+				alt: "Hold Control + Option and talk: the Picky cursor turns amber and shows the spoken request next to the pointer",
+				title: "Hold Control + Option and talk.",
+				body: "Release to send. The request carries your screen context.",
+			},
+			{
+				file: "03-annotate.jpg",
+				alt: "Original text on a web page is boxed and linked to numbered translation cards",
+				title: "Answers on the screen.",
+				body: "Picky boxes the original text and pins a numbered translation or explanation beside it.",
+			},
+			{
+				file: "04-pickles.jpg",
+				alt: "The Picky Dock shows running, waiting, done, and failed Pickles, including a group",
+				title: "Hand long work to a Pickle.",
+				body: "Each one runs in its own Pi session. The Dock shows running, waiting, done, and failed at a glance.",
+			},
+			{
+				file: "05-conversation.jpg",
+				alt: "A Pickle conversation with replies, tool activity, the current step, and the composer",
+				title: "Follow the work in one card.",
+				body: "Replies, tool activity, and the current step stay in one thread.",
+			},
+		],
+		privacy:
+			'The Picky app sends no telemetry. The models and tools you choose may still use the network. This website uses Google Analytics to count visits and downloads; see the <a href="/privacy/">privacy notice</a>.',
+		footerDownload: "Download Picky",
+		privacyLink: "Privacy",
+	},
+	ko: {
+		description: "커서 바로 옆에서 쓰는 로컬 Pi 세션용 macOS 클라이언트예요.",
+		nav: { docs: "문서", guides: "가이드", updates: "업데이트" },
+		switchLabel: "English",
+		switchLang: "en",
+		download: "macOS용 다운로드",
+		meta: "Apple silicon, macOS 14.2 이상. 업데이트는 앱 안에서 설치해요.",
+		heroAlt:
+			"브라우저 옆의 Picky: 로그인 테스트를 고치는 Pickle 대화 카드, 여러 Pickle이 있는 Picky Dock, 작업을 Pickle에 맡겼다는 커서 옆 답변",
+		intro: [
+			"앱을 바꾸지 않고 눌러서 말하기나 빠른 텍스트 입력으로 물어보세요. 권한과 화면 맥락 설정에 따라 요청마다 사용 중인 앱과 창, 브라우저 URL, 선택한 텍스트, 스크린샷, 작업 폴더를 함께 보낼 수 있어요. 말하려는 화면 부분을 직접 표시할 수도 있어요.",
+			"Pi는 바로 답하거나, 긴 작업을 별도 Pi 세션인 <b>Pickle</b>에 맡겨요. Pickle은 Picky Dock에 아이콘으로 나타나요. 열어서 진행 상황, 로그, 결과물을 보거나 이어서 지시할 수 있어요.",
+		],
+		tour: [
+			{
+				file: "02-voice.jpg",
+				alt: "Control + Option을 누른 채 말하는 모습: Picky 커서가 주황색으로 바뀌고 말한 요청이 포인터 옆에 보여요",
+				title: "Control + Option을 누른 채 말하세요.",
+				body: "손을 떼면 보내요. 요청에 화면 맥락이 함께 가요.",
+			},
+			{
+				file: "03-annotate.jpg",
+				alt: "웹 페이지의 원문에 상자가 쳐지고 번호가 붙은 번역 카드가 연결된 모습",
+				title: "답은 화면 위에 바로.",
+				body: "원문에 상자를 치고, 번호를 붙인 번역이나 설명을 옆에 붙여요.",
+			},
+			{
+				file: "04-pickles.jpg",
+				alt: "실행 중, 대기, 완료, 실패 상태의 Pickle과 그룹이 보이는 Picky Dock",
+				title: "오래 걸리는 일은 Pickle에게.",
+				body: "Pickle마다 각자의 Pi 세션에서 일해요. Dock에서 실행 중, 대기, 완료, 실패를 한눈에 봐요.",
+			},
+			{
+				file: "05-conversation.jpg",
+				alt: "답변, 도구 활동, 현재 단계, 입력창이 있는 Pickle 대화 카드",
+				title: "작업은 카드 하나에서.",
+				body: "답변, 도구 활동, 현재 단계가 한 대화에 모여요.",
+			},
+		],
+		privacy:
+			'Picky 앱은 텔레메트리를 보내지 않아요. 직접 고른 모델과 도구는 네트워크를 쓸 수 있어요. 이 웹사이트는 방문과 다운로드 수를 세려고 Google Analytics를 써요. 자세한 내용은 <a href="/ko/privacy/">개인정보 처리 안내</a>에 있어요.',
+		footerDownload: "Picky 다운로드",
+		privacyLink: "개인정보 처리 안내",
+	},
+}[lang];
+
+const url = `https://picky.day${prefix}/`;
+---
+
+<!doctype html>
+<html lang={lang}>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		{
+			lang === "en" && (
+				// First visit to `/` from outside the site: send Korean browsers to
+				// /ko/ before anything paints. An explicit language choice (stored by
+				// the language links and the docs language picker) always wins, and
+				// search crawlers, which do not prefer Korean, stay on `/`.
+				<script is:inline define:vars={{ storageKey: LANGUAGE_STORAGE_KEY }}>
+					(function () {
+						try {
+							if (localStorage.getItem(storageKey)) return;
+						} catch (e) {}
+						try {
+							if (document.referrer && new URL(document.referrer).origin === location.origin) return;
+						} catch (e) {}
+						var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+						for (var i = 0; i < langs.length; i++) {
+							var code = String(langs[i] || "").toLowerCase();
+							if (code.indexOf("ko") === 0) {
+								location.replace("/ko/" + location.search + location.hash);
+								return;
+							}
+							if (code.indexOf("en") === 0) return;
+						}
+					})();
+				</script>
+			)
+		}
+		<title>Picky for macOS</title>
+		<meta name="description" content={copy.description} />
+		<meta property="og:title" content="Picky for macOS" />
+		<meta property="og:description" content={copy.description} />
+		<meta property="og:image" content={`https://picky.day${images}/01-hero.jpg`} />
+		<meta property="og:url" content={url} />
+		<meta property="og:locale" content={lang === "ko" ? "ko_KR" : "en_US"} />
+		<link rel="canonical" href={url} />
+		<link rel="alternate" hreflang="en" href="https://picky.day/" />
+		<link rel="alternate" hreflang="ko" href="https://picky.day/ko/" />
+		<link rel="alternate" hreflang="x-default" href="https://picky.day/" />
+		<link rel="icon" href="/images/logo.svg" type="image/svg+xml" />
+	</head>
+	<body>
+		<nav class="site-nav" aria-label={lang === "ko" ? "사이트" : "Site"}>
+			<a href={`${prefix}/docs/getting-started/`}>{copy.nav.docs}</a>
+			<a href={`${prefix}/guides/`}>{copy.nav.guides}</a>
+			<a href={`${prefix}/changelog/`}>{copy.nav.updates}</a>
+			<a href={lang === "ko" ? "/" : "/ko/"} lang={copy.switchLang} hreflang={copy.switchLang} data-lang-switch={copy.switchLang}>
+				{copy.switchLabel}
+			</a>
+		</nav>
+
+		<header class="hero">
+			<img class="logo" src="/images/logo.svg" alt="Picky" width="200" />
+			<p class="tagline">{copy.description}</p>
+			<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
+			<p class="meta"><span data-version></span>{copy.meta}</p>
+			<img class="hero-shot" src={`${images}/01-hero.jpg`} alt={copy.heroAlt} width="1600" />
+		</header>
+
+		<main>
+			<section class="intro">
+				{copy.intro.map((paragraph) => <p set:html={paragraph} />)}
+			</section>
+
+			<section class="tour">
+				{
+					copy.tour.map((item) => (
+						<figure>
+							<img src={`${images}/${item.file}`} alt={item.alt} loading="lazy" />
+							<figcaption>
+								<b>{item.title}</b> {item.body}
+							</figcaption>
+						</figure>
+					))
+				}
+			</section>
+
+			<section class="privacy">
+				<p set:html={copy.privacy} />
+			</section>
+		</main>
+
+		<footer>
+			<a href="https://dl.picky.day/Picky.dmg" data-download="footer">{copy.footerDownload}</a>
+			<p class="footer-links">
+				<a href={`${prefix}/docs/getting-started/`}>{copy.nav.docs}</a> · <a href={`${prefix}/guides/`}>{copy.nav.guides}</a> ·
+				<a href={`${prefix}/changelog/`}>{copy.nav.updates}</a> · <a href={`${prefix}/privacy/`}>{copy.privacyLink}</a>
+			</p>
+		</footer>
+
+		<script>
+			import "../analytics.ts";
+			import "../landing-version.ts";
+			import { rememberLanguageLinks } from "../language.ts";
+
+			rememberLanguageLinks();
+		</script>
+	</body>
+</html>

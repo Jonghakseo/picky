@@ -4,6 +4,8 @@ The official Picky website at <https://picky.day>: landing page, download, getti
 
 The downloads themselves are not here: dmg, Sparkle update zips, `appcast.xml`, and `latest.json` live in the R2 bucket behind `https://dl.picky.day`, written by `scripts/release-local.sh` (see `docs/private-distribution-migration.md`).
 
+Procedures for editing content, deploying, and keeping SEO intact are in [runbook/picky-day.md](../runbook/picky-day.md).
+
 This directory is its own pnpm root (`pnpm-workspace.yaml`), so its dependencies stay out of the repository's root workspace and lockfile.
 
 ## Site map
@@ -92,6 +94,7 @@ pnpm install
 pnpm dev          # astro dev on http://localhost:4321
 pnpm typecheck    # astro sync && tsc
 pnpm build        # cf build -> dist/ and .cloudflare/output/v0/
+pnpm check        # after a build: links, descriptions, sitemap/noindex, hreflang
 ```
 
 `cf build` runs `astro build`. Astro does not produce Cloudflare's Build Output by itself, so `src/integrations/cloudflare-build-output.mjs` writes `.cloudflare/output/v0/` from `dist/` in `astro:build:done`, using `@cloudflare/build-output-utils` and the parsed `cloudflare.config.ts`. It records `isPreview` from the `CLOUDFLARE_PREVIEW_BUILD` variable that `cf previews deploy` sets. Keep `@cloudflare/build-output-utils` and `@cloudflare/config` pinned to the versions bundled with `cf`; they are not yet stable APIs.
@@ -118,7 +121,8 @@ Previews are public URLs. Do not put unreleased secrets or private screenshots o
 ## Deploy to production
 
 ```bash
-pnpm deploy       # cf deploy: build and deploy to https://picky.day
+pnpm run deploy   # cf deploy: build and deploy to https://picky.day
+                  # (`pnpm deploy` without `run` is a pnpm built-in, not this script)
 ```
 
 `cf` uses the `picky` auth profile (personal account `7232a7fd…`), which `cf auth activate picky` bound to the repository directory. `cloudflare.config.ts` also pins `accountId`, so a deploy cannot land on another account. Never use the `default` profile here; it is the company account.

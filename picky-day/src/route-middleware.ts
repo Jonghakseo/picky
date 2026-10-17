@@ -22,12 +22,14 @@ export const onRequest = defineRouteMiddleware(async (context) => {
 	const route = context.locals.starlightRoute;
 	const isKorean = route.lang === "ko";
 	const englishId = isKorean ? route.id.replace(/^ko\//, "") : route.id;
-	const translated = (await koreanTranslations()).has(englishId) || route.id === "404" || route.id === "ko/404";
+	const isNotFound = route.id === "404" || route.id === "ko/404";
+	const translated = (await koreanTranslations()).has(englishId);
 
 	if (route.isFallback) {
 		route.head.push({ tag: "meta", attrs: { name: "robots", content: "noindex, follow" } });
 	}
-	if (route.isFallback || !translated) {
+	// 404 has no URL of its own to pair, and untranslated pages have no partner.
+	if (route.isFallback || !translated || isNotFound) {
 		route.head = route.head.filter((tag) => !(tag.tag === "link" && tag.attrs?.rel === "alternate" && tag.attrs.hreflang));
 	}
 

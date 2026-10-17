@@ -7,7 +7,8 @@
 		"build": "cf build",
 		"preview:deploy": "cf previews deploy",
 		"deploy": "cf deploy",
-		"typecheck": "astro sync && tsc --noEmit"
+		"typecheck": "astro sync && tsc --noEmit",
+		"check": "node scripts/check-site.mjs"
 	},
 	"devDependencies": {
 		"@cloudflare/build-output-utils": "0.9.3",

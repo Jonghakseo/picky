@@ -226,7 +226,14 @@ function generateGuides() {
 			.join("\n\n");
 		writeFileSync(
 			join(out, "index.md"),
-			frontmatter({ title: lang === "en" ? "Guides" : "가이드", sidebar: { label: lang === "en" ? "All guides" : "전체 가이드", order: 0 } }) +
+			frontmatter({
+				title: lang === "en" ? "Guides" : "가이드",
+				description:
+					lang === "en"
+						? "Short step-by-step Picky guides with animations, from first questions to Pickles, plugins, and phone access."
+						: "첫 질문부터 Pickle, 플러그인, 휴대폰 접속까지 Picky 기능을 애니메이션과 함께 단계별로 보여 주는 짧은 가이드예요.",
+				sidebar: { label: lang === "en" ? "All guides" : "전체 가이드", order: 0 },
+			}) +
 				`${intro}\n\n${list}\n`,
 		);
 	}

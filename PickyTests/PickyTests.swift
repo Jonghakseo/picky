@@ -78,6 +78,16 @@ struct PickyTests {
         #expect(bubbleWidth < PickyHUDDockLayout.detailWidth * PickyConversationBubbleLayout.defaultMaxWidthFraction)
     }
 
+    @Test(arguments: [CGFloat(360), PickyHUDDockLayout.detailWidth, 600])
+    func agentBubbleUsesWholeContentColumn(detailWidth: CGFloat) throws {
+        let contentWidth = PickyConversationBubbleLayout.contentWidth(forDetailWidth: detailWidth)
+        let agentWidth = PickyConversationBubbleLayout.agentMaxBubbleWidth(forDetailWidth: detailWidth)
+
+        #expect(agentWidth <= contentWidth)
+        #expect(agentWidth > contentWidth - PickyConversationBubbleLayout.widthQuantum)
+        #expect(agentWidth > PickyConversationBubbleLayout.maxBubbleWidth(forDetailWidth: detailWidth))
+    }
+
     @Test func conversationBubbleWidthKeepsReserveOnNarrowColumns() throws {
         let detailWidth: CGFloat = 120
         let contentWidth = PickyConversationBubbleLayout.contentWidth(forDetailWidth: detailWidth)

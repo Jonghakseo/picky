@@ -34,8 +34,8 @@
    `pnpm check`가 실패하면 고치고 다시 돌린다. 경고를 무시하고 배포하지 않는다.
 3. **눈으로 확인**: `pnpm dev`로 바뀐 페이지를 en과 ko로 각각 연다. 화면이 바뀌었으면 라이트·다크 모드에서도 본다.
 4. **미리보기**: `pnpm exec astro preview`로 빌드 결과를 로컬에서 띄워 확인한다. `cf previews deploy`는 쓰지 않는다(7절 참고).
-5. **운영 배포**: `pnpm run deploy`. `run`을 빼면 같은 이름의 pnpm 내장 명령이 실행된다.
-6. **배포 후 확인**: 5절의 명령으로 운영 응답을 확인한다.
+5. **운영 배포**: `pnpm run deploy`. `run`을 빼면 같은 이름의 pnpm 내장 명령이 실행된다. 배포 직후 `pnpm run check:distribution`이 자동으로 돌아 업데이트 피드, 업데이트 zip, `Picky.dmg`, `latest.json`, 리다이렉트를 확인한다. 이 검사가 실패하면 설치된 앱이 업데이트를 못 받는 상태이므로 바로 되돌리거나 고친다.
+6. **배포 후 확인**: 5절의 명령으로 사이트 응답을 확인한다. Cloudflare 설정(`cf workers triggers deploy`, DNS, R2 도메인)만 바꿨을 때도 `pnpm run check:distribution`을 직접 돌린다.
 7. **정리**: 커밋은 `.agents/skills/picky-commit/SKILL.md`를 따른다.
 
 ## 3. 변경 유형별 처리

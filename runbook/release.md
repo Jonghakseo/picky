@@ -162,6 +162,8 @@ scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 
 - 빌드·노타라이즈 단계 실패: 원인을 고치고 같은 명령을 다시 실행한다. 아무것도 배포되지 않았다.
 - UI 게이트 실패: 배포하지 않고 멈춘다. 측정 불가도 실패다. 원인을 고친 뒤 다음 버전으로 다시 낸다.
+- 설치 게이트 실패(`the update did not install over the previous build`): 배포하지 않고 멈춘다. `scripts/sparkle-install-smoke.py`가 같은 채널에 게시된 직전 build 앱에 새 update zip을 Sparkle 자체 업데이터로 설치해 본 결과다. 출력의 Sparkle 오류(예: `error 4005`)로 원인을 찾아 고친 뒤 다시 빌드한다. 건너뛰는 옵션은 없다.
+- 배포 점검 실패(`the distribution check failed`): 이미 게시된 상태다. `scripts/check-distribution-health.py`의 `FAIL` 줄을 보고 고치거나 `runbook/rollback.md`로 회수한다. Slack 알림은 나가지 않는다.
 - 배포 단계 중간 실패: 빌드 산출물은 worktree에 남아 있다. 성공한 게이트 run을 재사용해 배포만 다시 한다. 업로드는 `--clobber`, appcast는 같은 build·채널 항목 교체라 재실행해도 중복되지 않는다.
 
   ```bash
@@ -177,10 +179,12 @@ scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 - GitHub-hosted `isolated-ui-tests.yml`의 WindowServer UI-effect gate 성공 (측정 불가는 실패이며, 오프스크린 검증으로 대체하지 않음)
 - 태그 소스의 agentd typecheck·테스트와 릴리즈 헬퍼 테스트 통과
 - Developer ID 서명 및 Apple notarization 성공
+- 같은 채널의 직전 게시 build 앱에 새 update zip이 Sparkle로 실제 설치됨(설치 게이트, 게시 전)
 - DMG와 Sparkle update zip을 GitHub Release와 R2(`dl.picky.day`)에 업로드
 - 두 appcast(GitHub `auto-update`, `https://dl.picky.day/appcast.xml`)에 beta/stable 채널 등록. R2는 공개 URL에서 새 build를 다시 읽어 확인한다.
 - stable이면 GitHub `Latest` 지정, `https://picky.day`의 `Picky.dmg`·`latest.json` 갱신
 - 릴리즈 노트에 build number, Git SHA, SHA256, notary submission ID 기록
+- 게시 후 배포 점검 통과: 두 피드, 채널별 최신 zip(크기와 구조), `latest.json`, `Picky.dmg`, `picky.day` 리다이렉트
 
 ```bash
 gh release view <tag>
@@ -204,7 +208,8 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 - **UI 게이트**: `.github/workflows/isolated-ui-tests.yml`은 수동 실행 전용이다. 릴리즈 스크립트가 `gh workflow run ... -f ref=<tag>`로 띄우고, 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. self-hosted나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`).
 - **나머지 CI**: agentd lint·typecheck·테스트, UI 토큰 가드, 릴리즈 헬퍼 테스트는 push 때 `scripts/pre-push-checks.sh`가, 릴리즈 때 스크립트가 태그 소스로 다시 돌린다. GitHub Actions에는 더 이상 없다.
 - **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`. 숫자형 beta나 `*-stable` 같은 legacy 태그 재실행은 로컬 스크립트가 지원하지 않는다.
-- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → DMG notarize/staple → Sparkle update zip + `sign_update` → (UI 게이트 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → Slack.
+- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
+- **설치 게이트**: Sparkle 바이너리 배포본에는 명령줄 업데이터가 없어서, 앱의 `Package.resolved`에 고정된 Sparkle 태그(커밋까지 확인)로 `sparkle-cli`를 한 번 빌드해 `~/Library/Caches/Picky/sparkle-cli/<버전>/`에 캐시한다. 기준 앱은 `https://dl.picky.day/appcast.xml`에서 같은 채널의, 새 build보다 낮은 최신 항목이다. 임시 폴더의 앱 사본만 바꾸고, Sparkle이 남기는 `SULastCheckTime`은 원래 값으로 되돌린다.
 - **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.
 - **롤백·회수**: 문제 릴리즈의 appcast 항목 제거와 핫픽스 절차는 `runbook/rollback.md`를 따른다.
 - **alpha 채널은 Sparkle 비활성**: `AppBundleConfiguration.swift`에서 `releaseChannel == "alpha"`면 `SPUUpdater` 시작 자체를 안 함(sideload 전용).

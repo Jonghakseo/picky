@@ -703,7 +703,7 @@ enum PickyHubDashboardPresentation {
 }
 
 enum PickyHubShareLinks {
-    static let homepage = URL(string: "https://github.com/Jonghakseo/picky")!
+    static let homepage = URL(string: "https://picky.day")!
     static let x = shareURL(base: "https://twitter.com/intent/tweet", items: [URLQueryItem(name: "text", value: "Picky")])
     static let linkedIn = shareURL(base: "https://www.linkedin.com/sharing/share-offsite/", items: [])
 

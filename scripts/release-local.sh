@@ -1,0 +1,422 @@
+#!/usr/bin/env bash
+# Build, notarize, and publish one Picky release from this Mac.
+#
+# Replaces the build and publish jobs of the former GitHub Actions release
+# workflow. The only remote step left is the WindowServer UI-effect gate, which
+# must run on a fresh GitHub-hosted VM (docs/test-desktop-isolation.md): this
+# script dispatches .github/workflows/isolated-ui-tests.yml for the tag at the
+# start and publishes nothing until that run succeeds.
+#
+# Usage:
+#   scripts/release-local.sh <tag> [--notes-file FILE] [--title TITLE]
+#                            [--ui-gate-run RUN_ID] [--publish-only | --build-only]
+#
+#   <tag>           Pushed tag: X.Y.Z (stable), X.Y.Z-beta.N, or X.Y.Z-alpha.N.
+#   --notes-file    Release notes for a GitHub Release that does not exist yet.
+#   --title         Release title (default: the tag).
+#   --ui-gate-run   Reuse an existing isolated-ui-tests run for this tag
+#                   instead of dispatching a new one.
+#   --publish-only  Skip the build and publish the artifacts a previous run left
+#                   in the release worktree (after a publish-step failure).
+#   --build-only    Build, notarize, and sign the update zip, then stop. No UI
+#                   gate, no GitHub Release, no R2 or Slack side effects.
+#
+# Inputs outside the repo (never committed):
+#   ~/.config/picky/release.env                 signing identity, team, notary
+#                                               keychain profile, Slack values
+#   ~/.config/picky/r2-release-credentials.env  R2 upload token
+#   Keychain: Developer ID certificate, the notarytool profile, and the Sparkle
+#   EdDSA key (account "ed25519"), which sign_update reads by default.
+#
+# The tag is built in a dedicated worktree (PICKY_RELEASE_WORKTREE, default
+# ~/Library/Caches/Picky/release-worktree) so the developer's checkout and its
+# uncommitted changes are never touched. Policy helpers come from this checkout,
+# like the workflow's separate policy checkout did.
+set -euo pipefail
+
+POLICY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_NAME=Picky
+XCODE_DEVELOPER_DIR="${PICKY_RELEASE_DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+WORKTREE="${PICKY_RELEASE_WORKTREE:-${HOME}/Library/Caches/Picky/release-worktree}"
+RELEASE_ENV="${PICKY_RELEASE_ENV:-${HOME}/.config/picky/release.env}"
+R2_ENV="${PICKY_R2_ENV:-${HOME}/.config/picky/r2-release-credentials.env}"
+LOCK_DIR="${TMPDIR:-/tmp}/picky-release-local.lock"
+
+log() { printf '\n==> %s\n' "$*" >&2; }
+die() { printf 'release-local: %s\n' "$*" >&2; exit 1; }
+
+tag=""
+notes_file=""
+title=""
+ui_gate_run=""
+publish_only=false
+build_only=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --notes-file) notes_file="$2"; shift 2 ;;
+    --title) title="$2"; shift 2 ;;
+    --ui-gate-run) ui_gate_run="$2"; shift 2 ;;
+    --publish-only) publish_only=true; shift ;;
+    --build-only) build_only=true; shift ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -*) die "unknown option $1" ;;
+    *) [[ -z "${tag}" ]] || die "only one tag"; tag="$1"; shift ;;
+  esac
+done
+[[ -n "${tag}" ]] || die "usage: scripts/release-local.sh <tag> [--notes-file FILE]"
+[[ -z "${notes_file}" || -f "${notes_file}" ]] || die "notes file not found: ${notes_file}"
+if [[ -n "${notes_file}" ]]; then
+  notes_file="$(cd "$(dirname "${notes_file}")" && pwd)/$(basename "${notes_file}")"
+fi
+title="${title:-${tag}}"
+if [[ "${publish_only}" == true && "${build_only}" == true ]]; then
+  die "--publish-only and --build-only are mutually exclusive"
+fi
+
+case "${tag}" in
+  *-beta.*) channel=beta; prerelease=true ;;
+  *-alpha.*) channel=alpha; prerelease=true ;;
+  *) channel=stable; prerelease=false ;;
+esac
+
+# --- Preflight -------------------------------------------------------------
+log "Preflight for ${tag} (${channel})"
+for command_name in gh jq git python3 pnpm aws curl xcrun; do
+  command -v "${command_name}" >/dev/null 2>&1 || die "${command_name} not found on PATH"
+done
+[[ -f "${RELEASE_ENV}" ]] || die "missing ${RELEASE_ENV} (see runbook/release.md)"
+[[ -f "${R2_ENV}" ]] || die "missing ${R2_ENV} (see docs/private-distribution-migration.md)"
+set -a
+# shellcheck disable=SC1090
+source "${RELEASE_ENV}"
+set +a
+: "${PICKY_CODE_SIGN_IDENTITY:?set in ${RELEASE_ENV}}"
+: "${PICKY_DEVELOPMENT_TEAM:?set in ${RELEASE_ENV}}"
+: "${PICKY_NOTARY_KEYCHAIN_PROFILE:?set in ${RELEASE_ENV}}"
+: "${PICKY_RELEASE_SLACK_CHANNEL_ID:=}"
+
+export DEVELOPER_DIR="${XCODE_DEVELOPER_DIR}"
+xcode_version="$(xcodebuild -version)"
+[[ "${xcode_version}" == $'Xcode 16.3\nBuild version 16E140' ]] \
+  || die "expected Xcode 16.3 (16E140) at ${DEVELOPER_DIR}, got: ${xcode_version}"
+security find-identity -v -p codesigning | grep -qF "${PICKY_CODE_SIGN_IDENTITY}" \
+  || die "signing identity not in keychain: ${PICKY_CODE_SIGN_IDENTITY}"
+
+repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+git -C "${POLICY_ROOT}" fetch --quiet --tags origin
+git -C "${POLICY_ROOT}" ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null \
+  || die "tag ${tag} is not pushed to origin"
+
+metadata="$(python3 "${POLICY_ROOT}/scripts/release-version-policy.py" resolve \
+  --tag "${tag}" --release-channel "${channel}" --prerelease "${prerelease}")"
+[[ "$(jq -r .tagPolicy <<<"${metadata}")" == canonical ]] \
+  || die "${tag} is not a canonical tag; legacy reruns are not supported locally"
+python3 "${POLICY_ROOT}/scripts/release-version-policy.py" check-lineage --tag "${tag}" --repo "${POLICY_ROOT}"
+marketing_version="$(jq -r .marketingVersion <<<"${metadata}")"
+
+if release_json="$(gh release view "${tag}" -R "${repo}" --json isPrerelease 2>/dev/null)"; then
+  [[ "$(jq -r .isPrerelease <<<"${release_json}")" == "${prerelease}" ]] \
+    || die "existing GitHub Release ${tag} has the wrong prerelease state"
+fi
+
+mkdir "${LOCK_DIR}" 2>/dev/null || die "another release-local run holds ${LOCK_DIR}"
+trap 'rm -rf "${LOCK_DIR}"' EXIT
+
+# --- UI gate (remote, runs while we build) ----------------------------------
+if [[ "${build_only}" == true ]]; then
+  echo "build-only: skipping the UI gate" >&2
+elif [[ -z "${ui_gate_run}" ]]; then
+  log "Dispatching isolated UI gate for ${tag}"
+  dispatched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  default_branch="$(gh repo view "${repo}" --json defaultBranchRef --jq .defaultBranchRef.name)"
+  gh workflow run isolated-ui-tests.yml -R "${repo}" --ref "${default_branch}" -f ref="${tag}"
+  for _ in $(seq 1 30); do
+    ui_gate_run="$(gh run list -R "${repo}" --workflow isolated-ui-tests.yml --event workflow_dispatch \
+      --limit 10 --json databaseId,createdAt \
+      --jq "[.[] | select(.createdAt >= \"${dispatched_at}\")] | sort_by(.createdAt) | first | .databaseId // empty")"
+    [[ -n "${ui_gate_run}" ]] && break
+    sleep 4
+  done
+  [[ -n "${ui_gate_run}" ]] || die "could not find the dispatched isolated-ui-tests run"
+fi
+[[ -n "${ui_gate_run}" ]] && echo "UI gate run: https://github.com/${repo}/actions/runs/${ui_gate_run}" >&2
+
+package_dir="${WORKTREE}/build/package"
+app="${package_dir}/export/${APP_NAME}.app"
+meta_file="${package_dir}/release-local-metadata.json"
+
+if [[ "${publish_only}" == false ]]; then
+  # --- Source --------------------------------------------------------------
+  log "Checking out ${tag} in ${WORKTREE}"
+  if [[ ! -e "${WORKTREE}/.git" ]]; then
+    mkdir -p "$(dirname "${WORKTREE}")"
+    git -C "${POLICY_ROOT}" worktree add --detach "${WORKTREE}" "${tag}"
+  else
+    git -C "${WORKTREE}" checkout --quiet --force --detach "${tag}"
+    # This worktree belongs to the release script; keep only dependency and
+    # SwiftPM caches between runs.
+    git -C "${WORKTREE}" clean -ffdxq -e build/package/spm-cache -e node_modules -e agentd/node_modules \
+      -e build/cache
+  fi
+  cd "${WORKTREE}"
+  git --no-pager log -1 --oneline
+
+  # --- Tests (formerly the agentd-tests workflow gate) ---------------------
+  log "agentd typecheck and tests"
+  pnpm install --frozen-lockfile
+  pnpm --dir agentd run typecheck
+  pnpm --dir agentd run --if-present typecheck:web
+  pnpm --dir agentd run test:ci
+  python3 -m unittest discover -s "${POLICY_ROOT}/scripts/tests" -p 'test_*.py'
+
+  # --- Build and sign ------------------------------------------------------
+  log "Building Developer ID signed app"
+  PICKY_RELEASE_CHANNEL="${channel}" \
+  PICKY_MARKETING_VERSION="${marketing_version}" \
+  PICKY_ALLOW_LEGACY_MARKETING_VERSION=0 \
+  PICKY_CREATE_ZIP=0 \
+    ./scripts/package-signed-app.sh
+
+  log "Re-signing nested Mach-O files and the app"
+  # Reading four bytes per file is much faster than /usr/bin/file on ~23k
+  # agentd files; confirm candidates with file because 0xCAFEBABE is shared
+  # with Java class files.
+  while IFS= read -r file; do
+    /usr/bin/codesign --force --options runtime --timestamp --sign "${PICKY_CODE_SIGN_IDENTITY}" "${file}"
+  done < <(python3 - "${app}/Contents/Resources/agentd" <<'PY'
+import os, subprocess, sys
+magics = {bytes.fromhex(v) for v in ("feedface", "cefaedfe", "feedfacf", "cffaedfe",
+                                     "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
+for directory, _, names in os.walk(sys.argv[1]):
+    for name in names:
+        path = os.path.join(directory, name)
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as handle:
+            if handle.read(4) not in magics:
+                continue
+        if "Mach-O" in subprocess.run(["/usr/bin/file", "-b", path], check=True,
+                                        capture_output=True, text=True).stdout:
+            print(path)
+PY
+)
+  /usr/bin/codesign --force --deep --options runtime --timestamp \
+    --entitlements Picky/Picky.entitlements --sign "${PICKY_CODE_SIGN_IDENTITY}" "${app}"
+  /usr/bin/codesign --verify --deep --strict --verbose=2 "${app}"
+
+  # An app without the right releaseChannel falls back to alpha at runtime,
+  # which silently turns Sparkle updates off.
+  build_info="${app}/Contents/Resources/PickyBuildInfo.json"
+  [[ "$(jq -r .releaseChannel "${build_info}")" == "${channel}" ]] \
+    || die "PickyBuildInfo.json releaseChannel does not match ${channel}"
+  # The final re-sign must not strip V8's JIT entitlement from the bundled Node.
+  node_bin="${app}/Contents/Resources/agentd-runtime/bin/node"
+  [[ -x "${node_bin}" ]] || die "bundled Node runtime missing at ${node_bin}"
+  allow_jit="$(/usr/bin/codesign -d --entitlements :- "${node_bin}" 2>/dev/null \
+    | /usr/bin/plutil -extract 'com\.apple\.security\.cs\.allow-jit' raw -o - - 2>/dev/null || true)"
+  [[ "${allow_jit}" == true ]] || die "bundled Node lost com.apple.security.cs.allow-jit"
+
+  # --- DMG, notarization, stapling -----------------------------------------
+  log "Creating and notarizing the DMG"
+  build_number="$(jq -r .buildNumber "${build_info}")"
+  build_label="$(jq -r .buildLabel "${build_info}")"
+  git_sha="$(jq -r .gitSha "${build_info}")"
+  final_dmg="${package_dir}/${APP_NAME}-${marketing_version}-${build_label}.dmg"
+  notary_result="${package_dir}/dmg-notary-submit-result.json"
+  stapler=(python3 "${POLICY_ROOT}/scripts/retry-transient-stapler.py" --)
+
+  ./scripts/dmg/create-styled-dmg.sh --app "${app}" --output "${final_dmg}" --volname "${APP_NAME}"
+  /usr/bin/codesign --force --timestamp --sign "${PICKY_CODE_SIGN_IDENTITY}" "${final_dmg}"
+  /usr/bin/codesign --verify --verbose=2 "${final_dmg}"
+  xcrun notarytool submit "${final_dmg}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" \
+    --wait --output-format json | tee "${notary_result}"
+  [[ "$(jq -r .status "${notary_result}")" == Accepted ]] || die "DMG notarization was not accepted"
+  "${stapler[@]}" xcrun stapler staple "${final_dmg}"
+  "${stapler[@]}" xcrun stapler validate "${final_dmg}"
+  /usr/sbin/spctl -a -vvv --type open --context context:primary-signature "${final_dmg}"
+  # The DMG submission also covers the app inside it; staple the export app
+  # before it becomes the Sparkle update payload.
+  "${stapler[@]}" xcrun stapler staple "${app}"
+  "${stapler[@]}" xcrun stapler validate "${app}"
+  /usr/sbin/spctl -a -vvv --type exec "${app}"
+
+  # --- Sparkle update zip ----------------------------------------------------
+  update_zip_name="" ed_signature="" length_bytes=""
+  if [[ "${channel}" != alpha ]]; then
+    log "Signing the Sparkle update zip"
+    update_zip_name="${APP_NAME}-${marketing_version}-${build_label}-update.zip"
+    rm -f "${package_dir}/${update_zip_name}"
+    (cd "${package_dir}/export" && /usr/bin/ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "../${update_zip_name}")
+    sparkle_bin="$(/usr/bin/find "${package_dir}/spm-cache" "${package_dir}/DerivedData" \
+      -path '*/artifacts/sparkle/Sparkle/bin' -type d -print -quit 2>/dev/null || true)"
+    [[ -x "${sparkle_bin}/sign_update" ]] || die "Sparkle sign_update not found under ${package_dir}"
+    # Without -f, sign_update reads the EdDSA key from the login keychain.
+    sparkle_attrs="$("${sparkle_bin}/sign_update" "${package_dir}/${update_zip_name}")"
+    ed_signature="$(sed -nE 's/.*sparkle:edSignature="([^"]+)".*/\1/p' <<<"${sparkle_attrs}")"
+    length_bytes="$(sed -nE 's/.*length="([0-9]+)".*/\1/p' <<<"${sparkle_attrs}")"
+    [[ -n "${ed_signature}" && -n "${length_bytes}" ]] || die "could not parse sign_update output"
+  fi
+
+  jq -n \
+    --arg tag "${tag}" --arg channel "${channel}" --arg marketing_version "${marketing_version}" \
+    --arg build_number "${build_number}" --arg build_label "${build_label}" --arg git_sha "${git_sha}" \
+    --arg final_dmg_name "$(basename "${final_dmg}")" \
+    --arg sha256 "$(shasum -a 256 "${final_dmg}" | awk '{print $1}')" \
+    --arg dmg_submission_id "$(jq -r .id "${notary_result}")" \
+    --arg update_zip_name "${update_zip_name}" --arg ed_signature "${ed_signature}" \
+    --arg length_bytes "${length_bytes}" \
+    '$ARGS.named' > "${meta_file}"
+fi
+
+if [[ "${build_only}" == true ]]; then
+  log "build-only: artifacts and metadata are in ${package_dir}"
+  jq . "${meta_file}"
+  exit 0
+fi
+
+[[ -f "${meta_file}" ]] || die "no build metadata at ${meta_file}; run without --publish-only"
+[[ "$(jq -r .tag "${meta_file}")" == "${tag}" ]] || die "${meta_file} belongs to another tag"
+m() { jq -r ".$1" "${meta_file}"; }
+final_dmg="${package_dir}/$(m final_dmg_name)"
+update_zip="${package_dir}/$(m update_zip_name)"
+
+# --- Gate before any public side effect --------------------------------------
+log "Waiting for the isolated UI gate (run ${ui_gate_run})"
+gh run watch "${ui_gate_run}" -R "${repo}" --exit-status --interval 30 >/dev/null \
+  || die "isolated UI gate failed: https://github.com/${repo}/actions/runs/${ui_gate_run}"
+[[ "$(gh run view "${ui_gate_run}" -R "${repo}" --json conclusion --jq .conclusion)" == success ]] \
+  || die "isolated UI gate did not succeed"
+
+# --- Publish -----------------------------------------------------------------
+log "Publishing GitHub Release ${tag}"
+if ! gh release view "${tag}" -R "${repo}" >/dev/null 2>&1; then
+  create_args=(release create "${tag}" -R "${repo}" --verify-tag --title "${title}")
+  if [[ -n "${notes_file}" ]]; then
+    create_args+=(--notes-file "${notes_file}")
+  else
+    create_args+=(--notes "Automated ${APP_NAME} ${channel} release.")
+  fi
+  if [[ "${prerelease}" == true ]]; then
+    create_args+=(--prerelease --latest=false)
+  else
+    create_args+=(--latest)
+  fi
+  gh "${create_args[@]}"
+fi
+release_url="$(gh release view "${tag}" -R "${repo}" --json url --jq .url)"
+gh release upload "${tag}" -R "${repo}" "${final_dmg}" --clobber
+
+if [[ "${channel}" != alpha ]]; then
+  gh release upload "${tag}" -R "${repo}" "${update_zip}" --clobber
+
+  # Legacy GitHub feed for builds released before SUFeedURL moved to
+  # dl.picky.day. Only a release without appcast.xml may bootstrap a feed.
+  log "Updating the GitHub auto-update appcast"
+  appcast_dir="$(mktemp -d "${TMPDIR:-/tmp}/picky-appcast.XXXXXX")"
+  appcast_args=()
+  if gh release view auto-update -R "${repo}" --json assets --jq '.assets[].name' | grep -qxF appcast.xml; then
+    gh release download auto-update -R "${repo}" --pattern appcast.xml --dir "${appcast_dir}"
+    appcast_args+=(--require-existing)
+  fi
+  python3 "${POLICY_ROOT}/scripts/update-sparkle-appcast.py" \
+    ${appcast_args[@]+"${appcast_args[@]}"} \
+    --require-no-shrink \
+    --appcast "${appcast_dir}/appcast.xml" \
+    --repository "${repo}" \
+    --marketing-version "$(m marketing_version)" \
+    --build-number "$(m build_number)" \
+    --release-channel "${channel}" \
+    --download-url "https://github.com/${repo}/releases/download/${tag}/$(m update_zip_name)" \
+    --ed-signature "$(m ed_signature)" \
+    --length-bytes "$(m length_bytes)"
+  gh release upload auto-update -R "${repo}" "${appcast_dir}/appcast.xml" --clobber
+  rm -rf "${appcast_dir}"
+fi
+
+log "Publishing to R2 (dl.picky.day)"
+(
+  set -a
+  # shellcheck disable=SC1090
+  source "${R2_ENV}"
+  set +a
+  AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID}" AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY}" \
+  PICKY_R2_ENDPOINT="${R2_ENDPOINT}" PICKY_R2_BUCKET="${R2_BUCKET}" \
+  TARGET_TAG="${tag}" RELEASE_CHANNEL="${channel}" FINAL_DMG="${final_dmg}" \
+  UPDATE_ZIP="$( [[ "${channel}" != alpha ]] && echo "${update_zip}" )" \
+  ED_SIGNATURE="$(m ed_signature)" LENGTH_BYTES="$(m length_bytes)" \
+  MARKETING_VERSION="$(m marketing_version)" BUILD_NUMBER="$(m build_number)" DMG_SHA256="$(m sha256)" \
+    "${POLICY_ROOT}/scripts/publish-r2-release.sh"
+)
+
+log "Recording build metadata in the release notes"
+notes_dir="$(mktemp -d "${TMPDIR:-/tmp}/picky-notes.XXXXXX")"
+gh release view "${tag}" -R "${repo}" --json body --jq .body > "${notes_dir}/current.md"
+cat > "${notes_dir}/block.md" <<EOF
+<!-- picky-notarized-build:start -->
+### Notarized macOS ${channel} build
+
+- Download: [$(m final_dmg_name)](https://dl.picky.day/releases/${tag}/$(m final_dmg_name))
+- Version: $(m marketing_version) ($(m build_number))
+- Build label: $(m build_label)
+- Release channel: ${channel}
+- Git SHA: $(m git_sha)
+- SHA256: \`$(m sha256)\`
+- Apple notary submission ID: \`$(m dmg_submission_id)\`
+
+Install:
+1. Double-click the dmg to mount it.
+2. Drag \`${APP_NAME}.app\` onto the \`Applications\` shortcut.
+3. Open \`${APP_NAME}\` and grant requested macOS permissions.
+<!-- picky-notarized-build:end -->
+EOF
+python3 - "${notes_dir}/current.md" "${notes_dir}/block.md" "${notes_dir}/updated.md" <<'PY'
+import re, sys
+from pathlib import Path
+current = Path(sys.argv[1]).read_text()
+block = Path(sys.argv[2]).read_text().strip() + "\n"
+pattern = re.compile(r"<!-- picky-notarized-build:start -->.*?<!-- picky-notarized-build:end -->\n?", re.S)
+if pattern.search(current):
+    updated = pattern.sub(block, current)
+else:
+    updated = current.rstrip()
+    updated = f"{updated}\n\n{block}" if updated else block
+Path(sys.argv[3]).write_text(updated, encoding="utf-8")
+PY
+gh release edit "${tag}" -R "${repo}" --notes-file "${notes_dir}/updated.md"
+if [[ "${channel}" == stable ]]; then
+  gh release edit "${tag}" -R "${repo}" --latest
+fi
+rm -rf "${notes_dir}"
+
+if [[ -n "${PICKY_SLACK_BOT_TOKEN:-}" && -n "${PICKY_RELEASE_SLACK_CHANNEL_ID}" ]]; then
+  log "Notifying Slack"
+  payload="$(jq -n \
+    --arg channel "${PICKY_RELEASE_SLACK_CHANNEL_ID}" --arg tag "${tag}" --arg title "${title}" \
+    --arg release_url "${release_url}" --arg dmg "$(m final_dmg_name)" \
+    --arg dmg_url "https://dl.picky.day/releases/${tag}/$(m final_dmg_name)" \
+    --arg version "$(m marketing_version) ($(m build_number))" --arg release_channel "${channel}" \
+    --arg build_label "$(m build_label)" --arg sha "$(m git_sha)" --arg sha256 "$(m sha256)" \
+    --arg gate "https://github.com/${repo}/actions/runs/${ui_gate_run}" '
+    {channel: $channel, text: ("Picky notarized DMG is ready: " + $dmg),
+     unfurl_links: false, unfurl_media: false,
+     blocks: [
+       {type: "header", text: {type: "plain_text", text: "Picky notarized DMG is ready"}},
+       {type: "section", text: {type: "mrkdwn",
+         text: ("*<" + $release_url + "|" + $title + ">*\nBuilt, notarized, and published from a local release run.")}},
+       {type: "section", fields: [
+         {type: "mrkdwn", text: ("*Version*\n" + $version)},
+         {type: "mrkdwn", text: ("*Channel*\n" + $release_channel)},
+         {type: "mrkdwn", text: ("*Tag*\n`" + $tag + "`")},
+         {type: "mrkdwn", text: ("*Build label*\n`" + $build_label + "`")},
+         {type: "mrkdwn", text: ("*Git SHA*\n`" + $sha + "`")},
+         {type: "mrkdwn", text: ("*DMG*\n<" + $dmg_url + "|" + $dmg + ">")}]},
+       {type: "context", elements: [
+         {type: "mrkdwn", text: ("SHA256: `" + $sha256 + "`")},
+         {type: "mrkdwn", text: ("<" + $gate + "|UI gate run>")}]}]}')"
+  response="$(curl -fsS -X POST https://slack.com/api/chat.postMessage \
+    -H "Authorization: Bearer ${PICKY_SLACK_BOT_TOKEN}" \
+    -H "Content-Type: application/json; charset=utf-8" --data "${payload}")"
+  [[ "$(jq -r .ok <<<"${response}")" == true ]] || echo "Slack notification failed: $(jq -r .error <<<"${response}")" >&2
+fi
+
+log "Released ${tag}: ${release_url}"

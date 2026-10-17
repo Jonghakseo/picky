@@ -17,7 +17,7 @@
 - beta 번호 `N`은 1부터 시작하고 같은 버전 트레인에서 1씩 증가시킨다. 어느 자리를 올릴지는 2절의 버전 증가 규칙을 따른다.
 - `CFBundleVersion`/build number는 같은 채널의 후속 소스에서 감소하면 안 된다. 같은 커밋을 beta에서 stable로 승격할 때는 명시적으로 같은 build number를 공유할 수 있다.
 - 이미 존재하는 숫자형 beta 태그와 `*-stable` 태그·릴리즈는 이름을 바꾸거나 삭제하지 않는다.
-- 과거 태그를 수동 재실행할 때만 workflow의 `allow_legacy_tag=true`와 `create_release_if_missing=false`를 함께 사용한다. 새 릴리즈 생성에는 절대 사용하지 않는다.
+- 과거 legacy 태그의 재빌드는 로컬 릴리즈 스크립트가 지원하지 않는다. 새 릴리즈는 항상 canonical 태그로 낸다.
 - 공개된 태그는 이동하거나 덮어쓰지 않는다. 추가 수정이 필요하면 2절 규칙으로 다음 버전을 정한다.
 
 예시:
@@ -131,19 +131,16 @@ git log <previous-stable-tag>..<new-stable-tag-or-HEAD> --oneline --no-merges
 
 릴리즈 노트 작성 시 사용자에게 다시 묻지 않는다.
 
-## 4. 태그 + push + GitHub Release 발행
+## 4. 태그 push + 로컬 릴리즈 실행
+
+빌드·서명·노타라이즈·배포는 이 맥에서 `scripts/release-local.sh`가 한다. GitHub Actions에 남은 것은 WindowServer UI 게이트(`isolated-ui-tests.yml`) 하나이고, 스크립트가 시작할 때 태그 기준으로 띄운 뒤 통과해야만 배포한다.
 
 ### Beta
 
 ```bash
 git tag -a <X.Y.Z-beta.N> -m "<X.Y.Z-beta.N>"
 git push origin <X.Y.Z-beta.N>
-gh release create <X.Y.Z-beta.N> \
-  --verify-tag \
-  --title <X.Y.Z-beta.N> \
-  --prerelease \
-  --latest=false \
-  --notes-file <release-notes-file>
+scripts/release-local.sh <X.Y.Z-beta.N> --notes-file <release-notes-file>
 ```
 
 ### Stable
@@ -151,66 +148,64 @@ gh release create <X.Y.Z-beta.N> \
 ```bash
 git tag -a <X.Y.Z> <tested-beta-commit> -m "<X.Y.Z>"
 git push origin <X.Y.Z>
-gh release create <X.Y.Z> \
-  --verify-tag \
-  --title <X.Y.Z> \
-  --latest \
-  --notes-file <release-notes-file>
+scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 ```
 
+- 채널은 태그 형식으로 정해진다: `X.Y.Z` stable(GitHub Latest), `-beta.N` beta, `-alpha.N` alpha(둘 다 Pre-release).
+- GitHub Release는 스크립트가 UI 게이트 통과 후에 만든다. 미리 `gh release create`하지 않는다. 이미 있으면 prerelease 상태가 태그와 맞는지만 확인하고 노트를 유지한다.
+- 30~40분 걸리므로 에이전트는 `bash_async`로 실행하고 완료 알림을 기다린다. 다른 `xcodebuild`가 돌고 있으면 끝난 뒤 실행한다.
 - `git push origin <tag>`의 pre-push hook이 실패하면 로그를 확인한다. **`--no-verify` 사용 금지.**
-- 일반 Release는 workflow에서 stable, Pre-release는 beta로 해석된다.
-- 태그 형식과 GitHub prerelease 상태가 어긋나면 CI가 즉시 실패해야 한다.
+- 필요한 로컬 입력(레포 밖): `~/.config/picky/release.env`(서명 identity, 팀, notarytool 키체인 프로필 `picky-notary`, Slack 토큰·채널), `~/.config/picky/r2-release-credentials.env`, 키체인의 Developer ID 인증서와 Sparkle EdDSA 키(계정 `ed25519`). 처음 실행하면 `sign_update`의 키체인 접근 허용 창이 뜰 수 있다.
+- 태그 소스는 전용 worktree(`~/Library/Caches/Picky/release-worktree`, `PICKY_RELEASE_WORKTREE`로 변경)에서 빌드한다. 작업 중인 체크아웃은 건드리지 않는다. 버전 정책 헬퍼는 현재 체크아웃의 것을 쓴다.
+
+### 실패했을 때
+
+- 빌드·노타라이즈 단계 실패: 원인을 고치고 같은 명령을 다시 실행한다. 아무것도 배포되지 않았다.
+- UI 게이트 실패: 배포하지 않고 멈춘다. 측정 불가도 실패다. 원인을 고친 뒤 다음 버전으로 다시 낸다.
+- 배포 단계 중간 실패: 빌드 산출물은 worktree에 남아 있다. 성공한 게이트 run을 재사용해 배포만 다시 한다. 업로드는 `--clobber`, appcast는 같은 build·채널 항목 교체라 재실행해도 중복되지 않는다.
+
+  ```bash
+  scripts/release-local.sh <tag> --publish-only --ui-gate-run <run-id>
+  ```
+
+- 빌드 경로만 점검: `scripts/release-local.sh <기존 태그> --build-only` (게이트·배포·Slack 없음).
 
 ## 5. 배포 완료 확인
 
-릴리즈 발행이 트리거한 `.github/workflows/beta-notarized-release.yml`을 끝까지 확인한다.
-
-```bash
-gh run list --workflow beta-notarized-release.yml --limit 5
-gh release view <tag>
-```
-
-완료 조건:
+스크립트가 exit 0으로 끝나고 마지막에 `Released <tag>`를 출력해야 한다. 그 사이 다음이 모두 끝난 것이다.
 
 - GitHub-hosted `isolated-ui-tests.yml`의 WindowServer UI-effect gate 성공 (측정 불가는 실패이며, 오프스크린 검증으로 대체하지 않음)
-- workflow 성공
+- 태그 소스의 agentd typecheck·테스트와 릴리즈 헬퍼 테스트 통과
 - Developer ID 서명 및 Apple notarization 성공
-- DMG와 Sparkle update zip 업로드
-- beta/stable appcast 채널 등록
-- stable이면 GitHub `Latest` 지정
+- DMG와 Sparkle update zip을 GitHub Release와 R2(`dl.picky.day`)에 업로드
+- 두 appcast(GitHub `auto-update`, `https://dl.picky.day/appcast.xml`)에 beta/stable 채널 등록. R2는 공개 URL에서 새 build를 다시 읽어 확인한다.
+- stable이면 GitHub `Latest` 지정, `https://picky.day`의 `Picky.dmg`·`latest.json` 갱신
 - 릴리즈 노트에 build number, Git SHA, SHA256, notary submission ID 기록
 
-실패한 GitHub Release를 성공한 배포로 보고하지 않는다.
+```bash
+gh release view <tag>
+curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
+```
+
+실패한 릴리즈를 성공한 배포로 보고하지 않는다.
 
 ## 6. 보고
 
-릴리즈 URL, 채널, 버전/build, workflow 결과와 주요 노트를 짧게 보고한다.
+릴리즈 URL, 채널, 버전/build, UI 게이트 run 결과와 주요 노트를 짧게 보고한다.
 
 ---
 
 ## 참고: Sparkle 자동 업데이트 릴리즈 인프라
 
-정식 채널(stable/beta) 릴리즈는 GitHub Actions가 notarize + Sparkle appcast 갱신까지 처리한다. 전체 설계는 `docs/auto-update.md` 참고.
+정식 채널(stable/beta) 릴리즈는 `scripts/release-local.sh`가 notarize + Sparkle appcast 갱신까지 처리한다. 전체 설계는 `docs/auto-update.md` 참고.
 
-- **appcast는 두 곳**: R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`, `SUFeedURL`이 이 주소인 빌드가 읽음)와 GitHub `auto-update` 릴리즈의 `appcast.xml`(그 이전 빌드가 읽음). 레포를 private로 바꾸기 전까지 workflow가 둘 다 갱신한다. `auto-update` 태그/릴리즈는 **절대 삭제 금지.** 전환 상태는 `docs/private-distribution-migration.md`.
-- **R2 배포**: `publish-release`의 "Publish release to R2" 단계가 `scripts/publish-r2-release.sh`로 dmg·update zip·R2 appcast(stable이면 `Picky.dmg`, `latest.json`까지)를 올리고 공개 URL에 새 build가 보이는지 확인한다. 시크릿 `PICKY_R2_ACCESS_KEY_ID`, `PICKY_R2_SECRET_ACCESS_KEY`, `PICKY_R2_ENDPOINT`가 없으면 실패한다.
-- **workflow**: `.github/workflows/beta-notarized-release.yml`. 트리거는 `release: published` 또는 `workflow_dispatch`. `.github/workflows/isolated-ui-tests.yml`을 재사용한 GitHub-hosted `macos-15` WindowServer UI-effect gate와 빌드·notarization job이 병렬로 돌고, 배포 job(`publish-release`)은 둘 다 성공해야 시작한다.
-- **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`.
-- **legacy 재실행**: 기존 숫자형 beta 또는 `*-stable` GitHub Release만 manual dispatch에서 `allow_legacy_tag=true`, `create_release_if_missing=false`로 허용한다.
-- **동작**: build → notarize app → DMG notarize/staple → Sparkle update zip + `sign_update` → `appcast.xml` prepend → 릴리즈 노트 갱신.
+- **appcast는 두 곳**: R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`, `SUFeedURL`이 이 주소인 빌드가 읽음)와 GitHub `auto-update` 릴리즈의 `appcast.xml`(그 이전 빌드가 읽음). 레포를 private로 바꾸기 전까지 스크립트가 둘 다 갱신한다. `auto-update` 태그/릴리즈는 **절대 삭제 금지.** 전환 상태는 `docs/private-distribution-migration.md`.
+- **R2 배포**: `scripts/publish-r2-release.sh`가 dmg·update zip·R2 appcast(stable이면 `Picky.dmg`, `latest.json`까지)를 올리고 공개 URL에 새 build가 보이는지 확인한다.
+- **UI 게이트**: `.github/workflows/isolated-ui-tests.yml`은 수동 실행 전용이다. 릴리즈 스크립트가 `gh workflow run ... -f ref=<tag>`로 띄우고, 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. self-hosted나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`).
+- **나머지 CI**: agentd lint·typecheck·테스트, UI 토큰 가드, 릴리즈 헬퍼 테스트는 push 때 `scripts/pre-push-checks.sh`가, 릴리즈 때 스크립트가 태그 소스로 다시 돌린다. GitHub Actions에는 더 이상 없다.
+- **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`. 숫자형 beta나 `*-stable` 같은 legacy 태그 재실행은 로컬 스크립트가 지원하지 않는다.
+- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → DMG notarize/staple → Sparkle update zip + `sign_update` → (UI 게이트 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → Slack.
+- **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.
 - **롤백·회수**: 문제 릴리즈의 appcast 항목 제거와 핫픽스 절차는 `runbook/rollback.md`를 따른다.
 - **alpha 채널은 Sparkle 비활성**: `AppBundleConfiguration.swift`에서 `releaseChannel == "alpha"`면 `SPUUpdater` 시작 자체를 안 함(sideload 전용).
-- **rerun 함정**: GitHub Actions `rerun`은 트리거 당시 commit의 workflow 정의를 캐싱한다. workflow 수정 후엔 `workflow_dispatch`로 새 run을 띄워야 새 정의가 적용된다.
-- **서명 키**: public 키는 `Picky/Info.plist#SUPublicEDKey`, private 키는 macOS Keychain(계정 `orbitlab`) + GitHub Secret `PICKY_SPARKLE_ED_PRIVATE_KEY`.
-
-향후 stable 수동 트리거 예:
-
-```bash
-gh workflow run beta-notarized-release.yml \
-  -f tag_name=0.8.5 \
-  -f release_channel=stable \
-  -f create_release_if_missing=true \
-  -f prerelease=false \
-  -f allow_legacy_tag=false
-```
+- **서명 키**: public 키는 `Picky/Info.plist#SUPublicEDKey`, private 키는 macOS Keychain(계정 `ed25519`). GitHub Secret `PICKY_SPARKLE_ED_PRIVATE_KEY`에도 사본이 있다.

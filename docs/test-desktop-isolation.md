@@ -19,7 +19,7 @@ GitHub의 이미지 구성은 변할 수 있다. 따라서 `PICKY_DEVELOPER_DIR`
 
 ## 소스와 정책의 분리
 
-일반 push와 PR은 검사 대상 checkout의 `scripts/pre-push-checks.sh --ui-effects`를 실행한다. 릴리즈처럼 명시적 `ref`를 넘길 때는 해당 태그의 앱 소스를 checkout하고, 현재 기본 브랜치의 정책 스크립트를 `.ui-policy`에 별도로 checkout한다. 이는 오래된 태그가 UI 격리 명령을 포함하지 않아도 현재의 필수 검증을 적용하기 위한 것이다.
+워크플로는 수동 실행(`workflow_dispatch`) 전용이다. `ref` 없이 띄우면 실행한 브랜치 checkout의 `scripts/pre-push-checks.sh --ui-effects`를 실행한다. 릴리즈처럼 명시적 `ref`를 넘길 때는 해당 태그의 앱 소스를 checkout하고, 현재 기본 브랜치의 정책 스크립트를 `.ui-policy`에 별도로 checkout한다. 이는 오래된 태그가 UI 격리 명령을 포함하지 않아도 현재의 필수 검증을 적용하기 위한 것이다.
 
 정책 스크립트는 테스트 소스를 현재 작업 디렉터리의 git root에서 찾고, 자신의 helper는 policy checkout에서 찾는다. 릴리즈의 기존 `release-policy` split checkout과 같은 원칙이다.
 
@@ -31,12 +31,12 @@ GitHub의 이미지 구성은 변할 수 있다. 따라서 `PICKY_DEVELOPER_DIR`
 
 ## 릴리즈 게이트
 
-`beta-notarized-release.yml`은 `isolated-ui-tests.yml`을 재사용한다. 빌드·서명·notarization(`build-notarized-release`)은 UI gate와 병렬로 실행되지만, 배포(`publish-release`)는 UI gate와 빌드가 모두 성공해야 시작한다. 따라서 GitHub Release 업로드, Sparkle appcast 갱신, 릴리즈 노트·Slack 알림은 실제 WindowServer 검증 실패 또는 측정 불가 상태에서 진행되지 않는다. gate가 실패해도 Apple notarization 제출은 이미 끝났을 수 있으나, 그 산출물은 workflow artifact로만 남는다.
+릴리즈는 이 맥에서 `scripts/release-local.sh`가 만든다. 스크립트는 시작할 때 `isolated-ui-tests.yml`을 태그 기준(`-f ref=<tag>`)으로 띄우고, 로컬 빌드·서명·notarization을 그동안 진행한 뒤 배포 직전에 `gh run watch`로 결과를 기다린다. run이 `success`가 아니면 GitHub Release 생성·업로드, Sparkle appcast 갱신, R2 업로드, 릴리즈 노트·Slack 알림을 하나도 하지 않고 멈춘다. 그때 Apple notarization 제출은 이미 끝났을 수 있으나, 그 산출물은 로컬 릴리즈 worktree에만 남는다. 게이트 자체는 계속 GitHub-hosted VM에서만 돈다. 로컬 스크립트가 데스크톱에서 UI-effect 모드를 대신 실행하지 않는다.
 
 UI-effect 모드는 `build-for-testing`으로 한 번만 컴파일하고, 각 UI 계약을 `test-without-building`으로 따로 실행한다. 호출마다 새 테스트 호스트가 뜨므로 "계약마다 새 호스트에서 한 번" 규칙은 그대로다.
 
 격리 VM은 키보드 탐색 계약에 필요한 `AppleKeyboardUIMode=3`을 설정하고 정확한 Xcode 16.3 빌드 번호를 확인한다. 각 UI 계약은 새 호스트에서 한 번만 실행하며, 해당 테스트·suite·1건 실행의 실제 통과 로그를 모두 요구한다. skipped 또는 0건 실행은 실패다. 성능 검사는 7회 전환, 300ms 대조군, 새 JSON·PNG 증거를 유지한다. 렌더 준비 p95는 로컬 기준 100ms와 GitHub-hosted CI 기준 250ms로 분리하고, 포커스 획득 예산은 동일하게 유지한다. 조정 근거와 원시 샘플은 [성능 예산 기록](hub-focus-perf.md)에 남긴다.
 
-일반 push/PR에도 CI를 실행하지만 저장소 branch protection을 자동으로 변경하지는 않는다. merge 자체도 강제 차단하려면 관리자가 `WindowServer UI effects`를 required status check로 등록해야 한다. 릴리즈 배포는 워크플로의 `needs`로 이미 차단된다.
+push와 PR에서는 이 게이트가 자동으로 돌지 않는다(GitHub Actions 사용량을 줄이려고 2026-10에 수동 실행 전용으로 바꿨다). 그래서 WindowServer 회귀는 릴리즈 때 처음 드러날 수 있다. UI 포커스·활성화를 바꾼 변경은 merge 전에 `gh workflow run isolated-ui-tests.yml --ref <branch>`로 직접 돌린다. 릴리즈 배포는 스크립트가 게이트 성공을 확인한 뒤에만 진행한다.
 
 원격 실행 결과는 GitHub Actions run이 끝난 뒤에만 증거가 된다. 워크플로 정의나 오프스크린 산출물만으로 UI-effect 통과를 주장하지 않는다.

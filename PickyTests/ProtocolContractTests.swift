@@ -161,9 +161,10 @@ struct ProtocolContractTests {
         #expect(legacy.presentation == nil)
     }
 
-    @Test func decodesTaskResultReplyKindFromTheDaemon() throws {
+    @Test(arguments: [false, true]) func decodesTaskResultReplyKindFromTheDaemon(failed: Bool) throws {
+        let name = failed ? "quick-reply-task-completion-failed.event.json" : "quick-reply-task-completion.event.json"
         let fixture = try #require(try fixtureURLs(in: "contracts/protocol").first {
-            $0.lastPathComponent == "quick-reply-task-completion.event.json"
+            $0.lastPathComponent == name
         })
         let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))
         guard case .quickReply(let reply) = envelope.event else {
@@ -172,7 +173,18 @@ struct ProtocolContractTests {
         }
         // An unknown kind would decode as `.unknown` and the result would stay silent.
         #expect(reply.replyKind == .taskCompletion)
-        #expect(reply.didStreamNarration == true)
+        #expect(reply.didStreamNarration == (failed ? nil : true))
+        #expect(reply.isError == (failed ? true : nil))
+    }
+
+    @Test func decodesMainReplyStepWithoutCallingItFinal() throws {
+        let fixture = try #require(try fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "quick-reply-main-step.event.json"
+        })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))
+        guard case .quickReply(let reply) = envelope.event else { Issue.record("Expected a quickReply"); return }
+        #expect(reply.isFinal == false)
+        #expect(reply.replyKind == .main)
     }
 
     @Test func decodesRefusedSignInPresentationOnAMainReply() throws {
@@ -741,18 +753,22 @@ struct ProtocolContractTests {
         )])
     }
 
-    @Test func decodesMainTurnSettledFixtureWithContextID() throws {
+    @Test(arguments: [nil, false, true] as [Bool?])
+    func decodesMainTurnSettledFixtureWithContextID(finalFlag: Bool?) throws {
         let fixture = try #require(fixtureURLs(in: "contracts/protocol").first {
             $0.lastPathComponent == "main-turn-settled.event.json"
         })
 
-        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))
+        var wire = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
+        wire["isFinal"] = finalFlag
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: JSONSerialization.data(withJSONObject: wire))
 
-        guard case .mainTurnSettled(let contextID) = envelope.event else {
+        guard case .mainTurnSettled(let contextID, let isFinal) = envelope.event else {
             Issue.record("Expected mainTurnSettled event")
             return
         }
         #expect(contextID == "context-overlay-only-001")
+        #expect(isFinal == (finalFlag == true))
     }
 
     @Test func encodesAndDecodesPickleCommand() throws {

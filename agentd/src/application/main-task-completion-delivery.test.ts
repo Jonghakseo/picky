@@ -88,8 +88,8 @@ function setup(root = mkdtempSync(path.join(os.tmpdir(), "main-task-delivery-"))
   const mainRuntime = new MainRuntime();
   const supervisor = new SessionSupervisor(mainRuntime, new SessionStore(path.join(root, "store")), { mainRuntime, mainTasks: service });
   cleanups.push(() => service.close());
-  const replies: Array<{ contextId: string; text: string; originSource?: string; replyKind?: string }> = [];
-  supervisor.on("quickReply", (contextId: string, text: string, metadata: { originSource?: string; replyKind?: string } = {}) => replies.push({ contextId, text, originSource: metadata.originSource, replyKind: metadata.replyKind }));
+  const replies: Array<{ contextId: string; text: string; originSource?: string; replyKind?: string; isError?: boolean }> = [];
+  supervisor.on("quickReply", (contextId: string, text: string, metadata: { originSource?: string; replyKind?: string; isError?: boolean } = {}) => replies.push({ contextId, text, originSource: metadata.originSource, replyKind: metadata.replyKind, isError: metadata.isError }));
   // The sentences the Mac speaks while the reply streams; they decide whether it is spoken at all.
   const narration: Array<{ contextId: string; replyKind?: string }> = [];
   supervisor.on("mainNarrationChunk", (chunk: { contextId: string; replyKind?: string }) => narration.push({ contextId: chunk.contextId, replyKind: chunk.replyKind }));
@@ -100,7 +100,7 @@ const resultFollowUps = (handle: MainHandle | undefined) => (handle?.followUps ?
 const interruptionFollowUps = (handle: MainHandle | undefined) => (handle?.followUps ?? []).filter((prompt) => prompt.text.startsWith("[Picky Task interrupted]"));
 
 describe("main Task result delivery", () => {
-  it("waits for the user's turn to finish, then delivers the result once and answers the original request", async () => {
+  it.each(["completed", "failed"] as const)("waits for the user turn, then delivers the result once with its original context (%s)", async (status) => {
     const { service, supervisor, mainRuntime, workers, replies, narration, host } = setup();
     const request = context("context-voice", "Rename my screenshots");
     await supervisor.route(request);
@@ -123,19 +123,23 @@ describe("main Task result delivery", () => {
     expect(host().turnOrigin()).toBe("internal");
 
     handle.emit({ type: "status", status: "running", summary: "Running" });
-    handle.emit({ type: "assistant_delta", delta: "Your screenshots are renamed." });
-    handle.emit({ type: "status", status: "completed", summary: "Completed" });
-    await vi.waitFor(() => expect(replies.some((reply) => reply.text === "Your screenshots are renamed.")).toBe(true));
+    const replyText = status === "completed" ? "Your screenshots are renamed." : "Could not summarize the Task result.";
+    if (status === "completed") handle.emit({ type: "assistant_delta", delta: replyText });
+    handle.emit({ type: "status", status, summary: replyText });
+    await vi.waitFor(() => expect(replies.some((reply) => reply.text === replyText)).toBe(true));
     expect(replies.find((reply) => reply.text === "It is 3 PM.")).toMatchObject({ contextId: "context-other", replyKind: "main" });
     // Tagged as a Task result, so the Mac announces it after any reply still playing.
-    expect(replies.find((reply) => reply.text === "Your screenshots are renamed.")).toMatchObject({
+    expect(replies.find((reply) => reply.text === replyText)).toMatchObject({
       contextId: "context-voice",
       originSource: "voice",
       replyKind: "taskCompletion",
+      isError: status === "failed" ? true : undefined,
     });
     const resultNarration = narration.filter((chunk) => chunk.contextId === "context-voice");
-    expect(resultNarration.length).toBeGreaterThan(0);
-    expect(resultNarration.every((chunk) => chunk.replyKind === "taskCompletion")).toBe(true);
+    if (status === "completed") {
+      expect(resultNarration.length).toBeGreaterThan(0);
+      expect(resultNarration.every((chunk) => chunk.replyKind === "taskCompletion")).toBe(true);
+    }
 
     // Nothing is delivered twice, and the next user input is a user turn again.
     await new Promise((resolve) => setTimeout(resolve, 20));

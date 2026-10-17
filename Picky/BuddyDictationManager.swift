@@ -87,6 +87,11 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             && (isPreparingToRecord || isRecordingFromMicrophoneButton || isFinalizingTranscript)
     }
 
+    /// App composition supplies the same gate used by desktop text input.
+    /// Nil keeps non-app callers and isolated tests independent of onboarding.
+    var requestReadinessGate: (() -> Bool)?
+    var requiresSpeechRecognitionPermission: Bool { transcriptionProvider.requiresSpeechRecognitionPermission }
+
     var needsInitialPermissionPrompt: Bool {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }
 
@@ -296,6 +301,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         shouldAutomaticallySubmitFinalDraftOnStop: Bool
     ) async {
         guard !isDictationInProgress else { return }
+        guard requestReadinessGate?() != false else {
+            reportSessionDiscarded(inputID: inputID)
+            return
+        }
         let startRequestIdentifier = UUID()
         activeInputID = inputID
         activeStartRequestIdentifier = startRequestIdentifier

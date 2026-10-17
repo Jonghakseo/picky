@@ -751,8 +751,10 @@ final class PickySessionListViewModel: ObservableObject {
         composerDraftController.consumeRequest(sessionID: sessionID, requestID: requestID)
     }
 
+    var requestReadinessGate: (() -> Bool)? // Desktop composers only; remote/CLI bypass it.
     func beginComposerSubmission(sessionID: String) -> Bool {
-        composerDraftController.beginSubmission(sessionID: sessionID)
+        guard requestReadinessGate?() != false else { return false }
+        return composerDraftController.beginSubmission(sessionID: sessionID)
     }
 
     func endComposerSubmission(sessionID: String) {

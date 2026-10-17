@@ -62,13 +62,27 @@ struct PickyMainAgentTranscriptRow: View {
 /// leaking through the way they did in plain `Text`. Fonts are sized for the
 /// compact Messages and Quick Input surfaces, not the larger report viewer.
 struct PickyMainAgentMarkdownText: View {
+    /// How large and airy the text is. Compact suits the narrow Messages panel
+    /// and Quick Input; reading is the Hub conversation's page text.
+    enum Density {
+        case compact
+        case reading
+
+        var bodySize: CGFloat { self == .compact ? 11.5 : 14 }
+        var lineSpacing: CGFloat { self == .compact ? 0 : 4 }
+        var blockSpacing: CGFloat { self == .compact ? 5 : 10 }
+        /// Headings grow with the body so they stay above it.
+        var headingBoost: CGFloat { bodySize - 11.5 }
+    }
+
     let markdown: String
+    var density: Density = .compact
     @Environment(\.pickyHubTypographyEnabled) private var usesHubTypography
     @Environment(\.pickyAppFontScale) private var fontScale
     private let renderer = PickyReportMarkdownRenderer()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: density.blockSpacing) {
             ForEach(Array(renderer.blocks(from: markdown).enumerated()), id: \.offset) { _, block in
                 blockView(block)
             }
@@ -91,17 +105,19 @@ struct PickyMainAgentMarkdownText: View {
                 .foregroundStyle(DS.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         case .paragraph(let text):
-            Text(renderer.inlineAttributedString(for: text, strongEmphasisFont: usesHubTypography ? .system(size: 11.5 * fontScale, weight: .semibold) : nil))
-                .pickyFont(size: 11.5, weight: usesHubTypography ? .regular : .medium)
+            Text(renderer.inlineAttributedString(for: text, strongEmphasisFont: usesHubTypography ? .system(size: density.bodySize * fontScale, weight: .semibold) : nil))
+                .pickyFont(size: density.bodySize, weight: usesHubTypography ? .regular : .medium)
+                .lineSpacing(density.lineSpacing * fontScale)
                 .foregroundStyle(DS.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         case .bullet(let text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•")
-                    .pickyFont(size: 11.5, weight: .semibold)
+                    .pickyFont(size: density.bodySize, weight: .semibold)
                     .foregroundStyle(DS.Colors.textSecondary)
-                Text(renderer.inlineAttributedString(for: text, strongEmphasisFont: usesHubTypography ? .system(size: 11.5 * fontScale, weight: .semibold) : nil))
-                    .pickyFont(size: 11.5, weight: usesHubTypography ? .regular : .medium)
+                Text(renderer.inlineAttributedString(for: text, strongEmphasisFont: usesHubTypography ? .system(size: density.bodySize * fontScale, weight: .semibold) : nil))
+                    .pickyFont(size: density.bodySize, weight: usesHubTypography ? .regular : .medium)
+                    .lineSpacing(density.lineSpacing * fontScale)
                     .foregroundStyle(DS.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -137,9 +153,9 @@ struct PickyMainAgentMarkdownText: View {
     private func font(forHeadingLevel level: Int) -> Font {
         let scale = usesHubTypography ? fontScale : 1
         switch level {
-        case 1: return .system(size: 13.5 * scale, weight: .semibold)
-        case 2: return .system(size: 12.5 * scale, weight: .semibold)
-        default: return .system(size: 12 * scale, weight: .semibold)
+        case 1: return .system(size: (13.5 + density.headingBoost) * scale, weight: .semibold)
+        case 2: return .system(size: (12.5 + density.headingBoost) * scale, weight: .semibold)
+        default: return .system(size: (12 + density.headingBoost) * scale, weight: .semibold)
         }
     }
 }

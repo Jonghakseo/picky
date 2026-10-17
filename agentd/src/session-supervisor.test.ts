@@ -1682,7 +1682,11 @@ describe("SessionSupervisor", () => {
     const settledContexts: string[] = [];
     supervisor.on("mainVisualNarrationSegmentPrepared", (segment) => preparedSegments.push(segment));
     supervisor.on("quickReply", (_contextId, text) => quickReplies.push(text));
-    supervisor.on("mainTurnSettled", (contextId) => settledContexts.push(contextId));
+    const finalFlags: boolean[] = [];
+    supervisor.on("mainTurnSettled", (contextId, isFinal) => {
+      settledContexts.push(contextId);
+      finalFlags.push(isFinal);
+    });
 
     await supervisor.route({
       ...context("show the save button"),
@@ -1705,6 +1709,7 @@ describe("SessionSupervisor", () => {
 
     expect(settledContexts).toEqual(["context-show the save button"]);
     expect(quickReplies).toEqual([]);
+    expect(finalFlags).toEqual([true]);
   });
 
   it("tags a main reply for a refused sign-in so the app can say it, keeping Pi's text", async () => {
@@ -1720,13 +1725,14 @@ describe("SessionSupervisor", () => {
     mainRuntime.handle?.emit({ type: "status", status: "failed", summary });
     await waitUntil(() => replies.length === 1);
 
-    expect(replies[0]).toEqual({ text: summary, metadata: expect.objectContaining({ presentation: { code: "providerAuthRequired" } }) });
+    expect(replies[0]).toEqual({ text: summary, metadata: expect.objectContaining({ replyKind: "error", presentation: { code: "providerAuthRequired" } }) });
     const persisted = (await store.loadMainAgentState()).messages.at(-1);
     expect(persisted).toMatchObject({ role: "assistant", text: summary, presentation: { code: "providerAuthRequired" } });
 
     await supervisor.route(context("try again"));
     mainRuntime.handle?.emit({ type: "status", status: "failed", summary: "Model refused the request" });
     await waitUntil(() => replies.length === 2);
+    expect(replies[1].metadata).toMatchObject({ replyKind: "error" });
     expect(replies[1].metadata.presentation).toBeUndefined();
     expect((await store.loadMainAgentState()).messages.at(-1)?.presentation).toBeUndefined();
   });
@@ -3732,7 +3738,7 @@ describe("SessionSupervisor", () => {
     expect(forwarded).toEqual([]);
   });
 
-  it("deliverMainAgentPickleCompletion forwards a child prompt to the main runtime as a Pickle completion reply", async () => {
+  it.each(["completed", "failed"] as const)("deliverMainAgentPickleCompletion keeps the Pickle completion reply kind when reporting %s", async (status) => {
     // Primary-daemon entrypoint for child-forwarded completions: builds no prompt itself,
     // tags the eventual quickReply as `pickleCompletion`, and lets the main handle complete
     // the turn asynchronously so the bridge ack does not block on the LLM.
@@ -3741,8 +3747,8 @@ describe("SessionSupervisor", () => {
     const mainRuntime = new ManualRuntime({ supportsPrewarm: true });
     const supervisor = new SessionSupervisor(sideRuntime, new SessionStore(dir), { mainRuntime });
     await supervisor.load();
-    const quickReplies: Array<{ contextId: string; text: string; replyKind?: string; sessionId?: string }> = [];
-    supervisor.on("quickReply", (contextId, text, metadata = {}) => quickReplies.push({ contextId, text, replyKind: metadata.replyKind, sessionId: metadata.sessionId }));
+    const quickReplies: Array<{ contextId: string; text: string; replyKind?: string; sessionId?: string; isError?: boolean }> = [];
+    supervisor.on("quickReply", (contextId, text, metadata = {}) => quickReplies.push({ contextId, text, replyKind: metadata.replyKind, sessionId: metadata.sessionId, isError: metadata.isError }));
 
     await supervisor.deliverMainAgentPickleCompletion("child-session-id", "Pickle finished prompt body", "/tmp/project");
     await waitUntil(() => mainRuntime.prewarmCalls === 1 && mainRuntime.handle?.followUps.length === 1);
@@ -3751,13 +3757,13 @@ describe("SessionSupervisor", () => {
     expect(mainRuntime.handle?.followUps).toHaveLength(1);
     expect(mainRuntime.handle?.followUps[0].text).toBe("Pickle finished prompt body");
 
-    mainRuntime.handle?.emit({ type: "assistant_delta", delta: "피클이 끝났어요" });
-    mainRuntime.handle?.emit({ type: "status", status: "completed", summary: "done" });
+    if (status === "completed") mainRuntime.handle?.emit({ type: "assistant_delta", delta: "피클이 끝났어요" });
+    mainRuntime.handle?.emit({ type: "status", status, summary: status === "completed" ? "done" : "Completion report failed" });
     await waitUntil(() => quickReplies.length === 1);
 
     expect(quickReplies).toHaveLength(1);
-    expect(quickReplies[0]).toMatchObject({ contextId: "child-session-id", replyKind: "pickleCompletion", sessionId: "child-session-id" });
-    expect(quickReplies[0].text).toContain("피클이 끝났어요");
+    expect(quickReplies[0]).toMatchObject({ contextId: "child-session-id", replyKind: "pickleCompletion", sessionId: "child-session-id", isError: status === "failed" ? true : undefined });
+    expect(quickReplies[0].text).toContain(status === "completed" ? "피클이 끝났어요" : "Completion report failed");
   });
 
   it("serializes simultaneous idle external completions before main-handle preparation", async () => {
@@ -5080,7 +5086,11 @@ describe("SessionSupervisor", () => {
     const mainRuntime = new ManualRuntime();
     const supervisor = new SessionSupervisor(sideRuntime, new SessionStore(dir), { mainRuntime });
     const replies: Array<{ contextId: string; text: string }> = [];
-    supervisor.on("quickReply", (contextId, text) => replies.push({ contextId, text }));
+    const finalFlags: Array<boolean | undefined> = [];
+    supervisor.on("quickReply", (contextId, text, metadata) => {
+      replies.push({ contextId, text });
+      finalFlags.push(metadata?.isFinal);
+    });
 
     await supervisor.route(context("현재 시각 알려줘"));
     mainRuntime.handle?.emit({ type: "status", status: "running", summary: "Running" });
@@ -5109,6 +5119,7 @@ describe("SessionSupervisor", () => {
       { contextId: "context-현재 시각 알려줘", text: "잠시만요, 도구 호출하고 이어서 말씀드릴게요." },
       { contextId: "context-현재 시각 알려줘", text: "지금 시각은 소 9시 47분입니다." },
     ]);
+    expect(finalFlags).toEqual([false, true]);
     // The persisted main-message transcript also keeps the two assistant lines
     // separate, matching what the user sees in the menu-bar Messages tab.
     expect(supervisor.listMainMessages().map((message) => ({ role: message.role, text: message.text }))).toEqual([
@@ -5162,7 +5173,11 @@ describe("SessionSupervisor", () => {
     const replies: Array<{ contextId: string; text: string }> = [];
     const settledContexts: string[] = [];
     supervisor.on("quickReply", (contextId, text) => replies.push({ contextId, text }));
-    supervisor.on("mainTurnSettled", (contextId) => settledContexts.push(contextId));
+    const finalFlags: boolean[] = [];
+    supervisor.on("mainTurnSettled", (contextId, isFinal) => {
+      settledContexts.push(contextId);
+      finalFlags.push(isFinal);
+    });
 
     await supervisor.route(context("도구만"));
     mainRuntime.handle?.emit({ type: "status", status: "running", summary: "Running" });
@@ -5171,6 +5186,7 @@ describe("SessionSupervisor", () => {
 
     expect(replies).toEqual([]);
     expect(settledContexts).toEqual(["context-도구만"]);
+    expect(finalFlags).toEqual([false]);
   });
 
   // Non-streaming main runtimes (or any future adapter that emits an entire

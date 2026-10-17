@@ -1179,14 +1179,22 @@ export class MainAgentCoordinator {
               // Read before the await: this turn is no longer processing, so a Task result may
               // start the next turn while the message is saved and repoint the reply context.
               const replyContextId = this.mainReplyContextId;
-              const metadata = this.replyMetadata(replyContextId, didStreamNarration);
+              const originMetadata = this.replyMetadata(replyContextId, didStreamNarration);
+              const isError = event.status !== "completed";
+              const metadata = {
+                ...originMetadata,
+                isFinal: true,
+                ...(isError ? { isError: true } : {}),
+                // Keep completion announcements routed even when their report failed.
+                ...(isError && originMetadata.replyKind === "main" ? { replyKind: "error" as const } : {}),
+              };
               await this.appendMainMessage("assistant", reply, replyPresentation);
               this.emitQuickReply(replyContextId, reply, replyPresentation ? { ...metadata, presentation: replyPresentation } : metadata);
               this.externalPickleReplyContexts.delete(replyContextId);
             }
           }
         } else {
-          this.deps.emit("mainTurnSettled", this.mainReplyContextId);
+          this.deps.emit("mainTurnSettled", this.mainReplyContextId, true);
         }
         this.pickleCompletionCoordinator.scheduleLocalDrain();
         this.taskCompletions?.schedule();
@@ -1220,7 +1228,7 @@ export class MainAgentCoordinator {
     const reply = cleanFinalAnswer(this.mainVisualNarration.hasAnnotationDslTag ? normalizeDslWhitespace(draftSnapshot) : draftSnapshot);
     if (!reply) {
       logAgentd("main turn text complete with empty draft", { contextId: this.mainReplyContextId, turnId: this.mainTurnId, eventTextChars: fallbackText?.length ?? 0 });
-      this.deps.emit("mainTurnSettled", this.mainReplyContextId);
+      this.deps.emit("mainTurnSettled", this.mainReplyContextId, false);
       this.mainVisualNarration.reset();
       this.mainAssistantDeltaSeen = false;
       return;
@@ -1231,7 +1239,7 @@ export class MainAgentCoordinator {
     const metadata = replyContextId ? this.replyMetadata(replyContextId, didStreamNarration) : undefined;
     await this.appendMainMessage("assistant", reply);
     if (replyContextId && metadata) {
-      this.emitQuickReply(replyContextId, reply, metadata);
+      this.emitQuickReply(replyContextId, reply, { ...metadata, isFinal: false });
     }
     this.mainVisualNarration.reset();
     this.mainAssistantDeltaSeen = false;

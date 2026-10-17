@@ -132,7 +132,7 @@ struct PickyHubPageScrollResetRequest: Equatable {
 
 @MainActor
 final class PickyHubNavigator: ObservableObject {
-    @Published var selectedPage: PickyHubPage = .dashboard
+    @Published var selectedPage: PickyHubPage = .conversation
     @Published private(set) var pageScrollResetRequest: PickyHubPageScrollResetRequest?
     @Published var isWindowVisible = false
     private var nextPageScrollResetToken: UInt64 = 0
@@ -150,6 +150,19 @@ final class PickyHubNavigator: ObservableObject {
     /// One-shot scroll target consumed by the Statistics page (mockup anchors
     /// `work-pattern` / `pickle-records`).
     @Published var pendingStatisticsAnchor: PickyHubStatisticsAnchor?
+
+    @Published private(set) var pendingConversationReplyDate: Date?
+
+    func showConversation(replyDate: Date? = nil) {
+        pendingConversationReplyDate = replyDate
+        selectedPage = .conversation
+    }
+
+    @discardableResult
+    func consumeConversationReplyTarget() -> Date? {
+        defer { pendingConversationReplyDate = nil }
+        return pendingConversationReplyDate
+    }
 
     func select(_ page: PickyHubPage) {
         selectedPage = page

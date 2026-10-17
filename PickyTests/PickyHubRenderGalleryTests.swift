@@ -7,6 +7,7 @@
 
 import AppKit
 import Foundation
+import Speech
 import SwiftUI
 import Testing
 import Vision
@@ -1115,7 +1116,8 @@ final class PickyHubRenderGalleryFixture {
         packageSettings: Data? = nil,
         includeBundledPlugins: Bool = false,
         mainAgentNameSetupCompleted: Bool = true,
-        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName
+        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
+        seedMainConversation: Bool = true
     ) throws {
         temporaryRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("PickyHubRenderGallery-\(UUID().uuidString)", isDirectory: true)
@@ -1150,6 +1152,7 @@ final class PickyHubRenderGalleryFixture {
             accessibility: { true },
             screenRecording: { true },
             microphone: { true },
+            speechRecognition: { .authorized },
             persistedScreenContent: { true },
             persistScreenContent: {}
         ))
@@ -1164,13 +1167,15 @@ final class PickyHubRenderGalleryFixture {
             permissions: permissionMonitor
         )
         let conversationStart = Date(timeIntervalSince1970: 1_784_000_000)
-        companionManager.mainConversation.replaceMessages([
-            PickyMainAgentMessage(role: .user, text: "Summarize this week's work.", createdAt: conversationStart),
-            PickyMainAgentMessage(role: .assistant, text: "You completed two interface reviews and prepared a focused follow-up.", createdAt: conversationStart.addingTimeInterval(60)),
-            PickyMainAgentMessage(role: .user, text: "Find out why the monthly report fails.", createdAt: conversationStart.addingTimeInterval(120)),
-            PickyMainAgentMessage(role: .assistant, text: "Running the report now. I'll tell you what I find.", createdAt: conversationStart.addingTimeInterval(128)),
-            PickyMainAgentMessage(role: .assistant, text: "A code bug applies the 10% discount ten times, so the report stops on a negative total.", createdAt: conversationStart.addingTimeInterval(190)),
-        ])
+        if seedMainConversation {
+            companionManager.mainConversation.replaceMessages([
+                PickyMainAgentMessage(role: .user, text: "Summarize this week's work.", createdAt: conversationStart),
+                PickyMainAgentMessage(role: .assistant, text: "You completed two interface reviews and prepared a focused follow-up.", createdAt: conversationStart.addingTimeInterval(60)),
+                PickyMainAgentMessage(role: .user, text: "Find out why the monthly report fails.", createdAt: conversationStart.addingTimeInterval(120)),
+                PickyMainAgentMessage(role: .assistant, text: "Running the report now. I'll tell you what I find.", createdAt: conversationStart.addingTimeInterval(128)),
+                PickyMainAgentMessage(role: .assistant, text: "A code bug applies the 10% discount ten times, so the report stops on a negative total.", createdAt: conversationStart.addingTimeInterval(190)),
+            ])
+        }
         // A Task that stopped before product code work, and the Pickle question it led to,
         // so Recent Conversation shows both blocks where they started.
         companionManager.mainTasks.apply(PickyMainTasksSnapshot(

@@ -177,6 +177,11 @@ private final class HubPageMountFixture: ObservableObject {
     @Published var controlActiveState: ControlActiveState = .inactive
     var window: NSWindow?
 
+    init() {
+        // This fixture exercises dashboard scroll retention, not the app's home.
+        navigator.select(.dashboard)
+    }
+
     private var probes = Dictionary(
         uniqueKeysWithValues: PickyHubPage.allCases.map { ($0, HubPageMountProbe()) }
     )

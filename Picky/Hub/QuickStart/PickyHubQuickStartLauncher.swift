@@ -42,6 +42,7 @@ final class PickyHubQuickStartLauncher: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var lastRecord: PickyHubQuickStartRecord?
+    var requestReadinessGate: (() -> Bool)?
 
     private let sessions: PickySessionListViewModel
     private let defaultCwd: () -> String
@@ -90,7 +91,7 @@ final class PickyHubQuickStartLauncher: ObservableObject {
     /// session ID exists, retries always operate on the durable record instead
     /// of creating another Pickle.
     func start(_ workflow: PickyHubQuickStartWorkflow, cwd: String? = nil) async {
-        guard !phase.isBusy else { return }
+        guard !phase.isBusy, requestReadinessGate?() != false else { return }
         if workflow.destination == .mainConversation {
             await startInMainConversation(workflow)
             return
@@ -131,7 +132,7 @@ final class PickyHubQuickStartLauncher: ObservableObject {
     }
 
     func retry() async {
-        guard !phase.isBusy else { return }
+        guard !phase.isBusy, requestReadinessGate?() != false else { return }
         if let lastAttempt, lastAttemptSessionID == nil {
             await start(lastAttempt.workflow, cwd: lastAttempt.cwd)
             return

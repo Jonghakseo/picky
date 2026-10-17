@@ -28,7 +28,7 @@ struct PickySessionRuntimeOptionsSnapshotPayload: Decodable {
     let thinkingLevels: [PickyMainAgentThinkingLevel]
     let currentModel: PickySessionRuntimeModelIdentity?
 }
-struct PickyMainTurnSettledPayload: Decodable { let contextId: String }
+struct PickyMainTurnSettledPayload: Decodable { let contextId: String; let isFinal: Bool? }
 struct PickySessionResourcesReloadedPayload: Decodable { let sessionId: String }
 struct PickyExtensionUiRequestPayload: Decodable { let request: PickyExtensionUiRequest }
 struct PickyPointerOverlayRequestedPayload: Decodable { let request: PickyPointerOverlayRequest }

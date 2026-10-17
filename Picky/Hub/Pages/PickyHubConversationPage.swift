@@ -16,6 +16,12 @@ struct PickyHubConversationPage: View {
             tasks: dependencies.companionManager.mainTasks,
             identity: dependencies.mainAgentIdentity,
             pickleOpener: dependencies.pickleOpener,
+            sessions: dependencies.sessionListViewModel,
+            navigator: dependencies.navigator,
+            draft: dependencies.conversationDraft,
+            onboarding: dependencies.onboarding,
+            onOpenVoicePractice: dependencies.onOpenVoicePractice,
+            onPrepareFirstPickle: dependencies.onPrepareFirstPickle,
             onChangeName: {
                 // One editor, in Hub settings. No second rename form here.
                 dependencies.navigator.showSettings(group: .agents, leaf: .mainAgentName)
@@ -32,13 +38,15 @@ private struct PickyHubConversationTimeline: View {
     /// The header names the agent; the transcript observes the same store itself.
     @ObservedObject var identity: PickyMainAgentIdentityStore
     let pickleOpener: PickyPickleOpener
+    let sessions: PickySessionListViewModel
+    let navigator: PickyHubNavigator
+    /// Not observed here: only the composer re-renders as the user types.
+    let draft: PickyHubConversationDraftStore
+    let onboarding: PickyOnboardingStore?
+    let onOpenVoicePractice: (() -> Void)?
+    let onPrepareFirstPickle: (() -> Void)?
     let onChangeName: () -> Void
-    @State private var draft = ""
     @State private var didCopyResumeCommand = false
-    @State private var composerFocused = false
-    @State private var editorHeight: CGFloat = 22
-    @Environment(\.pickyAppFontScale) private var fontScale
-    @Environment(\.pickyHubContentWidth) private var contentWidth
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,33 +61,33 @@ private struct PickyHubConversationTimeline: View {
                 conversation: conversation,
                 tasks: tasks,
                 identity: identity,
-                pickleOpener: pickleOpener
+                pickleOpener: pickleOpener,
+                sessions: sessions,
+                navigator: navigator,
+                onboarding: onboarding,
+                onOpenVoicePractice: onOpenVoicePractice,
+                onPrepareFirstPickle: onPrepareFirstPickle
             )
-            composer
+            // The draft lives in the composer, so typing re-renders only it.
+            PickyHubConversationComposer(companionManager: companionManager, identity: identity, draftStore: draft)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PickyHubTheme.Colors.canvas)
     }
 
+    /// Title and subtitle on the left; session actions fold into one quiet menu
+    /// on the right. The same actions as before, out of the way of the first message.
     private var header: some View {
-        Group {
-            if contentWidth < PickyHubConversationLayout.inlineHeaderMinimumWidth * fontScale {
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-                    headerText
-                    headerActions
-                }
-            } else {
-                // The spacer alone sets the minimum 16pt gap. Stack spacing on
-                // both sides of it would triple the gap and squeeze the subtitle.
-                HStack(alignment: .top, spacing: 0) {
-                    headerText
-                    Spacer(minLength: PickyHubTheme.Spacing.field)
-                    // Session actions keep single-line labels; the text column
-                    // takes the rest, so the rename link fits beside the subtitle.
-                    headerActions
-                        .fixedSize(horizontal: true, vertical: false)
-                }
+        HStack(alignment: .top, spacing: 0) {
+            headerText
+            Spacer(minLength: PickyHubTheme.Spacing.field)
+            if didCopyResumeCommand {
+                Text("hub.conversation.copied")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.success)
+                    .frame(minHeight: PickyHubTheme.Control.minimumHeight)
             }
+            actionsMenu
         }
         .padding(.bottom, PickyHubTheme.Spacing.field)
     }
@@ -87,26 +95,11 @@ private struct PickyHubConversationTimeline: View {
     private var headerText: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             Text("hub.nav.conversation")
-                .pickyFont(size: PickyHubTheme.Typography.pageTitle, weight: .semibold)
+                .pickyFont(size: PickyHubTheme.Typography.sectionTitle, weight: .semibold)
                 .tracking(-0.8)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            // The rename entry point sits next to the name it changes and
-            // drops below the subtitle only when the line has no room. The
-            // trailing action row stays for session actions.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-                    subtitle
-                    changeNameLink
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    subtitle
-                    changeNameLink
-                        // The link pads its label by 4pt. Shift it without moving
-                        // the column, so the label lines up with the subtitle.
-                        .offset(x: -DS.Spacing.space1)
-                }
-            }
+            subtitle
         }
     }
 
@@ -123,113 +116,28 @@ private struct PickyHubConversationTimeline: View {
             .pickyHubSelectableText()
     }
 
-    /// Opens the one shared editor in Hub settings. The label is fixed text,
-    /// so a long name never changes the link's size or hit area.
-    private var changeNameLink: some View {
-        PickyHubTextLink(title: "mainAgent.name.change", action: onChangeName)
-            .accessibilityValue(Text(verbatim: identity.displayName))
-    }
-
-    @ViewBuilder
-    private var headerActions: some View {
-        if contentWidth < PickyHubConversationLayout.inlineActionsMinimumWidth * fontScale {
-            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                sessionActionButtons
+    private var actionsMenu: some View {
+        Menu {
+            if conversation.sessionInfo.canOpenInPi {
+                Button("hub.conversation.copyResume", systemImage: "doc.on.doc", action: copyResumeCommand)
             }
-        } else {
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                sessionActionButtons
-            }
+            Button("hub.conversation.newSession", systemImage: "arrow.counterclockwise", action: resetSession)
+                .disabled(companionManager.isResettingMainAgentSession)
+            Divider()
+            // The rename entry point stays one click from the name it changes.
+            Button("mainAgent.name.change", systemImage: "pencil", action: onChangeName)
+        } label: {
+            Image(systemName: "ellipsis")
+                .pickyFont(size: 14, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .frame(width: PickyHubTheme.Control.minimumHeight, height: PickyHubTheme.Control.minimumHeight)
+                .contentShape(Rectangle())
         }
-    }
-
-    @ViewBuilder
-    private var sessionActionButtons: some View {
-        if conversation.sessionInfo.canOpenInPi {
-            PickyHubPillButton(
-                title: didCopyResumeCommand ? "hub.conversation.copied" : "hub.conversation.copyResume",
-                systemImage: didCopyResumeCommand ? "checkmark" : "doc.on.doc",
-                action: copyResumeCommand
-            )
-        }
-        PickyHubPillButton(
-            title: "hub.conversation.newSession",
-            systemImage: "arrow.counterclockwise",
-            isBusy: companionManager.isResettingMainAgentSession,
-            action: resetSession
-        )
-    }
-
-    private var composer: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            if let error = companionManager.directMessageError {
-                PickyHubInlineStatus(tone: .error, message: error)
-            }
-            HStack(alignment: .bottom, spacing: PickyHubTheme.Spacing.related) {
-                ZStack(alignment: .topLeading) {
-                    if draft.isEmpty {
-                        Text("hub.conversation.composer.placeholder")
-                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                            .padding(.top, 2)
-                            .allowsHitTesting(false)
-                    }
-                    PickyIMETextView(
-                        text: $draft,
-                        isFocused: $composerFocused,
-                        font: .systemFont(ofSize: PickyHubTheme.Typography.bodySmall * fontScale, weight: .medium),
-                        textColor: .labelColor,
-                        onMeasuredContentHeight: { editorHeight = min(110 * fontScale, max(22 * fontScale, $0)) },
-                        onReturn: { modifiers in
-                            guard PickyHubConversationPolicy.shouldSubmit(modifiers: modifiers) else { return false }
-                            submit()
-                            return true
-                        }
-                    )
-                    .frame(height: editorHeight)
-                    .accessibilityLabel(Text("hub.conversation.composer.placeholder"))
-                    .accessibilityHint(Text("hub.conversation.composer.hint"))
-                }
-                .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
-                .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-                .background(
-                    RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
-                        .stroke(PickyHubTheme.Colors.border, lineWidth: 1)
-                )
-                .pickyHubFocusRing(isFocused: composerFocused, cornerRadius: PickyHubTheme.Radius.control)
-
-                PickyHubButton(
-                    title: "hub.conversation.send",
-                    role: .primary,
-                    systemImage: "paperplane.fill",
-                    isBusy: companionManager.isSendingDirectMessage,
-                    isEnabled: canSubmit,
-                    action: submit
-                )
-            }
-        }
-        .frame(maxWidth: PickyHubTheme.Layout.contentMaxWidth, alignment: .leading)
-        .padding(.horizontal, PickyHubTheme.Layout.contentHorizontalPadding)
-        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-        .frame(maxWidth: .infinity)
-        .background(PickyHubTheme.Colors.canvas)
-        .overlay(alignment: .top) { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
-    }
-
-    private var canSubmit: Bool {
-        !companionManager.isSendingDirectMessage && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func submit() {
-        let message = draft
-        guard canSubmit else { return }
-        Task { @MainActor in
-            if await companionManager.sendDirectMessage(message) {
-                // A reply may arrive after the user has started the next draft.
-                if draft == message { draft = "" }
-                composerFocused = true
-            }
-        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(Text("hub.conversation.moreActions"))
+        .help(Text("hub.conversation.moreActions"))
     }
 
     private func resetSession() {
@@ -257,6 +165,13 @@ private struct PickyHubConversationTranscript: View {
     @ObservedObject var tasks: PickyMainTaskStore
     @ObservedObject var identity: PickyMainAgentIdentityStore
     let pickleOpener: PickyPickleOpener
+    let sessions: PickySessionListViewModel
+    let navigator: PickyHubNavigator
+    let onboarding: PickyOnboardingStore?
+    let onOpenVoicePractice: (() -> Void)?
+    let onPrepareFirstPickle: (() -> Void)?
+    /// The reply a navigation request asked to see, kept until the transcript has it.
+    @State private var pendingReplyDate: Date?
     @State private var isNearBottom = true
     @State private var hasUnreadMessages = false
     /// Whether each laid-out question waiting on the user is in view. Only the
@@ -270,6 +185,11 @@ private struct PickyHubConversationTranscript: View {
     var body: some View {
         let items = PickyMainTaskPresentation.timelineItems(messages: conversation.messages, snapshot: tasks.snapshot)
         let waitingQuestion = PickyHubConversationPolicy.waitingQuestion(in: items)
+        let replyResolution = PickyHubConversationReplyTarget.resolution(
+            for: pendingReplyDate,
+            in: items,
+            hasLoadedMessages: conversation.hasLoadedMessages
+        )
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 GeometryReader { viewport in
@@ -290,6 +210,16 @@ private struct PickyHubConversationTranscript: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, PickyHubTheme.Spacing.group)
+                            }
+
+                            if let onboarding {
+                                PickyHubOnboardingNextStepsGate(
+                                    onboarding: onboarding,
+                                    items: items,
+                                    onOpenVoicePractice: onOpenVoicePractice,
+                                    onPrepareFirstPickle: onPrepareFirstPickle
+                                )
+                                .padding(.bottom, PickyHubTheme.Spacing.group)
                             }
 
                             Color.clear.frame(height: 1).id(bottomAnchorID)
@@ -319,12 +249,34 @@ private struct PickyHubConversationTranscript: View {
                     }
                     .onAppear {
                         viewportHeight = viewport.size.height
-                        scrollToBottom(proxy, animated: false)
+                        // A pending reply decides where the page opens; the bottom would fight it.
+                        if navigator.pendingConversationReplyDate == nil {
+                            scrollToBottom(proxy, animated: false)
+                        }
+                    }
+                    // Also fires for a request made before this page mounted.
+                    .onReceive(navigator.$pendingConversationReplyDate) { pendingReplyDate = $0 }
+                    // The transcript may arrive after the request, so the scroll waits for the match.
+                    // A transcript that loads without the reply ends the wait at the latest message.
+                    .onChange(of: replyResolution, initial: true) { _, resolution in
+                        switch resolution {
+                        case .none, .waiting:
+                            return
+                        case .scroll(let id):
+                            scroll(proxy, to: id, anchor: .top)
+                        case .showLatest:
+                            scrollToBottom(proxy, animated: false)
+                        }
+                        pendingReplyDate = nil
+                        _ = navigator.consumeConversationReplyTarget()
                     }
                     .onChange(of: viewport.size.height) { _, height in viewportHeight = height }
                     // A new entry at the end, message or block. A block whose state changes keeps its
                     // place, so it neither scrolls the timeline nor counts as unread.
+                    // An explicit request for a reply wins over this automatic scroll, including
+                    // when the transcript loads and the reply is its newest entry.
                     .onChange(of: items.last?.id) { _, _ in
+                        guard replyResolution == .none else { return }
                         if isNearBottom { scrollToBottom(proxy, animated: true) }
                         else { hasUnreadMessages = true }
                     }
@@ -360,7 +312,12 @@ private struct PickyHubConversationTranscript: View {
         case .task(let row):
             PickyHubMainTaskBlock(row: row, store: tasks)
         case .decision(let row) where row.isRecord:
-            PickyHubMainDelegationRecord(row: row, opener: pickleOpener)
+            if row.pickleSessionID != nil {
+                // The live card stands in for the "handed to a Pickle" line.
+                PickyHubPickleCardEntry(row: row, sessions: sessions, opener: pickleOpener)
+            } else {
+                PickyHubMainDelegationRecord(row: row)
+            }
         case .decision(let row):
             PickyHubMainDelegationBlock(row: row, store: tasks)
                 .background {
@@ -419,19 +376,24 @@ private struct PickyHubConversationMessage: View {
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             Group {
                 if message.role == .assistant {
-                    PickyMainAgentMarkdownText(markdown: message.displayText)
+                    // Picky's answer is the page's reading text: no bubble around it.
+                    PickyMainAgentMarkdownText(markdown: message.displayText, density: .reading)
                         .textSelection(.enabled)
+                        .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .leading)
                 } else {
                     Text(message.displayText)
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
+                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
                         .textSelection(.enabled)
+                        .padding(.horizontal, PickyHubTheme.Spacing.field)
+                        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+                        .background(
+                            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
+                                .fill(PickyHubTheme.Colors.navHighlight)
+                        )
+                        .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .trailing)
                 }
             }
-            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
-            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-            .background(bubbleBackground)
-            .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: message.role == .user ? .trailing : .leading)
         }
         .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)
         .accessibilityElement(children: .combine)
@@ -446,28 +408,6 @@ private struct PickyHubConversationMessage: View {
         let sender = message.role == .user ? L10n.t("hub.conversation.you") : mainAgentName
         return "\(sender) · \(formatter.string(from: message.createdAt))"
     }
-
-    @ViewBuilder
-    private var bubbleBackground: some View {
-        if message.role == .user {
-            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
-                .fill(PickyHubTheme.Colors.action)
-        } else {
-            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
-                .fill(PickyHubTheme.Colors.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
-                        .stroke(PickyHubTheme.Colors.border, lineWidth: 1)
-                )
-        }
-    }
-}
-
-private enum PickyHubConversationLayout {
-    /// The retained timeline owns its scroll view, so it cannot use page-level
-    /// grid reflow. Stack header actions before their labels begin truncating.
-    static let inlineHeaderMinimumWidth: CGFloat = 600
-    static let inlineActionsMinimumWidth: CGFloat = 440
 }
 
 private struct PickyHubConversationBottomPreference: PreferenceKey {

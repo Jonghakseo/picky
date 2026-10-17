@@ -142,6 +142,7 @@ extension CompanionManager {
 
         // Never settle a newer PTT or typed turn with this cancellation result.
         guard mainTurnGeneration == cancellation.generation else { return false }
+        onboarding?.cancelRequest(message: L10n.t("onboarding.request.cancelled"))
         if let armedPickleDispatchToken = cancellation.armedPickleDispatchToken,
            activeArmedPickleDispatch?.token == armedPickleDispatchToken {
             activeArmedPickleDispatch = nil

@@ -23,11 +23,11 @@ extension CompanionManager {
                 case .connected:
                     await MainActor.run {
                         self.mainAgentIdentity.connectionChanged(isConnected: true)
+                        self.refreshMainAgentModelOptions()
                         self.latestAgentSessionSummary = "picky-agentd connected"
                         self.syncDaemonSettings()
                     }
                     try? await self.agentClient.send(PickyCommandEnvelope(type: .listMainMessages))
-                    try? await self.agentClient.send(PickyCommandEnvelope(type: .listMainAgentModels))
                 case .sessionProjectionBootstrapCompletion:
                     await MainActor.run { self.applyAgentClientEvent(event) }
                 }

@@ -1,5 +1,7 @@
 # Picky 전체 디자인 감사 findings — 2026-07-18
 
+> 과거 감사·제안 기록으로 보관한다. 당시 경로·측정·미해결 항목은 현재 상태나 실행 지시가 아니다. 적용 전 최신 관련 커밋과 실제 코드를 다시 확인하고, 현재 디자인 기준은 [디자인 가이드](../../../design/DESIGN.md)를 따른다.
+
 기준 문서: `design/DESIGN.md`, `PRINCIPLES.md`, `TOKENS.md`, `COMPONENTS.md`, `AUDIT.md`
 범위: Conversation Card/Composer/Bubbles, HUD Dock, Quick Input, Companion/Settings/Shortcuts,
 Auxiliary panels, Overlays(신규 annotation/pointer 포함), Foundation

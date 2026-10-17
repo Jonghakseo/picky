@@ -1,5 +1,7 @@
 # Hub settings design audit
 
+> Archived design-audit record, not an active implementation backlog. Resolve current behavior from `Picky/Hub/Pages/PickyHubSettingsPage.swift`, its embedded settings routes, and the latest related commits. Old paths and proposals below describe the reviewed snapshot.
+
 ## Scope and decision
 
 Reviewed all seven groups in `Picky/Hub/Pages/PickyHubSettingsPage.swift`, embedded routes in `Picky/Companion/CompanionPanelSettingsView.swift`, `Picky/Hub/Statistics/PickyHubClassificationSettingsView.swift`, and `Picky/Shortcuts/ShortcutSettingsViews.swift`. Shared Hub destructive text is defined in `Picky/Hub/PickyHubTheme.swift`. The supplied Korean dark-mode screenshot is the baseline visual evidence. Code inspection covers the remaining groups; live interaction is not implied by that inspection.

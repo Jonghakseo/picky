@@ -1,10 +1,10 @@
 # Dock Folder List Plan
 
-_Status: core floating folder-list model implemented; follow-on drag/drop phases remain tracked below_
+_Status: archived, superseded by the list dock in commit `18b20d59f`. Unchecked phases below are historical, not pending work._
 
-_Last updated: 2026-08-30_
+_Original plan updated: 2026-08-30. Archived: 2026-10-18._
 
-> **Superseded.** The dock now renders as a list with inline, collapsible group sections, S/M/L widths chosen by dragging the dock's inner edge, and no floating member panel or hover preview. Current behavior is defined by `PickyHUDDockRailView`, `PickyHUDDockListViews`, `PickyHUDDockListChrome`, `PickyDockGrouping`, and `docs/user-manual.md` §7. This file is kept as the historical record of the folder-panel design; the types it names no longer exist.
+> **Superseded.** The dock now renders as a list with inline, collapsible group sections, S/M/L widths chosen by dragging the dock's inner edge, and no floating member panel or hover preview. Current behavior is defined by `Picky/HUD/Dock/` (`PickyHUDDockRailView`, `PickyHUDDockListViews`, `PickyHUDDockListChrome`, `PickyDockGrouping`) and [the user manual](../user-manual.md#7-pickle-hud-and-dock). This file is kept as the historical record of the folder-panel design; the types it names no longer exist.
 
 ## Summary
 

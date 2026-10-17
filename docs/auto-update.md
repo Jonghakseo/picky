@@ -3,18 +3,19 @@
 Picky uses [Sparkle 2](https://sparkle-project.org) for in-app updates. Updates
 are signed with EdDSA, hosted on Cloudflare R2 behind `https://dl.picky.day`,
 and delivered through a single appcast that splits stable and beta into
-channels. Builds released before the R2 switch still read the GitHub
-`auto-update` feed, which the release script keeps updating until the repo
-goes private (`docs/private-distribution-migration.md`).
+channels. Builds released before 0.17.0 read the GitHub `auto-update` feed.
+The repository has been private since 2026-10-17, so that feed now answers
+anonymous requests with 404; the release script still writes it as an
+authenticated archive (`docs/private-distribution-migration.md`).
 
 ## Design summary
 
 | Item              | Decision                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------- |
 | Framework         | Sparkle 2 via SwiftPM (`https://github.com/sparkle-project/Sparkle`)               |
-| Signature         | EdDSA (`SUPublicEDKey` in `Info.plist`, private key in GitHub Secrets)             |
+| Signature         | EdDSA (`SUPublicEDKey` in `Info.plist`, private key in the release Mac's login keychain, account `ed25519`) |
 | Update payload    | Notarized `.zip` (separate from the user-facing `.dmg`)                            |
-| Appcast hosting   | `https://dl.picky.day/appcast.xml` (R2 bucket `picky-releases`, never edge-cached); legacy GitHub `auto-update` asset kept in sync during the transition |
+| Appcast hosting   | `https://dl.picky.day/appcast.xml` (R2 bucket `picky-releases`, never edge-cached); GitHub `auto-update` asset kept as a private archive |
 | Channels          | Single `appcast.xml` with explicit `<sparkle:channel>` tags on every item          |
 | stable on appcast | Items with `<sparkle:channel>stable</sparkle:channel>` only                        |
 | beta on appcast   | Items with `<sparkle:channel>beta</sparkle:channel>` only                          |
@@ -115,32 +116,43 @@ the controller and its tests stay Sparkle-free. UX draft:
   version shows the card again, and asking for a check clears it so the result
   of what the user just asked for is always visible.
 
-## One-time setup
+## Release credentials and tools
 
-### 1. Generate the EdDSA key pair
+### 1. Keep the existing EdDSA key pair
 
-After Sparkle is added as a SwiftPM dependency, Xcode resolves it under
-`~/Library/Developer/Xcode/DerivedData/.../SourcePackages/artifacts/sparkle/Sparkle/bin/`.
-The same `bin/` directory ships `generate_keys` and `sign_update`. From a clean
-checkout:
+Key generation is already complete. Shipped builds carry the matching
+`SUPublicEDKey` in `Picky/Info.plist`; a new key pair would break their update
+path. Do not run bare `generate_keys` on a clean checkout or a new release Mac:
+when the keychain has no key, that command creates one. Moving release machines
+means importing the existing key, not replacing the public key in the app.
+
+Sparkle's resolved artifact supplies both `generate_keys` and `sign_update`.
+Agent builds use the shared DerivedData path from [AGENTS.md](../AGENTS.md#build-test-package):
 
 ```bash
-xcodebuild -resolvePackageDependencies -project Picky.xcodeproj -scheme Picky
-SPARKLE_BIN="$(/usr/bin/find ~/Library/Developer/Xcode/DerivedData -path '*/artifacts/sparkle/Sparkle/bin' -type d -print -quit)"
-"${SPARKLE_BIN}/generate_keys"
+SPARKLE_BIN="$HOME/Library/Caches/Picky/AgentDD/SourcePackages/artifacts/sparkle/Sparkle/bin"
+test -x "${SPARKLE_BIN}/sign_update"
 ```
 
-`generate_keys` stores the private key in the macOS keychain and prints the
-matching public key. Copy that public key into `Picky/Info.plist` under
-`SUPublicEDKey`.
+If it is missing, resolve the pinned SwiftPM packages with Xcode 16.3 and the
+same DerivedData path, following the build-ownership rules in `AGENTS.md`.
+`SPARKLE_BIN` is reused below. `generate_keys -p` only prints the public half of
+an existing key; it does not generate or export private key material. The
+[official Sparkle setup guide](https://sparkle-project.org/documentation/)
+describes first-time key generation for a new product, not key rotation for Picky.
 
 ### 2. Release machine inputs
 
 Releases are signed on the release Mac by `scripts/release-local.sh`.
 `sign_update` reads the private key straight from the login keychain (account
-`ed25519`), so the key never leaves the keychain. A copy also exists in the
-GitHub secret `PICKY_SPARKLE_ED_PRIVATE_KEY` from the former CI pipeline; to set
-up another release Mac, import it with `generate_keys -f <file>`.
+`ed25519`) whenever no `--ed-key-file` is passed; routine releases do not need
+a private-key file. The keychain on the release Mac is the source of truth.
+A copy was stored in the GitHub secret `PICKY_SPARKLE_ED_PRIVATE_KEY` for the
+former CI pipeline; no workflow reads it now. Do not treat that historical
+copy as a verified recovery source. Do not export the key from the keychain
+or create a key file for routine diagnostics. Only when setting up another
+release Mac, import a saved copy with `generate_keys -f <file>` and delete the
+file afterwards.
 
 ### 3. Configure Slack release notifications
 
@@ -153,11 +165,12 @@ and `PICKY_SLACK_CHANNEL_ID` are baked into the app for in-app feedback.
 References:
 - Slack `chat.postMessage`: <https://api.slack.com/methods/chat.postMessage>
 
-### 4. Pre-create the `auto-update` tag
+### 4. Preserve the existing `auto-update` tag
 
-The appcast lives at a stable URL so we never need to update `SUFeedURL` in
-`Info.plist`. Create a tag named `auto-update` once and the release script attaches
-`appcast.xml` to that tag's release on every notarized build.
+The legacy appcast lived at a stable GitHub URL. The `auto-update` tag and
+release already exist, and the release script still updates their private
+archive. Do not recreate or delete them during routine releases. The commands
+below record the original setup, not a pending step.
 
 ```bash
 git tag -a auto-update -m "Sparkle appcast asset anchor"
@@ -227,21 +240,22 @@ first-install acquisition path for users who download from
 
 ## Local validation
 
-Without publishing a real release, run a smoke check by:
+Do not change `SUFeedURL` or update defaults on the user's installed app for a
+smoke test. The release pipeline's installation gate uses
+[`scripts/sparkle-install-smoke.py`](../scripts/sparkle-install-smoke.py): it
+installs a signed candidate zip over a temporary copy of an older app using
+Sparkle's updater, without replacing or restarting the user's running app.
+Use its `--help` and the `install_gate` invocation in `scripts/release-local.sh`
+for the required signature, length, version, build, and baseline inputs. It may
+build the cached Sparkle CLI and download the baseline; it restores the
+`SULastCheckTime` preference that Sparkle touches.
 
-1. Building a `beta`-channel package:
-   ```bash
-   PICKY_RELEASE_CHANNEL=beta ./scripts/package-signed-app.sh
-   ```
-2. Pointing `SUFeedURL` at a local file via `defaults` for the running app:
-   ```bash
-   defaults write com.jonghakseo.picky SUFeedURL "file:///tmp/test-appcast.xml"
-   ```
-3. Hosting `/tmp/test-appcast.xml` and a higher-version zip locally, then using
-   `Check for Updates…` from the menu.
-4. To verify the stale-version fix, raise the version in the local appcast
-   after the card appears, then press **Update**: the newly published version
-   is the one that downloads.
+That gate checks installation, not the Dashboard's interaction flow. Reuse
+`PickyTests/PickyDashboardUpdateStateTests.swift` for state coverage. A manual
+check that raises the feed version after the card appears requires an isolated
+test account and explicit permission for the test app's update/restart. In that
+check, **Update** must download the newly published version. Do not present the
+installation gate as proof of that UI behavior.
 
 ## Troubleshooting
 
@@ -249,8 +263,19 @@ Without publishing a real release, run a smoke check by:
   not start `SPUUpdater`. Repackage with `PICKY_RELEASE_CHANNEL=beta` (or
   `stable`) to test the updater path.
 - **`SUSignatureError`**: the `SUPublicEDKey` in `Info.plist` doesn't match the
-  private key that signed the appcast item. Verify with
-  `sign_update -p ~/picky-sparkle-private.txt`.
+  private key that signed the appcast item. Compare the plist value with the
+  public half of the keychain key. Neither command below prints a private key:
+
+  ```bash
+  /usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' Picky/Info.plist
+  "${SPARKLE_BIN}/generate_keys" -p
+  ```
+
+  `sign_update -p <file>` does not check keys. It signs `<file>` with the
+  keychain key and prints only the signature, so pointing it at a private-key
+  file signs that file instead. To check a published item, run
+  `sign_update --verify <update.zip> <sparkle:edSignature>`; it resolves the key
+  the same way as signing (keychain by default).
 - **Daemon crashes on relaunch**: Sparkle relaunch handling flows through
   `PickyUpdaterController.updaterWillRelaunchApplication(_:)`; `PickyApp`
   wires that callback to terminate Pickle child daemons and stop the bundled

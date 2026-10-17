@@ -1,5 +1,7 @@
 # Custom TypeScript Module Plan
 
+_Status: proposed, not implemented. The hooks, protocol additions, and new files below are design requirements, not current behavior. Status reviewed on 2026-10-18; use the current provider implementations and [architecture](../ARCHITECTURE.md) for shipped behavior._
+
 ## Goal
 
 Let advanced users override selected local Picky behavior with a user-owned TypeScript module, instead of entering provider-specific API keys in Picky settings. The first supported hooks are:

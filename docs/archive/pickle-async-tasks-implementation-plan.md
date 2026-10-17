@@ -116,7 +116,7 @@ PICKY_TEST_EXTENSION_ROOT="$HOME/Documents/pi-extension" \
 
 ### 수정 위치
 
-- [agentd/src/protocol.ts](../../agentd/src/protocol.ts), [Picky/PickyAgentProtocol.swift](../../Picky/PickyAgentProtocol.swift).
+- [agentd/src/protocol.ts](../../agentd/src/protocol.ts), [PickyAgentProtocol.swift](../../Picky/Protocol/PickyAgentProtocol.swift) (계획 당시 위치는 `Picky/PickyAgentProtocol.swift`).
 - [contracts/protocol](../../contracts/protocol), [session-field-ownership.json](../../contracts/projection/session-field-ownership.json), [session-transient-ownership.json](../../contracts/projection/session-transient-ownership.json).
 - [terminal-session-finalization.ts](../../agentd/src/domain/terminal-session-finalization.ts)의 mutation planner와 meta field 목록.
 - [app-session-snapshot-policy.ts](../../agentd/src/application/app-session-snapshot-policy.ts), [session-projection-v2-broadcaster.ts](../../agentd/src/application/session-projection-v2-broadcaster.ts), v1 compatibility publisher.
@@ -290,7 +290,7 @@ pnpm --dir agentd exec vitest run \
 - [PickySessionStore.swift](../../Picky/Sessions/Projection/PickySessionStore.swift), [PickySessionProjectionChildStores.swift](../../Picky/Sessions/Projection/PickySessionProjectionChildStores.swift), [PickySessionDockStore.swift](../../Picky/Sessions/Projection/PickySessionDockStore.swift).
 - [PickyRegistrySessionProjectionStorage+V2.swift](../../Picky/Sessions/PickyRegistrySessionProjectionStorage+V2.swift), [PickySessionViewModel+SessionProjectionV2.swift](../../Picky/PickySessionViewModel+SessionProjectionV2.swift).
 - [PickySessionCommands.swift](../../Picky/HUD/Conversation/PickySessionCommands.swift), [PickyConversationCardView.swift](../../Picky/HUD/Conversation/PickyConversationCardView.swift), [PickyConversationComposerView.swift](../../Picky/HUD/Conversation/PickyConversationComposerView.swift).
-- [PickyHUDDockRailView.swift](../../Picky/HUD/PickyHUDDockRailView.swift), [PickyHUDArchivedSessionsListView.swift](../../Picky/HUD/Conversation/PickyHUDArchivedSessionsListView.swift), [Localizable.xcstrings](../../Picky/Resources/Localizable.xcstrings).
+- [PickyHUDDockRailView.swift](../../Picky/HUD/Dock/PickyHUDDockRailView.swift) (계획 당시 위치는 `Picky/HUD/PickyHUDDockRailView.swift`), [PickyHUDArchivedSessionsListView.swift](../../Picky/HUD/Conversation/PickyHUDArchivedSessionsListView.swift), [Localizable.xcstrings](../../Picky/Resources/Localizable.xcstrings).
 - 신규 후보 `Picky/Sessions/Projection/PickySessionAsyncTaskStore.swift`, `Picky/HUD/Conversation/PickyAsyncTaskShelfView.swift`, 타입별 row와 presentation policy.
 
 ### 구현 절차

@@ -1,5 +1,7 @@
 # Picky 고차원 UI/UX 개선 제안 — 2026-07-14
 
+> 과거 감사·제안 기록으로 보관한다. 당시 경로·측정·미해결 항목은 현재 상태나 실행 지시가 아니다. 적용 전 최신 관련 커밋과 실제 코드를 다시 확인하고, 현재 디자인 기준은 [디자인 가이드](../../../design/DESIGN.md)를 따른다.
+
 기준: `design/DESIGN.md`(product promise 5문 + invariants), `PRINCIPLES.md`, `AUDIT.md`.
 성격: 토큰 감사 이후의 **경험 수준** 개선 여지. 취향이 아니라 원칙 위반/갭만 정리.
 방법: 3개 병렬 조사(a11y·motion / state legibility / hierarchy) 결과를 크로스체크하고,

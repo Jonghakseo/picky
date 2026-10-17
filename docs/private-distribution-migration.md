@@ -6,6 +6,8 @@ Status legend: `[x]` done and verified, `[~]` in progress or partly done, `[ ]` 
 
 Last updated: 2026-10-17
 
+**Current state:** the migration is complete. The repository has been private since 2026-10-17, installs read `https://dl.picky.day/appcast.xml`, R2 keeps only the newest 3 betas, and releases run from `scripts/release-local.sh`. The rollout instructions below are historical records, not steps to repeat. What remains open: dropping the GitHub upload and `auto-update` appcast steps (kept on purpose as a private archive), and moving release-notes and Slack links fully to `dl.picky.day`.
+
 ## Why the order matters
 
 Every installed Picky reads `SUFeedURL` from its own `Info.plist`; before 0.17.0 that was `https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml`. Once the repo is private that URL returns 404 to anonymous clients, so any install still on an old build stops receiving updates forever. The feed URL change must therefore ship **through the old GitHub feed** first, and the repo goes private only after users have moved to a build that reads `dl.picky.day`.
@@ -16,8 +18,8 @@ flowchart LR
   B --> C[R2 feed has the latest stable + beta items]
   C --> D[Release with SUFeedURL = dl.picky.day, shipped via both feeds]
   D --> E[Wait for adoption]
-  E --> F[Stop GitHub publishing]
-  F --> G[Repo private]
+  E --> G[Repo private]
+  G --> F[GitHub publishing retained as a private archive]
 ```
 
 ## Cloudflare (account `Unqocn@gmail.com's Account`, id `7232a7fd7726b6f888a5e2cfa5b87917`)
@@ -29,7 +31,7 @@ flowchart LR
 - [x] Custom domain `dl.picky.day` attached to the bucket (min TLS 1.2; ownership + SSL active).
 - [x] Zone cache rule (`http_request_cache_settings` entrypoint): `dl.picky.day/appcast.xml` is never edge-cached.
 - [x] Verified with throwaway objects (deleted afterwards): appcast `200`, `cf-cache-status: DYNAMIC`, overwrite visible on the next request; zip `MISS` then `HIT`, body identical; unknown key and `/` return `404` (no listing); TLS 1.1 rejected.
-- [?] Retention: R2 lifecycle rules are age-based only, which could delete the newest beta zip that the feed still points at. Prune old betas from the release script instead (keep the newest N); not implemented yet.
+- [x] Retention: R2 lifecycle rules are age-based only, which could delete the newest beta zip that the feed still points at. Old betas are pruned from the release script instead (`scripts/prune-r2-betas.sh`, newest 3 kept; see "Decisions before going private").
 - [x] Zone setting `browser_cache_ttl` = 0 (respect origin headers). The default 4 h override had turned `Picky.dmg`'s `max-age=300` into `max-age=14400`.
 - [x] Landing page: `picky.day` is served by the `picky-day` Worker (static assets, source in `picky-day/`, deploy with `cf deploy` there; see `picky-day/README.md`). It replaced the earlier placeholder (R2 custom domain + `http_request_transform` rewrite to an R2 `index.html`), both removed on 2026-10-17. `picky.day/Picky.dmg`, `/latest.json`, and `/appcast.xml` redirect (302) to `dl.picky.day`. Shipped builds open `https://picky.day` from the reinstall and share buttons, so the root must keep working.
 - [x] Bucket CORS rule `picky-day-site`: `GET`/`HEAD` from `https://picky.day` and local dev origins, so the page can read `dl.picky.day/latest.json`.
@@ -62,8 +64,8 @@ History: the R2 step was first added to the GitHub Actions release workflow (`f5
 - [x] GitHub secrets `PICKY_R2_*` registered on 2026-10-17. No workflow reads them since the move to local; kept as a backup.
 - [x] Seeded the R2 feed with the newest GitHub stable (0.15.0, build 2097) and beta (0.16.2-beta.1, build 2183) through `scripts/publish-r2-release.sh`, reusing their original EdDSA signatures. The R2 zips match the GitHub assets byte for byte (SHA-256), so the signatures stay valid; `Picky.dmg` and `latest.json` point at 0.15.0.
 - [x] First real release with `scripts/release-local.sh`: `0.17.0-beta.1` (build 2188). UI gate succeeded, GitHub Release has the dmg, zip, and notes block, both appcasts list 2188 first, the R2 zip matches the locally signed zip.
-- [ ] Prune old betas on R2 (keep newest N).
-- [ ] Later, after adoption: drop the GitHub upload/appcast steps, switch release-notes and Slack links fully to `dl.picky.day`.
+- [x] Prune old betas on R2 (keep the newest 3): `scripts/prune-r2-betas.sh`, called at the end of `scripts/publish-r2-release.sh`.
+- [ ] Deferred on purpose: drop the GitHub upload/appcast steps and switch release-notes and Slack links fully to `dl.picky.day`. The steps still work on the private repo and keep an authenticated archive, so this is not blocking anything.
 
 ## App changes (one intermediate release)
 
@@ -73,7 +75,7 @@ Do not ship before the R2 feed contains the latest stable and beta items, or upg
 - [x] `Picky/App/DaemonHealth/PickyDaemonHealthPresentation.swift` `downloadPageURL` (reinstall link) -> `https://picky.day`.
 - [x] `Picky/Hub/Pages/PickyHubDashboardPage.swift` `homepage` (share/copy link) -> `https://picky.day`.
 - [x] Shipped as beta `0.17.0-beta.1` and stable `0.17.0` (same commit `88fd5076a`, build 2188; stable UI gate run 39008566731). Both feeds list 2188 on both channels, GitHub Latest is `0.17.0`, and `latest.json` says 0.17.0. Old installs pick it up from GitHub and read R2 from then on.
-- [ ] Before going private: wait until most installs have moved (GitHub update-zip download counts for `0.17.0`/`0.17.0-beta.1` near the previous releases' counts; see the chat on 2026-10-17). Track with `scripts/dl-stats.sh [HOURS]`: distinct IPs fetching `dl.picky.day/appcast.xml` with Sparkle's `Picky/<version> Sparkle/<version>` User-Agent (active installs per version; IPs are not people) plus per-release download counts. It reads Cloudflare GraphQL analytics (Free plan: client IP, path, and User-Agent available, 31-day retention, 30 days per query, unsampled at this volume) with the zone-scoped token `picky-dl-analytics-read` stored in `~/.config/picky/cf-analytics.env`. Once 0.17.0 installs show up there in numbers close to the previous GitHub download counts, the repo can go private.
+- [x] Before going private, wait until most installs had moved (done: all installs reported 0.17.1 or later, see "Decisions before going private"; the repo went private on 2026-10-17). Method, kept for reference: compare GitHub update-zip download counts for `0.17.0`/`0.17.0-beta.1` with the previous releases' counts (see the chat on 2026-10-17) and track with `scripts/dl-stats.sh [HOURS]`: distinct IPs fetching `dl.picky.day/appcast.xml` with Sparkle's `Picky/<version> Sparkle/<version>` User-Agent (active installs per version; IPs are not people) plus per-release download counts. It reads Cloudflare GraphQL analytics (Free plan: client IP, path, and User-Agent available, 31-day retention, 30 days per query, unsampled at this volume) with the zone-scoped token `picky-dl-analytics-read` stored in `~/.config/picky/cf-analytics.env`. This was the adoption gate for the completed switch, not a pending visibility change.
 - Keep unchanged: Sparkle EdDSA key, bundle identifier.
 
 ## CI moved to local (2026-10-17)
@@ -101,9 +103,9 @@ All installs reported 0.17.1 or later, so the GitHub feed is no longer needed by
 - [x] Pre-switch audit (four parallel searchers over docs, site and guides, app and runtime, tooling): no runtime fetches from the repo; the distribution check's anonymous GitHub feed fetch was the one blocker and is now opt-in (`12429e2bb`); public-repo copy removed and picky.day redeployed (`36c815bba`).
 - [x] Repo made private on 2026-10-17 (`gh repo edit --visibility private`). Anonymous requests to the repo and the old feed return 404; the authenticated archive feed still reads; `check-distribution-health.py` passes. Stars (10) were erased as GitHub documents.
 
-## Going private (the switch itself)
+## Going private (the switch itself, done 2026-10-17)
 
-Ready once the intermediate release is out and adopted. Then:
+Record of the steps. They ran after the intermediate release was out and adopted; do not run step 1 again.
 
 1. `gh repo edit Jonghakseo/picky --visibility private --accept-visibility-change-consequences`.
 2. Leave the release script's GitHub upload and `auto-update` steps in place for now; they still work on a private repo and keep a private archive. Removing them, switching release notes and Slack links to `dl.picky.day`, and cleaning up old GitHub releases are deferred follow-ups.
@@ -111,15 +113,15 @@ Ready once the intermediate release is out and adopted. Then:
 
 ## Repo settings and docs
 
-- [?] Ruleset "main: owner-only updates" is not enforced on private repos under GitHub Free.
-- [?] Bug reports: issues disappear for outsiders; in-app Slack feedback remains.
+- [x] Ruleset "main: owner-only updates" was not enforced on private repos under GitHub Free, so it was deleted (see "Decisions before going private").
+- [x] Bug reports: issues disappear for outsiders; in-app Slack feedback remains (decided: in-app Slack feedback only).
 - [x] `runbook/release.md`, `runbook/rollback.md` (edit both feeds; R2 commands), `docs/auto-update.md` describe the two feeds.
-- [ ] README download links (`README.md`, `README.ko.md`) and `docs/release-readiness-checklist.md`: switch to `https://picky.day` when going private (deferred; invisible once private anyway).
+- [x] README download links: `README.md` and `README.ko.md` point to `https://picky.day`. `docs/release-readiness-checklist.md` has no GitHub download link left to switch.
 
-## Deferred decisions
+## Formerly deferred decisions (resolved)
 
-- [?] License change (`LICENSE`, first line of `THIRD_PARTY_NOTICES.md`, EULA). Versions already published under Apache 2.0 stay Apache 2.0.
-- [?] `Contents/Resources/agentd/dist` ships unminified JS; bundling/minifying is separate work if source protection matters.
+- [x] License change (`LICENSE`, first line of `THIRD_PARTY_NOTICES.md`): decided and applied as proprietary on 2026-10-17, drafted without legal review (see "Decisions before going private"). Versions already published under Apache 2.0 stay Apache 2.0. An EULA is not part of this record.
+- [x] `Contents/Resources/agentd/dist` is now minified by `scripts/minify-agentd-dist.mjs` (see "Decisions before going private"). That is minification, not strong obfuscation.
 
 ## Log
 

@@ -10,7 +10,7 @@ Use this flow when all of the following are true:
 
 - The tester is an internal/trusted colleague.
 - The tester uses Apple Silicon macOS.
-- The tester already has Pi installed (Node is bundled with the app).
+- The tester needs no separate Pi or Node installation; the app bundles its own runtime.
 - The tester is willing to remove the downloaded quarantine attribute manually.
 
 Do **not** use this flow for public/external beta distribution.
@@ -92,7 +92,7 @@ The quarantine workaround is only for trusted internal builds. It bypasses the d
 ## Tester prerequisites
 
 - Apple Silicon Mac
-- Pi installed (no system-wide `node` required; the app ships the arm64 Node version pinned by `agentd/package.json#engines.node` under `Contents/Resources/agentd-runtime/bin/node`)
+- No separate Pi installation and no system-wide `node` required; the app ships the arm64 Node version pinned by `agentd/package.json#engines.node` under `Contents/Resources/agentd-runtime/bin/node`
 - macOS permissions granted when prompted:
   - Accessibility
   - Screen Recording

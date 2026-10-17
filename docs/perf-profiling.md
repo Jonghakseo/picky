@@ -73,10 +73,33 @@ function you actively care about is fine — the runtime cost is zero.
 
 ## Capturing in Instruments
 
+> **Needs explicit permission before you run it.** `./scripts/run-dev-signed-app.sh`
+> quits every running `Picky` process (AppleScript quit for the dev bundle ID,
+> then `killall Picky` by process name, so a release Picky is hit too) and
+> then relaunches the Debug build. Only run it when the user has explicitly
+> asked you to restart the app. Without that permission, do not run it; use
+> one of the alternatives below.
+
 ```bash
-./scripts/run-dev-signed-app.sh
+./scripts/run-dev-signed-app.sh   # only with explicit permission; restarts Picky
 open -a Instruments
 ```
+
+The `PickyPerf` signposts below exist only in Debug builds. A running Release
+build can still be profiled, but it will not emit those signposts. Without
+permission to restart:
+
+- If the running app is already a Debug build, attach Instruments to that
+  process without relaunching it.
+- Read the `latency` OSLog summary that Release and Debug builds already emit
+  per Pickle open (`PickyHUDOpenPerformanceTracker`):
+  `log show --last 10m --info --predicate 'subsystem == "com.jonghakseo.picky" && category == "latency"'`.
+- Measure in a disposable process instead of the user's app, as
+  [`hub-focus-perf.md`](hub-focus-perf.md) does for the Hub.
+- Ask the user to restart the app, or to run the script themselves, when
+  signposts are the only way to answer the question.
+
+For an existing Debug process, or after an explicitly permitted restart:
 
 1. Template: **Logging** (or empty document with `+` → **os_signpost**).
 2. Attach to the running `Picky` process.

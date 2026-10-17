@@ -34,7 +34,7 @@ flowchart LR
    .agents/skills/picky-test-audit/scripts/make-batches.sh "$AUDIT_DIR" 6500 [path-prefix...]
    ```
 
-   - 대상: agentd·web vitest, lint `*.rule-test.ts`, `PickyTests`, `PickyUITests`, `Packages/*/Tests`, `scripts/tests`, `.agents/skills/*/tests`
+   - 대상: agentd·web vitest, lint `*.rule-test.ts`, `PickyTests`, `Packages/*/Tests`, `scripts/tests`, `.agents/skills/*/tests`
    - 제외: `agentd/vendor`(외부에서 가져온 코드)와 `Fixtures`
    - 6500줄은 searcher 하나가 끝까지 읽을 수 있는 분량이다. 이보다 큰 파일 하나(예: `session-supervisor.test.ts`)는 그 자체로 한 배치가 된다.
 
@@ -85,11 +85,11 @@ worker가 보고한 개수를 그대로 믿지 않는다. 이전 실행에서 18
 ```bash
 git status --short
 git diff --shortstat
-git diff -U0 -- PickyTests agentd PickyUITests scripts | grep -cE '^-\s*(it|test)\(|^-\s*@Test|^-\s*func test|^-\s*def test_'
+git diff -U0 -- PickyTests agentd scripts | grep -cE '^-\s*(it|test)\(|^-\s*@Test|^-\s*func test|^-\s*def test_'
 ```
 
 - 집계는 verdict 승인 수와 맞아야 한다. suite를 통째로 지웠거나 이름만 바꾼 항목이 있으면 그만큼 차이가 난다.
-- 마지막 Swift 편집이 worker의 빌드보다 늦게 끝났을 수 있다. 그럴 때는 위 build-for-testing 명령을 한 번 더 돌린다. 증분 빌드라서 빠르다.
+- 마지막 Swift 편집이 worker의 빌드보다 늦게 끝났을 수 있다. 그럴 때는 [worker-task.md](references/worker-task.md)의 `build-for-testing` 명령(Xcode 16.3, 공유 `AgentDD`)을 한 번 더 돌린다. 증분 빌드라서 빠르다.
 - `xcodebuild test`는 돌리지 않는다. 테스트를 지우면 커버리지가 줄어들 뿐이어서, 남은 테스트가 통과해도 삭제가 정당하다는 증거가 되지 않는다. 정당성의 근거는 verdict 문장이다.
 - 검수 도중 다른 커밋으로 새로 들어온 테스트 파일이 있으면 보고서에 "미검수"로 남긴다.
 

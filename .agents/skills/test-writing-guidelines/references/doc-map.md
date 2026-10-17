@@ -28,7 +28,7 @@
 | voice/PTT | `Picky/Companion/CompanionManager.swift`, `Picky/Companion/Dictation/` | `PickyTests/PickyCompanionManagerTests.swift`, `PickyTests/BuddyDictationManagerTests.swift` |
 | agent client/protocol routing | `Picky/PickyAgentClient.swift`, `Picky/PickyAgentClientRouter.swift` | `PickyTests/PickyAgentClientTests.swift`, `PickyTests/PickyAgentClientRouterTests.swift` |
 | session/HUD | `Picky/PickySessionViewModel.swift`, `Picky/HUD/` | `PickyTests/PickySessionViewModelTests.swift`, `PickyTests/PickyConversationCardViewTests.swift` |
-| pointer overlay | `Picky/PointerOverlay/` | `PickyTests/PickyPointerOverlayResolverTests.swift` |
+| pointer overlay | `Picky/Overlay/Pointer/` | `PickyTests/PickyPointerOverlayResolverTests.swift` |
 | settings/installers | `Picky/App/Settings/`, `Picky/App/PickySkillInstaller.swift` | `PickyTests/PickySettingsSanitizerTests.swift`, `PickyTests/PickySkillInstallerTests.swift` |
 | AppKit text/IME | conversation composer/text bridge | `PickyTests/PickyIMETextViewTests.swift`, `PickyTests/PickyMarkdownInlineTextViewTests.swift` |
 
@@ -40,14 +40,14 @@
 | session lifecycle | `agentd/src/session-supervisor.ts`, `agentd/src/session-store.ts` | `agentd/src/session-supervisor.test.ts`, `agentd/src/session-store.test.ts` |
 | runtime adapters | `agentd/src/runtime/` | `agentd/src/runtime/pi-sdk-runtime.test.ts`, `agentd/src/runtime/mock-runtime.test.ts` |
 | prompt/context | `agentd/src/prompt-builder.ts`, `contracts/prompts/`, `contracts/context/` | `agentd/src/prompt-builder.test.ts` |
-| extension UI/tools | `agentd/src/application/` | 가까운 `*.test.ts`, 특히 ask-user-question/handoff/pointer tests |
+| extension UI/tools | `agentd/src/runtime/` (`ask-user-question-tool`, `extension-ui-bridge`), `agentd/src/application/` (`pointer-overlay-request`, `extension-ui-request-mapper`) | 가까운 `*.test.ts`, 특히 `runtime/ask-user-question-tool.test.ts`, `application/extension-ui-request-mapper.test.ts` |
 | domain policies | `agentd/src/domain/` | 같은 디렉터리의 `*.test.ts` |
 
 ## Cross-language protocol
 
 항상 함께 확인한다.
 
-- `Picky/PickyAgentProtocol.swift`
+- `Picky/Protocol/PickyAgentProtocol.swift`
 - `agentd/src/protocol.ts`
 - `contracts/protocol/`
 - `PickyTests/ProtocolContractTests.swift`
@@ -58,20 +58,24 @@
 ### Swift 단일 suite
 
 ```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   test -only-testing:PickyTests/<SuiteName>
 ```
 
 ### Swift 전체 suite
 
 ```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   -parallel-testing-enabled NO test
 ```
 
-전체 suite를 병렬 실행하면 shared Speech/Audio/launcher framework 초기화가 충돌할 수 있으므로 serial 지침을 유지한다.
+전체 suite를 병렬 실행하면 shared Speech/Audio/launcher framework 초기화가 충돌할 수 있으므로 serial 지침을 유지한다. Xcode는 16.3(`/Applications/Xcode.app`)을 쓰고, 같은 DerivedData를 쓰는 다른 `xcodebuild`가 있으면 기다린다. 자세한 규칙은 `AGENTS.md`의 Build, test, package 절이 정본이다.
 
 ### agentd 단일 파일
 

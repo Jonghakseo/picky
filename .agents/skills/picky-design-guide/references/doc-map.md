@@ -48,15 +48,15 @@ git rev-parse --show-toplevel
 
 ### Signature surfaces
 
-- Dock: `<repo-root>/Picky/HUD/PickyHUDDockRailView.swift`
-- Session tile: `<repo-root>/Picky/HUD/PickyHUDDockIconView.swift`
+- Dock rail: `<repo-root>/Picky/HUD/Dock/PickyHUDDockRailView.swift`
+- Dock list rows and group headers: `<repo-root>/Picky/HUD/Dock/PickyHUDDockListViews.swift`, `<repo-root>/Picky/HUD/Dock/PickyHUDDockListChrome.swift`
 - Conversation Card: `<repo-root>/Picky/HUD/Conversation/PickyConversationCardView.swift`
 - Composer: `<repo-root>/Picky/HUD/Conversation/PickyConversationComposerView.swift`
 - Conversation bubbles: `<repo-root>/Picky/HUD/Conversation/Bubbles/`
 - Quick Input: `<repo-root>/Picky/QuickInput/`
 - Companion: `<repo-root>/Picky/Companion/`
 - Settings: `<repo-root>/Picky/App/Settings/`
-- Auxiliary panels: `<repo-root>/Picky/HUD/PickyReportViewer.swift`, `<repo-root>/Picky/HUD/PickyToolHistoryViewer.swift`, `<repo-root>/Picky/Sessions/PickyTerminalOverlay.swift`
+- Auxiliary panels: `<repo-root>/Picky/HUD/Artifacts/PickyReportViewer.swift`, `<repo-root>/Picky/HUD/ToolHistory/PickyToolHistoryViewer.swift`, `<repo-root>/Picky/Sessions/PickyTerminalOverlay.swift`
 
 ## Priority rule
 

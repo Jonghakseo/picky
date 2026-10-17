@@ -171,7 +171,7 @@
 
 대표 근거:
 
-- `agentd/src/application/ask-user-question-tool.test.ts`
+- `agentd/src/runtime/ask-user-question-tool.test.ts`
 - `agentd/src/application/extension-ui-request-mapper.test.ts`
 - `PickyTests/PickyAskUserQuestionFormTests.swift`
 

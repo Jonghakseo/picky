@@ -12,7 +12,7 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 - 테스트 전에 깨지면 안 되는 Picky 불변조건을 정의한다.
 - Swift 앱, TypeScript agentd, 공유 프로토콜 중 올바른 검증 경계를 고른다.
 - 실행 중인 Picky 앱이나 실제 사용자 환경을 건드리지 않는 결정적 테스트를 만든다.
-- 사용자가 테스트 작성까지 요청했을 때만 테스트 파일을 수정한다.
+- 코드 변경 요청에는 그 변경에 필요한 회귀·계약 테스트 작성이 포함된다. 별도 허락을 받지 않는다. 계획·전략·리뷰만 요청받았다면 파일을 수정하지 않는다.
 
 ## 필수 참조
 
@@ -85,9 +85,11 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 
 같은 신뢰도를 주면 더 작고 빠른 계층을 선택한다. 모든 계층에 테스트를 추가하지 않는다. 선택하지 않은 상위 계층은 제외 이유를 남긴다.
 
-### 5. Test Plan Card를 먼저 출력한다
+### 5. 계획을 비례해서 남긴다
 
-테스트 코드를 작성하기 전에 다음 카드를 제시한다. 단순하고 계층 선택이 명백한 변경은 불필요한 항목을 한 줄로 축약할 수 있다.
+계층 선택이 명백한 변경은 검증할 계약과 선택한 테스트 경계를 한두 문장으로 적고 바로 진행한다. 승인을 기다리지 않는다.
+
+여러 경계에 걸치거나, 계층 선택이 갈리거나, 사용자가 계획을 요청한 경우에만 아래 Test Plan Card를 쓴다. 이때도 해당 없는 항목은 지우거나 한 줄로 줄인다.
 
 ```markdown
 ## Test Plan Card
@@ -127,9 +129,9 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 - 문서와 가까운 테스트 패턴이 충돌해 계층 또는 mock 경계 선택이 크게 달라진다.
 - 패키지/서명/runtime smoke 범위가 사용자 기대보다 커질 수 있다.
 
-### 7. 요청된 경우에만 테스트를 작성한다
+### 7. 필요한 테스트를 작성한다
 
-사용자가 테스트 구현을 요청한 경우:
+코드 변경이나 테스트 구현을 요청받았고, 변경이 사용자 가시 결과·공개 입출력·저장 상태·프로토콜 호환성·외부 효과를 바꾸면 테스트를 추가하거나 기존 테스트를 확장한다. 기존 테스트가 이미 계약을 덮으면 새로 만들지 않는다. 계획·전략·리뷰만 요청받았다면 이 단계를 건너뛴다.
 
 - 기존 사용자 변경을 덮어쓰지 않는다.
 - `references/common-test-conventions.md`와 가까운 High 신뢰도 패턴을 따른다.
@@ -149,14 +151,18 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 ## 빠른 명령
 
 ```bash
-# Swift 단일 suite
+# Swift 단일 suite (Xcode 16.3, 공유 AgentDD)
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   test -only-testing:PickyTests/<SuiteName>
 
-# Swift 전체 suite: 공유 시스템 framework 충돌 방지를 위해 serial
+# Swift 전체 suite가 필요한 경우: 공유 Speech/Audio/launcher 충돌을 피하는 serial 예시
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   -parallel-testing-enabled NO test
 
 # agentd 단일 파일
@@ -172,7 +178,7 @@ pnpm --dir agentd run test:ci
 pnpm --dir agentd run test:serial
 ```
 
-명령은 대상 파일과 현재 package scripts를 확인한 뒤 사용한다. 문서보다 실제 scripts가 달라졌다면 `rule gap`으로 보고한다.
+Swift 명령은 `AGENTS.md`의 Xcode 16.3·공유 DerivedData 규칙을 따른다. 같은 경로를 쓰는 다른 `xcodebuild`가 돌고 있으면 기다리고, 종료 상태 보존 패턴도 `AGENTS.md`를 따른다. 명령은 대상 파일과 현재 package scripts를 확인한 뒤 사용한다. 문서보다 실제 scripts가 달라졌다면 `rule gap`으로 보고한다.
 
 ## 완료 보고
 

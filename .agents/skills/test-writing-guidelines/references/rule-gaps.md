@@ -21,7 +21,9 @@
 5. 계층, mock 경계, 실제 환경 사용 여부처럼 결정 가능한 질문을 `ask_user_question`으로 묻는다.
 6. 반복되는 gap은 소유권이 있는 원본 문서의 보강 후보로 남긴다.
 
-## Test Plan Card 형식
+## Test Plan Card에 적는 형식
+
+Test Plan Card는 여러 경계에 걸치거나 계층 선택이 갈릴 때만 쓴다. 카드를 쓰지 않는 작은 변경은 같은 내용을 한두 문장으로 적는다.
 
 ```markdown
 - rule gap / 확인 질문:

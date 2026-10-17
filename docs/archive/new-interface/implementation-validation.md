@@ -1,5 +1,7 @@
 # Hub implementation validation
 
+> 보관된 Hub 구현 당시의 결정·검증 기록이다. 과거 통과 결과는 현재 버전의 검증이 아니고 아래 절차는 현재 작업 지시가 아니다. 현재 가이드 발행은 `runbook/hub-guides.md`, 앱 동작은 `Picky/Hub/`와 최신 관련 커밋을 따른다.
+
 Worktree: `feat/new-interface`, repair base `88eeade0a`. Handoff findings F1-F6 are implemented. Full ordinary Swift/agentd checks, app build and render inspection passed. Independent frontend and final backend reviews have no remaining findings in their repair scopes. The earlier native keyboard pass below is historical evidence, not verification of every repaired native interaction.
 The running Picky application must not be restarted or used as a test host through manual app control.
 

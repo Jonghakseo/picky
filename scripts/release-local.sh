@@ -3,9 +3,11 @@
 #
 # Replaces the build and publish jobs of the former GitHub Actions release
 # workflow. The only remote step left is the WindowServer UI-effect gate, which
-# must run on a fresh GitHub-hosted VM (docs/test-desktop-isolation.md): this
-# script dispatches .github/workflows/isolated-ui-tests.yml for the tag at the
-# start and publishes nothing until that run succeeds.
+# must run on a fresh GitHub-hosted VM (docs/test-desktop-isolation.md). For
+# stable tags this script dispatches .github/workflows/isolated-ui-tests.yml at
+# the start and publishes nothing until that run succeeds. Beta and alpha tags
+# skip the gate to save GitHub-hosted macOS minutes on the private repo; the
+# stable release of the same commit still has to pass it.
 #
 # Usage:
 #   scripts/release-local.sh <tag> [--notes-file FILE] [--title TITLE]
@@ -15,7 +17,8 @@
 #   --notes-file    Release notes for a GitHub Release that does not exist yet.
 #   --title         Release title (default: the tag).
 #   --ui-gate-run   Reuse an existing isolated-ui-tests run for this tag
-#                   instead of dispatching a new one.
+#                   instead of dispatching a new one. On a beta/alpha tag it
+#                   opts into waiting for that run.
 #   --publish-only  Skip the build and publish the artifacts a previous run left
 #                   in the release worktree (after a publish-step failure).
 #   --build-only    Build, notarize, and sign the update zip, then stop. No UI
@@ -141,6 +144,8 @@ trap 'rm -rf "${LOCK_DIR}"' EXIT
 # --- UI gate (remote, runs while we build) ----------------------------------
 if [[ "${build_only}" == true ]]; then
   echo "build-only: skipping the UI gate" >&2
+elif [[ "${channel}" != stable && -z "${ui_gate_run}" ]]; then
+  echo "${channel}: skipping the UI gate (stable releases only)" >&2
 elif [[ -z "${ui_gate_run}" ]]; then
   log "Dispatching isolated UI gate for ${tag}"
   dispatched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -305,11 +310,19 @@ update_zip="${package_dir}/$(m update_zip_name)"
 # cannot be published without passing it.
 [[ "${channel}" == alpha ]] || install_gate "${meta_file}" "${package_dir}"
 
-log "Waiting for the isolated UI gate (run ${ui_gate_run})"
-gh run watch "${ui_gate_run}" -R "${repo}" --exit-status --interval 30 >/dev/null \
-  || die "isolated UI gate failed: https://github.com/${repo}/actions/runs/${ui_gate_run}"
-[[ "$(gh run view "${ui_gate_run}" -R "${repo}" --json conclusion --jq .conclusion)" == success ]] \
-  || die "isolated UI gate did not succeed"
+if [[ -n "${ui_gate_run}" ]]; then
+  log "Waiting for the isolated UI gate (run ${ui_gate_run})"
+  gh run watch "${ui_gate_run}" -R "${repo}" --exit-status --interval 30 >/dev/null \
+    || die "isolated UI gate failed: https://github.com/${repo}/actions/runs/${ui_gate_run}"
+  [[ "$(gh run view "${ui_gate_run}" -R "${repo}" --json conclusion --jq .conclusion)" == success ]] \
+    || die "isolated UI gate did not succeed"
+elif [[ "${channel}" == stable ]]; then
+  die "stable releases need the isolated UI gate"
+fi
+gate_text="UI gate skipped (${channel})"
+if [[ -n "${ui_gate_run}" ]]; then
+  gate_text="<https://github.com/${repo}/actions/runs/${ui_gate_run}|UI gate run>"
+fi
 
 # --- Publish -----------------------------------------------------------------
 log "Publishing GitHub Release ${tag}"
@@ -426,7 +439,7 @@ if [[ -n "${PICKY_SLACK_BOT_TOKEN:-}" && -n "${PICKY_RELEASE_SLACK_CHANNEL_ID}" 
     --arg dmg_url "https://dl.picky.day/releases/${tag}/$(m final_dmg_name)" \
     --arg version "$(m marketing_version) ($(m build_number))" --arg release_channel "${channel}" \
     --arg build_label "$(m build_label)" --arg sha "$(m git_sha)" --arg sha256 "$(m sha256)" \
-    --arg gate "https://github.com/${repo}/actions/runs/${ui_gate_run}" '
+    --arg gate "${gate_text}" '
     {channel: $channel, text: ("Picky notarized DMG is ready: " + $dmg),
      unfurl_links: false, unfurl_media: false,
      blocks: [
@@ -442,7 +455,7 @@ if [[ -n "${PICKY_SLACK_BOT_TOKEN:-}" && -n "${PICKY_RELEASE_SLACK_CHANNEL_ID}" 
          {type: "mrkdwn", text: ("*DMG*\n<" + $dmg_url + "|" + $dmg + ">")}]},
        {type: "context", elements: [
          {type: "mrkdwn", text: ("SHA256: `" + $sha256 + "`")},
-         {type: "mrkdwn", text: ("<" + $gate + "|UI gate run>")}]}]}')"
+         {type: "mrkdwn", text: $gate}]}]}')"
   response="$(curl -fsS -X POST https://slack.com/api/chat.postMessage \
     -H "Authorization: Bearer ${PICKY_SLACK_BOT_TOKEN}" \
     -H "Content-Type: application/json; charset=utf-8" --data "${payload}")"

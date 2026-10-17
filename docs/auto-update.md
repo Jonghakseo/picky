@@ -193,7 +193,7 @@ prerelease state, and numeric marketing version before packaging.
    `scripts/release-local.sh <tag> --notes-file <notes>` on the release Mac
    (`runbook/release.md`).
 2. The script:
-   - Dispatches the GitHub-hosted WindowServer UI gate for the tag.
+   - For stable tags, dispatches the GitHub-hosted WindowServer UI gate (beta and alpha skip it).
    - Runs agentd typecheck/tests on the tag source, builds the signed app,
      re-signs nested Mach-O files, and verifies the channel and Node JIT
      entitlement.
@@ -201,7 +201,7 @@ prerelease state, and numeric marketing version before packaging.
      app.
    - Builds an additional **zip enclosure** (`Picky-<ver>-<label>-update.zip`)
      and signs it with `sign_update` using the keychain EdDSA key.
-   - Waits for the UI gate; nothing below runs unless it succeeded.
+   - Waits for the UI gate on stable; nothing below runs unless it succeeded.
    - Creates the GitHub Release, uploads the `.dmg` and update `.zip`, and
      updates the GitHub `auto-update` appcast (same build/channel item replaced
      on rerun, new `<item>` prepended).

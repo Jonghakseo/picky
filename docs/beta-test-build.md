@@ -20,13 +20,13 @@ Do **not** use this flow for App Store/TestFlight distribution. The current rele
 
 Notarized releases are built on the release Mac by `scripts/release-local.sh` (see `runbook/release.md`). For a pushed tag it:
 
-1. dispatches the GitHub-hosted WindowServer UI gate (`.github/workflows/isolated-ui-tests.yml`),
+1. for stable tags, dispatches the GitHub-hosted WindowServer UI gate (`.github/workflows/isolated-ui-tests.yml`); beta and alpha skip it,
 2. runs `./scripts/package-signed-app.sh` with `PICKY_RELEASE_CHANNEL=beta` or `stable` and the keychain Developer ID identity,
 3. re-signs nested native Node add-ons, the bundled Node runtime, and the final app with secure timestamps,
 4. creates a styled DMG with `scripts/dmg/create-styled-dmg.sh`,
 5. signs, notarizes (`notarytool --keychain-profile picky-notary`), staples, and validates the DMG,
 6. creates and Sparkle-signs a separate update zip from the notarized app,
-7. after the UI gate succeeds, uploads the DMG and update zip to the GitHub Release and to `https://dl.picky.day`,
+7. after the gates succeed, uploads the DMG and update zip to the GitHub Release and to `https://dl.picky.day`,
 8. updates both appcasts (GitHub `auto-update` and R2), and
 9. inserts/updates a release-note block between `<!-- picky-notarized-build:start -->` and `<!-- picky-notarized-build:end -->`.
 

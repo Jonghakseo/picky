@@ -1,7 +1,21 @@
+import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
+import { existsSync } from "node:fs";
 import cloudflareBuildOutput from "./src/integrations/cloudflare-build-output.mjs";
 import pickyContent, { GUIDE_LEVELS } from "./src/integrations/picky-content.mjs";
+
+/**
+ * Whether a /ko/ URL has Korean content of its own. Other /ko/ URLs are
+ * Starlight fallback pages (English text) and stay out of the sitemap; the
+ * route middleware marks them noindex.
+ */
+function hasKoreanSource(pathname) {
+	const rel = pathname.replace(/^\/ko\/?/, "").replace(/\/$/, "");
+	if (rel === "") return existsSync(new URL("./src/pages/ko/index.astro", import.meta.url));
+	const base = `./src/content/docs/ko/${rel}`;
+	return [".md", ".mdx", "/index.md", "/index.mdx"].some((ext) => existsSync(new URL(base + ext, import.meta.url)));
+}
 
 const guideGroups = Object.entries(GUIDE_LEVELS).map(([level, label]) => ({
 	label: label.en,
@@ -30,6 +44,7 @@ export default defineConfig({
 				root: { label: "English", lang: "en" },
 				ko: { label: "한국어", lang: "ko" },
 			},
+			routeMiddleware: "./src/route-middleware.ts",
 			components: {
 				// Adds the shared analytics script to every Starlight page.
 				Head: "./src/components/Head.astro",
@@ -58,6 +73,15 @@ export default defineConfig({
 					items: [{ slug: "changelog" }, { slug: "privacy" }],
 				},
 			],
+		}),
+		// Replaces Starlight's built-in sitemap so untranslated /ko/ fallback pages
+		// can be filtered out. Same i18n settings Starlight would use.
+		sitemap({
+			i18n: { defaultLocale: "root", locales: { root: "en", ko: "ko" } },
+			filter: (page) => {
+				const { pathname } = new URL(page);
+				return !pathname.startsWith("/ko/") || hasKoreanSource(pathname);
+			},
 		}),
 		// Must stay last: it packages the finished dist/ for `cf deploy`.
 		cloudflareBuildOutput(),

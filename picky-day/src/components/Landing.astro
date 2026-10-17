@@ -14,6 +14,7 @@ const images = lang === "ko" ? "/images/ko" : "/images";
 
 const copy = {
 	en: {
+		title: "Picky for macOS",
 		description: "A macOS client for local Pi sessions, right beside your cursor.",
 		nav: { docs: "Docs", guides: "Guides", updates: "Updates" },
 		switchLabel: "한국어",
@@ -58,6 +59,7 @@ const copy = {
 		privacyLink: "Privacy",
 	},
 	ko: {
+		title: "Picky for macOS | 커서 옆에서 쓰는 로컬 Pi 클라이언트",
 		description: "커서 바로 옆에서 쓰는 로컬 Pi 세션용 macOS 클라이언트예요.",
 		nav: { docs: "문서", guides: "가이드", updates: "업데이트" },
 		switchLabel: "English",
@@ -104,6 +106,27 @@ const copy = {
 }[lang];
 
 const url = `https://picky.day${prefix}/`;
+const image = `https://picky.day${images}/01-hero.jpg`;
+
+// Lets search engines show "Picky" as the site name and understand the app.
+// No `offers`: pricing is not stated on the site.
+const structuredData = {
+	"@context": "https://schema.org",
+	"@graph": [
+		{ "@type": "WebSite", "@id": "https://picky.day/#website", name: "Picky", url: "https://picky.day/", inLanguage: ["en", "ko"] },
+		{
+			"@type": "SoftwareApplication",
+			name: "Picky",
+			url,
+			description: copy.description,
+			applicationCategory: "DeveloperApplication",
+			operatingSystem: "macOS 14.2 or later (Apple silicon)",
+			downloadUrl: "https://dl.picky.day/Picky.dmg",
+			image,
+			inLanguage: lang,
+		},
+	],
+};
 ---
 
 <!doctype html>
@@ -138,13 +161,20 @@ const url = `https://picky.day${prefix}/`;
 				</script>
 			)
 		}
-		<title>Picky for macOS</title>
+		<title>{copy.title}</title>
 		<meta name="description" content={copy.description} />
-		<meta property="og:title" content="Picky for macOS" />
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Picky" />
+		<meta property="og:title" content={copy.title} />
 		<meta property="og:description" content={copy.description} />
-		<meta property="og:image" content={`https://picky.day${images}/01-hero.jpg`} />
+		<meta property="og:image" content={image} />
+		<meta property="og:image:width" content="1920" />
+		<meta property="og:image:height" content="1200" />
 		<meta property="og:url" content={url} />
 		<meta property="og:locale" content={lang === "ko" ? "ko_KR" : "en_US"} />
+		<meta property="og:locale:alternate" content={lang === "ko" ? "en_US" : "ko_KR"} />
+		<meta name="twitter:card" content="summary_large_image" />
+		<script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
 		<link rel="canonical" href={url} />
 		<link rel="alternate" hreflang="en" href="https://picky.day/" />
 		<link rel="alternate" hreflang="ko" href="https://picky.day/ko/" />

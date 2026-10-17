@@ -72,7 +72,8 @@ Do not ship before the R2 feed contains the latest stable and beta items, or upg
 - [x] `Picky/Info.plist` `SUFeedURL` -> `https://dl.picky.day/appcast.xml`.
 - [x] `Picky/App/DaemonHealth/PickyDaemonHealthPresentation.swift` `downloadPageURL` (reinstall link) -> `https://picky.day`.
 - [x] `Picky/Hub/Pages/PickyHubDashboardPage.swift` `homepage` (share/copy link) -> `https://picky.day`.
-- [~] Shipped as beta `0.17.0-beta.1`. Stable `0.17.0` (same commit, per `runbook/release.md`) still to do. Both feeds get the item, so old installs pick it up from GitHub and then read R2 from then on.
+- [x] Shipped as beta `0.17.0-beta.1` and stable `0.17.0` (same commit `88fd5076a`, build 2188; stable UI gate run 39008566731). Both feeds list 2188 on both channels, GitHub Latest is `0.17.0`, and `latest.json` says 0.17.0. Old installs pick it up from GitHub and read R2 from then on.
+- [ ] Before going private: wait until most installs have moved (GitHub update-zip download counts for `0.17.0`/`0.17.0-beta.1` near the previous releases' counts; see the chat on 2026-10-17). Per-version active installs could be approximated from `appcast.xml` requests grouped by client IP and Sparkle User-Agent via Cloudflare GraphQL analytics; not verified on the Free plan yet.
 - Keep unchanged: Sparkle EdDSA key, bundle identifier.
 
 ## CI moved to local (2026-10-17)
@@ -115,3 +116,4 @@ Ready once the intermediate release is out and adopted. Then:
 - 2026-10-17: CI moved to local: `scripts/release-local.sh`, UI gate dispatch-only, agentd and release workflows deleted, runbooks/docs/AGENTS.md updated.
 - 2026-10-17: Local build-only release run of 0.16.2-beta.1 passed (details under "CI moved to local").
 - 2026-10-17: `0.17.0-beta.1` released with `scripts/release-local.sh` (first local release; UI gate run 39007078061; both feeds list build 2188). `picky.day` moved from the R2 placeholder to the `picky-day` Worker; bucket CORS added.
+- 2026-10-17: Stable `0.17.0` released locally (build 2188).

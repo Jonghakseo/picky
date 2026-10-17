@@ -4,7 +4,7 @@
 
 Picky is your AI team on Mac. Send a request by voice or text from the app you're using, and keep working while longer tasks run. Follow progress, check results, give further instructions, or stop a task when you need to.
 
-Picky uses the Pi runtime built into the app. Task execution and conversation storage are local to your Mac; your chosen AI and voice providers and tools may still send data over the network and require sign-in or payment. When you make a request, Picky can include screen context according to your permissions and settings. While showing screen annotations, it may capture again to check whether the screen has changed.
+Work runs on your Mac, and conversations are saved there. Your chosen AI and voice services and tools may still send data over the network and require sign-in or payment. When you make a request, Picky can include screen context according to your permissions and settings. While showing screen annotations, it may capture again to check whether the screen has changed.
 
 This document describes the current user-facing behavior: menu bar usage, shortcuts, HUD interactions, Pickle controls, and settings.
 
@@ -18,9 +18,7 @@ If permissions setup is incomplete, Picky opens Hub automatically and shows the 
 
 On a new install, the Dashboard also asks what to call your main agent. The field starts with **Picky**; keep it or enter another name, then choose **Use this name**. Closing Hub without choosing leaves this card available next time; it does not block conversations or permission setup. Existing installs keep **Picky** without being asked to repeat onboarding. You can change the name later in **Settings → Accounts and agents → Main agent**, or use the **Change name** link beside the conversation subtitle. Picky remains the product name.
 
-Picky includes its own Pi runtime, so you do not need to install Pi separately. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings.
-
-Starting with 0.15.0, the bundled subagent provider runs agents only on Pi; it no longer includes the Claude Agent SDK. If a custom agent declares `runtime: claude`, remove that field before running it. Claude models remain available through Pi's Anthropic provider.
+You do not need to install Pi separately. If you already use Pi, see [Plugins](#24-plugins) for shared settings and custom-agent setup.
 
 Required items:
 
@@ -29,7 +27,7 @@ Required items:
 | Microphone | Captures Push-to-Talk voice input. |
 | Accessibility | Enables global shortcuts and capture interactions. |
 | Screen Recording | Captures screenshots for context. |
-| Screen Content | Enables ScreenCaptureKit-based screen context. Picky only surfaces this row after Screen Recording has been granted, since the underlying API requires the parent permission first. |
+| Screen Content | Includes screen information with your request. This row appears after Screen Recording has been granted. |
 
 Speech Recognition is not part of the initial setup gate. If you use Apple Speech STT, macOS may separately request Speech Recognition during dictation.
 
@@ -91,7 +89,9 @@ Once the daemon reports a session file, Hub also shows **Copy resume command**, 
 
 ### 2.4 Plugins
 
-Picky never modifies your Pi coding-agent directory on launch. Plugin installation is opt-in. By default that directory is `~/.pi/agent`, or the `PI_CODING_AGENT_DIR` configured in Settings/environment.
+Plugin installation is opt-in. If you also use Pi in a terminal, Picky shares its sign-ins, plugins, and settings in `~/.pi/agent` by default, or the `PI_CODING_AGENT_DIR` configured in Settings/environment. Changes to shared plugins and settings affect Pi in your terminal too.
+
+If an existing custom agent declares `runtime: claude`, remove that field before running it in Picky. Claude models remain available through Pi's Anthropic provider.
 
 For every curated plugin, Hub shows its category, provider, use cases, description, and current install state. Search by name or command, or filter by category. The available actions are **Install**, **Update**, **Remove**, and, where a plugin needs it, **Set up**. Picky never removes a path it did not create.
 
@@ -99,7 +99,7 @@ When a recommendation changes for a plugin you already have, Hub shows why and o
 
 The catalog includes tools such as `/diff-review` for native diff review, `ask_user_question` for structured clarification forms, delayed actions, local memory, clipboard access, and cross-agent bridges. It also includes:
 
-- **Cron** schedules local Pi jobs and configures a persistent macOS LaunchAgent during installation or explicit setup. Scheduled jobs run on Picky's bundled Pi runtime, so no separate Pi install is needed. A scheduler set up before this keeps using the Pi it was set up with until you run **Set up** again. The patched update path lets active jobs finish before replacing an outdated running scheduler; it does not reinstall the LaunchAgent or start a stopped scheduler. A changed package path or agent directory requires a separate migration after work stops. An installed row provides **View jobs**, a read-only list of schedule and run status that never opens prompt contents, working directories, or run logs. Use **Set up** only when installation or an explicit migration requires LaunchAgent configuration. Removal asks for confirmation, runs Cron's uninstall command, verifies that the LaunchAgent is unloaded, and only then removes the npm package.
+- **Cron** schedules jobs on your Mac and sets up a background service when you install it or choose **Set up**. No separate Pi installation is needed. Older installations keep using the Pi installation they were set up with until you choose **Set up** again. Updating lets active jobs finish before replacing the scheduler and does not start a scheduler you had stopped. **View jobs** opens a read-only list of schedules and run status, without prompt contents, working folders, or run logs. Use **Set up** only for installation or when changing the Pi installation or folder used by the scheduler, after its work has stopped. Removal asks for confirmation and stops the background service before removing the plugin.
 - **Memory Layer** — adds local `remember`, `recall`, `memory_list`, and `forget` tools so Pi can reuse durable memories across sessions.
 - **Web Access** (`web_search`, `fetch_content`), **VCC Compaction**, **Bash Async** (`bash_async`), and skill packages: **Skill Creator**, **Excalidraw**, **tmux Terminal**, **Chrome DevTools**, and **A4 Word**. Skills install as npm Pi packages. Some depend on local tools such as tmux or Chrome; their detail dialog lists what to set up the first time. Pickles always use the Bash Async version built into Picky; installing the plugin adds it to the main agent and Pi terminals.
 
@@ -111,9 +111,17 @@ A successful install, update, or removal applies to the main agent and every liv
 
 Hub checks npm for newer versions of installed curated plugins when the Plugins page or Dashboard opens, and checks again on a later visit once the previous result is more than 10 minutes old. When an installed, non-pinned plugin has an update available, **Update** appears with its other actions. Plugins with updates, including bundled plugins replaced by a Picky update, are also listed together above the Plugins tabs with their current and new versions. **Update All** updates them one at a time; a failed update stays listed with its error and **Retry** while the rest continue.
 
-Memory Layer and Cron install and update from the registry's latest release, which includes the memory/cron safety fixes (Memory Layer 0.6.0 and Cron 0.4.0 or later). Picky holds an install or update only when it is pinned to an older version. Removal and explicit setup stay available. Existing installations are not automatically changed. Plugin reload alone does not replace every Picky or external Pi runtime. Before upgrading these packages outside Hub, stop old writers and active scheduled work, back up memory/session/cron data, and follow the [extension safety cutover](extension-safety-cutover.md). Do not assume restarting Picky also stops external Pi terminals.
+Hub installs the latest Memory Layer and Cron releases. It blocks versions older than Memory Layer 0.6.0 or Cron 0.4.0, but still lets you remove a plugin or open its setup. Existing installations change only when you choose to update them.
 
-With the patched Cron extension, PTT pauses delivery to the main session until replacement input is accepted. If recording is cancelled without sending input, delivery remains paused until the next input or session replacement. Duplicated or handed-off Pickles get independent Pi session identities; existing session files are not rewritten automatically.
+Before updating these plugins outside Hub:
+
+1. Let scheduled work finish, then stop the scheduler and any Pi sessions using these plugins, including separate terminal sessions.
+2. Back up your memory, conversation, and schedule data.
+3. Update the plugins, then reopen the sessions that use them. If you changed the plugin location or Pi folder, configure the scheduler with **Set up** before starting scheduled work again.
+
+Restarting Picky does not stop separate Pi terminals or a separately running scheduler. Updating plugin files alone does not update copies already running in those processes.
+
+Push-to-Talk pauses scheduled messages to the main conversation until your next request is accepted. If you cancel recording without sending a request, those messages wait until you send another request or start a new conversation.
 
 #### MCP servers
 
@@ -210,9 +218,9 @@ You can explicitly arm a Pickle as the target for the next Picky screen-context 
 6. The next screen-context input is sent directly to that Pickle.
 7. By default, the input is delivered as a **follow-up** so it waits for the Pickle's current turn to finish. Change **Hub → Settings → Accounts and agents → Main Agent → Armed Pickle delivery** to **Steer** if you want armed Push-to-Talk and Quick Input to interrupt the current turn instead.
 8. A one-shot target clears after delivery. A pinned target stays armed until you click the badge again, choose **Unpin Picky Input** from its Dock context menu, or pin another Pickle.
-9. When that armed delivery includes at least one screenshot, the Pickle receives the visual annotation DSL for that response only and may draw grounded `RECT`, `LINE`, or `PATH` annotations on the captured screen. Text-only deliveries never enable the DSL.
-10. Visual Pickle replies use the same narration pipeline as the main agent: when TTS is enabled, each completed sentence is read in source order and its annotation is revealed when that sentence starts. Providers without incremental playback read the clean final reply once; with TTS disabled, sentences and annotations still appear progressively without audio. The DSL tags themselves never appear in the Pickle conversation.
-11. Clearing the one-shot armed badge does not cancel the response already in flight. Its turn-scoped visual capability remains valid unless a newer screen-context submission supersedes it, the turn is cancelled, or the captured scene no longer matches.
+9. If the request includes a screenshot, the Pickle can point at or draw on that screen to explain its answer. A text-only request does not enable screen drawings.
+10. Drawings appear alongside the sentence they explain. With spoken replies on, they appear as the sentence starts playing; some voice services play the full reply at once. With spoken replies off, the text and drawings still appear progressively.
+11. Clearing the one-shot input target does not cancel the reply. Drawings may stop or disappear if you send a newer screen request, cancel the reply, or the screen changes.
 
 ## 5. Quick Input text input
 
@@ -272,7 +280,7 @@ Details:
 
 - A click without movement becomes a dot-shaped click mark; dragging turns it into a freehand stroke.
 - The app underneath does not receive mouse events while Picky owns ink capture. The Quick Input panel and the HUD card stay click-through during **Quick Input** ink capture so you can still interact with them; Push-to-Talk ink capture blocks every surface, Picky's own panels included.
-- Marks are neutral context; Picky does not infer workflows from them.
+- Use marks to show which area you mean, and say or type what you want Picky to do with it.
 - If macOS refuses the screen capture (for example, Screen Recording is off for Picky), the request is not sent and Picky shows why. Allow Picky in System Settings, then try again.
 - Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you always know which screens are captured. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath.
 - The included display set is frozen when you release Push-to-Talk or submit Quick Input. Moving the pointer or changing display topology afterward cannot silently add another screen to that submission.
@@ -281,9 +289,9 @@ Details:
 
 ### 6.1 Picky screen guidance
 
-When a reply refers to a concrete location in a captured screenshot, Picky can point at that location or draw rough rectangles, lines, and freeform paths with labels over the matching display. Rectangles and lines may also use spotlights; paths can combine straight and cubic Bézier segments for trends or graph-like guidance. Visual narration is revealed sentence by sentence, so each pointer or drawing appears alongside the part of the spoken/text response that describes it.
+When a reply refers to a location in a captured screenshot, Picky can point at it or draw boxes, lines, and labelled shapes on that display. Each pointer or drawing appears alongside the sentence that explains it.
 
-To translate or explain on-screen text, Picky boxes the original text and connects it to a numbered translation card beside it. The original stays visible. Cards adjust their width for the text and sit beside the marked areas, avoiding other cards and labels. Translation text belongs to a `RECT` annotation; the old `TEXT` annotation is no longer supported.
+To translate or explain on-screen text, Picky boxes the original text and connects it to a numbered translation card beside it. The original stays visible, and the cards sit beside the areas they explain.
 
 These overlays are grounded in the screenshot captured for the current turn. Picky validates the current screen pixels before revealing them, hides drawings when the referenced area changes substantially, and can restore them if the original scene returns during narration or within the roughly 30-second recovery window afterward. Drawings that remain after narration show a lower-center **Clear drawing** control. Agent-authored overlays are visual-only and are not added to the conversation transcript.
 
@@ -293,7 +301,7 @@ Turn **Screen pointing & drawing** off under **Hub → Settings → Accounts and
 
 A Pickle is a dedicated work conversation shown in the Picky HUD dock. Each has its own Pi session, so work can continue in the background while you do other things. Open it to follow progress, read results, send a follow-up, or stop it. Quick questions and background Tasks do not need a Pickle (see [5.2](#52-tasks-and-pickle-choices)).
 
-The dock can be vertical or horizontal and can attach to the screen edge. When pinned, its visible edge sits 4pt inside the screen's usable area (excluding the menu bar and macOS Dock); transparent shadow padding does not add to that gap. The vertical dock rests as a narrow icon column and widens to show names and controls when you hover. The horizontal dock keeps square icon cells and reveals one shared title-and-actions row on hover instead of widening every cell. Its handle sits at the top in vertical mode (left in horizontal mode); the compact action controls and collapse notch sit at the opposite end. When no conversation card is open, the transparent space reserved beside the dock passes clicks to the app underneath.
+The dock can be vertical or horizontal and can attach to the screen edge. The vertical dock shows icons and widens to show names and controls when you hover. The horizontal dock shows a row of icons with names and actions appearing on hover. Drag its handle to move it, or double-click the handle to switch orientation.
 
 ### 7.1 Dock states
 
@@ -317,7 +325,7 @@ The dock row's glyph color, trailing dot, and completion flash reflect these sta
 | --- | --- |
 | Hover a Pickle | Reveals its name and archive button. In horizontal mode, the shared preview row shows its title, status, and archive button. |
 | Click a Pickle | Opens or closes its conversation card. |
-| Press and hold a Pickle | Archives it after a ~1.2s hold timer; the row fills from the left while you hold, and moving the cursor more than ~10pt away cancels the archive before it fires. Archives are recoverable from the undo toast or **Hub → Settings → Pickles and workspace → Archived sessions**. |
+| Press and hold a Pickle | Archives it after about 1.2 seconds; the row fills while you hold. Move the pointer away before it fills to cancel. Archives are recoverable from the undo toast or **Hub → Settings → Pickles and workspace → Archived sessions**. |
 | Drag a Pickle | Reorders dock Pickles, or drags one into / out of a group. The move is committed when you release. Hold it clearly **outside** the dock for a moment and an **Archive** label appears; release there to archive it (macOS Dock style). |
 | Right-click / Control-click | Opens the dock context menu. Use **Pin Picky Input to This Pickle** to keep routing voice and Quick Input here, or **Send Next Picky Input to This Pickle** for one message only. The menu also provides Compact, **Move to Group**, **Remove from Group** (for grouped Pickles), Archive, and Stop; Stop is disabled when the Pickle can no longer be stopped. |
 | Drag the tab on the dock's inner edge | Resizes the dock between **S**, **M**, and **L** on this display only. The tab appears while the pointer is over the dock. Each display remembers its own size, just like its dock position and orientation; there is no size selector in Settings. |
@@ -333,13 +341,13 @@ Dock sizes:
 
 | Size | Vertical dock | Horizontal dock |
 | --- | --- | --- |
-| S | Expands to 112pt wide, one-line rows | 36pt square cells |
-| M (default) | Expands to 168pt wide, one-line rows | 36pt square cells |
-| L | Expands to 200pt wide, two-line rows with status and time | 47pt square cells |
+| S | Compact one-line rows | Small icons |
+| M (default) | Wider one-line rows with more room for names | Small icons |
+| L | Two-line rows with status and time | Larger icons |
 
-At the default font scale, the vertical dock rests at 36pt wide and the horizontal title preview adds 30pt when revealed. S uses slightly smaller title text; larger sizes leave more room for names.
+Drag the resize tab on the dock's inner edge to choose a size. Each display remembers its own choice.
 
-When the rows do not fit, only the list scrolls; the handle and bottom buttons stay put, and the edge that hides rows fades out. A horizontal dock stops growing at 720pt (or the screen width, whichever is smaller) and scrolls sideways beyond that.
+If the Pickles do not all fit, scroll through the list; the handle and action buttons stay visible.
 
 ### 7.3 Creating an empty Pickle
 
@@ -498,7 +506,7 @@ The composer stays pinned to the bottom of a resized Pickle card. It uses one bo
 
 When the Pickle's current model supports provider fast mode, its settings offer a fast mode control. Turning it on asks the provider for faster replies at a higher price: `service_tier: "priority"` for OpenAI GPT-5.4 and later (including the Codex subscription), and `speed: "fast"` for Claude Opus 4.8, 5, and 5.5 on the Claude API (a research preview that needs access from Anthropic). The first time you turn it on, a short notice explains the extra cost and asks you to confirm; once you confirm, it does not appear again in any Pickle. Cancelling leaves fast mode off. The choice belongs to that Pickle only, survives restarts, and stays when you switch to a model without fast mode, where the control hides and requests go out unchanged. New and duplicated Pickles always start with fast mode off.
 
-Picky refreshes Pi's remote model catalog before initial model selection and when loading an active Pickle's model picker. Updating the standalone Pi installation does not update Picky's bundled SDK. Catalog requests respect Pi's cache and `PI_OFFLINE` setting; if a refresh fails or reaches its five-second deadline, existing models remain available. Repeated picker requests share an in-flight refresh and wait at least one minute between attempts.
+Picky checks for available models when it starts a Pickle and when you open the model picker, respecting Pi's `PI_OFFLINE` setting. If it cannot refresh the list, previously available models remain selectable. To update the AI support included in Picky, update Picky itself; updating a separate Pi installation does not update the app.
 
 The model picker follows Pi's effective `enabledModels` scope. **All models…** edits the global scope in `~/.pi/agent/settings.json` with an explicit Apply action. A project override is identified but left unchanged, and scopes containing globs, thinking suffixes, or unresolved model IDs remain read-only to avoid destructive rewrites. A configured default model may start outside the scope; Picky marks it as outside while still allowing it as the initial model.
 
@@ -928,7 +936,7 @@ picky settings-set mainAgent.model "claude*sonnet"
 
 Existing consumers of `.sessions[].id`, title, status, or artifact links should stay on `--json`. Legacy scripts that require session details omitted above must explicitly migrate to `picky pickle-list --raw-json`. That flag returns the former filtered session snapshot and may expose sensitive session details. It is not an authoritative message journal: the app bridge can return `messages: []` with `messageJournalAvailable: false`. Activity histories are also omitted: `tools` and `logs` and `subagentRuns` are empty, and `asyncTasks` and `completionTickets` are absent. Archive selection, query filtering, paging, `total`, `nextCursor`, and dock-group enrichment are identical in both JSON modes.
 
-`picky pickle-list` pages with `--limit <count>` and `--cursor <token>`. The first page keeps Picky's recent-activity order, so a running Pickle stays near the top. Later pages continue through the remaining Pickles by creation time, newest first, and skip the ones already shown. `total` is the number of Pickles that match the archive scope and `--query` when the command runs, across all pages: non-archived Pickles by default, only archived ones with `--archived`, and both with `--include-archived`. `nextCursor` is `null` on the last page. Otherwise pass it back with `--cursor` and the same archive and query options; a cursor from different options exits with code 64. The cursor remembers the first page's IDs as short hashes and the last row's creation time, so a full walk returns every Pickle that exists throughout it exactly once, even while running Pickles update. A Pickle created or restored during the walk can fall before the cursor and is not returned; start again to include it. Each page fetches the whole list from Picky again, so walk every page only when you need the complete list. Text output adds one final `# total=N scope=... showing=A-B; next: ...` line when `--limit` or `--cursor` is given, and always for the main agent. The main agent receives at most 20 rows per page (10 by default) and cannot use JSON modes, so it reads the count from that line and follows the cursor to list everything. This change minimizes CLI stdout only; the local app/daemon bridge still supplies the session summary used for filtering.
+`picky pickle-list` pages with `--limit <count>` and `--cursor <token>`. The first page keeps Picky's recent-activity order, so a running Pickle stays near the top. Later pages continue through the remaining Pickles by creation time, newest first, and skip the ones already shown. `total` is the number of Pickles that match the archive scope and `--query` when the command runs, across all pages: non-archived Pickles by default, only archived ones with `--archived`, and both with `--include-archived`. `nextCursor` is `null` on the last page. Otherwise pass it back with `--cursor` and the same archive and query options; a cursor from different options exits with code 64. Paging returns each Pickle that remains in the list throughout the walk exactly once, even while running Pickles update. A Pickle created or restored during the walk can fall before the cursor and is not returned; start again to include it. Each page fetches the whole list from Picky again, so walk every page only when you need the complete list. Text output adds one final `# total=N scope=... showing=A-B; next: ...` line when `--limit` or `--cursor` is given, and always for the main agent. The main agent receives at most 20 rows per page (10 by default) and cannot use JSON modes, so it reads the count from that line and follows the cursor to list everything.
 
 `picky pickle-notify <session-id>` prints one Pickle's two completion channels from section 8.9: `main` (report completion to the main agent) and `macos` (macOS notification). Pass `--main on|off` and/or `--macos on|off` to change them; an omitted channel keeps its value, and a value that already matches is not sent again. The change goes through the Pickle's owning daemon, just like the composer and conversation-menu toggles, and appears in the HUD. It never changes the new-Pickle defaults in Settings. Any caller may use it, including archived Pickles; the main agent itself has no notification settings. `--json` returns `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. Invalid values exit with code 64 and an unknown session with code 1.
 
@@ -1029,7 +1037,7 @@ The seeded `AGENTS.md` instructs the main agent to keep itself in sync with how 
 - Pickle execution guidance (default cwd or repo path for a kind of task, fixed procedures/checklists, preferred skills/MCPs, naming conventions, what to include in `instructions`) — written into a dedicated `## Pickle execution` section so it is loaded on every main-agent turn instead of stashed in memory.
 - One-off facts and scratch notes — routed to the built-in memory tool when one is available; otherwise the agent creates a sibling file next to `AGENTS.md` (for example `NOTES.md` or `notes/<topic>.md`) and adds a short pointer under a `## Notes` section in `AGENTS.md`.
 
-In practice you can shape Picky just by talking to it ("always start Pickles for the picky repo from `~/Projects/picky` and follow the AGENTS guide there") and let Picky persist the rule. You can still hand-edit `AGENTS.md` whenever you want full control.
+In practice you can shape Picky just by talking to it ("from now on, start Pickles for my shop project in `~/Projects/shop`") and let Picky persist the rule. You can still hand-edit `AGENTS.md` whenever you want full control.
 
 To run Picky with a completely different persona or workflow set, change **Hub → Settings → Accounts and agents → Main agent → Main agent working folder** to any folder that contains its own `AGENTS.md` and `.pi/*` subdirectories.
 
@@ -1115,7 +1123,7 @@ ElevenLabs TTS fields (when TTS provider = ElevenLabs):
 
 - ElevenLabs TTS API key — leave empty to reuse the STT key, then `ELEVENLABS_API_KEY` from the environment
 - ElevenLabs TTS voice ID — leave blank for `ELEVENLABS_VOICE_ID` from the environment, then `OZ0L6eISlOejga3XjDFt` (Talia - Warm Soft Guide, a female voice ElevenLabs suggests as the replacement for its retiring Sarah default voice)
-- ElevenLabs TTS model — leave blank for `eleven_v4` (90+ languages, including Korean). ElevenLabs only serves it through `POST /v1/text-to-dialogue`, so Picky switches to that API and sends the voice ID inside the request instead of the URL. Other models, including `eleven_v3`, keep using `/v1/text-to-speech/{voice_id}`. `eleven_v4_turbo` is WebSocket-only and is not supported. The whole clip is downloaded before playback, so `eleven_v4` starts speaking later than the Flash models; ElevenLabs recommends keeping a single dialogue request under 2,000 characters
+- ElevenLabs TTS model — leave blank for `eleven_v4` (90+ languages, including Korean). `eleven_v4_turbo` is not supported. The whole clip is downloaded before playback, so `eleven_v4` starts speaking later than the Flash models; ElevenLabs recommends keeping a single dialogue request under 2,000 characters
 - ElevenLabs TTS output format — leave blank for `mp3_44100_128`
 - ElevenLabs TTS base URL — leave blank for `https://api.elevenlabs.io`
 
@@ -1236,7 +1244,7 @@ You can customize Picky in two complementary ways:
 
 **By talking to Picky** (no editor required):
 
-1. Send a persistent instruction to the Picky main agent — for example, "from now on, when I ask about the picky repo, start the Pickle in `~/Projects/picky` and follow that AGENTS.md."
+1. Send a persistent instruction to Picky, for example, "from now on, start Pickles for my shop project in `~/Projects/shop`."
 2. Picky follows it for the current turn and edits `AGENTS.md` to record the rule. Pickle-specific guidance lands under `## Pickle execution`; other persistent rules land under the most relevant section.
 3. Picky tells you which section was changed. The next main session loads the updated rules automatically.
 

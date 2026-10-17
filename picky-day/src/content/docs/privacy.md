@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What the Picky website and the Picky app collect.
-lastUpdated: 2026-10-17
+lastUpdated: 2026-10-18
 ---
 
 Picky is a local-first app, and this notice keeps the app and the website apart because they behave differently.
@@ -28,8 +28,6 @@ The app contacts Picky-operated addresses only in these cases:
 Google Analytics sets first-party cookies named `_ga` and `_ga_<ID>` to tell repeat visits apart. They last up to two years. We do not use advertising features, Google signals, or cross-site tracking, and we do not combine analytics with any other data. Event data is kept for Google Analytics' default retention period of two months.
 
 Google processes this data as described in [How Google uses information from sites or apps that use our services](https://policies.google.com/technologies/partner-sites). To opt out, block cookies for `picky.day`, use a content blocker, or install the [Google Analytics opt-out browser add-on](https://tools.google.com/dlpage/gaoptout).
-
-Preview copies of this site (subdomains of `picky.day`) do not load analytics.
 
 ## Hosting
 

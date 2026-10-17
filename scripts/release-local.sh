@@ -245,8 +245,11 @@ PY
   if [[ "${channel}" != alpha ]]; then
     log "Signing the Sparkle update zip"
     update_zip_name="${APP_NAME}-${marketing_version}-${build_label}-update.zip"
-    rm -f "${package_dir}/${update_zip_name}"
-    (cd "${package_dir}/export" && /usr/bin/ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "../${update_zip_name}")
+    # Zips without xattrs/AppleDouble and verifies the layout; a __MACOSX tree
+    # made Sparkle pick an empty bundle and broke every update to 0.17.0.
+    python3 "${POLICY_ROOT}/scripts/sparkle-update-zip.py" create \
+      --app "${package_dir}/export/${APP_NAME}.app" --output "${package_dir}/${update_zip_name}" \
+      || die "Sparkle update zip failed its layout check"
     sparkle_bin="$(/usr/bin/find "${package_dir}/spm-cache" "${package_dir}/DerivedData" \
       -path '*/artifacts/sparkle/Sparkle/bin' -type d -print -quit 2>/dev/null || true)"
     [[ -x "${sparkle_bin}/sign_update" ]] || die "Sparkle sign_update not found under ${package_dir}"

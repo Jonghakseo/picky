@@ -215,6 +215,14 @@ Run release helper tests with:
 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 ```
 
+## `prune-r2-betas.sh`
+
+Keeps only the newest `PICKY_R2_KEEP_BETAS` (default 3) beta releases on R2. `publish-r2-release.sh` runs it after every publish; run it by hand with the R2 environment and `--dry-run` to preview. It rewrites the R2 appcast before deleting files, and `prune-r2-betas.py drop` refuses to remove the newest item of any channel.
+
+## `minify-agentd-dist.mjs`
+
+Called by `package-agentd-runtime.sh` to minify the bundled agentd `dist` (esbuild, per file, `keepNames`). Set `PICKY_SKIP_AGENTD_MINIFY=1` to package readable code.
+
 ## `dl-stats.sh`
 
 `scripts/dl-stats.sh [HOURS]` prints approximate active installs per app version (distinct IPs whose Sparkle update check hit `dl.picky.day/appcast.xml`) and per-release dmg/zip downloads from Cloudflare analytics. It needs `~/.config/picky/cf-analytics.env` (read-only zone Analytics token). The app sends nothing extra; this reads the CDN's aggregated request logs.

@@ -9,7 +9,7 @@
 | 사이트 | Astro + Starlight 정적 사이트, en(`/`)·ko(`/ko/`) | `picky-day/` |
 | 콘텐츠 원본 | 매뉴얼은 `docs/user-manual.md`, 가이드는 `Picky/Resources/hub-guides.json`과 `HubGuides/`에서 빌드 때 생성 | `src/integrations/picky-content.mjs` |
 | 언어 | `/` 첫 방문만 한국어 브라우저를 `/ko/`로 보냄. 문서 페이지는 안내 배너만 띄움. 사용자가 고른 언어를 기억함 | `src/components/Landing.astro`, `src/language*.ts` |
-| 미리보기 | `cf previews deploy <이름>` 실행 시 `https://<이름>.picky.day`에 올라가고 `noindex` 헤더가 붙음 | `cloudflare.config.ts`, `public/_headers` |
+| 미리보기 | Cloudflare 미리보기는 꺼 둠(`previews: false`). 켜면 `*.picky.day` 와일드카드가 `dl.picky.day`를 가로채 다운로드와 업데이트 피드가 404가 됨. 로컬 `astro preview`로 확인 | `cloudflare.config.ts` |
 | 분석 | GTM `GTM-TKJ46NGF`에서 GA4 `G-SPEQCCSYWP`로 보냄. `picky.day` 호스트에서만 동작. 다운로드 클릭은 `download_click`과 `download_location`으로 기록 | `src/analytics.ts` |
 | Search Console | 도메인 속성 `picky.day`. DNS TXT(`google-site-verification=...`)로 인증하고 GA4와 연결함 | Cloudflare DNS, Google 개인 계정 |
 | 사이트맵 | `/sitemap-index.xml`. 번역 없는 `/ko/` 대체 페이지는 제외. robots.txt에 등록하고 Search Console에 제출함 | `astro.config.mjs`, `public/robots.txt` |
@@ -31,10 +31,10 @@
    ```
    `pnpm check`가 실패하면 고치고 다시 돌린다. 경고를 무시하고 배포하지 않는다.
 3. **눈으로 확인**: `pnpm dev`로 바뀐 페이지를 en과 ko로 각각 연다. 화면이 바뀌었으면 라이트·다크 모드에서도 본다.
-4. **미리보기**: `pnpm exec cf previews deploy <이름>`. 이름은 브랜치명이나 작업명으로 짓고, `ko`·`en`·`www`처럼 실제 경로나 하위 도메인으로 쓸 만한 이름은 피한다. 받은 URL을 사용자에게 넘긴다.
+4. **미리보기**: `pnpm exec astro preview`로 빌드 결과를 로컬에서 띄워 확인한다. `cf previews deploy`는 쓰지 않는다(7절 참고).
 5. **운영 배포**: `pnpm run deploy`. `run`을 빼면 같은 이름의 pnpm 내장 명령이 실행된다.
 6. **배포 후 확인**: 5절의 명령으로 운영 응답을 확인한다.
-7. **정리**: 미리보기가 더 필요 없으면 `pnpm exec cf previews delete <이름>`. 커밋은 `.agents/skills/picky-commit/SKILL.md`를 따른다.
+7. **정리**: 커밋은 `.agents/skills/picky-commit/SKILL.md`를 따른다.
 
 ## 3. 변경 유형별 처리
 
@@ -151,7 +151,7 @@ URL을 옮겼다면 옛 주소가 301로 새 주소를 가리키는지 `curl -sI
 ## 7. 알려진 함정
 
 - **오래된 Build Output 업로드**: `cf build`는 `astro build`를 실행만 하고 Cloudflare Build Output을 만들지 않는다. `src/integrations/cloudflare-build-output.mjs`가 `dist/`에서 만들어 준다. 이 통합을 빼거나 순서를 바꾸면 `cf deploy`가 예전 `.cloudflare/output`을 그대로 올린다. 의심되면 `.cloudflare/output/v0/workers/default/assets/index.html`이 방금 빌드와 같은지 본다.
-- **도메인 설정 반영 시점**: `cloudflare.config.ts`의 `domains`(미리보기 허용 포함)는 `cf deploy`나 `cf workers triggers deploy`로만 반영된다. 미리보기 배포만으로는 바뀌지 않는다.
-- **미리보기 이름 충돌**: 미리보기는 `<이름>.picky.day`를 쓴다. `dl`처럼 이미 쓰는 하위 도메인 이름은 쓰지 않는다.
-- **분석 테스트**: 분석은 `picky.day`에서만 돈다. 미리보기나 로컬에서는 GA에 아무것도 가지 않는 것이 정상이다. 운영에서 확인할 때는 GA4 DebugView나 GTM 미리보기를 쓴다.
+- **도메인 설정 반영 시점**: `cloudflare.config.ts`의 `domains`는 `cf deploy`나 `cf workers triggers deploy`로만 반영된다.
+- **미리보기를 켜지 않는다**: `previews: true`이면 Worker가 `*.picky.day` 와일드카드를 차지해 `dl.picky.day`(R2)까지 가로챈다. 2026-10-17에 이 때문에 Sparkle 피드, `Picky.dmg`, 업데이트 zip이 모두 404를 냈다. 다시 켜야 하면 `dl.picky.day`와 겹치지 않는 별도 호스트로 옮기고, 배포 뒤 `curl -sI https://dl.picky.day/appcast.xml`이 `200`인지 확인한다.
+- **분석 테스트**: 분석은 `picky.day`에서만 돈다. 로컬에서는 GA에 아무것도 가지 않는 것이 정상이다. 운영에서 확인할 때는 GA4 DebugView나 GTM 미리보기를 쓴다.
 - **빌드 경고**: `The collection "i18n" does not exist or is empty`는 UI 번역 덮어쓰기를 쓰지 않아서 나오는 경고이고 무시해도 된다.

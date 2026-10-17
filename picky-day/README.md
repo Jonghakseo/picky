@@ -76,7 +76,7 @@ Use `###` headings so they nest under the version heading on `/changelog/`. The 
 - **Untranslated Korean pages**: Starlight serves English text at `/ko/...` when no Korean file exists. `src/route-middleware.ts` marks those `noindex, follow` and removes hreflang links between untranslated pairs, and the sitemap leaves them out, so each text is indexed once at its English URL. Adding a Korean file brings the page back automatically.
 - **Metadata**: every page has a description (manual pages use their first paragraph, generated in `picky-content.mjs`), a canonical URL, and a language-specific `og:image`. The landing page adds `WebSite` and `SoftwareApplication` JSON-LD. Pricing (`offers`) is left out until it is stated on the site.
 - **robots.txt**: `public/robots.txt` allows everything and points to the sitemap. Cloudflare's managed robots.txt prepends its content-signal comments on production.
-- **Previews** send `X-Robots-Tag: noindex` (see Previews).
+- **Previews** are disabled (see Previews); the `_headers` noindex rule stays in case they come back on a separate host.
 
 ## Analytics and privacy
 
@@ -99,24 +99,11 @@ pnpm check        # after a build: links, descriptions, sitemap/noindex, hreflan
 
 `cf build` runs `astro build`. Astro does not produce Cloudflare's Build Output by itself, so `src/integrations/cloudflare-build-output.mjs` writes `.cloudflare/output/v0/` from `dist/` in `astro:build:done`, using `@cloudflare/build-output-utils` and the parsed `cloudflare.config.ts`. It records `isPreview` from the `CLOUDFLARE_PREVIEW_BUILD` variable that `cf previews deploy` sets. Keep `@cloudflare/build-output-utils` and `@cloudflare/config` pinned to the versions bundled with `cf`; they are not yet stable APIs.
 
-## Previews
+## Previews (disabled)
 
-Every change should be checked on a Preview before it goes to production. Previews are served on subdomains of `picky.day`:
+Cloudflare Preview hosting on `picky.day` is off. `cloudflare.config.ts` sets `domains: [{ hostname: "picky.day", production: true, previews: false }]` and **must not turn `previews` back on**. With previews enabled the Worker claims a `*.picky.day` wildcard (a Worker-owned `AAAA 100::` record plus routing), which also captured `dl.picky.day`: on 2026-10-17 every R2 download and the Sparkle feed returned 404 (`x-preview-user-error: true`) until `previews` was turned off and applied with `cf workers triggers deploy --prebuilt`. The `domains` setting is applied only by `cf deploy` or `cf workers triggers deploy`.
 
-```bash
-pnpm exec cf previews deploy <name>   # -> https://<name>.picky.day
-pnpm exec cf previews delete <name>   # remove it when done
-```
-
-`<name>` defaults to the current Git branch. Each deploy also prints a per-deployment URL (`https://<id>.picky.day`). A Preview does not change `https://picky.day`.
-
-How this is wired:
-
-- `cloudflare.config.ts` sets `domains: [{ hostname: "picky.day", production: true, previews: true }]`. The setting is applied by `cf deploy` or `cf workers triggers deploy`; a Preview upload alone does not apply it.
-- `public/_headers` adds `X-Robots-Tag: noindex, nofollow` on `https://:preview.picky.day/*`, so Previews stay out of search results. Production is not matched.
-- Analytics is off on Previews (see above).
-
-Previews are public URLs. Do not put unreleased secrets or private screenshots on them.
+Check changes locally before deploying: `pnpm build` then `pnpm exec astro preview` (or `pnpm dev`). If hosted previews are needed again, put them on a host that cannot overlap `dl.picky.day` (for example a separate zone) and confirm `curl -sI https://dl.picky.day/appcast.xml` still returns `200 application/xml` afterwards.
 
 ## Deploy to production
 
@@ -127,11 +114,12 @@ pnpm run deploy   # cf deploy: build and deploy to https://picky.day
 
 `cf` uses the `picky` auth profile (personal account `7232a7fd…`), which `cf auth activate picky` bound to the repository directory. `cloudflare.config.ts` also pins `accountId`, so a deploy cannot land on another account. Never use the `default` profile here; it is the company account.
 
-Before deploying, check the Preview, then confirm after deploy:
+Before deploying, check the build locally, then confirm after deploy:
 
 ```bash
 curl -sI https://picky.day/ | head -1                     # 200
 curl -sI https://picky.day/Picky.dmg | grep -i location   # dl.picky.day
+curl -sI https://dl.picky.day/appcast.xml | head -1       # 200 (Sparkle feed must stay reachable)
 ```
 
 ## Rules

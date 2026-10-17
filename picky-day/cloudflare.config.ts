@@ -11,9 +11,10 @@ export default defineConfig({
 			htmlHandling: "auto-trailing-slash",
 			notFoundHandling: "404-page",
 		},
-		// Production on picky.day; `cf previews deploy <name>` serves Previews on
-		// subdomains of picky.day (see README "Previews").
-		domains: [{ hostname: "picky.day", production: true, previews: true }],
+		// Production on picky.day only. Keep `previews` off: Preview hosting claims
+		// a `*.picky.day` wildcard that also captures dl.picky.day (the R2 bucket
+		// behind Sparkle updates and downloads) and makes it return 404.
+		domains: [{ hostname: "picky.day", production: true, previews: false }],
 		// No workers.dev subdomain is registered on this account.
 		workersDev: false,
 		previewUrls: false,

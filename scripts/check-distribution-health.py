@@ -3,8 +3,10 @@
 
 Exit 1 if any public distribution endpoint is broken. Checks:
 
-- both appcasts (GitHub `auto-update` and https://dl.picky.day/appcast.xml)
-  return XML with a newest stable and beta item, and agree on those builds;
+- https://dl.picky.day/appcast.xml returns XML with a newest stable and beta
+  item (with --github-feed, the GitHub `auto-update` archive feed is checked
+  too and must agree on those builds; off by default because the repository
+  is private and every install reads only R2);
 - each newest enclosure answers 200 with the advertised length, and its zip
   layout passes scripts/sparkle-update-zip.py (read through HTTP Range
   requests, so only the zip directory is downloaded);
@@ -160,7 +162,8 @@ def check_enclosure(report: Report, label: str, item: Item, app_name: str, layou
 
 def run(args: argparse.Namespace) -> int:
     report = Report()
-    feeds = {"github": check_feed(report, "github", args.github_feed), "r2": check_feed(report, "r2", args.r2_feed)}
+    feeds = {"github": check_feed(report, "github", args.github_feed) if args.github_feed else {},
+             "r2": check_feed(report, "r2", args.r2_feed)}
     checked_urls: set[str] = set()
     for channel in CHANNELS:
         github, r2 = feeds["github"].get(channel), feeds["r2"].get(channel)
@@ -205,7 +208,9 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--github-feed", default="https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml")
+    # The GitHub archive feed needs authentication once the repo is private;
+    # pass a reachable URL to compare it with R2.
+    parser.add_argument("--github-feed", default="")
     parser.add_argument("--r2-feed", default="https://dl.picky.day/appcast.xml")
     parser.add_argument("--dl-base", default="https://dl.picky.day")
     parser.add_argument("--site", default="https://picky.day")

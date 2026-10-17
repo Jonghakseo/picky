@@ -94,11 +94,19 @@ class DistributionHealthTests(unittest.TestCase):
             routes = {path: route for path, route in routes.items() if not path.startswith("/dl/")}
         Handler.routes = routes
 
-    def run_check(self):
+    def run_check(self, github_feed: bool = True):
+        feed_args = ["--github-feed", f"{self.base}/gh/appcast.xml"] if github_feed else []
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "--github-feed", f"{self.base}/gh/appcast.xml",
+            [sys.executable, str(SCRIPT), *feed_args,
              "--r2-feed", f"{self.base}/dl/appcast.xml", "--dl-base", f"{self.base}/dl", "--site", f"{self.base}/site"],
             capture_output=True, text=True, timeout=120)
+
+    def test_default_checks_only_r2_when_the_github_feed_is_unreachable(self):
+        self.publish(self.good_zip)
+        Handler.routes = {path: route for path, route in Handler.routes.items() if not path.startswith("/gh/")}
+        result = self.run_check(github_feed=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("github", result.stdout)
 
     def test_healthy_distribution_passes(self):
         self.publish(self.good_zip)

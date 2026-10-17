@@ -20,7 +20,7 @@ On first launch, Hub shows a setup card with the permissions Picky needs:
 | Microphone | Push-to-Talk voice input. |
 | Accessibility | Global shortcuts and capture interactions. |
 | Screen Recording | Screenshots that go with a request. |
-| Screen Content | Screen context through ScreenCaptureKit. Appears after Screen Recording is granted. |
+| Screen Content | Screen information included with your request. Appears after Screen Recording is granted. |
 
 Choose **Grant** on each row. If Picky finds no AI model it can sign in to, the same card shows **Connect account**.
 
@@ -35,9 +35,9 @@ Try opening a web page and asking, "Summarize this page." Depending on your perm
 
 ## 4. Hand off longer work
 
-Picky answers quick questions right away. Multi-step work, such as finding and editing files or researching several sources, runs as a background **Task** in your conversation while Picky keeps talking with you. For product code changes, Picky first asks whether to hand the work to a **Pickle**, a dedicated work conversation you open from the Picky Dock. If you ask for a Pickle directly, Picky creates one.
+Picky answers quick questions right away. Multi-step work, such as researching several sources, can run as a background **Task** in your conversation while you keep talking with Picky.
 
-Open a Pickle to follow its progress, read its results, send a follow-up, or stop it. A Task shows its state and result in Conversation, with **Stop** and **Continue**.
+For work you want to follow separately, ask Picky to hand it to a **Pickle**. Open it from the Picky Dock to follow progress, read results, send a follow-up, or stop the work. Tasks show their state and results in Conversation, with **Stop** and **Continue**. The user manual explains [Tasks and when Picky asks about a Pickle](/docs/manual/quick-input-text-input/#tasks-and-pickle-choices).
 
 ## Next steps
 

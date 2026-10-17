@@ -14,8 +14,6 @@ import { LinkButton } from "@astrojs/starlight/components";
 - A Mac with Apple silicon. Intel Macs are not supported.
 - macOS 14.2 or later.
 
-Picky includes its own Pi runtime, so you do not need to install Pi separately. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings.
-
 ## Install
 
 1. Open `Picky.dmg` and drag Picky into the Applications folder.
@@ -25,3 +23,17 @@ Picky includes its own Pi runtime, so you do not need to install Pi separately. 
 ## Updates
 
 Picky checks for a newer version every 4 hours and shows it on the Hub Dashboard. Choose **Update** to download and install it; Picky asks before restarting if a Pickle is still working. What changed in each version is on the [updates page](/changelog/).
+
+<details>
+<summary>Already use Pi?</summary>
+
+Picky works without a separate Pi installation. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings. Changes to those shared settings or plugins also affect Pi in your terminal.
+
+</details>
+
+<details>
+<summary>Verify your download</summary>
+
+The [download details](https://dl.picky.day/latest.json) list a version-specific download link and SHA-256 checksum for the latest stable release. Download the file from that link to compare it with the matching checksum.
+
+</details>

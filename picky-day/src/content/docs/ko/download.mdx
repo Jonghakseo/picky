@@ -14,8 +14,6 @@ import { LinkButton } from "@astrojs/starlight/components";
 - Apple silicon Mac. Intel Mac은 지원하지 않아요.
 - macOS 14.2 이상.
 
-Picky에는 Pi 런타임이 들어 있어서 Pi를 따로 설치하지 않아도 돼요. 터미널에서도 Pi를 쓰고 있다면 Picky가 같은 Pi 폴더(기본값 `~/.pi/agent`)의 로그인, 플러그인, 설정을 함께 써요.
-
 ## 설치
 
 1. `Picky.dmg`를 열고 Picky를 응용 프로그램 폴더로 끌어다 놓아요.
@@ -25,3 +23,17 @@ Picky에는 Pi 런타임이 들어 있어서 Pi를 따로 설치하지 않아도
 ## 업데이트
 
 Picky는 4시간마다 새 버전이 있는지 확인하고, 있으면 Hub 대시보드에 알려 줘요. **업데이트**를 누르면 내려받아 설치해요. 아직 일하는 Pickle이 있으면 다시 시작하기 전에 물어봐요. 버전별 변경 사항은 [업데이트 페이지](/ko/changelog/)에서 볼 수 있어요.
+
+<details>
+<summary>기존 Pi 사용자 안내</summary>
+
+Picky는 Pi를 따로 설치하지 않아도 쓸 수 있어요. 터미널에서도 Pi를 쓰고 있다면 같은 Pi 폴더(기본값 `~/.pi/agent`)의 로그인, 플러그인, 설정을 함께 써요. 공유하는 설정이나 플러그인을 바꾸면 터미널의 Pi에도 영향을 줘요.
+
+</details>
+
+<details>
+<summary>다운로드 파일 검증</summary>
+
+[다운로드 정보](https://dl.picky.day/latest.json)에서 최신 정식 버전의 다운로드 주소와 SHA-256 체크섬을 확인할 수 있어요. 그 주소에서 파일을 내려받으면 같은 버전의 체크섬과 비교할 수 있어요.
+
+</details>

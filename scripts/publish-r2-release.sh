@@ -141,3 +141,6 @@ if ! curl -fsSL --retry 3 --retry-delay 2 "${public_appcast}" | grep -qF "<spark
   exit 1
 fi
 echo "verified ${public_appcast} lists build ${BUILD_NUMBER} (${channel})"
+
+# Keep the bucket bounded: only the newest betas stay (stable is never pruned).
+"${SCRIPT_DIR}/prune-r2-betas.sh"

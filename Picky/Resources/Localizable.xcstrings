@@ -32972,13 +32972,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky restarts when the download finishes. If a Pickle is still working, Picky asks first."
+            "value": "Before restarting, Picky asks if a Pickle is still working."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다 받으면 바로 재시작해요. 작업 중인 Pickle이 있으면 먼저 물어볼게요."
+            "value": "재시작 전, 작업 중인 Pickle이 있으면 먼저 물어볼게요."
           }
         }
       }

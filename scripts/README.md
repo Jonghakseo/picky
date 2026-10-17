@@ -215,6 +215,10 @@ Run release helper tests with:
 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 ```
 
+## `dl-stats.sh`
+
+`scripts/dl-stats.sh [HOURS]` prints approximate active installs per app version (distinct IPs whose Sparkle update check hit `dl.picky.day/appcast.xml`) and per-release dmg/zip downloads from Cloudflare analytics. It needs `~/.config/picky/cf-analytics.env` (read-only zone Analytics token). The app sends nothing extra; this reads the CDN's aggregated request logs.
+
 ## `release.sh`
 
 Currently delegates to `package-signed-app.sh` for local packaging smoke tests.

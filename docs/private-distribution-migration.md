@@ -73,7 +73,7 @@ Do not ship before the R2 feed contains the latest stable and beta items, or upg
 - [x] `Picky/App/DaemonHealth/PickyDaemonHealthPresentation.swift` `downloadPageURL` (reinstall link) -> `https://picky.day`.
 - [x] `Picky/Hub/Pages/PickyHubDashboardPage.swift` `homepage` (share/copy link) -> `https://picky.day`.
 - [x] Shipped as beta `0.17.0-beta.1` and stable `0.17.0` (same commit `88fd5076a`, build 2188; stable UI gate run 39008566731). Both feeds list 2188 on both channels, GitHub Latest is `0.17.0`, and `latest.json` says 0.17.0. Old installs pick it up from GitHub and read R2 from then on.
-- [ ] Before going private: wait until most installs have moved (GitHub update-zip download counts for `0.17.0`/`0.17.0-beta.1` near the previous releases' counts; see the chat on 2026-10-17). Per-version active installs could be approximated from `appcast.xml` requests grouped by client IP and Sparkle User-Agent via Cloudflare GraphQL analytics; not verified on the Free plan yet.
+- [ ] Before going private: wait until most installs have moved (GitHub update-zip download counts for `0.17.0`/`0.17.0-beta.1` near the previous releases' counts; see the chat on 2026-10-17). Track with `scripts/dl-stats.sh [HOURS]`: distinct IPs fetching `dl.picky.day/appcast.xml` with Sparkle's `Picky/<version> Sparkle/<version>` User-Agent (active installs per version; IPs are not people) plus per-release download counts. It reads Cloudflare GraphQL analytics (Free plan: client IP, path, and User-Agent available, 31-day retention, 30 days per query, unsampled at this volume) with the zone-scoped token `picky-dl-analytics-read` stored in `~/.config/picky/cf-analytics.env`. Once 0.17.0 installs show up there in numbers close to the previous GitHub download counts, the repo can go private.
 - Keep unchanged: Sparkle EdDSA key, bundle identifier.
 
 ## CI moved to local (2026-10-17)
@@ -117,3 +117,4 @@ Ready once the intermediate release is out and adopted. Then:
 - 2026-10-17: Local build-only release run of 0.16.2-beta.1 passed (details under "CI moved to local").
 - 2026-10-17: `0.17.0-beta.1` released with `scripts/release-local.sh` (first local release; UI gate run 39007078061; both feeds list build 2188). `picky.day` moved from the R2 placeholder to the `picky-day` Worker; bucket CORS added.
 - 2026-10-17: Stable `0.17.0` released locally (build 2188).
+- 2026-10-17: Added `scripts/dl-stats.sh` and the read-only analytics token for install/download tracking.

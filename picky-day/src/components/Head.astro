@@ -1,6 +1,7 @@
 ---
 // Starlight Head override: keeps Starlight's head tags and adds the shared
-// site analytics (src/analytics.ts), which only runs on picky.day itself.
+// site analytics (src/analytics.ts, picky.day only) and the language
+// suggestion banner (src/language-suggestion.ts).
 import Default from "@astrojs/starlight/components/Head.astro";
 ---
 
@@ -8,4 +9,5 @@ import Default from "@astrojs/starlight/components/Head.astro";
 
 <script>
 	import "../analytics.ts";
+	import "../language-suggestion.ts";
 </script>

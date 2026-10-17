@@ -9,8 +9,9 @@ The normative behaviour is the Swift storage reducer
 stores under `Picky/Sessions/Projection/`). `agentd/src/domain/session-projection-reducer.ts`
 is the TypeScript reference implementation of the same rules, so a web client
 never becomes a third reading of the protocol. Both must pass every scenario
-here; the TS runner is `agentd/src/domain/session-projection-reducer.test.ts`,
-and the Swift conformance test lands in a following step.
+here. The runners are `agentd/src/domain/session-projection-reducer.test.ts`
+and `PickyTests/ProjectionReducerConformanceTests.swift`; the Swift runner uses
+the production envelope decoder and storage reducer.
 
 ## File format
 

@@ -1,5 +1,7 @@
 # Picky 전체 디자인 감사 findings — 2026-07-14
 
+> 과거 감사·제안 기록으로 보관한다. 당시 경로·측정·미해결 항목은 현재 상태나 실행 지시가 아니다. 적용 전 최신 관련 커밋과 실제 코드를 다시 확인하고, 현재 디자인 기준은 [디자인 가이드](../../../design/DESIGN.md)를 따른다.
+
 기준 문서: `design/DESIGN.md`, `PRINCIPLES.md`, `TOKENS.md`, `COMPONENTS.md`, `AUDIT.md`
 범위: Conversation, Bubbles, Dock, Quick Input, Companion/Settings, Auxiliary panels, Overlays, Foundation
 총평: 핵심 상태 표현/접근성(P0)은 견고. 위반은 대부분 원칙(장식 motion·status-as-CTA)과 토큰 일관성(radius/hex/font) 수준.

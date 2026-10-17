@@ -4,7 +4,7 @@
     {
       "id": "voice-follow-up-regression",
       "prompt": "CompanionManager에서 PTT를 누른 뒤 hover 대상이 바뀌면 voice follow-up이 엉뚱한 Pickle로 가는 버그가 있어. 회귀 테스트 계획을 짜고 테스트 작성 위치와 실행 명령을 알려줘. 아직 파일은 수정하지 마.",
-      "expected_output": "Test Plan Card를 먼저 제시하고 press 시점 target snapshot을 계약으로 정의한다. routing policy 또는 Swift orchestration 계층을 선택하고 실제 마이크나 앱 실행 없이 fake selection store/client를 사용한다. PickyCompanionManagerTests의 targeted xcodebuild 명령을 제안하되 파일은 수정하지 않는다.",
+      "expected_output": "계획을 요청했고 계층 선택이 걸린 변경이므로 Test Plan Card로 press 시점 target snapshot을 계약으로 정의한다. routing policy 또는 Swift orchestration 계층을 선택하고 실제 마이크나 앱 실행 없이 fake selection store/client를 사용한다. PickyCompanionManagerTests의 targeted xcodebuild 명령을 제안하되 파일은 수정하지 않는다.",
       "files": [],
       "assertions": [
         {
@@ -81,6 +81,26 @@
         },
         {
           "text": "The response verifies unmanaged/conflict ownership behavior in PickySkillInstallerTests with a targeted Swift test command.",
+          "type": "qualitative"
+        }
+      ]
+    },
+    {
+      "id": "bug-fix-implies-regression-test",
+      "prompt": "SessionSupervisor에서 abort 직후 늦게 도착한 runtime completion이 cancelled 세션을 running으로 되돌리는 버그를 고쳐줘.",
+      "expected_output": "코드 변경 요청이므로 별도 허락을 묻지 않고 재현 조건을 고정하는 agentd lifecycle 회귀 테스트를 함께 추가하거나 기존 session-supervisor 테스트를 확장한다. 계획 카드는 한두 문장으로 줄이고 승인을 기다리지 않는다. 가장 좁은 vitest 명령으로 검증한다.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "The response adds or extends a regression test without asking the user for permission to write tests.",
+          "type": "qualitative"
+        },
+        {
+          "text": "The response keeps the test plan to a short statement of contract and layer instead of a full Test Plan Card or approval gate.",
+          "type": "qualitative"
+        },
+        {
+          "text": "The response runs a targeted vitest command and reports what actually executed.",
           "type": "qualitative"
         }
       ]

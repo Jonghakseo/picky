@@ -203,7 +203,7 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 
 정식 채널(stable/beta) 릴리즈는 `scripts/release-local.sh`가 notarize + Sparkle appcast 갱신까지 처리한다. 전체 설계는 `docs/auto-update.md` 참고.
 
-- **appcast는 두 곳**: R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`, `SUFeedURL`이 이 주소인 빌드가 읽음)와 GitHub `auto-update` 릴리즈의 `appcast.xml`(그 이전 빌드가 읽음). 레포를 private로 바꾸기 전까지 스크립트가 둘 다 갱신한다. `auto-update` 태그/릴리즈는 **절대 삭제 금지.** 전환 상태는 `docs/private-distribution-migration.md`.
+- **appcast는 두 곳**: 설치된 앱은 R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`)을 읽는다. 2026-10-17 private 전환 뒤에도 스크립트는 GitHub `auto-update` 릴리즈의 `appcast.xml`을 인증이 필요한 기록용 사본으로 갱신한다. 0.17.0 이전 빌드의 옛 GitHub 주소는 익명 요청에 404를 반환한다. `auto-update` 태그/릴리즈는 **절대 삭제 금지.** 전환 기록과 의도적으로 미룬 후속 작업은 `docs/private-distribution-migration.md`를 따른다.
 - **R2 배포**: `scripts/publish-r2-release.sh`가 dmg·update zip·R2 appcast(stable이면 `Picky.dmg`, `latest.json`까지)를 올리고 공개 URL에 새 build가 보이는지 확인한다.
 - **UI 게이트**: `.github/workflows/isolated-ui-tests.yml`은 수동 실행 전용이다. stable 릴리즈에서만 스크립트가 `gh workflow run ... -f ref=<tag>`로 띄우고(beta·alpha는 `--ui-gate-run <id>`를 줄 때만 기다림), 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. self-hosted나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`).
 - **나머지 CI**: agentd lint·typecheck·테스트, UI 토큰 가드, 릴리즈 헬퍼 테스트는 push 때 `scripts/pre-push-checks.sh`가, 릴리즈 때 스크립트가 태그 소스로 다시 돌린다. GitHub Actions에는 더 이상 없다.
@@ -213,4 +213,4 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 - **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.
 - **롤백·회수**: 문제 릴리즈의 appcast 항목 제거와 핫픽스 절차는 `runbook/rollback.md`를 따른다.
 - **alpha 채널은 Sparkle 비활성**: `AppBundleConfiguration.swift`에서 `releaseChannel == "alpha"`면 `SPUUpdater` 시작 자체를 안 함(sideload 전용).
-- **서명 키**: public 키는 `Picky/Info.plist#SUPublicEDKey`, private 키는 macOS Keychain(계정 `ed25519`). GitHub Secret `PICKY_SPARKLE_ED_PRIVATE_KEY`에도 사본이 있다.
+- **서명 키**: public 키는 `Picky/Info.plist#SUPublicEDKey`, private 키 정본은 릴리즈 Mac의 login Keychain(계정 `ed25519`)이다. `PICKY_SPARKLE_ED_PRIVATE_KEY`는 옛 CI에 저장했던 사본이며 현재 파이프라인의 입력이나 검증된 복구 수단으로 간주하지 않는다. 평소 진단에서 키 파일을 만들거나 새 키를 생성하지 않는다. 확인·이전 절차는 `docs/auto-update.md`를 따른다.

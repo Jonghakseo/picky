@@ -21,7 +21,7 @@ rm -f "$audit_dir"/batch-*.txt "$audit_dir"/report-*.md "$audit_dir"/verdict-*.m
 
 {
   git ls-files \
-    | grep -E '(\.test\.(ts|tsx|js|mjs)$|\.rule-test\.ts$|^PickyTests/.*\.swift$|^PickyUITests/.*\.swift$|^Packages/.*/Tests/.*\.swift$|(^|/)tests?/test_[^/]*\.py$|(^|/)tests/.*\.test\.ts$)' \
+    | grep -E '(\.test\.(ts|tsx|js|mjs)$|\.rule-test\.ts$|^PickyTests/.*\.swift$|^Packages/.*/Tests/.*\.swift$|(^|/)tests?/test_[^/]*\.py$|(^|/)tests/.*\.test\.ts$)' \
     | grep -v '/Fixtures/' \
     | grep -v '^agentd/vendor/' \
     | grep -v '/node_modules/' || true

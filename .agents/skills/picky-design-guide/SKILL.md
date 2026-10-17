@@ -52,9 +52,9 @@ Near miss에는 이 스킬의 시각 규칙을 억지로 적용하지 않는다.
 
 ### 2. 사용자 목표와 상태를 먼저 정의한다
 
-새 컴포넌트나 의미 있는 시각 변경은 코드 전에 `references/review-templates.md`의 **Design Decision Card**를 작성한다.
+새 컴포넌트나 여러 상태에 걸친 시각 변경에는 `references/review-templates.md`의 **Design Decision Card**로 목표와 선택 이유를 정리한다. 기존 규칙으로 결정할 수 있는 작은 수정은 한두 문장으로 충분하다.
 
-다음이 불명확하면 한 번에 묶어 질문하지 말고 가장 중요한 결정부터 `ask_user_question`으로 확인한다.
+다음 중 제품 결과를 바꿀 결정이 불명확하고 현재 코드·문서로 해결할 수 없을 때만 가장 중요한 것부터 `ask_user_question`으로 확인한다.
 
 - 첫 시선에 보여야 하는 정보
 - primary action과 secondary action
@@ -62,7 +62,7 @@ Near miss에는 이 스킬의 시각 규칙을 억지로 적용하지 않는다.
 - 화면 밀도와 progressive disclosure
 - native control로 해결할지 custom control이 필요한지
 
-큰 변경이나 새 기능이면 `design-first` 절차를 함께 적용하고 승인 전에 구현하지 않는다.
+사용자가 시안 검토나 사전 승인을 요청한 작업은 그 순서를 지킨다. 구현을 요청했고 범위와 의도가 충분히 명확하면 `AGENTS.md`의 자율 실행 규칙에 따라 진행하며, 작업 크기나 특정 스킬의 유무만으로 별도 승인 단계를 만들지 않는다.
 
 ### 3. Picky 디자인 문법을 적용한다
 

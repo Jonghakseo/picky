@@ -5,8 +5,10 @@ Status: open. The build toolchain stays on **Xcode 16.3 (16E140)**. Xcode 26.3
 failures were traced to the same language change; one is fixed in source, the
 other is unresolved and blocks the upgrade.
 
-Do not switch `xcode-select` to 26.3 until the remaining item is closed. CI
-(`macos-15`) uses Xcode 16.x, which is why this never turned CI red.
+Do not switch `xcode-select` to 26.3 until the remaining item is closed. The
+only remaining GitHub Actions job (`isolated-ui-tests.yml`, `macos-15`) pins
+Xcode 16.3 (16E140), and local builds and the pre-push hook pin 16.x through
+`scripts/lib/pinned-toolchain.sh`, which is why this never turned a gate red.
 
 ## Why this happens
 
@@ -147,19 +149,31 @@ generation-invalidation semantics must come first — see
 ## How to verify a fix
 
 ```bash
-# Must stay green on the current toolchain
+# Must stay green on the current toolchain (shared agent DerivedData, see AGENTS.md)
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
   xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   -parallel-testing-enabled NO test
 
-# Must stop restarting the host on 26.3
+# Must stop restarting the host on 26.3 (throwaway DerivedData, never the shared one)
+DD263="$(mktemp -d /private/tmp/Picky263DD.XXXXXX)"
 DEVELOPER_DIR=/Applications/Xcode-26.3.0.app/Contents/Developer \
   xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath /tmp/Picky263DD -parallel-testing-enabled NO \
+  -derivedDataPath "$DD263" -parallel-testing-enabled NO \
   test -only-testing:PickyTests/PickyGitRepositoryStatusTests
 ```
+
+Record the 26.3 command's exit status before cleanup. Unregister the throwaway
+directory before deleting it (see `AGENTS.md`, "Build, test, package"):
+
+```bash
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+  -u -R "$DD263"
+```
+
+Never remove the persistent shared agent cache as part of throwaway cleanup.
 
 Grep the log for `Restarting after unexpected exit`; `xcodebuild` reports
 `** TEST FAILED **` without a per-test failure when the host dies.
@@ -167,11 +181,23 @@ Grep the log for `Restarting after unexpected exit`; `xcodebuild` reports
 Always build into a toolchain-specific `-derivedDataPath`. Reusing one across
 Xcode versions fails at link time with missing `___swift_coroFrameAllocStub`.
 
-`scripts/pre-push-checks.sh` uses Xcode's default DerivedData, so if anything
-ever built this project with 26.3 the first pinned run hits that link error.
-Clear it once with `xcodebuild -project Picky.xcodeproj -scheme Picky
--configuration Debug clean`; there is no need to delete the whole DerivedData
-tree.
+`scripts/pre-push-checks.sh` builds into `PICKY_DERIVED_DATA_PATH` or, by
+default, the shared agent cache `~/Library/Caches/Picky/AgentDD`. If anything
+ever built this project with 26.3 into that path, the first pinned run hits
+that link error. A plain `xcodebuild ... clean` without `-derivedDataPath` only
+cleans Xcode's default DerivedData and leaves that cache untouched. Pass the
+same path after confirming no `xcodebuild` is using it:
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -configuration Debug \
+  -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}" clean
+```
+
+If module-cache errors persist, use the manual cache-recovery rules in
+`AGENTS.md` (verify no owner, unregister before removal, then rebuild fresh).
+Do not copy an old DerivedData tree into the path; module caches hold absolute paths.
 
 ## Toolchain pin
 

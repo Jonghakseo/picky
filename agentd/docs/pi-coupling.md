@@ -88,7 +88,7 @@ This file uses `asRecord` / `stringValue` / `requiredString` defensively.
 If pi adds a new event type we care about, extend the switch and the
 `NormalizedPiEvent` discriminated union here; no compile-time gate exists.
 
-### Strict UI bridge: `agentd/src/application/extension-ui-bridge.ts`
+### Strict UI bridge: `agentd/src/runtime/extension-ui-bridge.ts`
 
 Implements `ExtensionUIContext` directly (T1). Object literal is typed as
 `ExtensionUIContext` so a future pi version that adds an interface method
@@ -105,7 +105,7 @@ unsupported because their factories consume raw terminal input and render ANSI
 components. The native HUD editor only projects the active completion prefix
 with temporary AppKit attributes.
 
-### Provider authentication: `agentd/src/application/pi-oauth-service.ts`
+### Provider authentication: `agentd/src/runtime/pi-oauth-service.ts`
 
 Picky Settings OAuth uses the public async `ModelRuntime` facade (`getProvider`,
 `getProviderAuthStatus`, `login`) through an owner-bound interactive coordinator.
@@ -115,14 +115,14 @@ runtime handles reload the file-backed credential snapshot through the single
 public `ModelRuntime.refresh({ allowNetwork: false })`. Remove the sniff when Pi
 publishes a first-class credential reload API.
 
-### Tool definitions: `agentd/src/application/*-tool.ts`
+### Tool definitions: `agentd/src/runtime/*-tool.ts`
 
 `ask-user-question-tool.ts` and `user-guide-tool.ts` use `defineTool` +
 `ToolDefinition` from Pi (T1). Low risk; Pi rarely changes tool schema. The
 Picky handoff command is a Pi extension under `pi-extensions/picky-handoff/`,
 not an agentd tool definition.
 
-### Package operations: `agentd/src/application/package-operations.ts`
+### Package operations: `agentd/src/runtime/package-operations.ts`
 
 Uses `SettingsManager`, `DefaultPackageManager`, and `getAgentDir` (T1) for
 package listing, install/update/remove operations, and installed-extension
@@ -150,16 +150,26 @@ When bumping pi (`agentd/package.json` `@earendil-works/pi-coding-agent`):
    emitted via setTimeout(0) inside prewarm before patchMainState resolves"
    guards the most recent race; new pi-related regressions should land
    alongside an equivalent guard.
-4. **Build the app**: `xcodebuild -project Picky.xcodeproj -scheme Picky
-   -destination "platform=macOS,arch=$(uname -m)" build`. Picky's Swift
+4. **Build the app** with the pinned Xcode 16.3 toolchain and the shared agent
+   DerivedData path (see `AGENTS.md`, "Build, test, package"):
+   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild
+   -project Picky.xcodeproj -scheme Picky
+   -destination "platform=macOS,arch=$(uname -m)"
+   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build`. Picky's Swift
    side does not directly import pi but it consumes events the daemon
    forwards. New pi event types may need new normalizer branches.
-5. **Manual smoke**: relaunch via `./scripts/run-dev-signed-app.sh`, send
+5. **Manual smoke, only with explicit permission to restart the app**:
+   `./scripts/run-dev-signed-app.sh` quits the running Picky (including a
+   `killall Picky` fallback) before it relaunches, so never run it on the
+   strength of a bump task alone. With permission: relaunch, send
    one main-agent turn, confirm Messages tab shows "Open in Pi" /
    "Copy resume command", trigger a Pickle handoff, confirm the Pickle
    reports back. Check `~/Library/Application Support/Picky/Logs/agentd.stdout.log`
    for `pi capability absent` entries — each one is a soft regression
-   surface to triage before merging.
+   surface to triage before merging. Without permission, rely on steps 1-4
+   and isolated SDK/provider tests. Any daemon smoke must use temporary app
+   support and a non-default port, not the running app or daemon. Report the
+   manual app smoke as not run.
 
 ## Bump notes
 

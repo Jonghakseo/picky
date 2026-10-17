@@ -136,7 +136,7 @@ Adding, removing, enabling, or changing a server's scope applies to live session
 
 ### 2.5 Settings
 
-Settings keeps its category jump links visible while you scroll through seven groups: **General**, **Accounts and agents**, **Voice and input**, **Screen and overlays**, **Pickles and workspace**, **Notifications, permissions, and privacy**, and **Advanced and diagnostics**. Group headings include a short summary; the Main Agent area further separates workspace and instructions, model and reasoning, screen capture, armed-Pickle delivery, and runtime paths into focused cards. Most toggles and menus save immediately. Directory and provider text fields retain their own drafts and show **Save changes** / **Saved** status.
+Settings keeps its category jump links visible while you scroll through seven groups: **General**, **Accounts and agents**, **Voice and input**, **Screen and overlays**, **Pickles and workspace**, **Notifications, permissions, and privacy**, and **Advanced and diagnostics**. Group headings include a short summary; the Main Agent area further separates workspace and instructions, model and reasoning, screen capture, delivery to the input-target Pickle, and runtime paths into focused cards. Most toggles and menus save immediately. Directory and provider text fields retain their own drafts and show **Save changes** / **Saved** status.
 
 The **Accounts and agents** group includes Pi OAuth connections for OpenAI Codex and Anthropic. Use **Refresh** to query the current status, **Sign in** or **Reconnect** to authenticate in your browser, and **Disconnect** to remove a provider after confirmation. ChatGPT also offers **Sign in with code**: copy the displayed code, open the sign-in page, and enter it there. Picky waits for approval and connects the account automatically; **Cancel** stops the attempt and clears the code. Claude uses browser sign-in only. Completing either sign-in or disconnect refreshes authentication for the current Picky/Pickle daemon sessions.
 
@@ -213,11 +213,11 @@ You can explicitly arm a Pickle as the target for the next Picky screen-context 
 1. Open a Pickle card.
 2. Click the Pickle/Pi badge in the header, or press `Cmd + K`.
 3. The composer shows: “The next Picky voice or quick text input goes to this Pickle”.
-4. To keep targeting the Pickle until you clear it, press and hold that badge for about one second, or right-click / Control-click its Dock icon and choose **Pin Picky Input to This Pickle**.
+4. To keep targeting the Pickle until you clear it, press and hold that badge for about one second, or right-click / Control-click its Dock icon and choose **Pin Input to This Pickle**.
 5. Use Push-to-Talk or Quick Input.
 6. The next screen-context input is sent directly to that Pickle.
-7. By default, the input is delivered as a **follow-up** so it waits for the Pickle's current turn to finish. Change **Hub → Settings → Accounts and agents → Main Agent → Armed Pickle delivery** to **Steer** if you want armed Push-to-Talk and Quick Input to interrupt the current turn instead.
-8. A one-shot target clears after delivery. A pinned target stays armed until you click the badge again, choose **Unpin Picky Input** from its Dock context menu, or pin another Pickle.
+7. By default, the input is delivered **After current response**, so it waits for the Pickle's current turn to finish. Change **Hub → Settings → Accounts and agents → Main Agent → Delivery to the input-target Pickle** to **During current work** if you want Push-to-Talk and Quick Input to interrupt the current turn instead.
+8. A one-shot target clears after delivery. A pinned target stays armed until you click the badge again, choose **Unpin Input** from its Dock context menu, or pin another Pickle.
 9. If the request includes a screenshot, the Pickle can point at or draw on that screen to explain its answer. A text-only request does not enable screen drawings.
 10. Drawings appear alongside the sentence they explain. With spoken replies on, they appear as the sentence starts playing; some voice services play the full reply at once. With spoken replies off, the text and drawings still appear progressively.
 11. Clearing the one-shot input target does not cancel the reply. Drawings may stop or disappear if you send a newer screen request, cancel the reply, or the screen changes.
@@ -285,7 +285,7 @@ Details:
 - Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you always know which screens are captured. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath.
 - The included display set is frozen when you release Push-to-Talk or submit Quick Input. Moving the pointer or changing display topology afterward cannot silently add another screen to that submission.
 - With **Focused screen only** scope, drawing on a second monitor also pulls that monitor into the context for this turn (its edge glow appears as soon as your mark lands on it), so a highlight on a non-focused display is never lost.
-- If **Send screenshots only when drawn** (**Hub → Settings → Accounts and agents → Main Agent**) is enabled, a display's screenshot is sent only after you actually draw on that display — the edge glow follows the same rule and appears only once you start drawing. Displays you did not draw on send only the transcript and non-visual context fields; screen capture still runs locally so the ink overlay can render.
+- If **Limit automatic screenshot sharing** (**Hub → Settings → Accounts and agents → Main Agent**) is enabled, a display's screenshot is sent automatically only after you actually draw on that display, and the edge glow appears only once you start drawing. Displays you did not draw on send only the transcript and non-visual context fields. Picky still captures the screen locally so you can draw on it.
 
 ### 6.1 Picky screen guidance
 
@@ -325,9 +325,9 @@ The dock row's glyph color, trailing dot, and completion flash reflect these sta
 | --- | --- |
 | Hover a Pickle | Reveals its name and archive button. In horizontal mode, the shared preview row shows its title, status, and archive button. |
 | Click a Pickle | Opens or closes its conversation card. |
-| Press and hold a Pickle | Archives it after about 1.2 seconds; the row fills while you hold. Move the pointer away before it fills to cancel. Archives are recoverable from the undo toast or **Hub → Settings → Pickles and workspace → Archived sessions**. |
+| Press and hold a Pickle | Archives it after about 1.2 seconds; the row fills while you hold. Move the pointer away before it fills to cancel. Archives are recoverable from the undo toast or **Hub → Settings → Pickles and workspace → Archived Pickles**. |
 | Drag a Pickle | Reorders dock Pickles, or drags one into / out of a group. The move is committed when you release. Hold it clearly **outside** the dock for a moment and an **Archive** label appears; release there to archive it (macOS Dock style). |
-| Right-click / Control-click | Opens the dock context menu. Use **Pin Picky Input to This Pickle** to keep routing voice and Quick Input here, or **Send Next Picky Input to This Pickle** for one message only. The menu also provides Compact, **Move to Group**, **Remove from Group** (for grouped Pickles), Archive, and Stop; Stop is disabled when the Pickle can no longer be stopped. |
+| Right-click / Control-click | Opens the dock context menu. Use **Pin Input to This Pickle** to keep routing voice and Quick Input here, or **Send Next Input to This Pickle** for one message only. The menu also provides Compact, **Move to Group**, **Remove from Group** (for grouped Pickles), Archive, and Stop; Stop is disabled when the Pickle can no longer be stopped. |
 | Drag the tab on the dock's inner edge | Resizes the dock between **S**, **M**, and **L** on this display only. The tab appears while the pointer is over the dock. Each display remembers its own size, just like its dock position and orientation; there is no size selector in Settings. |
 | Click the ribbon at the top corner of the expanded vertical dock | Pins the dock open on this display: the ribbon turns blue and hangs lower, and the dock no longer collapses when the pointer leaves. Click it again to unpin. Each display remembers its own pin across restarts. The ribbon sits on the name side, opposite the handle, and hides while the dock is collapsed. |
 | Click the `+` slot | Opens a popover with pinned/recent folders, **Choose Folder…**, and **New Group…**. |
@@ -413,8 +413,8 @@ After archiving:
 Restore paths after archiving:
 
 - The screen-level **Undo** toast (immediate, time-limited).
-- **Hub → Settings → Pickles and workspace → Archived sessions** (footer disclosure, hidden when empty). Each row has a **Restore** button.
-- Asking the Picky main agent to bring it back (e.g. "되살려", "restore that pickle"), which routes through the same `picky_unarchive_pickle` path.
+- **Hub → Settings → Pickles and workspace → Archived Pickles** (footer disclosure, hidden when empty). Each row has a **Restore** button.
+- Asking the Picky main agent to bring it back (e.g. "되살려", "restore that pickle").
 
 Permanently deleting archives:
 
@@ -724,14 +724,14 @@ The Pickle card menu contains:
 | Stop session | Abort the active session. |
 | Archive | Archive the Pickle. |
 
-The archived Pickle list lives in **Hub → Settings → Pickles and workspace → Archived sessions**, not in the card menu — see [§7.5](#75-archiving-and-undo).
+The archived Pickle list lives in **Hub → Settings → Pickles and workspace → Archived Pickles**, not in the card menu — see [§7.5](#75-archiving-and-undo).
 
 ### 9.2 Dock right-click menu
 
 Right-click or Control-click a Pickle dock icon to open a smaller context menu. Labels follow Picky's selected app language:
 
-- **Pin Picky Input to This Pickle** / **Unpin Picky Input**: Route all subsequent Picky voice and Quick Input messages to this Pickle until you unpin it. The pinned item shows a checkmark.
-- **Send Next Picky Input to This Pickle** / **Cancel Next Picky Input Target**: Route only one Picky voice or Quick Input message to this Pickle.
+- **Pin Input to This Pickle** / **Unpin Input**: Route all subsequent Picky voice and Quick Input messages to this Pickle until you unpin it. The pinned item shows a checkmark.
+- **Send Next Input to This Pickle** / **Cancel Next Input Target**: Route only one Picky voice or Quick Input message to this Pickle.
 - **Compact**: Ask Pi to compress older session context.
 - **Archive**: Archive the Pickle.
 - **Stop**: Abort the Pickle when its current status allows stopping. It is disabled for terminal sessions.
@@ -872,7 +872,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The catego
 | Accounts and agents | Pi OAuth accounts, Main Agent settings, and the expandable built-in-tools list. |
 | Voice and input | Speech-to-text, text-to-speech, and global shortcuts. |
 | Screen and overlays | Cursor and speech-bubble controls. |
-| Pickles and workspace | New-Pickle defaults, folder history, and archived sessions. |
+| Pickles and workspace | New-Pickle defaults, folder history, and archived Pickles. |
 | Notifications, permissions, and privacy | Optional work classification, new-Pickle notification defaults, macOS permissions, and local-data notice. |
 | Advanced and diagnostics | Main-thread watchdog, `picky` shell command, and statistics-classification reset. |
 
@@ -985,7 +985,7 @@ Use **Change**, then **Save** or **Cancel**. Conflicts are rejected. **Reset to 
 
 ### 13.3 Main Agent (Accounts and agents)
 
-**Main agent** starts with the agent-name editor, followed by cards for **workspace and instructions**, **model and reasoning**, **Task models**, **screen capture**, **armed-Pickle delivery**, and **runtime paths**. The cards keep the controls visible while their summaries and details explain what each choice affects.
+**Main agent** starts with the agent-name editor, followed by cards for **workspace and instructions**, **model and reasoning**, **Task models**, **screen capture**, **delivery to the input-target Pickle**, and **runtime paths**. The cards keep the controls visible while their summaries and details explain what each choice affects.
 
 | Setting | Values / behavior |
 | --- | --- |
@@ -997,8 +997,8 @@ Use **Change**, then **Save** or **Cancel**. Conflicts are rejected. **Reset to 
 | Fast mode | Off (default) or On. Asks the provider for faster replies at a higher price, and applies only while the main model supports fast mode (the same models as the Pickle lightning button). Disabled when the selected model is known not to support it. |
 | Task models | One model and reasoning level for each Task level: **Fast** (simple, well-defined work), **Balanced** (most work), and **Powerful** (hard or broad work). When a Task starts, a lightweight model reads its instructions and picks the level; that model can't be changed. **Automatic** follows the account of Picky's own model, and the menu shows what it runs now. Fast, Balanced, and Powerful use Low, Medium, and High reasoning on gpt-6-luna, gpt-6-sol, and gpt-6-astra for ChatGPT and OpenAI accounts, or on Claude Haiku, Sonnet, and Opus for Anthropic; other accounts use Picky's own model and change only the reasoning level. Choosing only a model keeps the level's automatic reasoning. **Preset** fills all three levels at once: **Claude subscription** uses Claude Haiku (High), Opus (Medium), and Opus (High); **OpenAI subscription** uses gpt-6-luna (High), gpt-6-sol (Medium), and gpt-6-sol (High). Changing any level afterward shows the preset as **Custom**. Changes apply to Tasks that start next. If you're signed out of a chosen model, Tasks at that level don't start and Picky says why. |
 | Screen context | All screens or Focused screen only. Default is **Focused screen only** so Picky captures only the display the cursor is on — plus any display you draw on during that turn. |
-| Armed Pickle delivery | Follow-up (default) or Steer. Controls how Push-to-Talk and Quick Input are delivered when a Pickle is explicitly armed as the screen-context target. Follow-up waits until the Pickle is idle; Steer interrupts the current turn at the next steering point. |
-| Send screenshots only when drawn | Off (default) or On. When **On**, Picky attaches a screenshot to the model turn only if you marked the screen with click and drag during Push-to-Talk or Quick Input. Screen capture still runs locally so the ink overlay can render on top, but the screenshot is omitted from what the model sees. Off keeps the always-attach behavior. |
+| Delivery to the input-target Pickle | **After current response** (default) or **During current work**. Controls how Push-to-Talk and Quick Input reach a Pickle you chose as the input target. **After current response** waits for its current turn to finish; **During current work** sends the request while it works, to adjust its direction. An idle Pickle starts immediately with either option. |
+| Limit automatic screenshot sharing | Off (default) or On. When **On**, Picky automatically sends only the screens you marked with click and drag during Push-to-Talk or Quick Input. Screens you explicitly include are sent even without marks. Picky still captures the screen locally so you can draw on it. |
 | Screenshot quality | 1× 1280 px, 1.5× 1920 px, 2× 2560 px longest edge. Captured screenshots are written to the per-user temporary directory (`FileManager.default.temporaryDirectory/Picky/Screenshots`), not the durable Application Support tree. |
 | Additional instructions | Extra standing instructions baked into the Picky bootstrap; apply on next Picky session/relaunch. |
 
@@ -1048,7 +1048,7 @@ To run Picky with a completely different persona or workflow set, change **Hub �
 | Default cwd | Default working directory for new Pickles. Must be an existing directory. |
 | Pickle model | Automatic or pinned initial model for newly-created Pickles. |
 | Reasoning level | Automatic, Off, Minimal, Low, Medium, High, Extra High, Maximum. Applies as the initial setting for new Pickles; Maximum requires a Pi model that supports it. |
-| Archived sessions | Footer disclosure (hidden when empty). Expands to the same restore/delete list available from the HUD, so you can manage archives without leaving Settings. |
+| Archived Pickles | Footer disclosure (hidden when empty). Expands to the same restore/delete list available from the HUD, so you can manage archives without leaving Settings. |
 
 New Pickles created through the CLI also use the current Pickle model and reasoning defaults. Resumed Pickles keep the settings saved in their transcript. Running Pickles can still cycle model/thinking independently from these defaults.
 
@@ -1218,12 +1218,12 @@ This group includes the main-thread watchdog, **Install `picky` shell command**,
 ### 14.4 Send next screen context to a specific Pickle
 
 1. Open the Pickle card, or right-click / Control-click its Dock icon.
-2. Click the status/Pickle badge, press `Cmd + K`, or choose **Send Next Picky Input to This Pickle**.
+2. Click the status/Pickle badge, press `Cmd + K`, or choose **Send Next Input to This Pickle**.
 3. Trigger Push-to-Talk or Quick Input.
 4. Send the request.
 5. Picky routes that input directly to the Pickle and clears the target.
 
-To continue a longer conversation through voice or Quick Input, right-click / Control-click the Pickle in the Dock and choose **Pin Picky Input to This Pickle**. It remains the input target until you choose **Unpin Picky Input**, click the header badge again, or pin another Pickle.
+To continue a longer conversation through voice or Quick Input, right-click / Control-click the Pickle in the Dock and choose **Pin Input to This Pickle**. It remains the input target until you choose **Unpin Input**, click the header badge again, or pin another Pickle.
 
 ### 14.5 Inspect or resume in terminal
 
@@ -1236,7 +1236,7 @@ To continue a longer conversation through voice or Quick Input, right-click / Co
 
 1. Press and hold a dock icon, right-click → **Archive**, or use the card menu → **Archive**.
 2. If it was accidental, click **Undo** in the archive toast.
-3. After the toast disappears, open **Hub → Settings → Pickles and workspace → Archived sessions** to restore (or permanently delete) an archived Pickle. Picky also restores archived Pickles when you ask the main agent (e.g. "되살려", "bring back that pickle"), which routes through the same `picky_unarchive_pickle` path.
+3. After the toast disappears, open **Hub → Settings → Pickles and workspace → Archived Pickles** to restore (or permanently delete) an archived Pickle. Picky also restores archived Pickles when you ask the main agent (e.g. "되살려", "bring back that pickle").
 
 ### 14.7 Customize Picky's persona or routing rules
 
@@ -1316,6 +1316,6 @@ In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 
 
 ### 15.5 Devices and revoking
 
-The Mac lists paired phones under **Paired phones** with their last connection and notification state. **Revoke** disconnects that phone at once; it needs a new pairing code to come back. On the phone, Settings → **Disconnect this device** does the same from the other side.
+The Mac lists paired phones under **Paired devices** with their last connection and notification state. **Revoke** disconnects that phone at once; it needs a new pairing code to come back. On the phone, Settings → **Disconnect this device** does the same from the other side.
 
 Picky keeps remote access data in `~/Library/Application Support/Picky/Remote/`: paired devices (only token hashes), notification keys, an audit log of pairing, commands, and file access (it records the full command line of `!` shell commands, but not message text or recordings), and uploaded photos (deleted after 7 days).

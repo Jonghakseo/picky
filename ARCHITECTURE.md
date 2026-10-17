@@ -1,6 +1,6 @@
 # Picky Current Architecture
 
-_Last updated: 2026-10-05_
+_Last updated: 2026-10-18_
 
 ## 1. Product shape
 
@@ -37,6 +37,7 @@ Picky.app (SwiftUI/AppKit)
         v
 picky-agentd (Node/TypeScript)
   - command/event transport, session supervision, Pi SDK runtime adapter
+  - main-agent Tasks with Picky-owned RPC workers
   - metadata, artifacts, reports, extension UI bridge
         |
         | Pi SDK runtime
@@ -45,7 +46,7 @@ local Pi environment
   - ~/.pi/agent settings, skills, extensions, MCP bridge, tools, memory
 ```
 
-`picky-agentd` runs as a child process of `Picky.app`. The primary daemon owns the fixed port and the main agent; each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. Ownership of session projections across those connections is decided by `PickyProjectionOwnershipLedger`; see `docs/per-pickle-daemon-topology.md`. The primary writes connection info under Picky app support so Pi extensions can discover it.
+`picky-agentd` runs as a child process of `Picky.app`. The primary daemon owns the fixed port, the main agent, and its Task service. Each Task runs in a Picky-owned RPC worker using the bundled Pi CLI; it is not a Pickle or a separate daemon. Each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. Ownership of session projections across those connections is decided by `PickyProjectionOwnershipLedger`; see `docs/per-pickle-daemon-topology.md`. The primary writes connection info under Picky app support so Pi extensions can discover it.
 
 ### Optional remote control surface
 
@@ -68,8 +69,9 @@ Remote access is optional. Turning it off leaves local Picky use intact. The PWA
 1. User invokes Picky by a configurable push-to-talk shortcut or quick-input shortcut. Defaults are `Control+Option` for voice and double-tap `Control` for text entry.
 2. `Picky.app` captures transcript, active app/window, browser context, selected text, screenshots, cwd, and optional selected session.
 3. App sends `routeTask`/`createTask` to `picky-agentd`.
-4. If Picky mode is enabled, daemon routes through the always-on Picky runtime. Simple requests can receive `quickReply`; complex work is delegated with the local `picky` CLI through the main agent's existing bash tool to a visible Pickle session.
-5. Pickle session runs through Pi SDK; daemon normalizes runtime events into HUD events.
+4. Main-agent input reaches the always-on Picky runtime. Its [runtime contract](agentd/src/domain/picky-runtime-contract.ts) distinguishes direct answers, background Tasks, and Pickles. Everyday multi-step work runs as a Task. Before changing maintained product code, the main agent asks whether to hand it to a Pickle; declining runs it as an approved Task, while closing the question leaves it pending. An explicit Pickle request creates one without asking again.
+5. `MainTaskService` owns Task workers, persisted records, delegation decisions, and stop/resume. A validated `task_report` for the active revision completes a Task; a normal worker reply or process exit does not. Results return to the main conversation through `MainTaskCompletionDelivery`.
+6. Pickles run through the Pi SDK and expose their own conversation and lifecycle. Daemon events project Task and Pickle state into the Mac and phone UI. See [Task routing and implementation](docs/picky-task-routing-plan.md) and [Task engine provenance](agentd/src/runtime/task/PROVENANCE.md).
 
 ### Follow-up
 
@@ -127,13 +129,15 @@ Picky/
   Shortcuts/                             shortcut specs, capture recorder, settings rows
   QuickInput/                            quick text input panel and double-tap detector
   Interaction/                           interaction state/effects/reducer/runtime/journal
-  MainAgent/                             always-on main-agent transcript store
+  MainAgent/                             main-agent identity, transcript, Task and delegation state
+  Debug/                                 development-only app input/state diagnostics
+  UsageLimits/                           provider usage-limit state and presentation
   Remote/                                gateway lifecycle, remote hub, app-owned action adapters
   Localization/                          locale manager and localized string helpers
   Feedback/                              feedback capture and HUD perf instrumentation
   Updates/                               Sparkle update controller and UI
   Watchdog/                              crash watchdog and its alert helper target
-  Domain/                                shared app-domain helpers such as log prefixes
+  Domain/                                notification routing and terminal attachment policies
 
   Context/
     PickyContextPacket.swift             context packet Codable model
@@ -174,6 +178,8 @@ Picky/
     ToolHistory/                         tool activity rows, history viewer, result rendering
     Archive/                             archive action controller and undo toast
     Artifacts/                           report viewer, artifacts/changes views, diff preview
+    Review/                              Git review window, file tree, syntax colors, comments
+    Toast/                               toast and notice panels, including daemon health
 
   Overlay/
     OverlayWindow.swift                  overlay NSWindow
@@ -195,13 +201,16 @@ Picky/
 
 ```text
 agentd/src/
-  index.ts                              process composition, runtime/tool wiring
+  index.ts                              Node version guard, PATH setup, and process entry
+  main.ts                               startup, connection info, and signal shutdown
+  bootstrap.ts                          runtime, main-agent Task service, and tool composition
+  cli.ts, cli/                          Picky CLI commands and client helpers
+  codegen/                              generated protocol contract tooling
   server.ts                             WebSocket transport + command dispatch
   protocol.ts                           zod protocol schemas and shared types
   auth.ts                               local auth/token helpers
   connection-info-store.ts              daemon discovery file
   debug-cli.ts                          local input-state inspection and explicit debug controls
-  features/debug/                      app debug bridge and bounded metadata trace
   session-supervisor.ts                 app-facing session facade
   session-store.ts                      persisted session metadata
   session-message-builder.ts            app-facing message journal/source mapping
@@ -214,6 +223,9 @@ agentd/src/
   application/                          Pi-SDK-free orchestration (guard-enforced)
     internal-picky-cli.ts               Primary-only local CLI wrapper/PATH installation
     main-agent-coordinator.ts           always-on main agent lifecycle and reply guards
+    main-task-service.ts                Task lifecycle, delegation decisions, retention, and controls
+    main-task-completion-delivery.ts    Task result delivery into the main conversation
+    usage-limits-service.ts             provider usage-limit query orchestration
     pointer-overlay-request.ts          validated Picky pointer overlay requests
     overlay-context-resolver.ts         overlay app/window context resolution
     pi-session-syncer.ts                Pi session JSONL/history sync helpers
@@ -221,6 +233,11 @@ agentd/src/
     artifact-materializer.ts            terminal artifacts/reports/PR extraction
     extension-ui-request-mapper.ts      pure request mapping
     pickle-terminal-waiter.ts           CLI --wait replies from projection commits
+
+  features/                             schema/handler slices and narrow service ports
+    settings/, package/, pi-oauth/, hub/  original Hub-side pilot slices
+    main-tasks/, usage-limits/           Task controls/settings and provider usage-limit requests
+    debug/                               development-only app bridge
 
   gateway/                              separate remote server: pairing, transport, command routing
   remote/                               phone/gateway and hub/gateway contracts
@@ -239,6 +256,9 @@ agentd/src/
     types.ts                            runtime handle interfaces and boundary types (RuntimeCustomTool)
     mock-runtime.ts                     UI/test mock runtime
     pi-sdk-runtime.ts                   Pi SDK adapter (deferred split)
+    main-task-tools.ts                  main-agent Task and pickle_delegation tools
+    task/                              built-in Task engine, RPC worker, model evaluation
+    picky-runtime-contract-extension.ts  standing system-prompt rules on every main-agent turn
     ask-user-question-tool.ts           Pickle ask_user_question Pi tool
     user-guide-tool.ts                  read_picky_user_guide Pi tool
     extension-ui-bridge.ts              Pi ExtensionUIContext implementation
@@ -267,7 +287,7 @@ Remote access adds two boundaries without replacing the app-daemon protocol: PWA
 
 Each connection has a client profile, `core` or `desktop` (`agentd/src/domain/client-profile.ts`). Core is platform-neutral session control, which is all the `picky` CLI needs; desktop additionally owns overlay windows, cursor narration/TTS, and the embedded terminal. A client declares its profile in the optional `profile` field of `registerAppCapabilities`; a client that omits it is classified `desktop` when it registers an app bridge capability and `core` otherwise, and a client that never registers is `core`. The daemon drops events in `DESKTOP_ONLY_EVENT_TYPES` for core connections. Only `broadcast` is gated: unicast replies to a requesting socket always go through, so a CLI never loses the answer to its own command. A new event defaults to core until it is added to that set.
 
-How a client folds a v2 projection stream into session state is pinned separately by `contracts/projection/conformance/`: ordered snapshot/transaction scenarios with the per-section state they must produce, including the `unavailable` vs loaded-but-empty distinction a flattened session card erases. The Swift storage reducer (`Picky/Sessions/PickyRegistrySessionProjectionStorage+V2.swift`) is normative; `agentd/src/domain/session-projection-reducer.ts` is the TypeScript reference a web client reuses instead of re-reading the protocol, and its test also asserts that `buildSessionProjectionMutations` round-trips through it. The matching Swift conformance test is a following step.
+How a client folds a v2 projection stream into session state is pinned separately by `contracts/projection/conformance/`: ordered snapshot/transaction scenarios with the per-section state they must produce, including the `unavailable` vs loaded-but-empty distinction a flattened session card erases. The Swift storage reducer (`Picky/Sessions/PickyRegistrySessionProjectionStorage+V2.swift`) is normative; `agentd/src/domain/session-projection-reducer.ts` is the TypeScript reference a web client reuses instead of re-reading the protocol, and its test also asserts that `buildSessionProjectionMutations` round-trips through it. `PickyTests/ProjectionReducerConformanceTests.swift` runs the same scenarios through the production Swift decoder and storage reducer.
 
 Session status values:
 
@@ -286,33 +306,43 @@ Picky prompts must be neutral. Include user request and captured context, then t
 Important prompt builders:
 
 - `buildInitialTaskPrompt`: visible session without Picky routing.
-- `buildMainAgentPrompt`: always-on Picky turn with Pickle tools.
+- `buildMainAgentPrompt`: always-on Picky turn with neutral user input and context.
 - `buildPicklePrompt`: delegated Pickle session.
-- `buildFollowUpPrompt`: follow-up with optional fresh context.
+- `buildFollowUpPrompt` and `buildSteerPrompt`: follow-up or steering with optional fresh context.
 - `buildMainAgentPickleCompletionPrompt`: concise completion summary back to Picky.
+- `buildMainAgentBootstrapPair`: one-time persona reference and previous-epoch memo, not standing runtime rules.
+
+`agentd/src/domain/picky-runtime-contract.ts` owns the main agent's standing routing, CLI, visual-overlay, and reply rules. `runtime/picky-runtime-contract-extension.ts` supplies them in the system prompt on every turn. Keep these rules out of bootstrap transcript messages: compaction can remove those messages. Task input snapshots and worker instructions live under `agentd/src/runtime/task/`; the Task contract is maintained in Picky, not in the original extension package.
 
 ## 9. Persistence and file locations
 
-Picky app support root stores daemon metadata, screenshots, artifacts, reports, logs, and session metadata under `~/Library/Application Support/Picky/`.
+Picky app support root stores daemon metadata, screenshots, artifacts, reports, logs, and session metadata under `~/Library/Application Support/Picky/`. The primary daemon's `main-tasks/` directory owns Task records across main-session compaction and replacement. Restart does not silently restart unfinished work; the user can explicitly resume a saved Task.
 
 Pi session JSONL/history remains in normal Pi storage. Picky metadata points to Pi session files where available so the copied `pi --session ...` command, the card's Sync from Pi session action, or Pi itself can resume or inspect sessions.
 
 ## 10. Build, test, and packaging
 
-Normal development:
+Choose only the checks needed for the changed behavior. [AGENTS.md](AGENTS.md#build-test-package) owns validation scope, Xcode 16.3, shared DerivedData, test-launch failures, and desktop isolation. Before Xcode work, confirm no other agent build owns the shared path; do not run product suites for documentation-only changes.
 
 ```bash
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" build
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" test
-cd agentd && pnpm install
-cd agentd && pnpm test
-cd agentd && pnpm run build
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  xcodebuild -project Picky.xcodeproj -scheme Picky \
+  -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build
+
+# Full daemon validation when the change needs it; targeted tests come first.
+pnpm --dir agentd run test:ci
+pnpm --dir agentd run build
 ```
 
 Targeted Swift test example:
 
 ```bash
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" test -only-testing:PickyTests/PickyCompanionManagerTests
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  xcodebuild -project Picky.xcodeproj -scheme Picky \
+  -destination "platform=macOS,arch=$(uname -m)" \
+  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
+  test -only-testing:PickyTests/PickyCompanionManagerTests
 ```
 
 Signed local package:
@@ -321,7 +351,7 @@ Signed local package:
 ./scripts/package-signed-app.sh
 ```
 
-Runtime smoke for packaged app:
+Runtime smoke for a packaged app requires explicit user permission to launch or restart Picky. Do not run this against an occupied default port or the user's active app/daemon. Prefer isolated daemon tests when permission has not been given.
 
 ```bash
 PICKY_AGENTD_RUNTIME=mock PICKY_AGENTD_ROOT="$PWD/agentd" build/package/export/Picky.app/Contents/MacOS/Picky
@@ -350,14 +380,17 @@ These are intentionally deferred until they clearly reduce complexity:
 - Separate `PickySessionCardView.swift` only if card ownership grows; keep `SessionCard` nested unless separately approved.
 - Further `CompanionManager` collaborators beyond the current voice/context/event boundaries.
 - `agentd/src/runtime/pi-sdk-runtime.ts` session/image-options split.
-- Broader Picky runtime orchestrator or visible lifecycle extraction unless session orchestration grows again.
+- Further splits of main-agent or Task orchestration beyond `MainAgentCoordinator` and `MainTaskService`, unless a concrete ownership problem requires them.
 
 ### 12.1 agentd feature slices (Phase 1-d pilot)
 
 `agentd/src/server.ts` is no longer deferred as a whole. Instead of splitting it by
-transport layer, four Hub-side features moved into `agentd/src/features/<slice>/`,
-where each slice owns the pieces that used to change together across
-`protocol.ts`, `server.ts`, and a service file.
+transport layer, the original four Hub-side features moved into
+`agentd/src/features/<slice>/`, where each slice owns pieces that used to change
+together across `protocol.ts`, `server.ts`, and a service file. Later additions
+include `main-tasks`, `usage-limits`, and the development-only `debug` bridge.
+The pilot measurements below describe the original four, not an exhaustive
+inventory or a ban on the later slices.
 
 A slice is:
 
@@ -375,8 +408,10 @@ A slice is:
 
 Decisions worth keeping:
 
-- The four slices are `settings`, `package`, `pi-oauth`, and `hub`. They are the
-  Hub-side features that never touched `session-supervisor.ts` in the last 90 days.
+- The initial pilot slices were `settings`, `package`, `pi-oauth`, and `hub`.
+  They did not touch `session-supervisor.ts` in the 90-day baseline window.
+  Current slice registration is in `server.ts`; `main-tasks` owns Task commands
+  and model settings, and `usage-limits` owns usage-limit requests.
 - `reloadPlugins` is **not** in the `hub` slice. It queues `/reload` follow-ups and
   appends session logs through the supervisor, so folding it in would mix session
   state into the measurement below. It stays in `server.ts`.

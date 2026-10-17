@@ -56,7 +56,7 @@ SUT는 실제 구현으로 두고 WebSocket, audio provider, selection store, fi
 
 다음을 하나의 변경 세트로 확인한다.
 
-- `Picky/PickyAgentProtocol.swift`
+- `Picky/Protocol/PickyAgentProtocol.swift`
 - `agentd/src/protocol.ts`
 - `contracts/protocol/`
 - `PickyTests/ProtocolContractTests.swift`
@@ -66,7 +66,7 @@ SUT는 실제 구현으로 두고 WebSocket, audio provider, selection store, fi
 
 ### UI/E2E 후보
 
-현재 자동 생성된 `PickyUITests`는 menu-bar 앱의 permission/UI harness를 신뢰성 있게 제공하지 않는다. 단순 UI 분기를 이유로 XCUI 테스트를 추가하지 않는다. 실제 UI oracle이 필수라면 먼저 harness, 초기 상태, 권한, cleanup을 정의하고 사용자에게 범위를 확인한다.
+이 저장소에는 XCUI 테스트 타깃이 없고, menu-bar 앱의 permission/UI harness도 없다. 단순 UI 분기를 이유로 XCUI 테스트를 추가하지 않는다. 실제 UI oracle이 필수라면 먼저 harness, 초기 상태, 권한, cleanup을 정의하고 사용자에게 범위를 확인한다.
 
 ### Runtime/package smoke
 

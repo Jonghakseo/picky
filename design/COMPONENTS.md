@@ -38,7 +38,7 @@
 - Rest, hover, pressed, disabled 상태를 정의한다. 별도 focus 시각화는 컴포넌트 맥락상 필요한 경우에만 선택 적용한다.
 - 장식용 glow와 breathing animation은 사용하지 않는다.
 
-현재 후보: `DSPrimaryButtonStyle`
+현재 구현: 공용 primary 스타일은 아직 없다. Hub는 `PickyHubButton`의 primary role을 쓰고, HUD·Quick Input 등은 호출부가 Action Blue fill을 직접 구성한다. 반복이 늘면 `DS`에 공용 스타일로 추출하는 것이 후보다.
 
 ### Secondary action
 
@@ -103,7 +103,8 @@
 주요 구현:
 
 - `Picky/HUD/Dock/PickyHUDDockRailView.swift`
-- `Picky/HUD/Dock/PickyHUDDockIconView.swift`
+- `Picky/HUD/Dock/PickyHUDDockListViews.swift` (목록 row, group header)
+- `Picky/HUD/Dock/PickyHUDDockClickHosts.swift` (아이콘 클릭·컨텍스트 메뉴)
 - `Picky/HUD/PickyHUDLayoutPolicy.swift`
 
 Dock group folder/list의 시각 변경은 앱을 실행하지 않는 render gallery로도 확인한다.
@@ -181,7 +182,7 @@ Composer는 첫 디자인 시스템 파일럿 대상으로 삼는다.
 ### Hub window
 
 Hub-specific rules and ownership boundary: [Hub component rules](../docs/hub-component-rules.md).
-All seven pages use `PickyHubTheme` and `Picky/Hub/Components/` for card, heading,
+All nine pages use `PickyHubTheme` and `Picky/Hub/Components/` for card, heading,
 spacing, button, and status roles. These rules do not restyle Pickle HUD, Dock,
 cursor UI, or standalone Companion surfaces. Embedded shared views retain their
 state owners and receive only Hub-local framing.

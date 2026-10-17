@@ -4,6 +4,8 @@
 
 **2026-10-10 갱신**: 판단 없이 처리할 수 있는 항목을 11개 레인으로 나눠 반영했다(커밋 `90f8d53e1`..`ad3ac14fa`). 처리한 항목은 `[x]`와 커밋 해시로, 일부만 처리한 항목은 `(부분)`으로 표시했다. 새로 드러난 항목은 5장에 모았다.
 
+**2026-10-17 현행화**: GitHub Actions의 릴리즈·agentd 워크플로를 로컬로 옮겼다(`88fd5076a`, 결정 기록은 `docs/private-distribution-migration.md`의 "CI moved to local"). 지금 추적되는 워크플로는 수동 실행 전용 `.github/workflows/isolated-ui-tests.yml` 하나이고, 빌드·서명·공증·배포는 `scripts/release-local.sh`, 나머지 검사는 `scripts/pre-push-checks.sh`가 맡는다. 아래에서 `beta-notarized-release.yml`을 가리키는 항목은 그 시점의 구현 기록이다. 파일은 삭제됐으니 복구하지 말고, 현행 대응은 해당 항목에 따로 적었다. 이 갱신은 상태 표기만 바로잡았을 뿐 어떤 실행 검증도 새로 하지 않았다.
+
 - **P0**: 출시 차단. 데이터 손실, 보안, 크래시, 첫 실행 실패
 - **P1**: 출시 전에 처리 권장
 - **P2**: 출시 후 처리 가능
@@ -51,7 +53,7 @@
 **D. 출시 후로 미뤄도 되는 것**
 - 기기 토큰 만료, Host 허용목록, 잠금화면 푸시 제목 (3장)
 - fsync는 async-task 테스트 안정화와 함께 재시도 (3장)
-- DMG 안 앱 staple 순서, Swift suite CI 편입 (3장, 5장)
+- DMG 안 앱 staple 순서 (3장). Swift suite의 GitHub 러너 편입은 2026-10-17 결정으로 하지 않기로 했다(2.5, 5장)
 - Action Blue 통일, 고대비 대응, 독 행 키보드 포커스 (3장)
 - 테스트 호스트 double-free 원인 분리, SwiftLint ratchet (3장)
 
@@ -87,6 +89,8 @@
 
 ### 2.3 빌드와 배포
 
+이 절의 `beta-notarized-release.yml` 항목은 2026-10-10 구현 기록이다. 워크플로는 2026-10-17에 삭제됐고, 같은 검사는 `scripts/release-local.sh`가 한다. Xcode 16.3(16E140) 고정과 검증은 `PICKY_RELEASE_DEVELOPER_DIR`, appcast 직렬화는 로컬 잠금(`picky-release-local.lock`)과 `--require-existing`, Node `allow-jit`과 `releaseChannel` 확인, lineage 검사도 같은 스크립트에 있다.
+
 - [x] 릴리즈 워크플로에 Xcode 16.3 고정과 검증 단계를 추가한다. 지금은 `runs-on: macos-15`만 지정한다(`beta-notarized-release.yml:72,532`, `docs/known-issues/xcode-26-3-isolated-deinit.md`). `2b476b70d`
 - [x] appcast 갱신을 고정 concurrency 그룹으로 직렬화한다. 다운로드 실패를 `|| true`로 넘기지 않는다(`beta-notarized-release.yml:44-45,628,640`, `scripts/update-sparkle-appcast.py:42-45`). `2b476b70d` (`--require-existing`, `--require-no-shrink`)
 - [x] 서드파티 고지 전수 수집. 대상: Node, npm, Sparkle, SwiftTerm, Pi SDK, `agentd/node_modules`, 폰트. 앱 안에 라이선스 화면을 둔다(현재 `THIRD_PARTY_NOTICES.md`에는 msedge-tts만 있다). `5511225d7` (앱 안 라이선스 화면은 미구현, 번들 Resources에 고지 포함)
@@ -102,7 +106,7 @@
 
 ### 2.5 검증 게이트
 
-- [ ] (부분) PR CI에 `pnpm --dir agentd run test:ci`와 Swift 오프스크린 suite를 추가한다. 릴리즈 `publish-release`가 이 결과에 의존하게 한다. 지금 CI에는 lint만 있다. `e452693fc`, `2b476b70d` (agentd만. Swift suite의 CI 편입은 macOS 러너 비용 결정 대기)
+- [x] (결정에 따라 대체) PR CI에 agentd 테스트와 Swift 오프스크린 suite를 추가하고 릴리즈가 그 결과에 의존하게 하는 안은 macOS 러너 비용 때문에 접었다(2026-10-17, `88fd5076a`). 같은 검사는 `scripts/pre-push-checks.sh`(agentd typecheck·lint·`test:ci`, Swift 오프스크린 suite)가 푸시 전에 로컬로 돌리고, `scripts/release-local.sh`가 태그 소스에서 agentd typecheck와 `test:ci`를 다시 돌린다. 실제 UI 게이트(`isolated-ui-tests.yml`)는 stable 태그에서만 통과해야 배포하고, beta·alpha는 건너뛴다. PR마다 도는 CI는 없다. 원래 항목은 `e452693fc`, `2b476b70d`에서 agentd 쪽만 CI에 올렸다.
 - [x] `typecheck:web`을 pre-push나 build에 연결한다(`agentd/package.json:19`). `e452693fc` (pre-push와 CI)
 - [x] 원격 gateway Swift 통합 테스트(`PICKY_REMOTE_GATEWAY_INTEGRATION=1`)를 어느 게이트에서든 실행한다. `e452693fc` (pre-push 오프스크린 suite)
 - [ ] Remote 실기기 확인 6항목을 끝내고 결과를 기록한다: 재시작한 실제 앱, iPhone 홈 화면 앱, Tailscale Serve, 폰의 Cloudflare 접속, 잠긴 폰 푸시, 맥 음성 인식(`docs/remote-pwa-plan.md:228`).
@@ -152,7 +156,7 @@
 - [ ] Pi 실연동 통합 테스트 4종 실행 로그를 릴리즈 기록에 첨부
 - [x] stable 태그와 최종 beta 커밋 일치, build number 증가를 워크플로에서 강제 `2b476b70d` (`check-lineage`)
 - [x] 패키징 후 `releaseChannel`이 stable이나 beta인지 assert(`Picky/AppBundleConfiguration.swift:47-53`) `2b476b70d`
-- [ ] (부분) DMG에 넣기 전에 앱을 staple(`beta-notarized-release.yml:384,428`). `2b476b70d`는 미staple을 경고로만 보고한다. 순서 변경은 공증 1회 추가(약 5분) 여부 결정 대기
+- [ ] (부분) DMG에 넣기 전에 앱을 staple. 옛 워크플로(`beta-notarized-release.yml:384,428`)는 삭제됐다. 현행 `scripts/release-local.sh`는 DMG를 만들고 공증한 뒤 DMG와 export 앱을 staple하므로 DMG 안의 앱은 여전히 staple 전 상태다. 순서 변경은 공증 1회 추가(약 5분) 여부 결정 대기
 
 **문서와 UI**
 - [x] 매뉴얼의 사이드바 페이지 수(실제 9개)와 Web access 항목 반영 `f0cd87a03`
@@ -190,5 +194,5 @@
 - [ ] 런처 재시작 상한(5회)과 재연결 상한(30초), 썸네일 캐시(64개)는 제안값이다. 실사용에서 조정한다.
 - [ ] 에이전트 말풍선을 접근성 요소(`.group`)로 바꿨다. 자식 마크다운 텍스트가 VoiceOver에 계속 노출되는지 실기기 확인(4장과 함께).
 - [ ] PWA 사용자 버블의 전송 시각은 포커스할 요소가 없어 스크린리더로만 읽힌다.
-- [ ] Swift 테스트를 CI에서 돌릴지(macOS 러너 비용, `isolated-ui-tests.yml`에 `--swift-tests` 추가 방안).
+- [x] (결정) 일반 Swift 오프스크린 suite는 macOS 러너 비용 때문에 2026-10-17에 `pre-push-checks.sh` 로컬 실행으로 정했다(`isolated-ui-tests.yml`에 `--swift-tests`를 추가하는 안은 채택하지 않음). WindowServer 의존 UI-effect 테스트는 계속 GitHub의 격리 게이트에서만 실행한다. 비용 조건이 바뀌면 일반 suite의 실행 위치를 다시 검토한다.
 

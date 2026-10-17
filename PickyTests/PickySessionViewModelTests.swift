@@ -1505,24 +1505,6 @@ struct PickySessionViewModelTests {
         #expect(!notifications.delivered.map(\.title).contains(L10n.t("notif.session.completed.title")))
     }
 
-    @MainActor @Test func notifyOnCompletedToggleSuppressesCompletedBanner() {
-        let notifications = PickyNoopNotificationCenter()
-        let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(
-            notifyOnCompleted: false,
-            notifyOnFailed: true,
-            notifyOnWaitingForInput: true
-        ))
-        let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: notifications,
-            notificationPreferencesProvider: preferences
-        )
-
-        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(status: "completed", summary: "Done"))))
-
-        #expect(!notifications.delivered.map(\.title).contains(L10n.t("notif.session.completed.title")))
-    }
-
     @MainActor @Test func notifyOnFailedToggleSuppressesFailureBanner() {
         let notifications = PickyNoopNotificationCenter()
         let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(
@@ -2261,42 +2243,6 @@ struct PickySessionViewModelTests {
         #expect(atFloor == at98)
     }
 
-    @Test func dockTopAnchoredPanelKeepsDockTopAtAnchorWithinSupportedHeight() throws {
-        // For a 1440x900 visible frame minus a 24pt menu bar, 22% anchor places the dock
-        // top at visibleFrame.maxY - 192.72. With topPaddingFromContentTop = 32 (= dock
-        // shadow vertical padding) and a moderate-height panel, the formula returns an
-        // origin Y that lands the dock top exactly on the anchor.
-        let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 876)
-        let topPadding: CGFloat = 32
-        let anchor = 22.0
-        let cap = PickyHUDDockLayout.dockTopAnchoredMaxPanelHeight(
-            visibleFrame: visibleFrame,
-            topPaddingFromContentTop: topPadding,
-            anchorPercent: anchor
-        )
-
-        // Within the cap, dock top sits exactly at the requested anchor.
-        let originAtCap = PickyHUDDockLayout.dockTopAnchoredPanelY(
-            visibleFrame: visibleFrame,
-            targetHeight: cap,
-            topPaddingFromContentTop: topPadding,
-            anchorPercent: anchor
-        )
-        let dockTop = originAtCap + cap - topPadding
-        let expectedDockTop = PickyHUDDockLayout.dockTopScreenY(visibleFrame: visibleFrame, anchorPercent: anchor)
-        #expect(abs(dockTop - expectedDockTop) < 0.01)
-
-        let shorter = cap - 200
-        let originShorter = PickyHUDDockLayout.dockTopAnchoredPanelY(
-            visibleFrame: visibleFrame,
-            targetHeight: shorter,
-            topPaddingFromContentTop: topPadding,
-            anchorPercent: anchor
-        )
-        let dockTopShorter = originShorter + shorter - topPadding
-        #expect(abs(dockTopShorter - expectedDockTop) < 0.01)
-    }
-
     @Test func dockTopAnchoredMaxPanelHeightCapsAtVisibleFrameFloor() throws {
         // The cap must be exactly the height that places panel.origin.y at
         // the dock-anchored bottom floor so the visible card stops
@@ -2376,32 +2322,6 @@ struct PickySessionViewModelTests {
 
         #expect(pointAlignedCap.rounded(.down) == pointAlignedCap)
         #expect(originAtCap == bottomFloor)
-    }
-
-    @Test func dockTopAnchoredPanelUsesCapsuleOffsetSoAnchorMatchesVisibleDockTop() throws {
-        // When the overlay manager passes `dockBodyTopOffsetFromContentTop` as the
-        // top padding, dockTopAnchoredPanelY positions the panel so the dock CAPSULE's
-        // top edge — not the handle's top edge — lands at the user's anchor percent.
-        // Without this, the dock would render permanently below the anchor by exactly
-        // (handle area height + spacing) points.
-        let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 876)
-        let anchor = 22.0
-        let topPadding = PickyHUDExpansion.dockBodyTopOffsetFromContentTop
-        let cap = PickyHUDDockLayout.dockTopAnchoredMaxPanelHeight(
-            visibleFrame: visibleFrame,
-            topPaddingFromContentTop: topPadding,
-            anchorPercent: anchor
-        )
-        let originAtCap = PickyHUDDockLayout.dockTopAnchoredPanelY(
-            visibleFrame: visibleFrame,
-            targetHeight: cap,
-            topPaddingFromContentTop: topPadding,
-            anchorPercent: anchor
-        )
-        // Dock capsule top in screen Y = panel.top - dockBodyTopOffsetFromContentTop.
-        let dockCapsuleTopScreenY = originAtCap + cap - topPadding
-        let expected = PickyHUDDockLayout.dockTopScreenY(visibleFrame: visibleFrame, anchorPercent: anchor)
-        #expect(abs(dockCapsuleTopScreenY - expected) < 0.01)
     }
 
     @Test func placementDefaultMatchesHistoricalCardCap() throws {

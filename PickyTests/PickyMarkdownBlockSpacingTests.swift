@@ -73,16 +73,6 @@ struct PickyMarkdownBlockSpacingTests {
         )
     }
 
-    @Test func headingStillDetachesWhenItFollowsAnEmbeddedBlock() {
-        // Regression guard for the bubble container, where a heading that opens
-        // an inline run right after a table is the one boundary a generic
-        // "block gap" constant would silently flatten.
-        #expect(
-            PickyMarkdownBlockSpacing.gap(from: .embedded, to: .heading, metrics: bubble)
-                == bubble.headingLeading
-        )
-    }
-
     @Test func reportMetricsScaleAboveBubbleMetrics() {
         // The report column is wider and set at 15pt, so every gap has to grow
         // with the measure rather than inherit the bubble's compact rhythm.

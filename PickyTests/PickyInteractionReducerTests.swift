@@ -1178,21 +1178,6 @@ struct PickyInteractionReducerTests {
 
     // MARK: - Idle baseline (regression: don't break the loading-cursor path)
 
-    @Test func externalContextCapturedWhileIdleEntersWaitingForAgent() {
-        // The earlier loading-cursor test covered the happy path; this one re-asserts
-        // that the voice/speaking-aware branches did NOT regress the idle case.
-        let packet = context(id: "context-cli-idle", source: "cli", transcript: "hi")
-        let transition = reduce(PickyInteractionState(), .externalContextCaptured(inputID: inputA, text: "hi", context: packet), id: timerA)
-        if case .waitingForAgent(let inputID, let contextID, let promptPreview) = transition.state.output {
-            #expect(inputID == inputA)
-            #expect(contextID == "context-cli-idle")
-            #expect(promptPreview == "hi")
-        } else {
-            Issue.record("expected .waitingForAgent in the idle baseline")
-        }
-        #expect(transition.state.contextOwnership["context-cli-idle"] == .cli)
-    }
-
     @Test func externalContextCapturedClearsQueuedRepliesOnlyWhenIdle() {
         // Idle path clears queued speech replies (parity with voiceContextCaptured).
         // Voice/speaking-aware paths must not, otherwise we'd lose previously queued

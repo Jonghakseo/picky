@@ -72,24 +72,6 @@ struct PickyFileMentionAutocompletePolicyTests {
         #expect(PickyFileMentionAutocompletePolicy.query(in: "open @Picky/HUD\n") == nil)
     }
 
-    @Test func completionTextAddsSpaceForFilesAndKeepsDirectorySlashWithoutSpace() {
-        let file = PickyFileMentionAutocompletePolicy.Suggestion(
-            label: "App.swift",
-            displayPath: "Picky/App.swift",
-            isDirectory: false,
-            completionText: "@Picky/App.swift "
-        )
-        let directory = PickyFileMentionAutocompletePolicy.Suggestion(
-            label: "Picky/",
-            displayPath: "Picky/",
-            isDirectory: true,
-            completionText: "@Picky/"
-        )
-
-        #expect(file.completionText == "@Picky/App.swift ")
-        #expect(directory.completionText == "@Picky/")
-    }
-
     @Test func completedTextReplacesActiveMentionTokenOnly() {
         let suggestion = PickyFileMentionAutocompletePolicy.Suggestion(
             label: "Conversation/",

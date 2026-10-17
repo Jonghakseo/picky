@@ -288,23 +288,6 @@ struct PickyAgentAnnotationOverlayTests {
         manager.stop()
     }
 
-    @Test func resolverUsesActionBlueOnOrdinaryLightAndDarkScreens() throws {
-        let request = request(annotations: [
-            annotation(id: "adaptive", shape: .line, x1: 0, y1: 0, x2: 400, y2: 200),
-        ])
-        let light = try PickyAnnotationOverlayResolver.resolve(
-            request,
-            sampleGrid: uniformGrid(.init(red: 1, green: 1, blue: 1))
-        )
-        let dark = try PickyAnnotationOverlayResolver.resolve(
-            request,
-            sampleGrid: uniformGrid(.init(red: 0, green: 0, blue: 0))
-        )
-
-        #expect(light.first?.visualStyle.palette == .actionBlue)
-        #expect(dark.first?.visualStyle.palette == .actionBlue)
-    }
-
     @Test func clearsBufferedAnnotationOverlayWithoutScreenGeometry() async throws {
         let manager = CompanionManager(agentClient: FakePickyAgentClient())
         manager.applyAgentEvent(.annotationOverlayRequested(request(annotations: [

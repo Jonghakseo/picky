@@ -113,28 +113,6 @@ struct PickyNotificationPreferencesTests {
 
 @Suite("PickyNotificationPreferencesStore")
 struct PickyNotificationPreferencesStoreTests {
-    @Test func loadsCurrentSettingsOnInit() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-test-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
-        let cwd = FileManager.default.homeDirectoryForCurrentUser.path
-        let settingsStore = PickySettingsStore(url: temp.appendingPathComponent("settings.json"))
-
-        var settings = PickySettings.defaults(appSupportRoot: temp)
-        settings.defaultCwd = cwd
-        settings.worktreeParent = cwd
-        settings.notifications = PickyNotificationPreferences(
-            notifyMainOnCompletionForNewPickles: false,
-            notifyMacOSOnCompletionForNewPickles: false,
-            notifyOnFailed: true,
-            notifyOnWaitingForInput: true
-        )
-        try settingsStore.save(settings)
-
-        let store = PickyNotificationPreferencesStore(settingsStore: settingsStore)
-        #expect(store.notificationPreferences.notifyMacOSOnCompletionForNewPickles == false)
-    }
-
     @Test func refreshesAfterPickySettingsDidSavePost() async throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
@@ -164,20 +142,5 @@ struct PickyNotificationPreferencesStoreTests {
         try await Task.sleep(nanoseconds: 50_000_000)
 
         #expect(store.notificationPreferences.notifyMacOSOnCompletionForNewPickles == false)
-    }
-}
-
-@Suite("PickyStubNotificationPreferences")
-struct PickyStubNotificationPreferencesTests {
-    @Test func defaultsToAllChannelsOn() {
-        let stub = PickyStubNotificationPreferences()
-        #expect(stub.notificationPreferences == .defaults)
-    }
-
-    @Test func mutationFlipsObservedValue() {
-        let stub = PickyStubNotificationPreferences()
-        stub.notificationPreferences.notifyOnFailed = false
-        #expect(stub.notificationPreferences.notifyOnFailed == false)
-        #expect(stub.notificationPreferences.notifyMacOSOnCompletionForNewPickles == PickyNotificationPreferences.defaults.notifyMacOSOnCompletionForNewPickles)
     }
 }

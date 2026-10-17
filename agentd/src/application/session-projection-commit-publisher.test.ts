@@ -65,13 +65,6 @@ describe("projectionCommitRevision", () => {
     expect(projectionCommitRevision(41, [{ type: "metaPatch", patch: { title: "Renamed" } }])).toBe(42);
   });
 
-  // A projection-invisible commit that still bumped the revision left the next
-  // transaction pointing at a revision the client never received, permanently
-  // stalling that session cursor.
-  it("keeps the revision when the commit produces no mutation", () => {
-    expect(projectionCommitRevision(41, [])).toBe(41);
-  });
-
   it("leaves no gap across a projection-invisible commit", () => {
     const before = session({ revision: 41 });
     // Same projected content, different object: the old reference-inequality

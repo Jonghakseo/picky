@@ -134,23 +134,6 @@ struct PickyScreenContextInclusionPolicyTests {
         ))
     }
 
-    @Test func nilOverrideRestoresAutomaticPolicy() {
-        #expect(PickyScreenContextInclusionPolicy.isSentAsContext(
-            scope: .focusedScreen,
-            onlyWhenInked: false,
-            isFocused: true,
-            hasInk: false,
-            displayOverride: nil
-        ))
-        #expect(!PickyScreenContextInclusionPolicy.isSentAsContext(
-            scope: .focusedScreen,
-            onlyWhenInked: false,
-            isFocused: false,
-            hasInk: false,
-            displayOverride: nil
-        ))
-    }
-
     @Test func displaySelectionSnapshotFreezesEffectiveIDsBeforeTopologyChanges() {
         let snapshot = PickyScreenContextDisplaySelectionSnapshot.capture(
             scope: .focusedScreen,

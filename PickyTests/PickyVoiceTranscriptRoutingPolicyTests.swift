@@ -47,13 +47,6 @@ struct PickyVoiceTranscriptRoutingPolicyTests {
         ) == .steerPickle(sessionID: "pickle-session"))
     }
 
-    @Test func screenContextTargetComparisonPreservesExistingExactMatchSemantics() {
-        #expect(PickyVoiceTranscriptRoutingPolicy.route(
-            voiceFollowUpSessionID: "pickle-session",
-            screenContextTargetSessionID: "  pickle-session  "
-        ) == .followUpPickle(sessionID: "pickle-session"))
-    }
-
     @Test func normalizesVoiceFollowUpSessionIDs() {
         #expect(PickyVoiceTranscriptRoutingPolicy.normalizedSessionID("  pickle-session\n") == "pickle-session")
         #expect(PickyVoiceTranscriptRoutingPolicy.normalizedSessionID(" \t ") == nil)

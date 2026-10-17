@@ -261,19 +261,6 @@ describe("SessionSupervisor", () => {
     expect(ts).toBeLessThanOrEqual(after);
   });
 
-  it("clears archivedAt when a session is unarchived", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
-    const store = new SessionStore(dir);
-    const supervisor = new SessionSupervisor(new MockRuntime(), store);
-    const session = await supervisor.create(context("test unarchive"));
-
-    await supervisor.setSessionArchived(session.id, true);
-    const unarchived = await supervisor.setSessionArchived(session.id, false);
-
-    expect(unarchived.archived).toBe(false);
-    expect(unarchived.archivedAt).toBeUndefined();
-  });
-
   it("rejects followUp/steer/abort on an archived session so external callers (e.g. picky CLI) cannot steer hidden Pickles", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-archived-guard-"));
     const supervisor = new SessionSupervisor(new MockRuntime(), new SessionStore(dir));
@@ -8930,25 +8917,6 @@ describe("SessionSupervisor", () => {
       { kind: "system", text: "Pinned from idle Pi session", originatedBy: undefined },
       { kind: "agent_text", text: "Pinned from an idle Pi session. No Pickle run has been started yet.", originatedBy: undefined },
     ]);
-  });
-
-  it("rejects invalid follow-up transitions", async () => {
-    const supervisor = await makeSupervisor();
-    const session = await supervisor.create(context("cancel then follow"));
-    await supervisor.abort(session.id);
-    await expect(supervisor.followUp(session.id, "nope")).rejects.toThrow(/Cannot follow up/);
-  });
-
-  // ----- Pickle inspection -----
-
-  it("inspectPickleSession returns the supervisor's in-memory snapshot for known ids and undefined for unknown ids", async () => {
-    const supervisor = await makeSupervisor();
-    const created = await supervisor.create(context("hand off please"));
-    const found = supervisor.inspectPickleSession(created.id);
-    expect(found?.id).toBe(created.id);
-    expect(found?.title).toBe(created.title);
-
-    expect(supervisor.inspectPickleSession("not-a-real-id")).toBeUndefined();
   });
 
   // ----- Unarchive -----

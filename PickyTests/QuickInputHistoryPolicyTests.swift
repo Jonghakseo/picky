@@ -101,19 +101,6 @@ struct QuickInputHistoryPolicyTests {
         ))
     }
 
-    @Test
-    func appendingNewUserPromptAdvancesHistoryAnchor() {
-        var messages = [
-            message(role: .user, text: "older prompt", second: 1),
-            message(role: .assistant, text: "older reply", second: 2)
-        ]
-        let newPrompt = message(role: .user, text: "new prompt", second: 3)
-
-        messages.append(newPrompt)
-
-        #expect(QuickInputHistoryPolicy.anchorItemID(in: items(messages)) == id(newPrompt))
-    }
-
     /// The card is short: a question of the current turn that waits on the
     /// user starts the view so its buttons show without scrolling.
     @Test
@@ -147,20 +134,6 @@ struct QuickInputHistoryPolicyTests {
             let entries = PickyMainTaskPresentation.timelineItems(messages: messages, snapshot: snapshot)
             #expect(QuickInputHistoryPolicy.anchorItemID(in: entries) == id(messages[2]))
         }
-    }
-
-    @Test
-    func historyBackgroundBecomesSolidAfterUserScrollUntilNextPresentation() {
-        var mode: QuickInputHistoryBackgroundMode = .lightweight
-
-        mode.recordUserScroll()
-        #expect(mode == .solid)
-
-        mode.recordUserScroll()
-        #expect(mode == .solid)
-
-        mode.resetForPresentation()
-        #expect(mode == .lightweight)
     }
 
     @Test

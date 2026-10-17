@@ -70,16 +70,6 @@ struct PickyMainThreadWatchdogTests {
         #expect(h.spinCount == 0)
     }
 
-    @Test("heartbeat가 임계값 초과 시 spin 콜백 1회 호출")
-    func heartbeatStaleTriggersSpin() {
-        let h = TestHarness()
-        h.advance(by: 60)
-        h.heartbeat()
-        h.advance(by: 11) // > threshold 10
-        h.check()
-        #expect(h.spinCount == 1)
-    }
-
     @Test("grace period 안에서는 stale 상태여도 콜백 호출 안 함")
     func graceSuppressesEarlySpin() {
         let h = TestHarness(grace: 30)

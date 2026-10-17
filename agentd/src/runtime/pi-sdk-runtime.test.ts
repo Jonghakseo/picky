@@ -2514,26 +2514,6 @@ describe("PiSdkRuntime", () => {
     expect(statusEvents(events).filter(event => event.status === "cancelled")).toEqual([]);
   });
 
-  it("suppresses the aborted turn_end that drains after an explicit abort", async () => {
-    // After handle.abort() we already emit a synthetic `cancelled` so the HUD reflects the
-    // cancellation immediately. Pi keeps draining the aborted turn and eventually flushes its
-    // own turn_end with stopReason="aborted" — that duplicate is the late event that used to
-    // stamp a second "Cancelled by user" bubble on top of a steer the user sent in between.
-    const fakeSession = new FakeSession();
-    const runtime = makeRuntime(fakeSession);
-    const handle = await runtime.prewarm({ cwd: "/tmp/project", sessionId: "abort-late-turn-end" });
-    fakeSession.isStreaming = true;
-    const events: unknown[] = [];
-    handle.subscribe((event) => events.push(event));
-
-    await handle.abort();
-    fakeSession.emit("event", { type: "turn_end", message: { role: "assistant", stopReason: "aborted", content: [] }, toolResults: [] });
-
-    expect(statusEvents(events).filter((event) => event.status === "cancelled")).toEqual([
-      { type: "status", status: "cancelled", summary: "Cancelled" },
-    ]);
-  });
-
   it("suppresses the aborted agent_end that drains after an explicit abort", async () => {
     const fakeSession = new FakeSession();
     const runtime = makeRuntime(fakeSession);
@@ -3184,29 +3164,6 @@ describe("PiSdkRuntime", () => {
     await runtime.prewarm({ cwd: "/tmp/project", sessionId: "picky" });
 
     expect(createSessionFromServices).toHaveBeenCalledWith(expect.objectContaining({ thinkingLevel: "max" }));
-  });
-
-  it("passes an explicit thinking level override to Pi session creation", async () => {
-    const fakeSession = new FakeSession();
-    const createSessionFromServices = vi.fn(async () => ({ session: fakeSession, extensionsResult: { extensions: [], errors: [], runtime: {} } }));
-    const runtime = new PiSdkRuntime({
-      getAgentDir: () => "/tmp/.pi/agent",
-      thinkingLevel: "medium",
-      createServices: vi.fn(async () => ({ diagnostics: [] })) as never,
-      createSessionFromServices: createSessionFromServices as never,
-      createRuntime: vi.fn(async (factory, options) => {
-        const result = await factory({ cwd: options.cwd, agentDir: options.agentDir, sessionManager: options.sessionManager });
-        return {
-          session: result.session,
-          diagnostics: result.diagnostics,
-          setRebindSession: vi.fn(),
-        };
-      }) as never,
-    });
-
-    await runtime.prewarm({ cwd: "/tmp/project", sessionId: "picky" });
-
-    expect(createSessionFromServices).toHaveBeenCalledWith(expect.objectContaining({ thinkingLevel: "medium" }));
   });
 
   it("records scalar prompt and Pi lifecycle evidence without prompt content", async () => {

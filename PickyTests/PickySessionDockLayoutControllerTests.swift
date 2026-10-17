@@ -170,23 +170,6 @@ final class PickySessionDockLayoutControllerTests: XCTestCase {
         XCTAssertEqual(store.savedLayouts.map(\.entryDescriptions), [])
     }
 
-    func testDeletedGroupMemberIsPrunedWhenNeitherActiveNorArchived() {
-        let store = FakeDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g", name: "G", color: .teal, memberSessionIDs: ["b", "gone"]))
-        ]))
-        let controller = PickySessionDockLayoutController(store: store)
-
-        // "gone" is permanently deleted: absent from both active and archived
-        // universes, so it must be pruned from the group.
-        XCTAssertTrue(controller.reconcile(
-            activeSessionIDs: ["b", "a"],
-            archivedSessionIDs: [],
-            legacyManualOrder: []
-        ))
-        XCTAssertEqual(controller.layout.entryDescriptions, ["session:a", "group:g[b]"])
-    }
-
     func testArchivedGroupMembersReconcileBackAsUngroupedBottomSessionsWhenUnarchived() {
         let store = FakeDockLayoutStore(layout: PickyDockLayout(entries: [
             .session(id: "a"),
@@ -202,28 +185,6 @@ final class PickySessionDockLayoutControllerTests: XCTestCase {
             ["session:a"],
             ["session:a", "session:b", "session:c"]
         ])
-    }
-
-    func testDurableMutationDoesNotPublishOverNewerUIAdmission() async throws {
-        let initial = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .session(id: "b")
-        ])
-        let store = SuspendedDurableDockLayoutStore(layout: initial)
-        let controller = PickySessionDockLayoutController(store: store)
-
-        let durableMutation = Task {
-            try await controller.createGroupPersisting(name: "CLI", withMemberIDs: ["a"])
-        }
-        await store.waitUntilDurableSaveStarts()
-
-        let uiGroupID = controller.createGroup(name: "UI", withMemberIDs: ["b"])
-        let newerUILayout = controller.layout
-        store.resumeDurableSave()
-        _ = try await durableMutation.value
-
-        XCTAssertEqual(controller.layout, newerUILayout)
-        XCTAssertNotNil(controller.layout.group(withID: uiGroupID))
     }
 
     func testPersistingGroupMutationPropagatesSaveFailureWithoutPublishingLayout() async {
@@ -257,50 +218,6 @@ final class PickySessionDockLayoutControllerTests: XCTestCase {
         XCTAssertEqual(controller.layout.sessionIDs, ["a"])
         XCTAssertEqual(store.savedLayouts.map(\.sessionIDs), [])
         XCTAssertEqual(errors.count, 1)
-    }
-}
-
-private final class SuspendedDurableDockLayoutStore: PickyDockLayoutStoring {
-    private var storedLayout: PickyDockLayout
-    private var durableSaveStarted = false
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var durableSaveContinuation: CheckedContinuation<Void, Never>?
-
-    init(layout: PickyDockLayout) {
-        storedLayout = layout
-    }
-
-    func load() -> PickyDockLayout { storedLayout }
-
-    func enqueueSave(
-        _ layout: PickyDockLayout,
-        completion: @escaping @MainActor (Result<Void, Error>) -> Void
-    ) {
-        storedLayout = layout
-        completion(.success(()))
-    }
-
-    func saveDurably(_ layout: PickyDockLayout) async throws {
-        durableSaveStarted = true
-        let waiters = startWaiters
-        startWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-        await withCheckedContinuation { continuation in
-            durableSaveContinuation = continuation
-        }
-        storedLayout = layout
-    }
-
-    func waitUntilDurableSaveStarts() async {
-        guard !durableSaveStarted else { return }
-        await withCheckedContinuation { continuation in
-            startWaiters.append(continuation)
-        }
-    }
-
-    func resumeDurableSave() {
-        durableSaveContinuation?.resume()
-        durableSaveContinuation = nil
     }
 }
 

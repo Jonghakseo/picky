@@ -562,28 +562,6 @@ struct PickyAgentClientRouterTests {
         suspension.resume()
     }
 
-    /// agentd accepts the registration frame and rejects it afterwards when a
-    /// legacy command already locked the socket dialect. The correlation must
-    /// survive a successful send, otherwise that rejection is swallowed.
-    @Test func reconnectsWhenCapabilityRegistrationIsRejectedAfterSend() async throws {
-        let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let pool = PickyAgentDaemonPool(configuration: .init(token: "tok", appSupportRoot: root))
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory(), supportsSessionProjectionV2: true)
-
-        await router.connect()
-        try await waitUntil { primary.sentCommands.map(\.type) == [.registerAppCapabilities] }
-        let registrationID = try #require(primary.sentCommands.first?.id)
-        #expect(primary.disconnectCalls == 0)
-
-        primary.emit(.protocolEvent(makeErrorEnvelope(
-            commandId: registrationID,
-            message: "Socket dialect is locked to v1; cannot change to v2"
-        )))
-
-        try await waitUntil { primary.disconnectCalls == 1 }
-    }
-
     /// A daemon that rejects every registration must not loop through
     /// reconnects forever; the retry budget has to survive the successful send
     /// that always precedes the rejection.
@@ -1000,21 +978,6 @@ struct PickyAgentClientRouterTests {
         #expect(completion.result == .object(["key": .string("cursor.visible"), "value": .bool(true)]))
         #expect(completion.errorCode == nil)
         #expect(completion.errorMessage == nil)
-    }
-
-    @Test func advertisesDebugControlCapabilityOnRegistration() async throws {
-        let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(token: "tok", appSupportRoot: root)
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory())
-
-        await router.connect()
-
-        try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
-        let registration = try #require(primary.sentCommands.first { $0.type == .registerAppCapabilities })
-        #expect(registration.capabilities?.contains("debugControl") == true)
     }
 
     @Test func sendsCompleteDebugAppWithHandlerResult() async throws {

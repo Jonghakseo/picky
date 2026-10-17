@@ -535,7 +535,9 @@ if [[ "${CREATE_ZIP}" == "1" ]]; then
   rm -f "${ZIP_PATH}"
   (
     cd "${EXPORT_DIR}"
-    /usr/bin/ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "${ZIP_PATH}"
+    # No xattrs/AppleDouble: a __MACOSX/<App>.app tree breaks Sparkle installs
+    # (see scripts/sparkle-update-zip.py).
+    /usr/bin/ditto -c -k --norsrc --noextattr --noacl --keepParent "${APP_NAME}.app" "${ZIP_PATH}"
   )
   step_end
 fi

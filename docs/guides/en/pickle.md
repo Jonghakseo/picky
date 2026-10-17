@@ -8,22 +8,28 @@ order: 3
 
 # Hand work to a Pickle
 
-Keep working while a Pickle handles the task. Check its progress and results from the Dock.
+Hand a long job like a quote comparison to a Pickle, and check its progress from the Dock.
 
 ## 1
 
-Ask Picky to hand something to a Pickle and it creates a new Pickle in the Dock. For product code work, you can choose whether to hand it to a Pickle.
+Put two quote files in Documents/Quotes. Open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a separate conversation in the Dock. Replace the folder with the path to your own files.
 
-![Hand work to a Pickle (1)](../../../Picky/Resources/HubGuides/guide-pickle-1-en.gif)
+![Quick Input over two open quotes, with a request to hand the quote comparison to a Pickle](../../../Picky/Resources/HubGuides/native-guide-pickle-1-en.png)
 
 ## 2
 
-Click a Pickle in the Dock to open its conversation card. Follow its replies and tool runs, and send a follow-up right there.
+While the Pickle works, you can keep the conversation card closed and carry on with what you were doing. The running quote comparison shows in the Dock.
 
-![Hand work to a Pickle (2)](../../../Picky/Resources/HubGuides/guide-pickle-2-en.gif)
+![The Dock showing a running quote-comparison Pickle, with its card closed and another document open in the foreground](../../../Picky/Resources/HubGuides/native-guide-pickle-2-en.png)
 
 ## 3
 
-When it finishes, the Dock icon's color shows the result. A Pickle that needs input or failed also gets a dot at the end of its row.
+Click the Pickle in the Dock to open its conversation card. Follow its reply comparing the quote terms and its tool runs to see how far along it is.
 
-![Hand work to a Pickle (3)](../../../Picky/Resources/HubGuides/guide-pickle-3-en.png)
+![A running Pickle's conversation card with a reply comparing quote terms](../../../Picky/Resources/HubGuides/native-guide-pickle-3-en.png)
+
+## 4
+
+Send another instruction in the same card. After the first calculation, add the missing condition: “Compare the total for two revisions.”
+
+![The same conversation after the user sends “Compare the total for two revisions.”](../../../Picky/Resources/HubGuides/native-guide-pickle-4-en.png)

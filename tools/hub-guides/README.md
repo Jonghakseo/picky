@@ -11,12 +11,19 @@ Hub → **Guides** shows step-by-step guides made of GIFs and screenshots. [Mark
 | `Sources/Guides/GuideCore.swift` | `GuideClip`, `GuideFrame`, media-only `GuideDefinition`, keycaps, and timeline helpers. |
 | `Sources/Guides/GuideCopy.swift` | Text inside shared frames: spoken requests, replies, typed input. |
 | `Sources/Stage/` | Staged desktop, mock data, and the Hub fixture, copied from the README promo renderer (`build/promo`). `StageLayers.renderHub` renders a Hub page; `DesktopState.windows/belowHUD/aboveHUD/top` place extra layers. |
-| `pwa/` | Headless Chrome capture of the phone web app in demo mode. |
+| `pwa/` | Legacy headless Chrome capture of the phone web app in demo mode. No current guide uses it; the phone guide's question scene comes from `tools/product-content`. |
 | `preview.py` | Writes `build/hub-guides/preview.html` for review. |
 | `Picky/Resources/hub-guides.json` | Generated from Markdown by `catalog.py`. Do not edit by hand. |
-| `Picky/Resources/HubGuides/` | Generated media, `guide-<id>-<step>-<ko\|en>.gif\|png`. |
+| `Picky/Resources/HubGuides/` | Generated media, `guide-<id>-<step>-<ko\|en>.gif\|png`, plus `native-guide-<id>-<step>-<ko\|en>.png` stills from `tools/product-content`. |
+| `tools/product-content/guide-scenes.json` | Maps the guide steps marked `.native` below to their scenes. |
 
 The review workflow (propose, check behavior, render, self-review, user review, commit) is in [runbook/hub-guides.md](../../runbook/hub-guides.md).
+
+## Native stills
+
+Six guides use approved static scenes rendered by [`tools/product-content`](../product-content/README.md) (production components with sample data, an optional spreadsheet mockup backdrop and a phone bezel): `voice`, `quick-input`, `ink-mark`, `pickle`, `results`, and step 3 of `phone-access`. In `Levels/` those steps are `.native` (no clip). The catalog names them `native-guide-<id>-<step>-<lang>.png`. This renderer never redraws, overwrites, or deletes those files: a full run only removes `guide-*` files, and a native step fails the run if its file is missing. Steps 1 and 2 of `phone-access` stay here, as Hub views. To change a native scene, edit `tools/product-content`, then export it. To change a guide's text, edit `docs/guides` as usual.
+
+`--validate-catalog` checks the catalog names for native steps too, so a guide cannot silently move between the two renderers: change `.native` in `Levels/` and `guide-scenes.json` together.
 
 ## What is real and what is staged
 
@@ -76,14 +83,9 @@ tools/hub-guides/render-hub-guides.sh --validate-catalog # compile/check clips, 
 tools/hub-guides/render-hub-guides.sh          # ko and en
 GUIDE_ONLY=pickle tools/hub-guides/render-hub-guides.sh ko
 
-# Phone web app captures for phone guides (once per language)
-node agentd/web/build.mjs --demo --out /private/tmp/picky-guides-web
-node tools/hub-guides/pwa/pwa-shots.mjs /private/tmp/picky-guides-web build/hub-guides/pwa/ko
-PWA_LANG=en PWA_MAP=tools/hub-guides/pwa/pwa-demo-en.json \
-  node tools/hub-guides/pwa/pwa-shots.mjs /private/tmp/picky-guides-web build/hub-guides/pwa/en
 ```
 
-The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Intermediate layers and frames go to `build/hub-guides/<lang>/`; check a single frame there before committing a long GIF. A full run deletes and rewrites that language's `guide-*` files; `GUIDE_ONLY` rewrites only the listed guides.
+The phone guide needs no PWA capture here. The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Intermediate layers and frames go to `build/hub-guides/<lang>/`; check a single frame there before committing a long GIF. A full run deletes and rewrites that language's `guide-*` files (never `native-guide-*`); `GUIDE_ONLY` rewrites only the listed guides.
 
 Phone frames use the [iPhone 18 Pro specifications](https://www.apple.com/iphone-18-pro/specs/): a 71.9×150 mm body and a 1206×2622-pixel display at 460 ppi (402×874 points at 3x). The staged status bar and home indicator reserve 62 and 34 points, leaving a 402×778 web viewport. `PhoneFrame.height` is the outer device height; keep paired phones at the same height and top edge. Chrome captures must be regenerated when these dimensions change. Corners and system chrome are approximations, not an iOS simulator capture.
 

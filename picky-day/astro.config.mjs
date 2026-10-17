@@ -36,7 +36,7 @@ export default defineConfig({
 		pickyContent(),
 		starlight({
 			title: "Picky",
-			description: "Your AI team on Mac. Delegate by voice or text with screen context, keep working while tasks run, and check progress and results when you need them.",
+			description: "Ask about your screen by voice or text, read answers beside the spot you need, and hand off longer work such as comparing documents.",
 			logo: { src: "./public/images/logo.svg", alt: "Picky", replacesTitle: true },
 			favicon: "/images/logo.svg",
 			defaultLocale: "root",

@@ -1,0 +1,11 @@
+{
+  "$comment": "Hub guide steps rendered by tools/product-content. Each entry is the scene (a frame under build/product-content/<lang>/frames) installed as native-guide-<id>-<step>-<lang>.png. null keeps the step with tools/hub-guides. Titles, captions and levels stay in docs/guides. GuideDefinition.native in tools/hub-guides must mark the same steps.",
+  "guides": {
+    "voice": ["voice-ask", "screen-answer", "pivot-setup"],
+    "quick-input": ["quick-ask"],
+    "ink-mark": ["ink-ask", "screen-answer"],
+    "pickle": ["quote-ask", "quote-background", "quote-working", "quote-followup"],
+    "results": ["quote-report"],
+    "phone-access": [null, null, "phone-question"]
+  }
+}

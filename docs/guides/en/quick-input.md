@@ -8,10 +8,10 @@ order: 2
 
 # Ask by typing
 
-When you can't talk, type a request beside your cursor without switching apps.
+When you can't talk, type your question in a box beside your cursor without switching apps.
 
 ## 1
 
-Press the Quick Input shortcut (double-tap Control by default) to open a text box beside your cursor. Press Return to send; depending on your permissions and screen-context settings, your screen context goes with it, just like voice. Press Escape to close.
+Open Quick Input with its shortcut (double-tap Control by default). Type “Total sales by client?” and press Return. Screen context goes with the request according to your permissions and settings. Press Escape to close. The sales sheet is a mockup with fictional data.
 
-![Ask by typing (1)](../../../Picky/Resources/HubGuides/guide-quick-input-1-en.gif)
+![Quick Input beside the cursor over the sales sheet, asking how to see total sales by client](../../../Picky/Resources/HubGuides/native-guide-quick-input-1-en.png)

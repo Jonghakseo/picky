@@ -8,16 +8,16 @@ order: 4
 
 # Mark the screen while you ask
 
-Draw a dot or a circle while you ask, so Picky knows exactly where you mean.
+Circle a column heading while you ask to show which field you want to group by.
 
 ## 1
 
-Hold the Push-to-Talk shortcut (Control + Option by default), talk, and mark the screen. A click leaves a dot; a drag draws a freehand stroke. You can draw the same way while Quick Input is open.
+Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open. The sales sheet is a mockup with fictional data.
 
-![Mark the screen while you ask (1)](../../../Picky/Resources/HubGuides/guide-ink-mark-1-en.gif)
+![An ink stroke circling the Client heading in the sales sheet, with a voice question bubble](../../../Picky/Resources/HubGuides/native-guide-ink-mark-1-en.png)
 
 ## 2
 
-Let go and your marks are mapped onto the screenshot and sent with the request. The answer can point right at the area you marked.
+Release the shortcut and your marks are mapped onto the screenshot and sent with the request. The answer can point to Pivot table as the next menu item to click.
 
-![Mark the screen while you ask (2)](../../../Picky/Resources/HubGuides/guide-ink-mark-2-en.gif)
+![A numbered card beside Pivot table and a reply beside the cursor](../../../Picky/Resources/HubGuides/native-guide-ink-mark-2-en.png)

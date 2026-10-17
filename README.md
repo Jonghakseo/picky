@@ -14,59 +14,61 @@
   <a href="./README.ko.md">한국어</a>
 </p>
 
-**Hand off work from the app you're in. Keep going.**
+**“Where do I click?”**
 
-Picky is your AI team on Mac. Speak or type a request, include what you're looking at, and keep working while longer tasks run.
+Picky is a Mac app for asking about what is on your screen. Stuck on a busy screen? Mark what you mean and ask by voice or text. Read the answer next to the spot you need.
 
 <p align="center">
-  <img src="./assets/screenshots/en/01-hero.jpg" alt="Picky beside a browser window: a Pickle conversation card fixing failing login tests, the Picky Dock listing six Pickles, and a cursor reply saying the work was handed to a Pickle" width="880" />
+  <img src="./assets/screenshots/en/01-hero.jpg" alt="“Where do I click?” Picky marks Pivot table in a spreadsheet menu with a numbered card and replies beside the cursor" width="880" />
 </p>
 
-Ask about the page you're reading, research a question, or work on files without first moving everything into a chat window. Your request can include the current app and window, browser URL, selected text, screenshots, and working directory, depending on permissions and screen-context settings. You can mark the exact part of the screen you mean.
+“Where do I click to see total sales by client?” Ask what you are actually stuck on. Screen context goes with your request according to your permissions and settings.
 
-Quick questions get a direct reply; multi-step work can run in the background while you continue. For work you want to follow separately, ask for a **Pickle**, a dedicated work conversation. Keep multiple Pickles in the Picky Dock, check their progress and results, and return to the same conversation to give direction or stop a task. For product code work, you can choose whether to hand it to a Pickle.
+Hand off longer work, such as comparing documents, while you continue. Ask for a **Pickle** when you want a separate work conversation. Check its progress from the Dock, add instructions, or stop it in the same conversation. For product code work, you can choose whether to hand it to a Pickle.
 
 ## A quick tour
+
+Illustrative screens use sample data. The spreadsheet is a mockup.
 
 [Step-by-step guides with GIFs and screenshots](docs/guides/en/README.md), from first use to advanced workflows. These are the same guides included in Picky Hub.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="./assets/screenshots/en/02-voice.jpg" alt="Picky showing a spoken request beside the cursor during Push-to-Talk" />
-      <p><b>Speak without switching apps.</b> Hold the Push-to-Talk shortcut (Control + Option by default), say what you need, and release to send.</p>
+      <img src="./assets/screenshots/en/02-voice.jpg" alt="“Ask right on a busy screen” A voice question asking where to click to group a sales sheet by client" />
+      <p><b>Ask right on a busy screen.</b> Hold the Push-to-Talk shortcut (Control + Option by default), speak, and release to send. Screen context depends on permissions and settings.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="./assets/screenshots/en/03-annotate.jpg" alt="Answers land right on your screen: original text on a web page is boxed and linked to numbered translation cards" />
-      <p><b>Answers on the screen.</b> Read a translation or explanation beside the original text, with numbered cards showing what each answer refers to.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="./assets/screenshots/en/04-pickles.jpg" alt="Hand long work to a Pickle: the Picky Dock shows running, waiting, done, and failed Pickles, including a group" />
-      <p><b>Let a Pickle work while you keep going.</b> Check the Dock to see what is running, what needs your input, and what finished or failed.</p>
-    </td>
-    <td width="50%" valign="top">
-      <img src="./assets/screenshots/en/05-conversation.jpg" alt="Follow the work in one card: a Pickle conversation with replies, tool activity, the current step, and the composer" />
-      <p><b>Check progress and give the next instruction.</b> Read replies, inspect tool activity, and send a follow-up in the same conversation.</p>
+      <img src="./assets/screenshots/en/03-annotate.jpg" alt="“Answers on the screen” A numbered card next to Pivot table in the Insert menu, with a reply beside the cursor" />
+      <p><b>Answers on the screen.</b> A numbered card attaches beside the menu item to click, and a bubble beside the cursor explains the next step. You do the clicking.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="./assets/screenshots/en/06-quick-input.jpg" alt="Can't talk? Tap Control twice: a Quick Input text box opens beside the cursor" />
-      <p><b>Type when you can't talk.</b> Open Quick Input (double-tap Control by default) and write your request beside the cursor. The same screen-context settings apply.</p>
+      <img src="./assets/screenshots/en/04-pickles.jpg" alt="“Let the research run. Keep writing.” A quote-comparison Pickle runs in the Dock while shoot notes stay open" />
+      <p><b>Let the research run. Keep writing.</b> Ask for a Pickle to compare the extra costs in two quotes. Keep writing your shoot notes while the job runs in the Dock.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="./assets/screenshots/en/07-hub.jpg" alt="Look back on your work in the Hub: the Statistics page with a streak, a daily activity grid, and peak hours" />
-      <p><b>Look back on your work in the Hub.</b> Review your work history and AI usage, and manage plugins, web access, and settings in one window.</p>
+      <img src="./assets/screenshots/en/05-conversation.jpg" alt="“Include this condition too.” A request in the same quote conversation to compare totals for two revisions" />
+      <p><b>“Include this condition too.”</b> “Compare the total for two revisions.” Add a missing condition in the same conversation.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/screenshots/en/06-quick-input.jpg" alt="“Type when you can’t talk” Quick Input beside the cursor over a sales sheet, asking how to see total sales by client" />
+      <p><b>Type when you can’t talk.</b> Open Quick Input (double-tap Control by default) and type your question beside the cursor. Screen context depends on permissions and settings.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/screenshots/en/07-hub.jpg" alt="“Settings and AI usage” The production Hub Statistics page and settings sidebar" />
+      <p><b>Settings and AI usage.</b> Review work history and AI usage, and manage plugins, web access, and settings in one window.</p>
     </td>
   </tr>
 </table>
 
-## Keep the same work moving from your phone
+## Answer a waiting question from your phone
 
 <p align="center">
-  <img src="./assets/screenshots/en/08-phone.jpg" alt="Away from your desk? Pick up on your phone: the phone web app lists Pickles in groups with their status and shows a staging deploy waiting for approval" width="880" />
+  <img src="./assets/screenshots/en/08-phone.jpg" alt="“Answer a waiting question from your phone” The phone task list and a question asking whether to include travel costs" width="880" />
 </p>
 
 The optional phone web app lets you check progress, answer questions, and send instructions to the same Picky and Pickle conversations while away from your Mac. Work continues to run on the Mac.

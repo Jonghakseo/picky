@@ -1,15 +1,15 @@
 # Picky guides
 
-Picky lets you hand off work from the app you're in and keep going with your own. Read the same instructions, GIFs, and screenshots as the in-app guides, also on [picky.day](https://picky.day/guides/).
+Picky is a Mac app for asking about what is on your screen. Mark what you mean, ask by voice or text, and hand off longer work while you keep going. Read the same instructions, GIFs, and screenshots as the in-app guides, also on [picky.day](https://picky.day/guides/).
 
 [한국어](../ko/README.md) · [Picky](https://picky.day)
 
 ## Getting started
 
-- [Ask by voice](voice.md): Ask from the app you're using and include screen context to spend less time explaining.
-- [Ask by typing](quick-input.md): When you can't talk, type a request beside your cursor without switching apps.
-- [Hand work to a Pickle](pickle.md): Keep working while a Pickle handles the task. Check its progress and results from the Dock.
-- [Mark the screen while you ask](ink-mark.md): Draw a dot or a circle while you ask, so Picky knows exactly where you mean.
+- [Ask by voice](voice.md): Ask where to click when you want to group a sales sheet by client.
+- [Ask by typing](quick-input.md): When you can't talk, type your question in a box beside your cursor without switching apps.
+- [Hand work to a Pickle](pickle.md): Hand a long job like a quote comparison to a Pickle, and check its progress from the Dock.
+- [Mark the screen while you ask](ink-mark.md): Circle a column heading while you ask to show which field you want to group by.
 - [See which screen is shared](screen-context.md): See which screens will go with your next request and leave out any you don't want to share.
 - [Clear a drawing or stop a reply](clear-stop.md): Clear drawings left on screen, or stop an answer while it is in progress.
 - [Tour the Hub](hub-tour.md): Open Hub from the menu bar and look at the Dashboard and Recent Conversation.
@@ -26,7 +26,7 @@ Picky lets you hand off work from the app you're in and keep going with your own
 
 - [Send your next input to one Pickle](arm-pickle.md): Send a voice or Quick Input request straight to the Pickle you choose instead of the main agent.
 - [Attach files, and use @ and / suggestions](attach-mention.md): Drop in files, then pick files with @ and commands with /.
-- [Check the results](results.md): Read a finished Pickle's reply as a report and see which tools it ran.
+- [Check the results](results.md): Open the quote comparison in a larger window and check the totals against the quoted terms.
 - [Start your first task from Quick Start](quick-start.md): Pick a task in Hub Quick Start and Picky asks for what it needs, one question at a time.
 - [Install a plugin](plugins.md): Find a capability in Hub and install it; live sessions pick it up right away.
 
@@ -36,5 +36,5 @@ Picky lets you hand off work from the app you're in and keep going with your own
 - [Continue in your terminal](terminal-resume.md): Continue a Pickle's Pi session in your own terminal, then bring the work back to its card.
 - [Scheduled jobs](scheduled-jobs.md): Create a recurring job by asking, then check its runs and plan in the Hub calendar.
 - [Connect an MCP server](mcp-servers.md): Add an MCP server and choose whether only the main agent can use it.
-- [Continue on your phone](phone-access.md): Turn on web access and pair your phone to check on Pickles and answer them while you're away. The Mac must be awake with Picky running.
+- [Continue on your phone](phone-access.md): Turn on web access and pair your phone ahead of time to check on Pickles and answer them while you're away. The Mac must be awake with Picky running, and you need a path you set up yourself, Tailscale Serve or Cloudflare Tunnel.
 - [Hand a Pi session to Picky](pi-handoff.md): Hand the work from a Pi terminal to a new Pickle and keep going.

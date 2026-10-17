@@ -27,14 +27,7 @@ enum IntermediateGuides {
                 .init(clip: attachSlash),
             ]
         ),
-        GuideDefinition(
-            id: "results",
-            steps: [
-                .init(clip: resultsReport),
-                .init(clip: resultsOutline),
-                .init(clip: resultsHistory),
-            ]
-        ),
+        GuideDefinition(id: "results", steps: [.native]),
         GuideDefinition(
             id: "quick-start",
             steps: [

@@ -59,7 +59,7 @@ The S3 API endpoint returned TLS handshake failures for roughly 15 minutes right
 - [x] `scripts/update-sparkle-appcast.py --channel-link` (feed `<link>` for a new feed; R2 uses `https://picky.day`).
 - [x] Script verified against the real bucket under `_smoke/` prefixes (deleted afterwards): beta bootstrap, stable publish, rerun of the same build replaces its item, enclosure URLs, cache headers, `latest.json`, and a forced `head-object` 403 aborts with the feed unchanged. `actionlint` clean.
 - [x] GitHub secrets registered on 2026-10-17: `PICKY_R2_ACCESS_KEY_ID`, `PICKY_R2_SECRET_ACCESS_KEY`, `PICKY_R2_ENDPOINT`.
-- [~] Seeded the R2 feed with the newest GitHub stable (0.15.0, build 2097) and beta (0.16.2-beta.1, build 2183), reusing their original EdDSA signatures and zips (`/tmp/picky-seed/seed.sh`, not in the repo).
+- [x] Seeded the R2 feed with the newest GitHub stable (0.15.0, build 2097) and beta (0.16.2-beta.1, build 2183) through `scripts/publish-r2-release.sh`, reusing their original EdDSA signatures. The R2 zips match the GitHub assets byte for byte (SHA-256), so the signatures stay valid; `Picky.dmg` and `latest.json` point at 0.15.0.
 - [ ] First real release through the workflow: confirm the R2 step passed and `https://dl.picky.day/appcast.xml` lists the build.
 - [ ] Prune old betas on R2 (keep newest N).
 - [ ] Later, after adoption: drop the GitHub upload/appcast steps, switch release notes and Slack links to `dl.picky.day`.
@@ -105,4 +105,4 @@ Ready once the intermediate release is out and adopted. Then:
 - 2026-10-15: R2 activated, bucket + scoped token created (browser subagent), S3 access verified after the activation delay.
 - 2026-10-16: `picky.day` bought; `cf` profile `picky` bound to the repo; `dl.picky.day` attached; appcast no-cache rule added; public download verified.
 - 2026-10-16: Started the workflow R2 mirror step.
-- 2026-10-17: Publish script + workflow step verified; browser cache TTL fixed; `picky.day` placeholder page live; GitHub R2 secrets registered; app URLs switched; runbooks updated; R2 feed seeding started.
+- 2026-10-17: Publish script + workflow step verified; browser cache TTL fixed; `picky.day` placeholder page live; GitHub R2 secrets registered; app URLs switched; runbooks updated; R2 feed seeded with 0.15.0 (stable) and 0.16.2-beta.1. Infra commit `f505be97d`.

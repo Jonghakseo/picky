@@ -13,7 +13,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Picky uses local speech recognition to transcribe your voice when you invoke it.</string>
 	<key>SUFeedURL</key>
-	<string>https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml</string>
+	<string>https://dl.picky.day/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>2uvHqgzUGmmkNqQ+BWcySWRHCL4GeHQB7HgZKlvgBgE=</string>
 	<key>SUAutomaticallyUpdate</key>

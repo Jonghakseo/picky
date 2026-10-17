@@ -46,7 +46,7 @@ struct PickyDaemonHealthPresentation: Equatable {
 
     var allActions: [PickyDaemonHealthAction] { (primaryAction.map { [$0] } ?? []) + secondaryActions }
 
-    static let downloadPageURL = URL(string: "https://github.com/Jonghakseo/picky/releases/latest")!
+    static let downloadPageURL = URL(string: "https://picky.day")!
 
     /// The first restart usually completes within a second, so showing it only
     /// flashes a panel. The panel appears from the second consecutive restart.

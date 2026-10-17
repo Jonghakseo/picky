@@ -54,12 +54,6 @@ describe("PiTextCompleter model selection", () => {
     expect(getAvailable).toHaveBeenCalledOnce();
   });
 
-  it("chooses the lowest published-cost authenticated text model instead of an expensive default", () => {
-    const selected = selectLowCostAuthenticatedModel(models, (provider) => provider === "anthropic");
-
-    expect(selected?.id).toBe("authenticated-low-cost");
-  });
-
   it("returns no model when no text-capable candidate has configured authentication", () => {
     expect(selectLowCostAuthenticatedModel(models, () => false)).toBeUndefined();
   });

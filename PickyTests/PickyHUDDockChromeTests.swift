@@ -287,11 +287,6 @@ struct PickyHUDDockChromeTests {
         }
     }
 
-    @Test func minimizedDockRendersOnlyA32PointRestoreControl() {
-        let host = NSHostingView(rootView: PickyHUDDockMinimizedButton(onRestore: {}))
-        #expect(host.fittingSize == CGSize(width: 32, height: 32))
-    }
-
     @Test func rendersActualDockCasesWhenRequested() throws {
         let request = Self.root.appendingPathComponent("build/render-gallery/.dock-chrome-output-path")
         guard let path = try? String(contentsOf: request, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty else { return }

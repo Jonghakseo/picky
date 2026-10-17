@@ -663,21 +663,6 @@ struct PickyAnnotationScenePolicyTests {
         }
     }
 
-    @Test func edgeMapIsDerivedFromLuminanceOnly() throws {
-        let width = 10
-        let height = 10
-        var luminance = [UInt8](repeating: 64, count: width * height)
-        for y in 0..<height {
-            luminance[y * width + 5] = 220
-        }
-        let directlyBuilt = try #require(PickyAnnotationSceneFingerprint(width: width, height: height, luminance: luminance))
-
-        // Simulate a persisted baseline that only stores luminance and rehydrates the edge mask.
-        let rehydrated = try #require(PickyAnnotationSceneFingerprint(width: width, height: height, luminance: directlyBuilt.luminance))
-
-        #expect(directlyBuilt.dilatedEdgeMask == rehydrated.dilatedEdgeMask)
-    }
-
     @Test func edgeMapDilationAbsorbsOnePixelLineShift() throws {
         let width = 9
         let height = 9

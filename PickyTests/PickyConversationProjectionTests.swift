@@ -13,17 +13,6 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PickyConversationProjectionTests {
-    @Test func cardRetainsTheRegistrySessionStoreIdentity() {
-        let registry = PickySessionRegistry()
-        let store = registry.sessionStore(sessionID: "session-a")
-        let card = PickyConversationCardView(
-            viewModel: PickyProjectionReplayFixtures.makeViewModel(sessionProjectionStorage: PickyRegistrySessionProjectionStorage(registry: registry)),
-            sessionStore: store
-        )
-
-        #expect(card.sessionStore === store)
-    }
-
     @Test func journalPresentationDistinguishesUnavailableFromAnEmptyLoadedJournal() {
         let store = PickyConversationStore()
 

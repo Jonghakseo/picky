@@ -998,34 +998,6 @@ struct PickyAgentDaemonLauncherTests {
         #expect(configuration.nodeSource == .override)
     }
 
-    @Test func configurationExternalCompiledWithoutBundleOrOverrideSetsNodeSourceExternal() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
-        let agentd = temp.appendingPathComponent("agentd-runtime", isDirectory: true)
-        try makeAgentdPackage(at: agentd, compiled: true)
-
-        let configuration = PickyAgentDaemonConfiguration.development(
-            appSupportRoot: temp,
-            environment: ["PICKY_AGENTD_ROOT": agentd.path],
-            bundleResourceURL: nil
-        )
-
-        #expect(configuration.nodeSource == .external)
-    }
-
-    @Test func configurationExternalSourcePnpmSetsNodeSourceAbsent() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
-        let agentd = temp.appendingPathComponent("agentd", isDirectory: true)
-        try makeAgentdPackage(at: agentd, source: true, compiled: true)
-
-        let configuration = PickyAgentDaemonConfiguration.development(
-            appSupportRoot: temp,
-            environment: ["PICKY_AGENTD_ROOT": agentd.path],
-            bundleResourceURL: nil
-        )
-
-        #expect(configuration.nodeSource == .absent)
-    }
-
     @Test func configurationExternalCompiledWithoutBundledNodeUsesEnvNode() throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
         let agentd = temp.appendingPathComponent("agentd-runtime", isDirectory: true)

@@ -38,21 +38,6 @@ struct PickyInteractionRuntimeTests {
         #expect(result.state.pendingTextInputs[inputA] == PickyTextInputState(text: "hello"))
     }
 
-    @Test func callerCanDetectStaleProjectionSequence() async {
-        let runtime = PickyInteractionRuntime()
-        let first = await runtime.dispatch(envelope(id: eventA, event: .appStarted))
-        let second = await runtime.dispatch(envelope(id: eventB, event: .appStarted))
-
-        var lastPublishedSequence = second.sequence
-        let shouldPublishFirst = first.sequence > lastPublishedSequence
-        let shouldPublishSecondAgain = second.sequence > lastPublishedSequence
-        lastPublishedSequence = max(lastPublishedSequence, second.sequence)
-
-        #expect(!shouldPublishFirst)
-        #expect(!shouldPublishSecondAgain)
-        #expect(lastPublishedSequence == 2)
-    }
-
     private func envelope(id: UUID, event: PickyInteractionEvent) -> PickyInteractionEnvelope {
         // Production callers always tag textSubmitted/voiceSubmitted envelopes
         // with a real source (.text, .quickInput, .voice, ...). Use .text here

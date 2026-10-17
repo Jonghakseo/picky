@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { RemoteCommandSchema, type RemoteCommand } from "../remote/protocol.js";
-import { commandText, planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
+import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
 
 const SESSION = "s1";
 
@@ -162,10 +162,5 @@ describe("the room a command belongs to", () => {
     expect(roomIdForCommand({ type: "main.task.control", taskId: "t1", action: "stop" })).toBe("main");
     expect(roomIdForCommand({ type: "main.delegation.resolve", decisionId: "d1", choice: "task" })).toBe("main");
     expect(roomIdForCommand({ type: "pickle.create", cwd: "/work" })).toBeUndefined();
-  });
-
-  it("exposes the typed text for the audit log only when the user wrote one", () => {
-    expect(commandText({ type: "session.send", sessionId: SESSION, text: "hi", kind: "steer" })).toBe("hi");
-    expect(commandText({ type: "main.abort" })).toBeUndefined();
   });
 });

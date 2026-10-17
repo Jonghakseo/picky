@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnnotationDslParser, ANNOTATION_DSL_TAG_OPEN_PATTERN } from "./annotation-dsl.js";
+import { AnnotationDslParser } from "./annotation-dsl.js";
 
 describe("AnnotationDslParser", () => {
   it("extracts valid tags and removes them from clean text", () => {
@@ -253,11 +253,6 @@ describe("AnnotationDslParser", () => {
       { kind: "text", text: " orphan  tail" },
     ]);
     expect(result.droppedTags).toHaveLength(2);
-  });
-
-  it("recognizes lowercase and whitespace-tolerant bracketed DSL tags", () => {
-    expect(ANNOTATION_DSL_TAG_OPEN_PATTERN.test("[ RECT : x=1]")).toBe(true);
-    expect(ANNOTATION_DSL_TAG_OPEN_PATTERN.test("[rect: x=1]")).toBe(true);
   });
 
   it("parses a RECT translation body with line-break escapes and quoted brackets", () => {

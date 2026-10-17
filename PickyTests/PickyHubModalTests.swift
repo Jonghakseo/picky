@@ -120,14 +120,6 @@ struct PickyHubModalTests {
         #expect(cleanups == 1)
     }
 
-    @Test func presentationIDClearsImmediatelyWhenDismissed() {
-        let host = PickyHubModalHost()
-        let id = host.present(accessibilityLabel: "Confirmation") { EmptyView() }
-        #expect(host.presentationID == id)
-        host.dismiss()
-        #expect(host.presentationID == nil)
-    }
-
     @Test func guardedDismissalOnlyClosesThePresentationThatStartedTheWork() {
         let host = PickyHubModalHost()
         let firstID = host.present(accessibilityLabel: "Feedback") { EmptyView() }

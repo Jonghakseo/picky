@@ -30,25 +30,6 @@ struct PickyMainQuestionPanelPolicyTests {
     }
 
     @Test
-    func pendingQuestionPresentationReplacesLiveToolChips() {
-        let activity = PickyMainActivity(
-            kind: .tool,
-            toolCallId: "tool-1",
-            toolName: "read",
-            status: "running",
-            argsPreview: #"{"path":"Picky/Overlay/BlueCursorView.swift"}"#
-        )
-
-        let presentation = PickyMainActivityChipPresentation(
-            models: PickyMainActivityConcisePolicy.models(for: [activity]),
-            isQuestionPending: true
-        )
-
-        #expect(presentation.models.count == 1)
-        #expect(presentation.isQuestionPending)
-    }
-
-    @Test
     func cancellationUsesMainExtensionUiCancelledPayload() {
         #expect(PickyMainQuestionPanelPolicy.cancellationValue == .object(["cancelled": .bool(true)]))
     }

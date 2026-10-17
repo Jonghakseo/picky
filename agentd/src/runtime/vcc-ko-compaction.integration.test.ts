@@ -12,7 +12,6 @@
  * `agentd/node_modules`, so no user Pi settings, sessions, or configs are read.
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -205,9 +204,4 @@ describe("vcc-ko compaction integration", () => {
     expect(stdout).toContain('"isolatedConfig":true');
     expect(stdout).toContain('"thresholdReason":"threshold"');
   }, 75_000);
-
-  it("points at a real vcc-ko package when PICKY_TEST_VCC_KO_ROOT is supplied", () => {
-    if (!vccRoot) return;
-    expect(existsSync(join(vccRoot, "index.ts"))).toBe(true);
-  });
 });

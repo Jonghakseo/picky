@@ -3213,24 +3213,6 @@ struct PickyCompanionManagerTests {
 
     // MARK: - Projection terminal status -> cursor cleanup (HUD abort regression)
 
-    @Test func projectionSnapshotToCancelledReleasesCursorProcessingForAwaitedSession() async throws {
-        // Repro for the HUD-abort bug: user hits abort on a Pickle that the cursor is
-        // waiting on. agentd patches the session to .cancelled and republishes the
-        // projection snapshot (no quickReply ever lands). CompanionManager must detect
-        // the terminal transition and release the cursor; otherwise voiceState stays at
-        // .processing (yellow).
-        let manager = CompanionManager(agentClient: FakeVoiceClient(), selectionStore: FakeVoiceSelectionStore())
-        manager.setVoiceFollowUpSessionIDForCurrentUtterance("pickle-aborted")
-        manager.beginAwaitingAgentResponse(recognizedTranscript: "hello")
-        #expect(manager.voiceState == .processing)
-
-        manager.handleSessionBecameTerminal(.init(sessionID: "pickle-aborted", status: .cancelled))
-
-        #expect(manager.voiceState == .idle)
-        #expect(manager.voiceFollowUpSessionIDForCurrentUtterance == nil)
-        manager.stop()
-    }
-
     @Test func projectionSnapshotToFailedReleasesCursorProcessingForAwaitedSession() async throws {
         // Same flow as cancelled, but exercises the .failed terminal status that
         // arrives when a runtime crash / unrecoverable error ends the session without

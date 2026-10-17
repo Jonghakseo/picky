@@ -5,7 +5,7 @@
 	"scripts": {
 		"dev": "astro dev",
 		"build": "cf build",
-		"preview:deploy": "cf previews deploy",
+		"preview": "astro preview",
 		"deploy": "cf deploy",
 		"typecheck": "astro sync && tsc --noEmit",
 		"check": "node scripts/check-site.mjs"

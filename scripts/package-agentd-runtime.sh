@@ -67,6 +67,20 @@ if [[ -d "${RUNTIME_DIR}/dist" ]]; then
   find "${RUNTIME_DIR}/dist" -name "__tests__" -type d -prune -exec rm -rf {} +
 fi
 
+# Picky is proprietary (LICENSE). `pnpm deploy` copies every package folder, so
+# drop development-only sources that the runtime never loads, then minify the
+# compiled agentd code. PICKY_SKIP_AGENTD_MINIFY=1 keeps readable dist for
+# debugging a packaged build.
+rm -rf \
+  "${RUNTIME_DIR}/build" \
+  "${RUNTIME_DIR}/lint" \
+  "${RUNTIME_DIR}/scratch" \
+  "${RUNTIME_DIR}/scripts" \
+  "${RUNTIME_DIR}/vendor"
+if [[ "${PICKY_SKIP_AGENTD_MINIFY:-0}" != "1" ]]; then
+  "${NODE_BIN}" "${ROOT_DIR}/scripts/minify-agentd-dist.mjs" "${RUNTIME_DIR}"
+fi
+
 mkdir -p "${RUNTIME_DIR}/docs"
 cp "${ROOT_DIR}/docs/user-manual.md" "${RUNTIME_DIR}/docs/user-manual.md"
 

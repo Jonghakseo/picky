@@ -91,7 +91,7 @@ Picky는 음성 입력에 마이크, 전역 단축키와 상호작용에 손쉬�
 
 ## 라이선스
 
-라이선스 정보는 [LICENSE](LICENSE)를 참고하세요.
+Picky는 독점 소프트웨어입니다. [LICENSE](LICENSE)를 참고하세요. 2026-10-17 이전에 공개된 버전은 Apache License 2.0으로 배포됐습니다.
 
 - [Clicky](https://github.com/farzaa/clicky)에서 영감을 받았습니다.
 - [Pi](https://github.com/earendil-works/pi)에서 영감을 받았습니다.

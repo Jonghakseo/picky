@@ -2,6 +2,7 @@
   "name": "picky-agentd",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "packageManager": "pnpm@10.15.1",
   "engines": {

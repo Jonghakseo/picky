@@ -8,16 +8,16 @@ import SwiftUI
 enum AdvCopy {
     // teach-rules
     static var ruleSpoken: String {
-        tr("앞으로 picky 레포 얘기하면 ~/Projects/picky에서 Pickle 시작해줘",
-           "From now on, when I mention the picky repo, start the Pickle in ~/Projects/picky")
+        tr("앞으로 쇼핑몰 작업은 ~/Projects/shop에서 Pickle로 시작해줘",
+           "From now on, start Pickles for my shop project in ~/Projects/shop")
     }
     static var ruleReply: String {
-        tr("알겠어요. 이 규칙을 **AGENTS.md**의 **Pickle execution** 섹션에 적었어요.",
-           "Got it. I added this rule to the **Pickle execution** section of **AGENTS.md**.")
+        tr("알겠어요. 이 규칙을 **AGENTS.md**에 저장했어요.",
+           "Got it. I saved this rule in **AGENTS.md**.")
     }
     static var ruleLine: String {
-        tr("- picky 레포 요청은 ~/Projects/picky에서 Pickle을 시작하고, 그 폴더의 AGENTS.md를 따른다.",
-           "- For the picky repo, start Pickles in ~/Projects/picky and follow its AGENTS.md.")
+        tr("- 쇼핑몰 작업은 ~/Projects/shop에서 Pickle을 시작한다.",
+           "- Start Pickles for the shop project in ~/Projects/shop.")
     }
 
     // terminal-resume and pi-handoff

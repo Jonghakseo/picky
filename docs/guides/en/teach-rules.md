@@ -12,13 +12,13 @@ Tell Picky a rule to keep, and it writes the rule into AGENTS.md.
 
 ## 1
 
-Hold the Push-to-Talk shortcut (Control + Option by default) and say a rule you want kept, such as "From now on, when I mention the picky repo, start the Pickle in ~/Projects/picky".
+Hold the Push-to-Talk shortcut (Control + Option by default) and say a rule you want kept, such as "From now on, start Pickles for my shop project in ~/Projects/shop".
 
 ![Teach Picky a rule (1)](../../../Picky/Resources/HubGuides/guide-teach-rules-1-en.gif)
 
 ## 2
 
-Picky follows the rule for this request, writes it into AGENTS.md, and tells you which section changed. Rules about how to run a Pickle go under the Pickle execution section.
+Picky follows the rule for this request and tells you what it saved in AGENTS.md.
 
 ![Teach Picky a rule (2)](../../../Picky/Resources/HubGuides/guide-teach-rules-2-en.gif)
 

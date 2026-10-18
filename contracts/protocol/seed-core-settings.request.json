@@ -11,6 +11,8 @@
     "notifications.newPicklesNotifyMainOnCompletion": true,
     "notifications.newPicklesNotifyMacOSOnCompletion": false,
     "mainAgent.displayName": "Picky",
-    "mainAgent.disabledBuiltinTools": []
+    "mainAgent.disabledBuiltinTools": [],
+    "mainAgent.taskModelPresets": {},
+    "pickleAgent.defaultCwd": "/Users/me/Library/Application Support/Picky/Workspace"
   }
 }

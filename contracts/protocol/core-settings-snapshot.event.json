@@ -15,6 +15,16 @@
     "mainAgent.displayName": "Nori",
     "mainAgent.disabledBuiltinTools": [
       "picky_screen_overlay"
-    ]
+    ],
+    "mainAgent.taskModelPresets": {
+      "fast": {
+        "model": {
+          "provider": "anthropic",
+          "id": "claude-haiku-5-5"
+        },
+        "thinking": "high"
+      }
+    },
+    "pickleAgent.defaultCwd": "/Users/me/Projects"
   }
 }

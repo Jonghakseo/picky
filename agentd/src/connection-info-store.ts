@@ -42,3 +42,33 @@ export async function readConnectionInfo(appSupportDir: string): Promise<PickyAg
 export async function removeConnectionInfo(appSupportDir: string): Promise<void> {
   await rm(connectionInfoPath(appSupportDir), { force: true });
 }
+
+/**
+ * Keeps `agentd-connection.json` current while the primary daemon runs: the
+ * default folder in it can change after startup. Writes run one at a time and
+ * each reads the latest values, so the file ends with the newest ones. Once
+ * `remove` starts, nothing writes the file again, so a late change cannot
+ * recreate it for a daemon that has stopped.
+ */
+export class ConnectionInfoPublisher {
+  private queue: Promise<unknown> = Promise.resolve();
+  private removed = false;
+
+  constructor(private readonly appSupportDir: string, private readonly current: () => PickyAgentdConnectionInfo) {}
+
+  /** Resolves to the file's path, or undefined once the file was removed. */
+  publish(): Promise<string | undefined> {
+    return this.enqueue(async () => (this.removed ? undefined : writeConnectionInfo(this.appSupportDir, this.current())));
+  }
+
+  remove(): Promise<void> {
+    this.removed = true;
+    return this.enqueue(() => removeConnectionInfo(this.appSupportDir));
+  }
+
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+}

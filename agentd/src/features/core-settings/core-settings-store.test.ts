@@ -15,6 +15,8 @@ const appValues: CoreSettingsValues = {
   "notifications.newPicklesNotifyMacOSOnCompletion": false,
   "mainAgent.displayName": "Picky",
   "mainAgent.disabledBuiltinTools": [],
+  "mainAgent.taskModelPresets": {},
+  "pickleAgent.defaultCwd": "/tmp/pickles",
 };
 
 let dir: string;
@@ -56,6 +58,7 @@ describe("CoreSettingsStore", () => {
     expect((await store.update({ "mainAgent.thinkingLevel": "high" })).revision).toBe(2);
     await expect(store.update({ "mainAgent.thinkingLevel": "extreme" } as never)).rejects.toThrow();
     await expect(store.update({ "mainAgent.displayName": "   " })).rejects.toThrow();
+    await expect(store.update({ "pickleAgent.defaultCwd": "  " })).rejects.toThrow();
     await expect(store.update({ "hud.dockVisible": true } as never)).rejects.toThrow();
 
     // A name is stored the way both apps normalize it, and the same tools listed
@@ -64,6 +67,8 @@ describe("CoreSettingsStore", () => {
     const tools = await store.update({ "mainAgent.disabledBuiltinTools": ["read_picky_user_guide", "picky_screen_overlay", "read_picky_user_guide"] });
     expect(tools).toMatchObject({ revision: 4, settings: { "mainAgent.disabledBuiltinTools": ["picky_screen_overlay", "read_picky_user_guide"] } });
     expect((await store.update({ "mainAgent.disabledBuiltinTools": ["read_picky_user_guide", "picky_screen_overlay"] })).revision).toBe(4);
+    // A tier left on automatic is the same whether it is sent as {} or left out.
+    expect((await store.update({ "mainAgent.taskModelPresets": { fast: {}, balanced: {} } })).revision).toBe(4);
 
     const persisted = JSON.parse(await readFile(file, "utf8")) as { revision: number; settings: CoreSettingsValues };
     expect(persisted.revision).toBe(4);

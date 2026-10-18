@@ -783,24 +783,15 @@ final class CompanionManager: ObservableObject {
 
     func syncDaemonSettings(_ settings: PickySettings = PickySettingsStore().load()) {
         Task {
+            // The default Pickle folder, the main agent's model, thinking level, fast mode, name,
+            // disabled tools, and the Task models are core settings the daemon owns and applies
+            // itself; PickyCoreSettingsMirror sends edits to it. (PickyMainAgentIdentityStore
+            // still confirms a rename separately.)
             do {
-                try await agentClient.send(PickyCommandEnvelope(
-                    type: .setDefaultCwd,
-                    defaultCwd: settings.defaultCwd.trimmingCharacters(in: .whitespacesAndNewlines)
-                ))
-                print("🎛️ Pickle default cwd applied — \(settings.defaultCwd)")
-            } catch {
-                print("⚠️ Failed to apply Pickle default cwd: \(error.localizedDescription)")
-            }
-            // The main agent's model, thinking level, fast mode, name, and disabled tools are
-            // core settings the daemon owns and applies itself; PickyCoreSettingsMirror sends
-            // edits to it. (PickyMainAgentIdentityStore still confirms a rename separately.)
-            do {
-                try await agentClient.send(.setMainTaskModelPresets(settings.taskModelPresets.normalized.wirePresets))
-                // A changed main model also changes what automatic means for each level.
+                // A changed main model also changes what automatic means for each Task level.
                 try await agentClient.send(PickyCommandEnvelope(type: .getMainTaskModelPresets))
             } catch {
-                print("⚠️ Failed to apply Task models: \(error.localizedDescription)")
+                print("⚠️ Failed to refresh automatic Task models: \(error.localizedDescription)")
             }
             do {
                 try await agentClient.send(PickyCommandEnvelope(

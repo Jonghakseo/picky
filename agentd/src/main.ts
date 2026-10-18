@@ -1,7 +1,7 @@
-import { applyStoredCoreSettings } from "./features/core-settings/main-agent-settings.js";
+import { applyStoredCoreSettings } from "./features/core-settings/apply-core-settings.js";
 import { composeAgentdServices, parseAgentdConfig, primeSessionIdFactoryForResume } from "./bootstrap.js";
 import { installExtensionCrashGuard } from "./extension-crash-guard.js";
-import { removeConnectionInfo, writeConnectionInfo } from "./connection-info-store.js";
+import { ConnectionInfoPublisher, removeConnectionInfo } from "./connection-info-store.js";
 import { PROTOCOL_VERSION } from "./protocol.js";
 import { logAgentd } from "./local-log.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
@@ -42,6 +42,8 @@ logAgentd("startup", {
 
 const services = composeAgentdServices(config);
 let shuttingDown = false;
+/** Primary only, once it is listening; shutdown may run before that. */
+let connectionInfo: ConnectionInfoPublisher | undefined;
 const parentWatcher = startParentExitWatcher({
   parentPid: parseParentPid(process.env.PICKY_AGENTD_PARENT_PID),
   onParentExit: () => {
@@ -50,23 +52,20 @@ const parentWatcher = startParentExitWatcher({
 });
 
 await services.supervisor.load();
-await applyStoredCoreSettings(services.coreSettings, services.supervisor);
+await applyStoredCoreSettings(services.coreSettings, services.coreSettingsTargets);
 primeSessionIdFactoryForResume(services);
 const boundPort = await services.server.start();
 
 // Only the primary daemon owns the shared `agentd-connection.json`. Child daemons publish their
 // bound port via the `picky-agentd listening on …` stdout line, which the parent process captures.
-if (config.mode === "primary") {
-  const connectionInfoPath = await writeConnectionInfo(config.appSupportDir, {
-    protocolVersion: PROTOCOL_VERSION,
-    url: `ws://127.0.0.1:${boundPort}`,
-    token: config.token,
-    port: boundPort,
-    pid: process.pid,
-    appSupportDir: config.appSupportDir,
-    defaultCwd: services.currentDefaultCwd.value,
-    startedAt: new Date().toISOString(),
+if (config.mode === "primary" && !shuttingDown) {
+  const publisher = connectionInfoPublisher(boundPort);
+  connectionInfo = publisher;
+  // The default folder in the file is the daemon's current one, not only the one it started with.
+  services.onDefaultCwdChange(() => {
+    publisher.publish().catch((error) => logAgentd("connection info rewrite failed", { error: error instanceof Error ? error.message : String(error) }));
   });
+  const connectionInfoPath = await publisher.publish();
   logAgentd("connection info written", { path: connectionInfoPath });
   const cliPath = await installInternalPickyCli({ appSupportDir: config.appSupportDir });
   logAgentd("main-agent picky CLI installed", { path: cliPath });
@@ -93,6 +92,20 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+function connectionInfoPublisher(port: number): ConnectionInfoPublisher {
+  const startedAt = new Date().toISOString();
+  return new ConnectionInfoPublisher(config.appSupportDir, () => ({
+    protocolVersion: PROTOCOL_VERSION,
+    url: `ws://127.0.0.1:${port}`,
+    token: config.token,
+    port,
+    pid: process.pid,
+    appSupportDir: config.appSupportDir,
+    defaultCwd: services.currentDefaultCwd.value,
+    startedAt,
+  }));
+}
+
 async function shutdown(exitCode: number, options: { forceExitAfterMs?: number } = {}): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -102,7 +115,9 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     : undefined;
   forceExitTimer?.unref();
   if (config.mode === "primary") {
-    await removeConnectionInfo(config.appSupportDir).catch((error) => logAgentd("connection info remove failed", { error: error instanceof Error ? error.message : String(error) }));
+    // Before the publisher exists this still clears a file a crashed run left behind.
+    await (connectionInfo?.remove() ?? removeConnectionInfo(config.appSupportDir))
+      .catch((error) => logAgentd("connection info remove failed", { error: error instanceof Error ? error.message : String(error) }));
   }
   // Unfinished Tasks are recorded as interrupted before their workers are asked to exit; the
   // bound keeps a stuck worker from holding shutdown (its stdin closes with this process anyway).

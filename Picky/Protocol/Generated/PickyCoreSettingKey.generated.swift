@@ -16,4 +16,6 @@ enum PickyCoreSettingKey: String, CaseIterable, Sendable {
     case notificationsNewPicklesNotifyMacOSOnCompletion = "notifications.newPicklesNotifyMacOSOnCompletion"
     case mainAgentDisplayName = "mainAgent.displayName"
     case mainAgentDisabledBuiltinTools = "mainAgent.disabledBuiltinTools"
+    case mainAgentTaskModelPresets = "mainAgent.taskModelPresets"
+    case pickleAgentDefaultCwd = "pickleAgent.defaultCwd"
 }

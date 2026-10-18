@@ -129,6 +129,52 @@ struct PickyCoreSettingsMirrorTests {
         ]))
     }
 
+    @Test func mirrorsTheTaskModelsAndDefaultFolderTheDaemonStores() async {
+        let harness = MirrorHarness()
+        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
+        let fast: JSONValue = .object([
+            "model": .object(["provider": .string("openrouter"), "id": .string("anthropic/claude-haiku")]),
+            "thinking": .string("high"),
+        ])
+        // A level only a newer build understands reads as automatic and stays in the daemon.
+        daemon["mainAgent.taskModelPresets"] = .object(["fast": fast, "powerful": .object(["thinking": .string("ultra")])])
+        daemon["pickleAgent.defaultCwd"] = .string("/Users/me/Projects")
+
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
+
+        #expect(harness.settings.taskModelPresets.fast == PickyTaskModelPresetSetting(modelPattern: "openrouter/anthropic/claude-haiku", thinkingLevel: .high))
+        #expect(harness.settings.taskModelPresets.powerful == PickyTaskModelPresetSetting())
+        #expect(harness.settings.defaultCwd == "/Users/me/Projects")
+        #expect(harness.sent.isEmpty)
+
+        harness.settings.taskModelPresets.balanced = PickyTaskModelPresetSetting(modelPattern: "anthropic/claude-opus-5-5", thinkingLevel: .medium)
+        await harness.mirror.settingsDidSave()
+        #expect(harness.sent.last?.value == .object(["mainAgent.taskModelPresets": .object([
+            "fast": fast,
+            "balanced": .object([
+                "model": .object(["provider": .string("anthropic"), "id": .string("claude-opus-5-5")]),
+                "thinking": .string("medium"),
+            ]),
+        ])]))
+    }
+
+    /// The daemon rejects an empty folder, which would fail the whole hand-over.
+    @Test func handsOverTheDefaultWorkspaceInsteadOfAnEmptyFolder() async {
+        let harness = MirrorHarness()
+        harness.settings.defaultCwd = "  "
+
+        await harness.mirror.connected()
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 0, nil))
+
+        guard case .object(let seeded) = harness.sent.last?.value else {
+            Issue.record("seed carried no values")
+            return
+        }
+        let workspace = PickySettings.defaults(seedDefaultWorkspace: false).defaultCwd
+        #expect(!workspace.isEmpty)
+        #expect(seeded["pickleAgent.defaultCwd"] == .string(workspace))
+    }
+
     /// After a downgrade the daemon may hold values a newer build stored. A
     /// save that did not touch those settings must not replace them.
     @Test func leavesValuesThisAppCannotReadAloneWhenOtherSettingsChange() async {

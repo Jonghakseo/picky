@@ -32,7 +32,44 @@ enum PickyCoreSettingsMapping {
         case .notificationsNewPicklesNotifyMacOSOnCompletion: .bool(settings.notifications.notifyMacOSOnCompletionForNewPickles)
         case .mainAgentDisplayName: .string(PickyMainAgentNamePolicy.displayName(settings.mainAgentDisplayName))
         case .mainAgentDisabledBuiltinTools: .array(settings.disabledBuiltinTools.map(\.rawValue).sorted().map(JSONValue.string))
+        case .mainAgentTaskModelPresets: taskModelPresetsValue(settings.taskModelPresets.normalized.wirePresets)
+        case .pickleAgentDefaultCwd: .string(defaultCwd(settings))
         }
+    }
+
+    /// The daemon rejects an empty folder, and one rejected value would fail
+    /// the whole hand-over, so an empty one (only a hand-edited file has it)
+    /// goes over as the default workspace.
+    private static func defaultCwd(_ settings: PickySettings) -> String {
+        let path = settings.defaultCwd.trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.isEmpty ? PickySettings.defaults(seedDefaultWorkspace: false).defaultCwd : path
+    }
+
+    /// The `setMainTaskModelPresets` encoding: a level on automatic is left out.
+    private static func taskModelPresetsValue(_ presets: PickyMainTaskModelPresets) -> JSONValue {
+        var levels: [String: JSONValue] = [:]
+        for (tier, preset) in [(PickyMainTaskTier.fast, presets.fast), (.balanced, presets.balanced), (.powerful, presets.powerful)] {
+            guard let preset else { continue }
+            var fields: [String: JSONValue] = [:]
+            if let model = preset.model { fields["model"] = .object(["provider": .string(model.provider), "id": .string(model.id)]) }
+            if let thinking = preset.thinking { fields["thinking"] = .string(thinking.rawValue) }
+            levels[tier.rawValue] = .object(fields)
+        }
+        return .object(levels)
+    }
+
+    /// A level the daemon leaves out is automatic. A thinking level this app
+    /// cannot read also reads as automatic.
+    private static func taskModelPresetSettings(from levels: [String: JSONValue]) -> PickyTaskModelPresetSettings {
+        var settings = PickyTaskModelPresetSettings.automatic
+        for tier in PickyTaskModelPresetSettings.tiers {
+            guard case .object(let fields)? = levels[tier.rawValue] else { continue }
+            if case .object(let model)? = fields["model"], case .string(let provider)? = model["provider"], case .string(let id)? = model["id"] {
+                settings[tier].modelPattern = "\(provider)/\(id)"
+            }
+            if case .string(let raw)? = fields["thinking"] { settings[tier].thinkingLevel = PickyMainAgentThinkingLevel(rawValue: raw) }
+        }
+        return settings
     }
 
     /// Writes the daemon's values into the app's copy. A value this app cannot
@@ -59,6 +96,10 @@ enum PickyCoreSettingsMapping {
                     guard case .string(let raw) = value else { return nil }
                     return PickyBuiltinTool(rawValue: raw)
                 })
+            case (.mainAgentTaskModelPresets, .object(let levels)):
+                settings.taskModelPresets = taskModelPresetSettings(from: levels)
+            case (.pickleAgentDefaultCwd, .string(let path)):
+                settings.defaultCwd = path
             default: continue
             }
         }

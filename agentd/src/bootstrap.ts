@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { LoadExtensionsResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult } from "./server.js";
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
+import type { CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
@@ -91,6 +92,10 @@ interface ComposeResult {
   mainTasks?: MainTaskService;
   /** Primary daemon only: the settings it owns. */
   coreSettings?: CoreSettingsStore;
+  /** What the core settings drive, for startup and for every change. */
+  coreSettingsTargets: CoreSettingsTargets;
+  /** Called after the default folder for new Pickles changes. */
+  onDefaultCwdChange: (listener: (cwd: string) => void) => void;
 }
 
 export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
@@ -268,14 +273,20 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   void pickleClassifier?.start();
 
   const coreSettings = createCoreSettingsStore(config);
+  const defaultCwdListeners: Array<(cwd: string) => void> = [];
+  const setDefaultCwd = (cwd: string): void => {
+    if (cwd === currentDefaultCwd.value) return;
+    currentDefaultCwd.value = cwd;
+    logAgentd("default cwd updated", { defaultCwd: cwd });
+    for (const listener of defaultCwdListeners) listener(cwd);
+  };
+  const coreSettingsTargets = createCoreSettingsTargets(supervisor, setDefaultCwd, mainTaskBundle);
   const server = new AgentdServer({
     port: config.port,
     token: config.token,
     supervisor,
-    setDefaultCwd: (cwd) => {
-      currentDefaultCwd.value = cwd;
-      logAgentd("default cwd updated", { defaultCwd: cwd });
-    },
+    setDefaultCwd,
+    coreSettingsTargets,
     // Edge Read Aloud is a primary-only opt-in adapter. A child daemon must
     // never expose this route because it is not the app-owned daemon whose
     // connection token is published to the Settings client.
@@ -300,6 +311,8 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     supervisor,
     server,
     coreSettings,
+    coreSettingsTargets,
+    onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },
     runtime,
     mainRuntime,
     cwdStabilization,
@@ -308,6 +321,19 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     pickleClassifier,
     ...mainTaskOptions,
   };
+}
+
+function createCoreSettingsTargets(supervisor: SessionSupervisor, setDefaultCwd: (cwd: string) => void, mainTasks: MainTaskBundle | undefined): CoreSettingsTargets {
+  const targets: CoreSettingsTargets = { mainAgent: supervisor, setDefaultCwd };
+  if (!mainTasks) return targets;
+  // Logs which tiers the user chose, as `setMainTaskModelPresets` does.
+  targets.taskModels = {
+    setPresetOverrides: (presets) => {
+      mainTasks.evaluation.setPresetOverrides(presets);
+      logAgentd("main task model presets configured", { custom: Object.keys(presets).join(",") || "none" });
+    },
+  };
+  return targets;
 }
 
 /** An app handoff plus the dock group the main agent asked for, which the app places after creation. */

@@ -21,6 +21,8 @@ const values: CoreSettingsValues = {
   "notifications.newPicklesNotifyMacOSOnCompletion": false,
   "mainAgent.displayName": "Picky",
   "mainAgent.disabledBuiltinTools": [],
+  "mainAgent.taskModelPresets": {},
+  "pickleAgent.defaultCwd": "/tmp/pickles",
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;
 const socket = {} as WebSocket;

@@ -36,7 +36,7 @@ import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.j
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
 import { isCliCoreSettingKey } from "./features/core-settings/cli-exposure.js";
-import { applyCoreSettingsToMainAgent } from "./features/core-settings/main-agent-settings.js";
+import { applyCoreSettings, type CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { DebugControlBroker, DebugControlError } from "./features/debug/debug-control-broker.js";
 import { debugCommandHandlers } from "./features/debug/handlers.js";
 import { debugInputModality, recordDaemonTrace, sharedDebugTraceRing } from "./domain/debug-trace-ring.js";
@@ -78,6 +78,8 @@ export interface AgentdServerOptions {
   usageLimits?: UsageLimitsPort;
   /** Primary daemon only: the settings the daemon owns (docs/multi-platform-plan.md 5.3). */
   coreSettings?: CoreSettingsStore;
+  /** What the core settings drive; defaults to the supervisor's main agent alone. */
+  coreSettingsTargets?: CoreSettingsTargets;
   /** Primary-only main-agent Tasks and Pickle delegation decisions; absent with the mock runtime. */
   mainTasks?: MainTasksPort;
   /** Primary daemon with Tasks only: the per-tier model settings and what automatic means. */
@@ -152,7 +154,7 @@ export class AgentdServer {
       send: (ws, event) => { this.send(ws, event); },
     });
     this.coreSettings = options.coreSettings ? new CoreSettingsService(options.coreSettings, {
-      apply: (next, previous) => applyCoreSettingsToMainAgent(this.options.supervisor, next, previous),
+      apply: (next, previous) => applyCoreSettings(this.options.coreSettingsTargets ?? { mainAgent: this.options.supervisor }, next, previous),
       broadcast: (event) => { this.broadcast(event); },
     }) : undefined;
     this.settingsControl = new SettingsControlBroker({

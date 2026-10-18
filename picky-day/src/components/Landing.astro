@@ -2,7 +2,7 @@
 // The landing page in both languages: `/` (en) and `/ko/` (ko). Kept outside
 // Starlight so it can use its own full-width layout.
 import "../styles/landing.css";
-import { LANGUAGE_STORAGE_KEY } from "../language.ts";
+import { LANGUAGE_STORAGE_KEY, REDIRECT_REFERRER_KEY } from "../language.ts";
 
 interface Props {
 	lang: "en" | "ko";
@@ -152,7 +152,7 @@ const structuredData = {
 				// /ko/ before anything paints. An explicit language choice (stored by
 				// the language links and the docs language picker) always wins, and
 				// search crawlers, which do not prefer Korean, stay on `/`.
-				<script is:inline define:vars={{ storageKey: LANGUAGE_STORAGE_KEY }}>
+				<script is:inline define:vars={{ storageKey: LANGUAGE_STORAGE_KEY, referrerKey: REDIRECT_REFERRER_KEY }}>
 					(function () {
 						try {
 							if (localStorage.getItem(storageKey)) return;
@@ -164,6 +164,9 @@ const structuredData = {
 						for (var i = 0; i < langs.length; i++) {
 							var code = String(langs[i] || "").toLowerCase();
 							if (code.indexOf("ko") === 0) {
+								try {
+									sessionStorage.setItem(referrerKey, JSON.stringify({ referrer: document.referrer, at: Date.now() }));
+								} catch (e) {}
 								location.replace("/ko/" + location.search + location.hash);
 								return;
 							}

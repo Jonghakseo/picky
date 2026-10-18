@@ -92,6 +92,22 @@ Use `###` headings so they nest under the version heading on `/changelog/`. The 
 
 Analytics runs only when `location.hostname` is exactly `picky.day`. Previews, `astro dev`, and local previews send nothing. Team and test browsers opt out once by opening `https://picky.day/?picky_internal=1` (undo with `?picky_internal=0`); the flag stays in that browser's localStorage and the parameter is removed from the URL.
 
+### Referrers through the landing redirect
+
+The `/` -> `/ko/` redirect would make `picky.day` the referrer of every redirected visit, turning search and external traffic into internal navigation. Before redirecting, the inline script saves `document.referrer` in `sessionStorage["picky-day:redirect-referrer"]`; on `/ko/`, `src/analytics.ts` reads it once (only when `/ko/` was reached from picky.day within 30 seconds) and queues `gtag("set", "page_referrer", ...)` before GTM loads. UTM parameters survive the redirect on their own.
+
+### UTM links
+
+Every link shared outside the site should carry UTM parameters. Build them with the generator, which also records each link in `~/Documents/picky-metrics/utm-links.csv`:
+
+```bash
+pnpm run utm -- --medium shorts --source youtube --campaign shorts-01
+pnpm run utm -- --medium community --source geeknews --campaign community-2026-10-launch --lang ko
+pnpm run utm -- --list
+```
+
+`--medium` is one of `shorts`, `community`, `social`, `chat`, `email`, `referral`; the naming rules are in `scripts/utm-link.mjs` and `runbook/picky-day.md`. In GA4, see Reports > Acquisition > Traffic acquisition with the "Session campaign" dimension.
+
 ### Download counts
 
 `download_click` in GA4 is intent: it misses visitors with content blockers and anyone who opens a dmg link directly. The download count of record comes from the server:

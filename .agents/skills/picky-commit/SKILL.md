@@ -101,25 +101,28 @@ rm -f "$MSG"
 - 메시지는 먼저 써 둔다. index 생성부터 `git commit`까지는 아래 명령을 한 번의 셸 실행으로 돌린다. 훅이 도는 동안 HEAD가 바뀌면 `git commit`이 `cannot lock ref 'HEAD'`로 실패하므로, 커밋 직전의 HEAD 확인이 나머지 틈을 막는다.
 - `HEAD moved`나 `cannot lock ref 'HEAD'`로 멈췄다면 아무것도 커밋되지 않았다. 그대로 다시 실행해 새 HEAD에서 index를 다시 만든다.
 - 같은 파일에 다른 세션의 hunk가 섞였으면, HEAD 버전에 자기 수정만 적용한 파일을 `git hash-object -w <file>`로 저장하고 `git add` 다음 줄에서 `GIT_INDEX_FILE="$IDX" git update-index --cacheinfo 100644,<blob>,<path>`로 그 경로를 다시 넣는다.
-- `diff`가 차이를 출력하면 의도하지 않은 경로가 커밋된 것이다. amend나 reset으로 고치지 말고, 섞인 경로만 직전 커밋의 내용으로 되돌리는 후속 커밋을 만든다.
-- 마지막 반복문은 공유 index의 자기 경로를 새 HEAD에 맞춘다. 그대로 두면 공유 index에 방금 커밋을 되돌리는 staged 변경이 남아 다른 세션의 커밋에 섞인다. 다른 세션이 그 경로를 따로 stage해 둔 경우는 건드리지 않는다.
+- 파일을 옮기거나 지울 때는 `git mv`·`git rm` 대신 `mv`·`rm`을 쓰고, `PATHS`에 옛 경로와 새 경로를 모두 넣는다. `git mv`와 `git rm`은 공유 index를 바로 바꿔서, 커밋 전에 다른 세션의 커밋에 섞일 수 있다.
+- 경로 검사(`diff`)가 차이를 출력하면 `PATHS`와 실제 커밋이 다르다. 의도하지 않은 경로가 섞였다면 amend나 reset으로 고치지 말고, 섞인 경로만 직전 커밋의 내용으로 되돌리는 후속 커밋을 만든다. 이름 변경의 옛 경로도 삭제로 보이도록 `--no-renames`를 쓴다. 이 옵션이 없던 때 2026-10-19 `a959ba81c`에서 옛 경로가 목록에서 빠져 검사가 실패했다. 그때는 `set -e` 때문에 아래 반복문이 돌지 않아 공유 index에 경로 20개의 커밋 전 내용이 남았다.
+- 마지막 반복문은 공유 index의 자기 경로를 새 HEAD에 맞춘다. 그대로 두면 공유 index에 방금 커밋을 되돌리는 staged 변경이 남아 다른 세션의 커밋에 섞인다. 다른 세션이 그 경로를 따로 stage해 둔 경우는 건드리지 않는다. 경로 검사가 실패해도 반복문을 먼저 돌리고, 스크립트는 검사 결과로 끝난다.
 
 ```bash
 set -euo pipefail                          # 저장소 루트에서 실행
 MSG=/private/tmp/picky-commit-msg.abc123   # 미리 써 둔 메시지 파일
-PATHS=(path/one path/two)                  # 이번 커밋에 넣을 경로
+PATHS=(path/one path/two)                  # 이번 커밋에 넣을 경로 (이름 변경은 옛 경로와 새 경로 둘 다)
 IDX="$(mktemp /private/tmp/picky-index.XXXXXX)"; trap 'rm -f "$IDX"' EXIT
 BASE="$(git rev-parse HEAD)"
 GIT_INDEX_FILE="$IDX" git read-tree "$BASE"
 GIT_INDEX_FILE="$IDX" git add -- "${PATHS[@]}"
 [ "$(git rev-parse HEAD)" = "$BASE" ] || { echo "HEAD moved; run again" >&2; exit 1; }
 GIT_INDEX_FILE="$IDX" git commit -F "$MSG"
-diff <(git diff --name-only HEAD^ HEAD | LC_ALL=C sort) <(printf '%s\n' "${PATHS[@]}" | LC_ALL=C sort)
+paths_status=0                             # 커밋은 끝났다. 검사가 실패해도 공유 index부터 맞춘다
+diff <(git diff --no-renames --name-only HEAD^ HEAD | LC_ALL=C sort) <(printf '%s\n' "${PATHS[@]}" | LC_ALL=C sort) || paths_status=$?
 for p in "${PATHS[@]}"; do
   if [ "$(git ls-files -s -- "$p" | awk '{print $2}')" = "$(git rev-parse -q --verify "$BASE:$p" || true)" ]; then
     git restore --staged -- "$p"
   fi
 done
+exit "$paths_status"
 ```
 
 ### 임시 worktree에서 커밋할 때

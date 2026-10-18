@@ -165,7 +165,8 @@ private struct PickyHubStreakCard: View {
                     .pickyFont(size: 32, weight: .semibold)
                     .tracking(-1)
                     .monospacedDigit()
-                Text("hub.stats.rhythm.streak.unit")
+                // The count only picks the plural form; the larger number is drawn beside it.
+                Text(verbatim: L10n.t("hub.stats.rhythm.streak.unit", current))
                     .pickyFont(size: 16, weight: .semibold)
             }
             .foregroundColor(PickyHubTheme.Colors.textPrimary)

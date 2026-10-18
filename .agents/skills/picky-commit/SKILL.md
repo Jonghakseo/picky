@@ -18,7 +18,7 @@ Picky의 커밋 규칙은 이 문서 하나에 모은다. `AGENTS.md`와 다른 
 ## 2. 범위 고르기
 
 1. `git status --short`와 `git diff`로 작업 트리를 확인한다.
-2. 자신이 이번 작업에서 만든 변경만 stage한다. 경로를 지정해 `git add <path>...`를 쓰고, `git add -A`/`git add .`는 쓰지 않는다.
+2. 자신이 이번 작업에서 만든 변경만 stage한다. 경로를 지정해 `git add <path>...`를 쓰고, `git add -A`/`git add .`는 쓰지 않는다. 다른 세션이 같은 작업 트리에서 함께 작업하면(공유 main 등) 공유 index 대신 4절의 별도 index 절차로 커밋한다.
 3. 같은 파일에 다른 사람의 변경이 섞여 있으면 `git add -p`로 자기 hunk만 고르거나, 분리할 수 없으면 사용자에게 알린다.
 4. `git diff --cached --stat`로 stage 결과를 다시 확인한다. 설정 파일·로그·`.env`류에 비밀값이 들어가지 않았는지 본다.
 
@@ -91,6 +91,36 @@ rm -f "$MSG"
 - 훅을 우회하는 `--no-verify`와 기존 커밋을 고치는 `--amend`는 쓰지 않는다. 사용자가 명시적으로 요청한 경우만 예외다.
 - 훅이 실패하면 출력을 읽고 원인을 고친 뒤 다시 stage해서 새로 커밋한다. 메시지 실패면 메시지만 고쳐 재시도한다.
 - 커밋 후 `git log -1 --format='%h %s'`와 `git status --short`로 결과와 남은 변경을 확인한다.
+
+### 다른 세션과 같은 작업 트리에서 커밋할 때
+
+공유 index에는 다른 세션이 stage한 변경이 섞여 있을 수 있고, 누가 `git commit`을 실행하든 그 변경까지 함께 커밋된다. 자기 경로만 별도 index(`GIT_INDEX_FILE`)에 담아 커밋한다.
+
+별도 index는 HEAD에서 만들고 곧바로 커밋한다. 미리 만들어 두면 그사이 들어온 다른 세션의 커밋을 새 커밋이 조용히 되돌린다. 2026-10-18 `fa838ba6a`가 9초 앞선 `07f1fc206`의 picky-day 변경 9개 파일을 되돌렸고, `b4d90d9d0`에서 복구했다.
+
+- 메시지는 먼저 써 둔다. index 생성부터 `git commit`까지는 아래 명령을 한 번의 셸 실행으로 돌린다. 훅이 도는 동안 HEAD가 바뀌면 `git commit`이 `cannot lock ref 'HEAD'`로 실패하므로, 커밋 직전의 HEAD 확인이 나머지 틈을 막는다.
+- `HEAD moved`나 `cannot lock ref 'HEAD'`로 멈췄다면 아무것도 커밋되지 않았다. 그대로 다시 실행해 새 HEAD에서 index를 다시 만든다.
+- 같은 파일에 다른 세션의 hunk가 섞였으면, HEAD 버전에 자기 수정만 적용한 파일을 `git hash-object -w <file>`로 저장하고 `git add` 다음 줄에서 `GIT_INDEX_FILE="$IDX" git update-index --cacheinfo 100644,<blob>,<path>`로 그 경로를 다시 넣는다.
+- `diff`가 차이를 출력하면 의도하지 않은 경로가 커밋된 것이다. amend나 reset으로 고치지 말고, 섞인 경로만 직전 커밋의 내용으로 되돌리는 후속 커밋을 만든다.
+- 마지막 반복문은 공유 index의 자기 경로를 새 HEAD에 맞춘다. 그대로 두면 공유 index에 방금 커밋을 되돌리는 staged 변경이 남아 다른 세션의 커밋에 섞인다. 다른 세션이 그 경로를 따로 stage해 둔 경우는 건드리지 않는다.
+
+```bash
+set -euo pipefail                          # 저장소 루트에서 실행
+MSG=/private/tmp/picky-commit-msg.abc123   # 미리 써 둔 메시지 파일
+PATHS=(path/one path/two)                  # 이번 커밋에 넣을 경로
+IDX="$(mktemp /private/tmp/picky-index.XXXXXX)"; trap 'rm -f "$IDX"' EXIT
+BASE="$(git rev-parse HEAD)"
+GIT_INDEX_FILE="$IDX" git read-tree "$BASE"
+GIT_INDEX_FILE="$IDX" git add -- "${PATHS[@]}"
+[ "$(git rev-parse HEAD)" = "$BASE" ] || { echo "HEAD moved; run again" >&2; exit 1; }
+GIT_INDEX_FILE="$IDX" git commit -F "$MSG"
+diff <(git diff --name-only HEAD^ HEAD | LC_ALL=C sort) <(printf '%s\n' "${PATHS[@]}" | LC_ALL=C sort)
+for p in "${PATHS[@]}"; do
+  if [ "$(git ls-files -s -- "$p" | awk '{print $2}')" = "$(git rev-parse -q --verify "$BASE:$p" || true)" ]; then
+    git restore --staged -- "$p"
+  fi
+done
+```
 
 ### 임시 worktree에서 커밋할 때
 

@@ -184,13 +184,19 @@ struct PickyHubRenderGalleryTests {
                     request.recognitionLanguages = ["ko-KR", "en-US"]
                     try VNImageRequestHandler(cgImage: #require(rendered.bitmap.cgImage)).perform([request])
                     let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                    #expect(text.contains("Generative UI") && text.contains("Excalidraw"), "Both sides of the recommendation must be visible: \(text)")
+                    // Vision reads "UI" as "uI" on the light render. Keep the full names;
+                    // letter case is not the visibility contract.
+                    #expect(
+                        text.localizedCaseInsensitiveContains("Generative UI")
+                            && text.localizedCaseInsensitiveContains("Excalidraw"),
+                        "Both sides of the recommendation must be visible: \(text)"
+                    )
                     #expect(text.contains(L10n.t("hub.plugins.recommendation.label")), "The actual Plugins page must mount the notice: \(text)")
                     #expect(text.contains(L10n.t("hub.plugins.recommendation.action.keep")), "Keeping the existing plugin must remain visible: \(text)")
                     let actionKey = replacementInstalled ? "hub.plugins.recommendation.action.remove" : "hub.plugins.recommendation.action.install"
                     let action = L10n.t(actionKey, replacementInstalled ? "Generative UI" : "Excalidraw")
                         .replacingOccurrences(of: "…", with: "")
-                    #expect(text.contains(action), "Expected next action: \(action), rendered: \(text)")
+                    #expect(text.localizedCaseInsensitiveContains(action), "Expected next action: \(action), rendered: \(text)")
                     #expect(!text.contains("hub.plugins.recommendation."))
                 }
             }

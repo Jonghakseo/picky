@@ -12,7 +12,7 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Mark the screen while you ask](ink-mark.md): Circle a column heading while you ask to show which field you want to group by.
 - [See which screen is shared](screen-context.md): See which screens will go with your next request and leave out any you don't want to share.
 - [Clear a drawing or stop a reply](clear-stop.md): Clear drawings left on screen, or stop an answer while it is in progress.
-- [Tour the Hub](hub-tour.md): Open Hub from the menu bar and look at the Dashboard and Recent Conversation.
+- [Tour the Hub](hub-tour.md): Open Hub from the menu bar and look at Conversation and the Dashboard.
 
 ## Basics
 

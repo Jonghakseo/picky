@@ -1,8 +1,27 @@
 // Production components rendered once to transparent 2x PNG layers, then
 // composited into guide frames. Adapted from the README promo renderer.
 import AppKit
+import Combine
 import SwiftUI
 @testable import Picky
+
+/// The live HUD always hands Pickle composers a dictation controller
+/// (`CompanionManager.composerDictation`), which is what shows the mic button.
+/// Staged composers get one too, driven by a driver that never opens the microphone.
+@MainActor
+enum StageDictation {
+    static let controller = PickyComposerDictationController(driver: InertDriver())
+
+    private final class InertDriver: PickyComposerDictationDriving {
+        var isDictationInProgress: Bool { false }
+        var hasDictationPermissionProblem: Bool { false }
+        var composerRecordingStartedPublisher: AnyPublisher<Date?, Never> { Just(nil).eraseToAnyPublisher() }
+        var composerSessionEventPublisher: AnyPublisher<BuddyDictationSessionEvent, Never> { Empty().eraseToAnyPublisher() }
+        func startComposerDictation(inputID: UUID, onTranscript: @escaping (String) -> Void) async {}
+        func stopComposerDictation() {}
+        func cancelComposerDictation() {}
+    }
+}
 
 @MainActor
 enum StageLayers {
@@ -17,6 +36,7 @@ enum StageLayers {
             .environment(\.pickyAppFontScale, 1)
             .environment(\.locale, StageLang.locale)
             .environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\.pickyComposerDictation, StageDictation.controller)
             .transaction { $0.animation = nil; $0.disablesAnimations = true }
         let measured: CGSize
         if let size { measured = size } else {

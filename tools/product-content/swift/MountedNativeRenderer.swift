@@ -16,6 +16,7 @@ import SwiftUI
             .environment(\.pickyAppFontScale, 1)
             .environment(\.locale, StageLang.locale)
             .environment(\.colorScheme, .dark)
+            .environment(\.pickyComposerDictation, StageDictation.controller)
             .transaction { $0.animation = nil; $0.disablesAnimations = true }
         let host = NSHostingView(rootView: AnyView(body))
         host.appearance = NSAppearance(named: .darkAqua)

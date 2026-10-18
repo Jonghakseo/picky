@@ -1,0 +1,14 @@
+{
+  "id": "cmd-seed-core-settings-001",
+  "protocolVersion": "2026-08-25",
+  "type": "seedCoreSettings",
+  "value": {
+    "mainAgent.model": "openai-codex/gpt-5.5",
+    "mainAgent.thinkingLevel": "medium",
+    "mainAgent.fastMode": false,
+    "pickleAgent.model": "",
+    "pickleAgent.thinkingLevel": "automatic",
+    "notifications.newPicklesNotifyMainOnCompletion": true,
+    "notifications.newPicklesNotifyMacOSOnCompletion": false
+  }
+}

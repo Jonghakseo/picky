@@ -6,6 +6,7 @@ import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
+import { coreSettingsCommandSchemas, coreSettingsEventSchemas } from "./features/core-settings/schema.js";
 import { packageCommandSchemas, packageEventSchemas } from "./features/package/schema.js";
 import { piOAuthCommandSchemas, piOAuthEventSchemas } from "./features/pi-oauth/schema.js";
 import { hubCommandSchemas, hubEventSchemas } from "./features/hub/schema.js";
@@ -760,6 +761,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("completePickleHandoff"), requestId: z.string().min(1), sessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("registerAppCapabilities"), capabilities: z.array(PickyAppCapabilitySchema).min(1), profile: PickyClientProfileSchema.optional() }),
   ...settingsCommandSchemas,
+  ...coreSettingsCommandSchemas,
   CommandBaseSchema.extend({ type: z.literal("submitMainFromExternal"), text: z.string().min(1), captureContext: z.boolean().default(true), cwd: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("createPickleFromExternal"), title: z.string().min(1), instructions: z.string().min(1), captureContext: z.boolean().default(true), cwd: z.string().min(1).optional(), group: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("createPickleFromMain"), title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), group: z.string().min(1).optional() }),
@@ -1138,6 +1140,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({ type: z.literal("dockGroupsRequested"), requestId: z.string().min(1) }),
   EventBaseSchema.extend({ type: z.literal("dockGroupsSnapshot"), groups: z.array(DockGroupSchema) }),
   ...settingsEventSchemas,
+  ...coreSettingsEventSchemas,
   ...debugEventSchemas,
   EventBaseSchema.extend({
     type: z.literal("pushToTalkControlRequested"),

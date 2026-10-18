@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { LoadExtensionsResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult } from "./server.js";
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
+import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
@@ -194,6 +195,11 @@ function stabilizeChildCwd(config: AgentdConfig, override?: (targetDir: string) 
   return cwdStabilization;
 }
 
+/** One writer: child daemons share the app support folder but never own core settings. */
+function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | undefined {
+  return config.mode === "primary" ? new CoreSettingsStore(join(config.appSupportDir, "Core", "settings.json")) : undefined;
+}
+
 export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOverrides = {}): ComposeResult {
   const cwdStabilization = stabilizeChildCwd(config, overrides.stabilizeCwd);
 
@@ -275,6 +281,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     hubStatistics,
     pickleClassifier,
     usageLimits: createUsageLimitsService(config),
+    coreSettings: createCoreSettingsStore(config),
     ...mainTaskServerOptions(mainTaskBundle),
   });
   appPickleBridgeRef.current = (request) => server.requestPickleBridgeFromApp(request);

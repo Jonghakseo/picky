@@ -23,6 +23,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, requestId: command.requestId, sessionId: command.sessionId, errorChars: command.errorMessage?.length };
     case "registerAppCapabilities": return { commandId: command.id, type: command.type, capabilities: command.capabilities.join(",") };
     case "listPickySettings": return { commandId: command.id, type: command.type, caller: command.caller };
+    case "getCoreSettings": return { commandId: command.id, type: command.type };
+    case "seedCoreSettings": case "updateCoreSettings": return { commandId: command.id, type: command.type, keys: Object.keys(command.value).sort().join(",") };
     case "getPickySettings":
       return { commandId: command.id, type: command.type, key: command.key, caller: command.caller };
     case "setPickySettings":
@@ -185,7 +187,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
   switch (event.type) {
     case "asyncControlContext": return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId };
     case "asyncTaskCommandResult": return { eventId: event.id, type: event.type, requestId: event.result.requestId, sessionId: event.result.sessionId };
-    case "hello": return { eventId: event.id, type: event.type };
+    case "hello": case "coreSettingsSnapshot": return { eventId: event.id, type: event.type };
     case "quickReply": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };
     case "mainTurnSettled": return { eventId: event.id, type: event.type, contextId: event.contextId };
     case "mainNarrationChunk": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };

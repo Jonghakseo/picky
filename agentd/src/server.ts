@@ -32,6 +32,8 @@ import type { RuntimeAutoRetry } from "./runtime/types.js";
 import { readNewPickleRuntimeDefaults } from "./application/new-pickle-runtime-defaults.js";
 import { SettingsControlBroker, SettingsControlError } from "./features/settings/settings-control-broker.js";
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
+import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
+import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { DebugControlBroker, DebugControlError } from "./features/debug/debug-control-broker.js";
 import { debugCommandHandlers } from "./features/debug/handlers.js";
 import { debugInputModality, recordDaemonTrace, sharedDebugTraceRing } from "./domain/debug-trace-ring.js";
@@ -71,6 +73,8 @@ export interface AgentdServerOptions {
   pickleClassifier?: PickleClassifier;
   /** Primary-only subscription limit checks; absent with the mock runtime. */
   usageLimits?: UsageLimitsPort;
+  /** Primary daemon only: the settings the daemon owns (docs/multi-platform-plan.md 5.3). */
+  coreSettings?: CoreSettingsStore;
   /** Primary-only main-agent Tasks and Pickle delegation decisions; absent with the mock runtime. */
   mainTasks?: MainTasksPort;
   /** Primary daemon with Tasks only: the per-tier model settings and what automatic means. */
@@ -550,6 +554,13 @@ export class AgentdServer {
       completePickleHandoff: (cmd) => this.completePendingPickleHandoff(cmd),
       registerAppCapabilities: (cmd) => this.registerAppCapabilities(ws, cmd.capabilities, cmd.id, cmd.profile),
       ...settingsCommandHandlers({ socket: ws, settingsControl: this.settingsControl, send: (socket, event) => { this.send(socket, event); } }),
+      ...coreSettingsCommandHandlers({
+        socket: ws,
+        store: this.options.coreSettings,
+        isAppOwner: () => this.appCapabilities.get(ws)?.has("settingsControl") === true,
+        send: (socket, event) => { this.send(socket, event); },
+        broadcast: (event) => { this.broadcast(event); },
+      }),
       ...debugCommandHandlers({
         socket: ws,
         debugControl: this.debugControl,

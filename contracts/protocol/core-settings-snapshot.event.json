@@ -1,0 +1,16 @@
+{
+  "id": "event-core-settings-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-18T12:00:00.000Z",
+  "type": "coreSettingsSnapshot",
+  "revision": 3,
+  "settings": {
+    "mainAgent.model": "openai-codex/gpt-5.5",
+    "mainAgent.thinkingLevel": "high",
+    "mainAgent.fastMode": true,
+    "pickleAgent.model": "",
+    "pickleAgent.thinkingLevel": "automatic",
+    "notifications.newPicklesNotifyMainOnCompletion": true,
+    "notifications.newPicklesNotifyMacOSOnCompletion": false
+  }
+}

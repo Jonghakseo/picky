@@ -38,6 +38,7 @@ export function minimalSessionForAppSnapshot(session: PickyAgentSessionParsed): 
     contextUsage: session.contextUsage,
     notifyMainOnCompletion: session.notifyMainOnCompletion,
     notifyMacOSOnCompletion: session.notifyMacOSOnCompletion,
+    unread: session.unread,
     archived: session.archived,
     archivedAt: session.archivedAt,
     pinned: session.pinned,

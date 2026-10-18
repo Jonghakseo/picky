@@ -22,6 +22,7 @@ struct PickySessionMetaPatch: Decodable, Equatable {
     let currentAssistantRun: FieldUpdate<PickyAssistantRunMetadata>
     let notifyMainOnCompletion: FieldUpdate<Bool>
     let notifyMacOSOnCompletion: FieldUpdate<Bool>
+    let unread: FieldUpdate<Bool>
     let archived: FieldUpdate<Bool>
     let archivedAt: FieldUpdate<Date>
     let pinned: FieldUpdate<Bool>
@@ -48,6 +49,7 @@ struct PickySessionMetaPatch: Decodable, Equatable {
         case currentAssistantRun
         case notifyMainOnCompletion
         case notifyMacOSOnCompletion
+        case unread
         case archived
         case archivedAt
         case pinned
@@ -86,6 +88,7 @@ struct PickySessionMetaPatch: Decodable, Equatable {
         currentAssistantRun = try FieldUpdate.decode(from: container, forKey: .currentAssistantRun, allowsClear: true)
         notifyMainOnCompletion = try FieldUpdate.decode(from: container, forKey: .notifyMainOnCompletion, allowsClear: true)
         notifyMacOSOnCompletion = try FieldUpdate.decode(from: container, forKey: .notifyMacOSOnCompletion, allowsClear: true)
+        unread = try FieldUpdate.decode(from: container, forKey: .unread, allowsClear: true)
         archived = try FieldUpdate.decode(from: container, forKey: .archived, allowsClear: true)
         archivedAt = try FieldUpdate.decode(from: container, forKey: .archivedAt, allowsClear: true)
         pinned = try FieldUpdate.decode(from: container, forKey: .pinned, allowsClear: true)
@@ -123,6 +126,7 @@ extension PickySessionMetaPatch {
         currentAssistantRun.apply(to: &metadata.currentAssistantRun)
         notifyMainOnCompletion.apply(to: &metadata.notifyMainOnCompletion)
         notifyMacOSOnCompletion.apply(to: &metadata.notifyMacOSOnCompletion)
+        unread.apply(to: &metadata.unread)
         archived.apply(to: &metadata.archived)
         archivedAt.apply(to: &metadata.archivedAt)
         pinned.apply(to: &metadata.pinned)

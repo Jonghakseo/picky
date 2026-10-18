@@ -51,8 +51,9 @@ const expectedBudgets: Record<FixtureVariant, ReplayBudget> = {
     },
     // W5 publishes terminal meta from the one committed projection, so the existing artifact
     // is present in that metadata frame as well as its legacy granular artifact event.
-    totalEncodedEventBytes: 3_445,
-    maxEncodedEventBytes: 1_534,
+    // Step 1b added `"unread":true,` (14 bytes) to that frame; counts are unchanged.
+    totalEncodedEventBytes: 3_459,
+    maxEncodedEventBytes: 1_548,
   },
   withoutArtifacts: {
     counts: {
@@ -70,8 +71,9 @@ const expectedBudgets: Record<FixtureVariant, ReplayBudget> = {
     },
     // The committed terminal metadata normalizes the same projection one byte shorter than the
     // former patch-before-materialization sequence; event kinds and counts are unchanged.
-    totalEncodedEventBytes: 3_045,
-    maxEncodedEventBytes: 1_347,
+    // Step 1b added `"unread":true,` (14 bytes) to the terminal metadata frame.
+    totalEncodedEventBytes: 3_059,
+    maxEncodedEventBytes: 1_361,
   },
 };
 

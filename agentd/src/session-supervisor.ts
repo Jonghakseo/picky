@@ -52,6 +52,7 @@ import { ScheduledMessageProjector } from "./application/scheduled-message-proje
 import { SessionQueueCommandService, type SessionQueueCommandDeps } from "./application/session-queue-command-service.js";
 import { selfMutatedQueueItems, type SelfQueueMutation } from "./domain/session-queue-commands.js";
 import { isTerminalStatus } from "./domain/session-status.js";
+import { withUnreadAfterCommit } from "./domain/session-unread.js";
 import { countSystemMessages, sameTodoState, shouldReattachBlockedSessionOnStartup } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
 import { nextRevision } from "./domain/session-revision-policy.js";
@@ -883,6 +884,8 @@ export class SessionSupervisor extends EventEmitter {
     return this.mustGet(sessionId);
   }
 
+  /** The user looked at the session on some client: clears the unread mark (domain/session-unread.ts). */
+  async markSessionRead(sessionId: string): Promise<void> { this.mustGet(sessionId); await this.patch(sessionId, { unread: undefined }); }
   /**
    * Permanently deletes an archived Pickle: the user's Delete, and the archive auto-delete at load.
    * Distinct from runtime release, which keeps the record.
@@ -1957,13 +1960,13 @@ export class SessionSupervisor extends EventEmitter {
     const handle = this.runtimeHandles.get(proposed.id);
     const aggregated = aggregateAsyncSession(before, proposed, this.options.enableAsyncTasksForSession?.(proposed.id) === true,
       handle, pendingInput);
-    // Every commit after a model change (picker, cycle, Pi /model, reattach)
-    // passes here, so support follows the live model without per-path hooks.
-    // Without a live handle the last known value is kept.
+    // Every commit after a model change (picker, cycle, Pi /model, reattach) or a status change
+    // passes here, so fast-mode support and the unread mark follow without per-path hooks.
+    // Without a live handle the last known fast-mode support is kept.
     const fastModeSupported = handle?.getFastModeState?.().supported;
-    return fastModeSupported === undefined || fastModeSupported === aggregated.fastModeSupported
+    return withUnreadAfterCommit(before, fastModeSupported === undefined || fastModeSupported === aggregated.fastModeSupported
       ? aggregated
-      : { ...aggregated, fastModeSupported };
+      : { ...aggregated, fastModeSupported });
   }
 
   private async runSessionWrite(sessionId: string, work: () => Promise<void>): Promise<void> {

@@ -3,6 +3,7 @@ import { mergeChangedFiles } from "./changed-files.js";
 import { cleanFinalAnswer, summaryFromFinalAnswer } from "./session-summary.js";
 import { settleActiveTools } from "./tool-activity.js";
 import { isClearableMetaPatchField, metaPatchFields } from "../protocol-session-fields.js";
+import { withUnreadAfterCommit } from "./session-unread.js";
 import type {
   PickyActivitySummary,
   PickyAgentSession,
@@ -96,7 +97,9 @@ export function finalizeTerminalSession(input: TerminalSessionFinalizationInput)
   const eventFinalAnswer = cleanFinalAnswer(event.finalAnswer)
     ?? (event.status === "failed" ? undefined : cleanFinalAnswer(input.runtimeSnapshot.assistantDraft));
   const finalAnswer = eventFinalAnswer;
-  const nextSession: PickyAgentSession = {
+  // Settling is when a session becomes unread, so the planned projection carries the mark the
+  // supervisor's commit aggregation would add anyway (domain/session-unread.ts).
+  const nextSession: PickyAgentSession = withUnreadAfterCommit(currentSession, {
     ...currentSession,
     status: event.status,
     lastSummary: finalAnswer ? summaryFromFinalAnswer(finalAnswer) : event.summary,
@@ -112,7 +115,7 @@ export function finalizeTerminalSession(input: TerminalSessionFinalizationInput)
       finalAnswer,
       changedFiles: mergeChangedFiles(currentSession.changedFiles, extractChangedFilesFromExplicitText(finalAnswer)),
     } : {}),
-  };
+  });
 
   return {
     nextSession,

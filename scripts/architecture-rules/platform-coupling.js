@@ -190,7 +190,7 @@ const SETTINGS_FILE = "Picky/App/Settings/PickySettings.swift";
 const SETTINGS_KEY_OWNER_KINDS = new Map([
   ["core", "agentd owns it from step 1c: the daemon consumes it, or the CLI and other clients need it"],
   ["host", "moves with the Host in step 2: dock layout, recent folders, remote access"],
-  ["launcher", "read before the daemon starts; the process owner keeps it (the Host in step 2)"],
+  ["launcher", "read when a daemon starts, never changed while it runs; the process owner keeps it (the Host in step 2)"],
   ["voice", "speech provider choice and parameters; moves behind the voice port in step 3"],
   ["secret", "API key; moves to Keychain behind the secrets port in step 1d"],
   ["mac-app", "this Mac app only: windows, panels, shortcuts, capture, updates, onboarding"],
@@ -198,7 +198,6 @@ const SETTINGS_KEY_OWNER_KINDS = new Map([
 ]);
 const SETTINGS_KEY_OWNERS = new Map([
   ["defaultCwd", "core"],
-  ["mainAgentCwd", "core"],
   ["disabledBuiltinTools", "core"],
   ["mainAgentModelPattern", "core"],
   ["mainAgentThinkingLevel", "core"],
@@ -207,7 +206,6 @@ const SETTINGS_KEY_OWNERS = new Map([
   ["pickleAgentThinkingLevel", "core"],
   ["taskModelPresets", "core"],
   ["mainAgentDisplayName", "core"],
-  ["archivedPickleAutoDeleteEnabled", "core"],
   ["notifications", "core"],
   ["dockLayout", "host"],
   ["hudDockGroupsExpandedForListDock", "host"],
@@ -216,6 +214,8 @@ const SETTINGS_KEY_OWNERS = new Map([
   ["remoteAccess", "host"],
   ["piBinaryPath", "launcher"],
   ["piCodingAgentDir", "launcher"],
+  ["mainAgentCwd", "launcher"],
+  ["archivedPickleAutoDeleteEnabled", "launcher"],
   ["sttProvider", "voice"],
   ["ttsProvider", "voice"],
   ["ttsEnabled", "voice"],

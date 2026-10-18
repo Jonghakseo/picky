@@ -157,9 +157,9 @@ pre-push에는 넣지 않았다. 모든 push에 Docker를 요구하게 되기 �
 
 | 주인 | 개수 | 옮기는 때 | 예 |
 |---|---|---|---|
-| `core` | 12 | 1c | 메인·Pickle 모델과 사고 수준, 빠른 모드, 기본 cwd, 메인 cwd, 내장 도구 끄기, Task 모델 프리셋, 메인 이름, 보관 Pickle 자동 삭제, 새 Pickle 알림 기본값 |
+| `core` | 10 | 1c | 메인·Pickle 모델과 사고 수준, 빠른 모드, 기본 cwd, 내장 도구 끄기, Task 모델 프리셋, 메인 이름, 새 Pickle 알림 기본값 |
 | `host` | 5 | 2단계 | 독 레이아웃과 그 펼침 이전 표시, 최근·고정 폴더, 원격 접속 |
-| `launcher` | 2 | 2단계 | Pi 실행 파일 경로, Pi 에이전트 폴더. 데몬보다 먼저 읽어야 한다 |
+| `launcher` | 4 | 2단계 | Pi 실행 파일 경로, Pi 에이전트 폴더, 메인 cwd, 보관 Pickle 자동 삭제. 데몬을 띄울 때 읽고 실행 중에는 바꾸지 않는다 |
 | `voice` | 24 | 3단계 | 음성 인식·합성 provider와 그 모델·음성·주소·언어, 단어 힌트 |
 | `secret` | 6 | 1d | Azure·OpenAI·ElevenLabs API 키 |
 | `mac-app` | 33 | 옮기지 않음 | HUD 위치·크기·표시, 단축키, 화면 캡처 범위, 커서·말풍선, 글자 크기, 업데이트, 로그인 항목, 온보딩 |
@@ -194,8 +194,11 @@ CLI에 노출된 설정 10개(`PickySettingsCLIExposure.swift`) 중 7개가 `cor
 
 - 1c-i (완료, `868863fdb`): primary 데몬이 `<app support>/Core/settings.json`에 코어 설정을 저장한다(`agentd/src/features/core-settings/`). 키는 CLI 키 그대로이고, 앱만 첫 값을 넘기거나(`seedCoreSettings`) 바꾼다(`updateCoreSettings`). 바뀌면 모든 클라이언트에 `coreSettingsSnapshot`을 보낸다. 데몬이 가지는 키 목록은 zod 스키마에서 Swift `PickyCoreSettingKey`로 생성한다. 아직 아무도 쓰지 않아 동작은 그대로다.
 - 1c-ii (완료, `93e2590ca`): 앱이 연결할 때 데몬에 값이 없으면 지금 값을 넘기고, 이후 스냅샷을 사본에 반영한다. 사용자가 바꾼 값은 데몬으로 보내고, 데몬은 저장소 값을 메인 에이전트에 적용한다. 앱의 해당 `set*` 밀어 넣기는 없앤다.
-- 1c-iii (완료): CLI·메인 에이전트의 코어 키 get/set과 CLI Pickle 생성의 기본값을 데몬이 직접 처리한다. 접근 규칙, 오류 코드, 결과 모양은 앱의 `PickySettingsCLIExposure`에서 그대로 옮겼다(`agentd/src/features/core-settings/cli-exposure.ts`). 앱 목록에는 Mac 화면 설정 3개만 남고, 앱이 아직 값을 넘기기 전에는 예전처럼 앱이 답한다.
-- 1c-iv: 나머지 코어 키 6개(기본 cwd, 메인 cwd, 내장 도구 끄기, Task 모델 프리셋, 메인 이름, 보관 Pickle 자동 삭제)를 옮긴다. 인코딩과 정규화 규칙이 키마다 달라 따로 한다.
+- 1c-iii (완료, `f1f5577eb`): CLI·메인 에이전트의 코어 키 get/set과 CLI Pickle 생성의 기본값을 데몬이 직접 처리한다. 접근 규칙, 오류 코드, 결과 모양은 앱의 `PickySettingsCLIExposure`에서 그대로 옮겼다(`agentd/src/features/core-settings/cli-exposure.ts`). 앱 목록에는 Mac 화면 설정 3개만 남고, 앱이 아직 값을 넘기기 전에는 예전처럼 앱이 답한다.
+- 1c-iv: 나머지 코어 키를 옮긴다. 인코딩과 정규화 규칙이 키마다 달라 세 커밋으로 나눈다.
+  - 1c-iv-a: 저장소가 파일을 키 단위로 읽는다. 읽을 수 없는 값과 모르는 키만 버리고 나머지는 지킨다. 키가 하나라도 비면 스냅샷에 값을 싣지 않고, 앱이 넘긴 값으로 빈 키만 채운다. 전에는 스키마가 모든 키를 요구해서, 키를 추가한 릴리즈가 기존 파일 전체를 옆으로 치웠다. 메인 cwd와 보관 Pickle 자동 삭제는 `launcher`로 다시 분류했다. 메인 cwd는 데몬을 띄울 때 메인 에이전트 준비에 쓰이고 실행 중에는 바뀌지 않는다. 자동 삭제는 시작할 때 되돌릴 수 없는 삭제를 정하고, 저장소가 없는 child 데몬도 읽는다.
+  - 1c-iv-b: 메인 이름, 내장 도구 끄기.
+  - 1c-iv-c: Task 모델 프리셋, 기본 cwd. 기본 cwd를 바꾸면 `agentd-connection.json`도 다시 쓴다. 지금은 시작할 때만 써서 실행 중에 바꾼 값이 반영되지 않는다.
 
 먼저 옮기는 7개는 CLI에 노출된 코어 키다(메인 모델·사고 수준·빠른 모드, Pickle 모델·사고 수준, 새 Pickle 알림 기본값 2개). 값이 문자열·enum·불리언이라 이관이 단순하고, CLI가 Pickle을 만들 때 앱에 되묻는 값도 이것들이다. 앱의 `settings.json` 키는 지우지 않는다. 사본으로 계속 맞춰 두므로 이전 버전으로 돌아가도 값이 남는다.
 

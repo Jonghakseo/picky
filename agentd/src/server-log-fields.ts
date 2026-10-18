@@ -1,0 +1,303 @@
+/**
+ * Log fields for every protocol command and event. The daemon logs metadata
+ * only: ids, types, counts, and lengths, never message text. Moved out of
+ * server.ts unchanged so the transport file keeps room under its size limit.
+ */
+import { runtimeControlCommandLogFields } from "./domain/runtime-control-log-fields.js";
+import { pluginResourceEventLogFields } from "./features/package/log-fields.js";
+import type { EventEnvelope, parseCommand } from "./protocol.js";
+
+// eslint-disable-next-line complexity, max-lines-per-function -- This exhaustive protocol projection intentionally mirrors every command variant without executing behavior.
+export function commandLogFields(command: ReturnType<typeof parseCommand>): Record<string, string | number | undefined> {
+  switch (command.type) {
+    case "getAsyncControlContext": return { commandId: command.id, type: command.type, sessionId: command.sessionId };
+    case "asyncTaskCommand": return { commandId: command.id, type: command.type, sessionId: command.command.sessionId, requestId: command.command.requestId };
+    case "routeTask":
+    case "createTask":
+    case "createEmptyPickleSession":
+    case "pinPickleSession":
+      return { commandId: command.id, type: command.type, contextId: command.context.id, source: command.context.source, transcriptChars: command.context.transcript?.length, screenshots: command.context.screenshots.length };
+    case "createPickleFromHandoff":
+      return { commandId: command.id, type: command.type, contextId: command.context.id, source: command.context.source, titleChars: command.title.length, instructionChars: command.instructions.length, cwd: command.cwd };
+    case "completePickleHandoff":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, sessionId: command.sessionId, errorChars: command.errorMessage?.length };
+    case "registerAppCapabilities": return { commandId: command.id, type: command.type, capabilities: command.capabilities.join(",") };
+    case "listPickySettings": return { commandId: command.id, type: command.type, caller: command.caller };
+    case "getPickySettings":
+      return { commandId: command.id, type: command.type, key: command.key, caller: command.caller };
+    case "setPickySettings":
+      return { commandId: command.id, type: command.type, key: command.key, toggle: command.toggle ? 1 : 0, displayId: command.displayId, caller: command.caller };
+    case "completePickySettingsRequest":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode, errorChars: command.errorMessage?.length };
+    // Debug commands log shape only: the injected text itself never reaches the log.
+    case "debugApp":
+      return { commandId: command.id, type: command.type, action: command.action, textChars: command.text?.length };
+    case "completeDebugApp":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode, errorChars: command.errorMessage?.length };
+    case "publishDebugTrace":
+      return { commandId: command.id, type: command.type, records: command.records.length };
+    case "readDebugTrace":
+      return { commandId: command.id, type: command.type, afterSequence: command.afterSequence, limit: command.limit };
+    case "whoami": case "validateCliCaller":
+      return { commandId: command.id, type: command.type, sessionId: command.callerContext.sessionId };
+    case "renamePickle": case "renameSession": case "renameStoredPickle":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, titleChars: command.title.length };
+    case "completePickleBridgeRequest":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, sessions: command.sessions?.length, sessionId: command.session?.id, delivered: command.delivered === undefined ? undefined : command.delivered ? 1 : 0, errorChars: command.errorMessage?.length };
+    case "submitMainFromExternal":
+      return { commandId: command.id, type: command.type, textChars: command.text.length, captureContext: command.captureContext ? 1 : 0, cwd: command.cwd };
+    case "createPickleFromExternal":
+      return { commandId: command.id, type: command.type, titleChars: command.title.length, instructionChars: command.instructions.length, captureContext: command.captureContext ? 1 : 0, cwd: command.cwd };
+    case "createPickleFromMain":
+      return { commandId: command.id, type: command.type, titleChars: command.title.length, instructionChars: command.instructions.length, cwd: command.cwd, caller: command.caller };
+    case "controlPushToTalkFromExternal":
+      return { commandId: command.id, type: command.type, action: command.action };
+    case "completePushToTalkControlRequest":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, errorChars: command.errorMessage?.length };
+    case "completeExternalEntryRequest":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, hasContext: command.context ? 1 : 0, errorChars: command.errorMessage?.length };
+    case "completeDockGroupsRequest":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, groups: command.groups?.length, errorChars: command.errorMessage?.length };
+    case "manageDockGroups":
+      return { commandId: command.id, type: command.type, action: command.groupAction, groupId: command.groupId, sessions: command.sessionIds?.length, caller: command.caller };
+    case "notifyMainOfPickleCompletion":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, completionId: command.completionId, promptChars: command.prompt.length, cwd: command.cwd };
+    case "followUp":
+    case "steer":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, textChars: command.text.length, contextId: command.context?.id, screenshots: command.context?.screenshots.length };
+    case "setNotifyMainOnCompletion": case "setNotifyMacOSOnCompletion":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, enabled: command.enabled ? 1 : 0 };
+    case "setSessionArchived":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, archived: command.archived ? 1 : 0 };
+    case "setGlobalModelScope":
+      return { commandId: command.id, type: command.type, mode: command.mode, patterns: command.patterns?.length, expectedRevision: command.expectedRevision };
+    case "deleteSession": case "deletePickle": case "getPickle": case "awaitPickleSessionTerminal":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, caller: command.caller };
+    case "controlPickle":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, action: command.pickleAction, textChars: command.text?.length, caller: command.caller };
+    case "setPickleArchived":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, archived: command.archived ? 1 : 0, caller: command.caller };
+    case "setPickleNotifications":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, notifyMain: command.notifyMainOnCompletion === undefined ? undefined : command.notifyMainOnCompletion ? 1 : 0, notifyMacOS: command.notifyMacOSOnCompletion === undefined ? undefined : command.notifyMacOSOnCompletion ? 1 : 0, caller: command.caller };
+    case "cycleSessionThinkingLevel": case "listSessionRuntimeOptions": case "setSessionModel": case "setSessionThinkingLevel": case "setSessionFastMode": case "cycleSessionModel":
+      return runtimeControlCommandLogFields(command);
+    case "clearQueue":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, kind: command.kind };
+    case "removeQueuedInput": case "sendQueuedFollowUpNow":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, itemId: command.itemId };
+    case "editQueuedFollowUp":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, itemId: command.itemId, textChars: command.text.length };
+    case "scheduleMessage":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, textChars: command.text.length, delayMs: command.delayMs };
+    case "cancelScheduledMessage": case "sendScheduledMessageNow":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, scheduledId: command.scheduledId };
+    case "editScheduledMessage":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, scheduledId: command.scheduledId, textChars: command.text.length };
+    case "syncTerminalSession":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, baselinePiMessageId: command.baselinePiMessageId };
+    case "setTerminalSessionTailEnabled":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, enabled: command.enabled ? 1 : 0 };
+    case "abort":
+    case "getSessionProjectionSnapshot":
+    case "listSlashCommands":
+    case "getAutocompleteCapabilities":
+    case "listRewindTargets":
+    case "getToolHistoryDetail":
+    case "getSessionDiff":
+    case "getSessionGitSummary":
+    case "duplicatePickleSession":
+    case "markSessionRead":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId };
+    case "autocompleteQuery":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, generation: command.generation, lines: command.lines.length, draftRevision: command.draftRevision };
+    case "autocompleteApply":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, generation: command.generation, lines: command.lines.length, draftRevision: command.draftRevision, itemChars: command.item.value.length };
+    case "rewindSession":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, entryId: command.entryId };
+    case "answerExtensionUi":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, requestId: command.requestId };
+    case "answerMainExtensionUi":
+      return { commandId: command.id, type: command.type, requestId: command.requestId };
+    case "getPiOAuthStatus": case "signInPiOAuth": case "signOutPiOAuth":
+      return { commandId: command.id, type: command.type, providerId: command.providerId };
+    case "answerPiOAuthPrompt":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, promptId: command.promptId, cancelled: command.cancelled ? 1 : 0, valueChars: command.value?.length };
+    case "cancelPiOAuth":
+      return { commandId: command.id, type: command.type, requestId: command.requestId };
+    case "installPackage": case "setupPackage":
+    case "removePackage":
+    case "updatePackage":
+      return { commandId: command.id, type: command.type, sourceChars: command.source.length };
+    case "checkPackageUpdates": return { commandId: command.id, type: command.type };
+    case "listMcpServers": return { commandId: command.id, type: command.type };
+    case "addMcpServer": return { commandId: command.id, type: command.type, name: command.name, pickyScope: command.pickyScope, configChars: command.configJson.length };
+    case "updateMcpServer":
+      return { commandId: command.id, type: command.type, name: command.name, enabled: command.enabled === undefined ? undefined : (command.enabled ? 1 : 0), pickyScope: command.pickyScope };
+    case "removeMcpServer": case "signInMcpServer": case "signOutMcpServer":
+      return { commandId: command.id, type: command.type, name: command.name };
+    case "inspectPackageConflicts": return { commandId: command.id, type: command.type, sources: command.sources.length };
+    case "listPluginResources": return { commandId: command.id, type: command.type, hasFolder: command.cwd ? 1 : 0 };
+    case "setPluginResourceEnabled":
+      return { commandId: command.id, type: command.type, kind: command.resourceKind, enabled: command.enabled ? 1 : 0, idChars: command.resourceId.length };
+    case "setDefaultCwd":
+      return { commandId: command.id, type: command.type, cwdChars: command.defaultCwd.length };
+    case "setMainAgentModel":
+      return { commandId: command.id, type: command.type, modelPatternChars: command.mainAgentModelPattern.length };
+    case "setDisabledBuiltinTools":
+      return { commandId: command.id, type: command.type, count: command.disabledBuiltinTools.length };
+    case "setMainAgentTTSEnabled":
+      return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
+    case "getUsageLimits":
+      return { commandId: command.id, type: command.type, force: command.force ? 1 : 0 };
+    case "controlMainTask":
+      return { commandId: command.id, type: command.type, taskId: command.taskId, action: command.action };
+    case "resolveMainDelegation":
+      return { commandId: command.id, type: command.type, decisionId: command.decisionId, choice: command.choice };
+    case "setMainTaskModelPresets":
+      return { commandId: command.id, type: command.type, tiers: Object.keys(command.taskModelPresets).length };
+    case "getMainTaskModelPresets":
+      return { commandId: command.id, type: command.type };
+    case "getHubStatistics":
+    case "resetHubStatistics":
+    case "configureHubStatistics":
+      return { commandId: command.id, type: command.type, classificationEnabled: command.type === "configureHubStatistics" ? (command.classificationEnabled ? 1 : 0) : undefined };
+    case "listPickles":
+    case "listDockGroups":
+    case "listMainMessages":
+    case "listMainAgentModels":
+    case "resetMainAgent":
+    case "abortMainAgent":
+    case "reloadPlugins":
+    case "reloadPiAuthentication":
+      return { commandId: command.id, type: command.type };
+    case "setMainAgentThinkingLevel":
+      return { commandId: command.id, type: command.type, mainAgentThinkingLevel: command.mainAgentThinkingLevel };
+    case "setMainAgentFastMode":
+      return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
+    // The name is user-chosen text, so the log carries its size only.
+    case "setMainAgentDisplayName":
+      return { commandId: command.id, type: command.type, nameChars: command.mainAgentDisplayName.length };
+  }
+}
+
+// eslint-disable-next-line complexity -- This exhaustive protocol projection intentionally mirrors every event variant without executing behavior.
+export function eventLogFields(event: EventEnvelope): Record<string, string | number | undefined> {
+  switch (event.type) {
+    case "asyncControlContext": return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId };
+    case "asyncTaskCommandResult": return { eventId: event.id, type: event.type, requestId: event.result.requestId, sessionId: event.result.sessionId };
+    case "hello": return { eventId: event.id, type: event.type };
+    case "quickReply": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };
+    case "mainTurnSettled": return { eventId: event.id, type: event.type, contextId: event.contextId };
+    case "mainNarrationChunk": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };
+    case "mainVisualNarrationSegmentPrepared":
+      return { eventId: event.id, type: event.type, contextId: event.identity.contextId, turnToken: event.identity.turnToken, ordinal: event.identity.ordinal, visualKind: event.visual.kind };
+    case "mainVisualNarrationSegmentSentence":
+      return { eventId: event.id, type: event.type, contextId: event.identity.contextId, turnToken: event.identity.turnToken, ordinal: event.identity.ordinal, sentenceIndex: event.index, textChars: event.text.length };
+    case "mainVisualNarrationSegmentCommitted":
+      return { eventId: event.id, type: event.type, contextId: event.identity.contextId, turnToken: event.identity.turnToken, ordinal: event.identity.ordinal, sentenceCount: event.sentenceCount, textChars: event.text?.length ?? 0 };
+    case "mainMessagesSnapshot": return { eventId: event.id, type: event.type, messages: event.messages.length };
+    case "mainMessageAppended":
+      return { eventId: event.id, type: event.type, role: event.message.role, textChars: event.message.text.length };
+    case "mainAgentModelsSnapshot": return { eventId: event.id, type: event.type, models: event.models.length };
+    case "sessionRuntimeOptionsSnapshot": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, models: event.models.length, thinkingLevels: event.thinkingLevels.length };
+    case "mainActivityUpdated":
+      return { eventId: event.id, type: event.type, kind: event.activity?.kind, tool: event.activity?.toolName, status: event.activity?.status };
+    case "mainExtensionUiCancelled":
+      return { eventId: event.id, type: event.type, requestId: event.requestId };
+    case "piOAuthStatus":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, providerId: event.providerId, configured: event.configured ? 1 : 0 };
+    case "piOAuthUrlRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, providerId: event.providerId, hasUserCode: event.userCode ? 1 : 0 };
+    case "piOAuthPromptRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, providerId: event.providerId, promptId: event.promptId, promptType: event.promptType, options: event.options?.length };
+    case "piAuthenticationReloaded":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, reloadedHandles: event.reloadedHandleCount };
+    case "mainAgentSessionInfoUpdated":
+      return { eventId: event.id, type: event.type, hasSessionFile: event.sessionFilePath ? 1 : 0, hasCwd: event.cwd ? 1 : 0 };
+    case "pickleSessionsSnapshot": return { eventId: event.id, type: event.type, commandId: event.commandId, sessions: event.sessions.length };
+    case "pickleSessionUpdated": return { eventId: event.id, type: event.type, commandId: event.commandId, sessionId: event.session.id, status: event.session.status };
+    case "sessionProjectionTransaction": case "sessionProjectionSnapshot":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, revision: event.revision };
+    case "sessionProjectionBootstrapComplete": return { eventId: event.id, type: event.type, epoch: event.epoch, bootstrapId: event.bootstrapId, sessionCount: event.sessionIds.length };
+    case "sessionResourcesReloaded":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId };
+    case "pluginsReloaded":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, pickyReloaded: event.pickyReloaded ? 1 : 0, pickleReloadedCount: event.pickleReloadedCount, pickleAbortedCount: event.pickleAbortedCount, pickleDeferredCount: event.pickleDeferredCount, failedCount: event.failedCount ?? 0 };
+    case "hubStatisticsResult":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
+    case "usageLimitsResult":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
+    case "mainTasksUpdated":
+      return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
+    case "mainTaskModelPresets":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
+    case "mcpServerList": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, servers: event.servers.length, configErrors: event.configErrors.length };
+    case "mcpServerOperationCompleted":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, name: event.name, ok: event.ok ? 1 : 0, errorCode: event.errorCode };
+    case "packageUpdatesAvailable": return { eventId: event.id, type: event.type, commandId: event.commandId, sources: event.sources.length };
+    case "packageConflicts": return { eventId: event.id, type: event.type, commandId: event.commandId, conflicts: event.conflicts.length, failed: event.failed ? 1 : 0 };
+    case "packageOperationProgress":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sourceChars: event.source.length, messageChars: event.message.length };
+    case "packageOperationCompleted":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sourceChars: event.source.length, ok: event.ok ? 1 : 0, errorChars: event.errorMessage?.length };
+    case "pluginResourceList": case "pluginResourceOperationCompleted": return pluginResourceEventLogFields(event);
+    case "toolHistoryDetailResult": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, status: event.status, textChars: event.text?.length };
+    case "mainExtensionUiRequested": case "extensionUiRequest":
+      return { eventId: event.id, type: event.type, sessionId: event.request.sessionId, requestId: event.request.id, method: event.request.method };
+    case "pointerOverlayRequested":
+      return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId };
+    case "annotationOverlayRequested":
+      return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId, mode: event.request.mode, annotations: event.request.annotations.length };
+    case "pickleHandoffRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
+    case "pickleBridgeRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sessionId: event.sessionId, textChars: event.text?.length, promptChars: event.prompt?.length, cwd: event.cwd };
+    case "externalEntryRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, kind: event.kind, textChars: event.text?.length, titleChars: event.title?.length, instructionChars: event.instructions?.length, cwd: event.cwd };
+    case "externalEntryAck":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.kind, sessionId: event.sessionId, contextId: event.contextId, errorChars: event.errorMessage?.length };
+    case "externalEntryAccepted":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.kind, sessionId: event.sessionId, contextId: event.contextId, group: event.group };
+    case "dockGroupsRequested": return { eventId: event.id, type: event.type, requestId: event.requestId };
+    case "dockGroupsSnapshot":
+      return { eventId: event.id, type: event.type, groups: event.groups.length };
+    case "pickySettingsRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, action: event.action, key: event.key, caller: event.caller };
+    case "debugAppRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, commandId: event.commandId, action: event.action, textChars: event.text?.length };
+    case "debugAppResult": return { eventId: event.id, type: event.type, commandId: event.commandId, requestId: event.requestId, resultKeys: Object.keys(event.result).length };
+    case "debugTrace": return { eventId: event.id, type: event.type, commandId: event.commandId, instanceId: event.instanceId, records: event.records.length, nextSequence: event.nextSequence, truncated: event.truncated ? 1 : 0 };
+    case "pushToTalkControlRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, action: event.action };
+    case "pushToTalkControlAck":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, action: event.action };
+    case "slashCommandsSnapshot":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, commands: event.commands.length };
+    case "autocompleteCapabilitiesSnapshot":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, generation: event.generation, triggers: event.triggerCharacters.length };
+    case "autocompleteSuggestionsSnapshot":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, generation: event.generation, draftRevision: event.draftRevision, suggestions: event.items.length };
+    case "autocompleteCompletionApplied":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, generation: event.generation, draftRevision: event.draftRevision, lines: event.lines.length };
+    case "rewindTargetsSnapshot":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, targets: event.targets.length };
+    case "sessionDiffResult":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, view: event.view, isGitRepo: event.isGitRepo ? 1 : 0, files: event.files.length, errorChars: event.errorMessage?.length };
+    case "sessionGitSummaryResult":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, isGitRepo: event.isGitRepo ? 1 : 0, ahead: event.aheadCount, behind: event.behindCount };
+    case "sessionRewound":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, editorTextChars: event.editorText?.length, removedIds: event.removedIds.length };
+    case "sessionReplyWritingUpdated":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, writing: event.writing ? 1 : 0 };
+    case "sessionToolCallPreparingUpdated":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, preparing: event.preparing ? 1 : 0 };
+    case "sessionAutoRetryUpdated":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, attempt: event.retry?.attempt, maxAttempts: event.retry?.maxAttempts, errorCode: event.retry?.errorCode, errorChars: event.retry?.errorMessage.length };
+    case "terminalSessionSyncOutcome":
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, baselineFound: event.baselineFound ? 1 : 0, importedMessageCount: event.importedMessageCount };
+    case "error":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, code: event.code };
+    case "cliIdentity":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.identity.kind };
+    case "pickySettingsAck": case "ack":
+      return { eventId: event.id, type: event.type, commandId: event.commandId };
+  }
+}

@@ -15,9 +15,9 @@ Picky 계정 신원 확인용 백엔드입니다. Cloudflare Workers에서 [Bett
 
 두 프로젝트의 OAuth 앱 이름도 각각 `Picky Development`, `Picky`입니다. Google 프로젝트 ID는 [생성 후 바꿀 수 없으므로](https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects) 기존 값을 유지합니다. Firebase Auth는 사용하지 않습니다.
 
-두 앱 모두 External / Testing 상태이며 소유자 계정을 테스트 사용자로 등록했습니다. 권한은 `openid`, `userinfo.email`, `userinfo.profile`만 등록했습니다. 홈페이지와 개인정보처리방침 주소는 `https://picky.day/`, `https://picky.day/privacy/`, 승인 도메인은 `picky.day`입니다. 브랜드 검증은 제출하지 않았습니다. 운영 프로젝트의 기존 `czcz-WC` 클라이언트와 이전 승인 도메인은 삭제하지 않았고, 새 Picky 클라이언트는 별도 자격 증명을 사용합니다.
+권한은 `openid`, `userinfo.email`, `userinfo.profile`만 등록했습니다. 홈페이지와 개인정보처리방침 주소는 `https://picky.day/`, `https://picky.day/privacy/`, 승인 도메인은 `picky.day` 하나입니다. 개발 앱은 External / Testing 상태로 소유자 계정만 테스트 사용자입니다. 운영 앱은 2026-10-18에 In production으로 게시해 모든 Google 계정이 로그인할 수 있고, 같은 날 브랜드 검증을 자동 검토로 통과해 게시했습니다. 계정 선택 화면에 앱 이름 `Picky`가 표시됩니다. 운영 프로젝트에 남아 있던 2020년 클라이언트 `czcz-WC`(마지막 사용 2020-09-21)는 삭제했고(30일간 deleted credentials에서 복구 가능), 그 클라이언트가 쓰던 `hopto.org` 승인 도메인 2개도 지웠습니다. 앱 로고는 올리지 않았습니다. 로고를 추가하면 브랜드 검증을 다시 받아야 합니다.
 
-Cloudflare D1 `picky-backend-auth`에 `0001_init.sql`을 적용했습니다. ID는 `wrangler.jsonc`에 기록했습니다. 2026-10-18에 Worker `picky-backend`를 `https://api.picky.day`(커스텀 도메인)로 배포하고 운영 시크릿 3개를 `secret_text`로 등록했습니다. Google OAuth 앱은 아직 Testing 상태라 테스트 사용자만 로그인할 수 있습니다. Mac 앱과 PWA는 변경하지 않았습니다.
+Cloudflare D1 `picky-backend-auth`에 `0001_init.sql`을 적용했습니다. ID는 `wrangler.jsonc`에 기록했습니다. 2026-10-18에 Worker `picky-backend`를 `https://api.picky.day`(커스텀 도메인)로 배포하고 운영 시크릿 3개를 `secret_text`로 등록했습니다. 운영 Google OAuth 앱은 In production입니다. Mac 앱과 PWA는 아직 이 백엔드에 연결하지 않았습니다.
 
 현재 개발 머신에만 있는 파일은 다음과 같습니다. 모두 Git에서 제외하며 파일 권한은 `0600`, `.secrets/` 디렉터리는 `0700`입니다.
 
@@ -123,6 +123,7 @@ pnpm run dev                     # http://localhost:8787
 - rate limit: 주소별 분당 10회 제한과 D1 카운터, 클라이언트 주소가 없으면 거부
 - 닫힌 설정: 시크릿, URL, origin 목록이 빠지거나 틀리면 503
 - 코드 흐름 한정: 직접 ID 토큰 제출, 추가 Google 권한·offline access 요청 거부
+- 정리 작업: 만료된 세션·끝내지 않은 로그인·하루 지난 rate limit 행 삭제, 유효한 세션과 진행 중인 로그인은 유지
 
 ### 실제 Google 검증 (2026-10-18)
 
@@ -151,11 +152,11 @@ pnpm run dev                     # http://localhost:8787
 
 ## 운영 배포와 확인
 
-2026-10-18에 처음 배포했습니다. 공개 로그인 전환(OAuth 앱을 In production으로 바꾸기)은 하지 않았습니다.
+2026-10-18에 처음 배포했고, 같은 날 개인정보처리방침 반영, 브랜드 검증, OAuth 앱 In production 게시까지 마쳤습니다.
 
 | 항목 | 상태 |
 | --- | --- |
-| Worker | `picky-backend`, 커스텀 도메인 `api.picky.day`. 현재 version `c6500bea`. `workers.dev`와 미리보기 URL은 꺼져 있습니다. |
+| Worker | `picky-backend`, 커스텀 도메인 `api.picky.day`. `workers.dev`와 미리보기 URL은 꺼져 있습니다. |
 | 시크릿 | `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (`secret_text`). 값은 `.secrets/worker-production.json`과 같고 개발용과 다릅니다. |
 | D1 | `picky-backend-auth`, 적용된 마이그레이션 `0001_init.sql` |
 | 배포 후 점검 | `GET /health` 200, 로그인 전 `GET /api/me` 401. DNS를 새로 만들었으므로 `picky-day`의 `pnpm run check:distribution`(다운로드·업데이트 피드)도 통과를 확인했습니다. |
@@ -193,11 +194,15 @@ cf d1 query "$D1" --profile picky --sql 'DELETE FROM "user" WHERE id = ?' --para
 
 특정 사용자를 모든 기기에서 로그아웃시키려면 `DELETE FROM "session" WHERE userId = ?`를 씁니다. 쿠키 캐시를 쓰지 않으므로 다음 요청부터 401입니다.
 
-### 공개 전 남은 일
+### 공개 상태와 남은 일
 
-공개 전에는 `picky.day/privacy/`에 계정 데이터(이메일·이름·프로필 이미지·Google 계정 식별자), 세션의 IP·user-agent, Cloudflare 저장, 보관 기간과 삭제 방법을 반영해야 합니다. 현재 공개 정책은 이 계정 백엔드를 설명하지 않습니다. 운영 프로젝트의 미사용 OAuth 클라이언트·이전 승인 도메인도 점검한 뒤, [브랜드 검증](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)과 도메인 소유권 확인을 진행합니다. 기본 신원 범위만 쓰더라도 브랜드 표시 검증은 별개입니다. 계정 삭제 때 Google 재인증을 강제하는 것(예: `prompt=login` 또는 `max_age`)도 남은 일입니다.
+- 개인정보처리방침: `picky-day/src/content/docs/privacy.md`와 `ko/privacy.md`의 "Picky 계정(선택)" 절이 받는 정보, 기록하는 정보, 저장하지 않는 정보, Limited Use 준수, 저장 위치, 보관 기간, 로그아웃과 삭제 방법을 설명합니다. 이 백엔드의 수집 항목이나 보관 기간을 바꾸면 그 절도 함께 고치고 `picky.day`를 다시 배포합니다.
+- 삭제 요청: 사용자 화면이 아직 없으므로 공식 경로는 Picky Hub의 **피드백 보내기** 요청입니다. 요청을 받으면 아래 "운영자가 계정을 확인하거나 지울 때" 절차로 지웁니다.
+- 브랜드: 앱 이름, 홈페이지, 개인정보처리방침, 승인 도메인, 지원 이메일을 바꾸면 Google 콘솔 Branding 페이지에서 다시 검증·게시해야 합니다. 검증은 [Google 문서](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification) 절차를 따릅니다.
+- 클라이언트를 붙일 때는 웹의 정확한 origin만 `ALLOWED_ORIGINS`에 추가하고 다시 배포합니다. 로그인 버튼은 [Google 로그인 브랜딩 가이드](https://developers.google.com/identity/branding-guidelines)를 따릅니다.
+- 계정 삭제 때 Google 재인증을 강제하는 것(예: `prompt=login` 또는 `max_age`)은 아직 하지 않았습니다.
 
-클라이언트를 붙일 때는 웹의 정확한 origin만 `ALLOWED_ORIGINS`에 추가하고 다시 배포합니다. 개인정보처리방침과 브랜드 준비까지 끝낸 뒤 운영 OAuth를 In production으로 전환합니다. 참고 문서: [D1 명령](https://developers.cloudflare.com/d1/wrangler-commands/), [Worker 시크릿](https://developers.cloudflare.com/workers/configuration/secrets/).
+참고 문서: [D1 명령](https://developers.cloudflare.com/d1/wrangler-commands/), [Worker 시크릿](https://developers.cloudflare.com/workers/configuration/secrets/).
 
 ## 클라이언트를 붙일 때 알아 둘 점
 
@@ -210,7 +215,7 @@ cf d1 query "$D1" --profile picky --sql 'DELETE FROM "user" WHERE id = ?' --para
 
 - Better Auth 1.7.10의 Google 코드 흐름은 토큰 엔드포인트에서 TLS로 직접 받은 ID 토큰의 서명과 `aud`를 다시 검증하지 않고 프로필을 읽습니다. 현재는 이 공급자 응답과 클라이언트 시크릿·PKCE로 보호한 코드 교환을 신뢰합니다. 직접 ID 토큰 제출은 별도로 차단했으며, 독립적인 ID 토큰 검증을 구현했다고 보장하지 않습니다.
 - 세션에는 Better Auth 기본대로 IP와 user-agent가 저장됩니다.
-- 만료된 `verification` 행(끝내지 않은 로그인)과 `rateLimit` 행은 아직 자동으로 지우지 않습니다. 만료된 `session` 행도 그 쿠키가 다시 제시될 때만 지워지므로, 쓰지 않는 기기의 행(IP, user-agent 포함)은 정리 작업이 생기기 전까지 D1에 남습니다. cron 트리거가 없습니다.
+- 매일 03:17 KST(cron `17 18 * * *`, UTC) 정리 작업이 만료된 `session`, 만료된 `verification`(끝내지 않은 로그인), 하루 지난 `rateLimit` 행을 지웁니다(`src/cleanup.ts`). 그래서 만료된 세션은 최대 하루 더 남을 수 있습니다. Cloudflare는 계정에 `workers.dev` 하위 도메인이 있어야 cron을 등록해 주므로 계정 하위 도메인 `picky-day`를 만들었습니다. `picky-day`와 `picky-backend` 모두 `workers.dev` 노출은 꺼져 있고(`workers_dev: false`), 이 설정을 켜지 마세요.
 - 계정을 삭제해도 사용자의 Google 계정에 있는 Picky 접근 권한은 취소되지 않습니다. Google 토큰을 저장하지 않으므로 서버에서 취소할 수 없고, 사용자가 Google 계정 설정에서 직접 제거해야 합니다.
 - `/health`는 인증과 rate limit 없이 D1을 읽습니다.
 - `get-session`에는 인증 경로의 기본 한도(분당 120회)를 적용합니다. `/api/me`와 `/api/me/sessions*`는 Better Auth 경로가 아니라서 D1 rate limit 대상이 아닙니다. 모두 유효한 세션이 있어야 동작합니다.

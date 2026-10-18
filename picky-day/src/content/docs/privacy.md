@@ -1,10 +1,10 @@
 ---
 title: Privacy
-description: What the Picky website and the Picky app collect.
+description: What the Picky app, the optional Picky account, and the Picky website collect.
 lastUpdated: 2026-10-18
 ---
 
-Picky is a local-first app, and this notice keeps the app and the website apart because they behave differently.
+Picky is a local-first app, and this notice keeps the app, the optional account, and the website apart because they behave differently.
 
 ## The Picky app
 
@@ -15,6 +15,18 @@ The app contacts Picky-operated addresses only in these cases:
 - **Update checks**: Picky reads `https://dl.picky.day/appcast.xml` every 4 hours, or when you choose **Check Now**, and downloads the update when you choose **Update**. These requests reach Cloudflare, which serves `dl.picky.day`, with your IP address and the app version, like any web request.
 - **Feedback**: when you choose **Send feedback** in Picky Hub, your message, the attachments you add, and, if you leave them on, masked diagnostics are posted to the maintainer's Slack workspace. Nothing is sent until you choose **Send**.
 - **Phone access**: off by default. When you turn it on, traffic goes between your own devices over the network path you set up (your Tailscale tailnet or Cloudflare Tunnel). Optional notifications go through your browser's push service.
+
+## Picky account (optional)
+
+A Picky account is optional, and the Picky app works the same without one. When you sign in with Google, `api.picky.day` confirms who you are.
+
+- **What we receive from Google**: your Google account identifier, email address, name, and profile picture URL. Picky requests only the `openid`, `email`, and `profile` scopes.
+- **What we record with it**: for each sign-in session, your IP address, browser details (user agent), and when the session was created and expires. We use these to show where you are signed in and to protect sign-in. To limit bursts of sign-in requests, we also briefly count requests per IP address.
+- **What we do not keep**: Picky does not store Google access, refresh, or ID tokens, and it does not access your Gmail, Drive, Calendar, or other Google account data.
+- **Use and sharing**: we use this information only to sign you in and manage your account. We do not use it for advertising, sell it, use it for analytics or AI model training, or transfer it to anyone else. Picky's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+- **Where it is stored**: in a Cloudflare D1 database.
+- **How long we keep it**: account information stays until you delete the account. Sessions expire after 7 days, and a daily cleanup job deletes expired sessions. The same job deletes unfinished sign-in records once they expire and per-IP request counts after a day.
+- **Signing out and deletion**: signing out deletes that session on the server right away. To delete your account, ask through **Send feedback** in Picky Hub; we delete the account, its Google link, and every session. Picky holds no Google token, so remove the Google-side connection yourself under [Third-party apps & services](https://myaccount.google.com/connections) in your Google Account.
 
 ## This website
 

@@ -1,5 +1,6 @@
 import { routeAccount } from "./account.ts";
 import { createAuth } from "./auth.ts";
+import { deleteExpiredRows } from "./cleanup.ts";
 import { type BackendConfig, loadConfig } from "./config.ts";
 import type { BackendEnv } from "./env.ts";
 import { isStateChanging, json, preflight, withBaselineHeaders, withCors } from "./http.ts";
@@ -29,6 +30,11 @@ export default {
 			console.error("Unhandled backend error", error instanceof Error ? error.name : "unknown");
 			return json({ error: "internal_error" }, 500);
 		}
+	},
+
+	/** Daily cron (see `triggers` in wrangler.jsonc). Logs counts only. */
+	async scheduled(_controller: ScheduledController, env: BackendEnv): Promise<void> {
+		console.log("Expired rows deleted", await deleteExpiredRows(env.DB));
 	},
 } satisfies ExportedHandler<BackendEnv>;
 

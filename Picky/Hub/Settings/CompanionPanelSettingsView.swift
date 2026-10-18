@@ -1568,25 +1568,25 @@ struct CompanionPanelSettingsView: View {
 
     private func commitVoiceField() {
         viewModel.settings.azureOpenAIEndpoint = azureSTTEndpointDraft
-        viewModel.settings.azureOpenAIAPIKey = azureSTTAPIKeyDraft
+        saveVoiceKey(azureSTTAPIKeyDraft, for: .azureOpenAIAPIKey)
         viewModel.settings.azureOpenAITTSEndpoint = azureTTSEndpointDraft
-        viewModel.settings.azureOpenAITTSAPIKey = azureTTSAPIKeyDraft
+        saveVoiceKey(azureTTSAPIKeyDraft, for: .azureOpenAITTSAPIKey)
         viewModel.settings.azureOpenAITTSVoice = azureTTSVoiceDraft
         viewModel.settings.azureSTTPreferredLanguage = azureLanguageDraft
-        viewModel.settings.openAITTSAPIKey = openAITTSAPIKeyDraft
+        saveVoiceKey(openAITTSAPIKeyDraft, for: .openAITTSAPIKey)
         viewModel.settings.openAITTSVoice = openAITTSVoiceDraft
         viewModel.settings.openAITTSModel = openAITTSModelDraft
         viewModel.settings.openAITTSBaseURL = openAITTSBaseURLDraft
-        viewModel.settings.openAISTTAPIKey = openAISTTAPIKeyDraft
+        saveVoiceKey(openAISTTAPIKeyDraft, for: .openAISTTAPIKey)
         viewModel.settings.openAISTTModel = openAISTTModelDraft
         viewModel.settings.openAISTTPreferredLanguage = openAISTTLanguageDraft
         viewModel.settings.openAISTTBaseURL = openAISTTBaseURLDraft
-        viewModel.settings.elevenLabsTTSAPIKey = elevenLabsTTSAPIKeyDraft
+        saveVoiceKey(elevenLabsTTSAPIKeyDraft, for: .elevenLabsTTSAPIKey)
         viewModel.settings.elevenLabsTTSVoiceID = elevenLabsTTSVoiceIDDraft
         viewModel.settings.elevenLabsTTSModel = elevenLabsTTSModelDraft
         viewModel.settings.elevenLabsTTSOutputFormat = elevenLabsTTSOutputFormatDraft
         viewModel.settings.elevenLabsTTSBaseURL = elevenLabsTTSBaseURLDraft
-        viewModel.settings.elevenLabsSTTAPIKey = elevenLabsSTTAPIKeyDraft
+        saveVoiceKey(elevenLabsSTTAPIKeyDraft, for: .elevenLabsSTTAPIKey)
         viewModel.settings.elevenLabsSTTModel = elevenLabsSTTModelDraft
         viewModel.settings.elevenLabsSTTLanguage = elevenLabsSTTLanguageDraft
         if groqSTTAPIKeyDraft != (PickySecretStore.shared.secret(for: .groqSTTAPIKey) ?? "") {
@@ -1594,6 +1594,14 @@ struct CompanionPanelSettingsView: View {
         }
         viewModel.settings.sttVocabulary = sttVocabularyDraft
         saveImmediately(for: .voice)
+    }
+
+    /// Keys reach the Keychain before the save below, whose notification rebuilds the voice stack.
+    private func saveVoiceKey(_ draft: String, for secret: PickyVoiceSecret) {
+        PickyVoiceSecrets.saveIfChanged(draft, for: secret, in: &viewModel.settings, store: PickySecretStore.shared)
+    }
+    private func voiceKey(_ secret: PickyVoiceSecret) -> String {
+        PickyVoiceSecrets.value(secret, in: viewModel.settings, store: PickySecretStore.shared)
     }
 
     private func chooseMainAgentDirectory() {
@@ -1705,25 +1713,25 @@ struct CompanionPanelSettingsView: View {
 
     private func syncVoiceDrafts() {
         azureSTTEndpointDraft = viewModel.settings.azureOpenAIEndpoint
-        azureSTTAPIKeyDraft = viewModel.settings.azureOpenAIAPIKey
+        azureSTTAPIKeyDraft = voiceKey(.azureOpenAIAPIKey)
         azureTTSEndpointDraft = viewModel.settings.azureOpenAITTSEndpoint
-        azureTTSAPIKeyDraft = viewModel.settings.azureOpenAITTSAPIKey
+        azureTTSAPIKeyDraft = voiceKey(.azureOpenAITTSAPIKey)
         azureTTSVoiceDraft = viewModel.settings.azureOpenAITTSVoice
         azureLanguageDraft = viewModel.settings.azureSTTPreferredLanguage
-        openAITTSAPIKeyDraft = viewModel.settings.openAITTSAPIKey
+        openAITTSAPIKeyDraft = voiceKey(.openAITTSAPIKey)
         openAITTSVoiceDraft = viewModel.settings.openAITTSVoice
         openAITTSModelDraft = viewModel.settings.openAITTSModel
         openAITTSBaseURLDraft = viewModel.settings.openAITTSBaseURL
-        openAISTTAPIKeyDraft = viewModel.settings.openAISTTAPIKey
+        openAISTTAPIKeyDraft = voiceKey(.openAISTTAPIKey)
         openAISTTModelDraft = viewModel.settings.openAISTTModel
         openAISTTLanguageDraft = viewModel.settings.openAISTTPreferredLanguage
         openAISTTBaseURLDraft = viewModel.settings.openAISTTBaseURL
-        elevenLabsTTSAPIKeyDraft = viewModel.settings.elevenLabsTTSAPIKey
+        elevenLabsTTSAPIKeyDraft = voiceKey(.elevenLabsTTSAPIKey)
         elevenLabsTTSVoiceIDDraft = viewModel.settings.elevenLabsTTSVoiceID
         elevenLabsTTSModelDraft = viewModel.settings.elevenLabsTTSModel
         elevenLabsTTSOutputFormatDraft = viewModel.settings.elevenLabsTTSOutputFormat
         elevenLabsTTSBaseURLDraft = viewModel.settings.elevenLabsTTSBaseURL
-        elevenLabsSTTAPIKeyDraft = viewModel.settings.elevenLabsSTTAPIKey
+        elevenLabsSTTAPIKeyDraft = voiceKey(.elevenLabsSTTAPIKey)
         elevenLabsSTTModelDraft = viewModel.settings.elevenLabsSTTModel
         elevenLabsSTTLanguageDraft = viewModel.settings.elevenLabsSTTLanguage
         groqSTTAPIKeyDraft = PickySecretStore.shared.secret(for: .groqSTTAPIKey) ?? ""
@@ -1732,25 +1740,25 @@ struct CompanionPanelSettingsView: View {
 
     private func isVoiceDraftDirty() -> Bool {
         azureSTTEndpointDraft != viewModel.settings.azureOpenAIEndpoint
-            || azureSTTAPIKeyDraft != viewModel.settings.azureOpenAIAPIKey
+            || azureSTTAPIKeyDraft != voiceKey(.azureOpenAIAPIKey)
             || azureTTSEndpointDraft != viewModel.settings.azureOpenAITTSEndpoint
-            || azureTTSAPIKeyDraft != viewModel.settings.azureOpenAITTSAPIKey
+            || azureTTSAPIKeyDraft != voiceKey(.azureOpenAITTSAPIKey)
             || azureTTSVoiceDraft != viewModel.settings.azureOpenAITTSVoice
             || azureLanguageDraft != viewModel.settings.azureSTTPreferredLanguage
-            || openAITTSAPIKeyDraft != viewModel.settings.openAITTSAPIKey
+            || openAITTSAPIKeyDraft != voiceKey(.openAITTSAPIKey)
             || openAITTSVoiceDraft != viewModel.settings.openAITTSVoice
             || openAITTSModelDraft != viewModel.settings.openAITTSModel
             || openAITTSBaseURLDraft != viewModel.settings.openAITTSBaseURL
-            || openAISTTAPIKeyDraft != viewModel.settings.openAISTTAPIKey
+            || openAISTTAPIKeyDraft != voiceKey(.openAISTTAPIKey)
             || openAISTTModelDraft != viewModel.settings.openAISTTModel
             || openAISTTLanguageDraft != viewModel.settings.openAISTTPreferredLanguage
             || openAISTTBaseURLDraft != viewModel.settings.openAISTTBaseURL
-            || elevenLabsTTSAPIKeyDraft != viewModel.settings.elevenLabsTTSAPIKey
+            || elevenLabsTTSAPIKeyDraft != voiceKey(.elevenLabsTTSAPIKey)
             || elevenLabsTTSVoiceIDDraft != viewModel.settings.elevenLabsTTSVoiceID
             || elevenLabsTTSModelDraft != viewModel.settings.elevenLabsTTSModel
             || elevenLabsTTSOutputFormatDraft != viewModel.settings.elevenLabsTTSOutputFormat
             || elevenLabsTTSBaseURLDraft != viewModel.settings.elevenLabsTTSBaseURL
-            || elevenLabsSTTAPIKeyDraft != viewModel.settings.elevenLabsSTTAPIKey
+            || elevenLabsSTTAPIKeyDraft != voiceKey(.elevenLabsSTTAPIKey)
             || elevenLabsSTTModelDraft != viewModel.settings.elevenLabsSTTModel
             || elevenLabsSTTLanguageDraft != viewModel.settings.elevenLabsSTTLanguage
             || groqSTTAPIKeyDraft != (PickySecretStore.shared.secret(for: .groqSTTAPIKey) ?? "")

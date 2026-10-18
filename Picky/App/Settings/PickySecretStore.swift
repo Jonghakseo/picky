@@ -11,12 +11,20 @@ import Security
 
 enum PickySecretAccount: String, CaseIterable {
     case groqSTTAPIKey = "GROQ_STT_API_KEY"
+    // Voice keys that lived in settings.json before step 1d (PickyVoiceSecrets).
+    case azureOpenAIAPIKey = "AZURE_OPENAI_API_KEY"
+    case azureOpenAITTSAPIKey = "AZURE_OPENAI_TTS_API_KEY"
+    case openAITTSAPIKey = "OPENAI_TTS_API_KEY"
+    case openAISTTAPIKey = "OPENAI_STT_API_KEY"
+    case elevenLabsTTSAPIKey = "ELEVENLABS_TTS_API_KEY"
+    case elevenLabsSTTAPIKey = "ELEVENLABS_STT_API_KEY"
 }
 
 protocol PickySecretStoring: AnyObject {
     func secret(for account: PickySecretAccount) -> String?
     /// Stores a trimmed value, or deletes it when the value is empty.
-    /// Returns false when the backing store rejected the change.
+    /// Returns false when the backing store rejected the change or does not
+    /// return the new value afterwards; on true a caller may drop its own copy.
     @discardableResult
     func setSecret(_ value: String, for account: PickySecretAccount) -> Bool
 }
@@ -72,12 +80,18 @@ final class PickyKeychainSecretStore: PickySecretStoring {
     @discardableResult
     func setSecret(_ value: String, for account: PickySecretAccount) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let succeeded = trimmed.isEmpty ? Self.delete(account) : Self.write(trimmed, account: account)
+        let wrote = trimmed.isEmpty ? Self.delete(account) : Self.write(trimmed, account: account)
+        // Read the item back, bypassing the cache: callers clear their own copy
+        // of the key only on success, so success must mean the Keychain has it.
+        let stored = wrote ? Self.read(account) : nil
+        let succeeded = wrote && stored == (trimmed.isEmpty ? nil : trimmed)
+        lock.lock()
         if succeeded {
-            lock.lock()
-            cache[account] = .some(trimmed.isEmpty ? nil : trimmed)
-            lock.unlock()
+            cache[account] = .some(stored)
+        } else {
+            cache[account] = nil
         }
+        lock.unlock()
         return succeeded
     }
 

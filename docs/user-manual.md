@@ -855,7 +855,7 @@ Picky is local-first and keeps everything under one durable folder:
 
 ```text
 ~/Library/Application Support/Picky/
-  Settings/settings.json    — every preference, including API keys (plain JSON)
+  Settings/settings.json    — every preference except API keys (plain JSON)
   Workspace/                — main agent cwd, seeded AGENTS.md, optional .pi/*
   sessions/                 — Pickle session history (active + archived)
   picky.json                — main agent runtime state (compaction summaries, etc.)
@@ -867,7 +867,7 @@ Picky is local-first and keeps everything under one durable folder:
 
 Only **screenshots** are written outside this tree, to the per-user temporary directory (`FileManager.default.temporaryDirectory/Picky/Screenshots`), so capture bytes do not accumulate in the durable folder.
 
-**API keys typed into Settings are stored in plain JSON** inside `settings.json` (OpenAI/Azure/ElevenLabs keys, custom base URLs). When Picky needs a credential, it resolves it in this order: **(1) the matching `settings.json` field if non-empty, (2) the corresponding environment variable, (3) a consolidated Keychain entry at service `com.jonghakseo.picky.azure-openai` (account `AZURE_OPENAI_VOICE_CONFIG`)** — so env and Keychain are *fallbacks*, not overrides. If you want to keep secrets out of plain JSON, clear the Settings field first, then populate the env var or Keychain entry. Picky never writes to the Keychain itself; you populate the Azure entry by hand (for example with `security add-generic-password`). If you back up or share `settings.json`, scrub the secret fields first. The **Groq API key** is the exception: Settings saves it in the macOS Keychain (service `com.jonghakseo.picky.secrets`, account `GROQ_STT_API_KEY`), never in `settings.json`.
+**API keys typed into Settings are stored in the macOS Keychain**, one item per key under service `com.jonghakseo.picky.secrets` (accounts such as `OPENAI_STT_API_KEY`, `ELEVENLABS_TTS_API_KEY`, `AZURE_OPENAI_API_KEY`, `GROQ_STT_API_KEY`), not in `settings.json`. Custom base URLs and other voice settings stay in `settings.json`. Earlier versions kept the OpenAI, Azure, and ElevenLabs keys in plain JSON; Picky moves any key it finds there into the Keychain at launch and clears it from the file only after the Keychain returns it. If the Keychain refuses a key, the key stays in `settings.json`, keeps working, and Picky tries again at the next launch. When Picky needs a credential, it resolves it in this order: **(1) the key saved in Settings, (2) the corresponding environment variable, (3) a consolidated Keychain entry at service `com.jonghakseo.picky.azure-openai` (account `AZURE_OPENAI_VOICE_CONFIG`)**, so env and that entry are *fallbacks*, not overrides. You populate the consolidated Azure entry by hand (for example with `security add-generic-password`). After going back to an older version, its Settings shows these keys as empty until you enter them again; a key entered there moves back into the Keychain when you update.
 
 **Reinstalling Picky.app keeps everything above.** macOS only replaces the bundle in `/Applications`; the Application Support tree and any Keychain entries you populated survive. The Alpha build's "reinstall the latest alpha package" notice does not touch your settings, sessions, or workspace.
 

@@ -145,7 +145,7 @@ pre-push에는 넣지 않았다. 모든 push에 Docker를 요구하게 되기 �
 | 1a | `settings.json` 키마다 주인을 정하고 가드로 강제한다 | 완료 |
 | 1b | 읽음 상태를 세션을 가진 데몬이 저장한다 | 완료 |
 | 1c | 코어 설정을 agentd가 저장한다. 새 메시지에 zod → Swift 생성을 처음 적용한다 | 완료 |
-| 1d | `settings.json`에 남은 API 키 6개를 Keychain으로 옮긴다 | 대기 |
+| 1d | `settings.json`에 남은 API 키 6개를 Keychain으로 옮긴다 | 진행 중 |
 
 ### 5.1 설정 소유권 분류 (1a, 완료)
 
@@ -202,7 +202,10 @@ CLI에 노출된 설정 10개(`PickySettingsCLIExposure.swift`) 중 7개가 `cor
 
 먼저 옮기는 7개는 CLI에 노출된 코어 키다(메인 모델·사고 수준·빠른 모드, Pickle 모델·사고 수준, 새 Pickle 알림 기본값 2개). 값이 문자열·enum·불리언이라 이관이 단순하고, CLI가 Pickle을 만들 때 앱에 되묻는 값도 이것들이다. 앱의 `settings.json` 키는 지우지 않는다. 사본으로 계속 맞춰 두므로 이전 버전으로 돌아가도 값이 남는다.
 
-**1d API 키.** `checkSecretCodingKeys`가 경고하는 6개를 Keychain으로 옮긴다. 지금 Keychain(`PickySecretStore`)에 저장하는 건 Groq 키뿐이다. 다른 provider는 `settings.json` 값을 쓰고, 그 값이 비었을 때만 환경 변수와 예전 통합 Keychain 항목(`AzureOpenAIKeychainStore`)을 읽는다. Keychain에 쓰기를 확인한 뒤에만 평문 값을 지운다.
+**1d API 키 (진행 중).** `checkSecretCodingKeys`가 경고하는 6개를 Keychain으로 옮긴다. 전에는 Groq 키만 Keychain(`PickySecretStore`)에 있었고, 다른 provider는 `settings.json` 값을 쓰다가 그 값이 비었을 때만 환경 변수와 예전 통합 Keychain 항목(`AzureOpenAIKeychainStore`)을 읽었다. 이 키들은 Mac 앱 밖(데몬, 게이트웨이, 폰, CLI)으로 나가지 않는다.
+
+- 1d-i: 키마다 `PickySecretStore` 항목 하나(서비스 `com.jonghakseo.picky.secrets`)에 저장한다(`Picky/App/Settings/PickyVoiceSecrets.swift`). 항목 하나로 묶는 방식도 검토했다. 허용 창 수 차이는 서명이 빌드마다 바뀌는 ad-hoc 개발 빌드에서만 생기고, 실제로 쓰는 provider의 키만 읽으므로 키마다 항목을 택했다. 앱을 켜면 `settings.json`에 남은 키를 Keychain에 쓰고, Keychain이 그 값을 돌려줄 때만 파일에서 지운다. `setSecret`은 캐시를 거치지 않고 다시 읽어 확인한다. Keychain이 거부하면 키는 파일에 남아 계속 쓰이고, 다음 실행 때 다시 옮긴다. 설정 화면도 같은 규칙으로 저장한다. 키를 읽을 때는 파일에 남은 값을 먼저 본다. 아직 옮기지 못했거나 이전 버전에서 다시 입력한 값이라 가장 최근 값이기 때문이다. 음성 provider 팩토리와 `PickyVoiceProviderSettings`는 이렇게 고른 키를 쓴다. 그래서 TTS 키가 비면 STT 키를 쓰는 규칙이 그대로이고, Keychain에만 저장한 키도 음성 스택을 다시 만든다. `PickySettings` 필드는 이 릴리즈에 남겨 둔다. 옮기기 전의 파일이나 이전 버전이 쓴 파일을 그대로 읽기 위해서다.
+- 1d-ii (다음 릴리즈 이후): 필드를 지우고, `checkSecretCodingKeys`의 허용 목록과 `SETTINGS_KEY_OWNERS`(87 → 81)를 정리한다. 다만 옛 파일에서 키를 읽어 Keychain으로 옮기는 경로는 `PickySettings` 밖에 남긴다. 1d-i 버전을 실행하지 않고 바로 업데이트하는 사용자가 있고, 그 사용자의 키는 아직 파일에만 있기 때문이다. 이전 버전으로 돌아가면 그 버전에서는 키가 비어 보인다. 다시 입력하면 다음 업데이트 때 Keychain으로 옮겨진다.
 
 ## 6. 단계 전에 확인할 것
 

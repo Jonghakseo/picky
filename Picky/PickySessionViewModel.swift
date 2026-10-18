@@ -1816,8 +1816,7 @@ final class PickySessionListViewModel: ObservableObject {
              .dockGroupsRequested, .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .hello,
              .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServerOperationCompleted,
              .pluginResourceList, .pluginResourceOperationCompleted, .ack, .unknown,
-             // A rename reply is correlated and consumed at the router
-             // boundary; the card itself updates from the projection.
+             // Rename replies are consumed at the router; the card updates from the projection.
              .pickleSessionUpdated:
             break
         }

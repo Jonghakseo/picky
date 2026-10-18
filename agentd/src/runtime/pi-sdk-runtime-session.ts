@@ -75,6 +75,7 @@ import { PiExtensionInvoker } from "./pi-extension-invocation.js";
 import { WriteFileMetadataTracker } from "./write-file-path.js";
 import { ReadImageTracker } from "./read-image-tracker.js";
 import { ResourceReloadScheduler } from "./pi-resource-reload.js";
+import { describeSessionLoadedResources } from "./plugin-resources.js";
 import { handlePiBuiltinSlashCommand } from "./pi-builtin-slash-commands.js";
 import { compactionResultFromPiEvent } from "./pi-compaction-result.js";
 import { PickyFastModeSwitch } from "./picky-fast-mode-extension.js";
@@ -577,26 +578,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
 
   async listSlashCommands(): Promise<RuntimeSlashCommand[]> { return listSessionSlashCommands(this.runtime.session); }
 
-  describeLoadedResources(): RuntimeLoadedResources {
-    const loader = this.runtime.session.resourceLoader;
-    const loaded = loader.getExtensions();
-    return {
-      extensions: loaded.extensions.map((extension) => ({
-        path: extension.path,
-        resolvedPath: extension.resolvedPath,
-        tools: [...extension.tools.keys()],
-        commands: [...extension.commands.keys()],
-        events: [...extension.handlers.keys()],
-      })),
-      extensionErrors: loaded.errors.map(({ path, error }) => ({ path, error })),
-      skillCollisions: loader.getSkills().diagnostics.flatMap((diagnostic) => {
-        const collision = diagnostic.type === "collision" ? diagnostic.collision : undefined;
-        return collision?.resourceType === "skill"
-          ? [{ name: collision.name, winnerPath: collision.winnerPath, loserPath: collision.loserPath }]
-          : [];
-      }),
-    };
-  }
+  describeLoadedResources(): RuntimeLoadedResources { return describeSessionLoadedResources(this.runtime.session); }
 
   clearQueue(): { steering: string[]; followUp: string[] } {
     const cleared = this.runtime.session.clearQueue();

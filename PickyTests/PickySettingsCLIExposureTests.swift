@@ -7,35 +7,15 @@ import Testing
 @testable import Picky
 
 struct PickySettingsCLIExposureTests {
-    @Test func exposesNewPickleCompletionDefaultsAsReadOnlyMetadata() {
+    /// The primary daemon answers for the core settings now, so the app's
+    /// catalog must never claim one of them.
+    @Test func exposesOnlyTheMacAppKeysAndNoDaemonOwnedKey() {
         let entries = PickySettingsCLIExposure.entries
 
-        #expect(entries.map(\.key) == [
-            "hud.dockVisible",
-            "hud.dockSizePreset",
-            "mainAgent.model",
-            "mainAgent.thinkingLevel",
-            "mainAgent.fastMode",
-            "pickleAgent.model",
-            "pickleAgent.thinkingLevel",
-            "notifications.newPicklesNotifyMainOnCompletion",
-            "notifications.newPicklesNotifyMacOSOnCompletion",
-            "cursor.visible"
-        ])
+        #expect(entries.map(\.key) == ["hud.dockVisible", "hud.dockSizePreset", "cursor.visible"])
+        #expect(Set(entries.map(\.key)).isDisjoint(with: PickyCoreSettingKey.allCases.map(\.rawValue)))
         #expect(entries.first(where: { $0.key == "hud.dockVisible" })?.supportsToggle == true)
         #expect(entries.first(where: { $0.key == "hud.dockSizePreset" })?.choices == ["s", "m", "l"])
-        let mainDefault = try? PickySettingsCLIExposure.currentValue(
-            for: "notifications.newPicklesNotifyMainOnCompletion",
-            in: PickySettings.defaults()
-        )
-        let macOSDefault = try? PickySettingsCLIExposure.currentValue(
-            for: "notifications.newPicklesNotifyMacOSOnCompletion",
-            in: PickySettings.defaults()
-        )
-        #expect(mainDefault == .bool(false))
-        #expect(macOSDefault == .bool(false))
-        #expect(entries.first(where: { $0.key == "notifications.newPicklesNotifyMainOnCompletion" })?.writable == false)
-        #expect(entries.first(where: { $0.key == "notifications.newPicklesNotifyMacOSOnCompletion" })?.writable == false)
     }
 
     @Test func togglesBooleanCatalogValuesAndPreservesPerDisplayVisibilitySemantics() throws {
@@ -72,11 +52,18 @@ struct PickySettingsCLIExposureTests {
             #expect(error.code == "SETTINGS_KEY_UNKNOWN")
         }
 
+        do {
+            _ = try PickySettingsCLIExposure.entry(for: "mainAgent.model")
+            Issue.record("Expected a daemon-owned key to be unknown to the app catalog")
+        } catch let error as PickySettingsCLIExposureError {
+            #expect(error.code == "SETTINGS_KEY_UNKNOWN")
+        }
+
         var settings = PickySettings.defaults()
         do {
             _ = try PickySettingsCLIExposure.apply(
-                key: "mainAgent.thinkingLevel",
-                value: .string("turbo"),
+                key: "hud.dockSizePreset",
+                value: .string("xl"),
                 toggle: false,
                 displayId: nil,
                 to: &settings
@@ -98,24 +85,6 @@ struct PickySettingsCLIExposureTests {
         )
         do {
             try PickySettingsCLIExposure.validateAccess(for: mainAgentDenied, caller: "mainAgent")
-            Issue.record("Expected main-agent policy denial")
-        } catch let error as PickySettingsCLIExposureError {
-            #expect(error.code == "SETTINGS_KEY_NOT_ALLOWED_FOR_MAIN_AGENT")
-        }
-    }
-
-    /// Fast mode costs more, so the user can toggle it but the main agent may not change it.
-    @Test func letsOnlyTheUserToggleMainAgentFastMode() throws {
-        var settings = PickySettings.defaults()
-        #expect(try PickySettingsCLIExposure.currentValue(for: "mainAgent.fastMode", in: settings) == .bool(false))
-        let toggled = try PickySettingsCLIExposure.apply(key: "mainAgent.fastMode", value: .string("toggle"), toggle: true, displayId: nil, to: &settings)
-        #expect(toggled == .bool(true))
-        #expect(settings.mainAgentFastMode)
-
-        let entry = try PickySettingsCLIExposure.entry(for: "mainAgent.fastMode")
-        try PickySettingsCLIExposure.validateAccess(for: entry, caller: nil)
-        do {
-            try PickySettingsCLIExposure.validateAccess(for: entry, caller: "mainAgent")
             Issue.record("Expected main-agent policy denial")
         } catch let error as PickySettingsCLIExposureError {
             #expect(error.code == "SETTINGS_KEY_NOT_ALLOWED_FOR_MAIN_AGENT")

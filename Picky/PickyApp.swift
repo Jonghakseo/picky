@@ -679,18 +679,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 // Preserve the store's canonical override representation even
                 // when the effective visibility did not change.
                 self.hudVisibilityStore.reloadFromSettings()
-            },
-            applyMainAgentCommand: { [weak self] command in
-                guard let self else { return "Picky settings control is no longer available." }
-                do {
-                    return try await self.hudAgentClientRouter.sendAwaitingError(
-                        command,
-                        timeout: 5.0,
-                        requireAcknowledgement: true
-                    )?.message
-                } catch {
-                    return error.localizedDescription
-                }
             }
         )
         router.pickySettingsControlHandler = { request in

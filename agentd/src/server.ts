@@ -34,6 +34,8 @@ import { SettingsControlBroker, SettingsControlError } from "./features/settings
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
+import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
+import { isCoreSettingKey } from "./features/core-settings/cli-exposure.js";
 import { applyCoreSettingsToMainAgent } from "./features/core-settings/main-agent-settings.js";
 import { DebugControlBroker, DebugControlError } from "./features/debug/debug-control-broker.js";
 import { debugCommandHandlers } from "./features/debug/handlers.js";
@@ -110,6 +112,7 @@ export class AgentdServer {
   private pendingPushToTalkControls = new Map<string, PushToTalkControlPending>();
   private pendingDockGroupsRequests = new Map<string, DockGroupsPending>();
   private readonly settingsControl: SettingsControlBroker;
+  private readonly coreSettings?: CoreSettingsService;
   private readonly debugControl: DebugControlBroker;
   /** Process-wide so instrumentation deep in the main-agent path can record without a socket. */
   private readonly debugTraceRing = sharedDebugTraceRing();
@@ -148,6 +151,10 @@ export class AgentdServer {
       classifier: options.pickleClassifier,
       send: (ws, event) => { this.send(ws, event); },
     });
+    this.coreSettings = options.coreSettings ? new CoreSettingsService(options.coreSettings, {
+      apply: (next, previous) => applyCoreSettingsToMainAgent(this.options.supervisor, next, previous),
+      broadcast: (event) => { this.broadcast(event); },
+    }) : undefined;
     this.settingsControl = new SettingsControlBroker({
       firstSettingsControlApp: () => this.firstClientWithCapability("settingsControl"),
       send: (ws, event) => { this.send(ws, event); },
@@ -554,14 +561,12 @@ export class AgentdServer {
       },
       completePickleHandoff: (cmd) => this.completePendingPickleHandoff(cmd),
       registerAppCapabilities: (cmd) => this.registerAppCapabilities(ws, cmd.capabilities, cmd.id, cmd.profile),
-      ...settingsCommandHandlers({ socket: ws, settingsControl: this.settingsControl, send: (socket, event) => { this.send(socket, event); } }),
+      ...settingsCommandHandlers({ socket: ws, settingsControl: this.settingsControl, coreSettings: this.coreSettings, send: (socket, event) => { this.send(socket, event); } }),
       ...coreSettingsCommandHandlers({
         socket: ws,
-        store: this.options.coreSettings,
+        service: this.coreSettings,
         isAppOwner: () => this.appCapabilities.get(ws)?.has("settingsControl") === true,
         send: (socket, event) => { this.send(socket, event); },
-        broadcast: (event) => { this.broadcast(event); },
-        applySettings: (next, previous) => applyCoreSettingsToMainAgent(this.options.supervisor, next, previous),
       }),
       ...debugCommandHandlers({
         socket: ws,
@@ -936,7 +941,7 @@ export class AgentdServer {
             "notifications.newPicklesNotifyMacOSOnCompletion",
             "macOS",
           ),
-          readNewPickleRuntimeDefaults(this.settingsControl),
+          readNewPickleRuntimeDefaults((key) => this.readSettingValue(key)),
         ]);
         const session = await this.options.supervisor.createPickleFromHandoff(finalContext, {
           title: payload.title!,
@@ -973,13 +978,23 @@ export class AgentdServer {
    * to Picky.app. A missing, invalid, or timed-out app reply must not block
    * creation, because older app versions do not expose this key.
    */
+  /** Core settings come from the daemon's store once seeded; until then the app answers, as before step 1c. */
+  private async readSettingValue(key: string): Promise<unknown> {
+    if (this.coreSettings && isCoreSettingKey(key)) {
+      await this.coreSettings.ready;
+      const settings = this.coreSettings.snapshot().settings;
+      if (settings) return settings[key];
+    }
+    return (await this.settingsControl.request({ action: "get", key })).value;
+  }
+
   private async newPicklesCompletionDefault(key: string, channel: string): Promise<boolean> {
     try {
-      const result = await this.settingsControl.request({ action: "get", key });
-      if (typeof result.value === "boolean") return result.value;
+      const value = await this.readSettingValue(key);
+      if (typeof value === "boolean") return value;
       logAgentd("new Pickle completion default unavailable or invalid; using false", {
         channel,
-        valueType: typeof result.value,
+        valueType: typeof value,
       });
     } catch (error) {
       logAgentd("new Pickle completion default lookup failed; using false", {

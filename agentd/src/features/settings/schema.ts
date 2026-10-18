@@ -2,8 +2,9 @@ import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
 
 /**
- * Picky settings control: the CLI and the main agent read/write the app's
- * `settings.json` through the connected Picky app, which owns that file.
+ * Picky settings control for the CLI and the main agent. Keys the primary
+ * daemon owns (`features/core-settings/`) are answered by the daemon; the rest
+ * are the Mac app's own settings and round-trip to the connected Picky app.
  * `protocol.ts` spreads these into the wire unions, so the message names and
  * fields are unchanged by living here.
  */

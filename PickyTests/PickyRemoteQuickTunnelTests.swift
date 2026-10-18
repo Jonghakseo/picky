@@ -104,13 +104,16 @@ struct PickyRemoteQuickTunnelTests {
         try await waitUntil("the process is gone") { Darwin.kill(pid, 0) != 0 }
     }
 
-    @Test func aFailedRequestSurfacesCloudflaredsOwnReason() async throws {
+    @Test(arguments: [1, 512])
+    func aFailedRequestSurfacesCloudflaredsOwnReason(startupLineCount: Int) async throws {
         let sandbox = try Sandbox()
+        let expectedReason = #"failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: lookup api.trycloudflare.com: no such host"#
+        // A burst of startup output can still be queued when the process exits.
         let failing = try sandbox.script(
-            lines: [
-                #"2026-10-05T05:34:07Z INF Requesting new quick Tunnel on trycloudflare.com..."#,
-                #"2026-10-05T05:34:08Z ERR failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: lookup api.trycloudflare.com: no such host"#,
-            ],
+            lines: Array(
+                repeating: "2026-10-05T05:34:07Z INF Requesting new quick Tunnel on trycloudflare.com...",
+                count: startupLineCount
+            ) + ["2026-10-05T05:34:08Z ERR \(expectedReason)"],
             then: "exit 1"
         )
         let tunnel = PickyCloudflareQuickTunnel(appSupportRoot: sandbox.root, locateExecutable: { failing })
@@ -122,7 +125,7 @@ struct PickyRemoteQuickTunnelTests {
             return false
         }
         guard case .failed(let reason) = tunnel.state else { return }
-        #expect(reason.hasPrefix("failed to request quick Tunnel"))
+        #expect(reason == expectedReason)
     }
 
     @Test func aTunnelCloudflareDeletedIsReplacedWithANewAddress() async throws {

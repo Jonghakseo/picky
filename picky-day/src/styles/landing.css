@@ -27,6 +27,9 @@ img { max-width: 100%; height: auto; display: block; }
 .logo { margin-bottom: 0.5rem; }
 .tagline { font-size: clamp(1.5rem, 3.5vw, 2.5rem); line-height: 1.25; font-weight: 600; margin: 0; max-width: 48rem; }
 .tagline span { display: block; }
+.tagline, .hero-summary, .intro p { word-break: keep-all; text-wrap: balance; }
+.tour figcaption { text-wrap: pretty; }
+.privacy p { text-wrap: balance; }
 .hero-summary { max-width: 38rem; margin: 0.5rem 0 0; color: var(--muted); }
 .meta { color: var(--muted); font-size: 0.875rem; margin: 0; }
 

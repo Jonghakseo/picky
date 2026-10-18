@@ -40,11 +40,11 @@
     "directive": "// eslint-disable-next-line max-lines-per-function -- The exhaustive typed command registry stays centralized so protocol commands cannot be registered without dispatch behavior."
   },
   {
-    "path": "agentd/src/server.ts",
+    "path": "agentd/src/server-log-fields.ts",
     "directive": "// eslint-disable-next-line complexity, max-lines-per-function -- This exhaustive protocol projection intentionally mirrors every command variant without executing behavior."
   },
   {
-    "path": "agentd/src/server.ts",
+    "path": "agentd/src/server-log-fields.ts",
     "directive": "// eslint-disable-next-line complexity -- This exhaustive protocol projection intentionally mirrors every event variant without executing behavior."
   },
   {

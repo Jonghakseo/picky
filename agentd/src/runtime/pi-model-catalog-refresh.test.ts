@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { InMemoryModelsStore, type ModelsStore } from "@earendil-works/pi-ai";
 import { createAgentSessionServices, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PiSdkRuntime } from "./pi-sdk-runtime.js";
@@ -16,7 +17,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function fixture(options: { offline?: boolean; fail?: boolean; hang?: boolean } = {}) {
+async function fixture(options: { offline?: boolean; fail?: boolean; hang?: boolean; modelsStore?: ModelsStore } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "picky-model-catalog-"));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
   vi.stubEnv("PI_CODING_AGENT_DIR", directory);
@@ -46,6 +47,7 @@ async function fixture(options: { offline?: boolean; fail?: boolean; hang?: bool
   const modelRuntime = await ModelRuntime.create({
     authPath,
     modelsPath: join(directory, "models.json"),
+    modelsStore: options.modelsStore,
     catalogBaseUrl: `http://127.0.0.1:${address.port}`,
   });
   const baseline = modelRuntime.getModels("openai")[0];
@@ -106,7 +108,9 @@ describe("Picky remote model catalog", () => {
   });
 
   it("retries after a failed refresh and retains cached remote models during a later outage", async () => {
-    const f = await fixture({ fail: true });
+    // Advancing Date.now makes real lockfile mtimes appear stale. Keep catalog
+    // caching real, but use the SDK memory store while moving the clock.
+    const f = await fixture({ fail: true, modelsStore: new InMemoryModelsStore() });
     expect((await f.runtime.listAvailableModels()).some((model) => model.modelId === remoteId)).toBe(false);
     const now = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(now + 60_001);

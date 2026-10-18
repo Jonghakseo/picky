@@ -1148,14 +1148,7 @@ final class PickyHubRenderGalleryFixture {
             generatedReportDirectory: temporaryRoot.appendingPathComponent("GeneratedReports", isDirectory: true),
             pickleRuntimeDefaultsStore: settingsStore
         )
-        let permissionMonitor = PickyPermissionMonitor(probes: .init(
-            accessibility: { true },
-            screenRecording: { true },
-            microphone: { true },
-            speechRecognition: { .authorized },
-            persistedScreenContent: { true },
-            persistScreenContent: {}
-        ))
+        let permissionMonitor = Self.makeGrantedPermissions()
         let companionManager = CompanionManager(
             agentClient: client,
             ownsAgentClientLifecycle: false,
@@ -1341,6 +1334,17 @@ final class PickyHubRenderGalleryFixture {
             pluginCatalog: pluginCatalog,
             remoteAccess: remoteAccess
         )
+    }
+
+    private static func makeGrantedPermissions() -> PickyPermissionMonitor {
+        PickyPermissionMonitor(probes: .init(
+            accessibility: { true },
+            screenRecording: { true },
+            microphone: { true },
+            speechRecognition: { .authorized },
+            persistedScreenContent: { true },
+            persistScreenContent: {}
+        ))
     }
 
     /// Temporary settings file holding the main-agent name state the scene

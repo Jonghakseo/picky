@@ -8,10 +8,29 @@
 //
 
 import Foundation
+@_implementationOnly import PickyGrammarCSS
+@_implementationOnly import PickyGrammarPython
+@_implementationOnly import PickyGrammarSQL
+@_implementationOnly import PickyGrammarVue
+@_implementationOnly import PickyGrammarYAML
 @_implementationOnly import SwiftTreeSitter
 @_implementationOnly import TreeSitterBash
+@_implementationOnly import TreeSitterC
+@_implementationOnly import TreeSitterDockerfile
+@_implementationOnly import TreeSitterGo
+@_implementationOnly import TreeSitterHCL
+@_implementationOnly import TreeSitterHTML
+@_implementationOnly import TreeSitterJava
 @_implementationOnly import TreeSitterJSON
+@_implementationOnly import TreeSitterKotlin
+@_implementationOnly import TreeSitterMarkdown
+@_implementationOnly import TreeSitterMarkdownInline
+@_implementationOnly import TreeSitterObjc
+@_implementationOnly import TreeSitterRuby
+@_implementationOnly import TreeSitterRust
+@_implementationOnly import TreeSitterSCSS
 @_implementationOnly import TreeSitterSwift
+@_implementationOnly import TreeSitterTOML
 @_implementationOnly import TreeSitterTSX
 @_implementationOnly import TreeSitterTypeScript
 
@@ -24,6 +43,30 @@ public enum PickySyntaxLanguage: String, CaseIterable, Sendable {
     case tsx
     case json
     case bash
+    case html
+    case css
+    case scss
+    case yaml
+    case python
+    case go
+    /// Block structure; inline text, fenced code, HTML blocks, and front
+    /// matter are colored by their own grammars.
+    case markdown
+    case toml
+    case dockerfile
+    /// HCL, including Terraform files.
+    case hcl
+    case sql
+    case rust
+    case java
+    case c
+    /// Objective-C, also used for C headers.
+    case objc
+    /// Single-file components; script, style, and template expressions are
+    /// colored by their own grammars.
+    case vue
+    case kotlin
+    case ruby
 }
 
 /// The handful of roles the review palette colors. Everything else
@@ -54,10 +97,13 @@ public struct PickySyntaxSpan: Equatable, Sendable {
 }
 
 /// Highlights code. Not thread-safe: confine one instance to one serial queue.
-/// Each language is set up the first time it is used (Swift takes ~80 ms).
+/// Each grammar is set up the first time it is used (Swift takes ~80 ms).
 public final class PickySyntaxHighlighter: @unchecked Sendable {
-    private var setups: [PickySyntaxLanguage: LanguageSetup] = [:]
-    private var unavailable: Set<PickySyntaxLanguage> = []
+    /// How deep embedded code is followed: Markdown → fenced HTML → its script.
+    static let maximumInjectionDepth = 2
+
+    private var setups: [PickySyntaxGrammar: GrammarSetup] = [:]
+    private var unavailable: Set<PickySyntaxGrammar> = []
     private let queries: Bundle?
 
     public init() {
@@ -70,13 +116,45 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
 
     /// Colored ranges, sorted so that a range nested inside another comes after it.
     public func highlight(_ text: String, language: PickySyntaxLanguage) -> [PickySyntaxSpan] {
-        guard !text.isEmpty, let setup = setup(for: language), let tree = setup.parser.parse(text) else { return [] }
-        let matches = setup.query.execute(in: tree).resolve(with: Predicate.Context(string: text))
+        spans(in: text, grammar: PickySyntaxGrammar(language), depth: 0)
+            .sorted { lhs, rhs in
+                lhs.location != rhs.location ? lhs.location < rhs.location : lhs.length > rhs.length
+            }
+    }
 
+    /// Unsorted spans for `text`, including code embedded in it.
+    private func spans(in text: String, grammar: PickySyntaxGrammar, depth: Int) -> [PickySyntaxSpan] {
+        guard !text.isEmpty, let setup = setup(for: grammar), let tree = setup.parser.parse(text) else { return [] }
+        let context = SwiftTreeSitter.Predicate.Context(string: text)
+        var host = Self.highlights(in: tree, query: setup.highlights, grammar: grammar, context: context)
+        guard depth < Self.maximumInjectionDepth, let injectionQuery = setup.injections else { return host }
+
+        let nsText = text as NSString
+        var embedded: [PickySyntaxSpan] = []
+        var replaced: [NSRange] = []
+        for injection in Self.injections(in: tree, query: injectionQuery, text: nsText, context: context) {
+            let inner = spans(in: nsText.substring(with: injection.range), grammar: injection.grammar, depth: depth + 1)
+            embedded += inner.map {
+                PickySyntaxSpan(location: $0.location + injection.range.location, length: $0.length, token: $0.token)
+            }
+            if injection.grammar.replacesHostColors { replaced.append(injection.range) }
+        }
+        if !replaced.isEmpty {
+            host = host.flatMap { Self.carve($0, removing: replaced) }
+        }
+        return host + embedded
+    }
+
+    private static func highlights(
+        in tree: MutableTree,
+        query: Query,
+        grammar: PickySyntaxGrammar,
+        context: SwiftTreeSitter.Predicate.Context
+    ) -> [PickySyntaxSpan] {
         // tree-sitter's highlighter lets the last matching pattern win for a
         // node; the bundled queries list general patterns first for that reason.
         var winners: [RangeKey: (pattern: Int, token: PickySyntaxToken?)] = [:]
-        for match in matches {
+        for match in query.execute(in: tree).resolve(with: context) {
             for capture in match.captures {
                 let components = capture.nameComponents
                 guard PickySyntaxCaptureMap.isHighlight(components) else { continue }
@@ -84,16 +162,59 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
                 guard range.length > 0 else { continue }
                 let key = RangeKey(location: range.location, length: range.length)
                 if let existing = winners[key], existing.pattern > capture.patternIndex { continue }
-                winners[key] = (capture.patternIndex, PickySyntaxCaptureMap.token(for: components))
+                winners[key] = (capture.patternIndex, PickySyntaxCaptureMap.token(for: components, in: grammar))
             }
         }
-        return winners
-            .compactMap { key, value in
-                value.token.map { PickySyntaxSpan(location: key.location, length: key.length, token: $0) }
+        return winners.compactMap { key, value in
+            value.token.map { PickySyntaxSpan(location: key.location, length: key.length, token: $0) }
+        }
+    }
+
+    private struct Injection {
+        let range: NSRange
+        let grammar: PickySyntaxGrammar
+    }
+
+    /// Embedded code the injection query finds, in languages Picky can color.
+    /// When two patterns claim the same range, the later one wins, so a
+    /// specific pattern (`<script lang="ts">`) can follow a general one.
+    private static func injections(in tree: MutableTree, query: Query, text: NSString, context: SwiftTreeSitter.Predicate.Context) -> [Injection] {
+        var winners: [RangeKey: (pattern: Int, grammar: PickySyntaxGrammar)] = [:]
+        for match in query.execute(in: tree).resolve(with: context) {
+            guard let content = match.captures(named: "injection.content").first else { continue }
+            let range = content.range
+            guard range.length > 0, NSMaxRange(range) <= text.length else { continue }
+            let name: String?
+            if let capture = match.captures(named: "injection.language").first, NSMaxRange(capture.range) <= text.length {
+                name = text.substring(with: capture.range)
+            } else {
+                name = match.metadata["injection.language"]
             }
-            .sorted { lhs, rhs in
-                lhs.location != rhs.location ? lhs.location < rhs.location : lhs.length > rhs.length
+            guard let name, let grammar = PickySyntaxGrammar(injectionName: name) else { continue }
+            let key = RangeKey(location: range.location, length: range.length)
+            if let existing = winners[key], existing.pattern > match.patternIndex { continue }
+            winners[key] = (match.patternIndex, grammar)
+        }
+        return winners.map { Injection(range: NSRange(location: $0.key.location, length: $0.key.length), grammar: $0.value.grammar) }
+    }
+
+    /// The parts of `span` outside `ranges`.
+    private static func carve(_ span: PickySyntaxSpan, removing ranges: [NSRange]) -> [PickySyntaxSpan] {
+        var pieces = [NSRange(location: span.location, length: span.length)]
+        for removed in ranges {
+            pieces = pieces.flatMap { piece -> [NSRange] in
+                guard NSIntersectionRange(piece, removed).length > 0 else { return [piece] }
+                var kept: [NSRange] = []
+                if piece.location < removed.location {
+                    kept.append(NSRange(location: piece.location, length: removed.location - piece.location))
+                }
+                if NSMaxRange(piece) > NSMaxRange(removed) {
+                    kept.append(NSRange(location: NSMaxRange(removed), length: NSMaxRange(piece) - NSMaxRange(removed)))
+                }
+                return kept
             }
+        }
+        return pieces.map { PickySyntaxSpan(location: $0.location, length: $0.length, token: span.token) }
     }
 
     private struct RangeKey: Hashable {
@@ -101,50 +222,33 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         let length: Int
     }
 
-    private struct LanguageSetup {
+    private struct GrammarSetup {
         let parser: Parser
-        let query: Query
+        let highlights: Query
+        let injections: Query?
     }
 
-    private func setup(for language: PickySyntaxLanguage) -> LanguageSetup? {
-        if let ready = setups[language] { return ready }
-        guard !unavailable.contains(language), let queries else { return nil }
+    private func setup(for grammar: PickySyntaxGrammar) -> GrammarSetup? {
+        if let ready = setups[grammar] { return ready }
+        guard !unavailable.contains(grammar), let queries else { return nil }
         do {
-            let grammar = Language(Self.grammar(for: language))
+            let language = Language(grammar.language)
             let parser = Parser()
-            try parser.setLanguage(grammar)
-            let source = try Self.querySources(for: language).map { try Self.read(query: $0, in: queries) }.joined(separator: "\n")
-            let query = try Query(language: grammar, data: Data(source.utf8))
-            let ready = LanguageSetup(parser: parser, query: query)
-            setups[language] = ready
+            try parser.setLanguage(language)
+            let highlights = try Self.query(grammar.highlightQueries, language: language, in: queries)
+            let injections = try grammar.injectionQueries.isEmpty ? nil : Self.query(grammar.injectionQueries, language: language, in: queries)
+            let ready = GrammarSetup(parser: parser, highlights: highlights, injections: injections)
+            setups[grammar] = ready
             return ready
         } catch {
-            unavailable.insert(language)
+            unavailable.insert(grammar)
             return nil
         }
     }
 
-    private static func grammar(for language: PickySyntaxLanguage) -> OpaquePointer {
-        switch language {
-        case .swift: tree_sitter_swift()
-        case .javascript, .tsx: tree_sitter_tsx()
-        case .typescript: tree_sitter_typescript()
-        case .json: tree_sitter_json()
-        case .bash: tree_sitter_bash()
-        }
-    }
-
-    /// TypeScript queries only add to the JavaScript ones, as in editors that
-    /// ship these grammars. Order matters: later patterns win.
-    private static func querySources(for language: PickySyntaxLanguage) -> [String] {
-        switch language {
-        case .swift: ["swift/highlights"]
-        case .javascript: ["javascript/highlights", "javascript/highlights-jsx"]
-        case .typescript: ["javascript/highlights", "typescript/highlights"]
-        case .tsx: ["javascript/highlights", "javascript/highlights-jsx", "typescript/highlights"]
-        case .json: ["json/highlights", "picky/json-keys"]
-        case .bash: ["bash/highlights"]
-        }
+    private static func query(_ names: [String], language: Language, in bundle: Bundle) throws -> Query {
+        let source = try names.map { try read(query: $0, in: bundle) }.joined(separator: "\n")
+        return try Query(language: language, data: Data(source.utf8))
     }
 
     private static func read(query name: String, in bundle: Bundle) throws -> String {
@@ -157,6 +261,143 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
     }
 }
 
+/// A parser and its queries: every public language, plus grammars that only
+/// appear embedded in another one.
+enum PickySyntaxGrammar: Hashable {
+    case language(PickySyntaxLanguage)
+    /// Inline Markdown (emphasis, code spans, links) inside Markdown blocks.
+    case markdownInline
+
+    init(_ language: PickySyntaxLanguage) {
+        self = .language(language)
+    }
+
+    /// The grammar for a language name in an injection query or a Markdown
+    /// code fence (` ```ts `).
+    init?(injectionName: String) {
+        let name = injectionName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if name == "markdown_inline" {
+            self = .markdownInline
+            return
+        }
+        guard let language = Self.languageNames[name] else { return nil }
+        self = .language(language)
+    }
+
+    private static let languageNames: [String: PickySyntaxLanguage] = {
+        let aliases: [PickySyntaxLanguage: [String]] = [
+            .swift: ["swift"],
+            .javascript: ["javascript", "js", "jsx", "mjs", "cjs", "node"],
+            .typescript: ["typescript", "ts", "mts", "cts"],
+            .tsx: ["tsx"],
+            .json: ["json", "jsonc", "json5"],
+            .bash: ["bash", "sh", "shell", "shellscript", "zsh", "console"],
+            .html: ["html", "htm", "xhtml"],
+            .css: ["css", "postcss"],
+            .scss: ["scss", "less"],
+            .yaml: ["yaml", "yml"],
+            .python: ["python", "py", "python3"],
+            .go: ["go", "golang"],
+            .markdown: ["markdown", "md"],
+            .toml: ["toml"],
+            .dockerfile: ["dockerfile", "docker", "containerfile"],
+            .hcl: ["hcl", "terraform", "tf"],
+            .sql: ["sql", "postgresql", "postgres", "psql", "mysql", "sqlite", "plpgsql"],
+            .rust: ["rust", "rs"],
+            .java: ["java"],
+            .c: ["c"],
+            .objc: ["objc", "objective-c", "objectivec", "obj-c", "h"],
+            .vue: ["vue"],
+            .kotlin: ["kotlin", "kt", "kts"],
+            .ruby: ["ruby", "rb"],
+        ]
+        var names: [String: PickySyntaxLanguage] = [:]
+        for (language, list) in aliases {
+            for name in list { names[name] = language }
+        }
+        return names
+    }()
+
+    /// Embedded code normally replaces the host's colors over its range.
+    /// Inline Markdown instead layers on its block, so a heading keeps its
+    /// color under emphasis and links.
+    var replacesHostColors: Bool { self != .markdownInline }
+
+    /// Config formats whose keys are the main structure: their property and
+    /// member captures take the key color, as JSON keys do.
+    var colorsKeys: Bool {
+        switch self {
+        case .language(.yaml), .language(.toml), .language(.hcl), .language(.css), .language(.scss): true
+        default: false
+        }
+    }
+
+    fileprivate var language: OpaquePointer {
+        switch self {
+        case .markdownInline: return tree_sitter_markdown_inline()
+        case .language(let language):
+            switch language {
+            case .swift: return tree_sitter_swift()
+            case .javascript, .tsx: return tree_sitter_tsx()
+            case .typescript: return tree_sitter_typescript()
+            case .json: return tree_sitter_json()
+            case .bash: return tree_sitter_bash()
+            case .html: return tree_sitter_html()
+            case .css: return tree_sitter_css()
+            case .scss: return tree_sitter_scss()
+            case .yaml: return tree_sitter_yaml()
+            case .python: return tree_sitter_python()
+            case .go: return tree_sitter_go()
+            case .markdown: return tree_sitter_markdown()
+            case .toml: return tree_sitter_toml()
+            case .dockerfile: return tree_sitter_dockerfile()
+            case .hcl: return tree_sitter_hcl()
+            case .sql: return tree_sitter_sql()
+            case .rust: return tree_sitter_rust()
+            case .java: return tree_sitter_java()
+            case .c: return tree_sitter_c()
+            case .objc: return tree_sitter_objc()
+            case .vue: return tree_sitter_vue()
+            case .kotlin: return tree_sitter_kotlin()
+            case .ruby: return tree_sitter_ruby()
+            }
+        }
+    }
+
+    /// Highlight query files, joined in order: later patterns win. TypeScript
+    /// adds to the JavaScript queries, SCSS to CSS, and Objective-C to C, as
+    /// in editors that ship these grammars.
+    var highlightQueries: [String] {
+        switch self {
+        case .markdownInline: return ["markdown-inline/highlights"]
+        case .language(let language):
+            switch language {
+            case .swift: return ["swift/highlights"]
+            case .javascript: return ["javascript/highlights", "javascript/highlights-jsx"]
+            case .typescript: return ["javascript/highlights", "typescript/highlights"]
+            case .tsx: return ["javascript/highlights", "javascript/highlights-jsx", "typescript/highlights"]
+            case .json: return ["json/highlights", "picky/json-keys"]
+            case .scss: return ["css/highlights", "scss/highlights"]
+            case .objc: return ["c/highlights", "objc/highlights"]
+            case .vue: return ["vue/html-tags-highlights", "vue/highlights"]
+            case .toml: return ["toml/highlights", "picky/toml-keys"]
+            case .kotlin: return ["kotlin/highlights", "picky/kotlin-fixes"]
+            case .bash, .html, .css, .yaml, .python, .go, .markdown, .dockerfile, .hcl, .sql, .rust, .java, .c, .ruby:
+                return ["\(language.rawValue)/highlights"]
+            }
+        }
+    }
+
+    var injectionQueries: [String] {
+        switch self {
+        case .language(.html): ["html/injections"]
+        case .language(.markdown): ["markdown/injections"]
+        case .language(.vue): ["picky/vue-injections"]
+        default: []
+        }
+    }
+}
+
 /// Maps tree-sitter capture names to Picky token kinds.
 enum PickySyntaxCaptureMap {
     /// Captures that are not highlights: predicate helpers (`@_name`) and
@@ -166,11 +407,18 @@ enum PickySyntaxCaptureMap {
         return !["spell", "nospell", "none", "conceal"].contains(head)
     }
 
+    static func token(for components: [String], in grammar: PickySyntaxGrammar) -> PickySyntaxToken? {
+        if grammar.colorsKeys, ["property", "variable.member", "field"].contains(components.joined(separator: ".")) {
+            return .constant
+        }
+        return token(for: components)
+    }
+
     static func token(for components: [String]) -> PickySyntaxToken? {
         guard let head = components.first else { return nil }
         let name = components.joined(separator: ".")
         switch head {
-        case "keyword", "conditional", "repeat", "include", "exception", "storageclass":
+        case "keyword", "conditional", "repeat", "include", "exception", "storageclass", "preproc":
             return .keyword
         case "comment":
             return .comment
@@ -190,12 +438,24 @@ enum PickySyntaxCaptureMap {
         case "attribute":
             return .constant
         case "tag":
-            return .tag
+            // Element names; their attributes take the attribute color.
+            if name == "tag.attribute" { return .constant }
+            return name == "tag" ? .tag : nil
         case "variable":
             // self/this/super; plain variables, parameters, and members stay uncolored.
             return name == "variable.builtin" ? .constant : nil
+        case "text":
+            // Markdown captures.
+            switch name {
+            case "text.title": return .keyword
+            case "text.literal": return .string
+            case "text.uri": return .constant
+            case "text.reference": return .function
+            default: return nil
+            }
         default:
-            // operator, punctuation, label, spell, embedded, property
+            // operator, punctuation, label, embedded, property, markup, and
+            // `picky.plain`, which Picky-owned queries use to clear a range
             return nil
         }
     }

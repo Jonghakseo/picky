@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { MainTasksSnapshot } from "../features/main-tasks/schema.js";
@@ -50,7 +50,7 @@ export interface MainTaskServiceDependencies {
   createWorker: WorkerFactory;
   evaluate(record: Readonly<TaskRecord>, snapshot: TaskContextSnapshot, signal: AbortSignal): Promise<EvaluationResult>;
   /** Creates a visible Pickle through the app-owned creation path. */
-  createPickle(request: { title: string; instructions: string; cwd?: string; context?: PickyContextPacket }): Promise<{ sessionId: string }>;
+  createPickle(request: { title?: string; instructions?: string; empty?: true; group?: string; cwd?: string; context?: PickyContextPacket }): Promise<{ sessionId: string }>;
   defaultCwd(): string;
   log(message: string, fields?: Record<string, string | number | boolean | undefined>): void;
   /** Follows the "Delete archived Pickles automatically" setting. Defaults to keeping everything. */
@@ -75,6 +75,26 @@ export interface AskDelegationInput {
   question?: string;
   fromTaskId?: string;
   branch?: readonly unknown[];
+  group?: string;
+  /** The Pickle gets no desktop context from this request. */
+  contextFree?: boolean;
+}
+
+/** A Pickle the user's own request authorized: created at once, with no question in between. */
+export interface CreateDirectPickleInput {
+  title?: string;
+  /** Required unless `empty`. */
+  instructions?: string;
+  cwd?: string;
+  group?: string;
+  /** A blank Pickle that waits for the user's first message. Takes no instructions. */
+  empty?: boolean;
+  contextFree?: boolean;
+  branch?: readonly unknown[];
+  /** Stop this Task before the Pickle takes over its work. */
+  fromTaskId?: string;
+  /** The tool call, used as the request identity only when the turn has no context to anchor to. */
+  callId?: string;
 }
 
 const RESUME_INSTRUCTION = "Resume the task from the preserved context and report the final outcome.";
@@ -214,6 +234,7 @@ export class MainTaskService {
     const now = new Date().toISOString();
     const context = this.host?.currentContext();
     const origin = originFromContext(context);
+    const group = optionalGroup(input.group);
     const decision: DelegationDecisionRecord = {
       id: `delegation-${randomUUID()}`,
       state: "pending",
@@ -225,12 +246,10 @@ export class MainTaskService {
       createdAt: now,
       updatedAt: now,
       ...(input.fromTaskId ? { fromTaskId: input.fromTaskId } : {}),
+      ...(group ? { group } : {}),
+      ...(input.contextFree ? { contextFree: true as const } : {}),
     };
-    // The request snapshot is fixed now, so a later unrelated turn cannot become this scope's context.
-    writePrivateJson(this.decisionContextFile(decision.id), {
-      snapshot: buildContextSnapshot(input.branch ?? [], requestContextFromPacket(context)),
-      ...(context ? { context } : {}),
-    });
+    this.writeDecisionContext(decision, input.branch, context);
     this.decisions.set(decision.id, decision);
     this.persistDecisions();
     this.deps.log("delegation decision pending", { decisionId: decision.id, fromTask: input.fromTaskId !== undefined });
@@ -238,12 +257,50 @@ export class MainTaskService {
   }
 
   /**
+   * Creates a Pickle the user asked for in their own message, with no question in between. It uses
+   * the same creation and record as an approved decision, so the conversation shows the Pickle's card
+   * and the request stays linked to the session after a restart. Only a turn the user started may
+   * call this: an internal turn (a Task result) cannot authorize a Pickle. A repeat of the same
+   * request in the same turn returns the existing record, whatever state it reached, instead of a
+   * second Pickle; after a failure only the user's retry on the record creates one.
+   */
+  async createDirectPickle(input: CreateDirectPickleInput): Promise<DelegationDecisionRecord> {
+    if (this.host?.turnOrigin() !== "user") {
+      throw new Error("A Pickle can be created directly only while answering the user's own request. Ask with action ask instead.");
+    }
+    const request = normalizeDirectPickleInput(input);
+    if (request.fromTaskId) {
+      const task = this.manager.get(request.fromTaskId);
+      if (task.handoff?.pickleSessionId) return this.getDecision(task.handoff.decisionId);
+      // An already-open handoff owns this Task; the user's direct request answers it, not a new one.
+      const linked = [...this.decisions.values()].find((decision) => decision.fromTaskId === task.id && (decision.state === "pending" || decision.state === "pickle"));
+      if (linked) return linked.state === "pending" ? this.resolveDecision(linked.id, "pickle", "model") : structuredClone(linked);
+    }
+    const context = this.host?.currentContext();
+    const requestKey = directPickleRequestKey(request, context);
+    const existing = [...this.decisions.values()].find((decision) => decision.requestKey === requestKey);
+    if (existing) return structuredClone(existing);
+
+    const decision = newDirectPickleDecision(request, originFromContext(context), requestKey);
+    this.writeDecisionContext(decision, input.branch, context);
+    this.decisions.set(decision.id, decision);
+    this.persistDecisions();
+    this.deps.log("direct pickle requested", { decisionId: decision.id, empty: request.empty, contextFree: request.contextFree, grouped: request.group !== undefined });
+    return this.serialize(decision.id, () => this.handDecisionToPickle(decision));
+  }
+
+  /**
    * Applies a user's choice exactly once. A repeated or stale answer returns the existing outcome;
    * a model may only answer during a turn the user's own input started.
    */
   resolveDecision(decisionId: string, choice: DelegationChoice, actor: DelegationActor): Promise<DelegationDecisionRecord> {
+    return this.serialize(decisionId, () => this.applyChoice(decisionId, choice, actor));
+  }
+
+  /** One decision's work runs one step at a time, so a retry never overlaps the creation it follows. */
+  private serialize<T>(decisionId: string, work: () => Promise<T>): Promise<T> {
     const previous = this.decisionChains.get(decisionId) ?? Promise.resolve();
-    const next = previous.catch(() => undefined).then(() => this.applyChoice(decisionId, choice, actor));
+    const next = previous.catch(() => undefined).then(work);
     this.decisionChains.set(decisionId, next);
     void next.finally(() => {
       if (this.decisionChains.get(decisionId) === next) this.decisionChains.delete(decisionId);
@@ -311,6 +368,7 @@ export class MainTaskService {
     if (actor === "model" && this.host?.turnOrigin() !== "user") {
       throw new Error("Only the user can answer a delegation decision. Ask the user, or wait for their reply.");
     }
+    if (decision.direct && choice === "task") throw new Error("This Pickle was requested directly; retry creating it or cancel the request.");
     const outcome = delegationChoiceOutcome(decision, choice);
     if (outcome === "already") return structuredClone(decision);
     if (outcome === "rejected") throw new Error(`Delegation ${decisionId} is already ${decision.state === "task" ? "running as a Task" : decision.state === "cancelled" ? "cancelled" : "handed to a Pickle"}`);
@@ -346,20 +404,27 @@ export class MainTaskService {
     if (decision.fromTaskId) {
       task = this.manager.get(decision.fromTaskId);
       // The Task must be confirmed stopped first, so a worker and the Pickle never write together.
-      if (task.status === "stopping") throw new Error(`Task ${task.id} is still stopping; try again in a moment`);
+      if (task.status === "stopping") {
+        return this.updateDecision(decision, { state: "pickle", pickle: { state: "failed", error: `Task ${task.id} is still stopping; try again in a moment` } });
+      }
       if (isActiveTaskStatus(task.status)) task = await this.manager.stop(task.id);
       if (task.status === "cancelled" && task.cleanup === "uncertain") {
         return this.updateDecision(decision, { state: "pickle", pickle: { state: "failed", error: "The Task could not be confirmed stopped, so no Pickle was created. Check the working folder before retrying." } });
       }
     }
+    return this.createPickleForDecision(decision, task);
+  }
+
+  /** The one place a main-agent Pickle is created and linked back to its decision, asked or direct. */
+  private async createPickleForDecision(decision: DelegationDecisionRecord, task?: TaskRecord): Promise<DelegationDecisionRecord> {
     await this.updateDecision(decision, { state: "pickle", pickle: { state: "creating" } });
     const stored = this.readDecisionContext(decision.id);
     try {
       const created = await this.deps.createPickle({
-        title: decision.title,
-        instructions: buildPickleHandoffInstructions(decision, task),
+        ...(decision.empty ? { empty: true as const } : { title: decision.title, instructions: buildPickleHandoffInstructions(decision, task) }),
         ...(decision.cwd ?? task?.cwd ? { cwd: decision.cwd ?? task?.cwd } : {}),
-        ...(stored.context ? { context: stored.context } : {}),
+        ...(decision.group ? { group: decision.group } : {}),
+        ...(stored.context && !decision.contextFree ? { context: stored.context } : {}),
       });
       if (task) this.manager.recordHandoff(task.id, { decisionId: decision.id, pickleSessionId: created.sessionId });
       return this.updateDecision(decision, { state: "pickle", pickle: { state: "created", sessionId: created.sessionId } });
@@ -377,6 +442,15 @@ export class MainTaskService {
     }
     this.persistDecisions();
     return structuredClone(decision);
+  }
+
+  /** The request snapshot is fixed now, so a later unrelated turn cannot become this scope's context. */
+  private writeDecisionContext(decision: DelegationDecisionRecord, branch: readonly unknown[] | undefined, context: PickyContextPacket | undefined): void {
+    writePrivateJson(this.decisionContextFile(decision.id), {
+      // Direct Pickles never become Tasks; do not retain the main transcript as unused context.
+      snapshot: decision.direct ? { brief: "", entries: [] } : buildContextSnapshot(branch ?? [], requestContextFromPacket(context)),
+      ...(context && !decision.contextFree ? { context } : {}),
+    });
   }
 
   private decisionContextFile(decisionId: string): string {
@@ -450,6 +524,58 @@ export class MainTaskService {
     const snapshot = this.snapshot();
     for (const listener of this.changeListeners) listener(snapshot);
   }
+}
+
+type NormalizedDirectPickleInput = CreateDirectPickleInput & { instructions: string; empty: boolean; contextFree: boolean };
+
+/** Reject invalid creation options before writing a record or stopping a worker. */
+function normalizeDirectPickleInput(input: CreateDirectPickleInput): NormalizedDirectPickleInput {
+  const empty = input.empty === true;
+  const instructions = input.instructions?.trim() ?? "";
+  if (empty && instructions) throw new Error("An empty Pickle takes no instructions: leave empty off to give it work");
+  if (!empty && !instructions) throw new Error("instructions are required unless the Pickle is empty");
+  const cwd = input.cwd?.trim();
+  if (cwd) requireWorkingFolder(cwd);
+  const group = optionalGroup(input.group);
+  if (empty && input.fromTaskId) throw new Error("An empty Pickle cannot take over a Task");
+  return { ...input, instructions, cwd, group, empty, contextFree: empty || input.contextFree === true };
+}
+
+/** A repeated request in one user turn keeps its identity even if the model retries with a new call ID. */
+function directPickleRequestKey(input: NormalizedDirectPickleInput, context: PickyContextPacket | undefined): string {
+  return createHash("sha256")
+    .update(JSON.stringify([context?.id ?? input.callId ?? "", input.title?.trim() ?? "", input.instructions, input.cwd ?? "", input.group ?? "", input.empty, input.contextFree, input.fromTaskId ?? ""]))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+/** Direct authorization starts at creating, never at an unanswered question. */
+function newDirectPickleDecision(input: NormalizedDirectPickleInput, origin: TaskOrigin | undefined, requestKey: string): DelegationDecisionRecord {
+  const now = new Date().toISOString();
+  return {
+    id: `delegation-${randomUUID()}`,
+    state: "pickle",
+    title: deriveTaskTitle(input.title, input.instructions || "Pickle"),
+    instructions: input.instructions,
+    ...(input.cwd ? { cwd: input.cwd } : {}),
+    ...(origin ? { origin } : {}),
+    createdAt: now,
+    updatedAt: now,
+    pickle: { state: "creating" },
+    direct: true,
+    requestKey,
+    ...(input.fromTaskId ? { fromTaskId: input.fromTaskId } : {}),
+    ...(input.group ? { group: input.group } : {}),
+    ...(input.contextFree ? { contextFree: true as const } : {}),
+    ...(input.empty ? { empty: true as const } : {}),
+  };
+}
+
+function optionalGroup(group: string | undefined): string | undefined {
+  if (group === undefined) return undefined;
+  const name = group.trim();
+  if (!name) throw new Error("group cannot be empty");
+  return name;
 }
 
 /** A worker spawned in a missing folder would fail opaquely; reject the request with the reason instead. */

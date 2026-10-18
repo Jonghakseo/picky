@@ -51,6 +51,31 @@ struct PickyMainTaskProtocolTests {
         #expect(delegated.fromTaskId == "task-0a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d")
     }
 
+    @MainActor
+    @Test func directPickleEventsShowTheirCardsAndOnlySupportedRecoveryActions() throws {
+        let store = PickyMainTaskStore()
+        store.apply(try decodeMainTasksUpdatedEvent(from: fixtureData("main-tasks-direct-pickles.event.json")))
+        let request = PickyMainAgentMessage(role: .user, text: "Create a Pickle", createdAt: .distantPast)
+        let timeline = PickyMainTaskPresentation.timelineItems(messages: [request], snapshot: store.snapshot)
+        let rows = timeline.compactMap { item -> PickyMainDelegationRowModel? in
+            guard case .decision(let row) = item else { return nil }
+            return row
+        }
+        #expect(rows.count == 2)
+        #expect(rows.allSatisfy { !$0.showsChoices && !$0.showsTaskChoice })
+        let failed = try #require(rows.first { $0.id == "delegation-direct-failed" })
+        #expect(failed.showsRetry)
+        #expect(!failed.isRecord)
+        let created = try #require(rows.first { $0.id == "delegation-direct-created" })
+        #expect(created.isRecord)
+        #expect(created.pickleSessionID == "pickle-direct-1")
+
+        // An older daemon's unanswered question still offers the Task alternative.
+        store.apply(try decodeMainTasksUpdatedEvent(from: mainTasksFixtureData()))
+        let pending = try #require(PickyMainTaskPresentation.delegationRows(for: store.snapshot.decisions).first { $0.showsChoices })
+        #expect(pending.showsTaskChoice)
+    }
+
     /// A status a newer daemon adds must not drop the Tasks the app does know.
     @Test func keepsTheSnapshotWhenTheDaemonReportsAnUnknownState() throws {
         var object = try #require(try JSONSerialization.jsonObject(with: mainTasksFixtureData()) as? [String: Any])

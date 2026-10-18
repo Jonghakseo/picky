@@ -116,7 +116,7 @@ program
   .name("picky")
   .description("Programmatic interface to a running Picky.app. Creates and manages Pickles, dock groups, push-to-talk, and main-session submissions.")
   .version(VERSION, "-v, --version", "Print the picky CLI version and exit")
-  .option("--from-main", "Live Picky main agent only, never ordinary Pi/Pickles: pickle-create copies stored main context, not the caller's conversation; do not combine with --no-context")
+  .option("--from-main", "Live Picky main agent only, never ordinary Pi/Pickles: marks inspect and manage commands as the main agent's. The main agent creates Pickles with its pickle_delegation tool, so pickle-create rejects it")
   .addHelpText("after", `
 Examples:
   $ picky submit "정리 좀 해줘"
@@ -213,10 +213,9 @@ Examples:
 Caller and context:
   Ordinary Pi, resumed sessions, Pickles, and subagents must omit --from-main.
   For self-contained work, pass --no-context and put all relevant context in --instructions.
-  Only the live Picky main agent may use --from-main to inherit its relevant current request.
-  --from-main copies the daemon's stored main context, not this CLI caller's conversation.
-  Do not combine --from-main with --no-context: the current main route ignores --no-context.
-  Context-free creation uses the external route and configured new-Pickle notification defaults.
+  The live Picky main agent does not create Pickles here: it uses its pickle_delegation
+  tool, which also records the request in the main conversation. pickle-create rejects --from-main.
+  Creation uses the external route and configured new-Pickle notification defaults.
 `)
   .option("--wait", "Keep the connection open until the Pickle finishes, then print its final answer (default: fire-and-forget)")
   .action(async (title: string | undefined, options: PickleCreateOptions) => {
@@ -225,8 +224,7 @@ Caller and context:
 void pickleCreate;
 
 async function runPickleCreate(title: string | undefined, options: PickleCreateOptions): Promise<void> {
-  if (isMainAgentCaller && options.wait) fail("--wait is not available from the Picky main agent", 64);
-  if (isMainAgentCaller && options.empty) fail("--empty is not available from the Picky main agent", 64);
+  if (isMainAgentCaller) fail("The Picky main agent creates Pickles with its pickle_delegation tool (action create), not `picky pickle-create`, so the request stays in the conversation.", 64);
   const group = options.group?.trim();
   if (options.group !== undefined && !group) fail("--group cannot be empty", 64);
   options.cwd = await resolveCwdOption(options.cwd);
@@ -272,9 +270,7 @@ async function createNamedPickle(
   if (!title) fail("Missing required <title>. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
   const instructions = options.instructions?.trim();
   if (!instructions) fail("Missing required --instructions. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
-  const command = isMainAgentCaller
-    ? { type: "createPickleFromMain" as const, title, instructions, ...callerFields, ...(options.cwd ? { cwd: options.cwd } : {}), ...(group ? { group } : {}) }
-    : { type: "createPickleFromExternal" as const, title, instructions, captureContext: options.context !== false, ...(options.cwd ? { cwd: options.cwd } : {}), ...(group ? { group } : {}) };
+  const command = { type: "createPickleFromExternal" as const, title, instructions, captureContext: options.context !== false, ...(options.cwd ? { cwd: options.cwd } : {}), ...(group ? { group } : {}) };
   if (!options.wait) {
     const ack = await sendCommand(connection, command, { matchEvent: matchExternalEntryAck("createPickle") });
     printAck(ack, options.json, "Created Pickle");
@@ -1216,7 +1212,7 @@ void Option;
 // Accept `--from-main` both before and after the subcommand name.
 function registerFromMainOption(command: Command): void {
   for (const sub of command.commands) {
-    sub.option("--from-main", "Live Picky main agent only; ordinary Pi/Pickles must omit (pickle-create inherits main context and overrides --no-context)");
+    sub.option("--from-main", "Live Picky main agent only; ordinary Pi/Pickles must omit");
     registerFromMainOption(sub);
   }
 }

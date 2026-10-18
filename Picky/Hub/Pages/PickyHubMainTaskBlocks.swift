@@ -269,7 +269,8 @@ struct PickyHubMainDelegationBlock: View {
     private var headline: String {
         if row.showsRetry { return L10n.t(row.messageKey) }
         if let question = row.decision.question, !question.isEmpty { return question }
-        return L10n.t("hub.tasks.decision.pending")
+        // A Pickle requested directly has no question, so its state line is all there is to say.
+        return L10n.t(row.messageKey)
     }
 
     @ViewBuilder
@@ -281,12 +282,14 @@ struct PickyHubMainDelegationBlock: View {
                 PickyHubTextLink(title: "hub.tasks.decision.cancel") { resolve(.cancel) }
                     .disabled(store.isPending(row.decision.id))
                 Spacer(minLength: PickyHubTheme.Spacing.related)
-                PickyHubButton(
-                    title: "hub.tasks.decision.runAsTask",
-                    role: .secondary,
-                    isBusy: store.isPending(row.decision.id),
-                    action: { resolve(.task) }
-                )
+                if row.showsTaskChoice {
+                    PickyHubButton(
+                        title: "hub.tasks.decision.runAsTask",
+                        role: .secondary,
+                        isBusy: store.isPending(row.decision.id),
+                        action: { resolve(.task) }
+                    )
+                }
                 PickyHubButton(
                     title: row.showsChoices ? "hub.tasks.decision.handToPickle" : "hub.tasks.decision.retry",
                     role: .primary,

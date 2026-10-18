@@ -167,6 +167,8 @@ struct PickyMainDelegationDecision: Codable, Equatable, Identifiable {
     /// The Task that runs this scope after the user chose Task.
     let taskId: String?
     let pickle: PickyMainDelegationPickle?
+    /// Older daemons omit this and allow either choice.
+    var canRunAsTask: Bool? = nil
 }
 
 /// Payload of `mainTasksUpdated`. The daemon broadcasts the full snapshot on

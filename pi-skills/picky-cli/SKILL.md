@@ -17,7 +17,11 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
    command -v picky
    ```
 
-2. If `picky` is missing, tell the user to reinstall the Picky CLI from the Picky app menu/settings, then try again.
+2. If `picky` is missing, handle it by where you run:
+
+   - External terminal or Pi session: tell the user they can install the optional `picky` shell command in Picky's Hub settings (Advanced and diagnostics), then try again.
+   - Session hosted by Picky.app (the main agent or a Pickle): Picky supplies an internal `picky` command automatically, so a missing one is a runtime failure. Report it. Do not ask the user to install anything.
+   - Task worker: report the work as blocked. Do not ask the user to install the CLI, and do not create or delegate Pickles.
 
 3. If `picky` is available, inspect the current command surface before choosing arguments:
 
@@ -37,6 +41,7 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
 - `picky pickle-create [title] --instructions <text>` creates a new Pickle session shown in the Picky dock.
 
   - Use this when the user says things like "open a Pi session", "create a Pickle", "run this in a separate Picky session", or "delegate this to a separate session".
+  - Not for the Picky main agent: it creates Pickles with its `pickle_delegation` tool (action `create`), and `--from-main` is rejected here.
   - Use `--cwd <path>` to bind the Pickle to a workspace.
   - Use `--no-context` only when live app-side context should be skipped.
   - Use `--wait` only when the caller needs the final Pickle answer before continuing.

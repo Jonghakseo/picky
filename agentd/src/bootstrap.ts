@@ -200,10 +200,10 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const currentDefaultCwd = { value: config.defaultCwd };
   const supervisorRef: { current?: SessionSupervisor } = {};
   const appPickleBridgeRef: { current?: (request: AppPickleBridgeRequest) => Promise<AppPickleBridgeResult> } = {};
-  const appPickleHandoffRef: { current?: (request: AppPickleHandoffRequest) => Promise<AppPickleHandoffResult> } = {};
+  const appPickleHandoffRef: { current?: (request: MainPickleHandoffRequest) => Promise<AppPickleHandoffResult> } = {};
   const { runtime, hostedAsync } = createPickleRuntime(config, overrides);
 
-  // The primary main agent delegates through the real `picky` CLI using its existing bash tool.
+  // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
   // Child daemons run one Pickle session and never receive that primary-only CLI environment.
   const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, appPickleHandoffRef);
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
@@ -267,7 +267,6 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
       currentDefaultCwd.value = cwd;
       logAgentd("default cwd updated", { defaultCwd: cwd });
     },
-    getDefaultCwd: () => currentDefaultCwd.value,
     // Edge Read Aloud is a primary-only opt-in adapter. A child daemon must
     // never expose this route because it is not the app-owned daemon whose
     // connection token is published to the Settings client.
@@ -280,7 +279,11 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   });
   appPickleBridgeRef.current = (request) => server.requestPickleBridgeFromApp(request);
   // Creating the Pickle may spawn its daemon; allow longer than a CLI round-trip.
-  appPickleHandoffRef.current = (request) => server.requestPickleHandoffFromApp(request, 20_000);
+  appPickleHandoffRef.current = async ({ group, ...request }) => {
+    const result = await server.requestPickleHandoffFromApp(request, 20_000);
+    if (group) server.announceMainPickleGroup(result.sessionId, request.context.id, group);
+    return result;
+  };
 
   return {
     config,
@@ -295,6 +298,9 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     ...mainTaskOptions,
   };
 }
+
+/** An app handoff plus the dock group the main agent asked for, which the app places after creation. */
+type MainPickleHandoffRequest = AppPickleHandoffRequest & { group?: string };
 
 interface MainTaskBundle {
   service: MainTaskService;
@@ -314,7 +320,7 @@ function createMainTaskBundle(
   config: AgentdConfig,
   overrides: ComposeOverrides,
   currentDefaultCwd: { value: string },
-  appPickleHandoffRef: { current?: (request: AppPickleHandoffRequest) => Promise<AppPickleHandoffResult> },
+  appPickleHandoffRef: { current?: (request: MainPickleHandoffRequest) => Promise<AppPickleHandoffResult> },
 ): MainTaskBundle | undefined {
   if (config.mode !== "primary" || config.useMockRuntime || overrides.mainRuntimeFactory) return undefined;
   const evaluation = new MainTaskEvaluationContext();
@@ -328,9 +334,12 @@ function createMainTaskBundle(
       if (!appPickleHandoffRef.current) throw new Error(APP_PICKLE_HANDOFF_UNAVAILABLE);
       const cwd = request.cwd ?? currentDefaultCwd.value;
       const result = await appPickleHandoffRef.current({
+        // Without a request context nothing from the desktop reaches the Pickle.
         context: request.context ?? neutralHandoffContext(cwd),
-        title: request.title,
-        instructions: request.instructions,
+        ...(request.title ? { title: request.title } : {}),
+        ...(request.instructions ? { instructions: request.instructions } : {}),
+        ...(request.empty ? { empty: true as const } : {}),
+        ...(request.group ? { group: request.group } : {}),
         cwd,
       });
       return { sessionId: result.sessionId };

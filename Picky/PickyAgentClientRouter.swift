@@ -674,21 +674,19 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     private func handlePickleHandoffRequest(_ request: PickyPickleHandoffRequest) async {
         let sessionId = handoffPickleSessionIdFactory()
         do {
+            let preferences = notificationPreferencesProvider.notificationPreferences
+            let command = try PickyPickleHandoffPolicy.creationCommand(
+                for: request,
+                notifyMainOnCompletion: preferences.notifyMainOnCompletionForNewPickles,
+                notifyMacOSOnCompletion: preferences.notifyMacOSOnCompletionForNewPickles
+            )
             let childClient = try await spawnChildClient(sessionId: sessionId, cwd: request.cwd)
             let sessionCreated = Task { @MainActor [weak self] in
                 guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
                 try await self.waitForSessionUpdated(sessionId: sessionId, timeoutNanoseconds: 5_000_000_000)
             }
             do {
-                try await sendAfterCapabilityRegistration(PickyCommandEnvelope(
-                    type: .createPickleFromHandoff,
-                    context: request.context,
-                    title: request.title,
-                    instructions: request.instructions,
-                    cwd: request.cwd,
-                    notifyMainOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMainOnCompletionForNewPickles,
-                    notifyMacOSOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMacOSOnCompletionForNewPickles
-                ), on: childClient)
+                try await sendAfterCapabilityRegistration(command, on: childClient)
                 try await sessionCreated.value
                 await completePickleHandoff(request, sessionId: sessionId)
             } catch {

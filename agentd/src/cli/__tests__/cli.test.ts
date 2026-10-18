@@ -921,29 +921,14 @@ describe("picky cli", () => {
     expect(JSON.parse(result.stdout)).toMatchObject([{ id: "group-1", name: "Research" }]);
   });
 
-  it("main-agent pickle-create preserves the internal caller and uses current-context command", async () => {
-    server.onCommand("createPickleFromMain", (command, send) => {
-      send({
-        type: "externalEntryAck",
-        commandId: (command as { id: string }).id,
-        kind: "createPickle",
-        sessionId: "main-pickle-1",
-      });
-    });
-
+  it("main-agent pickle-create is redirected to pickle_delegation without contacting the daemon", async () => {
     const result = await runCli([
       "pickle-create", "Audit", "--instructions", "Inspect the release", "--cwd", appSupportDir, "--from-main",
     ]);
 
-    expect(result.code).toBe(0);
-    expect(server.received[0]).toMatchObject({
-      type: "createPickleFromMain",
-      caller: "mainAgent",
-      title: "Audit",
-      instructions: "Inspect the release",
-      cwd: appSupportDir,
-    });
-    expect(server.received[0]).not.toHaveProperty("captureContext");
+    expect(result.code).toBe(64);
+    expect(result.stderr).toContain("pickle_delegation");
+    expect(server.received).toEqual([]);
   });
 
   it("ignores ambient PICKY_CLI_CALLER env so co-hosted sessions never inherit the main-agent identity", async () => {
@@ -1028,7 +1013,7 @@ describe("picky cli", () => {
     expect(rawJson.stderr).toContain("--raw-json is not available");
   });
 
-  it("main-agent CLI rejects recursive submit, PTT, wait, and empty Pickle creation", async () => {
+  it("main-agent CLI rejects recursive submit, PTT, wait, and any Pickle creation", async () => {
     expect((await runCli(["submit", "recurse", "--from-main"])).code).toBe(64);
     expect((await runCli(["ptt", "press", "--from-main"])).code).toBe(64);
     expect((await runCli(["pickle-create", "Audit", "--instructions", "Inspect", "--wait", "--from-main"])).code).toBe(64);

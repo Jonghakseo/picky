@@ -1,0 +1,37 @@
+{
+  "id": "event-main-direct",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-16T10:00:01.000Z",
+  "type": "mainTasksUpdated",
+  "tasks": [],
+  "decisions": [
+    {
+      "id": "delegation-direct-failed",
+      "state": "pickle",
+      "title": "Review billing",
+      "instructions": "Review the billing changes",
+      "cwd": "/tmp/product/backend",
+      "createdAt": "2026-10-16T10:00:00.000Z",
+      "updatedAt": "2026-10-16T10:00:01.000Z",
+      "pickle": {
+        "state": "failed",
+        "error": "Picky app handoff unavailable"
+      },
+      "canRunAsTask": false
+    },
+    {
+      "id": "delegation-direct-created",
+      "state": "pickle",
+      "title": "Review billing",
+      "instructions": "Review the billing changes",
+      "cwd": "/tmp/product/backend",
+      "createdAt": "2026-10-16T10:00:00.000Z",
+      "updatedAt": "2026-10-16T10:00:01.000Z",
+      "pickle": {
+        "state": "created",
+        "sessionId": "pickle-direct-1"
+      },
+      "canRunAsTask": false
+    }
+  ]
+}

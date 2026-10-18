@@ -861,9 +861,15 @@ struct PickyAckEvent: Decodable, Equatable {
 struct PickyPickleHandoffRequest: Decodable, Equatable {
     let requestId: String
     let context: PickyContextPacket
-    let title: String
-    let instructions: String
+    /// Absent for a blank Pickle, which names itself.
+    let title: String?
+    /// Absent for a blank Pickle: nothing is sent to it.
+    let instructions: String?
+    /// A blank Pickle that waits for the user's first message instead of starting work.
+    let empty: Bool?
     let cwd: String
+
+    var isEmpty: Bool { empty == true }
 }
 
 enum PickyExternalEntryKind: String, Codable, Equatable {

@@ -61,7 +61,6 @@ export interface AgentdServerOptions {
   /** Bounds client-visible package operations; the queue remains held until underlying mutation exits. */
   packageOperationTimeoutMs?: number;
   setDefaultCwd?: (cwd: string) => void;
-  getDefaultCwd?: () => string;
   /** Primary-only. Child daemons intentionally omit the local Edge TTS routes. */
   edgeTTS?: EdgeTTSService;
   /** Primary-only provider authentication coordinator. */
@@ -78,6 +77,7 @@ export interface AgentdServerOptions {
   mainTaskModels?: MainTaskModelsPort;
 }
 export const APP_PICKLE_HANDOFF_UNAVAILABLE = "Picky app handoff unavailable";
+export const MAIN_CLI_PICKLE_CREATE_REDIRECT = "The Picky main agent creates Pickles with the pickle_delegation tool (action create), not the picky CLI, so the request stays in the conversation.";
 const APP_PICKLE_HANDOFF_TIMEOUT = "Picky app handoff timed out";
 export const APP_EXTERNAL_ENTRY_UNAVAILABLE = "Picky app external entry unavailable";
 const APP_EXTERNAL_ENTRY_TIMEOUT = "Picky app external entry timed out";
@@ -795,47 +795,36 @@ export class AgentdServer {
     this.pickleBridgeRequests.complete(command);
   }
 
-  private async createPickleFromMainCli(
+  /**
+   * The main agent creates Pickles with its `pickle_delegation` tool, which records the request in
+   * the conversation. The CLI route would create one without that record, so it is closed; other
+   * callers keep `createPickleFromExternal`.
+   */
+  private createPickleFromMainCli(
     ws: WebSocket,
     command: Extract<ParsedCommand, { type: "createPickleFromMain" }>,
-  ): Promise<void> {
-    try {
-      if (command.caller !== "mainAgent") throw new Error("createPickleFromMain is available only to the Picky main agent CLI");
-      const context = this.options.supervisor.currentMainContext();
-      if (!context) throw new Error("No active Picky main context to hand off");
-      const explicitCwd = command.cwd?.trim();
-      const cwdProblem = explicitCwd ? await workingDirectoryProblem(explicitCwd) : undefined;
-      if (cwdProblem) throw new Error(cwdProblem);
-      const cwd = explicitCwd || this.options.getDefaultCwd?.() || context.cwd?.trim() || process.cwd();
-      const session = await this.requestPickleHandoffFromApp({
-        context,
-        title: command.title,
-        instructions: command.instructions,
-        cwd,
-      });
-      this.broadcastToCapability("externalEntry", {
-        type: "externalEntryAccepted",
-        commandId: command.id,
-        kind: "createPickle",
-        sessionId: session.sessionId,
-        contextId: context.id,
-        ...(command.group ? { group: command.group } : {}),
-      });
-      this.send(ws, {
-        type: "externalEntryAck",
-        commandId: command.id,
-        kind: "createPickle",
-        sessionId: session.sessionId,
-        contextId: context.id,
-      });
-    } catch (error) {
-      this.send(ws, {
-        type: "externalEntryAck",
-        commandId: command.id,
-        kind: "createPickle",
-        errorMessage: error instanceof Error ? error.message : String(error),
-      });
-    }
+  ): void {
+    this.send(ws, {
+      type: "externalEntryAck",
+      commandId: command.id,
+      kind: "createPickle",
+      errorMessage: MAIN_CLI_PICKLE_CREATE_REDIRECT,
+    });
+  }
+
+  /**
+   * Tells the app a Pickle the daemon created for the main agent belongs in a dock group. The app
+   * already places externally created Pickles this way; a missing app only leaves it ungrouped.
+   */
+  announceMainPickleGroup(sessionId: string, contextId: string, group: string): void {
+    this.broadcastToCapability("externalEntry", {
+      type: "externalEntryAccepted",
+      commandId: `main-pickle-${randomUUID()}`,
+      kind: "createPickle",
+      sessionId,
+      contextId,
+      group,
+    });
   }
 
   /**
@@ -1439,7 +1428,7 @@ function eventLogFields(event: EventEnvelope): Record<string, string | number | 
     case "annotationOverlayRequested":
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId, mode: event.request.mode, annotations: event.request.annotations.length };
     case "pickleHandoffRequested":
-      return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title.length, instructionChars: event.instructions.length, cwd: event.cwd };
+      return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
     case "pickleBridgeRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sessionId: event.sessionId, textChars: event.text?.length, promptChars: event.prompt?.length, cwd: event.cwd };
     case "externalEntryRequested":

@@ -294,15 +294,17 @@ describe("picky CLI against a real agentd server", () => {
     expect(await new SessionStore(appSupportDir).loadReadOnly("not-owned")).toBeUndefined();
   });
 
-  it("reports an idle main-turn handoff failure from the real server", async () => {
-    // Regression: an incorrectly inherited main-agent identity must surface the
-    // server's missing-main-context error instead of silently creating a Pickle.
+  it("refuses a main-agent Pickle created through the CLI and creates nothing", async () => {
+    // The main agent creates Pickles with pickle_delegation so the conversation records them.
+    // An inherited main-agent identity must be redirected, never silently create a Pickle.
+    const before = supervisor.list().length;
     const result = await runCli([
       "pickle-create", "Main handoff", "--instructions", "Use the main turn", "--from-main",
     ]);
 
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("No active Picky main context to hand off");
+    expect(result.code).toBe(64);
+    expect(result.stderr).toContain("pickle_delegation");
+    expect(supervisor.list()).toHaveLength(before);
   });
 
   it("creates an external no-context Pickle through the supervisor", async () => {

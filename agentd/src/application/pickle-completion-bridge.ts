@@ -5,8 +5,12 @@ import type { DockGroup, PickyAgentSession, PickyContextPacket } from "../protoc
 
 export interface AppPickleHandoffRequest {
   context: PickyContextPacket;
-  title: string;
-  instructions: string;
+  /** Absent for an `empty` Pickle, which names itself. */
+  title?: string;
+  /** Absent for an `empty` Pickle: nothing is sent to it. */
+  instructions?: string;
+  /** Create a blank Pickle that waits for the user's first message instead of starting work. */
+  empty?: true;
   cwd: string;
 }
 

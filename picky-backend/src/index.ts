@@ -1,3 +1,4 @@
+import { routeAccount } from "./account.ts";
 import { createAuth } from "./auth.ts";
 import { type BackendConfig, loadConfig } from "./config.ts";
 import type { BackendEnv } from "./env.ts";
@@ -5,8 +6,9 @@ import { isStateChanging, json, preflight, withBaselineHeaders, withCors } from 
 
 /**
  * Only these Better Auth endpoints are reachable. Everything else Better Auth
- * ships (account linking, user updates, token access, session listing) stays
- * closed because Picky needs sign-in, sign-out, and "who am I" and nothing more.
+ * ships (account linking, user updates, token access, its session listing)
+ * stays closed. Account and device management goes through `/api/me`, which
+ * never returns session tokens.
  */
 const AUTH_ROUTES: ReadonlySet<string> = new Set([
 	"POST /sign-in/social",
@@ -66,7 +68,9 @@ async function routeApi(
 	config: BackendConfig,
 	pathname: string,
 ): Promise<Response> {
-	if (pathname === "/api/me") return currentUser(request, env, config);
+	if (pathname === "/api/me" || pathname.startsWith("/api/me/")) {
+		return routeAccount(request, createAuth(env, config), pathname);
+	}
 
 	if (pathname.startsWith(`${AUTH_PREFIX}/`)) {
 		const subPath = pathname.slice(AUTH_PREFIX.length);
@@ -79,17 +83,6 @@ async function routeApi(
 		return createAuth(env, config).handler(request);
 	}
 	return notFound();
-}
-
-async function currentUser(request: Request, env: BackendEnv, config: BackendConfig): Promise<Response> {
-	if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { allow: "GET" });
-	const session = await createAuth(env, config).api.getSession({ headers: request.headers });
-	if (!session) return json({ error: "unauthenticated" }, 401);
-	const { user } = session;
-	return json({
-		user: { id: user.id, name: user.name, email: user.email, image: user.image ?? null },
-		session: { expiresAt: new Date(session.session.expiresAt).toISOString() },
-	});
 }
 
 async function health(request: Request, env: BackendEnv): Promise<Response> {

@@ -62,7 +62,30 @@ export function buildAuthOptions(
 					});
 				}
 			}),
+			// Signing in again replaces the session this browser already held. Better
+			// Auth would otherwise leave the old row valid for up to 7 days: the device
+			// list would show this browser twice and a copied old cookie would still work.
+			after: createAuthMiddleware(async (ctx) => {
+				if (ctx.path !== "/callback/:id") return;
+				const newToken = ctx.context.newSession?.session.token;
+				if (!newToken) return;
+				try {
+					const previousToken = await ctx.getSignedCookie(
+						ctx.context.authCookies.sessionToken.name,
+						ctx.context.secret,
+					);
+					if (previousToken && previousToken !== newToken) {
+						await ctx.context.internalAdapter.deleteSession(previousToken);
+					}
+				} catch (error) {
+					// A leftover old session is a cleanup miss, not a failed sign-in.
+					console.error("Previous session cleanup failed", error instanceof Error ? error.name : "unknown");
+				}
+			}),
 		},
+		// Used only by DELETE /api/me, which first requires a recent sign-in. The
+		// Better Auth /delete-user route itself stays closed by the router allowlist.
+		user: { deleteUser: { enabled: true } },
 		account: {
 			accountLinking: { enabled: false },
 			storeAccountCookie: false,

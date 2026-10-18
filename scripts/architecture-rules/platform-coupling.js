@@ -1,0 +1,502 @@
+/* eslint-disable no-console */
+"use strict";
+
+// Step 0 of docs/multi-platform-plan.md: Picky's macOS coupling may shrink but
+// not grow while the platform-neutral core moves out of Picky.app.
+//
+// Each rule pins what exists today. Anything new fails until someone decides
+// where it belongs: in agentd (preferred), or in an explicit exception below
+// that names its owner and the plan stage that removes it. A pinned entry that
+// disappears must be deleted from its baseline so the ratchet keeps shrinking.
+//
+// `node scripts/check-architecture-rules.js --print-platform-coupling` prints
+// the sets the guard currently detects.
+
+const PLAN = "docs/multi-platform-plan.md";
+const GUARD_FILE = "scripts/architecture-rules/platform-coupling.js";
+
+// ---------------------------------------------------------------------------
+// 1. agentd must not grow new macOS assumptions outside its OS adapters.
+// ---------------------------------------------------------------------------
+
+const MAC_ONLY_COMMANDS = "launchctl|plutil|osascript|open|defaults|security|sw_vers|pbcopy|pbpaste|screencapture";
+const AGENTD_MAC_ASSUMPTION_PATTERNS = [
+  { pattern: /["'`]Application Support["'`]/, label: "the macOS Application Support folder" },
+  { pattern: /["'`]LaunchAgents["'`]/, label: "a launchd LaunchAgents path" },
+  { pattern: new RegExp(String.raw`["'\`](?:/usr)?/bin/(?:${MAC_ONLY_COMMANDS})["'\`]`), label: "a macOS-only system command" },
+  { pattern: new RegExp(String.raw`\b(?:execFile|execFileSync|spawn|spawnSync|exec|execSync)\(\s*["'\`](?:${MAC_ONLY_COMMANDS})["'\`]`), label: "a macOS-only system command" },
+  { pattern: /["'`]\/opt\/homebrew\b/, label: "a Homebrew install path" },
+  { pattern: /\bprocess\.platform\s*[!=]==?\s*["'`]darwin["'`]/, label: "a darwin-only branch" },
+];
+
+// Files allowed to hold macOS specifics, with the reason. A trailing slash
+// allows a whole folder.
+const AGENTD_PLATFORM_ADAPTERS = new Map([
+  ["agentd/src/platform/", "the OS adapter folder: per-OS paths are decided here"],
+  ["agentd/src/application/cron-package-lifecycle.ts", "launchd adapter for the curated Cron extension, which installs a LaunchAgent (moves behind the OS capability ports in step 3)"],
+  ["agentd/src/runtime/pi-sdk-runtime-helpers.ts", "fd lookup list; the Homebrew path is one candidate among other Unix paths"],
+]);
+
+function agentdMacAssumptions(text) {
+  return AGENTD_MAC_ASSUMPTION_PATTERNS.filter(({ pattern }) => pattern.test(text)).map(({ label }) => label);
+}
+
+function isAgentdPlatformAdapter(relative) {
+  for (const allowed of AGENTD_PLATFORM_ADAPTERS.keys()) {
+    if (allowed.endsWith("/") ? relative.startsWith(allowed) : relative === allowed) return true;
+  }
+  return false;
+}
+
+function checkAgentdMacAssumptions(ctx) {
+  const files = ctx.walk("agentd/src", (file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !ctx.rel(file).includes("/__tests__/"));
+  for (const file of files) {
+    const relative = ctx.rel(file);
+    if (isAgentdPlatformAdapter(relative)) continue;
+    const found = agentdMacAssumptions(ctx.fs.readFileSync(file, "utf8"));
+    if (found.length > 0) {
+      ctx.addError(
+        `${relative} hard-codes ${[...new Set(found)].join(", ")}. agentd must also run where Picky.app does not; ` +
+          `ask agentd/src/platform/ for the per-OS value instead (${PLAN} section 4.1).`,
+      );
+    }
+  }
+  for (const allowed of AGENTD_PLATFORM_ADAPTERS.keys()) {
+    if (!ctx.exists(allowed.replace(/\/$/, ""))) ctx.addError(`${GUARD_FILE} allows macOS specifics in ${allowed}, which no longer exists; remove the entry.`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. The daemon must not gain new ways to ask Picky.app for state or work.
+//    Every such ask-back is something a Windows/Linux client, the phone, and
+//    the CLI would also depend on Picky.app for.
+// ---------------------------------------------------------------------------
+
+// `registerAppCapabilities` values: the daemon finds "the app" by capability.
+const APP_CAPABILITY_BASELINE = new Set([
+  "pickleHandoff",
+  "pickleBridge",
+  "externalEntry",
+  "pushToTalkControl",
+  "settingsControl",
+  "debugControl",
+  "sessionProjectionV2",
+]);
+
+// Commands with which the app answers a daemon request.
+const APP_COMPLETION_COMMAND_BASELINE = new Set([
+  "completeDebugApp",
+  "completeDockGroupsRequest",
+  "completeExternalEntryRequest",
+  "completePickleBridgeRequest",
+  "completePickleHandoff",
+  "completePickySettingsRequest",
+  "completePushToTalkControlRequest",
+]);
+
+// `pickleBridgeRequested.operation`: CLI and main-agent actions the daemon
+// forwards to the app because the app owns the state (dock groups, archive,
+// notification preferences, child daemons).
+const PICKLE_BRIDGE_OPERATION_BASELINE = new Set([
+  "listSessions",
+  "resolveCaller",
+  "rename",
+  "steer",
+  "followUp",
+  "abort",
+  "setArchived",
+  "setNotifications",
+  "delete",
+  "manageGroups",
+  "notifyMainOfPickleCompletion",
+]);
+
+// Reviewed additions that must stay app-owned for now:
+// "<capability|command|operation>:<name>" -> "<reason and the stage that removes it>".
+const APP_ASK_BACK_EXCEPTIONS = new Map([]);
+
+function zodEnumLiterals(body) {
+  return new Set([...body.replace(/\/\/[^\n]*/g, "").matchAll(/"([A-Za-z0-9_]+)"/g)].map((match) => match[1]));
+}
+
+function appCapabilities(protocolSource) {
+  const match = protocolSource.match(/export const PickyAppCapabilitySchema = z\.enum\(\[([\s\S]*?)\]\)/);
+  return match ? zodEnumLiterals(match[1]) : undefined;
+}
+
+function pickleBridgeOperations(protocolSource) {
+  const start = protocolSource.indexOf('type: z.literal("pickleBridgeRequested")');
+  if (start === -1) return undefined;
+  const next = protocolSource.indexOf("EventBaseSchema.extend(", start);
+  const block = protocolSource.slice(start, next === -1 ? undefined : next);
+  const match = block.match(/\boperation:\s*z\.enum\(\[([^\]]*)\]\)/);
+  return match ? zodEnumLiterals(match[1]) : undefined;
+}
+
+function appCompletionCommands(commandTypes) {
+  return new Set([...commandTypes].filter((type) => /^complete[A-Z]/.test(type)));
+}
+
+function ratchetDiff(current, baseline, exceptions, kind) {
+  const added = [...current].filter((name) => !baseline.has(name) && !exceptions.has(`${kind}:${name}`)).sort();
+  const removed = [...baseline].filter((name) => !current.has(name)).sort();
+  const staleExceptions = [...exceptions.keys()]
+    .filter((key) => key.startsWith(`${kind}:`) && !current.has(key.slice(kind.length + 1)))
+    .sort();
+  return { added, removed, staleExceptions };
+}
+
+function reportAskBackDiff(ctx, kind, diff, baselineName, source) {
+  for (const name of diff.added) {
+    ctx.addError(
+      `New app ask-back ${kind} "${name}" in ${source}: the daemon would depend on Picky.app for it, and so would every ` +
+        `future client. Keep the state or work in agentd (${PLAN} section 4.2). If Picky.app must own it for now, add ` +
+        `"${kind}:${name}" to APP_ASK_BACK_EXCEPTIONS in ${GUARD_FILE} with the stage that removes it.`,
+    );
+  }
+  for (const name of diff.removed) {
+    ctx.addError(`App ask-back ${kind} "${name}" no longer exists in ${source}; delete it from ${baselineName} in ${GUARD_FILE} so the ratchet keeps the gain.`);
+  }
+  for (const key of diff.staleExceptions) {
+    ctx.addError(`APP_ASK_BACK_EXCEPTIONS lists "${key}", which no longer exists in ${source}; remove the exception.`);
+  }
+}
+
+function checkAppAskBacks(ctx) {
+  const protocolSource = ctx.read("agentd/src/protocol.ts");
+  const capabilities = appCapabilities(protocolSource);
+  const operations = pickleBridgeOperations(protocolSource);
+  const commandTypes = ctx.zodUnionTypeLiterals(protocolSource, "CommandEnvelopeSchema", ctx.featureSliceSchemaSources());
+  if (!capabilities) ctx.addError(`${GUARD_FILE} could not read PickyAppCapabilitySchema from agentd/src/protocol.ts.`);
+  if (!operations) ctx.addError(`${GUARD_FILE} could not read the pickleBridgeRequested operation enum from agentd/src/protocol.ts.`);
+  if (!commandTypes) ctx.addError(`${GUARD_FILE} could not read CommandEnvelopeSchema from agentd/src/protocol.ts.`);
+  if (!capabilities || !operations || !commandTypes) return;
+  reportAskBackDiff(ctx, "capability", ratchetDiff(capabilities, APP_CAPABILITY_BASELINE, APP_ASK_BACK_EXCEPTIONS, "capability"), "APP_CAPABILITY_BASELINE", "PickyAppCapabilitySchema");
+  reportAskBackDiff(ctx, "command", ratchetDiff(appCompletionCommands(commandTypes), APP_COMPLETION_COMMAND_BASELINE, APP_ASK_BACK_EXCEPTIONS, "command"), "APP_COMPLETION_COMMAND_BASELINE", "CommandEnvelopeSchema");
+  reportAskBackDiff(ctx, "operation", ratchetDiff(operations, PICKLE_BRIDGE_OPERATION_BASELINE, APP_ASK_BACK_EXCEPTIONS, "operation"), "PICKLE_BRIDGE_OPERATION_BASELINE", "pickleBridgeRequested.operation");
+}
+
+// ---------------------------------------------------------------------------
+// 3. Picky.app must not start persisting new product state in Swift.
+//    Settings and records other clients need belong to agentd; only
+//    presentation state of this Mac (window frames, panel layout) stays here.
+// ---------------------------------------------------------------------------
+
+const SETTINGS_FILE = "Picky/App/Settings/PickySettings.swift";
+
+// Top-level `PickySettings` CodingKeys (`settings.json`) at step 0. Step 1
+// sorts these into agentd-owned settings and Mac presentation settings.
+// Fields nested inside these values (for example `notifications`) are not
+// pinned individually.
+const SETTINGS_KEY_BASELINE = new Set([
+  "defaultCwd",
+  "mainAgentCwd",
+  "worktreeParent",
+  "preferredToolVisibility",
+  "readOnlyInvestigationPreference",
+  "daemonPath",
+  "logPath",
+  "piBinaryPath",
+  "piCodingAgentDir",
+  "sttProvider",
+  "ttsProvider",
+  "ttsEnabled",
+  "edgeTTSVoice",
+  "disabledBuiltinTools",
+  "azureOpenAIEndpoint",
+  "azureOpenAIAPIKey",
+  "azureOpenAITTSEndpoint",
+  "azureOpenAITTSAPIKey",
+  "azureOpenAITTSVoice",
+  "azureSTTPreferredLanguage",
+  "openAITTSAPIKey",
+  "openAITTSVoice",
+  "openAITTSModel",
+  "openAISTTAPIKey",
+  "openAISTTModel",
+  "openAISTTPreferredLanguage",
+  "openAITTSBaseURL",
+  "openAISTTBaseURL",
+  "elevenLabsTTSAPIKey",
+  "elevenLabsTTSVoiceID",
+  "elevenLabsTTSModel",
+  "elevenLabsTTSOutputFormat",
+  "elevenLabsTTSBaseURL",
+  "elevenLabsSTTAPIKey",
+  "elevenLabsSTTModel",
+  "elevenLabsSTTLanguage",
+  "groqSTTModel",
+  "groqSTTLanguage",
+  "sttVocabulary",
+  "sttIncludesContextTerms",
+  "appearance",
+  "notifications",
+  "cursor",
+  "overlayBubbles",
+  "fontScales",
+  "mainAgentModelPattern",
+  "mainAgentThinkingLevel",
+  "mainAgentFastMode",
+  "pickleAgentModelPattern",
+  "pickleAgentThinkingLevel",
+  "taskModelPresets",
+  "screenContextScope",
+  "armedPickleDispatchMode",
+  "screenshotQuality",
+  "attachScreenshotsOnlyWhenInked",
+  "useConversationCard",
+  "pushToTalkShortcut",
+  "quickInputShortcut",
+  "focusPickleShortcut",
+  "hudDockPositions",
+  "hudDockGroupsExpandedForListDock",
+  "hudDockVisible",
+  "hudDockVisibilityByDisplayID",
+  "hudDockSizePreset",
+  "hudDockSizePresetsByDisplayID",
+  "hudDockGroupCollapseByDisplayID",
+  "hudDockExpansionPinnedByDisplayID",
+  "hudCardSizes",
+  "updateChannel",
+  "updatesAutomaticChecksEnabled",
+  "shellCommandAutoInstallOptedOut",
+  "mainThreadWatchdogEnabled",
+  "archivedPickleAutoDeleteEnabled",
+  "loginItemChoiceRecorded",
+  "loginItemFirstRunReviewPending",
+  "appLanguage",
+  "recentPickleCwds",
+  "pinnedPickleCwds",
+  "detachedPanelFrames",
+  "reportViewerOutlinePresented",
+  "reviewDiffLayout",
+  "reviewSidebarWidth",
+  "dockLayout",
+  "remoteAccess",
+  "mainAgentDisplayName",
+  "mainAgentNameSetupCompleted",
+  "onboardingProgress",
+]);
+
+// Swift files that read or write UserDefaults at step 0. A new key inside one
+// of these files is not caught; a new file is.
+const USER_DEFAULTS_FILE_BASELINE = new Set([
+  "Picky/App/WindowPositionManager.swift",
+  "Picky/Companion/CompanionManager.swift",
+  "Picky/Companion/PickyPermissionMonitor.swift",
+  "Picky/Context/PickyAppSupport.swift",
+  "Picky/HUD/Conversation/PickyComposerFastModeNotice.swift",
+  "Picky/HUD/PickyDetachedPanelFrameAutosaver.swift",
+  "Picky/HUD/PickyHUDUtilityPanel.swift",
+  "Picky/HUD/PickyHUDView.swift",
+  "Picky/HUD/Review/PickyReviewDraftPersistence.swift",
+  "Picky/Hub/Plugins/PickyHubPluginCatalog.swift",
+  "Picky/Hub/QuickStart/PickyHubQuickStartLauncher.swift",
+  "Picky/Hub/Statistics/PickyHubStatisticsStore.swift",
+  "Picky/Localization/LocaleManager.swift",
+  "Picky/PickyApp.swift",
+  "Picky/Remote/PickyRemoteAccessController.swift",
+  "Picky/Sessions/PickyComposerDraftStore.swift",
+  "Picky/Sessions/PickySessionSelectionStore.swift",
+  "Picky/Updates/PickyUpdaterController.swift",
+  "Picky/UsageLimits/PickyUsageLimitsStore.swift",
+]);
+
+// Reviewed additions. Owner is "mac-presentation" (state of this Mac's windows
+// and panels; stays in Swift) or "core-pending" (product state that moves to
+// agentd; name the stage). Keys: "settings:<key>" or "userDefaults:<path>".
+const SWIFT_STATE_EXCEPTIONS = new Map([]);
+const SWIFT_STATE_OWNERS = new Set(["mac-presentation", "core-pending"]);
+
+// Brace-matched body of the first `enum CodingKeys: String, CodingKey` declared
+// after `struct PickySettings`. Positions come from the comment/string-stripped
+// source, which keeps every offset, and raw values from the original text.
+function pickySettingsCodingKeys(source, stripSwiftCommentsAndStrings) {
+  const code = stripSwiftCommentsAndStrings(source);
+  const struct = code.search(/\bstruct\s+PickySettings\b[^{]*\{/);
+  if (struct === -1) return undefined;
+  const enumMatch = /\benum\s+CodingKeys\s*:\s*String\s*,\s*CodingKey\s*\{/g;
+  enumMatch.lastIndex = struct;
+  const header = enumMatch.exec(code);
+  if (!header) return undefined;
+  const open = header.index + header[0].length - 1;
+  let depth = 0;
+  let close = open;
+  for (; close < code.length; close += 1) {
+    if (code[close] === "{") depth += 1;
+    else if (code[close] === "}") {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  const bodyCode = code.slice(open + 1, close);
+  const bodySource = source.slice(open + 1, close);
+  const keys = new Set();
+  let offset = 0;
+  for (const line of bodyCode.split("\n")) {
+    const caseLine = line.match(/^\s*case\s+(.+)$/);
+    if (caseLine) {
+      const originalLine = bodySource.slice(offset, offset + line.length);
+      for (const entry of caseLine[1].split(",")) {
+        const name = entry.trim().match(/^([A-Za-z0-9_]+)(\s*=)?/);
+        if (!name) continue;
+        if (name[2]) {
+          const raw = originalLine.match(new RegExp(String.raw`\b${name[1]}\s*=\s*"([^"]+)"`));
+          keys.add(raw ? raw[1] : name[1]);
+        } else {
+          keys.add(name[1]);
+        }
+      }
+    }
+    offset += line.length + 1;
+  }
+  return keys;
+}
+
+function usesUserDefaults(source, stripSwiftCommentsAndStrings) {
+  return /\bUserDefaults\b|\bPickyRuntimeEnvironment\s*\.\s*userDefaults\b/.test(stripSwiftCommentsAndStrings(source));
+}
+
+function userDefaultsFiles(ctx) {
+  return new Set(
+    ctx.walk("Picky", (file) => file.endsWith(".swift"))
+      .filter((file) => usesUserDefaults(ctx.fs.readFileSync(file, "utf8"), ctx.stripSwiftCommentsAndStrings))
+      .map((file) => ctx.rel(file)),
+  );
+}
+
+function reportSwiftStateDiff(ctx, kind, diff, baselineName, what, removalHint = "") {
+  for (const name of diff.added) {
+    ctx.addError(
+      `New Swift-persisted state: ${what} "${name}". Product state that the CLI, the phone, or a future Windows/Linux ` +
+        `client needs belongs in agentd (${PLAN} section 4.2). If this is presentation state of this Mac only, or must stay ` +
+        `in Swift until a later stage, add "${kind}:${name}" to SWIFT_STATE_EXCEPTIONS in ${GUARD_FILE} as ` +
+        `"mac-presentation" or "core-pending".`,
+    );
+  }
+  for (const name of diff.removed) {
+    ctx.addError(`${what} "${name}" is no longer persisted in Swift; delete it from ${baselineName} in ${GUARD_FILE}${removalHint}.`);
+  }
+  for (const key of diff.staleExceptions) {
+    ctx.addError(`SWIFT_STATE_EXCEPTIONS lists "${key}", which is no longer persisted in Swift; remove the exception.`);
+  }
+}
+
+function checkSwiftStateExceptions(ctx) {
+  for (const [key, entry] of SWIFT_STATE_EXCEPTIONS) {
+    if (!/^(?:settings|userDefaults):\S+$/.test(key)) ctx.addError(`SWIFT_STATE_EXCEPTIONS key "${key}" must look like "settings:<key>" or "userDefaults:<path>".`);
+    if (!entry || !SWIFT_STATE_OWNERS.has(entry.owner) || !entry.reason) {
+      ctx.addError(`SWIFT_STATE_EXCEPTIONS "${key}" needs { owner: "mac-presentation" | "core-pending", reason }.`);
+    }
+  }
+}
+
+function checkSwiftPersistedState(ctx) {
+  checkSwiftStateExceptions(ctx);
+  const settingsKeys = pickySettingsCodingKeys(ctx.read(SETTINGS_FILE), ctx.stripSwiftCommentsAndStrings);
+  if (!settingsKeys) ctx.addError(`${GUARD_FILE} could not read the PickySettings CodingKeys in ${SETTINGS_FILE}.`);
+  else reportSwiftStateDiff(ctx, "settings", ratchetDiff(settingsKeys, SETTINGS_KEY_BASELINE, SWIFT_STATE_EXCEPTIONS, "settings"), "SETTINGS_KEY_BASELINE", "settings.json key");
+  reportSwiftStateDiff(ctx, "userDefaults", ratchetDiff(userDefaultsFiles(ctx), USER_DEFAULTS_FILE_BASELINE, SWIFT_STATE_EXCEPTIONS, "userDefaults"), "USER_DEFAULTS_FILE_BASELINE", "UserDefaults file", " (if the file was renamed, move its entry)");
+}
+
+// ---------------------------------------------------------------------------
+// Self-tests: the parsers and patterns must keep matching what they claim to.
+// ---------------------------------------------------------------------------
+
+function checkPlatformCouplingFixtures(ctx) {
+  const fail = (message) => ctx.addError(`Platform coupling guard self-test: ${message}`);
+
+  const blocked = [
+    'join(homedir(), "Library", "Application Support", "Picky")',
+    "join(home, 'Library', 'LaunchAgents', label)",
+    'execFile("/bin/launchctl", ["print"])',
+    'await execFileAsync("/usr/bin/plutil", args)',
+    'spawn("osascript", ["-e", script])',
+    'execFile("open", [path])',
+    'const brew = "/opt/homebrew/bin/node";',
+    'if (process.platform === "darwin") {',
+    "if (process.platform !== 'darwin') return;",
+  ];
+  const allowed = [
+    "// Picky keeps data in ~/Library/Application Support/Picky on macOS.",
+    'socket.on("open", () => announce());',
+    'const label = "Application Support folder";',
+    'if (process.platform === "win32") {',
+    'execFile("git", ["status"])',
+    'join(home, ".local", "share", "Picky")',
+  ];
+  for (const sample of blocked) if (agentdMacAssumptions(sample).length === 0) fail(`failed to block: ${sample}`);
+  for (const sample of allowed) if (agentdMacAssumptions(sample).length > 0) fail(`incorrectly blocked: ${sample}`);
+  if (!isAgentdPlatformAdapter("agentd/src/platform/app-support-dir.ts") || isAgentdPlatformAdapter("agentd/src/platformish.ts")) {
+    fail("adapter allowlist matching drifted.");
+  }
+
+  const protocolSample = [
+    "export const PickyAppCapabilitySchema = z.enum([",
+    '  "alpha",',
+    '  // The app answers "commentOnly" requests.',
+    '  "beta",',
+    "]);",
+    "  EventBaseSchema.extend({",
+    '    type: z.literal("pickleBridgeRequested"),',
+    '    operation: z.enum(["list", "rename"]),',
+    "  }),",
+    "  EventBaseSchema.extend({",
+    '    type: z.literal("otherRequested"),',
+    '    operation: z.enum(["notBridge"]),',
+    "  }),",
+  ].join("\n");
+  if ([...(appCapabilities(protocolSample) ?? [])].sort().join(",") !== "alpha,beta") fail("capability extraction drifted.");
+  if ([...(pickleBridgeOperations(protocolSample) ?? [])].sort().join(",") !== "list,rename") fail("pickle bridge operation extraction drifted.");
+  if ([...appCompletionCommands(new Set(["completeFoo", "complete", "completedTask", "steer"]))].join(",") !== "completeFoo") {
+    fail("completion command filter drifted.");
+  }
+
+  const diff = ratchetDiff(new Set(["kept", "added", "excepted"]), new Set(["kept", "gone"]), new Map([["k:excepted", "x"], ["k:stale", "y"], ["other:added", "z"]]), "k");
+  if (diff.added.join(",") !== "added" || diff.removed.join(",") !== "gone" || diff.staleExceptions.join(",") !== "k:stale") {
+    fail("ratchet comparison drifted.");
+  }
+
+  const swiftSample = [
+    "enum CodingKeys: String, CodingKey { case beforeStruct }",
+    "struct PickySettings: Codable, Equatable {",
+    "    struct Nested { var label = \"enum CodingKeys: String, CodingKey { case fake }\" }",
+    "    // enum CodingKeys: String, CodingKey { case commented }",
+    "    enum CodingKeys: String, CodingKey {",
+    "        case alpha",
+    "        case beta, gamma",
+    "        case delta = \"deltaRaw\"",
+    "        // case notAKey",
+    "    }",
+    "    enum OtherKeys: String, CodingKey { case other }",
+    "}",
+  ].join("\n");
+  const keys = pickySettingsCodingKeys(swiftSample, ctx.stripSwiftCommentsAndStrings);
+  if ([...(keys ?? [])].sort().join(",") !== "alpha,beta,deltaRaw,gamma") fail("PickySettings CodingKeys extraction drifted.");
+
+  const defaultsBlocked = ["let d = UserDefaults.standard", "init(defaults: UserDefaults = .standard)", "let d = PickyRuntimeEnvironment.userDefaults"];
+  const defaultsAllowed = ["// UserDefaults is avoided here", 'let key = "UserDefaults"', "PickyUserDefaultsSessionSelectionStore.shared", "let userDefaults = store"];
+  for (const sample of defaultsBlocked) if (!usesUserDefaults(sample, ctx.stripSwiftCommentsAndStrings)) fail(`failed to detect UserDefaults in: ${sample}`);
+  for (const sample of defaultsAllowed) if (usesUserDefaults(sample, ctx.stripSwiftCommentsAndStrings)) fail(`incorrectly detected UserDefaults in: ${sample}`);
+}
+
+function checkPlatformCoupling(ctx) {
+  checkAgentdMacAssumptions(ctx);
+  checkAppAskBacks(ctx);
+  checkSwiftPersistedState(ctx);
+}
+
+function printPlatformCoupling(ctx) {
+  const protocolSource = ctx.read("agentd/src/protocol.ts");
+  const commandTypes = ctx.zodUnionTypeLiterals(protocolSource, "CommandEnvelopeSchema", ctx.featureSliceSchemaSources()) ?? new Set();
+  const sorted = (set) => [...(set ?? [])].sort();
+  console.log(JSON.stringify({
+    appCapabilities: sorted(appCapabilities(protocolSource)),
+    appCompletionCommands: sorted(appCompletionCommands(commandTypes)),
+    pickleBridgeOperations: sorted(pickleBridgeOperations(protocolSource)),
+    settingsKeys: sorted(pickySettingsCodingKeys(ctx.read(SETTINGS_FILE), ctx.stripSwiftCommentsAndStrings)),
+    userDefaultsFiles: sorted(userDefaultsFiles(ctx)),
+  }, null, 2));
+}
+
+module.exports = { checkPlatformCoupling, checkPlatformCouplingFixtures, printPlatformCoupling };

@@ -1,0 +1,8 @@
+{
+  "id": "cmd-plugin-resource-toggle-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setPluginResourceEnabled",
+  "resourceKind": "extension",
+  "resourceId": "local:/Users/example/.pi/agent/extensions/notify/index.ts",
+  "enabled": false
+}

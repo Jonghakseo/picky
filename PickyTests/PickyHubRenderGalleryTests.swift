@@ -203,18 +203,20 @@ struct PickyHubRenderGalleryTests {
         }
     }
 
-    @Test func bundledPluginsRenderAlongsideCatalogCards() throws {
+    @Test func bundledPluginsRenderAlongsideCatalogCards() async throws {
         let fixture = try PickyHubRenderGalleryFixture(includeBundledPlugins: true)
         defer { fixture.removeTemporaryState() }
         fixture.navigator.select(.plugins)
+        // A static capture does not wait for the page's own listing request.
+        await fixture.dependencies.pluginCatalog.installed?.refresh()
         let output = (try? String(contentsOf: Self.outputRequestFile, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             for (appearance, width, height, scale) in [
-                (Appearance.dark, 1020.0, 1200.0, 1.0),
-                (.light, 1020.0, 1200.0, 1.0),
-                (.dark, 760.0, 2200.0, 1.3),
+                (Appearance.dark, 1020.0, 2000.0, 1.0),
+                (.light, 1020.0, 2000.0, 1.0),
+                (.dark, 760.0, 3200.0, 1.3),
             ] {
                 fixture.fontScaleStore.setScale(scale)
                 let scene = Scene(
@@ -236,6 +238,9 @@ struct PickyHubRenderGalleryTests {
                 #expect(!text.localizedCaseInsensitiveContains(L10n.t("status.extensions.pickyCLI.title")), "Bundled skill must stay on the Skills tab: \(text)")
                 #expect(text.contains("Diff review"), "Bundled entries must share the page with catalog cards: \(text)")
                 #expect(text.contains("Update"), "Outdated bundled extension must offer an update: \(text)")
+                // Packages and folders outside the catalog come from agentd's listing, not the catalog.
+                #expect(text.contains("open-pr"), "A package installed outside the catalog must be listed: \(text)")
+                #expect(text.contains(L10n.t("hub.plugins.installed.state.failed")), "A folder that failed to load must say so: \(text)")
                 if let output, !output.isEmpty {
                     let directory = URL(fileURLWithPath: output).appendingPathComponent("bundled-plugins")
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -497,6 +502,8 @@ struct PickyHubRenderGalleryTests {
         fixture.statisticsStore.filter.period = .all
         fixture.statisticsStore.refresh()
         try await waitUntilLoaded(fixture.statisticsStore)
+        // A static capture does not wait for the page's own listing request.
+        await fixture.dependencies.pluginCatalog.installed?.refresh()
 
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             var manifestScenes: [ManifestScene] = []
@@ -1267,7 +1274,8 @@ final class PickyHubRenderGalleryFixture {
             curated: curated,
             pluginReloadController: pluginReloadController,
             bundled: PickyExtensionsSectionViewModel(bundleResourceURL: bundledResourceURL, homeURL: bundledHomeURL),
-            defaults: defaults
+            defaults: defaults,
+            installed: PickyHubInstalledResourcesViewModel(client: client, pluginReloadController: pluginReloadController)
         )
         let quickStartLauncher = PickyHubQuickStartLauncher(
             sessions: sessionListViewModel,
@@ -1418,7 +1426,7 @@ final class PickyHubRenderGalleryClient: PickyAgentClient, @unchecked Sendable {
         // model choices and automatic Task presets. These are read-only too.
         sentCommandTypes.allSatisfy {
             [.getHubStatistics, .checkPackageUpdates, .inspectPackageConflicts,
-             .listMainAgentModels, .getMainTaskModelPresets].contains($0)
+             .listMainAgentModels, .getMainTaskModelPresets, .listPluginResources].contains($0)
         }
     }
 
@@ -1430,6 +1438,15 @@ final class PickyHubRenderGalleryClient: PickyAgentClient, @unchecked Sendable {
 
     func send(_ command: PickyCommandEnvelope) async throws {
         await MainActor.run { sentCommandTypes.append(command.type) }
+        if command.type == .listPluginResources {
+            emit(.protocolEvent(PickyEventEnvelope(
+                id: "hub-gallery-plugin-resources",
+                protocolVersion: pickyAgentProtocolVersion,
+                timestamp: Date(timeIntervalSince1970: 1_784_000_120),
+                event: .pluginResourceList(Self.pluginResources(commandId: command.id))
+            )))
+            return
+        }
         guard command.type == .getHubStatistics else { return }
         emit(.protocolEvent(PickyEventEnvelope(
             id: "hub-gallery-statistics-result",
@@ -1445,6 +1462,45 @@ final class PickyHubRenderGalleryClient: PickyAgentClient, @unchecked Sendable {
     }
 
     func disconnect() { emit(.disconnected) }
+
+    /// A diff-review package the catalog recognizes, one package and two folders it does not,
+    /// one of which failed to load in the main agent's session.
+    private static func pluginResources(commandId: String) -> PickyPluginResourceListEvent {
+        let agentDir = "/Users/gallery/.pi/agent"
+        return PickyPluginResourceListEvent(
+            commandId: commandId, ok: true, agentDir: agentDir, live: true,
+            resources: [
+                PickyPluginResource(
+                    id: "package:\(PickyCuratedPlugin.diffReview.source)", kind: .extension, origin: .package,
+                    source: PickyCuratedPlugin.diffReview.source, name: "@ryan_nookpi/pi-extension-diff-review",
+                    packageName: "@ryan_nookpi/pi-extension-diff-review", version: "1.2.3",
+                    path: "\(agentDir)/npm/node_modules/@ryan_nookpi/pi-extension-diff-review",
+                    commands: ["diff-review"], removal: .package
+                ),
+                PickyPluginResource(
+                    id: "package:npm:@acme/pi-extension-open-pr", kind: .extension, origin: .package,
+                    source: "npm:@acme/pi-extension-open-pr", name: "@acme/pi-extension-open-pr",
+                    packageName: "@acme/pi-extension-open-pr", version: "0.2.4",
+                    description: "Open the current branch pull request in your browser.",
+                    path: "\(agentDir)/npm/node_modules/@acme/pi-extension-open-pr",
+                    commands: ["open-pr"], removal: .package
+                ),
+                PickyPluginResource(
+                    id: "local:\(agentDir)/extensions/notify/index.ts", kind: .extension, origin: .local,
+                    source: "auto", name: "notify", path: "\(agentDir)/extensions/notify",
+                    baseDir: "\(agentDir)/extensions", commands: ["notify", "notify-off"],
+                    removal: .trash, trashPath: "\(agentDir)/extensions/notify"
+                ),
+                PickyPluginResource(
+                    id: "local:\(agentDir)/extensions/slack-status/index.ts", kind: .extension, origin: .local,
+                    source: "auto", name: "slack-status", path: "\(agentDir)/extensions/slack-status",
+                    baseDir: "\(agentDir)/extensions", loadError: "Cannot find module '@slack/web-api'",
+                    removal: .trash, trashPath: "\(agentDir)/extensions/slack-status"
+                ),
+            ],
+            folder: nil, errorMessage: nil
+        )
+    }
 }
 
 private final class PickyHubRenderGallerySelectionStore: PickySessionSelectionStoring {

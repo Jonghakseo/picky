@@ -132,6 +132,10 @@ export class AgentdServer {
       createCronLifecycle: options.createCronLifecycle,
       getAgentDir: options.getAgentDir,
       packageOperationTimeoutMs: options.packageOperationTimeoutMs,
+      // Test supervisors may be partial; the installed list then omits live load results.
+      describeLoadedResources: () => (typeof options.supervisor.mainLoadedResources === "function"
+        ? options.supervisor.mainLoadedResources()
+        : undefined),
       send: (ws, event) => { this.send(ws, event); },
     });
     this.hubStatistics = new HubStatisticsBroker({
@@ -1319,6 +1323,9 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "removeMcpServer": case "signInMcpServer": case "signOutMcpServer":
       return { commandId: command.id, type: command.type, name: command.name };
     case "inspectPackageConflicts": return { commandId: command.id, type: command.type, sources: command.sources.length };
+    case "listPluginResources": return { commandId: command.id, type: command.type, hasFolder: command.cwd ? 1 : 0 };
+    case "setPluginResourceEnabled":
+      return { commandId: command.id, type: command.type, kind: command.resourceKind, enabled: command.enabled ? 1 : 0, idChars: command.resourceId.length };
     case "setDefaultCwd":
       return { commandId: command.id, type: command.type, cwdChars: command.defaultCwd.length };
     case "setMainAgentModel":
@@ -1358,6 +1365,18 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "setMainAgentDisplayName":
       return { commandId: command.id, type: command.type, nameChars: command.mainAgentDisplayName.length };
   }
+}
+
+function pluginResourceEventLogFields(
+  event: Extract<EventEnvelope, { type: "pluginResourceList" | "pluginResourceOperationCompleted" }>,
+): Record<string, string | number | undefined> {
+  if (event.type === "pluginResourceOperationCompleted") {
+    return { eventId: event.id, type: event.type, requestId: event.requestId, ok: event.ok ? 1 : 0, errorCode: event.errorCode };
+  }
+  return {
+    eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, live: event.live ? 1 : 0,
+    resources: event.resources.length, folderResources: event.folder?.resources.length,
+  };
 }
 
 // eslint-disable-next-line complexity -- This exhaustive protocol projection intentionally mirrors every event variant without executing behavior.
@@ -1420,6 +1439,7 @@ function eventLogFields(event: EventEnvelope): Record<string, string | number | 
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sourceChars: event.source.length, messageChars: event.message.length };
     case "packageOperationCompleted":
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sourceChars: event.source.length, ok: event.ok ? 1 : 0, errorChars: event.errorMessage?.length };
+    case "pluginResourceList": case "pluginResourceOperationCompleted": return pluginResourceEventLogFields(event);
     case "toolHistoryDetailResult": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, status: event.status, textChars: event.text?.length };
     case "mainExtensionUiRequested": case "extensionUiRequest":
       return { eventId: event.id, type: event.type, sessionId: event.request.sessionId, requestId: event.request.id, method: event.request.method };

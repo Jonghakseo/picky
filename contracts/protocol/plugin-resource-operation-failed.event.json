@@ -1,0 +1,11 @@
+{
+  "id": "event-plugin-resource-toggle-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-18T00:00:02.000Z",
+  "type": "pluginResourceOperationCompleted",
+  "requestId": "cmd-plugin-resource-toggle-001",
+  "resourceId": "local:/Users/example/.pi/agent/extensions/notify/index.ts",
+  "ok": false,
+  "errorCode": "notFound",
+  "errorMessage": "No installed extension matches local:/Users/example/.pi/agent/extensions/notify/index.ts"
+}

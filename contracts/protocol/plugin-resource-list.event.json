@@ -1,0 +1,92 @@
+{
+  "id": "event-plugin-resources-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-18T00:00:01.000Z",
+  "type": "pluginResourceList",
+  "commandId": "cmd-plugin-resources-001",
+  "ok": true,
+  "agentDir": "/Users/example/.pi/agent",
+  "live": true,
+  "resources": [
+    {
+      "id": "package:npm:@example/pi-extension-open-pr",
+      "kind": "extension",
+      "origin": "package",
+      "scope": "user",
+      "source": "npm:@example/pi-extension-open-pr",
+      "name": "@example/pi-extension-open-pr",
+      "packageName": "@example/pi-extension-open-pr",
+      "version": "0.2.4",
+      "description": "Open the current branch pull request in your browser.",
+      "path": "/Users/example/.pi/agent/npm/node_modules/@example/pi-extension-open-pr",
+      "enabled": true,
+      "skills": [],
+      "tools": [],
+      "commands": ["open-pr"],
+      "events": [],
+      "removal": "package"
+    },
+    {
+      "id": "local:/Users/example/.pi/agent/extensions/slack-status/index.ts",
+      "kind": "extension",
+      "origin": "local",
+      "scope": "user",
+      "source": "auto",
+      "name": "slack-status",
+      "path": "/Users/example/.pi/agent/extensions/slack-status",
+      "baseDir": "/Users/example/.pi/agent/extensions",
+      "enabled": true,
+      "skills": [],
+      "tools": [],
+      "commands": [],
+      "events": [],
+      "loadError": "Cannot find module '@slack/web-api'",
+      "removal": "trash",
+      "trashPath": "/Users/example/.pi/agent/extensions/slack-status"
+    },
+    {
+      "id": "local:/Users/example/.agents/skills/excalidraw/SKILL.md",
+      "kind": "skill",
+      "origin": "local",
+      "scope": "user",
+      "source": "auto",
+      "name": "excalidraw",
+      "description": "Draw diagrams as .excalidraw files.",
+      "path": "/Users/example/.agents/skills/excalidraw",
+      "baseDir": "/Users/example/.agents/skills",
+      "enabled": true,
+      "skills": ["excalidraw"],
+      "tools": [],
+      "commands": [],
+      "events": [],
+      "shadowedBy": {
+        "name": "excalidraw",
+        "path": "/Users/example/.pi/agent/npm/node_modules/@example/pi-skill-excalidraw/skills/excalidraw/SKILL.md"
+      },
+      "removal": "trash",
+      "trashPath": "/Users/example/.agents/skills/excalidraw"
+    }
+  ],
+  "folder": {
+    "path": "/Users/example/code/shop",
+    "resources": [
+      {
+        "id": "local:/Users/example/code/shop/.agents/skills/release/SKILL.md",
+        "kind": "skill",
+        "origin": "local",
+        "scope": "project",
+        "source": "auto",
+        "name": "release",
+        "description": "Prepare a release for this repository.",
+        "path": "/Users/example/code/shop/.agents/skills/release",
+        "baseDir": "/Users/example/code/shop/.agents/skills",
+        "enabled": true,
+        "skills": ["release"],
+        "tools": [],
+        "commands": [],
+        "events": [],
+        "removal": "none"
+      }
+    ]
+  }
+}

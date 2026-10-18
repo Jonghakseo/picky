@@ -97,13 +97,18 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     var latestVersion: String? = nil
     /// Retired catalog entries remain manageable for their existing users.
     var recommendation: PickyPluginRecommendation? = nil
+    /// Shown instead of the localized catalog title, for packages installed outside the catalog.
+    var displayTitle: String? = nil
+    /// Set for a package installed outside the catalog; it appears only in the update list.
+    var externalResourceID: String? = nil
 
     var isVisibleInCatalog: Bool {
-        recommendation == nil || isInstalled || isBusy || errorMessage != nil
+        guard externalResourceID == nil else { return false }
+        return recommendation == nil || isInstalled || isBusy || errorMessage != nil
     }
 
     var canInstall: Bool {
-        guard recommendation == nil else { return false }
+        guard recommendation == nil, externalResourceID == nil else { return false }
         guard let bundledStatus else { return !isInstalled && conflicts.isEmpty }
         return bundledStatus == .notInstalled || bundledStatus == .legacySymlink
     }
@@ -144,7 +149,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     }
 
     var id: String { plugin.id }
-    var title: String { L10n.t(plugin.titleKey) }
+    var title: String { displayTitle ?? L10n.t(plugin.titleKey) }
     var summary: String { L10n.t(plugin.descriptionKey) }
     var useCases: [String] { metadata.useCaseKeys.map { L10n.t($0) } }
     var setupInstructions: String? { plugin.setupKey.map { L10n.t($0) } }
@@ -167,6 +172,8 @@ struct PickyHubPluginItem: Identifiable, Equatable {
             && lhs.conflicts == rhs.conflicts
             && lhs.latestVersion == rhs.latestVersion
             && lhs.recommendation == rhs.recommendation
+            && lhs.displayTitle == rhs.displayTitle
+            && lhs.externalResourceID == rhs.externalResourceID
     }
 }
 
@@ -185,7 +192,12 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     let curated: PickyCuratedPluginsViewModel
     let bundled: PickyExtensionsSectionViewModel?
+    /// Everything Pi loads, including packages and folders outside the catalog. Absent in tests
+    /// that only exercise the catalog.
+    let installed: PickyHubInstalledResourcesViewModel?
     private let pluginReloadController: PickyPluginReloadController
+    /// Source of each package outside the catalog with an update in flight.
+    private var externalUpdateSources: [String: String] = [:]
     private let recommendations: [PickyPluginRecommendation]
     private let defaults: UserDefaults
     private static let keptRecommendationsKey = "picky.hub.plugins.keptRecommendations"
@@ -222,13 +234,23 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     init(curated: PickyCuratedPluginsViewModel, pluginReloadController: PickyPluginReloadController,
          bundled: PickyExtensionsSectionViewModel? = nil,
          defaults: UserDefaults = PickyRuntimeEnvironment.userDefaults,
-         recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current) {
+         recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current,
+         installed: PickyHubInstalledResourcesViewModel? = nil) {
         self.defaults = defaults
         self.recommendations = recommendations
         self.keptRecommendationIDs = Set(defaults.stringArray(forKey: Self.keptRecommendationsKey) ?? [])
         self.bundled = bundled
         self.curated = curated
+        self.installed = installed
         self.pluginReloadController = pluginReloadController
+        installed?.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+        installed?.$mutationOutcome
+            .compactMap { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] outcome in self?.handleMutation(outcome) }
+            .store(in: &cancellables)
         bundled?.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
@@ -254,7 +276,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     }
 
     var items: [PickyHubPluginItem] {
-        bundledItems + curated.rows.map { row in
+        let catalogItems = bundledItems + curated.rows.map { row in
             PickyHubPluginItem(
                 plugin: row.plugin,
                 metadata: PickyHubPluginMetadata.metadata(for: row.plugin),
@@ -269,6 +291,69 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 latestVersion: row.hasUpdate ? row.latestVersion : nil,
                 recommendation: recommendations.first { $0.pluginID == row.id }
             )
+        }
+        return catalogItems + externalUpdateItems
+    }
+
+    /// Packages installed outside the catalog that Pi reports as outdated, or that just updated,
+    /// so they share the update list above the tabs.
+    private var externalUpdateItems: [PickyHubPluginItem] {
+        guard let installed else { return [] }
+        let catalogIdentities = Set(curated.rows.map { PickyCuratedPluginInstaller.npmPackageIdentity($0.plugin.source) })
+        return installed.resources.compactMap { resource in
+            guard resource.origin == .package, resource.scope == .user, resource.kind != nil,
+                  !catalogIdentities.contains(PickyCuratedPluginInstaller.npmPackageIdentity(resource.source)) else { return nil }
+            let hasUpdate = curated.availableUpdateSources.contains(resource.source)
+            guard hasUpdate || updatedPluginIDs.contains(resource.id) || pendingFeedbackByPluginID[resource.id] != nil else { return nil }
+            return externalItem(for: resource, hasUpdate: hasUpdate)
+        }
+    }
+
+    private func externalItem(for resource: PickyPluginResource, hasUpdate: Bool) -> PickyHubPluginItem {
+        let isSkill = resource.kind == .skill
+        let plugin = PickyCuratedPlugin(
+            id: resource.id, titleKey: resource.name, descriptionKey: resource.description ?? "",
+            commandName: "", source: resource.source, resourceKind: isSkill ? .skill : .extension
+        )
+        return PickyHubPluginItem(
+            plugin: plugin,
+            metadata: PickyHubPluginMetadata(
+                category: .development, provider: resource.packageName ?? resource.source,
+                systemImage: isSkill ? "book.closed" : "puzzlepiece.extension", useCaseKeys: []
+            ),
+            status: .installed(isPinned: false),
+            installedVersion: resource.version,
+            errorMessage: errorsByPluginID[resource.id],
+            successMessage: successesByPluginID[resource.id],
+            progressMessage: pendingFeedbackByPluginID[resource.id]?.progressMessage,
+            hasUpdate: hasUpdate,
+            isBusy: (installed?.busyIDs.contains(resource.id) ?? false) || pendingFeedbackByPluginID[resource.id] != nil,
+            latestVersion: hasUpdate ? curated.latestVersionsBySource[resource.source] : nil,
+            displayTitle: PickyHubInstalledPresentation.displayName(for: resource),
+            externalResourceID: resource.id
+        )
+    }
+
+    /// Catalog cards for the top of a tab: plugins that are not installed yet. Installed ones are
+    /// managed in the installed list below, so a plugin never appears twice.
+    var recommendedItems: [PickyHubPluginItem] {
+        filtered.filter { !$0.isInstalled }
+    }
+
+    /// Categories that have a recommended card on the current tab, in declaration order.
+    var recommendedCategories: [PickyHubPluginCategory] {
+        let present = Set(items.filter {
+            $0.isVisibleInCatalog && !$0.isInstalled && (resourceKind == nil || $0.plugin.resourceKind == resourceKind)
+        }.map(\.metadata.category))
+        return PickyHubPluginCategory.allCases.filter(present.contains)
+    }
+
+    /// Removes a package installed outside the catalog, reporting the outcome like a catalog removal.
+    func removeExternalPackage(_ resource: PickyPluginResource) {
+        guard let installed, resource.removal == .package else { return }
+        let item = externalItem(for: resource, hasUpdate: false)
+        beginMutation(item, successKey: "hub.plugins.feedback.removed", retry: { [weak self] in self?.removeExternalPackage(resource) }) {
+            installed.removePackage(resource)
         }
     }
 
@@ -481,6 +566,15 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     }
 
     func update(_ item: PickyHubPluginItem) {
+        if let resourceID = item.externalResourceID {
+            guard self.item(id: item.id)?.hasUpdate == true,
+                  let installed, let resource = installed.resources.first(where: { $0.id == resourceID }) else { return }
+            externalUpdateSources[resourceID] = resource.source
+            beginMutation(item, successKey: "hub.plugins.feedback.updated", retry: { [weak self] in self?.update(item) }) {
+                installed.updatePackage(resource)
+            }
+            return
+        }
         if let row = bundled?.rows.first(where: { $0.name == item.id }) {
             guard self.item(id: item.id)?.hasUpdate == true else { return }
             beginMutation(
@@ -558,8 +652,10 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     private func handleMutation(_ outcome: PickyCuratedPluginsViewModel.MutationOutcome) {
         let pending = pendingFeedbackByPluginID.removeValue(forKey: outcome.pluginID)
+        let externalSource = externalUpdateSources.removeValue(forKey: outcome.pluginID)
         switch outcome.result {
         case .success:
+            if let externalSource { curated.markUpdateApplied(source: externalSource) }
             errorsByPluginID[outcome.pluginID] = nil
             failedRetriesByPluginID[outcome.pluginID] = nil
             lastError = nil

@@ -136,6 +136,9 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var callerContext: PickyCliCallerContext?
     /// `publishDebugTrace` payload. Redacted metadata only; see PickyDebugProtocol.swift.
     var records: [PickyDebugTraceRecord]?
+    /// `setPluginResourceEnabled` target. `listPluginResources` reuses `cwd` for the project folder.
+    var resourceKind: PickyPluginResourceKind?
+    var resourceId: String?
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -214,7 +217,9 @@ struct PickyCommandEnvelope: Codable, Equatable {
         configJson: String? = nil,
         pickyScope: PickyMcpScope? = nil,
         callerContext: PickyCliCallerContext? = nil,
-        records: [PickyDebugTraceRecord]? = nil
+        records: [PickyDebugTraceRecord]? = nil,
+        resourceKind: PickyPluginResourceKind? = nil,
+        resourceId: String? = nil
     ) {
         self.id = id
         self.protocolVersion = pickyAgentProtocolVersion
@@ -294,6 +299,8 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.pickyScope = pickyScope
         self.callerContext = callerContext
         self.records = records
+        self.resourceKind = resourceKind
+        self.resourceId = resourceId
     }
 }
 
@@ -417,6 +424,8 @@ enum PickyCommandType: String, Codable, Equatable {
     case removeMcpServer
     case signInMcpServer
     case signOutMcpServer
+    case listPluginResources
+    case setPluginResourceEnabled
     case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits
     case controlMainTask, resolveMainDelegation
     case setMainTaskModelPresets, getMainTaskModelPresets
@@ -489,6 +498,8 @@ enum PickyEvent: Equatable {
     case packageOperationCompleted(PickyPackageOperationCompletedEvent)
     case mcpServerList(PickyMcpServerListEvent)
     case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent)
+    case pluginResourceList(PickyPluginResourceListEvent)
+    case pluginResourceOperationCompleted(PickyPluginResourceOperationCompletedEvent)
     case extensionUiRequest(PickyExtensionUiRequest)
     case pointerOverlayRequested(PickyPointerOverlayRequest)
     case annotationOverlayRequested(PickyAnnotationOverlayRequest)
@@ -659,6 +670,10 @@ enum PickyEvent: Equatable {
             return .mcpServerList(try PickyMcpServerListEvent(from: decoder))
         case "mcpServerOperationCompleted":
             return .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
+        case "pluginResourceList":
+            return .pluginResourceList(try PickyPluginResourceListEvent(from: decoder))
+        case "pluginResourceOperationCompleted":
+            return .pluginResourceOperationCompleted(try PickyPluginResourceOperationCompletedEvent(from: decoder))
         case "extensionUiRequest":
             let payload = try PickyExtensionUiRequestPayload(from: decoder)
             return .extensionUiRequest(payload.request)

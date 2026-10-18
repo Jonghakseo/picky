@@ -16,9 +16,6 @@
 | 색인 제어 | 번역 없는 `/ko/` 페이지는 `noindex, follow`, hreflang 짝 제거. 404는 hreflang 없음 | `src/route-middleware.ts` |
 | 메타데이터 | 페이지별 description, canonical, 언어별 `og:image`(1920×1200). 랜딩에는 `WebSite`·`SoftwareApplication` JSON-LD | frontmatter, `route-middleware.ts`, `Landing.astro` |
 | 다운로드 집계 | Cloudflare의 `dl.picky.day` `*.dmg` 성공 응답(스크립트·봇·제외 IP 빼고)에 GitHub 릴리즈 dmg 수를 더함. 주 1회 자동 실행 | `pnpm run downloads`, `~/Documents/picky-metrics/` |
-| 유입 경로 보존 | `/`→`/ko/` 리디렉션 전에 원래 referrer를 저장하고, `/ko/`에서 GA의 `page_referrer`로 넘김 | `Landing.astro`, `src/analytics.ts` |
-| UTM 링크 | 외부에 공유하는 링크는 생성기로 만들고 기록함 | `pnpm run utm`, `~/Documents/picky-metrics/utm-links.csv` |
-| GA4 보관 기간 | 이벤트·사용자 데이터 모두 14개월 | GA4 관리 > 데이터 수집 및 수정 > 데이터 보관 |
 | 내부 트래픽 | `?picky_internal=1`로 한 번 연 브라우저는 GA를 아예 불러오지 않음 | `src/analytics.ts` |
 | 자동 점검 | 깨진 링크, description 누락, 사이트맵·noindex 충돌, hreflang 오류를 잡음 | `pnpm check` (`scripts/check-site.mjs`) |
 
@@ -128,24 +125,6 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 4. 본인 기기에서 받은 다운로드를 빼려면 그 기기의 공인 IP를 `config.json`의 `excludeIps`에 넣는다. 사무실 IP는 넣지 않는다. 같은 IP를 쓰는 동료 사용자까지 빠진다.
 5. 테스트 중인 브라우저는 `https://picky.day/?picky_internal=1`을 한 번 열어 GA에서 뺀다. 새 브라우저나 시크릿 창에서는 다시 해야 한다.
 6. 같은 사람이 여러 번 받은 것도 각각 센다. 사람 수에 가까운 값이 필요하면 `unique_ips` 열을 참고하되, 같은 사무실이나 같은 통신망을 쓰는 사람은 한 IP로 묶인다는 점을 감안한다.
-
-### 3.11 UTM 링크 만들기
-
-사이트 밖에 링크를 올릴 때는 항상 UTM을 붙인 picky.day 링크를 쓴다. 쇼츠·커뮤니티 퀘스트의 "활용"과 "체험자"는 이 링크로 들어온 방문과 다운로드 클릭으로 판단한다.
-
-1. `cd picky-day && pnpm run utm -- --medium <매체> --source <플랫폼> --campaign <캠페인>`으로 만든다. 만든 링크는 `utm-links.csv`에 자동으로 기록된다. 메모는 `--note`로 남긴다.
-2. 규칙:
-
-   | 항목 | 값 |
-   |---|---|
-   | `--medium` | `shorts`(짧은 영상), `community`(커뮤니티·포럼 글), `social`(일반 SNS 글·프로필 링크), `chat`(개인·단톡 메시지), `email`, `referral`(다른 사이트에 건 링크) |
-   | `--source` | 플랫폼 이름. 소문자와 하이픈만 쓴다(`youtube`, `instagram`, `tiktok`, `geeknews`, `okky`, `reddit`, `x`, `threads`, `kakaotalk`) |
-   | `--campaign` | 쇼츠는 `shorts-01`처럼 영상 번호, 커뮤니티는 `community-2026-10-<글이름>`, 그 외는 짧은 출시·행사 이름 |
-   | `--content` | 같은 캠페인 안에서 위치를 나눌 때만(`description`, `comment`, `bio-link`) |
-   | `--lang ko` | 한국어 사용자 대상이면 붙인다. `/ko/`로 바로 연결돼 리디렉션을 거치지 않는다 |
-
-3. `dl.picky.day/Picky.dmg` 직링크는 공유하지 않는다. 사이트를 거치지 않아 GA가 방문을 못 본다. 다운로드 수는 서버 집계에는 잡힌다.
-4. 결과는 GA4 보고서 > 획득 > 트래픽 획득에서 측정기준을 "세션 캠페인"으로 바꿔 본다. 캠페인별 `download_click`은 탐색 분석에서 "세션 캠페인"과 이벤트 이름으로 본다.
 
 ## 4. SEO 유지 규칙
 

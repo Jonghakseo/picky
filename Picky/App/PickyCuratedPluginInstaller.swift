@@ -347,14 +347,20 @@ enum PickyCuratedPluginInstaller {
         let settingsURL = PickyPiInstallation.settingsURL(preferences: preferences, homeURL: homeURL, environment: environment, fileManager: fileManager)
         guard let data = try? Data(contentsOf: settingsURL),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let packages = json["packages"] as? [String] else {
+              let entries = json["packages"] as? [Any] else {
             return nil
+        }
+        // Pi keeps a package as a plain source until its resources are filtered, for example
+        // after turning one off in Hub or `pi config`; then the entry is `{ "source": ... }`.
+        let packages = entries.compactMap { entry in
+            (entry as? String) ?? ((entry as? [String: Any])?["source"] as? String)
         }
         let identity = npmPackageIdentity(source)
         return packages.first { npmPackageIdentity($0) == identity }
     }
 
-    private static func npmPackageIdentity(_ source: String) -> String {
+    /// `npm:@scope/name@1.2.3` and `npm:@scope/name` name the same package.
+    static func npmPackageIdentity(_ source: String) -> String {
         guard let versionIndex = npmVersionIndex(in: source) else { return source }
         return "npm:" + String(source.dropFirst("npm:".count)[..<versionIndex])
     }

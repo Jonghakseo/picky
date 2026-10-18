@@ -5,13 +5,6 @@ export type SiteLang = "en" | "ko";
 
 export const LANGUAGE_STORAGE_KEY = "picky-day:language";
 
-/**
- * Referrer saved by the landing-page redirect (`/` -> `/ko/`). The redirect
- * makes picky.day itself the referrer of `/ko/`, which would turn search and
- * external visits into internal ones; analytics.ts restores the original.
- */
-export const REDIRECT_REFERRER_KEY = "picky-day:redirect-referrer";
-
 export function pageLang(): SiteLang {
 	return document.documentElement.lang.toLowerCase().startsWith("ko") ? "ko" : "en";
 }

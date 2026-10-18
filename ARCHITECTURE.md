@@ -89,7 +89,7 @@ The Worker runs at `https://api.picky.day` with Google sign-in and self-service 
 ### Phone interaction
 
 - The gateway reads session projections from the owning daemons and routes session commands back to them. The PWA renders that state rather than maintaining a second authoritative session store.
-- App-owned actions, including Pickle creation, main-agent input, archive, shared unread state, and dictation, pass through the remote hub. Creating a Pickle uses the Mac's existing child-daemon lifecycle.
+- App-owned actions, including Pickle creation, main-agent input, archive, and dictation, pass through the remote hub. Unread is a session field the owning daemon keeps, so the phone reads and clears it there. Creating a Pickle uses the Mac's existing child-daemon lifecycle.
 - Remote input does not implicitly capture the Mac screen, select a Mac conversation, speak a reply, show a cursor bubble, or open a system permission prompt. These desktop effects are separate from controlling the session.
 - The phone follows the same meaning for session status, questions, follow-up, steering, and stopping, with touch controls in place of desktop interactions. Screen capture and the embedded terminal remain Mac surfaces.
 

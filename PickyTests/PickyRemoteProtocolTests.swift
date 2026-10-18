@@ -104,7 +104,6 @@ struct PickyRemoteProtocolTests {
         case .mainSend: "request-main-send.json"
         case .mainAbort: "request-main-abort.json"
         case .mainAnswer: "request-main-answer.json"
-        case .sessionMarkRead: "request-mark-read.json"
         case .sessionArchive: "request-archive.json"
         case .dictationTranscribe: "request-dictation.json"
         }
@@ -180,7 +179,7 @@ struct PickyRemoteAccessSettingsTests {
 }
 
 struct PickyRemoteOverlayBuilderTests {
-    @Test func archivedSessionsNeverAppearTwiceAndUnreadNeverPointsAtNothing() {
+    @Test func archivedSessionsNeverAppearTwiceAndGroupsListOnlyKnownMembers() {
         let layout = PickyDockLayout(entries: [
             .session(id: "s1"),
             .group(PickyDockGroup(id: "g1", name: "  ", color: .teal, memberSessionIDs: ["s1", "s1", "gone"]))
@@ -188,7 +187,6 @@ struct PickyRemoteOverlayBuilderTests {
         let overlay = PickyRemoteOverlayBuilder.build(
             activeSessionIDs: ["s1", "s2", "s1"],
             archivedSessionIDs: ["s2", "s3"],
-            unreadSessionIDs: ["s1", "s3", "ghost"],
             dockLayout: layout,
             pinnedFolders: ["/a", "/a"],
             recentFolders: ["/b"]
@@ -196,7 +194,6 @@ struct PickyRemoteOverlayBuilderTests {
 
         #expect(overlay.activeSessionIds == ["s1"])
         #expect(overlay.archivedSessionIds == ["s2", "s3"])
-        #expect(overlay.unreadSessionIds == ["s1"])
         #expect(overlay.folders == PickyRemoteOverlayFolders(pinned: ["/a"], recent: ["/b"]))
         let group = try? #require(overlay.groups.first)
         #expect(group?.memberIds == ["s1"])
@@ -215,7 +212,6 @@ struct PickyRemoteOverlayBuilderTests {
         let overlay = PickyRemoteOverlayBuilder.build(
             activeSessionIDs: ["new", "m1", "last", "solo", "m2"],
             archivedSessionIDs: [],
-            unreadSessionIDs: [],
             dockLayout: layout,
             pinnedFolders: [],
             recentFolders: []
@@ -239,7 +235,6 @@ struct PickyRemoteOverlayBuilderTests {
         let snapshot = PickyRemoteOverlayBuilder.build(
             activeSessionIDs: active,
             archivedSessionIDs: archived,
-            unreadSessionIDs: Set(active),
             dockLayout: PickyDockLayout(entries: groups.map { PickyDockEntry.group($0) }),
             pinnedFolders: folders,
             recentFolders: folders
@@ -247,7 +242,6 @@ struct PickyRemoteOverlayBuilderTests {
 
         #expect(snapshot.activeSessionIds.count == PickyRemoteOverlayBuilder.Limits.activeSessions)
         #expect(snapshot.archivedSessionIds.count == PickyRemoteOverlayBuilder.Limits.archivedSessions)
-        #expect(snapshot.unreadSessionIds.count <= PickyRemoteOverlayBuilder.Limits.unreadSessions)
         #expect(snapshot.groups.count == PickyRemoteOverlayBuilder.Limits.groups)
         #expect(snapshot.groups.allSatisfy { $0.name.count == PickyRemoteOverlayBuilder.Limits.groupNameCharacters })
         #expect(snapshot.groups.allSatisfy { $0.memberIds.count <= PickyRemoteOverlayBuilder.Limits.groupMembers })

@@ -70,7 +70,6 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource, PickyRemoteSessio
         PickyRemoteOverlayBuilder.build(
             activeSessionIDs: dock.activeSessions.map(\.id),
             archivedSessionIDs: archivedSessionIDs,
-            unreadSessionIDs: dock.unreadSessionIDs,
             dockLayout: dock.dockLayout,
             pinnedFolders: dock.pinnedPickleCwds,
             recentFolders: dock.recentPickleCwds
@@ -84,10 +83,6 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource, PickyRemoteSessio
     /// can use it unchanged.
     func createRemotePickle(cwd: String) async throws -> String {
         try await createEmptyPickleSession(cwd: cwd)
-    }
-
-    func markRemoteSessionRead(sessionID: String) {
-        markSessionRead(sessionID: sessionID)
     }
 
     func setRemoteSessionArchived(sessionID: String, archived: Bool) async throws {

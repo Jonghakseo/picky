@@ -31,7 +31,6 @@ protocol PickyRemoteSessionActions: AnyObject {
     /// Creates an empty Pickle in its own child daemon without selecting or
     /// opening the card on the Mac.
     func createRemotePickle(cwd: String) async throws -> String
-    func markRemoteSessionRead(sessionID: String)
     func setRemoteSessionArchived(sessionID: String, archived: Bool) async throws
 }
 
@@ -95,9 +94,6 @@ final class PickyRemoteHubRequestHandler {
             return nil
         case .mainAnswer(let requestId, let value):
             try await requireMainAgent().answerMainQuestionFromRemote(requestID: requestId, value: value)
-            return nil
-        case .sessionMarkRead(let sessionId):
-            try requireSessions().markRemoteSessionRead(sessionID: sessionId)
             return nil
         case .sessionArchive(let sessionId, let archived):
             try await requireSessions().setRemoteSessionArchived(sessionID: sessionId, archived: archived)

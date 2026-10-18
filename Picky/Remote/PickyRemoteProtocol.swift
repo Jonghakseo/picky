@@ -88,14 +88,12 @@ struct PickyRemoteOverlayFolders: Equatable, Codable {
 struct PickyRemoteOverlaySnapshot: Equatable, Codable {
     var activeSessionIds: [String]
     var archivedSessionIds: [String]
-    var unreadSessionIds: [String]
     var groups: [PickyRemoteOverlayGroup]
     var folders: PickyRemoteOverlayFolders
 
     static let empty = PickyRemoteOverlaySnapshot(
         activeSessionIds: [],
         archivedSessionIds: [],
-        unreadSessionIds: [],
         groups: [],
         folders: .empty
     )
@@ -164,7 +162,7 @@ extension PickyHubToGatewayMessage: Codable {
         case type
         case protocolVersion, appVersion, macName
         case token, primary, children
-        case activeSessionIds, archivedSessionIds, unreadSessionIds, groups, folders
+        case activeSessionIds, archivedSessionIds, groups, folders
         case publicUrl, dictation, mainAgentDisplayName
         case deviceId, name
         case requestId, ok, data, error
@@ -195,7 +193,6 @@ extension PickyHubToGatewayMessage: Codable {
             self = .overlay(PickyRemoteOverlaySnapshot(
                 activeSessionIds: try container.decode([String].self, forKey: .activeSessionIds),
                 archivedSessionIds: try container.decode([String].self, forKey: .archivedSessionIds),
-                unreadSessionIds: try container.decode([String].self, forKey: .unreadSessionIds),
                 groups: try container.decode([PickyRemoteOverlayGroup].self, forKey: .groups),
                 folders: try container.decode(PickyRemoteOverlayFolders.self, forKey: .folders)
             ))
@@ -250,7 +247,6 @@ extension PickyHubToGatewayMessage: Codable {
         case .overlay(let overlay):
             try container.encode(overlay.activeSessionIds, forKey: .activeSessionIds)
             try container.encode(overlay.archivedSessionIds, forKey: .archivedSessionIds)
-            try container.encode(overlay.unreadSessionIds, forKey: .unreadSessionIds)
             try container.encode(overlay.groups, forKey: .groups)
             try container.encode(overlay.folders, forKey: .folders)
         case .config(let publicUrl, let dictation, let mainAgentDisplayName):
@@ -284,7 +280,6 @@ enum PickyRemoteHubRequest: Equatable {
     case mainSend(text: String)
     case mainAbort
     case mainAnswer(requestId: String, value: JSONValue)
-    case sessionMarkRead(sessionId: String)
     case sessionArchive(sessionId: String, archived: Bool)
     case dictationTranscribe(filePath: String, mime: String)
 }
@@ -309,8 +304,6 @@ extension PickyRemoteHubRequest: Decodable {
                 requestId: try container.decode(String.self, forKey: .requestId),
                 value: try container.decodeIfPresent(JSONValue.self, forKey: .value) ?? .null
             )
-        case "session.markRead":
-            self = .sessionMarkRead(sessionId: try container.decode(String.self, forKey: .sessionId))
         case "session.archive":
             self = .sessionArchive(
                 sessionId: try container.decode(String.self, forKey: .sessionId),

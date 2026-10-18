@@ -63,7 +63,6 @@ const HubEventSchema = z.discriminatedUnion("type", [
     activeSessionIds: z.array(IdSchema).max(2000),
     /** Sessions in the HUD archive. */
     archivedSessionIds: z.array(IdSchema).max(5000),
-    unreadSessionIds: z.array(IdSchema).max(2000),
     groups: z.array(z.object({ id: IdSchema, name: z.string().max(200), color: z.string().max(40), memberIds: z.array(IdSchema).max(2000) })).max(200),
     folders: z.object({ pinned: z.array(PathSchema).max(100), recent: z.array(PathSchema).max(100) }),
   }),
@@ -112,8 +111,6 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("main.send"), text: z.string().min(1).max(100_000) }),
   z.object({ type: z.literal("main.abort") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),
-  /** Clear unread like opening the conversation card (`markSessionRead`). */
-  z.object({ type: z.literal("session.markRead"), sessionId: IdSchema }),
   z.object({ type: z.literal("session.archive"), sessionId: IdSchema, archived: z.boolean() }),
   /**
    * Transcribe a recording with the Mac's current speech recognition service.

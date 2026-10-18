@@ -18,7 +18,6 @@ import Testing
 @MainActor
 private final class FakeRemoteSessions: PickyRemoteSessionActions {
     var createdCwds: [String] = []
-    var readSessionIDs: [String] = []
     var archiveCalls: [(String, Bool)] = []
     var createError: Error?
 
@@ -26,10 +25,6 @@ private final class FakeRemoteSessions: PickyRemoteSessionActions {
         if let createError { throw createError }
         createdCwds.append(cwd)
         return "pickle-\(createdCwds.count)"
-    }
-
-    func markRemoteSessionRead(sessionID: String) {
-        readSessionIDs.append(sessionID)
     }
 
     func setRemoteSessionArchived(sessionID: String, archived: Bool) async throws {
@@ -293,9 +288,7 @@ struct PickyRemoteHubRequestHandlerTests {
         #expect(mainAgent.abortCount == 1)
         #expect(mainAgent.answers.map(\.0) == ["q1"])
 
-        _ = await handler.handle(requestId: "r5", request: .sessionMarkRead(sessionId: "s1"))
         _ = await handler.handle(requestId: "r6", request: .sessionArchive(sessionId: "s1", archived: true))
-        #expect(sessions.readSessionIDs == ["s1"])
         #expect(sessions.archiveCalls.first?.0 == "s1")
         #expect(sessions.archiveCalls.first?.1 == true)
 
@@ -531,7 +524,6 @@ struct PickyRemoteAccessControllerTests {
         harness.overlay.snapshot = PickyRemoteOverlaySnapshot(
             activeSessionIds: ["s1"],
             archivedSessionIds: [],
-            unreadSessionIds: ["s1"],
             groups: [],
             folders: .empty
         )
@@ -622,11 +614,11 @@ struct PickyRemoteAccessControllerTests {
         harness.transport.onMessage?(.request(
             requestId: "req-1",
             deviceId: "dev-1",
-            request: .sessionMarkRead(sessionId: "s1")
+            request: .sessionArchive(sessionId: "s1", archived: true)
         ))
         try await Task.sleep(nanoseconds: 50_000_000)
 
-        #expect(harness.sessions.readSessionIDs == ["s1"])
+        #expect(harness.sessions.archiveCalls.map(\.0) == ["s1"])
         #expect(harness.transport.sent.last == .response(.ok(requestId: "req-1", data: nil)))
         #expect(controller.isHubConnected)
     }

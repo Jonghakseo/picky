@@ -54,7 +54,6 @@ function groupIndexOf(overlay: HubOverlay | undefined): Map<string, string[]> {
 
 export function buildRoomList({ sessions, overlay, main }: RoomListInput): RoomListResult {
   const groupIdsBySession = groupIndexOf(overlay);
-  const unread = new Set(overlay?.unreadSessionIds ?? []);
   const archived = new Set(overlay?.archivedSessionIds ?? []);
   // The overlay carries the Mac Dock order. Before it arrives there is no dock,
   // so creation order stands in: a Pickle's place never depends on activity.
@@ -70,7 +69,6 @@ export function buildRoomList({ sessions, overlay, main }: RoomListInput): RoomL
     const session = sessions.get(sessionId);
     if (!session) continue;
     pickleRooms.push(pickleRoom(session, {
-      unread: unread.has(sessionId),
       archived: overlay ? archived.has(sessionId) : session.archived === true,
       groupIds: groupIdsBySession.get(sessionId) ?? [],
     }));
@@ -129,7 +127,7 @@ function mainRoom(main: MainRoomInput): RemoteRoom {
 
 function pickleRoom(
   session: PickyAgentSession,
-  overlayState: { unread: boolean; archived: boolean; groupIds: string[] },
+  overlayState: { archived: boolean; groupIds: string[] },
 ): RemoteRoom {
   const question = session.pendingExtensionUiRequest;
   // `lastSummary` is the daemon's status line ("Agent started", "Steering
@@ -143,7 +141,8 @@ function pickleRoom(
     status: session.status,
     ...(preview ? { preview } : {}),
     updatedAt: session.updatedAt,
-    unread: overlayState.unread,
+    // The owning daemon decides unread (domain/session-unread.ts) and clears it on archive.
+    unread: session.unread === true,
     pinned: session.pinned === true,
     archived: overlayState.archived,
     groupIds: overlayState.groupIds,

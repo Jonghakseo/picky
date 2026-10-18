@@ -36,7 +36,6 @@ export class StandInHub {
   private socket?: WebSocket;
   private readonly sessionIds = new Set<string>();
   private readonly archived = new Set<string>();
-  private readonly unread = new Set<string>();
   private readonly daemon: DaemonLink;
   private readonly children = new Map<string, { daemon: ChildDaemon; link: DaemonLink }>();
   private overlayTimer?: NodeJS.Timeout;
@@ -47,10 +46,7 @@ export class StandInHub {
   constructor(private readonly options: StandInHubOptions) {
     this.daemon = new DaemonLink(options.daemonUrl, options.daemonToken, {
       onSnapshot: (frame) => {
-        if (!this.sessionIds.has(frame.sessionId)) {
-          this.sessionIds.add(frame.sessionId);
-          this.unread.add(frame.sessionId);
-        }
+        this.sessionIds.add(frame.sessionId);
         this.scheduleOverlay();
       },
       onTransaction: () => this.scheduleOverlay(),
@@ -95,6 +91,15 @@ export class StandInHub {
     }
   }
 
+  /**
+   * Ends a seeded Pickle's turn. The mock runtime never finishes one on its own,
+   * so this runs manual compaction, which settles the session as completed the
+   * way a real turn ends; its daemon then marks the Pickle unread.
+   */
+  async settle(sessionId: string): Promise<void> {
+    await this.linkFor(sessionId).send({ type: "followUp", sessionId, text: "/compact" });
+  }
+
   private connect(): void {
     const socket = new WebSocket(`${this.options.gatewayUrl}/hub`, {
       headers: { Authorization: `Bearer ${this.options.hubToken}` },
@@ -136,7 +141,6 @@ export class StandInHub {
       type: "hub.overlay",
       activeSessionIds: active,
       archivedSessionIds: [...this.archived],
-      unreadSessionIds: [...this.unread].filter((id) => this.sessionIds.has(id)),
       groups: active.length > 0 ? [{ id: "group-dev", name: "데모", color: "blue", memberIds: active.slice(0, 1) }] : [],
       folders: { pinned: [this.options.cwd], recent: [this.options.cwd] },
     });
@@ -202,10 +206,6 @@ export class StandInHub {
       case "main.answer":
         await this.daemon.send({ type: "answerMainExtensionUi", requestId: request.requestId, value: request.value });
         return undefined;
-      case "session.markRead":
-        this.unread.delete(request.sessionId);
-        this.sendOverlay();
-        return undefined;
       case "session.archive":
         if (request.archived) {
           this.archived.add(request.sessionId);
@@ -250,7 +250,6 @@ export class StandInHub {
 
     await link.send({ type: "createEmptyPickleSession", context: this.context(undefined, cwd) });
     this.sessionIds.add(sessionId);
-    this.unread.add(sessionId);
     this.sendDaemons();
     this.sendOverlay();
     this.options.print(`stand-in hub: ${sessionId} runs in ${daemon.url}`);

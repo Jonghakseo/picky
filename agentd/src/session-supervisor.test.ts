@@ -9471,6 +9471,65 @@ describe("SessionSupervisor lifecycle evidence", () => {
   });
 });
 
+describe("SessionSupervisor unread mark", () => {
+  it("keeps a settled session unread until it is read, put back to work, or archived, and persists the mark", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-unread-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const projected: unknown[] = [];
+    supervisor.on("sessionProjectionTransaction", (_sessionId, _before, _after, mutations: readonly PickySessionProjectionMutation[]) => {
+      for (const mutation of mutations) {
+        if (mutation.type === "metaPatch" && "unread" in mutation.patch) projected.push(mutation.patch.unread);
+      }
+    });
+    const persistedUnread = async (id: string) => (await new SessionStore(dir).loadAll()).find((saved) => saved.id === id)?.unread;
+
+    const session = await supervisor.create(context("initial"));
+    expect(supervisor.get(session.id)?.unread).toBeUndefined();
+
+    runtime.handle!.emit({ type: "status", status: "completed", summary: "Initial done" });
+    await waitUntil(() => supervisor.get(session.id)?.status === "completed");
+    expect(supervisor.get(session.id)?.unread).toBe(true);
+    expect(await persistedUnread(session.id)).toBe(true);
+
+    await supervisor.markSessionRead(session.id);
+    expect(supervisor.get(session.id)?.unread).toBeUndefined();
+    expect(await persistedUnread(session.id)).toBeUndefined();
+
+    await supervisor.followUp(session.id, "next step");
+    runtime.handle!.emit({ type: "status", status: "completed", summary: "Next done" });
+    await waitUntil(() => supervisor.get(session.id)?.unread === true);
+
+    // Going back to work clears the mark without an explicit read.
+    await supervisor.followUp(session.id, "one more");
+    expect(supervisor.get(session.id)?.status).toBe("running");
+    expect(supervisor.get(session.id)?.unread).toBeUndefined();
+
+    runtime.handle!.emit({ type: "status", status: "failed", summary: "Broke" });
+    await waitUntil(() => supervisor.get(session.id)?.unread === true);
+    await supervisor.setSessionArchived(session.id, true);
+    expect(supervisor.get(session.id)?.unread).toBeUndefined();
+    expect(await persistedUnread(session.id)).toBeUndefined();
+
+    expect(projected).toEqual([true, null, true, null, true, null]);
+  });
+
+  it("treats reading an already read session as a no-op and rejects unknown sessions", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-unread-noop-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("initial"));
+    const revision = supervisor.get(session.id)?.revision;
+
+    await supervisor.markSessionRead(session.id);
+
+    expect(supervisor.get(session.id)?.revision).toBe(revision);
+    await expect(supervisor.markSessionRead("missing-session")).rejects.toThrow(/Unknown session/);
+  });
+});
+
 class ThrowingRuntime implements AgentRuntime {
   async create(): Promise<never> {
     throw new Error("runtime unavailable");

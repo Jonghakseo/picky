@@ -679,6 +679,7 @@ export class AgentdServer {
       },
       setNotifyMainOnCompletion: (cmd) => this.options.supervisor.setNotifyMainOnCompletion(cmd.sessionId, cmd.enabled),
       setNotifyMacOSOnCompletion: (cmd) => this.options.supervisor.setNotifyMacOSOnCompletion(cmd.sessionId, cmd.enabled),
+      markSessionRead: (cmd) => this.options.supervisor.markSessionRead(cmd.sessionId),
       notifyMainOfPickleCompletion: (cmd) => deliverPickleCompletion(this.options.supervisor, cmd),
       setSessionArchived: (cmd) => this.options.supervisor.setSessionArchived(cmd.sessionId, cmd.archived, cmd.archiveMode, cmd.id),
       deleteSession: (cmd) => this.options.supervisor.deleteSession(cmd.sessionId),
@@ -1295,6 +1296,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "getSessionDiff":
     case "getSessionGitSummary":
     case "duplicatePickleSession":
+    case "markSessionRead":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId };
     case "autocompleteQuery":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, generation: command.generation, lines: command.lines.length, draftRevision: command.draftRevision };

@@ -47,6 +47,9 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
     /// current model honours it; the composer offers the toggle only when supported.
     var fastMode: Bool? = nil
     var fastModeSupported: Bool? = nil
+    /// Settled into a status the user should look at and not read yet. The
+    /// owning daemon decides it (agentd `domain/session-unread.ts`); absent = read.
+    var unread: Bool? = nil
     var archived: Bool? = nil, archivedAt: Date? = nil
     var pinned: Bool? = nil
     /// Newest user-authored input the daemon accepted, typed by the daemon so the
@@ -60,7 +63,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         case agentCycle, asyncWorkSummary, asyncTasks, completionTickets, asyncControl
         case messages, messageJournalAvailable, queuedSteers, queuedFollowUps, scheduledMessages, steeringMode, followUpMode, activitySummary, contextUsage, currentAssistantRun
         case pendingExtensionUiRequest, notifyMainOnCompletion, notifyMacOSOnCompletion, archived, archivedAt, pinned, lastRequest
-        case fastMode, fastModeSupported, runtimeRecovery
+        case fastMode, fastModeSupported, unread, runtimeRecovery
     }
     init(
         id: String,
@@ -100,6 +103,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         notifyMacOSOnCompletion: Bool? = nil,
         fastMode: Bool? = nil,
         fastModeSupported: Bool? = nil,
+        unread: Bool? = nil,
         archived: Bool? = nil, archivedAt: Date? = nil,
         pinned: Bool? = nil,
         lastRequest: PickySessionLastRequest? = nil,
@@ -142,6 +146,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         self.notifyMacOSOnCompletion = notifyMacOSOnCompletion
         self.fastMode = fastMode
         self.fastModeSupported = fastModeSupported
+        self.unread = unread
         self.archived = archived
         self.archivedAt = archivedAt
         self.pinned = pinned
@@ -188,6 +193,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         notifyMacOSOnCompletion = try container.decodeIfPresent(Bool.self, forKey: .notifyMacOSOnCompletion)
         fastMode = try container.decodeIfPresent(Bool.self, forKey: .fastMode)
         fastModeSupported = try container.decodeIfPresent(Bool.self, forKey: .fastModeSupported)
+        unread = try container.decodeIfPresent(Bool.self, forKey: .unread)
         archived = try container.decodeIfPresent(Bool.self, forKey: .archived)
         archivedAt = try container.decodeIfPresent(Date.self, forKey: .archivedAt)
         pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned)

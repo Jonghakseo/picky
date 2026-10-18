@@ -41,6 +41,7 @@ struct PickySessionMetadata: Equatable {
     var notifyMacOSOnCompletion: Bool?
     var fastMode: Bool?
     var fastModeSupported: Bool?
+    var unread: Bool?
     var runtimeRecovery: PickyRuntimeRecovery?
     var archived: Bool?
     var archivedAt: Date?
@@ -70,6 +71,7 @@ struct PickySessionMetadata: Equatable {
         notifyMacOSOnCompletion = session.notifyMacOSOnCompletion
         fastMode = session.fastMode
         fastModeSupported = session.fastModeSupported
+        unread = session.unread
         runtimeRecovery = session.runtimeRecovery
         archived = session.archived
         self.archivedAt = session.archivedAt ?? archivedAt
@@ -103,6 +105,7 @@ struct PickySessionMetadata: Equatable {
         notifyMacOSOnCompletion = card.notifyMacOSOnCompletion
         fastMode = card.fastMode
         fastModeSupported = card.fastModeSupported
+        unread = card.unread
         runtimeRecovery = card.runtimeRecovery
         archived = card.archived
         self.archivedAt = card.archivedAt ?? archivedAt

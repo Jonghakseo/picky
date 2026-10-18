@@ -547,6 +547,11 @@ export const PickyAgentSessionSchema = z.object({
   archived: z.boolean().optional(),
   archivedAt: isoTimestamp.optional(),
   pinned: z.boolean().optional(),
+  // Set when the session settles into a status the user should look at
+  // (completed, failed, waiting_for_input) and cleared when it goes back to
+  // work, is read, or is archived. Absent means read. The owning daemon decides
+  // it (domain/session-unread.ts) so every client shows the same mark.
+  unread: z.boolean().optional(),
   // Newest user-authored input the daemon accepted for this session, typed so
   // clients never reconstruct it from log-line prefixes.
   lastRequest: PickySessionLastRequestSchema.optional(),
@@ -813,6 +818,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("renameStoredPickle"), sessionId: z.string().min(1), title: PickyRenameTitleSchema }),
   CommandBaseSchema.extend({ type: z.literal("setNotifyMainOnCompletion"), sessionId: z.string(), enabled: z.boolean() }),
   CommandBaseSchema.extend({ type: z.literal("setNotifyMacOSOnCompletion"), sessionId: z.string(), enabled: z.boolean() }),
+  // The user looked at the session: clears its unread mark on the owning daemon.
+  CommandBaseSchema.extend({ type: z.literal("markSessionRead"), sessionId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("setSessionArchived"), archiveMode: z.enum(["continue", "stopThenArchive"]).optional(), sessionId: z.string(), archived: z.boolean() }),
   CommandBaseSchema.extend({ type: z.literal("deleteSession"), sessionId: z.string() }),
   CommandBaseSchema.extend({ type: z.literal("cycleSessionThinkingLevel"), sessionId: z.string() }),

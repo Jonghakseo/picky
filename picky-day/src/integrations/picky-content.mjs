@@ -3,13 +3,17 @@
 //
 // - docs/user-manual.md            -> src/content/docs/docs/manual/*.md
 // - Picky/Resources/hub-guides.json -> src/content/docs/{,ko/}guides/**/*.md
-// - Picky/Resources/HubGuides/*     -> public/guides-media/*
+// - Picky/Resources/HubGuides/*     -> public/guides-media/*.webp
+// - public/images/**/*.jpg          -> public/images/**/*.webp (landing)
 //
 // Every output path above is git-ignored and rewritten on each `astro dev` or
 // `astro build`. Edit the sources, not the generated files.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 
 const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const repoRoot = resolve(siteRoot, "..");
@@ -21,7 +25,64 @@ const paths = {
 	manualOut: join(siteRoot, "src/content/docs/docs/manual"),
 	guidesOut: { en: join(siteRoot, "src/content/docs/guides"), ko: join(siteRoot, "src/content/docs/ko/guides") },
 	mediaOut: join(siteRoot, "public/guides-media"),
+	landingImages: join(siteRoot, "public/images"),
+	webpCache: join(siteRoot, "node_modules/.cache/picky-webp"),
 };
+
+// The source GIFs, PNGs, and JPGs are full-size app captures (a guide GIF is
+// often over 1 MB). Serving WebP copies cuts guide pages by roughly 80% for
+// animations and over 90% for stills. Stills of UI text get a higher quality
+// so small labels stay sharp.
+const WEBP_OPTIONS = {
+	".gif": { quality: 80, effort: 4 },
+	".png": { quality: 85, effort: 4 },
+	".jpg": { quality: 80, effort: 4 },
+};
+
+const webpName = (file) => file.replace(/\.(gif|png|jpe?g)$/i, ".webp");
+
+/**
+ * Converts each `{ from, to }` pair to WebP. Results are cached by source
+ * bytes and options, so only new or changed media pays the encode cost.
+ */
+async function convertToWebp(jobs) {
+	mkdirSync(paths.webpCache, { recursive: true });
+	let encoded = 0;
+	const queue = [...jobs];
+	const worker = async () => {
+		for (let job = queue.shift(); job; job = queue.shift()) {
+			const source = readFileSync(job.from);
+			const options = WEBP_OPTIONS[extname(job.from).toLowerCase()] ?? WEBP_OPTIONS[".jpg"];
+			const key = createHash("sha256").update(source).update(JSON.stringify([options, sharp.versions])).digest("hex");
+			const cached = join(paths.webpCache, `${key}.webp`);
+			if (!existsSync(cached)) {
+				const partial = `${cached}.${process.pid}.tmp`;
+				await sharp(source, { animated: true, limitInputPixels: false }).webp(options).toFile(partial);
+				copyFileSync(partial, cached);
+				rmSync(partial, { force: true });
+				encoded += 1;
+			}
+			mkdirSync(dirname(job.to), { recursive: true });
+			copyFileSync(cached, job.to);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism())) }, worker));
+	return encoded;
+}
+
+/** WebP copies of the landing screenshots, written next to each JPG. */
+function landingImageJobs() {
+	const jobs = [];
+	const walk = (dir) => {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			const full = join(dir, entry.name);
+			if (entry.isDirectory()) walk(full);
+			else if (/\.jpe?g$/i.test(entry.name)) jobs.push({ from: full, to: webpName(full) });
+		}
+	};
+	walk(paths.landingImages);
+	return jobs;
+}
 
 const MANUAL_BASE = "/docs/manual";
 
@@ -173,6 +234,7 @@ function generateGuides() {
 	const catalog = JSON.parse(readFileSync(paths.guidesJson, "utf8")).filter((entry) => entry.kind === "guide");
 	resetDir(paths.mediaOut);
 	const copied = new Set();
+	const jobs = [];
 
 	for (const lang of ["en", "ko"]) {
 		const out = paths.guidesOut[lang];
@@ -187,17 +249,17 @@ function generateGuides() {
 					const file = step.media?.[lang] ?? step.media?.en;
 					if (file && !copied.has(file)) {
 						const from = join(paths.guidesMedia, file);
-						if (existsSync(from)) copyFileSync(from, join(paths.mediaOut, file));
+						if (existsSync(from)) jobs.push({ from, to: join(paths.mediaOut, webpName(file)) });
 						copied.add(file);
 					}
 					const caption = step.caption[lang] ?? step.caption.en;
 					if (!file) return caption;
 					// Empty alt: the caption right below already describes the step.
-					// Size and lazy loading keep these multi-MB GIFs from shifting the
+					// Size and lazy loading keep these animations from shifting the
 					// layout or blocking the first screen.
 					const size = imageSize(join(paths.guidesMedia, file));
 					const attrs = [
-						`src="/guides-media/${file}"`,
+						`src="/guides-media/${webpName(file)}"`,
 						`alt=""`,
 						size && `width="${size.width}" height="${size.height}"`,
 						stepIndex > 0 && `loading="lazy"`,
@@ -237,17 +299,23 @@ function generateGuides() {
 				`${intro}\n\n${list}\n`,
 		);
 	}
-	return { guides: catalog.length, media: copied.size };
+	return { guides: catalog.length, jobs };
 }
 
 export default function pickyContent() {
 	return {
 		name: "picky-content",
 		hooks: {
-			"astro:config:setup": ({ logger, addWatchFile }) => {
+			"astro:config:setup": async ({ logger, addWatchFile }) => {
 				const pages = generateManual();
-				const { guides, media } = generateGuides();
-				logger.info(`manual: ${pages} pages; guides: ${guides} x 2 locales, ${media} media files`);
+				const { guides, jobs } = generateGuides();
+				const landing = landingImageJobs();
+				const started = Date.now();
+				const encoded = await convertToWebp([...jobs, ...landing]);
+				logger.info(
+					`manual: ${pages} pages; guides: ${guides} x 2 locales, ${jobs.length} media files; ` +
+						`landing: ${landing.length} images; webp: ${encoded} encoded, rest cached (${Date.now() - started} ms)`,
+				);
 				for (const file of [paths.manual, paths.guidesJson]) addWatchFile(file);
 			},
 		},

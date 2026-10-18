@@ -60,7 +60,7 @@
 
 - URL은 `/guides/<level>/<id>/`다. **`id`를 바꾸거나 레벨을 옮기면 URL이 바뀐다.** `_redirects`에 en과 ko 경로를 둘 다 추가한다.
 - 가이드 `summary`가 그 페이지의 description이 된다. 한 문장으로, 무엇을 할 수 있는지 쓴다.
-- GIF 용량이 페이지 속도를 좌우한다. 첫 단계 이미지만 즉시 불러오고 나머지는 지연 로딩되지만, 하나가 1.5MB를 넘지 않게 한다는 가이드 런북의 기준을 지킨다.
+- 빌드가 GIF·PNG를 WebP로 바꿔 올리므로 사이트에 나가는 용량은 원본의 10~20% 정도다. 앱 번들에는 원본이 그대로 들어가니, 하나가 1.5MB를 넘지 않게 한다는 가이드 런북의 기준은 계속 지킨다.
 - `kind: "update"` 항목은 사이트에 실리지 않는다. 사이트의 업데이트 내역은 3.3절로 따로 관리한다.
 
 ### 3.3 릴리즈 노트 (`src/content/docs/changelog/`)
@@ -107,7 +107,7 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 
 - en과 ko 문구가 한 파일의 `copy` 객체에 같이 있다. 한쪽만 고치지 않는다. 제품 소개의 기준 문구와 약속 범위는 [UX Writing Guide](../design/UX_WRITING.md)를 따른다.
 - 화면의 `headline`·`summary`와 검색·공유용 `title`·`description`은 따로 쓴다. 짧은 헤드라인으로 검색 설명까지 대체하지 않는다. 사이트 공통 영어 설명을 바꾸면 `astro.config.mjs`와 `scripts/check-site.mjs`의 기본 설명 검사값도 함께 맞춘다.
-- 스크린샷은 `assets/screenshots/en/`과 `assets/screenshots/ko/`의 복사본이다(`public/images/`, `public/images/ko/`). 원본이 바뀌면 같이 복사한다. 이미지 안의 제목·설명도 바꿔야 한다면 `assets/screenshots/copy.json`을 수정하고 [스크린샷 갱신 절차](../assets/screenshots/README.md)를 따른다. 본문만 바꾼 뒤 이미지에 옛 포지셔닝을 남기지 않는다.
+- 스크린샷은 `assets/screenshots/en/`과 `assets/screenshots/ko/`의 복사본이다(`public/images/`, `public/images/ko/`). 원본이 바뀌면 같이 복사한다. 페이지에는 빌드가 JPG 옆에 만드는 WebP가 나가고, JPG는 `og:image`용으로 남는다. WebP는 따로 만들거나 커밋하지 않는다. 이미지 안의 제목·설명도 바꿔야 한다면 `assets/screenshots/copy.json`을 수정하고 [스크린샷 갱신 절차](../assets/screenshots/README.md)를 따른다. 본문만 바꾼 뒤 이미지에 옛 포지셔닝을 남기지 않는다.
 - 대표 이미지(`01-hero.jpg`)의 크기가 1920×1200에서 바뀌면 `Landing.astro`와 `src/route-middleware.ts`의 `og:image:width`/`height`도 고친다.
 - Picky의 가격 정책이 사이트에 공개되면 `Landing.astro`의 JSON-LD `SoftwareApplication`에 `offers`를 추가한다. 공개 전에는 넣지 않는다.
 - `<head>` 맨 앞의 리디렉션 스크립트는 `/`에서만 돈다. `/ko/`나 다른 페이지에 리디렉션을 추가하지 않는다. 검색 크롤러와 공유 링크가 꼬인다.

@@ -11,6 +11,9 @@ interface Props {
 const { lang } = Astro.props;
 const prefix = lang === "ko" ? "/ko" : "";
 const images = lang === "ko" ? "/images/ko" : "/images";
+// Pages show the WebP copies that picky-content.mjs writes next to each JPG at
+// build time. The JPGs stay for og:image, where WebP support is uneven.
+const webp = (file: string) => file.replace(/\.jpg$/, ".webp");
 
 const copy = {
 	en: {
@@ -270,7 +273,7 @@ const structuredData = {
 			<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
 			<p class="meta"><span data-version></span>{copy.meta}</p>
 			<a class="coding-link" href="#coding">{copy.codingLink}</a>
-			<img class="hero-shot" src={`${images}/01-hero.jpg`} alt={copy.heroAlt} width="1600" height="1000" />
+			<img class="hero-shot" src={`${images}/${webp("01-hero.jpg")}`} alt={copy.heroAlt} width="1600" height="1000" />
 		</header>
 
 		<main>
@@ -282,7 +285,7 @@ const structuredData = {
 				{
 					copy.tour.map((item) => (
 						<figure>
-							<img src={`${images}/${item.file}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
+							<img src={`${images}/${webp(item.file)}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
 							<figcaption>
 								<b>{item.title}</b> {item.body}
 							</figcaption>
@@ -298,7 +301,7 @@ const structuredData = {
 					{
 						copy.coding.figures.map((item) => (
 							<figure class={item.wide ? "wide" : undefined}>
-								<img src={`${images}/${item.file}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
+								<img src={`${images}/${webp(item.file)}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
 								<figcaption>
 									<b>{item.title}</b> <Fragment set:html={item.body} />
 								</figcaption>

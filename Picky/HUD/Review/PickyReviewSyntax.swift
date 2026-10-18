@@ -18,6 +18,24 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
     case tsx
     case json
     case bash
+    case html
+    case css
+    case scss
+    case yaml
+    case python
+    case go
+    case markdown
+    case toml
+    case dockerfile
+    case hcl
+    case sql
+    case rust
+    case java
+    case c
+    case objc
+    case vue
+    case kotlin
+    case ruby
 
     /// The grammar for a file, by extension or well-known name. Nil keeps the
     /// file in the plain text color.
@@ -26,15 +44,39 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
         switch name {
         case "package.resolved": return .json
         case ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile": return .bash
+        case "dockerfile", "containerfile": return .dockerfile
+        case "cargo.lock", "poetry.lock", "uv.lock", "pipfile": return .toml
+        case "gemfile", "rakefile", "podfile", "fastfile", "appfile", "matchfile", "brewfile", "dangerfile": return .ruby
         default: break
         }
+        // Dockerfile.dev, Dockerfile.prod
+        if name.hasPrefix("dockerfile.") { return .dockerfile }
         switch (name as NSString).pathExtension {
         case "swift": return .swift
         case "js", "mjs", "cjs", "jsx": return .javascript
         case "ts", "mts", "cts": return .typescript
         case "tsx": return .tsx
-        case "json", "xcstrings": return .json
+        case "json", "jsonc", "xcstrings": return .json
         case "sh", "bash", "zsh": return .bash
+        case "html", "htm": return .html
+        case "css": return .css
+        case "scss": return .scss
+        case "yml", "yaml": return .yaml
+        case "py", "pyi": return .python
+        case "go": return .go
+        case "md", "markdown", "mdx": return .markdown
+        case "toml": return .toml
+        case "dockerfile": return .dockerfile
+        case "tf", "tfvars", "hcl": return .hcl
+        case "sql": return .sql
+        case "rs": return .rust
+        case "java": return .java
+        case "c": return .c
+        // Objective-C parses C headers too.
+        case "m", "h": return .objc
+        case "vue": return .vue
+        case "kt", "kts": return .kotlin
+        case "rb", "rake", "gemspec": return .ruby
         default: return nil
         }
     }
@@ -47,6 +89,24 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
         case .tsx: .tsx
         case .json: .json
         case .bash: .bash
+        case .html: .html
+        case .css: .css
+        case .scss: .scss
+        case .yaml: .yaml
+        case .python: .python
+        case .go: .go
+        case .markdown: .markdown
+        case .toml: .toml
+        case .dockerfile: .dockerfile
+        case .hcl: .hcl
+        case .sql: .sql
+        case .rust: .rust
+        case .java: .java
+        case .c: .c
+        case .objc: .objc
+        case .vue: .vue
+        case .kotlin: .kotlin
+        case .ruby: .ruby
         }
     }
 }

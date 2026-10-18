@@ -27,8 +27,36 @@ struct PickyReviewSyntaxTests {
             ("Picky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved", .json),
             ("scripts/check-localizations.sh", .bash),
             ("dotfiles/.zshrc", .bash),
-            ("README.md", nil),
+            ("tsconfig.base.jsonc", .json),
+            ("web/index.html", .html),
+            ("web/app.css", .css),
+            ("web/theme.scss", .scss),
+            (".github/workflows/ci.yml", .yaml),
+            ("deploy/values.yaml", .yaml),
+            ("scripts/report.py", .python),
+            ("cmd/server/main.go", .go),
+            ("README.md", .markdown),
+            ("docs/guide.mdx", .markdown),
+            ("pyproject.toml", .toml),
+            ("Cargo.lock", .toml),
+            ("Dockerfile", .dockerfile),
+            ("docker/Dockerfile.dev", .dockerfile),
+            ("infra/main.tf", .hcl),
+            ("infra/prod.tfvars", .hcl),
+            ("db/migrations/001_init.sql", .sql),
+            ("src/lib.rs", .rust),
+            ("app/src/Main.java", .java),
+            ("native/buffer.c", .c),
+            ("native/buffer.h", .objc),
+            ("ios/AppDelegate.m", .objc),
+            ("web/App.vue", .vue),
+            ("app/build.gradle.kts", .kotlin),
+            ("app/src/Main.kt", .kotlin),
+            ("lib/tasks.rb", .ruby),
+            ("ios/Podfile", .ruby),
+            ("fastlane/Fastfile", .ruby),
             ("Makefile", nil),
+            ("notes.txt", nil),
         ]
         for (path, expected) in cases {
             #expect(PickyReviewSyntaxLanguage.language(forPath: path) == expected, "\(path)")
@@ -38,7 +66,7 @@ struct PickyReviewSyntaxTests {
     /// Runs the real bundled grammars and queries inside the app. A query that
     /// no longer compiles against its grammar returns no colors and fails here.
     @Test func everyBundledLanguageColorsCodeInsideTheApp() {
-        let samples: [(PickyReviewSyntaxLanguage, String, [(String, PickyReviewSyntaxToken)])] = [
+        let samples: [(PickyReviewSyntaxLanguage, String, [(String, PickyReviewSyntaxToken?)])] = [
             (.swift, "import Foundation\n// note\nstruct A { let x: Int = 42\n  func run() -> String { return \"hi\" } }", [
                 ("import", .keyword), ("// note", .comment), ("Int", .type), ("42", .constant), ("run", .function), ("hi", .string),
             ]),
@@ -56,6 +84,85 @@ struct PickyReviewSyntaxTests {
             ]),
             (.bash, "# setup\nset -e\nif [ -f a ]; then echo \"hi\"; fi", [
                 ("# setup", .comment), ("if", .keyword), ("echo", .function), ("\"hi\"", .string),
+            ]),
+            (.html, "<!-- note -->\n<div class=\"box\">hi</div>", [
+                ("<!-- note -->", .comment), ("div", .tag), ("class", .constant), ("box", .string),
+            ]),
+            (.css, "/* note */\na:hover { color: #fff; margin: 4px; }\n@media screen { }", [
+                ("/* note */", .comment), ("a:", .tag), ("color", .constant), ("4", .constant), ("@media", .keyword),
+            ]),
+            (.scss, "$size: 4px;\n@mixin pad($v) { padding: $v; }\n.box { @include pad(2px); }", [
+                ("@mixin", .keyword), ("padding", .constant), ("@include", .keyword), ("pad(2px)", .function),
+            ]),
+            (.yaml, "# note\nname: picky\ncount: 3\nenabled: true", [
+                ("# note", .comment), ("name", .constant), ("picky", .string), ("3", .constant), ("true", .constant),
+            ]),
+            (.python, "# note\nimport os\ndef run(x: int) -> str:\n    return \"hi\"", [
+                ("# note", .comment), ("import", .keyword), ("run", .function), ("int", .type), ("\"hi\"", .string),
+            ]),
+            (.go, "// note\npackage main\nfunc run(x int) string { return \"hi\" }", [
+                ("// note", .comment), ("package", .keyword), ("int", .type), ("\"hi\"", .string),
+            ]),
+            (.markdown, "# Title\n\nSome `code` and a [link](https://picky.day).", [
+                ("Title", .keyword), ("`code`", .string), ("link", .function), ("https://picky.day", .constant),
+            ]),
+            (.toml, "# note\n[package]\nname = \"picky\"\nversion = 3", [
+                ("# note", .comment), ("name", .constant), ("\"picky\"", .string), ("3", .constant),
+            ]),
+            (.dockerfile, "# note\nFROM node:22 AS build\nRUN npm ci", [
+                ("# note", .comment), ("FROM", .keyword), ("AS", .keyword), ("RUN", .keyword),
+            ]),
+            (.hcl, "# note\nresource \"aws_instance\" \"web\" {\n  count = 2\n  name = upper(\"web\")\n}", [
+                ("# note", .comment), ("resource", .keyword), ("aws_instance", .string), ("count", .constant), ("upper", .function),
+            ]),
+            (.sql, "-- note\nSELECT id FROM users WHERE name = 'kim';", [
+                ("-- note", .comment), ("SELECT", .keyword), ("FROM", .keyword), ("'kim'", .string),
+            ]),
+            (.rust, "// note\nuse std::fmt;\nfn run(a: i32) -> String { format!(\"{}\", 42) }", [
+                ("// note", .comment), ("use", .keyword), ("run", .function), ("i32", .type), ("\"{}\"", .string), ("42", .constant),
+            ]),
+            (.java, "// note\npublic class A { private int x = 42; String run() { return \"hi\"; } }", [
+                ("// note", .comment), ("public", .keyword), ("int", .type), ("42", .constant), ("run", .function), ("\"hi\"", .string),
+            ]),
+            (.c, "// note\n#include <stdio.h>\nint main(void) { printf(\"hi\"); return 0; }", [
+                ("// note", .comment), ("#include", .keyword), ("int", .type), ("main", .function), ("\"hi\"", .string),
+            ]),
+            (.objc, "#import <Foundation/Foundation.h>\n@interface A : NSObject\n@end\nNSString *s = @\"hi\";", [
+                ("#import", .keyword), ("@interface", .keyword), ("NSString", .type), ("@\"hi\"", .string),
+            ]),
+            (.kotlin, "// note\nclass A(val x: Int) { fun run(): String { return x.toString() } }", [
+                ("// note", .comment), ("class", .keyword), ("Int", .type), ("run", .function), ("return", .keyword),
+                // The upstream query colors the whole return expression and constructor; only their keywords and types keep a color.
+                ("x.toString", nil), ("(val", nil),
+            ]),
+            (.ruby, "# note\nrequire \"json\"\nclass A\n  def run(x)\n    nil\n  end\nend", [
+                ("# note", .comment), ("class", .keyword), ("run", .function), ("\"json\"", .string), ("nil", .constant),
+            ]),
+        ]
+        let engine = PickyReviewSyntaxEngine.shared
+        for (language, text, expectations) in samples {
+            let spans = engine.queue.sync { engine.highlight(text, language: language) }
+            for (fragment, token) in expectations {
+                #expect(Self.token(covering: fragment, in: text, spans: spans) == token, "\(language): \(fragment)")
+            }
+        }
+    }
+
+    /// Code embedded in another language takes its own grammar's colors, in
+    /// place of the host's colors over that range.
+    @Test func embeddedCodeIsColoredByItsOwnGrammar() {
+        let samples: [(PickyReviewSyntaxLanguage, String, [(String, PickyReviewSyntaxToken?)])] = [
+            // A fenced block keeps the code color only on its fences.
+            (.markdown, "Intro\n\n```ts\nconst a: number = 1;\n```\n\n```unknown\nplain words\n```\n", [
+                ("```ts", .string), ("const", .keyword), ("number", .type), ("1;", .constant), ("a:", nil),
+                // A language Picky cannot color stays in the code color.
+                ("plain words", .string),
+            ]),
+            (.html, "<script>const a = 1;</script><style>.x { color: red; }</style>", [
+                ("const", .keyword), ("1;", .constant), ("color", .constant),
+            ]),
+            (.vue, "<template><p :title=\"count + 1\">{{ total }}</p></template>\n<script setup lang=\"ts\">\nconst count: number = 1\n</script>", [
+                ("1\"", .constant), ("const", .keyword), ("number", .type),
             ]),
         ]
         let engine = PickyReviewSyntaxEngine.shared

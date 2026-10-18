@@ -184,99 +184,110 @@ function checkAppAskBacks(ctx) {
 
 const SETTINGS_FILE = "Picky/App/Settings/PickySettings.swift";
 
-// Top-level `PickySettings` CodingKeys (`settings.json`) at step 0. Step 1
-// sorts these into agentd-owned settings and Mac presentation settings.
-// Fields nested inside these values (for example `notifications`) are not
-// pinned individually.
-const SETTINGS_KEY_BASELINE = new Set([
-  "defaultCwd",
-  "mainAgentCwd",
-  "worktreeParent",
-  "preferredToolVisibility",
-  "readOnlyInvestigationPreference",
-  "daemonPath",
-  "logPath",
-  "piBinaryPath",
-  "piCodingAgentDir",
-  "sttProvider",
-  "ttsProvider",
-  "ttsEnabled",
-  "edgeTTSVoice",
-  "disabledBuiltinTools",
-  "azureOpenAIEndpoint",
-  "azureOpenAIAPIKey",
-  "azureOpenAITTSEndpoint",
-  "azureOpenAITTSAPIKey",
-  "azureOpenAITTSVoice",
-  "azureSTTPreferredLanguage",
-  "openAITTSAPIKey",
-  "openAITTSVoice",
-  "openAITTSModel",
-  "openAISTTAPIKey",
-  "openAISTTModel",
-  "openAISTTPreferredLanguage",
-  "openAITTSBaseURL",
-  "openAISTTBaseURL",
-  "elevenLabsTTSAPIKey",
-  "elevenLabsTTSVoiceID",
-  "elevenLabsTTSModel",
-  "elevenLabsTTSOutputFormat",
-  "elevenLabsTTSBaseURL",
-  "elevenLabsSTTAPIKey",
-  "elevenLabsSTTModel",
-  "elevenLabsSTTLanguage",
-  "groqSTTModel",
-  "groqSTTLanguage",
-  "sttVocabulary",
-  "sttIncludesContextTerms",
-  "appearance",
-  "notifications",
-  "cursor",
-  "overlayBubbles",
-  "fontScales",
-  "mainAgentModelPattern",
-  "mainAgentThinkingLevel",
-  "mainAgentFastMode",
-  "pickleAgentModelPattern",
-  "pickleAgentThinkingLevel",
-  "taskModelPresets",
-  "screenContextScope",
-  "armedPickleDispatchMode",
-  "screenshotQuality",
-  "attachScreenshotsOnlyWhenInked",
-  "useConversationCard",
-  "pushToTalkShortcut",
-  "quickInputShortcut",
-  "focusPickleShortcut",
-  "hudDockPositions",
-  "hudDockGroupsExpandedForListDock",
-  "hudDockVisible",
-  "hudDockVisibilityByDisplayID",
-  "hudDockSizePreset",
-  "hudDockSizePresetsByDisplayID",
-  "hudDockGroupCollapseByDisplayID",
-  "hudDockExpansionPinnedByDisplayID",
-  "hudCardSizes",
-  "updateChannel",
-  "updatesAutomaticChecksEnabled",
-  "shellCommandAutoInstallOptedOut",
-  "mainThreadWatchdogEnabled",
-  "archivedPickleAutoDeleteEnabled",
-  "loginItemChoiceRecorded",
-  "loginItemFirstRunReviewPending",
-  "appLanguage",
-  "recentPickleCwds",
-  "pinnedPickleCwds",
-  "detachedPanelFrames",
-  "reportViewerOutlinePresented",
-  "reviewDiffLayout",
-  "reviewSidebarWidth",
-  "dockLayout",
-  "remoteAccess",
-  "mainAgentDisplayName",
-  "mainAgentNameSetupCompleted",
-  "onboardingProgress",
+// Top-level `PickySettings` CodingKeys (`settings.json`) at step 0, each with
+// the owner it moves to (docs/multi-platform-plan.md section 5.1). Fields
+// nested inside a value (for example `notifications`) are not pinned one by one.
+const SETTINGS_KEY_OWNER_KINDS = new Map([
+  ["core", "agentd owns it from step 1c: the daemon consumes it, or the CLI and other clients need it"],
+  ["host", "moves with the Host in step 2: dock layout, recent folders, remote access"],
+  ["launcher", "read before the daemon starts; the process owner keeps it (the Host in step 2)"],
+  ["voice", "speech provider choice and parameters; moves behind the voice port in step 3"],
+  ["secret", "API key; moves to Keychain behind the secrets port in step 1d"],
+  ["mac-app", "this Mac app only: windows, panels, shortcuts, capture, updates, onboarding"],
+  ["unused", "nothing outside the settings model and its store reads it; delete it in a cleanup"],
 ]);
+const SETTINGS_KEY_OWNERS = new Map([
+  ["defaultCwd", "core"],
+  ["mainAgentCwd", "core"],
+  ["disabledBuiltinTools", "core"],
+  ["mainAgentModelPattern", "core"],
+  ["mainAgentThinkingLevel", "core"],
+  ["mainAgentFastMode", "core"],
+  ["pickleAgentModelPattern", "core"],
+  ["pickleAgentThinkingLevel", "core"],
+  ["taskModelPresets", "core"],
+  ["mainAgentDisplayName", "core"],
+  ["archivedPickleAutoDeleteEnabled", "core"],
+  ["notifications", "core"],
+  ["dockLayout", "host"],
+  ["hudDockGroupsExpandedForListDock", "host"],
+  ["recentPickleCwds", "host"],
+  ["pinnedPickleCwds", "host"],
+  ["remoteAccess", "host"],
+  ["piBinaryPath", "launcher"],
+  ["piCodingAgentDir", "launcher"],
+  ["sttProvider", "voice"],
+  ["ttsProvider", "voice"],
+  ["ttsEnabled", "voice"],
+  ["edgeTTSVoice", "voice"],
+  ["azureOpenAIEndpoint", "voice"],
+  ["azureOpenAITTSEndpoint", "voice"],
+  ["azureOpenAITTSVoice", "voice"],
+  ["azureSTTPreferredLanguage", "voice"],
+  ["openAITTSVoice", "voice"],
+  ["openAITTSModel", "voice"],
+  ["openAISTTModel", "voice"],
+  ["openAISTTPreferredLanguage", "voice"],
+  ["openAITTSBaseURL", "voice"],
+  ["openAISTTBaseURL", "voice"],
+  ["elevenLabsTTSVoiceID", "voice"],
+  ["elevenLabsTTSModel", "voice"],
+  ["elevenLabsTTSOutputFormat", "voice"],
+  ["elevenLabsTTSBaseURL", "voice"],
+  ["elevenLabsSTTModel", "voice"],
+  ["elevenLabsSTTLanguage", "voice"],
+  ["groqSTTModel", "voice"],
+  ["groqSTTLanguage", "voice"],
+  ["sttVocabulary", "voice"],
+  ["sttIncludesContextTerms", "voice"],
+  ["azureOpenAIAPIKey", "secret"],
+  ["azureOpenAITTSAPIKey", "secret"],
+  ["openAITTSAPIKey", "secret"],
+  ["openAISTTAPIKey", "secret"],
+  ["elevenLabsTTSAPIKey", "secret"],
+  ["elevenLabsSTTAPIKey", "secret"],
+  ["appearance", "mac-app"],
+  ["cursor", "mac-app"],
+  ["overlayBubbles", "mac-app"],
+  ["fontScales", "mac-app"],
+  ["screenContextScope", "mac-app"],
+  ["armedPickleDispatchMode", "mac-app"],
+  ["screenshotQuality", "mac-app"],
+  ["attachScreenshotsOnlyWhenInked", "mac-app"],
+  ["useConversationCard", "mac-app"],
+  ["pushToTalkShortcut", "mac-app"],
+  ["quickInputShortcut", "mac-app"],
+  ["focusPickleShortcut", "mac-app"],
+  ["hudDockPositions", "mac-app"],
+  ["hudDockVisible", "mac-app"],
+  ["hudDockVisibilityByDisplayID", "mac-app"],
+  ["hudDockSizePreset", "mac-app"],
+  ["hudDockSizePresetsByDisplayID", "mac-app"],
+  ["hudDockGroupCollapseByDisplayID", "mac-app"],
+  ["hudDockExpansionPinnedByDisplayID", "mac-app"],
+  ["hudCardSizes", "mac-app"],
+  ["updateChannel", "mac-app"],
+  ["updatesAutomaticChecksEnabled", "mac-app"],
+  ["shellCommandAutoInstallOptedOut", "mac-app"],
+  ["mainThreadWatchdogEnabled", "mac-app"],
+  ["loginItemChoiceRecorded", "mac-app"],
+  ["loginItemFirstRunReviewPending", "mac-app"],
+  ["appLanguage", "mac-app"],
+  ["detachedPanelFrames", "mac-app"],
+  ["reportViewerOutlinePresented", "mac-app"],
+  ["reviewDiffLayout", "mac-app"],
+  ["reviewSidebarWidth", "mac-app"],
+  ["mainAgentNameSetupCompleted", "mac-app"],
+  ["onboardingProgress", "mac-app"],
+  ["worktreeParent", "unused"],
+  ["preferredToolVisibility", "unused"],
+  ["readOnlyInvestigationPreference", "unused"],
+  ["daemonPath", "unused"],
+  ["logPath", "unused"],
+]);
+// Lower-only. New keys go to SWIFT_STATE_EXCEPTIONS with a reason, not into
+// SETTINGS_KEY_OWNERS; lower this when a key leaves settings.json.
+const SETTINGS_KEY_BASELINE_SIZE = 87;
 
 // Swift files that read or write UserDefaults at step 0. A new key inside one
 // of these files is not caught; a new file is.
@@ -302,11 +313,11 @@ const USER_DEFAULTS_FILE_BASELINE = new Set([
   "Picky/UsageLimits/PickyUsageLimitsStore.swift",
 ]);
 
-// Reviewed additions. Owner is "mac-presentation" (state of this Mac's windows
-// and panels; stays in Swift) or "core-pending" (product state that moves to
-// agentd; name the stage). Keys: "settings:<key>" or "userDefaults:<path>".
+// Reviewed additions. Owner is "mac-app" (this Mac app only, such as window
+// or panel state; stays in Swift) or "core-pending" (product state that moves
+// to agentd; name the stage). Keys: "settings:<key>" or "userDefaults:<path>".
 const SWIFT_STATE_EXCEPTIONS = new Map([]);
-const SWIFT_STATE_OWNERS = new Set(["mac-presentation", "core-pending"]);
+const SWIFT_STATE_OWNERS = new Set(["mac-app", "core-pending"]);
 
 // Brace-matched body of the first `enum CodingKeys: String, CodingKey` declared
 // after `struct PickySettings`. Positions come from the comment/string-stripped
@@ -371,7 +382,7 @@ function reportSwiftStateDiff(ctx, kind, diff, baselineName, what, removalHint =
       `New Swift-persisted state: ${what} "${name}". Product state that the CLI, the phone, or a future Windows/Linux ` +
         `client needs belongs in agentd (${PLAN} section 4.2). If this is presentation state of this Mac only, or must stay ` +
         `in Swift until a later stage, add "${kind}:${name}" to SWIFT_STATE_EXCEPTIONS in ${GUARD_FILE} as ` +
-        `"mac-presentation" or "core-pending".`,
+        `"mac-app" or "core-pending".`,
     );
   }
   for (const name of diff.removed) {
@@ -386,16 +397,53 @@ function checkSwiftStateExceptions(ctx) {
   for (const [key, entry] of SWIFT_STATE_EXCEPTIONS) {
     if (!/^(?:settings|userDefaults):\S+$/.test(key)) ctx.addError(`SWIFT_STATE_EXCEPTIONS key "${key}" must look like "settings:<key>" or "userDefaults:<path>".`);
     if (!entry || !SWIFT_STATE_OWNERS.has(entry.owner) || !entry.reason) {
-      ctx.addError(`SWIFT_STATE_EXCEPTIONS "${key}" needs { owner: "mac-presentation" | "core-pending", reason }.`);
+      ctx.addError(`SWIFT_STATE_EXCEPTIONS "${key}" needs { owner: "mac-app" | "core-pending", reason }.`);
     }
   }
 }
 
+function checkSettingsKeyOwners(ctx) {
+  for (const [key, owner] of SETTINGS_KEY_OWNERS) {
+    if (!SETTINGS_KEY_OWNER_KINDS.has(owner)) ctx.addError(`SETTINGS_KEY_OWNERS gives "${key}" the unknown owner "${owner}"; use one of ${[...SETTINGS_KEY_OWNER_KINDS.keys()].join(", ")}.`);
+  }
+  if (SETTINGS_KEY_OWNERS.size > SETTINGS_KEY_BASELINE_SIZE) {
+    ctx.addError(`SETTINGS_KEY_OWNERS grew to ${SETTINGS_KEY_OWNERS.size} keys, above SETTINGS_KEY_BASELINE_SIZE ${SETTINGS_KEY_BASELINE_SIZE}. Add a new settings.json key to SWIFT_STATE_EXCEPTIONS with its reason instead.`);
+  } else if (SETTINGS_KEY_OWNERS.size < SETTINGS_KEY_BASELINE_SIZE) {
+    ctx.addError(`SETTINGS_KEY_OWNERS has ${SETTINGS_KEY_OWNERS.size} keys; lower SETTINGS_KEY_BASELINE_SIZE to ${SETTINGS_KEY_OWNERS.size} so the ratchet keeps the gain.`);
+  }
+}
+
+// The settings model and its store decode, default, and validate every key, so
+// they do not count as readers of an "unused" key.
+const SETTINGS_MODEL_FILES = new Set([SETTINGS_FILE, "Picky/App/Settings/PickySettingsStore.swift"]);
+
+// Member accesses (`settings.key`, `\.key`) of "unused" keys outside the
+// settings model. An "unused" classification is only true while there are none.
+function unusedSettingsKeyReadersIn(code, unusedKeys) {
+  if (unusedKeys.length === 0) return [];
+  return [...code.matchAll(new RegExp(String.raw`\.\s*(${unusedKeys.join("|")})\b`, "g"))].map((match) => match[1]);
+}
+
+function unusedSettingsKeyReaders(ctx) {
+  const unused = [...SETTINGS_KEY_OWNERS].filter(([, owner]) => owner === "unused").map(([key]) => key);
+  if (unused.length === 0) return [];
+  const readers = [];
+  for (const file of ctx.walk("Picky", (candidate) => candidate.endsWith(".swift") && !SETTINGS_MODEL_FILES.has(ctx.rel(candidate)))) {
+    const code = ctx.stripSwiftCommentsAndStrings(ctx.fs.readFileSync(file, "utf8"));
+    for (const key of unusedSettingsKeyReadersIn(code, unused)) readers.push({ key, file: ctx.rel(file) });
+  }
+  return readers;
+}
+
 function checkSwiftPersistedState(ctx) {
   checkSwiftStateExceptions(ctx);
+  checkSettingsKeyOwners(ctx);
+  for (const { key, file } of unusedSettingsKeyReaders(ctx)) {
+    ctx.addError(`settings.json key "${key}" is classified "unused" in ${GUARD_FILE}, but ${file} now reads it. Give it its real owner in SETTINGS_KEY_OWNERS.`);
+  }
   const settingsKeys = pickySettingsCodingKeys(ctx.read(SETTINGS_FILE), ctx.stripSwiftCommentsAndStrings);
   if (!settingsKeys) ctx.addError(`${GUARD_FILE} could not read the PickySettings CodingKeys in ${SETTINGS_FILE}.`);
-  else reportSwiftStateDiff(ctx, "settings", ratchetDiff(settingsKeys, SETTINGS_KEY_BASELINE, SWIFT_STATE_EXCEPTIONS, "settings"), "SETTINGS_KEY_BASELINE", "settings.json key");
+  else reportSwiftStateDiff(ctx, "settings", ratchetDiff(settingsKeys, new Set(SETTINGS_KEY_OWNERS.keys()), SWIFT_STATE_EXCEPTIONS, "settings"), "SETTINGS_KEY_OWNERS", "settings.json key");
   reportSwiftStateDiff(ctx, "userDefaults", ratchetDiff(userDefaultsFiles(ctx), USER_DEFAULTS_FILE_BASELINE, SWIFT_STATE_EXCEPTIONS, "userDefaults"), "USER_DEFAULTS_FILE_BASELINE", "UserDefaults file", " (if the file was renamed, move its entry)");
 }
 
@@ -478,6 +526,21 @@ function checkPlatformCouplingFixtures(ctx) {
   const defaultsAllowed = ["// UserDefaults is avoided here", 'let key = "UserDefaults"', "PickyUserDefaultsSessionSelectionStore.shared", "let userDefaults = store"];
   for (const sample of defaultsBlocked) if (!usesUserDefaults(sample, ctx.stripSwiftCommentsAndStrings)) fail(`failed to detect UserDefaults in: ${sample}`);
   for (const sample of defaultsAllowed) if (usesUserDefaults(sample, ctx.stripSwiftCommentsAndStrings)) fail(`incorrectly detected UserDefaults in: ${sample}`);
+
+  const unusedSample = ctx.stripSwiftCommentsAndStrings([
+    "let path = settings.logPath",
+    "let keyPath = \\PickySettings.daemonPath",
+    "let logPath = launcher.resolveLogPath()",
+    "// settings.daemonPath used to be read here",
+    'let label = "settings.logPath"',
+    "settings.logPathOverride = nil",
+  ].join("\n"));
+  if (unusedSettingsKeyReadersIn(unusedSample, ["logPath", "daemonPath"]).join(",") !== "logPath,daemonPath") {
+    fail("unused settings key reader detection drifted.");
+  }
+  for (const owner of SETTINGS_KEY_OWNERS.values()) {
+    if (!SETTINGS_KEY_OWNER_KINDS.has(owner)) fail(`unknown settings owner "${owner}".`);
+  }
 }
 
 function checkPlatformCoupling(ctx) {
@@ -495,6 +558,10 @@ function printPlatformCoupling(ctx) {
     appCompletionCommands: sorted(appCompletionCommands(commandTypes)),
     pickleBridgeOperations: sorted(pickleBridgeOperations(protocolSource)),
     settingsKeys: sorted(pickySettingsCodingKeys(ctx.read(SETTINGS_FILE), ctx.stripSwiftCommentsAndStrings)),
+    settingsKeysByOwner: Object.fromEntries([...SETTINGS_KEY_OWNER_KINDS.keys()].map((owner) => [
+      owner,
+      [...SETTINGS_KEY_OWNERS].filter(([, keyOwner]) => keyOwner === owner).map(([key]) => key),
+    ])),
     userDefaultsFiles: sorted(userDefaultsFiles(ctx)),
   }, null, 2));
 }

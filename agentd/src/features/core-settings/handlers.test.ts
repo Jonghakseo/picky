@@ -34,35 +34,42 @@ afterEach(async () => {
 function harness(options: { store?: CoreSettingsStore; appOwner?: boolean } = {}) {
   const sent: EventPayload[] = [];
   const broadcast: EventPayload[] = [];
+  const applied: Array<{ next: CoreSettingsValues; previous?: CoreSettingsValues }> = [];
   const handlers = coreSettingsCommandHandlers({
     socket,
     store: options.store,
     isAppOwner: () => options.appOwner ?? true,
     send: (_socket, event) => { sent.push(event); },
     broadcast: (event) => { broadcast.push(event); },
+    applySettings: async (next, previous) => { applied.push(previous ? { next, previous } : { next }); },
   });
-  return { handlers, sent, broadcast };
+  return { handlers, sent, broadcast, applied };
 }
 
 describe("core settings commands", () => {
   it("answers an unseeded snapshot, then broadcasts the app's seed to every client", async () => {
     const store = new CoreSettingsStore(join(dir, "settings.json"));
-    const { handlers, sent, broadcast } = harness({ store });
+    const { handlers, sent, broadcast, applied } = harness({ store });
 
     await handlers.getCoreSettings({ ...base, id: "c1", type: "getCoreSettings" });
     await handlers.seedCoreSettings({ ...base, id: "c2", type: "seedCoreSettings", value: values });
+    await handlers.seedCoreSettings({ ...base, id: "c3", type: "seedCoreSettings", value: { ...values, "mainAgent.fastMode": true } });
 
-    expect(sent).toEqual([{ type: "coreSettingsSnapshot", revision: 0 }]);
+    expect(sent).toEqual([{ type: "coreSettingsSnapshot", revision: 0 }, { type: "coreSettingsSnapshot", revision: 1, settings: values }]);
     expect(broadcast).toEqual([{ type: "coreSettingsSnapshot", revision: 1, settings: values }]);
+    // The daemon starts running on the seeded values once; an ignored seed applies nothing.
+    expect(applied).toEqual([{ next: values }]);
   });
 
   it("broadcasts a real change and answers only the requester when nothing changed", async () => {
     const store = new CoreSettingsStore(join(dir, "settings.json"));
     await store.seed(values);
-    const { handlers, sent, broadcast } = harness({ store });
+    const { handlers, sent, broadcast, applied } = harness({ store });
 
     await handlers.updateCoreSettings({ ...base, id: "c1", type: "updateCoreSettings", value: { "mainAgent.fastMode": true } });
     await handlers.updateCoreSettings({ ...base, id: "c2", type: "updateCoreSettings", value: { "mainAgent.fastMode": true } });
+
+    expect(applied).toEqual([{ next: { ...values, "mainAgent.fastMode": true }, previous: values }]);
 
     expect(broadcast).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: { ...values, "mainAgent.fastMode": true } }]);
     expect(sent).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: { ...values, "mainAgent.fastMode": true } }]);

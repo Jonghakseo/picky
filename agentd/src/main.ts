@@ -1,3 +1,4 @@
+import { applyStoredCoreSettings } from "./features/core-settings/main-agent-settings.js";
 import { composeAgentdServices, parseAgentdConfig, primeSessionIdFactoryForResume } from "./bootstrap.js";
 import { installExtensionCrashGuard } from "./extension-crash-guard.js";
 import { removeConnectionInfo, writeConnectionInfo } from "./connection-info-store.js";
@@ -49,6 +50,7 @@ const parentWatcher = startParentExitWatcher({
 });
 
 await services.supervisor.load();
+await applyStoredCoreSettings(services.coreSettings, services.supervisor);
 primeSessionIdFactoryForResume(services);
 const boundPort = await services.server.start();
 

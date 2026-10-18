@@ -1,6 +1,7 @@
 import type { WebSocket } from "ws";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
 import type { CoreSettingsSnapshot, CoreSettingsStore } from "./core-settings-store.js";
+import type { CoreSettingsValues } from "./schema.js";
 
 export type CoreSettingsCommandType = "getCoreSettings" | "seedCoreSettings" | "updateCoreSettings";
 
@@ -15,6 +16,8 @@ export interface CoreSettingsFeatureContext {
   isAppOwner: () => boolean;
   send: (socket: WebSocket, event: EventPayload) => void;
   broadcast: (event: EventPayload) => void;
+  /** Runs after stored values change; `previous` is absent after the first seed. */
+  applySettings?: (next: CoreSettingsValues, previous?: CoreSettingsValues) => Promise<void>;
 }
 
 export function coreSettingsSnapshotEvent(snapshot: CoreSettingsSnapshot): EventPayload {
@@ -39,17 +42,20 @@ export function coreSettingsCommandHandlers(ctx: CoreSettingsFeatureContext): Co
       requireAppOwner();
       const owner = store();
       const applied = await owner.seed(command.value);
-      const event = coreSettingsSnapshotEvent(owner.snapshot());
+      const snapshot = owner.snapshot();
+      if (applied && snapshot.settings) await ctx.applySettings?.(snapshot.settings);
+      const event = coreSettingsSnapshotEvent(snapshot);
       if (applied) ctx.broadcast(event);
       else ctx.send(ctx.socket, event);
     },
     updateCoreSettings: async (command) => {
       requireAppOwner();
       const owner = store();
-      const before = owner.snapshot().revision;
+      const before = owner.snapshot();
       const after = await owner.update(command.value);
+      if (after.revision !== before.revision && after.settings) await ctx.applySettings?.(after.settings, before.settings);
       const event = coreSettingsSnapshotEvent(after);
-      if (after.revision !== before) ctx.broadcast(event);
+      if (after.revision !== before.revision) ctx.broadcast(event);
       else ctx.send(ctx.socket, event);
     },
   };

@@ -35,6 +35,10 @@ enum PickyApp {
 @MainActor
 final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: PickyStatusItemController?
+    /// Mirrors the settings the primary daemon owns into `settingsStore` (docs/multi-platform-plan.md 5.3).
+    private var coreSettingsMirror: PickyCoreSettingsMirror?
+    private var coreSettingsMirrorTask: Task<Void, Never>?
+    private var coreSettingsSaveObserver: NSObjectProtocol?
     private var hubWindowController: PickyHubWindowController?
     private let settingsStore = PickySettingsStore()
     /// Captured before anything can write settings: no settings file means this is
@@ -401,6 +405,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         wireExternalEntryProvider(on: hudAgentClientRouter)
         wirePushToTalkControlHandler(on: hudAgentClientRouter)
         wirePickySettingsControlHandler(on: hudAgentClientRouter)
+        wireCoreSettingsMirror(on: hudAgentClientRouter)
         wireDebugControl(on: hudAgentClientRouter)
         // Wire the appearance store and shared settings store into singletons that live
         // outside the SwiftUI tree (markdown report viewer / tool history viewer) so every
@@ -629,6 +634,34 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         router.pushToTalkControlHandler = { [weak self] request in
             guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
             self.companionManager.controlPushToTalkFromExternal(action: request.action)
+        }
+    }
+
+    /// The router forwards `.connected` only for the primary daemon, after the
+    /// app's capabilities are registered, so the mirror may seed right away.
+    private func wireCoreSettingsMirror(on router: PickyAgentClientRouter) {
+        let mutationCoordinator = settingsMutationCoordinator
+        let mirror = PickyCoreSettingsMirror(
+            sendCommand: { [router] in try await router.send($0) },
+            loadSettings: { [settingsStore] in settingsStore.load() },
+            persist: { mutation in _ = try await mutationCoordinator.applyPatch(mutation) }
+        )
+        coreSettingsMirror = mirror
+        coreSettingsMirrorTask = Task { @MainActor [weak mirror] in
+            for await event in router.events {
+                guard let mirror else { return }
+                switch event {
+                case .connected:
+                    await mirror.connected()
+                case .protocolEvent(let envelope):
+                    if case .coreSettingsSnapshot(let snapshot) = envelope.event { await mirror.receive(snapshot) }
+                default:
+                    break
+                }
+            }
+        }
+        coreSettingsSaveObserver = NotificationCenter.default.addObserver(forName: .pickySettingsDidSave, object: nil, queue: .main) { [weak mirror] _ in
+            Task { @MainActor in await mirror?.settingsDidSave() }
         }
     }
 

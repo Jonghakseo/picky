@@ -34,6 +34,7 @@ import { SettingsControlBroker, SettingsControlError } from "./features/settings
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
+import { applyCoreSettingsToMainAgent } from "./features/core-settings/main-agent-settings.js";
 import { DebugControlBroker, DebugControlError } from "./features/debug/debug-control-broker.js";
 import { debugCommandHandlers } from "./features/debug/handlers.js";
 import { debugInputModality, recordDaemonTrace, sharedDebugTraceRing } from "./domain/debug-trace-ring.js";
@@ -560,6 +561,7 @@ export class AgentdServer {
         isAppOwner: () => this.appCapabilities.get(ws)?.has("settingsControl") === true,
         send: (socket, event) => { this.send(socket, event); },
         broadcast: (event) => { this.broadcast(event); },
+        applySettings: (next, previous) => applyCoreSettingsToMainAgent(this.options.supervisor, next, previous),
       }),
       ...debugCommandHandlers({
         socket: ws,

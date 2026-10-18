@@ -34,7 +34,7 @@ import { PickleVisualDslCoordinator, type PickleVisualDslLease } from "./applica
 import { PickleSessionTitleRefresher } from "./application/pickle-session-title-refresher.js";
 import { ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, type SessionStore } from "./session-store.js";
 import { sessionWithAppendedLog } from "./session-log-append.js";
-import type { AgentRuntime, RuntimeCreateOptions, RewindTarget, RuntimeAutocompleteApplyRequest, RuntimeAutocompleteCapabilities, RuntimeAutocompleteCompletion, RuntimeAutocompleteQuery, RuntimeAutocompleteSuggestions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, ThinkingLevel } from "./runtime/types.js";
+import type { AgentRuntime, RuntimeCreateOptions, RewindTarget, RuntimeAutocompleteApplyRequest, RuntimeAutocompleteCapabilities, RuntimeAutocompleteCompletion, RuntimeAutocompleteQuery, RuntimeAutocompleteSuggestions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, ThinkingLevel } from "./runtime/types.js";
 import { ToolHistoryDetailService, type ToolHistoryDetailRequest } from "./application/tool-history-detail.js";
 import { readSessionDiff, type SessionDiffResult } from "./application/session-diff.js";
 import { readSessionGitSummary, type SessionGitSummary } from "./application/session-git-summary.js";
@@ -511,6 +511,19 @@ export class SessionSupervisor extends EventEmitter {
     if (mainContext) return { context: mainContext, generation: this.mainAgent.currentContextGeneration };
     const context = [...this.sessionContexts.values()].at(-1);
     return context ? { context, generation: 0 } : undefined;
+  }
+
+  /**
+   * What the main agent's session loaded, for the Hub's installed plugin list. Undefined until the
+   * main handle exists; the list then shows Pi's static resolution without load results.
+   */
+  mainLoadedResources(): RuntimeLoadedResources | undefined {
+    try {
+      return this.mainAgent.currentHandle?.describeLoadedResources?.();
+    } catch (error) {
+      logAgentd("main loaded resources unavailable", { error: error instanceof Error ? error.message : String(error) });
+      return undefined;
+    }
   }
 
   async reloadPlugins(): Promise<ReloadPluginsSummary> {

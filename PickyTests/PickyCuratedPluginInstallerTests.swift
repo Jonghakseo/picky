@@ -51,6 +51,17 @@ struct PickyCuratedPluginInstallerTests {
         #expect(status == .installed(isPinned: false))
     }
 
+    /// Turning a package's resources off in Hub or `pi config` turns its settings entry into an
+    /// object. It is still installed, and other plain entries must keep reading as installed too.
+    @Test func statusStillReportsAPackageWhoseSettingsEntryHasFilters() throws {
+        let scratch = try ScratchCuratedPlugin()
+        try scratch.writeSettings(entries: [["source": source, "extensions": ["-index.ts"]], "npm:@example/other"])
+        let preferences = PickyPiInstallationPreferences(codingAgentDir: scratch.home.appendingPathComponent(".pi/agent").path)
+
+        #expect(PickyCuratedPluginInstaller.status(source: source, homeURL: scratch.home, preferences: preferences) == .installed(isPinned: false))
+        #expect(PickyCuratedPluginInstaller.status(source: "npm:@example/other", homeURL: scratch.home, preferences: preferences) == .installed(isPinned: false))
+    }
+
     @Test func statusReportsPinnedPackageAsInstalled() throws {
         let scratch = try ScratchCuratedPlugin()
         try scratch.writeSettings(packages: ["\(source)@1.2.3"])
@@ -785,6 +796,11 @@ private struct ScratchCuratedPlugin {
     }
 
     func writeSettings(packages: [String], agentDir: URL? = nil) throws {
+        try writeSettings(entries: packages, agentDir: agentDir)
+    }
+
+    func writeSettings(entries: [Any], agentDir: URL? = nil) throws {
+        let packages = entries
         let settingsURL = (agentDir ?? home.appendingPathComponent(".pi/agent", isDirectory: true))
             .appendingPathComponent("settings.json", isDirectory: false)
         try FileManager.default.createDirectory(

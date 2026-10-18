@@ -8,6 +8,15 @@ import { resolveNpmCommand } from "../domain/npm-command.js";
 import { curatedPackageSafetyError } from "../domain/curated-package-safety.js";
 import { curatedPackageConflictError, type CuratedPackageConflict } from "../domain/curated-package-resources.js";
 import { inspectCuratedPackageConflicts, type CuratedConflictInspectionInput } from "./curated-package-conflicts.js";
+import {
+  listPluginResources,
+  PluginResourceError,
+  setPluginResourceEnabled,
+  type PluginResource,
+  type PluginResourceErrorCode,
+  type PluginResourceKind,
+} from "./plugin-resources.js";
+import type { RuntimeLoadedResources } from "./types.js";
 import { logAgentd } from "../local-log.js";
 import { CronPackageLifecycle, isCronPackageSource, type CronLifecycleResult } from "../application/cron-package-lifecycle.js";
 import { CancellablePackageProcessController, installCancellablePackageCommands } from "../application/package-process-controller.js";
@@ -150,7 +159,18 @@ type PackageOperationEvent =
   | { type: "packageUpdatesAvailable"; commandId: string; sources: string[]; latestVersions?: Record<string, string>; failed?: boolean }
   | { type: "packageConflicts"; commandId: string; conflicts: CuratedPackageConflict[]; failed?: boolean }
   | { type: "packageOperationProgress"; requestId: string; operation: Exclude<PackageOperation, "setup">; source: string; message: string }
-  | { type: "packageOperationCompleted"; requestId: string; operation: PackageOperation; source: string; ok: boolean; errorMessage?: string; errorCode?: PackageOperationErrorCode; packageChanged?: boolean };
+  | { type: "packageOperationCompleted"; requestId: string; operation: PackageOperation; source: string; ok: boolean; errorMessage?: string; errorCode?: PackageOperationErrorCode; packageChanged?: boolean }
+  | {
+    type: "pluginResourceList";
+    commandId: string;
+    ok: boolean;
+    agentDir?: string;
+    live: boolean;
+    resources: PluginResource[];
+    folder?: { path: string; resources: PluginResource[] };
+    errorMessage?: string;
+  }
+  | { type: "pluginResourceOperationCompleted"; requestId: string; resourceId: string; ok: boolean; errorCode?: PluginResourceErrorCode; errorMessage?: string };
 
 type PackageMutationOutcome =
   | { kind: "completed" }
@@ -174,6 +194,8 @@ export interface PackageOperationsDependencies {
   inspectConflicts?: (input: CuratedConflictInspectionInput) => Promise<CuratedPackageConflict[]>;
   /** Project scope used for duplicate detection; Pi resolves project skills relative to it. */
   getCwd?: () => string;
+  /** What the main agent's live session loaded; absent until that session exists. */
+  describeLoadedResources?: () => RuntimeLoadedResources | undefined;
   packageOperationTimeoutMs?: number;
   send(ws: WebSocket, event: PackageOperationEvent): void;
 }
@@ -244,6 +266,51 @@ export class PackageOperations {
       } catch (error) {
         logAgentd("package conflict inspection failed", { error: error instanceof Error ? error.message : String(error) });
         this.dependencies.send(ws, { type: "packageConflicts", commandId, conflicts: [], failed: true });
+      }
+    });
+  }
+
+  /**
+   * Lists installed extensions and skills. Read-only, so it does not wait behind a package
+   * install that may take minutes; a listing taken mid-install simply shows the earlier state.
+   */
+  async runResourceListing(ws: WebSocket, commandId: string, folder?: string): Promise<void> {
+    const agentDir = (this.dependencies.getAgentDir ?? getAgentDir)();
+    try {
+      const listing = await listPluginResources({ agentDir, folder, loaded: this.dependencies.describeLoadedResources?.() });
+      this.dependencies.send(ws, { type: "pluginResourceList", commandId, ok: true, ...listing });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logAgentd("plugin resource listing failed", { error: message });
+      this.dependencies.send(ws, { type: "pluginResourceList", commandId, ok: false, live: false, resources: [], errorMessage: message });
+    }
+  }
+
+  /** Writes Pi settings, so it shares the queue with package mutations for the same directory. */
+  async runResourceToggle(ws: WebSocket, requestId: string, kind: PluginResourceKind, resourceId: string, enabled: boolean): Promise<void> {
+    if (this.stopping) {
+      this.dependencies.send(ws, {
+        type: "pluginResourceOperationCompleted", requestId, resourceId, ok: false,
+        errorMessage: "Plugin change rejected because the daemon is stopping",
+      });
+      return;
+    }
+    const agentDir = (this.dependencies.getAgentDir ?? getAgentDir)();
+    await this.enqueue(agentDir, async () => {
+      try {
+        await setPluginResourceEnabled({ agentDir, kind, id: resourceId, enabled });
+        this.dependencies.send(ws, { type: "pluginResourceOperationCompleted", requestId, resourceId, ok: true });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logAgentd("plugin resource toggle failed", { kind, enabled: enabled ? 1 : 0, error: message });
+        this.dependencies.send(ws, {
+          type: "pluginResourceOperationCompleted",
+          requestId,
+          resourceId,
+          ok: false,
+          errorMessage: message,
+          ...(error instanceof PluginResourceError ? { errorCode: error.code } : {}),
+        });
       }
     });
   }

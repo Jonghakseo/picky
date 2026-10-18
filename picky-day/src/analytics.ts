@@ -1,5 +1,3 @@
-import { REDIRECT_REFERRER_KEY } from "./language.ts";
-
 // Google Tag Manager for the picky.day website only. The Picky app itself
 // sends no telemetry; this script never ships inside Picky.app.
 //
@@ -49,36 +47,9 @@ export function track(event: string, params: DataLayerEvent = {}): void {
 	window.dataLayer.push({ event, ...params });
 }
 
-/**
- * The referrer the visitor had before the landing redirect sent them from `/`
- * to `/ko/`, or null when this page view did not come from that redirect.
- * An empty string means the visit was direct. Read once and removed.
- */
-function referrerBeforeRedirect(): string | null {
-	try {
-		const saved = sessionStorage.getItem(REDIRECT_REFERRER_KEY);
-		if (saved === null) return null;
-		sessionStorage.removeItem(REDIRECT_REFERRER_KEY);
-		const { referrer, at } = JSON.parse(saved) as { referrer: string; at: number };
-		const cameFromRedirect = document.referrer === "" || new URL(document.referrer).origin === location.origin;
-		return cameFromRedirect && Date.now() - at < 30_000 ? referrer : null;
-	} catch {
-		return null;
-	}
-}
-
-// gtag() commands queued in the dataLayer are read by the Google tag that GTM
-// loads. It must be a function using `arguments`, as in Google's snippet.
-function gtag(..._args: unknown[]): void {
-	// biome-ignore lint/style/noArguments: the Google tag expects an Arguments object.
-	window.dataLayer?.push(arguments as unknown as DataLayerEvent);
-}
-
 function loadTagManager(): void {
 	if (!enabled) return;
 	window.dataLayer ??= [];
-	const original = referrerBeforeRedirect();
-	if (original !== null) gtag("set", "page_referrer", original);
 	window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
 	const script = document.createElement("script");
 	script.async = true;

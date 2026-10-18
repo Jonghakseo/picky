@@ -11,8 +11,7 @@
 		"check:distribution": "python3 ../scripts/check-distribution-health.py",
 		"typecheck": "astro sync && tsc --noEmit",
 		"check": "node scripts/check-site.mjs",
-		"downloads": "node scripts/download-stats.mjs",
-		"utm": "node scripts/utm-link.mjs"
+		"downloads": "node scripts/download-stats.mjs"
 	},
 	"devDependencies": {
 		"@cloudflare/build-output-utils": "0.9.3",

@@ -293,8 +293,9 @@ final class PickyCuratedPluginsViewModel: ObservableObject {
     private let statusForSource: (String) -> PickyCuratedPluginInstaller.Status
     private let installedVersionForSource: (String) -> String?
     private let trashItem: (URL) throws -> Void
-    private var availableUpdateSources: Set<String> = []
-    private var latestVersionsBySource: [String: String] = [:]
+    /// Configured sources Pi reported as outdated, including packages outside the catalog.
+    private(set) var availableUpdateSources: Set<String> = []
+    private(set) var latestVersionsBySource: [String: String] = [:]
     /// A successful registry lookup is reused for this long; later appearances
     /// re-query so a release published while Picky stays open still surfaces.
     static let updateCheckFreshness: TimeInterval = 10 * 60
@@ -540,6 +541,14 @@ final class PickyCuratedPluginsViewModel: ObservableObject {
             rows[index].hasUpdate = rows[index].status.isInstalled && !rows[index].status.isPinned && availableUpdateSources.contains(source)
         }
         mutationOutcome = MutationOutcome(pluginID: pluginID, result: result)
+    }
+
+    /// A package outside the catalog finished updating; drop it until the next check.
+    func markUpdateApplied(source: String) {
+        guard availableUpdateSources.contains(source) else { return }
+        objectWillChange.send()
+        availableUpdateSources.remove(source)
+        latestVersionsBySource[source] = nil
     }
 
     func applyAvailableUpdates(_ sources: Set<String>, latestVersions: [String: String] = [:]) {

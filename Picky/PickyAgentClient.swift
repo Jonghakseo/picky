@@ -556,6 +556,7 @@ private extension PickyCommandEnvelope {
         if let cwd { parts.append("cwd=\(cwd)") }
         if let errorMessage { parts.append("errorChars=\(errorMessage.count)") }
         if let enabled { parts.append("enabled=\(enabled)") }
+        if let resourceKind { parts.append("resourceKind=\(resourceKind.rawValue)") }
         if let mainAgentModelPattern { parts.append("mainAgentModel=\(mainAgentModelPattern.isEmpty ? "<auto>" : mainAgentModelPattern)") }
         if let entryId { parts.append("entry=\(entryId)") }
         if let baselinePiMessageId { parts.append("baselinePiMessage=\(baselinePiMessageId)") }
@@ -639,6 +640,10 @@ private extension PickyEventEnvelope {
             return "type=mcpServerList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) servers=\(result.servers.count) configErrors=\(result.configErrors.count)"
         case .mcpServerOperationCompleted(let result):
             return "type=mcpServerOperationCompleted id=\(id) request=\(result.requestId) operation=\(result.operation.rawValue) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
+        case .pluginResourceList(let result):
+            return "type=pluginResourceList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) live=\(result.live ? 1 : 0) resources=\(result.resources.count) folderResources=\(result.folder?.resources.count ?? 0)"
+        case .pluginResourceOperationCompleted(let result):
+            return "type=pluginResourceOperationCompleted id=\(id) request=\(result.requestId) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
         case .extensionUiRequest(let request):
             return "type=extensionUiRequest id=\(id) session=\(request.sessionId) request=\(request.id) method=\(request.method)"
         case .pointerOverlayRequested(let request):

@@ -454,7 +454,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             pluginCatalog: PickyHubPluginCatalogViewModel(
                 curated: PickyCuratedPluginsViewModel(),
                 pluginReloadController: pluginReloadController,
-                bundled: PickyExtensionsSectionViewModel()
+                bundled: PickyExtensionsSectionViewModel(),
+                installed: PickyHubInstalledResourcesViewModel(
+                    client: hudAgentClientRouter,
+                    pluginReloadController: pluginReloadController
+                )
             ),
             remoteAccess: remoteAccessController,
             usageLimitsStore: Self.isRunningUnitTests ? nil : usageLimitsStore,

@@ -234,6 +234,18 @@ export interface RuntimeResourceReloadHost {
   runInput(effect: () => Promise<void>): Promise<void>;
 }
 
+/**
+ * What a live session actually loaded, keyed by file path. The Hub joins this with Pi's static
+ * resource resolution to show load errors and what each extension registered. Inline extensions
+ * that Picky composes itself have no file path on disk and never match a listed resource.
+ */
+export interface RuntimeLoadedResources {
+  extensions: Array<{ path: string; resolvedPath: string; tools: string[]; commands: string[]; events: string[] }>;
+  extensionErrors: Array<{ path: string; error: string }>;
+  /** Skills Pi skipped because another skill with the same name loaded first. */
+  skillCollisions: Array<{ name: string; winnerPath: string; loserPath: string }>;
+}
+
 export interface RuntimeSessionHandle {
   readonly asyncTasks?: RuntimeAsyncTaskControl;
   /**
@@ -246,6 +258,8 @@ export interface RuntimeSessionHandle {
   settleResourceReload?(): Promise<RuntimeResourceReloadOutcome>;
   readonly hasPendingResourceReload?: boolean;
   setResourceReloadHost?(host: RuntimeResourceReloadHost): void;
+  /** Extensions, load errors, and skill collisions from the session's current resource loader. */
+  describeLoadedResources?(): RuntimeLoadedResources;
   id: string;
   /** Resolves when the follow-up is accepted/queued, not when the agent finishes the turn. */
   followUp(prompt: BuiltPrompt): Promise<void>;

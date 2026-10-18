@@ -14,7 +14,7 @@ import { runtimeEventFromPiEvent } from "../domain/pi-event-normalizer.js";
 import { resolveTodoStateFromPiSessionEntries } from "../domain/todo-state.js";
 import { subagentGroupRunUpdatesFromCustomMessage,subagentRunUpdateFromCustomMessage } from "../domain/subagent-run-state.js";
 import { isTransientAgentBusyError } from "../domain/transient-runtime-error.js";
-import type { AnswerExtensionUiOptions,RewindBranchMessage,RewindResult,RewindTarget,RuntimeAssistantRunMetadata,RuntimeAutocompleteApplyRequest,RuntimeAutocompleteCapabilities,RuntimeAutocompleteCompletion,RuntimeAutocompleteQuery,RuntimeAutocompleteSuggestions,RuntimeBashExecutionResult,RuntimeEvent,RuntimeExtensionCommandResult,RuntimeExtensionToolResult,RuntimeFastModeState,RuntimeResourceReloadHost,RuntimeResourceReloadOutcome,RuntimeSessionHandle,RuntimeSessionOptions,RuntimeSlashCommand,RuntimeSteerResult,ThinkingLevel } from "./types.js";
+import type { AnswerExtensionUiOptions,RewindBranchMessage,RewindResult,RewindTarget,RuntimeAssistantRunMetadata,RuntimeAutocompleteApplyRequest,RuntimeAutocompleteCapabilities,RuntimeAutocompleteCompletion,RuntimeAutocompleteQuery,RuntimeAutocompleteSuggestions,RuntimeBashExecutionResult,RuntimeEvent,RuntimeExtensionCommandResult,RuntimeExtensionToolResult,RuntimeFastModeState,RuntimeLoadedResources,RuntimeResourceReloadHost,RuntimeResourceReloadOutcome,RuntimeSessionHandle,RuntimeSessionOptions,RuntimeSlashCommand,RuntimeSteerResult,ThinkingLevel } from "./types.js";
 import type { ModelCycleDirection,PickyQueueMode } from "../protocol.js";
 import { expectedInputDeliveryIndex,PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { SubagentInvocationTracker } from "./subagent-invocation-tracker.js";
@@ -576,6 +576,27 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   }
 
   async listSlashCommands(): Promise<RuntimeSlashCommand[]> { return listSessionSlashCommands(this.runtime.session); }
+
+  describeLoadedResources(): RuntimeLoadedResources {
+    const loader = this.runtime.session.resourceLoader;
+    const loaded = loader.getExtensions();
+    return {
+      extensions: loaded.extensions.map((extension) => ({
+        path: extension.path,
+        resolvedPath: extension.resolvedPath,
+        tools: [...extension.tools.keys()],
+        commands: [...extension.commands.keys()],
+        events: [...extension.handlers.keys()],
+      })),
+      extensionErrors: loaded.errors.map(({ path, error }) => ({ path, error })),
+      skillCollisions: loader.getSkills().diagnostics.flatMap((diagnostic) => {
+        const collision = diagnostic.type === "collision" ? diagnostic.collision : undefined;
+        return collision?.resourceType === "skill"
+          ? [{ name: collision.name, winnerPath: collision.winnerPath, loserPath: collision.loserPath }]
+          : [];
+      }),
+    };
+  }
 
   clearQueue(): { steering: string[]; followUp: string[] } {
     const cleared = this.runtime.session.clearQueue();

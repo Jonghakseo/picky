@@ -125,7 +125,10 @@ struct PickyVoiceProviderSettings: Equatable {
     let sttVocabulary: String
     let sttIncludesContextTerms: Bool
 
-    init(_ settings: PickySettings) {
+    /// Keys count as they are resolved, so a key saved only in the Keychain
+    /// still changes the snapshot and rebuilds the voice stack.
+    init(_ settings: PickySettings, secretStore: PickySecretStoring = PickySecretStore.shared) {
+        let settings = PickyVoiceSecrets.resolved(settings, store: secretStore)
         sttProvider = settings.sttProvider
         ttsProvider = settings.ttsProvider
         ttsEnabled = settings.ttsEnabled

@@ -51,6 +51,8 @@ enum BuddyTranscriptionProviderFactory {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         secretStore: PickySecretStoring = PickySecretStore.shared
     ) -> any BuddyTranscriptionProvider {
+        // The API key fields hold the key to use from here on, wherever it is stored.
+        let settings = PickyVoiceSecrets.resolved(settings, store: secretStore)
         let requestedProvider = providerName(from: settings.sttProvider)
         let vocabulary = PickyTranscriptionVocabulary(settings: settings)
 
@@ -74,7 +76,7 @@ enum BuddyTranscriptionProviderFactory {
                 ?? AzureOpenAIKeychainStore.value(for: "OPENAI_STT_MODEL", environment: environment)
                 ?? OpenAITranscriptionProvider.defaultModelName
             let provider = OpenAITranscriptionProvider(
-                configuration: makeOpenAISTTConfiguration(settings: settings, environment: environment),
+                configuration: makeOpenAISTTConfiguration(settings: settings, environment: environment, secretStore: secretStore),
                 preferredLanguage: language,
                 modelName: modelName,
                 vocabulary: vocabulary
@@ -123,9 +125,10 @@ enum BuddyTranscriptionProviderFactory {
     /// keeping the precedence contract observable without HTTP or audio setup.
     static func makeOpenAISTTConfiguration(
         settings: PickySettings,
-        environment: [String: String]
+        environment: [String: String],
+        secretStore: PickySecretStoring = PickySecretStore.shared
     ) -> OpenAIAudioConfiguration {
-        let apiKey = settings.openAISTTAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        let apiKey = PickyVoiceSecrets.value(.openAISTTAPIKey, in: settings, store: secretStore).nilIfEmpty
             ?? AzureOpenAIKeychainStore.value(for: "OPENAI_API_KEY", environment: environment)
         let baseURL = OpenAIAudioConfiguration.parseBaseURLOverride(settings.openAISTTBaseURL)
             ?? OpenAIAudioConfiguration.parseBaseURLOverride(

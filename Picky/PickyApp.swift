@@ -289,6 +289,17 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Voice API keys moved from settings.json to the Keychain (step 1d of
+        // docs/multi-platform-plan.md); move any an older build left there.
+        let voiceKeyPersistence = settingsPersistence
+        Task { @MainActor [settingsStore] in
+            await PickyVoiceSecrets.moveKeysOutOfSettingsFile(
+                settingsStore: settingsStore,
+                persistence: voiceKeyPersistence,
+                store: PickySecretStore.shared
+            )
+        }
+
         _ = lifecycleDiagnosticsStore.recordLaunch(
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
             appBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"

@@ -1,62 +1,45 @@
 import type { WebSocket } from "ws";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
-import type { CoreSettingsSnapshot, CoreSettingsStore } from "./core-settings-store.js";
-import type { CoreSettingsValues } from "./schema.js";
+import { coreSettingsSnapshotEvent, type CoreSettingsService } from "./core-settings-service.js";
 
 export type CoreSettingsCommandType = "getCoreSettings" | "seedCoreSettings" | "updateCoreSettings";
 
 /**
- * What the core-settings slice needs from the server. `store` exists only on
+ * What the core-settings slice needs from the server. `service` exists only on
  * the primary daemon; `isAppOwner` tells whether the requesting socket is the
  * Picky app, the only client that seeds or edits values through this slice.
  */
 export interface CoreSettingsFeatureContext {
   socket: WebSocket;
-  store?: CoreSettingsStore;
+  service?: CoreSettingsService;
   isAppOwner: () => boolean;
   send: (socket: WebSocket, event: EventPayload) => void;
-  broadcast: (event: EventPayload) => void;
-  /** Runs after stored values change; `previous` is absent after the first seed. */
-  applySettings?: (next: CoreSettingsValues, previous?: CoreSettingsValues) => Promise<void>;
-}
-
-export function coreSettingsSnapshotEvent(snapshot: CoreSettingsSnapshot): EventPayload {
-  return { type: "coreSettingsSnapshot", revision: snapshot.revision, ...(snapshot.settings ? { settings: snapshot.settings } : {}) };
 }
 
 export function coreSettingsCommandHandlers(ctx: CoreSettingsFeatureContext): CommandHandlersFor<CoreSettingsCommandType> {
-  const store = (): CoreSettingsStore => {
-    if (!ctx.store) throw new Error("Core settings live on the primary Picky daemon.");
-    return ctx.store;
+  const service = (): CoreSettingsService => {
+    if (!ctx.service) throw new Error("Core settings live on the primary Picky daemon.");
+    return ctx.service;
   };
   const requireAppOwner = (): void => {
     if (!ctx.isAppOwner()) throw new Error("Only the Picky app can hand over or edit core settings this way.");
   };
   return {
     getCoreSettings: async () => {
-      const owner = store();
+      const owner = service();
       await owner.ready;
       ctx.send(ctx.socket, coreSettingsSnapshotEvent(owner.snapshot()));
     },
     seedCoreSettings: async (command) => {
       requireAppOwner();
-      const owner = store();
-      const applied = await owner.seed(command.value);
-      const snapshot = owner.snapshot();
-      if (applied && snapshot.settings) await ctx.applySettings?.(snapshot.settings);
-      const event = coreSettingsSnapshotEvent(snapshot);
-      if (applied) ctx.broadcast(event);
-      else ctx.send(ctx.socket, event);
+      const owner = service();
+      // An applied seed is broadcast by the service; an ignored one is answered here.
+      if (!(await owner.seed(command.value))) ctx.send(ctx.socket, coreSettingsSnapshotEvent(owner.snapshot()));
     },
     updateCoreSettings: async (command) => {
       requireAppOwner();
-      const owner = store();
-      const before = owner.snapshot();
-      const after = await owner.update(command.value);
-      if (after.revision !== before.revision && after.settings) await ctx.applySettings?.(after.settings, before.settings);
-      const event = coreSettingsSnapshotEvent(after);
-      if (after.revision !== before.revision) ctx.broadcast(event);
-      else ctx.send(ctx.socket, event);
+      const result = await service().update(command.value);
+      if (!result.changed) ctx.send(ctx.socket, coreSettingsSnapshotEvent(result.snapshot));
     },
   };
 }

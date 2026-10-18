@@ -30,20 +30,15 @@ struct PickySettingsCLIExposureError: LocalizedError, Equatable {
 }
 
 /// The app-owned catalog for settings that the local `picky` CLI may expose.
-/// Keep this intentionally small: adding a key requires declaring its wire
-/// metadata, typed validation, current-value projection, and narrow patch.
+/// Only this Mac app's own settings live here; settings the primary daemon owns
+/// (`PickyCoreSettingKey`) are answered by the daemon itself
+/// (docs/multi-platform-plan.md section 5.3). Keep this intentionally small:
+/// adding a key requires declaring its wire metadata, typed validation,
+/// current-value projection, and narrow patch.
 enum PickySettingsCLIExposure {
     static let entries: [PickySettingsCLIEntry] = [
         .init(key: "hud.dockVisible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Pickle dock."),
         .init(key: "hud.dockSizePreset", type: .enum, choices: PickyHUDDockSizePreset.allCases.map(\.rawValue), writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default dock size for displays without a saved size. Resize a dock directly to save its display-specific size."),
-        .init(key: "mainAgent.model", type: .string, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Main agent model pattern."),
-        .init(key: "mainAgent.thinkingLevel", type: .enum, choices: PickyMainAgentThinkingLevel.allCases.map(\.rawValue), writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Main agent thinking level."),
-        // Fast mode costs more, so only the user may change it, never the main agent itself.
-        .init(key: "mainAgent.fastMode", type: .bool, choices: nil, writable: true, mainAgentAllowed: false, supportsToggle: true, restartRequired: false, description: "Main agent provider fast mode (faster replies at a higher price, supported models only)."),
-        .init(key: "pickleAgent.model", type: .string, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default model pattern for new Pickles."),
-        .init(key: "pickleAgent.thinkingLevel", type: .enum, choices: PickyPickleAgentThinkingLevel.allCases.map(\.rawValue), writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default thinking level for new Pickles."),
-        .init(key: "notifications.newPicklesNotifyMainOnCompletion", type: .bool, choices: nil, writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles report completion to the main agent."),
-        .init(key: "notifications.newPicklesNotifyMacOSOnCompletion", type: .bool, choices: nil, writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles send a macOS completion notification."),
         .init(key: "cursor.visible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Picky cursor.")
     ]
 
@@ -74,13 +69,6 @@ enum PickySettingsCLIExposure {
             }
             return .bool(settings.hudDockVisible)
         case "hud.dockSizePreset": return .string(settings.hudDockSizePreset.rawValue)
-        case "mainAgent.model": return .string(settings.mainAgentModelPattern)
-        case "mainAgent.thinkingLevel": return .string(settings.mainAgentThinkingLevel.rawValue)
-        case "mainAgent.fastMode": return .bool(settings.mainAgentFastMode)
-        case "pickleAgent.model": return .string(settings.pickleAgentModelPattern)
-        case "pickleAgent.thinkingLevel": return .string(settings.pickleAgentThinkingLevel.rawValue)
-        case "notifications.newPicklesNotifyMainOnCompletion": return .bool(settings.notifications.notifyMainOnCompletionForNewPickles)
-        case "notifications.newPicklesNotifyMacOSOnCompletion": return .bool(settings.notifications.notifyMacOSOnCompletionForNewPickles)
         case "cursor.visible": return .bool(settings.cursor.showPiCursor)
         default:
             throw error("SETTINGS_KEY_UNKNOWN", "Unknown Picky setting key: \(key)")
@@ -131,29 +119,6 @@ enum PickySettingsCLIExposure {
             }
             settings.hudDockSizePreset = preset
             return .string(preset.rawValue)
-        case "mainAgent.model":
-            settings.mainAgentModelPattern = try string(value, for: key)
-            return .string(settings.mainAgentModelPattern)
-        case "mainAgent.thinkingLevel":
-            let rawValue = try string(value, for: key)
-            guard let level = PickyMainAgentThinkingLevel(rawValue: rawValue) else {
-                throw invalidChoice(rawValue, for: entry)
-            }
-            settings.mainAgentThinkingLevel = level
-            return .string(level.rawValue)
-        case "mainAgent.fastMode":
-            settings.mainAgentFastMode = toggle ? !settings.mainAgentFastMode : try bool(value, for: key)
-            return .bool(settings.mainAgentFastMode)
-        case "pickleAgent.model":
-            settings.pickleAgentModelPattern = try string(value, for: key)
-            return .string(settings.pickleAgentModelPattern)
-        case "pickleAgent.thinkingLevel":
-            let rawValue = try string(value, for: key)
-            guard let level = PickyPickleAgentThinkingLevel(rawValue: rawValue) else {
-                throw invalidChoice(rawValue, for: entry)
-            }
-            settings.pickleAgentThinkingLevel = level
-            return .string(level.rawValue)
         case "cursor.visible":
             let next = toggle ? !settings.cursor.showPiCursor : try bool(value, for: key)
             settings.cursor.showPiCursor = next

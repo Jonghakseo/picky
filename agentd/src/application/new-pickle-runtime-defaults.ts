@@ -1,17 +1,20 @@
 import type { RuntimeCreateOptions, ThinkingLevel } from "../runtime/types.js";
 import { logAgentd } from "../local-log.js";
-import type { SettingsControlBroker } from "../features/settings/settings-control-broker.js";
 
 const thinkingLevels = new Set<string>(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
-/** Snapshot app defaults without changing the runtime shared by existing sessions. */
-export async function readNewPickleRuntimeDefaults(settings: Pick<SettingsControlBroker, "request">): Promise<RuntimeCreateOptions> {
+/**
+ * Snapshot the new-Pickle defaults without changing the runtime shared by existing
+ * sessions. `readSetting` answers from the daemon's core settings once seeded,
+ * otherwise from the Picky app.
+ */
+export async function readNewPickleRuntimeDefaults(readSetting: (key: string) => Promise<unknown>): Promise<RuntimeCreateOptions> {
   const read = async (key: string): Promise<string | undefined> => {
     try {
-      const result = await settings.request({ action: "get", key });
-      if (typeof result.value === "string"
-        && (key === "pickleAgent.model" || result.value === "automatic" || thinkingLevels.has(result.value))) {
-        return result.value;
+      const value = await readSetting(key);
+      if (typeof value === "string"
+        && (key === "pickleAgent.model" || value === "automatic" || thinkingLevels.has(value))) {
+        return value;
       }
       logAgentd("new Pickle runtime default missing or invalid; preserving startup default", { key });
     } catch (error) {

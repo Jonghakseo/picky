@@ -1,6 +1,7 @@
 import { logAgentd } from "../../local-log.js";
 import type { ThinkingLevel } from "../../protocol-base.js";
 import type { CoreSettingsStore } from "./core-settings-store.js";
+import type { CoreSettingsApplyFailure } from "./core-settings-service.js";
 import type { CoreSettingsValues } from "./schema.js";
 
 /** What the core settings drive on the primary daemon: the values the main agent runs with. */
@@ -20,19 +21,23 @@ export async function applyCoreSettingsToMainAgent(
   port: MainAgentSettingsPort,
   next: CoreSettingsValues,
   previous?: CoreSettingsValues,
-): Promise<void> {
+): Promise<CoreSettingsApplyFailure[]> {
+  const failures: CoreSettingsApplyFailure[] = [];
   const changed = <Key extends keyof CoreSettingsValues>(key: Key) => previous === undefined || previous[key] !== next[key];
   const attempt = async (key: keyof CoreSettingsValues, apply: () => Promise<void> | void) => {
     if (!changed(key)) return;
     try {
       await apply();
     } catch (error) {
-      logAgentd("core setting could not be applied", { key, error: error instanceof Error ? error.message : String(error) });
+      const message = error instanceof Error ? error.message : String(error);
+      logAgentd("core setting could not be applied", { key, error: message });
+      failures.push({ key, message });
     }
   };
   await attempt("mainAgent.model", () => port.setMainAgentModel(next["mainAgent.model"]));
   await attempt("mainAgent.thinkingLevel", () => port.setMainAgentThinkingLevel(next["mainAgent.thinkingLevel"]));
   await attempt("mainAgent.fastMode", () => port.setMainAgentFastMode(next["mainAgent.fastMode"]));
+  return failures;
 }
 
 /**

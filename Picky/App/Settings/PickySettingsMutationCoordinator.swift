@@ -39,31 +39,26 @@ final class PickySettingsMutationCoordinator {
     }
 }
 
-/// Applies app-owned settings requests one at a time, including the optional
-/// daemon acknowledgement for main-agent runtime settings. This keeps each
-/// request's persisted value and revision stable while an earlier request is
-/// suspended awaiting its acknowledgement.
+/// Applies app-owned settings requests one at a time, so each request's
+/// persisted value and revision stay stable. Settings the primary daemon owns
+/// never reach this handler; the daemon answers them itself.
 @MainActor
 final class PickySettingsControlHandler {
     typealias DockVisibilityApplier = (Bool, UInt32?) -> Void
-    typealias MainAgentCommandApplier = (PickyCommandEnvelope) async -> String?
 
     private let settingsStore: PickySettingsStore
     private let mutationCoordinator: PickySettingsMutationCoordinator
     private let applyDockVisibility: DockVisibilityApplier
-    private let applyMainAgentCommand: MainAgentCommandApplier
     private var pendingSetOperation: Task<Void, Never>?
 
     init(
         settingsStore: PickySettingsStore,
         mutationCoordinator: PickySettingsMutationCoordinator,
-        applyDockVisibility: @escaping DockVisibilityApplier,
-        applyMainAgentCommand: @escaping MainAgentCommandApplier
+        applyDockVisibility: @escaping DockVisibilityApplier
     ) {
         self.settingsStore = settingsStore
         self.mutationCoordinator = mutationCoordinator
         self.applyDockVisibility = applyDockVisibility
-        self.applyMainAgentCommand = applyMainAgentCommand
     }
 
     func handle(_ request: PickySettingsRequest) async throws -> JSONValue {
@@ -141,40 +136,14 @@ final class PickySettingsControlHandler {
             applyDockVisibility(visible, request.displayId.flatMap(UInt32.init))
         }
 
-        let applicationError = await applyMainAgentSetting(key: key, persistedValue: persistedValue)
-        var result: [String: JSONValue] = [
+        return .object([
             "key": .string(key),
             "value": persistedValue,
             "persisted": .bool(true),
-            "applied": .bool(applicationError == nil),
+            "applied": .bool(true),
             "restartRequired": .bool(entry.restartRequired),
             "revision": .number(Double(revision))
-        ]
-        if let applicationError {
-            result["errorMessage"] = .string(applicationError)
-        }
-        return .object(result)
-    }
-
-    private func applyMainAgentSetting(key: String, persistedValue: JSONValue) async -> String? {
-        let command: PickyCommandEnvelope
-        switch key {
-        case "mainAgent.model":
-            guard case .string(let model) = persistedValue else { return "Picky saved an invalid main agent model value." }
-            command = PickyCommandEnvelope(type: .setMainAgentModel, mainAgentModelPattern: model)
-        case "mainAgent.thinkingLevel":
-            guard case .string(let rawThinkingLevel) = persistedValue,
-                  let thinkingLevel = PickyMainAgentThinkingLevel(rawValue: rawThinkingLevel) else {
-                return "Picky saved an invalid main agent thinking level."
-            }
-            command = PickyCommandEnvelope(type: .setMainAgentThinkingLevel, mainAgentThinkingLevel: thinkingLevel)
-        case "mainAgent.fastMode":
-            guard case .bool(let enabled) = persistedValue else { return "Picky saved an invalid main agent fast mode value." }
-            command = PickyCommandEnvelope(type: .setMainAgentFastMode, enabled: enabled)
-        default:
-            return nil
-        }
-        return await applyMainAgentCommand(command)
+        ])
     }
 
 }

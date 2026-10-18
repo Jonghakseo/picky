@@ -8,7 +8,7 @@ order: 7
 
 # Tour the Hub
 
-Open Hub from the menu bar and look at the Dashboard and Recent Conversation.
+Open Hub from the menu bar and look at Conversation and the Dashboard.
 
 ## 1
 

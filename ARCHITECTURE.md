@@ -21,7 +21,7 @@ Pi interprets intent and chooses skills, extensions, MCPs, and tools.
 
 - Do not hard-code task routing in Picky. No URL/app-name rules such as "Sentry URL => Sentry flow".
 - Do not duplicate Pi skills, MCP bridge behavior, or tool policy in Picky.
-- Keep local-first behavior. No Picky-operated SaaS backend, account auth, billing, remote analytics, or remote STT/TTS requirement for v1. Remote access from the user's own devices is an opt-in exception: off by default, carried only over a network path the user sets up (their own Tailscale tailnet or Cloudflare Tunnel), and limited to devices paired by the local app. Opt-in Web Push may use the platform push service. Picky must work fully with remote access off. See `docs/remote-pwa-plan.md`.
+- Keep local-first behavior. An optional Picky-operated account backend is allowed, but login and backend availability must not gate local use. Agent/tool execution and original session/file storage stay on the Mac. Settings backup, paid inference/billing, and managed remote access require separate implementation; the authentication foundation does not add them. No remote analytics or mandatory remote STT/TTS. Remote access stays opt-in and requires device authorization, not just a Google session. The current remote path still uses the user's network connection and locally paired devices. See `docs/remote-pwa-plan.md` and `picky-backend/README.md`.
 - Long-running agents are first-class: multiple sessions, statuses, tool activity, logs, follow-up, abort, notifications, artifacts, persistence/reconnect.
 - Do not restart the running Picky app unless the user explicitly asks.
 - Do not change Xcode project defaults to always sign. Use `./scripts/package-signed-app.sh` when a signed local app bundle is needed.
@@ -61,6 +61,12 @@ Phone PWA
 The app starts the gateway only when remote access is enabled. The gateway serves the PWA, authenticates paired devices, routes commands, and publishes session updates. It is the network-facing boundary, not the owner of agent execution. The app still owns daemon lifecycle and desktop integration; Pi still interprets requests and performs work.
 
 Remote access is optional. Turning it off leaves local Picky use intact. The PWA and gateway ship with the Mac app rather than as an independently operated web service. Product decisions and detailed contracts live in [the remote plan](docs/remote-pwa-plan.md) and [implementation guide](docs/remote-pwa-implementation.md).
+
+### Optional account backend foundation
+
+`picky-backend/` is a separate pnpm project for a Cloudflare Workers API, Better Auth Google OAuth, and D1 authentication storage. It does not import the Pi runtime or own agent sessions. Its configuration and integration contract live in [the backend README](picky-backend/README.md).
+
+This foundation is not connected to the Mac app or the PWA. Their login UI, native token handoff, and remote-device authorization remain outside this preparation. Backend authentication stores identity and login sessions only; settings backup, model billing, and a managed tunnel proxy are not implemented. Preparing OAuth clients or a database does not authorize public deployment or a billing-plan change.
 
 ## 4. Main data flows
 

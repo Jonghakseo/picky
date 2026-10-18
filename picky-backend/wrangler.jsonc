@@ -1,0 +1,34 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "picky-backend",
+	"account_id": "7232a7fd7726b6f888a5e2cfa5b87917",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-08-22",
+	"compatibility_flags": ["nodejs_compat"],
+	// Without this host, Wrangler rewrites local Origin headers using the production route.
+	"dev": {
+		"ip": "127.0.0.1",
+		"port": 8787,
+		"host": "localhost:8787",
+		"local_protocol": "http",
+		"upstream_protocol": "http"
+	},
+	// Production only on api.picky.day. No workers.dev subdomain and no preview URLs.
+	"workers_dev": false,
+	"preview_urls": false,
+	"routes": [{ "pattern": "api.picky.day", "custom_domain": true }],
+	// Production values. Local development overrides them in the git-ignored .dev.vars
+	// (see .dev.vars.example). Secrets are never listed here.
+	"vars": {
+		"BETTER_AUTH_URL": "https://api.picky.day",
+		"ALLOWED_ORIGINS": ""
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "picky-backend-auth",
+			"database_id": "90d892b1-b706-4dbe-872e-3a0a0a6fa63c",
+			"migrations_dir": "migrations"
+		}
+	]
+}

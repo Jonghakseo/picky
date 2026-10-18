@@ -40,7 +40,7 @@ Korean landing screenshots in `public/images/ko/` are copies of `assets/screensh
 Content that already exists in the repository is generated at build time instead of copied, so the site cannot drift from the app. `src/integrations/picky-content.mjs` runs at the start of every `astro dev` and `astro build`:
 
 - **User manual**: `docs/user-manual.md` is split at each `## N. Title` into `src/content/docs/docs/manual/<slug>.md`. Section numbers are dropped from headings, and `#anchor` links are rewritten to the page that now holds the target. Links to internal design docs are reduced to plain text, because `docs/` is not published.
-- **Guides**: each `kind: "guide"` entry in `Picky/Resources/hub-guides.json` becomes one page per language under `guides/<level>/<id>.md`, with the same GIFs copied from `Picky/Resources/HubGuides/` into `public/guides-media/`. Level names match the Hub (`hub.guides.level.*`).
+- **Guides**: each `kind: "guide"` entry in `Picky/Resources/hub-guides.json` becomes one page per language under `guides/<level>/<id>.md`, with the same GIFs and PNGs from `Picky/Resources/HubGuides/` written to `public/guides-media/` as WebP. Level names match the Hub (`hub.guides.level.*`).
 
 All generated paths are git-ignored. **Edit the source files, not the generated pages.** Only the manual and the guide catalog are published; nothing else under `docs/` reaches the site.
 
@@ -158,3 +158,4 @@ Before deploying, check the build locally. After `cf deploy`, `pnpm run deploy` 
 - The download button points at `https://dl.picky.day/Picky.dmg`, the newest stable dmg that the release script refreshes. Do not hard-code versioned file names.
 - Reading anything else from `dl.picky.day` in the browser needs the origin in the bucket's CORS rule (`cf r2 buckets cors get picky-releases`).
 - Screenshots in `public/images/` and `public/images/ko/` are copies of `assets/screenshots/en/` and `assets/screenshots/ko/`. Refresh them when those change.
+- Images are served as WebP. Each build encodes the guide media and a `.webp` next to every landing JPG with `sharp`, caching results in `node_modules/.cache/picky-webp/` so only changed files are re-encoded. Pages link the WebP; the JPGs remain for `og:image`. `public/_headers` caches images for a day and fingerprinted `/_astro/*` files for a year.

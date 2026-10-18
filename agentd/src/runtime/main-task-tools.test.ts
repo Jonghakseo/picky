@@ -32,7 +32,7 @@ function setup(answer: Answer) {
   const root = mkdtempSync(path.join(os.tmpdir(), "main-task-tools-"));
   roots.push(root);
   const workers: Worker[] = [];
-  const createPickle = vi.fn(async () => ({ sessionId: "pickle-9" }));
+  const createPickle = vi.fn(async (_request: Record<string, unknown>) => ({ sessionId: "pickle-9" }));
   const service = new MainTaskService({
     directory: root,
     maxConcurrency: 2,
@@ -66,6 +66,7 @@ function setup(answer: Answer) {
   return {
     service, workers, createPickle, asked, signals,
     delegate: (params: Record<string, unknown>) => delegation("call", params, undefined, undefined, ctx),
+    delegateAs: (callId: string, params: Record<string, unknown>) => delegation(callId, params, undefined, undefined, ctx),
     task: (params: Record<string, unknown>) => task("call", params, undefined, undefined, ctx),
   };
 }
@@ -122,6 +123,68 @@ describe("pickle_delegation", () => {
     expect(result.content[0].text).toContain("the user chose a Task");
     await vi.waitFor(() => expect(workers).toHaveLength(1));
     expect(createPickle).not.toHaveBeenCalled();
+  });
+});
+
+describe("pickle_delegation create", () => {
+  const request = { action: "create", title: "Sentry 조사", instructions: "Group last week's Sentry errors", cwd: repo, group: "Research" };
+  const context = { id: "context-1", source: "voice", capturedAt: "2026-10-08T10:00:00.000Z", transcript: "피클로 만들어줘", screenshots: [], inkMarks: [], warnings: [] };
+
+  it("creates the Pickle for an explicit request without showing a question, and reports its session", async () => {
+    const { asked, createPickle, service, delegate } = setup(undefined);
+    const outcome = await delegate(request);
+
+    expect(asked).toEqual([]);
+    expect(outcome.isError).toBeUndefined();
+    expect(outcome.content[0].text).toContain("Created Pickle pickle-9");
+    expect(outcome.details).toMatchObject({ state: "pickle", sessionId: "pickle-9" });
+    expect(createPickle).toHaveBeenCalledWith(expect.objectContaining({ title: "Sentry 조사", cwd: repo, group: "Research", instructions: "Group last week's Sentry errors" }));
+    expect(service.snapshot().decisions[0]).toMatchObject({ state: "pickle", pickle: { state: "created", sessionId: "pickle-9" } });
+  });
+
+  it("creates a blank Pickle that runs nothing, and a context-free one without the desktop context", async () => {
+    const { createPickle, service, delegate } = setup(undefined);
+    service.attachMainAgent({ currentContext: () => context as never, turnOrigin: () => "user" });
+
+    await delegate({ action: "create", empty: true, cwd: repo });
+    await delegate({ ...request, context: "none" });
+
+    expect(createPickle.mock.calls[0][0]).toEqual({ empty: true, cwd: repo });
+    expect(createPickle.mock.calls[1][0]).not.toHaveProperty("context");
+  });
+
+  it("a model retry with a new call ID after a lost response returns the same Pickle", async () => {
+    const { createPickle, service, delegateAs } = setup(undefined);
+    service.attachMainAgent({ currentContext: () => context as never, turnOrigin: () => "user" });
+
+    const first = await delegateAs("call-1", request);
+    const retry = await delegateAs("call-2", request);
+
+    expect(retry.details.decisionId).toBe(first.details.decisionId);
+    expect(retry.content[0].text).toContain("Do not create it again");
+    expect(createPickle).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to create from an automatic turn and tells the model to ask instead", async () => {
+    const { createPickle, service, delegate } = setup(undefined);
+    service.attachMainAgent({ currentContext: () => undefined, turnOrigin: () => "internal" });
+
+    const outcome = await delegate(request);
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.content[0].text).toContain("user's own request");
+    expect(createPickle).not.toHaveBeenCalled();
+  });
+
+  it("tells the model a failed creation is the user's to retry", async () => {
+    const { createPickle, delegate } = setup(undefined);
+    createPickle.mockRejectedValueOnce(new Error("Picky app handoff unavailable"));
+
+    const outcome = await delegate(request);
+
+    expect(outcome.details.state).toBe("pickle");
+    expect(outcome.content[0].text).toContain("Picky app handoff unavailable");
+    expect(outcome.content[0].text).toContain("Do not call create again");
   });
 });
 

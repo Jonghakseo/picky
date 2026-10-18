@@ -120,7 +120,8 @@ struct QuickInputMainDelegationBlock: View {
     private var headline: String {
         if row.showsRetry { return L10n.t(row.messageKey) }
         if let question = row.decision.question, !question.isEmpty { return question }
-        return L10n.t("hub.tasks.decision.pending")
+        // A Pickle requested directly has no question, so its state line is all there is to say.
+        return L10n.t(row.messageKey)
     }
 
     /// The Pickle's own error, or a command the daemon refused.
@@ -145,8 +146,10 @@ struct QuickInputMainDelegationBlock: View {
                 Button(L10n.t("hub.tasks.decision.cancel")) { resolve(.cancel) }
                     .buttonStyle(PickyQuestionGhostButtonStyle())
                 Spacer(minLength: 4)
-                Button(L10n.t("hub.tasks.decision.runAsTask")) { resolve(.task) }
-                    .buttonStyle(PickyQuestionSecondaryButtonStyle())
+                if row.showsTaskChoice {
+                    Button(L10n.t("hub.tasks.decision.runAsTask")) { resolve(.task) }
+                        .buttonStyle(PickyQuestionSecondaryButtonStyle())
+                }
                 Button(L10n.t(row.showsChoices ? "hub.tasks.decision.handToPickle" : "hub.tasks.decision.retry")) { resolve(.pickle) }
                     .buttonStyle(PickyQuestionPrimaryButtonStyle(isBusy: store.isPending(row.decision.id)))
             }

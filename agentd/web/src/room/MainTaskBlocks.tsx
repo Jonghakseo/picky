@@ -145,9 +145,11 @@ function DecisionCard({ decision, send }: { decision: RemoteMainDelegation; send
         <button class="q-btn is-ghost" type="button" disabled={busy} onClick={() => choose("cancel")}>
           {t("remote.room.delegation.cancel")}
         </button>
-        <button class="q-btn is-secondary" type="button" disabled={busy} onClick={() => choose("task")}>
-          {t("remote.room.delegation.task")}
-        </button>
+        {decision.canRunAsTask !== false ? (
+          <button class="q-btn is-secondary" type="button" disabled={busy} onClick={() => choose("task")}>
+            {t("remote.room.delegation.task")}
+          </button>
+        ) : null}
         <button class="q-btn is-primary" type="button" disabled={busy} onClick={() => choose("pickle")}>
           {pending ? t("remote.room.delegation.pickle") : t("remote.room.delegation.retry")}
         </button>

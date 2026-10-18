@@ -411,7 +411,10 @@ private func makePickySettingsRequestEvent(
     return try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: data)
 }
 
-private func makePickleHandoffRequestEvent() throws -> PickyEventEnvelope {
+private func makePickleHandoffRequestEvent(empty: Bool = false) throws -> PickyEventEnvelope {
+    let payload = empty
+        ? #""empty": true,"#
+        : #""title": "조사 피클", "instructions": "Sentry 확인","#
     let json = """
     {
       "id": "event-handoff",
@@ -429,8 +432,7 @@ private func makePickleHandoffRequestEvent() throws -> PickyEventEnvelope {
         "inkMarks": [],
         "warnings": []
       },
-      "title": "조사 피클",
-      "instructions": "Sentry 확인",
+      \(payload)
       "cwd": "/tmp/product/backend"
     }
     """
@@ -1383,6 +1385,74 @@ struct PickyAgentClientRouterTests {
         #expect(completion.sessionId == "pickle-handoff")
         #expect(completion.title == "조사 피클")
         #expect(completion.cwd == "/tmp/product/backend")
+    }
+
+    @Test func handlesBlankPickleHandoffRequestByCreatingAnEmptySessionWithoutRunningAnything() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
+        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
+        try makeStubAgentdPackage(at: agentd)
+        let primary = StubAgentClient(id: "primary")
+        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let pool = PickyAgentDaemonPool(
+            configuration: PickyAgentDaemonPool.Configuration(
+                token: "tok",
+                appSupportRoot: root,
+                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
+                bundleResourceURL: nil
+            ),
+            factory: poolFactory
+        )
+        let clientFactory = StubClientFactory()
+        let router = PickyAgentClientRouter(
+            primaryClient: primary,
+            pool: pool,
+            clientFactory: clientFactory,
+            handoffPickleSessionIdFactory: { "pickle-blank" },
+            notificationPreferencesProvider: PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(
+                notifyMainOnCompletionForNewPickles: true,
+                notifyMacOSOnCompletionForNewPickles: false
+            )),
+            supportsSessionProjectionV2: true
+        )
+        var projectionSessions: [PickyAgentSession] = []
+        router.pickleSessionSummariesProvider = { projectionSessions }
+
+        await router.connect()
+        try await waitUntil {
+            primary.sentCommands.contains { $0.type == .registerAppCapabilities && $0.capabilities?.contains("sessionProjectionV2") == true }
+        }
+        async let runner = poolFactory.waitForRunner(sessionId: "pickle-blank")
+        primary.emit(.protocolEvent(try makePickleHandoffRequestEvent(empty: true)))
+        _ = try await runner
+        poolFactory.emitReady(for: "pickle-blank")
+        try await waitUntil { clientFactory.madeClients.first?.client.sentCommands.contains(where: { $0.type == .createEmptyPickleSession }) == true }
+
+        let childCommands = try #require(clientFactory.madeClients.first?.client.sentCommands)
+        #expect(!childCommands.contains(where: { $0.type == .createPickleFromHandoff }))
+        let childCommand = try #require(childCommands.first { $0.type == .createEmptyPickleSession })
+        #expect(childCommand.context?.cwd == "/tmp/product/backend")
+        #expect(childCommand.instructions == nil)
+        #expect(childCommand.notifyMainOnCompletion == true)
+        #expect(childCommand.notifyMacOSOnCompletion == false)
+
+        projectionSessions = [PickyAgentSession(
+            id: "pickle-blank",
+            title: "Untitled",
+            status: .waiting_for_input,
+            cwd: "/tmp/product/backend",
+            createdAt: Date(),
+            updatedAt: Date(),
+            logs: [],
+            tools: [],
+            artifacts: [],
+            changedFiles: []
+        )]
+        router.sessionProjectionStorageDidChange()
+        try await waitUntil { primary.sentCommands.contains(where: { $0.type == .completePickleHandoff }) }
+        let completion = try #require(primary.sentCommands.first(where: { $0.type == .completePickleHandoff }))
+        #expect(completion.requestId == "handoff-request-1")
+        #expect(completion.sessionId == "pickle-blank")
+        #expect(completion.errorMessage == nil)
     }
 
     @Test func handlesChildPickleCompletionBridgeRequestByNotifyingPrimaryAndAckingChild() async throws {

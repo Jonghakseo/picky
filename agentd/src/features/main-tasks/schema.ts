@@ -86,6 +86,8 @@ export const MainDelegationDecisionSchema = z.object({
   /** The Task that runs this scope after the user chose Task. */
   taskId: z.string().optional(),
   pickle: MainDelegationPickleSchema.optional(),
+  /** False for a directly requested Pickle: only retry or cancel is offered. */
+  canRunAsTask: z.boolean().optional(),
 }).strict();
 
 export const MainTasksSnapshotSchema = z.object({

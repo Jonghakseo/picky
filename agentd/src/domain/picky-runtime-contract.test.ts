@@ -18,8 +18,8 @@ describe("buildPickyRuntimeContract", () => {
   it("keeps the CLI and reply-style rules that used to share the bootstrap message", () => {
     const contract = buildPickyRuntimeContract(new Set());
 
-    expect(contract).toContain("picky pickle-create");
-    expect(contract).toContain("Always pass `--from-main`");
+    expect(contract).toContain("Always pass `--from-main` for your inspect/manage commands");
+    expect(contract).toContain("`picky pickle-create --from-main` is rejected, so use `pickle_delegation`");
     expect(contract).toContain("Never call `picky submit`");
     expect(contract).toContain("### Direct reply style for Picky TTS");
     expect(contract).toContain("natural sentences in the user's language");
@@ -54,7 +54,9 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("a closed question keeps it pending with nothing running");
     expect(contract).toContain("run as a `Task`");
     expect(contract).toContain("a long duration alone is never a reason to ask about a Pickle");
-    expect(contract).toContain("create it right away with `picky pickle-create` without asking again");
+    expect(contract).toContain("create it right away with `pickle_delegation` action `create` without asking again");
+    expect(contract).toContain("`pickle_delegation` is your only way to create a Pickle");
+    expect(contract).toContain("`create` works only while you answer the user's own message");
     expect(contract).toContain("Never ask again about a scope the user already placed in a Task or a Pickle");
     expect(contract).toContain("Only the user answers a pending delegation decision");
     expect(contract).toContain("Never ask them to choose a Task");
@@ -81,7 +83,7 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, or `[SCREEN:` tags");
     expect(contract).not.toContain("[RECT: x=<number>");
     expect(contract).not.toContain("Add `text` to a RECT");
-    expect(contract).toContain("picky pickle-create");
+    expect(contract).toContain("`pickle_delegation` is your only way to create a Pickle");
     expect(contract).toContain("### Direct reply style for Picky TTS");
   });
 

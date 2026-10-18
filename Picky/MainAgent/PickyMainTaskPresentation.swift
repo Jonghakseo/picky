@@ -140,6 +140,7 @@ struct PickyMainDelegationRowModel: Equatable, Identifiable {
     var showsChoices: Bool { kind == .pending }
     /// A failed Pickle creation can be retried, kept with Picky instead, or cancelled.
     var showsRetry: Bool { kind == .pickleFailed }
+    var showsTaskChoice: Bool { (showsChoices || showsRetry) && decision.canRunAsTask != false }
     var isBusy: Bool { kind == .creatingPickle }
 
     var outcome: PickyMainDelegationOutcome? {

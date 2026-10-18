@@ -1,9 +1,13 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { once } from "node:events";
+import WebSocket from "ws";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BuiltPrompt } from "../prompt-builder.js";
-import type { PickyContextPacket } from "../protocol.js";
+import { type EventEnvelope, type PickyContextPacket } from "../protocol.js";
+import { AgentdServer } from "../server.js";
+import { createPickleDelegationTool } from "../runtime/main-task-tools.js";
 import type { AgentRuntime, RuntimeEvent, RuntimeSessionHandle } from "../runtime/types.js";
 import type { TaskReport, TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "../runtime/task/types.js";
 import { SessionStore } from "../session-store.js";
@@ -100,6 +104,44 @@ const resultFollowUps = (handle: MainHandle | undefined) => (handle?.followUps ?
 const interruptionFollowUps = (handle: MainHandle | undefined) => (handle?.followUps ?? []).filter((prompt) => prompt.text.startsWith("[Picky Task interrupted]"));
 
 describe("main Task result delivery", () => {
+  it("broadcasts a directly requested Pickle card from the real main turn and restores it on reconnect", async () => {
+    const { root, service, supervisor } = setup();
+    const server = new AgentdServer({ port: 0, token: "direct-pickle-test", supervisor, mainTasks: service });
+    const port = await server.start();
+    const clients: WebSocket[] = [];
+    const connect = async () => {
+      const events: EventEnvelope[] = [];
+      const socket = new WebSocket(`ws://127.0.0.1:${port}?token=direct-pickle-test`);
+      clients.push(socket);
+      socket.on("message", (raw) => events.push(JSON.parse(raw.toString()) as EventEnvelope));
+      await once(socket, "open");
+      return events;
+    };
+    try {
+      const events = await connect();
+      await supervisor.route(context("explicit-pickle", "Create a Pickle to review billing", "text"));
+      const tool = createPickleDelegationTool(service);
+      await tool.execute("direct-call", { action: "create", title: "Billing", instructions: "Review billing", cwd: root }, undefined, undefined, {
+        sessionManager: { getBranch: () => [] },
+      } as never);
+
+      const createdCard = (frames: EventEnvelope[]) => frames
+        .filter((event): event is Extract<EventEnvelope, { type: "mainTasksUpdated" }> => event.type === "mainTasksUpdated")
+        .flatMap((event) => event.decisions)
+        .find((decision) => decision.pickle?.sessionId === "pickle-1");
+      await vi.waitFor(() => expect(createdCard(events)).toMatchObject({ state: "pickle", canRunAsTask: false }));
+      expect(events.some((event) => event.type === "mainExtensionUiRequested")).toBe(false);
+      const saved = JSON.parse(readFileSync(path.join(root, "main-tasks", "decisions.json"), "utf8"));
+      expect(saved).toEqual([expect.objectContaining({ id: createdCard(events)?.id, origin: expect.objectContaining({ contextId: "explicit-pickle" }), pickle: { state: "created", sessionId: "pickle-1" } })]);
+
+      const reconnected = await connect();
+      await vi.waitFor(() => expect(createdCard(reconnected)).toEqual(createdCard(events)));
+    } finally {
+      for (const client of clients) client.close();
+      await server.stop();
+    }
+  });
+
   it.each(["completed", "failed"] as const)("waits for the user turn, then delivers the result once with its original context (%s)", async (status) => {
     const { service, supervisor, mainRuntime, workers, replies, narration, host } = setup();
     const request = context("context-voice", "Rename my screenshots");

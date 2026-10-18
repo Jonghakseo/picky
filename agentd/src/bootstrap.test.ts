@@ -272,7 +272,7 @@ describe("composeAgentdServices", () => {
     expect(enabledPrompt).toContain("[RECT: x=<number>");
     expect(enabledPrompt).toContain("[LINE: x1=<number>");
     expect(enabledPrompt).toContain("[PATH: d=\"M <x> <y>");
-    expect(enabledPrompt).toContain("picky pickle-create");
+    expect(enabledPrompt).toContain("`pickle_delegation` is your only way to create a Pickle");
     expect(enabledPrompt).toContain("Never call `picky submit`");
 
     await result.supervisor.setDisabledBuiltinTools(["picky_screen_overlay"]);

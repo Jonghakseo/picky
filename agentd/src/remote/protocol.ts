@@ -137,6 +137,7 @@ export interface RemoteMainDelegation {
   /** The Task that runs this scope after the user chose Task. */
   taskId?: string;
   pickle?: { state: "creating" | "created" | "failed"; sessionId?: string; error?: string };
+  canRunAsTask?: boolean;
 }
 
 export interface RemoteMainState {

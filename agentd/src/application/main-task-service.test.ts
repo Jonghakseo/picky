@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { MainTaskService, type MainTaskServiceDependencies, type MainTurnOrigin } from "./main-task-service.js";
+import { MainTasksSnapshotSchema } from "../features/main-tasks/schema.js";
 import type { PickyContextPacket } from "../protocol.js";
 import type { EvaluationResult, TaskReport, TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "../runtime/task/types.js";
 
@@ -194,6 +195,168 @@ describe("Pickle delegation decisions", () => {
     expect(restored.service.getDecision(decision.id).pickle).toMatchObject({ state: "failed" });
     expect(restored.createPickle).not.toHaveBeenCalled();
     release?.();
+  });
+});
+
+describe("direct Pickle creation", () => {
+  const direct = { title: "Sentry sweep", instructions: "Group last week's Sentry errors by cause", cwd: product, group: "Research" };
+
+  it("creates the Pickle at once from the user's request, with no question, and keeps the link across a restart", async () => {
+    const first = fixture();
+    const decision = await first.service.createDirectPickle(direct);
+
+    expect(first.createPickle).toHaveBeenCalledTimes(1);
+    expect(first.createPickle.mock.calls[0][0]).toMatchObject({
+      title: "Sentry sweep", cwd: product, group: "Research", context: { id: "context-voice-1" },
+    });
+    expect(first.createPickle.mock.calls[0][0].instructions).toBe("Group last week's Sentry errors by cause");
+    expect(decision).toMatchObject({ state: "pickle", pickle: { state: "created", sessionId: "pickle-1" }, origin: { contextId: "context-voice-1", text: voiceContext.transcript } });
+    // The conversation sees a handed-over Pickle, never an unanswered question, and no creation internals.
+    const [shown] = MainTasksSnapshotSchema.parse(first.service.snapshot()).decisions;
+    expect(shown).toMatchObject({ id: decision.id, state: "pickle", pickle: { state: "created", sessionId: "pickle-1" } });
+    expect(shown).not.toHaveProperty("requestKey");
+    expect(shown.canRunAsTask).toBe(false);
+    await first.service.close();
+
+    const restored = fixture({ root: first.root });
+    expect(restored.service.snapshot().decisions[0]).toMatchObject({ id: decision.id, pickle: { state: "created", sessionId: "pickle-1" } });
+    expect(restored.createPickle).not.toHaveBeenCalled();
+  });
+
+  it("an internal turn, such as a Task result, cannot create a Pickle", async () => {
+    const { service, createPickle } = fixture({ turnOrigin: () => "internal" });
+    await expect(service.createDirectPickle(direct)).rejects.toThrow(/user's own request/);
+    expect(createPickle).not.toHaveBeenCalled();
+    expect(service.listDecisions()).toHaveLength(0);
+  });
+
+  it("a repeated or concurrent request in the same turn returns the same Pickle instead of a second one", async () => {
+    const { service, createPickle } = fixture();
+    const [first, second] = await Promise.all([service.createDirectPickle(direct), service.createDirectPickle({ ...direct, title: ` ${direct.title} ` })]);
+    const third = await service.createDirectPickle(direct);
+
+    expect(second.id).toBe(first.id);
+    expect(third.pickle).toEqual({ state: "created", sessionId: "pickle-1" });
+    expect(createPickle).toHaveBeenCalledTimes(1);
+
+    // A different request in the same turn is a different Pickle.
+    await service.createDirectPickle({ ...direct, title: "Another", instructions: "Review the open pull requests" });
+    expect(createPickle).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failure is reported once and only the user's retry creates it, with the original options", async () => {
+    let attempts = 0;
+    const { service, createPickle } = fixture({
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Picky app handoff unavailable");
+        return { sessionId: "pickle-9" };
+      },
+    });
+    const failed = await service.createDirectPickle({ ...direct, contextFree: true });
+    expect(failed.pickle).toMatchObject({ state: "failed", error: "Picky app handoff unavailable" });
+    expect(service.snapshot().decisions[0]).toMatchObject({ id: failed.id, pickle: { state: "failed" }, canRunAsTask: false });
+
+    // The model repeating the call does not make a second attempt.
+    expect((await service.createDirectPickle({ ...direct, contextFree: true })).pickle?.state).toBe("failed");
+    expect(createPickle).toHaveBeenCalledTimes(1);
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+    const repeated = await service.resolveDecision(failed.id, "pickle", "app");
+    expect(retried.pickle).toEqual({ state: "created", sessionId: "pickle-9" });
+    expect(repeated.pickle?.sessionId).toBe("pickle-9");
+    expect(createPickle).toHaveBeenCalledTimes(2);
+    expect(createPickle.mock.calls[1][0]).toMatchObject({ title: "Sentry sweep", cwd: product, group: "Research" });
+    expect(createPickle.mock.calls[1][0]).not.toHaveProperty("context");
+  });
+
+  it("a context-free Pickle gets only its instructions: no desktop context, not even the request text", async () => {
+    const first = fixture();
+    const decision = await first.service.createDirectPickle({
+      ...direct, contextFree: true,
+      branch: [{ type: "message", message: { role: "user", content: [{ type: "text", text: "Unrelated private conversation" }] } }],
+    });
+    expect(first.createPickle.mock.calls[0][0]).not.toHaveProperty("context");
+    expect(first.createPickle.mock.calls[0][0].instructions).not.toContain("Rename my desktop screenshots");
+    await first.service.close();
+
+    // Nothing the desktop captured was written down for a retry to find.
+    const stored = JSON.parse(readFileSync(path.join(first.root, "decisions", `${decision.id}.json`), "utf8")) as Record<string, unknown>;
+    expect(stored).not.toHaveProperty("context");
+    expect(JSON.stringify(stored)).not.toContain("/tmp/picky/s1.png");
+    expect(JSON.stringify(stored)).not.toContain("Unrelated private conversation");
+  });
+
+  it("an explicitly empty Pickle is created blank: no title, instructions, or context are sent", async () => {
+    const { service, createPickle } = fixture();
+    const decision = await service.createDirectPickle({ empty: true, cwd: product, group: "Scratch" });
+
+    expect(createPickle).toHaveBeenCalledTimes(1);
+    expect(createPickle.mock.calls[0][0]).toEqual({ empty: true, cwd: product, group: "Scratch" });
+    expect(decision.pickle).toEqual({ state: "created", sessionId: "pickle-1" });
+    await expect(service.createDirectPickle({ empty: true, instructions: "Do something" })).rejects.toThrow(/takes no instructions/);
+    await expect(service.createDirectPickle({ title: "No brief" })).rejects.toThrow(/instructions are required/);
+    expect(createPickle).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a missing folder or a blank group before creating anything", async () => {
+    const { service, createPickle } = fixture();
+    await expect(service.createDirectPickle({ ...direct, cwd: path.join(folders, "missing") })).rejects.toThrow(/does not exist/);
+    await expect(service.createDirectPickle({ ...direct, group: "  " })).rejects.toThrow(/group cannot be empty/);
+    expect(createPickle).not.toHaveBeenCalled();
+    expect(service.listDecisions()).toHaveLength(0);
+  });
+
+  it("the request context travels with the Pickle once and the brief does not repeat it", async () => {
+    const { service, createPickle } = fixture();
+    await service.createDirectPickle({ title: "Sweep", instructions: "Group the errors" });
+    expect(createPickle.mock.calls[0][0].context).toMatchObject({ id: "context-voice-1" });
+    expect(createPickle.mock.calls[0][0].instructions).toBe("Group the errors");
+  });
+
+  it("a directly requested Pickle cannot be turned into a Task, only retried or cancelled", async () => {
+    const { service, workers } = fixture({ createPickle: async () => { throw new Error("unavailable"); } });
+    const failed = await service.createDirectPickle(direct);
+    await expect(service.resolveDecision(failed.id, "task", "app")).rejects.toThrow(/requested directly/);
+    expect((await service.resolveDecision(failed.id, "cancel", "app")).state).toBe("cancelled");
+    expect(workers).toHaveLength(0);
+  });
+
+  it("an explicit Task handoff stops its worker before starting the Pickle and cannot hand it off twice", async () => {
+    const { service, workers, createPickle } = fixture();
+    const task = service.createTask({ instruction: "Inspect billing", cwd: product });
+    await launched(workers, 1);
+    createPickle.mockImplementation(async () => {
+      expect(workers[0].stopped).toBe(true);
+      return { sessionId: "pickle-takeover" };
+    });
+    const decision = await service.createDirectPickle({ ...direct, fromTaskId: task.id });
+    expect(decision.pickle?.sessionId).toBe("pickle-takeover");
+    expect(service.getTask(task.id).handoff?.pickleSessionId).toBe("pickle-takeover");
+    expect(createPickle.mock.calls[0][0].instructions).toContain("Inspect billing");
+    const repeated = await service.createDirectPickle({ ...direct, title: "Different wording", fromTaskId: task.id });
+    expect(repeated.id).toBe(decision.id);
+    expect(createPickle).toHaveBeenCalledTimes(1);
+  });
+
+  it("an explicit request answers an existing Task handoff instead of creating a parallel decision", async () => {
+    const { service, workers, createPickle } = fixture();
+    const task = service.createTask({ instruction: "Inspect billing", cwd: product });
+    await launched(workers, 1);
+    const pending = service.createDecision({ title: "Billing", instructions: "Fix billing", fromTaskId: task.id });
+    const resolved = await service.createDirectPickle({ ...direct, fromTaskId: task.id });
+    expect(resolved.id).toBe(pending.id);
+    expect(resolved.pickle?.sessionId).toBe("pickle-1");
+    expect(service.listDecisions()).toHaveLength(1);
+    expect(createPickle).toHaveBeenCalledTimes(1);
+  });
+
+  it("an approved question can carry a group and leave the desktop context out, like a direct request", async () => {
+    const { service, createPickle } = fixture();
+    const decision = service.createDecision({ title: "CSV export", instructions: "Add CSV export", cwd: product, group: "Billing", contextFree: true });
+    await service.resolveDecision(decision.id, "pickle", "form");
+    expect(createPickle.mock.calls[0][0]).toMatchObject({ title: "CSV export", cwd: product, group: "Billing" });
+    expect(createPickle.mock.calls[0][0]).not.toHaveProperty("context");
   });
 });
 

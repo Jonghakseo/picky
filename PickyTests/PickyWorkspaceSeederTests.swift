@@ -17,6 +17,8 @@ struct PickyWorkspaceSeederTests {
         // The strict Pickle-delegation default ("more than 4 tool calls") replaced by Task routing.
         ("legacy-default-b154e796.md", 6068, "eb764f2457de051cba5804b278b5ebd6b4479d174f1e31c93443905d39fa9ade"),
         ("legacy-default-before-agent-name.md", 5194, "4c5e336c32a0f6edffcd344045bf0829b6927e0ba12b84c7eed5fc7253bfe302"),
+        // The Task-routing default that told the main agent to create Pickles with `picky pickle-create`.
+        ("legacy-default-pickle-create-cli.md", 5272, "a15d22c311587b7ea9ecb3f6d05a02c7c59c43a1b42ef51192a0d70fa65b784a"),
     ]
 
     @Test func defaultWorkspacePathLivesUnderAppSupport() {
@@ -42,7 +44,9 @@ struct PickyWorkspaceSeederTests {
         let agentsURL = workspaceURL.appendingPathComponent(PickyWorkspaceSeeder.agentsMarkdownFilename)
         let body = try String(contentsOf: agentsURL, encoding: .utf8)
         #expect(body.contains("# Picky main agent"))
-        #expect(body.contains("picky pickle-create"))
+        // The main agent creates Pickles only through the tool; the CLI path is rejected for it.
+        #expect(body.contains("`pickle_delegation`"))
+        #expect(!body.contains("picky pickle-create <title>"))
         #expect(body.contains("picky pickle-list"))
         #expect(body.contains("picky pickle-archive"))
         #expect(!body.contains("picky pickle-remove"))

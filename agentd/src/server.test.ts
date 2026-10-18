@@ -2043,8 +2043,7 @@ describe("AgentdServer", () => {
     await expect(outcome).resolves.toMatchObject({ code: "APP_SETTINGS_CONTROL_UNAVAILABLE" });
   });
 
-  it("creates a Pickle from the active main context despite a retired disabled setting", async () => {
-    await supervisor.setDisabledBuiltinTools(["picky_start_pickle"]);
+  it("closes the main-agent CLI route to Pickle creation and never asks the app to create one", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({
       id: "cmd-register-main-cli-handoff",
@@ -2053,8 +2052,8 @@ describe("AgentdServer", () => {
       capabilities: ["pickleHandoff", "externalEntry"],
     }));
     await waitForRegisteredCapability("pickleHandoff");
-    const activeContext = context("delegate from main context");
-    vi.spyOn(supervisor, "currentMainContext").mockReturnValue(activeContext);
+    trackEvents(app.ws);
+    vi.spyOn(supervisor, "currentMainContext").mockReturnValue(context("delegate from main context"));
 
     const cli = await connectWithHello();
     cli.ws.send(JSON.stringify({
@@ -2067,51 +2066,42 @@ describe("AgentdServer", () => {
       group: "Release",
     }));
 
-    const request = await waitForEvent(app.ws, "pickleHandoffRequested");
-    expect(request).toMatchObject({
-      type: "pickleHandoffRequested",
-      context: { id: activeContext.id },
-      title: "Audit",
-      instructions: "Inspect the release",
-    });
-    if (request.type !== "pickleHandoffRequested") throw new Error("expected handoff request");
-    const ackPromise = waitForEvent(cli.ws, "externalEntryAck");
-    app.ws.send(JSON.stringify({
-      id: "cmd-complete-main-cli-handoff",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "completePickleHandoff",
-      requestId: request.requestId,
-      sessionId: "pickle-main-cli",
-      title: "Audit",
-      cwd: "/tmp",
-    }));
-
-    const accepted = await waitForEvent(app.ws, "externalEntryAccepted");
-    expect(accepted).toMatchObject({ sessionId: "pickle-main-cli", group: "Release" });
-    const ack = await ackPromise;
-    expect(ack).toMatchObject({ commandId: "cmd-main-cli-create", kind: "createPickle", sessionId: "pickle-main-cli" });
+    const ack = await waitForEvent(cli.ws, "externalEntryAck");
+    expect(ack).toMatchObject({ commandId: "cmd-main-cli-create", kind: "createPickle", errorMessage: expect.stringContaining("pickle_delegation") });
+    expect(ack).not.toHaveProperty("sessionId");
+    await sleep(50);
+    expect(eventBuffers.get(app.ws)?.some((event) => event.type === "pickleHandoffRequested" || event.type === "externalEntryAccepted")).toBe(false);
     app.ws.close();
     cli.ws.close();
   });
 
-  it("rejects a main-agent Pickle with a missing explicit cwd without asking the app", async () => {
+  it("announces the dock group of a Pickle the main agent created to the app", async () => {
     const app = await connectWithHello();
-    app.ws.send(JSON.stringify({ id: "cmd-register-main-bad-cwd", protocolVersion: PROTOCOL_VERSION,
-      type: "registerAppCapabilities", capabilities: ["pickleHandoff"] }));
-    await waitForRegisteredCapability("pickleHandoff");
-    trackEvents(app.ws);
-    vi.spyOn(supervisor, "currentMainContext").mockReturnValue(context("delegate"));
+    app.ws.send(JSON.stringify({ id: "cmd-register-main-group", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["externalEntry"] }));
+    await waitForRegisteredCapability("externalEntry");
 
-    const cli = await connectWithHello();
-    cli.ws.send(JSON.stringify({ id: "cmd-main-bad-cwd", protocolVersion: PROTOCOL_VERSION, type: "createPickleFromMain",
-      caller: "mainAgent", title: "Audit", instructions: "Inspect", cwd: "/nonexistent/picky-missing-cwd" }));
+    server.announceMainPickleGroup("pickle-main-1", "context-main-1", "Release");
 
-    const ack = await waitForEvent(cli.ws, "externalEntryAck");
-    expect(ack).toMatchObject({ commandId: "cmd-main-bad-cwd", errorMessage: expect.stringContaining("does not exist") });
-    expect(ack).not.toHaveProperty("sessionId");
-    expect(eventBuffers.get(app.ws)?.some((event) => event.type === "pickleHandoffRequested")).toBe(false);
+    const accepted = await waitForEvent(app.ws, "externalEntryAccepted");
+    expect(accepted).toMatchObject({ kind: "createPickle", sessionId: "pickle-main-1", contextId: "context-main-1", group: "Release" });
     app.ws.close();
-    cli.ws.close();
+  });
+
+  it("asks the app for a blank Pickle without sending a title or instructions", async () => {
+    const { ws } = await connectWithHello();
+    ws.send(JSON.stringify({ id: "cmd-register-empty-handoff", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleHandoff"] }));
+    await waitForRegisteredCapability("pickleHandoff");
+
+    const pending = server.requestPickleHandoffFromApp({ context: context("empty"), empty: true, cwd: "/tmp/product" });
+    const request = await waitForEvent(ws, "pickleHandoffRequested");
+    if (request.type !== "pickleHandoffRequested") throw new Error("expected handoff request");
+    expect(request).toMatchObject({ empty: true, cwd: "/tmp/product" });
+    expect(request).not.toHaveProperty("title");
+    expect(request).not.toHaveProperty("instructions");
+
+    ws.send(JSON.stringify({ id: "cmd-complete-empty-handoff", protocolVersion: PROTOCOL_VERSION, type: "completePickleHandoff", requestId: request.requestId, sessionId: "session-empty", cwd: "/tmp/product" }));
+    await expect(pending).resolves.toMatchObject({ sessionId: "session-empty" });
+    ws.close();
   });
 
   it("requests child-aware Pickle bridge operations from a capable app client", async () => {

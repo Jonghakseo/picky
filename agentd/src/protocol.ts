@@ -1070,8 +1070,10 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     type: z.literal("pickleHandoffRequested"),
     requestId: z.string().min(1),
     context: PickyContextPacketSchema,
-    title: z.string().min(1),
-    instructions: z.string().min(1),
+    title: z.string().min(1).optional(),
+    instructions: z.string().min(1).optional(),
+    /** A blank Pickle that waits for the first message: no title or instructions, nothing is run. */
+    empty: z.boolean().optional(),
     cwd: z.string().min(1),
   }),
   EventBaseSchema.extend({

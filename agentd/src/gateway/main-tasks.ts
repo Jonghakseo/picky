@@ -79,6 +79,7 @@ function remoteDelegation(decision: MainDelegationDecision): RemoteMainDelegatio
   return {
     id: decision.id,
     state: decision.state,
+    ...(decision.canRunAsTask !== undefined ? { canRunAsTask: decision.canRunAsTask } : {}),
     title: clamp(decision.title, REMOTE_LIMITS.mainTaskTitleChars),
     ...(decision.question ? { question: clamp(decision.question, REMOTE_LIMITS.mainTaskTextChars) } : {}),
     instructions: clamp(decision.instructions, REMOTE_LIMITS.mainTaskTextChars),

@@ -23,6 +23,19 @@ export interface DelegationDecisionRecord {
   fromTaskId?: string;
   taskId?: string;
   pickle?: { state: "creating" | "created" | "failed"; sessionId?: string; error?: string };
+  /**
+   * Set when the user's own request already authorized the Pickle, so nothing was asked. The record
+   * is the durable link from that request to the created session; the wire projection omits it.
+   */
+  direct?: true;
+  /** Identity of a direct request (turn plus content), so a repeat returns this record instead of a second Pickle. */
+  requestKey?: string;
+  /** Dock group the created Pickle joins. */
+  group?: string;
+  /** The Pickle gets no desktop context from the request, only its instructions. */
+  contextFree?: true;
+  /** A blank Pickle that waits for the user's first message; nothing is sent to it. */
+  empty?: true;
 }
 
 /**
@@ -90,6 +103,7 @@ export function projectDelegationDecision(record: DelegationDecisionRecord): Mai
   return {
     id: record.id,
     state: record.state,
+    canRunAsTask: !record.direct,
     title: clip(record.title, 200),
     instructions: clip(record.instructions, SUMMARY_LIMIT),
     ...(record.cwd ? { cwd: record.cwd } : {}),
@@ -201,7 +215,8 @@ function completionGuidance(record: TaskRecord): string[] {
  */
 export function buildPickleHandoffInstructions(decision: DelegationDecisionRecord, task?: TaskRecord): string {
   const lines = [decision.instructions.trim()];
-  if (decision.origin?.text) lines.push("", `Original request: ${clip(decision.origin.text, 2_000)}`);
+  // A direct request's context travels with the Pickle, or was deliberately left out; repeating it here would duplicate or leak it.
+  if (decision.origin?.text && !decision.direct && !decision.contextFree) lines.push("", `Original request: ${clip(decision.origin.text, 2_000)}`);
   if (task) {
     const report = task.report;
     lines.push(

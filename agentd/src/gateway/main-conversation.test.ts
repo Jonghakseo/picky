@@ -133,13 +133,15 @@ describe("the Picky room's Tasks", () => {
       type: "mainTasksUpdated",
       tasks: [],
       decisions: [
-        decision("d-failed", { state: "pickle", pickle: { state: "failed", error: "cwd is gone" } }),
+        decision("d-failed", { state: "pickle", canRunAsTask: false, pickle: { state: "failed", error: "cwd is gone" } }),
         decision("d-pending", { question: "피클에 맡길까요?" }),
       ],
     });
     expect(main.hasPendingDecision).toBe(true);
     const [failed, pending] = main.state().decisions;
     expect(failed?.pickle).toEqual({ state: "failed", error: "cwd is gone" });
+    expect(failed?.canRunAsTask).toBe(false);
+    expect(pending?.canRunAsTask).toBeUndefined();
     expect(pending?.question).toBe("피클에 맡길까요?");
 
     main.handleEvent({ type: "mainTasksUpdated", tasks: [], decisions: [decision("d-pending", { state: "task", taskId: "t1" })] });

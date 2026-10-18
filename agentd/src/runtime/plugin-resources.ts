@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { DefaultPackageManager, parseFrontmatter, SettingsManager, type ResolvedResource } from "@earendil-works/pi-coding-agent";
+import { DefaultPackageManager, parseFrontmatter, SettingsManager, type AgentSession, type ResolvedResource } from "@earendil-works/pi-coding-agent";
 import type { RuntimeLoadedResources } from "./types.js";
 
 export type PluginResourceKind = "extension" | "skill";
@@ -397,4 +397,27 @@ function sourceName(source: string): string {
   }
   const trimmed = source.replace(/[#@][^/]*$/, "").replace(/\/+$/, "");
   return basename(trimmed).replace(/\.git$/, "") || source;
+}
+
+/** What a live session's resource loader actually loaded: extensions with their registrations,
+ * load errors, and skill name collisions. Feeds the Hub's installed plugin list. */
+export function describeSessionLoadedResources(session: AgentSession): RuntimeLoadedResources {
+  const loader = session.resourceLoader;
+  const loaded = loader.getExtensions();
+  return {
+    extensions: loaded.extensions.map((extension) => ({
+      path: extension.path,
+      resolvedPath: extension.resolvedPath,
+      tools: [...extension.tools.keys()],
+      commands: [...extension.commands.keys()],
+      events: [...extension.handlers.keys()],
+    })),
+    extensionErrors: loaded.errors.map(({ path, error }) => ({ path, error })),
+    skillCollisions: loader.getSkills().diagnostics.flatMap((diagnostic) => {
+      const collision = diagnostic.type === "collision" ? diagnostic.collision : undefined;
+      return collision?.resourceType === "skill"
+        ? [{ name: collision.name, winnerPath: collision.winnerPath, loserPath: collision.loserPath }]
+        : [];
+    }),
+  };
 }

@@ -513,18 +513,7 @@ export class SessionSupervisor extends EventEmitter {
     return context ? { context, generation: 0 } : undefined;
   }
 
-  /**
-   * What the main agent's session loaded, for the Hub's installed plugin list. Undefined until the
-   * main handle exists; the list then shows Pi's static resolution without load results.
-   */
-  mainLoadedResources(): RuntimeLoadedResources | undefined {
-    try {
-      return this.mainAgent.currentHandle?.describeLoadedResources?.();
-    } catch (error) {
-      logAgentd("main loaded resources unavailable", { error: error instanceof Error ? error.message : String(error) });
-      return undefined;
-    }
-  }
+  mainLoadedResources(): RuntimeLoadedResources | undefined { return this.mainAgent.loadedResources(); }
 
   async reloadPlugins(): Promise<ReloadPluginsSummary> {
     return reloadPluginsWithoutInterruption({

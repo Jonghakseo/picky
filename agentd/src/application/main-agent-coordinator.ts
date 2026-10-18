@@ -9,7 +9,7 @@ import { mapExtensionUiRequest } from "./extension-ui-request-mapper.js";
 import { buildMainAgentBootstrapPair, buildMainAgentPrompt, type BuiltPrompt } from "../prompt-builder.js";
 import type { PickyAgentSession, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyMainAgentState } from "../protocol.js";
 import type { SessionStore } from "../session-store.js";
-import type { RuntimeEvent, RuntimeSessionHandle, ThinkingLevel } from "../runtime/types.js";
+import type { RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, ThinkingLevel } from "../runtime/types.js";
 import { buildAppendedMainMessageState, projectMainAgentSessionInfo, projectMainReplyMetadata, projectMainRolloverPickleSessions, type MainReplyMetadata } from "../domain/session-supervisor-projection-policy.js";
 import { normalizeDslWhitespace } from "../domain/session-text-policy.js";
 import { cleanFinalAnswer } from "../domain/session-summary.js";
@@ -223,6 +223,19 @@ export class MainAgentCoordinator {
 
   get currentHandle(): RuntimeSessionHandle | undefined {
     return this.mainHandle;
+  }
+
+  /**
+   * What the main agent's session loaded, for the Hub's installed plugin list. Undefined until the
+   * main handle exists; the list then shows Pi's static resolution without load results.
+   */
+  loadedResources(): RuntimeLoadedResources | undefined {
+    try {
+      return this.mainHandle?.describeLoadedResources?.();
+    } catch (error) {
+      logAgentd("main loaded resources unavailable", { error: error instanceof Error ? error.message : String(error) });
+      return undefined;
+    }
   }
 
   get pendingHandlePromise(): Promise<RuntimeSessionHandle> | undefined {

@@ -36,6 +36,7 @@ import { DebugControlBroker, DebugControlError } from "./features/debug/debug-co
 import { debugCommandHandlers } from "./features/debug/handlers.js";
 import { debugInputModality, recordDaemonTrace, sharedDebugTraceRing } from "./domain/debug-trace-ring.js";
 import { packageCommandHandlers } from "./features/package/handlers.js";
+import { pluginResourceEventLogFields } from "./features/package/log-fields.js";
 import { piOAuthCommandHandlers } from "./features/pi-oauth/handlers.js";
 import { hubCommandHandlers } from "./features/hub/handlers.js";
 import { HubStatisticsBroker } from "./features/hub/hub-statistics-broker.js";
@@ -1365,18 +1366,6 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "setMainAgentDisplayName":
       return { commandId: command.id, type: command.type, nameChars: command.mainAgentDisplayName.length };
   }
-}
-
-function pluginResourceEventLogFields(
-  event: Extract<EventEnvelope, { type: "pluginResourceList" | "pluginResourceOperationCompleted" }>,
-): Record<string, string | number | undefined> {
-  if (event.type === "pluginResourceOperationCompleted") {
-    return { eventId: event.id, type: event.type, requestId: event.requestId, ok: event.ok ? 1 : 0, errorCode: event.errorCode };
-  }
-  return {
-    eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, live: event.live ? 1 : 0,
-    resources: event.resources.length, folderResources: event.folder?.resources.length,
-  };
 }
 
 // eslint-disable-next-line complexity -- This exhaustive protocol projection intentionally mirrors every event variant without executing behavior.

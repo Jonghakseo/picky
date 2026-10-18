@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Renders the README, landing and Hub guide images from production SwiftUI
 # components with inert fixture data. Writes only under build/product-content
-# (or $PICKY_PRODUCT_CONTENT_OUT). It never edits Picky/, assets/, docs/ or
-# picky-day/, does not run xcodebuild, launch Picky, or connect to a daemon.
+# (or $PICKY_PRODUCT_CONTENT_OUT), plus a throwaway sample repository that it
+# removes again (/Users/Shared/shop, or $PICKY_PRODUCT_CONTENT_DEV_REPO). It never
+# edits Picky/, assets/, docs/ or picky-day/, does not run xcodebuild, launch
+# Picky, or connect to a daemon.
 #
 #   tools/product-content/render.sh              # ko and en: layers, frames, screenshots, guide stills
 #   tools/product-content/render.sh --hub-only   # only the Hub guide pages, reusing earlier frames
@@ -55,10 +57,16 @@ PY
 
 python3 "$TOOL/prepare-native.py"
 
+# Throwaway repository for the review and terminal scenes. Its path shows in the
+# terminal panel's header. dev-repo.sh refuses a folder it did not create.
+export PICKY_PRODUCT_CONTENT_DEV_REPO="${PICKY_PRODUCT_CONTENT_DEV_REPO:-/Users/Shared/shop}"
+"$TOOL/dev-repo.sh" "$PICKY_PRODUCT_CONTENT_DEV_REPO"
+
 HARNESS_ROOT="$(mktemp -d /private/tmp/PickyContentHarness.XXXXXX)"
 cleanup() {
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u -R "$HARNESS_ROOT" >/dev/null 2>&1 || true
   rm -rf "$HARNESS_ROOT"
+  if [ -f "$PICKY_PRODUCT_CONTENT_DEV_REPO/.git/picky-product-content-demo" ]; then rm -rf "$PICKY_PRODUCT_CONTENT_DEV_REPO"; fi
 }
 trap cleanup EXIT
 HARNESS="$HARNESS_ROOT/Renderer.app"

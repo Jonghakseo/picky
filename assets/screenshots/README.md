@@ -1,6 +1,6 @@
 # README and landing screenshots
 
-The English and Korean JPEGs show production Picky components rendered with mock data, composited over a staged desktop. They illustrate the product; they are not recordings of live work. The landing page uses copies of images 01 through 05 under `picky-day/public/images/` and `picky-day/public/images/ko/`.
+The English and Korean JPEGs show production Picky components rendered with mock data, composited over a staged desktop. They illustrate the product; they are not recordings of live work. The landing page uses copies of images 01 through 05 and 09 through 11 under `picky-day/public/images/` and `picky-day/public/images/ko/`.
 
 ## Copy source
 

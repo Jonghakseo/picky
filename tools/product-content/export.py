@@ -8,7 +8,7 @@ Reads build/product-content/<lang>/{screenshots,guides} (or $PICKY_PRODUCT_CONTE
 build/product-content/export/ with the same layout as the repository:
 
     assets/screenshots/<lang>/<id>.jpg           1920x1200 JPEG, one per id in assets/screenshots/copy.json
-    picky-day/public/images[/ko]/<id>.jpg        only the ids the site already ships (en at the root, ko under ko/)
+    picky-day/public/images[/ko]/<id>.jpg        the ids the site ships or Landing.astro uses (en at the root, ko under ko/)
     Picky/Resources/HubGuides/native-guide-*.png the steps marked in tools/product-content/guide-scenes.json
 
 --apply copies those files over their repository counterparts. It never edits copy.json, docs/guides,
@@ -48,7 +48,11 @@ def main():
     copy = json.loads((ROOT / "assets/screenshots/copy.json").read_text())
     scenes = json.loads((ROOT / "tools/product-content/guide-scenes.json").read_text())["guides"]
     catalog = {entry["id"]: entry for entry in json.loads((ROOT / "Picky/Resources/hub-guides.json").read_text())}
+    # The images the site already ships, plus any the landing page references, so a new
+    # landing image is exported the first time instead of only after a manual copy.
+    landing = (ROOT / "picky-day/src/components/Landing.astro").read_text()
     site_ids = {p.stem for p in (ROOT / "picky-day/public/images").glob("*.jpg")}
+    site_ids |= {image_id for image_id in copy if f"{image_id}.jpg" in landing}
 
     shutil.rmtree(EXPORT, ignore_errors=True)
     records = []

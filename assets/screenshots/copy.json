@@ -78,5 +78,35 @@
       "ko": "자리를 비워도 폰에서 진행 상황을 보고 바로 답해요.",
       "en": "Check progress and reply from your phone while you’re away."
     }
+  },
+  "09-review": {
+    "title": {
+      "ko": "고친 코드는 diff로 검토",
+      "en": "Review the diff in Picky"
+    },
+    "subtitle": {
+      "ko": "커밋 전 변경, 브랜치 전체, 커밋별로 보고, 줄에 남긴 코멘트는 한 번에 다시 맡겨요.",
+      "en": "See uncommitted, branch, or per-commit changes, and send line comments back in one go."
+    }
+  },
+  "10-projects": {
+    "title": {
+      "ko": "프로젝트마다, 동시에",
+      "en": "Every project, at the same time"
+    },
+    "subtitle": {
+      "ko": "프로젝트별 그룹으로 Pickle을 나눠 돌리고, 내 답을 기다리는 일은 도크에서 바로 확인해요.",
+      "en": "Run Pickles side by side in project groups, and see which one needs you from the Dock."
+    }
+  },
+  "11-terminal": {
+    "title": {
+      "ko": "직접 확인은 바로 아래 터미널에서",
+      "en": "Check it yourself in the terminal below"
+    },
+    "subtitle": {
+      "ko": "Pickle이 고친 코드를 그 폴더의 터미널에서 바로 돌려 보고, 같은 대화에서 이어서 맡겨요.",
+      "en": "Run what the Pickle changed in its own folder, then keep going in the same conversation."
+    }
   }
 }

@@ -4,7 +4,7 @@ Renders the README, landing and Hub guide images from production Picky component
 
 | Output | Source of the words | Lands in |
 |---|---|---|
-| 8 JPEGs per language (1920×1200) | `assets/screenshots/copy.json` | `assets/screenshots/<lang>/`, and the five the landing uses in `picky-day/public/images/` |
+| 11 JPEGs per language (1920×1200) | `assets/screenshots/copy.json` | `assets/screenshots/<lang>/`, and the eight the landing uses in `picky-day/public/images/` |
 | 6 guides' stills (24 PNGs) | `docs/guides/<lang>/<id>.md` captions; scenes in [`guide-scenes.json`](guide-scenes.json) | `Picky/Resources/HubGuides/native-guide-<id>-<step>-<lang>.png` |
 | Hub pages with the new guides | production Hub | `build/product-content/<lang>/layers/` (review only) |
 
@@ -12,9 +12,10 @@ Everything generated stays under `build/product-content/` (git-ignored, or `$PIC
 
 ## What is real and what is staged
 
-- **Production:** Dock, conversation card, Quick Input, annotations, cursor answer bubbles, report window, Hub pages, and the phone PWA. The private cursor mascot and voice bubble are cut verbatim out of `Picky/Overlay/BlueCursorView.swift` by `prepare-native.py`, which stops if their signatures move. The PWA is built from `agentd/web` with only `src/demo/fixtures.ts` (data) replaced at build time.
+- **Production:** Dock, conversation card, review window, the card’s bottom terminal panel, Quick Input, annotations, cursor answer bubbles, report window, Hub pages, and the phone PWA. The private cursor mascot and voice bubble are cut verbatim out of `Picky/Overlay/BlueCursorView.swift` by `prepare-native.py`, which stops if their signatures move. The PWA is built from `agentd/web` with only `src/demo/fixtures.ts` (data) replaced at build time.
 - **Sample data:** every conversation, quote, note, file list, sales row and the 3 PM photographer meeting. The scenes are static states, not a recording of a model run. They prove nothing about response quality, timing, or file moves.
-- **Staged:** wallpaper, document windows, browser frame, macOS pointer, phone bezel, keycaps, and the spreadsheet.
+- **Sample repository:** the review and terminal scenes read a throwaway git repository with an uncommitted fix. `render.sh` creates it with [`dev-repo.sh`](dev-repo.sh) at `/Users/Shared/shop`, whose path shows in the terminal header, and removes it afterwards. `PICKY_PRODUCT_CONTENT_DEV_REPO` picks another path; the script refuses any folder it did not create.
+- **Staged:** wallpaper, document windows, browser frame, macOS pointer, phone bezel, keycaps, the spreadsheet, and the terminal text (fed to SwiftTerm through a process host that never starts a shell).
 - **Spreadsheet:** a fictional HTML/CSS mockup in [`sheets/`](sheets/) of a Google Sheets-style screen, as requested for the primary example. It is not Google Sheets and uses no Google service or account. Its ledger, per-client sums and pivot are asserted at capture time. The Insert → Pivot table path follows [Google's pivot table guide](https://support.google.com/docs/answer/1272900?hl=en).
 - Material, vibrancy and glyph rendering of an offscreen host can differ from a live window. Click, IME, scroll, permissions and remote connection are not exercised.
 
@@ -56,6 +57,7 @@ Both captures use a throwaway Chrome profile. The sheet mockup loads only local 
 | Which scene a guide step shows | `guide-scenes.json`, and `.native` in `tools/hub-guides/Sources/Guides/Levels/` | `render.sh`, `export.py`, `--validate-catalog` |
 | Sample conversations, the dock, sales rows | `swift/ContentFixtures.swift`, `sheets/data.js` | recapture the sheet, then `render.sh` |
 | Scene layout and poster composition | `swift/NativeContentRenderer.swift` | `render.sh` |
+| Coding scenes (09-review, 10-projects, 11-terminal) and their sample repository | `swift/DevContentScenes.swift`, `dev-repo.sh` | `render.sh`, `export.py` |
 | Wallpaper, desktop chrome | `tools/hub-guides/Sources/Stage/` (the compositor adapter is generated) | `render.sh` and a hub-guides render |
 
 Guides keep their ids, levels and order. Steps 1 and 2 of `phone-access` remain Hub views from `tools/hub-guides`; step 3 is the phone question scene. Old `guide-*` clips for the six guides were removed, so a full `render-hub-guides.sh` run can no longer bring back the earlier images, and it leaves `native-guide-*` untouched.

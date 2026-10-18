@@ -168,7 +168,7 @@ enum DevContentScenes {
     struct Words: Decodable { let title: [String: String]; let subtitle: [String: String] }
 
     /// Renders the layers, then 09-review, 10-projects and 11-terminal into
-    /// `work/screenshots/` like the other README and landing images.
+    /// `work/screenshots/` like the other landing images.
     static func render(copyFile: URL, work: URL) async throws {
         guard let repo = ProcessInfo.processInfo.environment["PICKY_PRODUCT_CONTENT_DEV_REPO"], !repo.isEmpty else {
             throw StageError.bitmap("PICKY_PRODUCT_CONTENT_DEV_REPO is not set; run tools/product-content/render.sh")

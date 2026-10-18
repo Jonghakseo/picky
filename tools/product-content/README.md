@@ -1,6 +1,6 @@
 # Product content renderer
 
-Renders the README, landing and Hub guide images from production Picky components. The same scenes feed three places:
+Renders the landing and Hub guide images from production Picky components. The same scenes feed three places:
 
 | Output | Source of the words | Lands in |
 |---|---|---|
@@ -52,7 +52,7 @@ Both captures use a throwaway Chrome profile. The sheet mockup loads only local 
 
 | To change | Edit | Then |
 |---|---|---|
-| Words inside an image | `assets/screenshots/copy.json` (keep it consistent with `design/UX_WRITING.md`, README and landing) | `render.sh`, `export.py` |
+| Words inside an image | `assets/screenshots/copy.json` (keep it consistent with `design/UX_WRITING.md` and the landing page) | `render.sh`, `export.py` |
 | A guide's title or caption | `docs/guides/<lang>/<id>.md`, then `python3 tools/hub-guides/catalog.py` | no render needed |
 | Which scene a guide step shows | `guide-scenes.json`, and `.native` in `tools/hub-guides/Sources/Guides/Levels/` | `render.sh`, `export.py`, `--validate-catalog` |
 | Sample conversations, the dock, sales rows | `swift/ContentFixtures.swift`, `sheets/data.js` | recapture the sheet, then `render.sh` |

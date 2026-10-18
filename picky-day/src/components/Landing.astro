@@ -263,13 +263,14 @@ const structuredData = {
 		</nav>
 
 		<header class="hero">
-			<img class="logo" src="/images/logo.svg" alt="Picky" width="200" />
+			<!-- Sized from the SVG (1940x512) so nothing moves when it arrives; fetched first. -->
+			<img class="logo" src="/images/logo.svg" alt="Picky" width="200" height="53" fetchpriority="high" />
 			<h1 class="tagline">{copy.headline.map((line) => <span>{line}</span>)}</h1>
 			<p class="hero-summary">{copy.summary}</p>
 			<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
 			<p class="meta"><span data-version></span>{copy.meta}</p>
 			<a class="coding-link" href="#coding">{copy.codingLink}</a>
-			<img class="hero-shot" src={`${images}/01-hero.jpg`} alt={copy.heroAlt} width="1600" />
+			<img class="hero-shot" src={`${images}/01-hero.jpg`} alt={copy.heroAlt} width="1600" height="1000" />
 		</header>
 
 		<main>
@@ -281,7 +282,7 @@ const structuredData = {
 				{
 					copy.tour.map((item) => (
 						<figure>
-							<img src={`${images}/${item.file}`} alt={item.alt} loading="lazy" />
+							<img src={`${images}/${item.file}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
 							<figcaption>
 								<b>{item.title}</b> {item.body}
 							</figcaption>

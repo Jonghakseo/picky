@@ -94,6 +94,8 @@ extension PickySessionListViewModel {
         if !wasActive && isActive {
             admitActiveSessionToDockLayout(snapshot.sessionId)
         }
+        // Every snapshot carries the daemon's unread mark, bootstrap included.
+        syncUnreadMark(for: card, archived: shouldArchive)
         if origin == .recovery {
             applyLiveProjectionTransitionEffects(
                 previous: previous,
@@ -242,14 +244,13 @@ extension PickySessionListViewModel {
             previousRuns: previous?.subagentRuns ?? [],
             currentRuns: card.subagentRuns
         )
+        syncUnreadMark(for: card, archived: shouldArchive)
         if shouldArchive {
-            unreadSessionIDs.remove(card.id)
             releaseArchivedTerminalChildIfCommitted(card)
             return
         }
         releasedArchivedChildSessionIDs.remove(card.id)
         requestDoneFlashIfNeeded(previousStatus: previous?.status, incoming: card)
-        updateUnreadStateIfNeeded(previousStatus: previous?.status, incoming: card)
         if visibleSessionDiffSessionIDs.contains(card.id),
            PickySessionDiffPresentation.isSettledTransition(from: previous?.status, to: card.status) {
             requestSessionDiff(sessionID: card.id)

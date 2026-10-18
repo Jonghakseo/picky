@@ -1353,7 +1353,7 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(!viewModel.hasLoadedSlashCommands(sessionID: "commands"))
     }
 
-    @Test func recoverySnapshotsReplayTransitionsWhileBootstrapSnapshotsRemainCold() async throws {
+    @Test func recoverySnapshotsReplayTransitionsAndEverySnapshotCarriesTheDaemonUnreadMark() async throws {
         let recoveryClient = FakePickyAgentClient()
         let recoveryViewModel = makeViewModel(client: recoveryClient, storage: PickyRegistrySessionProjectionStorage())
         apply(snapshot(sessionID: "recovery", title: "Recovery", status: .running, revision: 1), to: recoveryViewModel)
@@ -1361,7 +1361,7 @@ struct PickySessionProjectionV2ApplicationTests {
         await waitUntil { recoveryClient.sentCommands.contains { $0.type == .getSessionProjectionSnapshot } }
         let recoveryRequest = try #require(recoveryClient.sentCommands.first { $0.type == .getSessionProjectionSnapshot })
 
-        apply(snapshot(sessionID: "recovery", title: "Recovered", status: .completed, revision: 2, requestID: recoveryRequest.requestId), to: recoveryViewModel)
+        apply(snapshot(sessionID: "recovery", title: "Recovered", status: .completed, revision: 2, requestID: recoveryRequest.requestId, extraProjectionFields: #","unread":true"#), to: recoveryViewModel)
 
         #expect(recoveryViewModel.pendingDoneFlashSessionIDs.contains("recovery"))
         #expect(recoveryViewModel.unreadSessionIDs.contains("recovery"))
@@ -1372,6 +1372,14 @@ struct PickySessionProjectionV2ApplicationTests {
 
         #expect(!bootstrapViewModel.pendingDoneFlashSessionIDs.contains("bootstrap"))
         #expect(!bootstrapViewModel.unreadSessionIDs.contains("bootstrap"))
+
+        // A mark the daemon persisted before an app restart shows again on bootstrap,
+        // without replaying the completion flash.
+        apply(snapshot(sessionID: "restarted", title: "Restarted", status: .completed, revision: 4, extraProjectionFields: #","unread":true"#), to: bootstrapViewModel)
+        #expect(bootstrapViewModel.unreadSessionIDs.contains("restarted"))
+        #expect(!bootstrapViewModel.pendingDoneFlashSessionIDs.contains("restarted"))
+        apply(snapshot(sessionID: "archived-unread", title: "Archived", status: .completed, revision: 1, archived: true, extraProjectionFields: #","unread":true"#), to: bootstrapViewModel)
+        #expect(!bootstrapViewModel.unreadSessionIDs.contains("archived-unread"))
     }
 
     @Test func recoveryTerminalSnapshotsNeverEmitCompletedBanners() async throws {
@@ -1427,7 +1435,7 @@ struct PickySessionProjectionV2ApplicationTests {
             baseRevision: 1,
             revision: 2,
             mutations: """
-            [{"type":"metaPatch","patch":{"status":"completed","lastSummary":"Completed the investigation."}},{"type":"messagesImport","messages":[{"id":"assistant-terminal","kind":"agent_text","createdAt":"2026-08-25T00:00:01.000Z","text":"Completed"}]},{"type":"artifactUpsert","artifact":{"id":"artifact-terminal","kind":"github","title":"#123","updatedAt":"2026-08-25T00:00:01.000Z","url":"https://github.com/creatrip/picky/pull/123"}},{"type":"finalAnswerSet","finalAnswer":"Completed"}]
+            [{"type":"metaPatch","patch":{"status":"completed","lastSummary":"Completed the investigation.","unread":true}},{"type":"messagesImport","messages":[{"id":"assistant-terminal","kind":"agent_text","createdAt":"2026-08-25T00:00:01.000Z","text":"Completed"}]},{"type":"artifactUpsert","artifact":{"id":"artifact-terminal","kind":"github","title":"#123","updatedAt":"2026-08-25T00:00:01.000Z","url":"https://github.com/creatrip/picky/pull/123"}},{"type":"finalAnswerSet","finalAnswer":"Completed"}]
             """
         ), to: viewModel)
 

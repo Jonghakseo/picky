@@ -241,7 +241,7 @@ struct PickyProjectionV2BudgetTests {
 
     private var canonicalTerminalTransactionJSON: String {
         """
-        {"sessionId":"terminal-session","epoch":"w7-epoch","baseRevision":1,"revision":2,"mutations":[{"type":"metaPatch","patch":{"status":"completed","updatedAt":"2026-08-25T00:00:01.000Z","lastSummary":"Completed the investigation."}},{"type":"messagesImport","messages":[{"id":"assistant-terminal","kind":"agent_text","createdAt":"2026-08-25T00:00:01.000Z","text":"Completed"}]},{"type":"artifactUpsert","artifact":{"id":"artifact-terminal","kind":"github","title":"#123","updatedAt":"2026-08-25T00:00:01.000Z","url":"https://github.com/creatrip/picky/pull/123"}},{"type":"finalAnswerSet","finalAnswer":"Completed"}]}
+        {"sessionId":"terminal-session","epoch":"w7-epoch","baseRevision":1,"revision":2,"mutations":[{"type":"metaPatch","patch":{"status":"completed","updatedAt":"2026-08-25T00:00:01.000Z","lastSummary":"Completed the investigation.","unread":true}},{"type":"messagesImport","messages":[{"id":"assistant-terminal","kind":"agent_text","createdAt":"2026-08-25T00:00:01.000Z","text":"Completed"}]},{"type":"artifactUpsert","artifact":{"id":"artifact-terminal","kind":"github","title":"#123","updatedAt":"2026-08-25T00:00:01.000Z","url":"https://github.com/creatrip/picky/pull/123"}},{"type":"finalAnswerSet","finalAnswer":"Completed"}]}
         """
     }
 }

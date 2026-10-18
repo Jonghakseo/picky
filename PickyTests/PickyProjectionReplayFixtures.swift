@@ -197,7 +197,7 @@ enum PickyProjectionReplayFixtures {
             [PickyProjectionEventFixtures.messageAppendMutation(terminalMessage(id: "activity-terminal", kind: .agentActivity, text: nil, activity: PickyActivitySummary(thinking: 1, read: 1)))],
             [PickyProjectionEventFixtures.activitySetMutation(.zero)],
             [
-                PickyProjectionEventFixtures.metaPatchMutation("\"status\":\"completed\",\"lastSummary\":\"Completed the investigation.\""),
+                PickyProjectionEventFixtures.metaPatchMutation("\"status\":\"completed\",\"lastSummary\":\"Completed the investigation.\",\"unread\":true"),
                 PickyProjectionEventFixtures.finalAnswerSetMutation(terminalFinalAnswer),
             ],
             [PickyProjectionEventFixtures.artifactUpsertMutation(artifact)],

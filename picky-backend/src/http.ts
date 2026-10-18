@@ -21,7 +21,7 @@ export function withBaselineHeaders(response: Response): Response {
 	return copy;
 }
 
-const ALLOWED_METHODS = "GET, POST, OPTIONS";
+const ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
 const ALLOWED_HEADERS = "content-type";
 
 /** Credentialed CORS headers for one exact, already-validated origin. */

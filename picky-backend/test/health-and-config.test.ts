@@ -45,6 +45,8 @@ describe("unknown routes", () => {
 			["GET", "/api/auth/list-accounts"],
 			["POST", "/api/auth/link-social"],
 			["POST", "/api/auth/callback/google"],
+			["POST", "/api/auth/delete-user"],
+			["GET", "/api/auth/delete-user/callback"],
 		] as const;
 		for (const [method, path] of closed) {
 			const response = await call(path, { method, origin: APP_ORIGIN, body: method === "POST" ? {} : undefined });

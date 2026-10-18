@@ -4,7 +4,7 @@ Picky 계정 신원 확인용 백엔드입니다. Cloudflare Workers에서 [Bett
 
 > **이 로그인은 "누구인지"만 알려 줍니다.** Google 계정으로 신원을 확인할 뿐이고, 사용자의 Mac을 제어할 권한이 아닙니다. Mac 앱, 로컬 `picky-agentd`, 원격 PWA 게이트웨이의 페어링과 권한은 이 백엔드의 세션과 별개이며, 이 세션으로 대신할 수 없습니다.
 
-이 디렉터리는 Picky 앱, `agentd`, PWA와 코드를 공유하지 않는 독립 pnpm 루트입니다 (`pnpm-workspace.yaml`). 의존성과 lockfile이 저장소 루트 workspace에 섞이지 않습니다. 현재 범위는 health, Google 로그인, 현재 사용자 조회까지입니다. Picky 앱과 PWA의 로그인 연결, 이메일/비밀번호 로그인, 설정 백업, 유료 AI는 아직 없습니다.
+이 디렉터리는 Picky 앱, `agentd`, PWA와 코드를 공유하지 않는 독립 pnpm 루트입니다 (`pnpm-workspace.yaml`). 의존성과 lockfile이 저장소 루트 workspace에 섞이지 않습니다. 현재 범위는 health, Google 로그인, 본인 계정 관리(현재 사용자, 로그인 기기 목록, 기기별·일괄 로그아웃, 계정 삭제)입니다. Picky 앱과 PWA의 로그인 연결, 이메일/비밀번호 로그인, 설정 백업, 유료 AI는 아직 없습니다.
 
 ## 준비된 외부 설정
 
@@ -17,7 +17,7 @@ Picky 계정 신원 확인용 백엔드입니다. Cloudflare Workers에서 [Bett
 
 두 앱 모두 External / Testing 상태이며 소유자 계정을 테스트 사용자로 등록했습니다. 권한은 `openid`, `userinfo.email`, `userinfo.profile`만 등록했습니다. 홈페이지와 개인정보처리방침 주소는 `https://picky.day/`, `https://picky.day/privacy/`, 승인 도메인은 `picky.day`입니다. 브랜드 검증은 제출하지 않았습니다. 운영 프로젝트의 기존 `czcz-WC` 클라이언트와 이전 승인 도메인은 삭제하지 않았고, 새 Picky 클라이언트는 별도 자격 증명을 사용합니다.
 
-Cloudflare D1 `picky-backend-auth`에 `0001_init.sql`을 적용했습니다. ID는 `wrangler.jsonc`에 기록했습니다. **Worker와 `api.picky.day`는 아직 배포하지 않았습니다.** Mac 앱과 PWA도 변경하지 않았습니다.
+Cloudflare D1 `picky-backend-auth`에 `0001_init.sql`을 적용했습니다. ID는 `wrangler.jsonc`에 기록했습니다. 2026-10-18에 Worker `picky-backend`를 `https://api.picky.day`(커스텀 도메인)로 배포하고 운영 시크릿 3개를 `secret_text`로 등록했습니다. Google OAuth 앱은 아직 Testing 상태라 테스트 사용자만 로그인할 수 있습니다. Mac 앱과 PWA는 변경하지 않았습니다.
 
 현재 개발 머신에만 있는 파일은 다음과 같습니다. 모두 Git에서 제외하며 파일 권한은 `0600`, `.secrets/` 디렉터리는 `0700`입니다.
 
@@ -37,8 +37,14 @@ Cloudflare D1 `picky-backend-auth`에 `0001_init.sql`을 적용했습니다. ID�
 | `GET /api/auth/get-session` | Better Auth 형식의 세션 조회. 세션이 없으면 `null`. |
 | `POST /api/auth/sign-out` | 세션을 서버에서 삭제하고 쿠키를 지웁니다. |
 | `GET /api/me` | 로그인한 사용자 `{user: {id, name, email, image}, session: {expiresAt}}`. 세션이 없으면 401. |
+| `GET /api/me/sessions` | 본인의 만료되지 않은 로그인 기기 `{sessions: [{id, current, createdAt, updatedAt, expiresAt, ipAddress, userAgent}]}`. 현재 기기가 먼저 옵니다. 세션 토큰은 돌려주지 않습니다. 같은 브라우저에서 다시 로그인하면 그 브라우저의 이전 세션은 새 세션으로 교체되어 한 번만 나옵니다. |
+| `DELETE /api/me/sessions/:id` | 그 기기를 로그아웃합니다. `{revoked: 1, current}`. 현재 기기면 로그아웃과 같고 쿠키도 지웁니다. 다른 사람의 세션 ID는 모르는 ID와 똑같이 404(`session_not_found`)입니다. |
+| `POST /api/me/sessions/revoke-others` | 현재 기기를 뺀 본인의 모든 기기를 로그아웃합니다. `{revoked: n}`. |
+| `DELETE /api/me` | 계정을 삭제합니다. 사용자, Google 연결, 모든 세션이 지워지고 쿠키도 만료됩니다. `{deleted: true}`. 현재 세션이 15분 이내의 Google 로그인으로 만들어진 것이어야 하며, 더 오래됐으면 403(`recent_sign_in_required`)이므로 다시 로그인한 뒤 요청합니다. 강제 재인증은 아닙니다. 브라우저가 Google에 로그인된 상태면 `prompt=select_account`에서 계정만 고르고 통과할 수 있습니다. 잃어버린 기기의 오래된 세션으로는 삭제할 수 없지만, 잠금이 풀린 기기와 살아 있는 Google 브라우저 세션을 가진 사람은 삭제할 수 있습니다. |
 
-`/api/auth/*`는 위 표의 경로와 Better Auth의 `/api/auth/ok`, `/api/auth/error`만 열려 있습니다. 계정 연결, 사용자 수정, 토큰 조회, 세션 목록 같은 Better Auth 기본 엔드포인트와 이메일/비밀번호 경로는 모두 404입니다. `sign-in/social`의 직접 `idToken` 제출은 404(`ID_TOKEN_NOT_SUPPORTED`), `scopes`·`additionalParams`를 통한 권한 변경은 400(`IDENTITY_ONLY_SIGN_IN`)으로 거부합니다. 공개 `/migrate` 엔드포인트는 없습니다. 마이그레이션은 아래 명령으로만 적용합니다.
+`/api/me*`의 쓰기 요청도 아래 origin 정책을 그대로 따르므로 브라우저의 허용 origin에서만 보낼 수 있습니다. 세션이 없으면 401(`unauthenticated`), 허용하지 않는 메서드는 405입니다.
+
+`/api/auth/*`는 위 표의 경로와 Better Auth의 `/api/auth/ok`, `/api/auth/error`만 열려 있습니다. 계정 연결, 사용자 수정, 토큰 조회, Better Auth 자체 세션 목록·해제·계정 삭제(`/delete-user`) 같은 기본 엔드포인트와 이메일/비밀번호 경로는 모두 404입니다. 계정 삭제는 최근 로그인 확인을 거치는 `DELETE /api/me`로만 할 수 있습니다. `sign-in/social`의 직접 `idToken` 제출은 404(`ID_TOKEN_NOT_SUPPORTED`), `scopes`·`additionalParams`를 통한 권한 변경은 400(`IDENTITY_ONLY_SIGN_IN`)으로 거부합니다. 공개 `/migrate` 엔드포인트는 없습니다. 마이그레이션은 아래 명령으로만 적용합니다.
 
 ## 설정
 
@@ -83,6 +89,7 @@ pnpm run dev                     # http://localhost:8787
 | `pnpm run typecheck` | `tsc --noEmit` |
 | `pnpm test` | 실제 Worker 핸들러와 로컬 D1로 Vitest 실행 |
 | `pnpm run build` | `wrangler deploy --dry-run --outdir dist`. 번들만 만들고 배포하지 않습니다. |
+| `pnpm run deploy` | `wrangler deploy`. 운영 Worker를 배포합니다. 아래 "배포" 절의 인증을 먼저 준비합니다. |
 | `pnpm run db:migrate:local` | `migrations/`를 로컬 D1에 적용 |
 | `pnpm run db:reset:local` | 로컬 D1 파일 삭제 |
 | `pnpm run db:generate -- <name>` | 스키마가 바뀌었을 때 다음 마이그레이션 SQL 생성 |
@@ -111,6 +118,7 @@ pnpm run dev                     # http://localhost:8787
 - 오픈 리디렉션: 외부, 프로토콜 상대, 역슬래시, 다른 포트, 비슷한 호스트의 `callbackURL`, `errorCallbackURL`, `newUserCallbackURL`
 - origin 정책: 허용 origin의 자격 증명 포함 CORS와 preflight, 금지 origin과 `null`, `Origin` 없는 쓰기 요청 차단
 - 세션: 없음, 위조, 만료, 로그아웃 후 서버 측 삭제, https 배포의 `Secure`와 `__Secure-` 쿠키
+- 계정 관리: 본인 세션만 목록에 나오고 토큰은 응답에 없음, 다른 기기·현재 기기·다른 모든 기기 로그아웃, 다른 사람 세션 해제 거부, 최근 로그인 뒤 계정 삭제와 연쇄 삭제, 오래된 세션의 삭제 거부, `Origin` 없는 해제·삭제 거부
 - 저장 최소화: Google이 토큰을 줘도 D1에 access, refresh, ID 토큰이 남지 않음
 - rate limit: 주소별 분당 10회 제한과 D1 카운터, 클라이언트 주소가 없으면 거부
 - 닫힌 설정: 시크릿, URL, origin 목록이 빠지거나 틀리면 503
@@ -126,7 +134,7 @@ pnpm run dev                     # http://localhost:8787
 4. 로컬 D1에는 사용자·Google 계정·세션이 각각 1개 생겼고, Google access/refresh/ID 토큰은 저장되지 않았습니다.
 5. 로그아웃은 200, 이후 `/api/me`는 401, D1 세션 수는 0이었습니다. 검증 서버는 종료했습니다.
 
-운영 Worker는 배포하지 않았으므로 운영 주소의 로그인은 아직 검증하지 않았습니다.
+운영 주소의 확인 결과는 아래 "운영 배포와 확인" 절에 있습니다.
 
 ## 보안 결정
 
@@ -141,31 +149,71 @@ pnpm run dev                     # http://localhost:8787
 | 텔레메트리 | Better Auth 텔레메트리를 끕니다. |
 | 오류 | 처리 못 한 예외는 `{"error":"internal_error"}` 500으로 숨기고 시크릿을 로그에 남기지 않습니다. |
 
-## 배포 (아직 하지 않음)
+## 운영 배포와 확인
 
-원격 D1과 Google 설정만 준비했습니다. Worker 배포, 원격 시크릿 등록, 공개 로그인 전환은 별도 요청이 있을 때 진행합니다.
+2026-10-18에 처음 배포했습니다. 공개 로그인 전환(OAuth 앱을 In production으로 바꾸기)은 하지 않았습니다.
 
-공개 전에는 `picky.day/privacy/`에 계정 데이터(이메일·이름·프로필 이미지·Google 계정 식별자), 세션의 IP·user-agent, Cloudflare 저장, 보관 기간과 삭제 방법을 반영해야 합니다. 현재 공개 정책은 이 계정 백엔드를 설명하지 않습니다. 운영 프로젝트의 미사용 OAuth 클라이언트·이전 승인 도메인도 점검한 뒤, [브랜드 검증](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)과 도메인 소유권 확인을 진행합니다. 기본 신원 범위만 쓰더라도 브랜드 표시 검증은 별개입니다.
+| 항목 | 상태 |
+| --- | --- |
+| Worker | `picky-backend`, 커스텀 도메인 `api.picky.day`. 현재 version `c6500bea`. `workers.dev`와 미리보기 URL은 꺼져 있습니다. |
+| 시크릿 | `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (`secret_text`). 값은 `.secrets/worker-production.json`과 같고 개발용과 다릅니다. |
+| D1 | `picky-backend-auth`, 적용된 마이그레이션 `0001_init.sql` |
+| 배포 후 점검 | `GET /health` 200, 로그인 전 `GET /api/me` 401. DNS를 새로 만들었으므로 `picky-day`의 `pnpm run check:distribution`(다운로드·업데이트 피드)도 통과를 확인했습니다. |
+| 실제 Google 확인 | self-healing 검토 반영본(version `c6500bea`)을 사용자 Chrome으로 확인했습니다. 동의 화면은 "picky.day 서비스로 로그인"이고 이름·프로필 사진·이메일만 요청했습니다. 콜백 뒤 `/api/me` 200, `/api/me/sessions`는 현재 기기 1개를 토큰 없이 반환했고, D1에는 Google 토큰이 저장되지 않았습니다. 같은 브라우저에서 다시 로그인한 뒤에도 세션은 1개였습니다. 로그아웃 뒤 401·세션 0, 다시 로그인해 계정 삭제 뒤 401·사용자·연결·세션 0을 확인했습니다. 확인에 쓴 계정은 삭제해 운영 D1은 비어 있습니다. |
 
-배포를 승인받은 뒤의 순서입니다.
+### 다시 배포하기
 
-1. 필요한 경우 `pnpm exec wrangler login`으로 Cloudflare에 인증하고, `pnpm exec wrangler whoami`로 `wrangler.jsonc`의 계정에 접근 가능한지 확인합니다.
-2. `pnpm exec wrangler d1 migrations apply DB --remote`로 아직 적용하지 않은 마이그레이션을 적용합니다 ([명령 문서](https://developers.cloudflare.com/d1/wrangler-commands/)). 이미 적용한 `0001_init.sql`은 다시 만들지 않습니다.
-3. 클라이언트 origin과 네이티브 로그인 인계 방식을 확정합니다. 웹의 정확한 origin만 `ALLOWED_ORIGINS`에 추가합니다.
-4. `pnpm exec wrangler deploy`로 첫 Worker를 만듭니다. 시크릿이 없으므로 이 단계의 API는 503으로 닫혀 있습니다.
-5. `pnpm exec wrangler secret bulk .secrets/worker-production.json`으로 운영 시크릿을 등록합니다 ([시크릿 문서](https://developers.cloudflare.com/workers/configuration/secrets/)). 개발용 자격 증명을 올리지 마세요.
-6. `https://api.picky.day/health`, 실제 Google 로그인·세션 조회·로그아웃을 확인합니다. 개인정보처리방침과 브랜드 준비까지 끝낸 뒤 운영 OAuth를 In production으로 전환합니다.
+`picky.day` 존과 다른 서비스가 같은 계정에 있습니다. 반드시 개인 계정 `7232a7fd…`(`wrangler.jsonc`의 `account_id`)로 인증하고, 회사 계정 프로필을 쓰지 마세요.
+
+1. `pnpm run typecheck && pnpm test && pnpm run db:check && pnpm run build`.
+2. 인증. `pnpm exec wrangler login`을 쓰거나, 이 저장소에 바인딩된 `cf` CLI `picky` 프로필의 OAuth 토큰을 그 셸에서만 넘깁니다. 토큰을 출력하거나 파일에 쓰지 마세요.
+
+   ```bash
+   export CLOUDFLARE_ACCOUNT_ID=7232a7fd7726b6f888a5e2cfa5b87917
+   export CLOUDFLARE_API_TOKEN="$(python3 -c "import json;print(json.load(open('$HOME/Library/Preferences/cloudflare/config/picky.json'))['oauth_token'])")"
+   ```
+
+   `cf auth whoami --profile picky`로 토큰이 유효한지 먼저 확인합니다. `cf deploy`는 `cloudflare.config.ts`를 요구하므로 이 프로젝트에서는 쓰지 않습니다. 테스트와 배포가 같은 `wrangler.jsonc`를 읽어야 합니다.
+3. 새 마이그레이션이 있으면 `pnpm exec wrangler d1 migrations apply DB --remote`를 먼저 실행합니다.
+4. `pnpm run deploy`. 시크릿을 바꿀 때만 `pnpm exec wrangler deploy --secrets-file .secrets/worker-production.json`처럼 같은 버전에 함께 올립니다. 생략한 시크릿은 지워지지 않습니다.
+5. `curl https://api.picky.day/health`가 200인지, DNS를 바꿨다면 `picky-day`에서 `pnpm run check:distribution`도 통과하는지 확인하고 `unset CLOUDFLARE_API_TOKEN`.
+6. 문제가 있으면 되돌립니다. `pnpm exec wrangler deployments list`로 이전 버전 ID를 찾고 `pnpm exec wrangler rollback <version-id>`를 실행합니다. 롤백은 코드와 설정만 되돌리며 D1 마이그레이션은 되돌리지 않습니다.
+
+### 운영자가 계정을 확인하거나 지울 때
+
+관리자 HTTP API는 없습니다. 운영자는 Cloudflare 인증을 가진 상태에서 D1을 직접 조회합니다. 결과에는 개인정보가 있으니 필요한 열만 봅니다.
+
+```bash
+D1=90d892b1-b706-4dbe-872e-3a0a0a6fa63c
+cf d1 query "$D1" --profile picky --sql 'SELECT count(*) AS users FROM "user"'
+cf d1 query "$D1" --profile picky --sql 'SELECT id, createdAt FROM "user" WHERE email = ?' --params 'person@example.com'
+# 사용자의 요청으로 삭제할 때: account와 session은 외래 키로 함께 지워집니다.
+cf d1 query "$D1" --profile picky --sql 'DELETE FROM "user" WHERE id = ?' --params '<user id>'
+```
+
+특정 사용자를 모든 기기에서 로그아웃시키려면 `DELETE FROM "session" WHERE userId = ?`를 씁니다. 쿠키 캐시를 쓰지 않으므로 다음 요청부터 401입니다.
+
+### 공개 전 남은 일
+
+공개 전에는 `picky.day/privacy/`에 계정 데이터(이메일·이름·프로필 이미지·Google 계정 식별자), 세션의 IP·user-agent, Cloudflare 저장, 보관 기간과 삭제 방법을 반영해야 합니다. 현재 공개 정책은 이 계정 백엔드를 설명하지 않습니다. 운영 프로젝트의 미사용 OAuth 클라이언트·이전 승인 도메인도 점검한 뒤, [브랜드 검증](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)과 도메인 소유권 확인을 진행합니다. 기본 신원 범위만 쓰더라도 브랜드 표시 검증은 별개입니다. 계정 삭제 때 Google 재인증을 강제하는 것(예: `prompt=login` 또는 `max_age`)도 남은 일입니다.
+
+클라이언트를 붙일 때는 웹의 정확한 origin만 `ALLOWED_ORIGINS`에 추가하고 다시 배포합니다. 개인정보처리방침과 브랜드 준비까지 끝낸 뒤 운영 OAuth를 In production으로 전환합니다. 참고 문서: [D1 명령](https://developers.cloudflare.com/d1/wrangler-commands/), [Worker 시크릿](https://developers.cloudflare.com/workers/configuration/secrets/).
 
 ## 클라이언트를 붙일 때 알아 둘 점
 
 - 웹 클라이언트는 `credentials: "include"`로 `POST /api/auth/sign-in/social`을 부르고, 응답의 `url`로 브라우저를 보냅니다. 로그인이 끝나면 API 도메인 쿠키가 생기고 브라우저는 `callbackURL`로 돌아옵니다.
 - 상태 쿠키와 세션 쿠키는 `SameSite=Lax`입니다. `api.picky.day`와 다른 사이트(예: tailnet 주소로 열린 PWA)에서 cross-site `fetch`로 로그인을 시작하면 상태 쿠키도 저장되지 않아 Google 콜백부터 실패합니다. CORS origin만 추가해서 해결되지 않습니다. 같은 site의 프런트엔드를 쓰거나 API origin에서 로그인을 시작하고 별도 토큰 인계를 설계해야 합니다. Mac 앱과 PWA의 인계 방식은 아직 정하지 않았습니다.
+- `/api/me*` 쓰기 요청(DELETE, POST)도 같은 브라우저 계약을 따릅니다. 허용된 `Origin`이 있어야 하므로, 브라우저 origin이 없는 네이티브 Mac 클라이언트는 403 `origin_required`를 받습니다. 네이티브 인계와 CSRF 방어를 설계하기 전까지는 그대로 둡니다.
 - Mac 앱의 네이티브 로그인 인계가 정해지면 `Origin`이 없는 요청 정책(현재는 쓰기 요청 거부)을 함께 다시 정해야 합니다.
 
 ## 알려진 한계
 
 - Better Auth 1.7.10의 Google 코드 흐름은 토큰 엔드포인트에서 TLS로 직접 받은 ID 토큰의 서명과 `aud`를 다시 검증하지 않고 프로필을 읽습니다. 현재는 이 공급자 응답과 클라이언트 시크릿·PKCE로 보호한 코드 교환을 신뢰합니다. 직접 ID 토큰 제출은 별도로 차단했으며, 독립적인 ID 토큰 검증을 구현했다고 보장하지 않습니다.
 - 세션에는 Better Auth 기본대로 IP와 user-agent가 저장됩니다.
-- `get-session`에는 인증 경로의 기본 한도(분당 120회)를 적용합니다. `/api/me`는 Better Auth 경로가 아니라서 D1 rate limit 대상이 아닙니다.
+- 만료된 `verification` 행(끝내지 않은 로그인)과 `rateLimit` 행은 아직 자동으로 지우지 않습니다. 만료된 `session` 행도 그 쿠키가 다시 제시될 때만 지워지므로, 쓰지 않는 기기의 행(IP, user-agent 포함)은 정리 작업이 생기기 전까지 D1에 남습니다. cron 트리거가 없습니다.
+- 계정을 삭제해도 사용자의 Google 계정에 있는 Picky 접근 권한은 취소되지 않습니다. Google 토큰을 저장하지 않으므로 서버에서 취소할 수 없고, 사용자가 Google 계정 설정에서 직접 제거해야 합니다.
+- `/health`는 인증과 rate limit 없이 D1을 읽습니다.
+- `get-session`에는 인증 경로의 기본 한도(분당 120회)를 적용합니다. `/api/me`와 `/api/me/sessions*`는 Better Auth 경로가 아니라서 D1 rate limit 대상이 아닙니다. 모두 유효한 세션이 있어야 동작합니다.
+- 세션의 `updatedAt`은 Better Auth가 세션을 연장할 때(하루 간격)만 바뀝니다. 마지막 사용 시각으로 정확하지 않습니다.
 - `cf-connecting-ip`의 신뢰는 운영 Cloudflare 엣지에 한정됩니다. 로컬 Miniflare는 호출자가 넣은 이 헤더를 보존할 수 있으므로 로컬 서버를 외부에 노출하지 마세요.
 - `@cloudflare/vitest-pool-workers@0.23.0`은 `@cloudflare/vitest-plugin`으로 이름이 바뀌었고 더는 갱신되지 않습니다. 지정된 버전을 그대로 썼고, Vitest는 4.x에 고정했습니다. 번들된 workerd가 지원하는 최신 호환 날짜가 `2026-08-22`라서 `compatibility_date`를 그 값으로 두었습니다.

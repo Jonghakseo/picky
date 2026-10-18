@@ -66,7 +66,7 @@ Remote access is optional. Turning it off leaves local Picky use intact. The PWA
 
 `picky-backend/` is a separate pnpm project for a Cloudflare Workers API, Better Auth Google OAuth, and D1 authentication storage. It does not import the Pi runtime or own agent sessions. Its configuration and integration contract live in [the backend README](picky-backend/README.md).
 
-This foundation is not connected to the Mac app or the PWA. Their login UI, native token handoff, and remote-device authorization remain outside this preparation. Backend authentication stores identity and login sessions only; settings backup, model billing, and a managed tunnel proxy are not implemented. Preparing OAuth clients or a database does not authorize public deployment or a billing-plan change.
+The Worker runs at `https://api.picky.day` with Google sign-in and self-service account management (sessions per device, sign-out of other devices, account deletion). It is not connected to the Mac app or the PWA. Their login UI, native token handoff, and remote-device authorization remain outside this foundation. Backend authentication stores identity and login sessions only; settings backup, model billing, and a managed tunnel proxy are not implemented. The Google OAuth app stays in Testing until the privacy policy and brand verification are ready, and a billing-plan change needs a separate decision.
 
 ## 4. Main data flows
 

@@ -7,8 +7,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "This scene has the sales data selected and the Insert menu open. Hold the Push-to-Talk shortcut (Control + Option by default), say “Where do I click to see total sales by client?”, then release to send. If your permissions and screen-context settings allow it, your app and window, selected text, and a screenshot go with the request.",
-          "ko" : "매출표의 데이터 범위를 선택하고 삽입 메뉴를 연 장면이에요. 눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하고, 손을 떼면 보내요. 화면 정보 권한과 설정이 허용하면 앱과 창, 선택한 텍스트, 스크린샷이 요청에 함께 담겨요."
+          "en" : "Select the sales data and open the Insert menu. Hold the Push-to-Talk shortcut (Control + Option by default), say “Where do I click to see total sales by client?”, then release to send. With screen context allowed, your app and window, selected text, and a screenshot go with the question.",
+          "ko" : "매출표에서 데이터 범위를 선택하고 삽입 메뉴를 열어요. 눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하고, 손을 떼면 보내요. 화면 정보를 허용해 두면 보고 있는 앱과 창, 선택한 텍스트, 스크린샷이 질문과 함께 가요."
         },
         "media" : {
           "en" : "native-guide-voice-1-en.png",
@@ -17,8 +17,8 @@
       },
       {
         "caption" : {
-          "en" : "The cursor reply gives the Insert → Pivot table path, and a numbered card marks the menu item. Follow the guidance and click it yourself. The answer and its annotations depend on your question and screen.",
-          "ko" : "커서 옆 말풍선이 삽입 → 피벗 테이블 경로를 알려주고, 눌러야 할 메뉴 옆에 번호 카드가 붙어요. 안내를 보고 직접 눌러요. 답 내용과 표시는 질문과 화면에 따라 달라져요."
+          "en" : "The cursor reply gives the Insert → Pivot table path, and a numbered card marks the menu item. Follow it and click Pivot table.",
+          "ko" : "커서 옆 말풍선이 삽입 → 피벗 테이블 경로를 알려주고, 눌러야 할 메뉴 옆에 번호 카드가 붙어요. 안내를 따라 피벗 테이블을 눌러요."
         },
         "media" : {
           "en" : "native-guide-voice-2-en.png",
@@ -27,8 +27,8 @@
       },
       {
         "caption" : {
-          "en" : "After adding the fields in the pivot editor, ask again with the new screen: “Is this set up right?” Check Client in Rows, Sales in Values, and SUM, alongside the client totals. The spreadsheet and totals are a mockup with fictional data.",
-          "ko" : "피벗 편집기에 필드를 넣은 뒤 “이렇게 맞추면 돼?”라고 새 화면으로 다시 물어본 장면이에요. 행은 거래처, 값은 매출액, 집계는 합계로 맞춘 설정과 거래처별 결과를 확인해요. 스프레드시트와 집계 결과는 가상 데이터로 만든 목업이에요."
+          "en" : "After adding the fields in the pivot editor, ask again: “Is this set up right?” Check Client in Rows, Sales in Values, and SUM, alongside the client totals.",
+          "ko" : "피벗 편집기에 필드를 넣은 뒤 “이렇게 맞추면 돼?”라고 다시 물어봐요. 행은 거래처, 값은 매출액, 집계는 합계로 맞춘 설정과 거래처별 결과를 확인해요."
         },
         "media" : {
           "en" : "native-guide-voice-3-en.png",
@@ -53,8 +53,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Open Quick Input with its shortcut (double-tap Control by default). Type “Total sales by client?” and press Return. Screen context goes with the request according to your permissions and settings. Press Escape to close. The sales sheet is a mockup with fictional data.",
-          "ko" : "빠른 입력 단축키(기본값 Control 두 번)로 커서 옆 입력창을 열어요. “거래처별 매출 합계를 보려면 어디 눌러?”라고 쓰고 Return으로 보내요. 권한과 화면 정보 설정에 따라 화면 정보도 함께 가요. 닫으려면 Esc를 눌러요. 매출표는 가상 데이터로 만든 목업이에요."
+          "en" : "Open Quick Input with its shortcut (double-tap Control by default). Type “Total sales by client?” and press Return. Press Escape to close.",
+          "ko" : "빠른 입력 단축키(기본값 Control 두 번)로 커서 옆 입력창을 열어요. “거래처별 매출 합계를 보려면 어디 눌러?”라고 쓰고 Return으로 보내요. 닫으려면 Esc를 눌러요."
         },
         "media" : {
           "en" : "native-guide-quick-input-1-en.png",
@@ -135,8 +135,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open. The sales sheet is a mockup with fictional data.",
-          "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하면서 거래처 열 제목을 둘러싸요. 클릭하면 점이, 드래그하면 자유 곡선이 남아요. 빠른 입력 중에도 그릴 수 있어요. 매출표는 가상 데이터로 만든 목업이에요."
+          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open.",
+          "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하면서 거래처 열 제목을 둘러싸요. 클릭하면 점이, 드래그하면 자유 곡선이 남아요. 빠른 입력 중에도 그릴 수 있어요."
         },
         "media" : {
           "en" : "native-guide-ink-mark-1-en.png",

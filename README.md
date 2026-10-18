@@ -14,7 +14,7 @@
   <a href="./README.ko.md">한국어</a>
 </p>
 
-**“Where do I click?”**
+**Skip the screenshot. Just ask.**
 
 Picky is a Mac app for asking about what is on your screen. Stuck on a busy screen? Mark what you mean and ask by voice or text. Read the answer next to the spot you need.
 
@@ -22,25 +22,23 @@ Picky is a Mac app for asking about what is on your screen. Stuck on a busy scre
   <img src="./assets/screenshots/en/01-hero.jpg" alt="“Where do I click?” Picky marks Pivot table in a spreadsheet menu with a numbered card and replies beside the cursor" width="880" />
 </p>
 
-“Where do I click to see total sales by client?” Ask what you are actually stuck on. Screen context goes with your request according to your permissions and settings.
+“Where do I click to see total sales by client?” Ask what you are actually stuck on.
 
-Hand off longer work, such as comparing documents, while you continue. Ask for a **Pickle** when you want a separate work conversation. Check its progress from the Dock, add instructions, or stop it in the same conversation. For product code work, you can choose whether to hand it to a Pickle.
+Hand off longer work, such as comparing documents, while you continue. Ask for a **Pickle** when you want a separate work conversation. Check its progress from the Dock, add instructions, or stop it in the same conversation.
 
 ## A quick tour
 
-Illustrative screens use sample data. The spreadsheet is a mockup.
-
-[Step-by-step guides with GIFs and screenshots](docs/guides/en/README.md), from first use to advanced workflows. These are the same guides included in Picky Hub.
+[Step-by-step guides with GIFs and screenshots](docs/guides/en/README.md), from first use to advanced workflows.
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src="./assets/screenshots/en/02-voice.jpg" alt="“Ask right on a busy screen” A voice question asking where to click to group a sales sheet by client" />
-      <p><b>Ask right on a busy screen.</b> Hold the Push-to-Talk shortcut (Control + Option by default), speak, and release to send. Screen context depends on permissions and settings.</p>
+      <p><b>Ask right on a busy screen.</b> Hold Control + Option, speak, and release to send.</p>
     </td>
     <td width="50%" valign="top">
       <img src="./assets/screenshots/en/03-annotate.jpg" alt="“Answers on the screen” A numbered card next to Pivot table in the Insert menu, with a reply beside the cursor" />
-      <p><b>Answers on the screen.</b> A numbered card attaches beside the menu item to click, and a bubble beside the cursor explains the next step. You do the clicking.</p>
+      <p><b>Answers on the screen.</b> A numbered card attaches beside the menu item to click, and a bubble beside the cursor explains the next step.</p>
     </td>
   </tr>
   <tr>
@@ -50,13 +48,13 @@ Illustrative screens use sample data. The spreadsheet is a mockup.
     </td>
     <td width="50%" valign="top">
       <img src="./assets/screenshots/en/05-conversation.jpg" alt="“Include this condition too.” A request in the same quote conversation to compare totals for two revisions" />
-      <p><b>“Include this condition too.”</b> “Compare the total for two revisions.” Add a missing condition in the same conversation.</p>
+      <p><b>“Include this condition too.”</b> Missed a condition? Add it in the same conversation, like “Compare the total for two revisions.”</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="./assets/screenshots/en/06-quick-input.jpg" alt="“Type when you can’t talk” Quick Input beside the cursor over a sales sheet, asking how to see total sales by client" />
-      <p><b>Type when you can’t talk.</b> Open Quick Input (double-tap Control by default) and type your question beside the cursor. Screen context depends on permissions and settings.</p>
+      <p><b>Type when you can’t talk.</b> Double-tap Control and type your question beside the cursor.</p>
     </td>
     <td width="50%" valign="top">
       <img src="./assets/screenshots/en/07-hub.jpg" alt="“Settings and AI usage” The production Hub Statistics page and settings sidebar" />
@@ -71,7 +69,7 @@ Illustrative screens use sample data. The spreadsheet is a mockup.
   <img src="./assets/screenshots/en/08-phone.jpg" alt="“Answer a waiting question from your phone” The phone task list and a question asking whether to include travel costs" width="880" />
 </p>
 
-The optional phone web app lets you check progress, answer questions, and send instructions to the same Picky and Pickle conversations while away from your Mac. Work continues to run on the Mac.
+The phone web app lets you check progress, answer questions, and send instructions to the same Picky and Pickle conversations while away from your Mac. Work continues to run on the Mac.
 
 Enable **Web access** in the Hub and pair your phone over your own Tailscale or Cloudflare connection. Web access is off by default, requires Picky to be running and the Mac awake, and uses no Picky-operated server. See [phone setup and usage](docs/user-manual.md#15-web-access-this-macs-browser-and-your-phone).
 

@@ -14,12 +14,13 @@ const images = lang === "ko" ? "/images/ko" : "/images";
 
 const copy = {
 	en: {
-		title: "Picky | Where do I click?",
-		description: "Stuck on a busy screen? Ask by voice or text right there. Read the answer next to the spot you need, and hand off longer work such as comparing documents.",
+		title: "Picky | Skip the screenshot. Just ask.",
+		description: "Skip the screenshot and the paste into another window. Ask by voice or text where you are, read the answer next to what you need to click, and hand off longer work such as comparing documents.",
 		headline: [
-			"“Where do I click?”"
+			"Skip the screenshot.",
+			"Just ask."
 		],
-		summary: "Stuck on a busy screen? Ask by voice or text right there. Read the answer next to the spot you need.",
+		summary: "Ask by voice or text about the screen in front of you. Picky looks at it with you and explains right away.",
 		nav: {
 			docs: "Docs",
 			guides: "Guides",
@@ -28,25 +29,23 @@ const copy = {
 		switchLabel: "한국어",
 		switchLang: "ko",
 		download: "Download for macOS",
-		meta: "Apple silicon, macOS 14.2 or later. Updates install from inside the app.",
+		meta: "Apple silicon, macOS 14.2 or later",
 		heroAlt: "“Where do I click?” Picky marks Pivot table in a spreadsheet menu with a numbered card and replies beside the cursor",
 		intro: [
-			"“Where do I click to see total sales by client?” Mark the part you mean and ask.",
-			"Connect an AI account and allow the macOS permissions your features need. Your AI and voice services and tools may send data over the network and require sign-in or payment.",
-			"Illustrative screens use sample data. The spreadsheet is a mockup."
+			"“Where do I click to see total sales by client?”<br>Mark the part you mean and ask."
 		],
 		tour: [
 			{
 				file: "02-voice.jpg",
 				alt: "“Ask right on a busy screen” A voice question asking where to click to group a sales sheet by client",
 				title: "Ask right on a busy screen.",
-				body: "Hold the Push-to-Talk shortcut (Control + Option by default), speak, and release to send. Screen context depends on permissions and settings."
+				body: "Hold Control\u00a0+\u00a0Option, speak, and release to send."
 			},
 			{
 				file: "03-annotate.jpg",
 				alt: "“Answers on the screen” A numbered card next to Pivot table in the Insert menu, with a reply beside the cursor",
 				title: "Answers on the screen.",
-				body: "A numbered card attaches beside the menu item to click, and a bubble beside the cursor explains the next step. You do the clicking."
+				body: "A numbered card attaches beside the menu item to click, and a bubble beside the cursor explains the next step."
 			},
 			{
 				file: "04-pickles.jpg",
@@ -58,21 +57,21 @@ const copy = {
 				file: "05-conversation.jpg",
 				alt: "“Include this condition too.” A request in the same quote conversation to compare totals for two revisions",
 				title: "“Include this condition too.”",
-				body: "“Compare the total for two revisions.” Add a missing condition in the same conversation."
+				body: "Missed a condition? Add it in the same conversation, like “Compare the total for two revisions.”"
 			}
 		],
-		privacy: "Conversations are saved on your Mac. Data may be sent to the AI and voice services you use. <a href=\"/privacy/\">Privacy</a>",
+		privacy: "Conversations are saved on your Mac. <a href=\"/privacy/\">Privacy</a>",
 		footerDownload: "Download Picky",
 		privacyLink: "Privacy"
 	},
 	ko: {
-		title: "Picky | 여기서 뭘 눌러야 해?",
-		description: "복잡한 화면에서 막히면 그 자리에서 말이나 글로 물어보세요. 눌러야 할 곳 옆에서 답을 읽고, 자료 비교처럼 시간이 걸리는 일은 따로 맡길 수 있어요.",
+		title: "Picky | 캡처해서 붙여넣지 마세요. 그냥 물어보세요.",
+		description: "캡처해서 다른 창에 붙여넣지 말고, 보고 있는 화면에서 말이나 글로 물어보세요. 눌러야 할 곳 옆에서 답을 읽고, 자료 비교처럼 시간이 걸리는 일은 따로 맡길 수 있어요.",
 		headline: [
-			"“여기서 뭘",
-			"눌러야 해?”"
+			"캡처해서 붙여넣지 마세요.",
+			"그냥 물어보세요."
 		],
-		summary: "복잡한 화면에서 막히면 그 자리에서 말이나 글로 물어보세요. 눌러야 할 곳 옆에서 답을 읽을 수 있어요.",
+		summary: "보고 있는 화면에서 말이나 글로 물으면, 화면을 함께 보고 바로 설명해줘요.",
 		nav: {
 			docs: "문서",
 			guides: "가이드",
@@ -81,40 +80,38 @@ const copy = {
 		switchLabel: "English",
 		switchLang: "en",
 		download: "macOS용 다운로드",
-		meta: "Apple silicon, macOS 14.2 이상. 업데이트는 앱 안에서 설치해요.",
+		meta: "Apple silicon, macOS 14.2 이상",
 		heroAlt: "“여기서 뭘 눌러야 해?” Picky가 스프레드시트의 피벗 테이블 메뉴에 번호 카드를 붙이고 커서 옆에서 답하는 화면",
 		intro: [
-			"“거래처별 매출 합계를 보려면 어디 눌러?” 막힌 곳을 표시하고 바로 물어보세요.",
-			"시작하려면 AI 계정 연결과 필요한 macOS 권한이 있어야 해요. 선택한 AI·음성 서비스와 도구는 데이터를 외부로 보내거나 로그인·요금을 요구할 수 있어요.",
-			"예시 화면에는 가상 데이터를 썼어요. 스프레드시트는 목업이에요."
+			"“거래처별 매출 합계를 보려면 어디 눌러?”<br>막힌 곳을 표시하고 바로 물어보세요."
 		],
 		tour: [
 			{
 				file: "02-voice.jpg",
 				alt: "“복잡한 화면에서 바로 질문하세요” 매출표에서 거래처별 합계를 만드는 위치를 묻는 음성 질문이 표시된 화면",
 				title: "복잡한 화면에서 바로 질문하세요.",
-				body: "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 말하고, 손을 떼면 보내요. 화면 정보는 권한과 설정에 따라 함께 가요."
+				body: "Control\u00a0+\u00a0Option을 누른 채 말하고, 손을 떼면 바로 보내요."
 			},
 			{
 				file: "03-annotate.jpg",
 				alt: "“답은 화면 위에 바로” 삽입 메뉴의 피벗 테이블 항목 옆 번호 카드와 커서 옆 답변",
 				title: "답은 화면 위에 바로.",
-				body: "눌러야 할 메뉴 항목 옆에 번호 카드가 붙고, 커서 옆 말풍선이 다음 단계를 알려줘요. 누르는 건 직접 해요."
+				body: "눌러야 할 메뉴 항목 옆에 번호 카드가 붙고, 커서 옆 말풍선이 다음 단계를 알려줘요."
 			},
 			{
 				file: "04-pickles.jpg",
 				alt: "“조사는 맡겨두고, 문서는 계속 쓰세요” 견적 비교가 도크에서 실행되는 동안 촬영 준비 메모가 열린 화면",
 				title: "조사는 맡겨두고, 문서는 계속 쓰세요.",
-				body: "견적서의 추가 비용 비교를 Pickle에 맡겨보세요. 진행 상황은 도크에 두고, 촬영 준비 메모는 계속 쓸 수 있어요."
+				body: "견적서의 추가 비용 비교를 Pickle에 맡겨보세요. 진행 상황은 도크에서 보고, 촬영 준비 메모는 계속 쓰세요."
 			},
 			{
 				file: "05-conversation.jpg",
 				alt: "“이 조건도 추가해줘.” 견적 비교 대화에 수정 2회 기준으로 다시 계산해 달라는 요청을 보낸 화면",
 				title: "“이 조건도 추가해줘.”",
-				body: "“수정 2회 기준으로 비교해줘.” 빠뜨린 조건이 있으면 같은 대화에서 추가로 요청해요."
+				body: "빠뜨린 조건이 있으면 같은 대화에서 “수정\u00a02회\u00a0기준으로\u00a0비교해줘.”라고 덧붙여요."
 			}
 		],
-		privacy: "대화는 내 Mac에 저장돼요. AI·음성 서비스 이용 시 데이터가 전송될 수 있어요. <a href=\"/ko/privacy/\">개인정보 처리 안내</a>",
+		privacy: "대화는 내 Mac에 저장돼요. <a href=\"/ko/privacy/\">개인정보 처리 안내</a>",
 		footerDownload: "Picky 다운로드",
 		privacyLink: "개인정보 처리 안내"
 	}

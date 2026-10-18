@@ -214,8 +214,8 @@ function generateGuides() {
 
 		const intro =
 			lang === "en"
-				? "The same short guides you find in Picky Hub. Each one shows a single feature in a few steps."
-				: "Picky Hub에 있는 짧은 가이드를 모았어요. 가이드마다 기능 하나를 몇 단계로 보여 줘요.";
+				? "Learn one feature at a time in a few steps, from asking by voice to Pickles and phone access."
+				: "말로 묻기부터 Pickle, 폰 연결까지 기능 하나씩 몇 단계로 따라 해 보세요.";
 		const list = Object.entries(GUIDE_LEVELS)
 			.map(([level, label]) => {
 				const items = catalog.filter((g) => g.level === level);

@@ -12,7 +12,7 @@ Circle a column heading while you ask to show which field you want to group by.
 
 ## 1
 
-Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open. The sales sheet is a mockup with fictional data.
+Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open.
 
 ![An ink stroke circling the Client heading in the sales sheet, with a voice question bubble](../../../Picky/Resources/HubGuides/native-guide-ink-mark-1-en.png)
 

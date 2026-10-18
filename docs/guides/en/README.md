@@ -1,6 +1,6 @@
 # Picky guides
 
-Picky is a Mac app for asking about what is on your screen. Mark what you mean, ask by voice or text, and hand off longer work while you keep going. Read the same instructions, GIFs, and screenshots as the in-app guides, also on [picky.day](https://picky.day/guides/).
+Picky is a Mac app for asking about what is on your screen. Mark what you mean, ask by voice or text, and hand off longer work while you keep going. You can also read them on [picky.day](https://picky.day/guides/).
 
 [한국어](../ko/README.md) · [Picky](https://picky.day)
 

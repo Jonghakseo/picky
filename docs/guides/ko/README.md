@@ -1,6 +1,6 @@
 # Picky 가이드
 
-Picky는 보고 있는 화면에서 바로 묻는 Mac 앱이에요. 궁금한 곳을 표시하고 말이나 글로 물어보고, 오래 걸리는 일은 맡겨두고 내 일을 이어가요. 앱의 가이드와 같은 설명·GIF·스크린샷을 [picky.day](https://picky.day/ko/guides/)에서도 볼 수 있어요.
+Picky는 보고 있는 화면에서 바로 묻는 Mac 앱이에요. 궁금한 곳을 표시하고 말이나 글로 물어보고, 오래 걸리는 일은 맡겨두고 내 일을 이어가요. [picky.day](https://picky.day/ko/guides/)에서도 볼 수 있어요.
 
 [English](../en/README.md) · [Picky](https://picky.day/ko/)
 

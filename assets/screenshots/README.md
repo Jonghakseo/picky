@@ -4,7 +4,7 @@ The English and Korean JPEGs show production Picky components rendered with mock
 
 ## Copy source
 
-[`copy.json`](copy.json) holds the bilingual titles and captions embedded in the images. Keep it consistent with [the product positioning guide](../../design/UX_WRITING.md), the README captions, and the landing page. Voice and screen context remain subject to permissions and settings. Local execution does not imply offline models, and phone access requires a configured connection and an awake Mac with Picky running.
+[`copy.json`](copy.json) holds the bilingual titles and captions embedded in the images. Keep it consistent with [the product positioning guide](../../design/UX_WRITING.md), the README captions, and the landing page. Captions say what the user gets and how to do it. Leave out how the images are made (sample data, the spreadsheet mockup, staging), setup conditions, and disclaimers. Setup conditions belong in Getting started, the privacy notice, and the README body. Never claim more than the product does.
 
 The tracked renderer is [`tools/product-content`](../../tools/product-content/README.md). It reads this copy file directly, renders both languages from production components with sample data over a staged desktop and a spreadsheet mockup, and writes 1920×1200 JPEGs. Nothing is published by default: `export.py` builds a tree under `build/product-content/export/` and only `export.py --apply` copies it into `assets/screenshots/` and `picky-day/public/images/`. The README there lists what is real, staged, and sample data, the Debug build and Chrome it needs, and the exact commands.
 

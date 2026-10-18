@@ -63,6 +63,29 @@ Hand off longer work, such as comparing documents, while you continue. Ask for a
   </tr>
 </table>
 
+## From a quick question to real code changes
+
+Get quick answers on the spot, hand coding work to a Pickle per project, and review the diff in Picky.
+
+<p align="center">
+  <img src="./assets/screenshots/en/09-review.jpg" alt="Picky review window with a file tree, a TypeScript diff, and a line comment asking to cap retries at three" width="880" />
+</p>
+
+<b>Review the diff in Picky.</b> Click the line counts (+39 −3) at the top of a Pickle conversation to open it. Fold the files you have checked, comment from the line-number gutter, and send every comment with Send to Pickle.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/screenshots/en/10-projects.jpg" alt="Picky Dock with Shop, Payments, and Handbook groups beside a finished coding Pickle with its branch and line counts" />
+      <p><b>Every project, at the same time.</b> Create a New Group from the Dock’s <code>+</code> and drag Pickles into it, or ask Picky to “group my shop Pickles.”</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/screenshots/en/11-terminal.jpg" alt="A Pickle conversation with its Local Terminal open below, showing three passing tests" />
+      <p><b>Check it yourself in the terminal below.</b> Open or close it with the terminal button in the input box or <kbd>⌘E</kbd>, and drag the bar above it to resize.</p>
+    </td>
+  </tr>
+</table>
+
 ## Answer a waiting question from your phone
 
 <p align="center">

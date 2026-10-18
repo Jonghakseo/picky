@@ -60,6 +60,34 @@ const copy = {
 				body: "Missed a condition? Add it in the same conversation, like “Compare the total for two revisions.”"
 			}
 		],
+		codingLink: "See how coding work runs \u2193",
+		coding: {
+			title: "From a quick question to real code changes",
+			lead: "Get quick answers on the spot, hand coding work to a Pickle per project, and review the diff in Picky.",
+			figures: [
+				{
+					file: "09-review.jpg",
+					wide: true,
+					alt: "Picky review window with a file tree, a TypeScript diff, and a line comment asking to cap retries at three",
+					title: "Review the diff in Picky.",
+					body: "Click the line counts (+39\u00a0\u22123) at the top of a Pickle conversation to open it. Fold the files you have checked, comment from the line-number gutter, and send every comment with Send to Pickle."
+				},
+				{
+					file: "10-projects.jpg",
+					wide: false,
+					alt: "Picky Dock with Shop, Payments, and Handbook groups beside a finished coding Pickle with its branch and line counts",
+					title: "Every project, at the same time.",
+					body: "Create a New Group from the Dock\u2019s <code>+</code> and drag Pickles into it, or ask Picky to \u201cgroup my shop Pickles.\u201d"
+				},
+				{
+					file: "11-terminal.jpg",
+					wide: false,
+					alt: "A Pickle conversation with its Local Terminal open below, showing three passing tests",
+					title: "Check it yourself in the terminal below.",
+					body: "Open or close it with the terminal button in the input box or <kbd>\u2318E</kbd>, and drag the bar above it to resize."
+				}
+			]
+		},
 		privacy: "Conversations are saved on your Mac. <a href=\"/privacy/\">Privacy</a>",
 		footerDownload: "Download Picky",
 		privacyLink: "Privacy"
@@ -111,6 +139,34 @@ const copy = {
 				body: "빠뜨린 조건이 있으면 같은 대화에서 “수정\u00a02회\u00a0기준으로\u00a0비교해줘.”라고 덧붙여요."
 			}
 		],
+		codingLink: "코드 작업은 이렇게 맡겨요 \u2193",
+		coding: {
+			title: "간단한 질문부터 실제 코드 작업까지",
+			lead: "질문은 바로 답하고, 코드 작업은 프로젝트별 Pickle에 맡긴 뒤 diff로 검토하세요.",
+			figures: [
+				{
+					file: "09-review.jpg",
+					wide: true,
+					alt: "파일 트리와 TypeScript diff, 재시도를 3번으로 줄여 달라는 줄 코멘트가 보이는 Picky 리뷰 창",
+					title: "고친 코드는 diff로 검토.",
+					body: "Pickle 대화 위쪽의 변경 줄 수(+39\u00a0\u22123)를 누르면 열려요. 확인한 파일은 접어 두고, 줄 번호 옆을 눌러 남긴 코멘트는 \u2018Pickle에 보내기\u2019로 한 번에 전달해요."
+				},
+				{
+					file: "10-projects.jpg",
+					wide: false,
+					alt: "쇼핑몰, 결제 API, 사내 문서 그룹이 있는 Picky 도크와 브랜치·변경 줄 수가 보이는 코딩 Pickle 대화",
+					title: "프로젝트마다, 동시에.",
+					body: "도크의 <code>+</code>에서 \u2018새 그룹\u2019을 만들고 Pickle을 끌어다 넣으세요. \u201c쇼핑몰 Pickle끼리 묶어줘\u201d처럼 Picky에게 정리를 맡겨도 돼요."
+				},
+				{
+					file: "11-terminal.jpg",
+					wide: false,
+					alt: "Pickle 대화 아래에 로컬 터미널이 열려 테스트 3개 통과가 보이는 화면",
+					title: "직접 확인은 바로 아래 터미널에서.",
+					body: "입력란의 터미널 버튼이나 <kbd>\u2318E</kbd>로 열고 닫아요. 터미널 위의 막대를 끌면 높이를 바꿀 수 있어요."
+				}
+			]
+		},
 		privacy: "대화는 내 Mac에 저장돼요. <a href=\"/ko/privacy/\">개인정보 처리 안내</a>",
 		footerDownload: "Picky 다운로드",
 		privacyLink: "개인정보 처리 안내"
@@ -212,6 +268,7 @@ const structuredData = {
 			<p class="hero-summary">{copy.summary}</p>
 			<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
 			<p class="meta"><span data-version></span>{copy.meta}</p>
+			<a class="coding-link" href="#coding">{copy.codingLink}</a>
 			<img class="hero-shot" src={`${images}/01-hero.jpg`} alt={copy.heroAlt} width="1600" />
 		</header>
 
@@ -231,6 +288,23 @@ const structuredData = {
 						</figure>
 					))
 				}
+			</section>
+
+			<section class="coding" id="coding">
+				<h2>{copy.coding.title}</h2>
+				<p class="coding-lead">{copy.coding.lead}</p>
+				<div class="coding-grid">
+					{
+						copy.coding.figures.map((item) => (
+							<figure class={item.wide ? "wide" : undefined}>
+								<img src={`${images}/${item.file}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
+								<figcaption>
+									<b>{item.title}</b> <Fragment set:html={item.body} />
+								</figcaption>
+							</figure>
+						))
+					}
+				</div>
 			</section>
 
 			<section class="privacy">

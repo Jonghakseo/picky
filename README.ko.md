@@ -63,6 +63,29 @@ Picky는 보고 있는 화면에서 바로 묻는 Mac 앱이에요. 복잡한 �
   </tr>
 </table>
 
+## 간단한 질문부터 실제 코드 작업까지
+
+질문은 바로 답하고, 코드 작업은 프로젝트별 Pickle에 맡긴 뒤 diff로 검토하세요.
+
+<p align="center">
+  <img src="./assets/screenshots/ko/09-review.jpg" alt="파일 트리와 TypeScript diff, 재시도를 3번으로 줄여 달라는 줄 코멘트가 보이는 Picky 리뷰 창" width="880" />
+</p>
+
+<b>고친 코드는 diff로 검토.</b> Pickle 대화 위쪽의 변경 줄 수(+39 −3)를 누르면 열려요. 확인한 파일은 접어 두고, 줄 번호 옆을 눌러 남긴 코멘트는 ‘Pickle에 보내기’로 한 번에 전달해요.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/screenshots/ko/10-projects.jpg" alt="쇼핑몰, 결제 API, 사내 문서 그룹이 있는 Picky 도크와 브랜치·변경 줄 수가 보이는 코딩 Pickle 대화" />
+      <p><b>프로젝트마다, 동시에.</b> 도크의 <code>+</code>에서 ‘새 그룹’을 만들고 Pickle을 끌어다 넣으세요. “쇼핑몰 Pickle끼리 묶어줘”처럼 Picky에게 정리를 맡겨도 돼요.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/screenshots/ko/11-terminal.jpg" alt="Pickle 대화 아래에 로컬 터미널이 열려 테스트 3개 통과가 보이는 화면" />
+      <p><b>직접 확인은 바로 아래 터미널에서.</b> 입력란의 터미널 버튼이나 <kbd>⌘E</kbd>로 열고 닫아요. 터미널 위의 막대를 끌면 높이를 바꿀 수 있어요.</p>
+    </td>
+  </tr>
+</table>
+
 ## 밖에서도, 기다리는 질문에 답하세요
 
 <p align="center">

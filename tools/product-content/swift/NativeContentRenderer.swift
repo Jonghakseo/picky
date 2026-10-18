@@ -351,7 +351,9 @@ struct ContentPoster<Content:View>: View {
         if !CommandLine.arguments.contains("--hub-only") {
             try await ContentRenderer.renderLayers(hub:hub)
             let states=try ContentRenderer.renderFrames(work:work)
-            try ContentRenderer.renderStills(states,copyFile:repo.appendingPathComponent("assets/screenshots/copy.json"),work:work)
+            let copyFile=repo.appendingPathComponent("assets/screenshots/copy.json")
+            try ContentRenderer.renderStills(states,copyFile:copyFile,work:work)
+            try await DevContentScenes.render(copyFile:copyFile,work:work)
         }
         do {
             try ContentRenderer.installGuideFrames(repo: repo, work: work, language: language)

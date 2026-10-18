@@ -66,6 +66,35 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
 .tour figcaption { margin-top: 0.75rem; color: var(--muted); }
 .tour figcaption b { color: var(--text); }
 
+.coding-link { margin-top: 0.25rem; color: var(--accent); font-size: 0.95rem; font-weight: 600; text-decoration: none; }
+.coding-link:hover { text-decoration: underline; }
+
+.coding {
+	margin: 5rem auto 0;
+	padding-top: 3.5rem;
+	border-top: 1px solid color-mix(in srgb, var(--muted) 28%, transparent);
+	scroll-margin-top: 1rem;
+}
+.coding h2 { text-align: center; font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.3; margin: 0; text-wrap: balance; }
+.coding-lead { text-align: center; color: var(--muted); max-width: 38rem; margin: 0.75rem auto 2.5rem; text-wrap: balance; }
+.coding-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+	gap: 2rem;
+}
+.coding figure { margin: 0; }
+.coding figure.wide { grid-column: 1 / -1; }
+.coding img { border-radius: 12px; background: var(--surface); }
+.coding figcaption { margin-top: 0.75rem; color: var(--muted); text-wrap: pretty; }
+.coding figcaption b { color: var(--text); }
+.coding code, .coding kbd { font-size: 0.9em; }
+.coding kbd {
+	font-family: inherit;
+	padding: 0.05em 0.35em;
+	border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+	border-radius: 5px;
+}
+
 .privacy { max-width: 44rem; margin: 3rem auto; color: var(--muted); text-align: center; }
 .privacy a { color: inherit; }
 

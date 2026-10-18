@@ -1,6 +1,6 @@
 import type { WebSocket } from "ws";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
-import { coreSettingMetadata, coreSettingPatch, CORE_SETTING_CLI_ENTRIES, isCoreSettingKey } from "../core-settings/cli-exposure.js";
+import { coreSettingMetadata, coreSettingPatch, CORE_SETTING_CLI_ENTRIES, isCliCoreSettingKey } from "../core-settings/cli-exposure.js";
 import type { CoreSettingsService } from "../core-settings/core-settings-service.js";
 import type { CoreSettingsValues } from "../core-settings/schema.js";
 import type { SettingsControlBroker } from "./settings-control-broker.js";
@@ -54,22 +54,22 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
       const coreEntries = CORE_SETTING_CLI_ENTRIES.map((entry) => coreSettingMetadata(entry.key, core));
       // The app lists only its own keys now; without the app the core keys still answer.
       const appEntries = await ctx.settingsControl.request({ action: "list", caller: command.caller })
-        .then((result) => (Array.isArray(result.entries) ? result.entries.filter((entry) => !isCoreSettingKey(String((entry as { key?: unknown }).key))) : []))
+        .then((result) => (Array.isArray(result.entries) ? result.entries.filter((entry) => !isCliCoreSettingKey(String((entry as { key?: unknown }).key))) : []))
         .catch(() => []);
       const entries = [...appEntries, ...coreEntries].sort((left, right) => listPosition(left) - listPosition(right));
       ack(command.id, { entries });
     },
     getPickySettings: async (command) => {
-      const core = isCoreSettingKey(command.key) ? await seededCoreSettings() : undefined;
-      if (core && isCoreSettingKey(command.key)) {
+      const core = isCliCoreSettingKey(command.key) ? await seededCoreSettings() : undefined;
+      if (core && isCliCoreSettingKey(command.key)) {
         ack(command.id, { key: command.key, value: core[command.key] });
         return;
       }
       ack(command.id, await ctx.settingsControl.request({ action: "get", key: command.key, caller: command.caller }));
     },
     setPickySettings: async (command) => {
-      const core = isCoreSettingKey(command.key) ? await seededCoreSettings() : undefined;
-      if (core && ctx.coreSettings && isCoreSettingKey(command.key)) {
+      const core = isCliCoreSettingKey(command.key) ? await seededCoreSettings() : undefined;
+      if (core && ctx.coreSettings && isCliCoreSettingKey(command.key)) {
         const { patch } = coreSettingPatch({
           key: command.key,
           value: command.value,

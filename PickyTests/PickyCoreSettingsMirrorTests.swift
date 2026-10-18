@@ -109,4 +109,39 @@ struct PickyCoreSettingsMirrorTests {
         #expect(harness.settings.mainAgentThinkingLevel == .medium)
         #expect(harness.settings.pickleAgentModelPattern == "anthropic/claude")
     }
+
+    @Test func mirrorsTheNameAndDisabledToolsTheDaemonStores() async {
+        let harness = MirrorHarness()
+        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
+        daemon["mainAgent.displayName"] = .string("Nori")
+        daemon["mainAgent.disabledBuiltinTools"] = .array([.string("picky_screen_overlay")])
+
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
+
+        #expect(harness.settings.mainAgentDisplayName == "Nori")
+        #expect(harness.settings.disabledBuiltinTools == [.screenOverlay])
+        #expect(harness.sent.isEmpty)
+
+        harness.settings.disabledBuiltinTools.insert(.readUserGuide)
+        await harness.mirror.settingsDidSave()
+        #expect(harness.sent.last?.value == .object([
+            "mainAgent.disabledBuiltinTools": .array([.string("picky_screen_overlay"), .string("read_picky_user_guide")]),
+        ]))
+    }
+
+    /// After a downgrade the daemon may hold values a newer build stored. A
+    /// save that did not touch those settings must not replace them.
+    @Test func leavesValuesThisAppCannotReadAloneWhenOtherSettingsChange() async {
+        let harness = MirrorHarness()
+        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
+        daemon["mainAgent.thinkingLevel"] = .string("ultra")
+        daemon["mainAgent.disabledBuiltinTools"] = .array([.string("newer_tool"), .string("picky_screen_overlay")])
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
+
+        harness.settings.mainAgentFastMode.toggle()
+        await harness.mirror.settingsDidSave()
+
+        #expect(harness.sent.map(\.type) == [.updateCoreSettings])
+        #expect(harness.sent.last?.value == .object(["mainAgent.fastMode": .bool(harness.settings.mainAgentFastMode)]))
+    }
 }

@@ -35,7 +35,7 @@ import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
-import { isCoreSettingKey } from "./features/core-settings/cli-exposure.js";
+import { isCliCoreSettingKey } from "./features/core-settings/cli-exposure.js";
 import { applyCoreSettingsToMainAgent } from "./features/core-settings/main-agent-settings.js";
 import { DebugControlBroker, DebugControlError } from "./features/debug/debug-control-broker.js";
 import { debugCommandHandlers } from "./features/debug/handlers.js";
@@ -980,7 +980,7 @@ export class AgentdServer {
    */
   /** Core settings come from the daemon's store once seeded; until then the app answers, as before step 1c. */
   private async readSettingValue(key: string): Promise<unknown> {
-    if (this.coreSettings && isCoreSettingKey(key)) {
+    if (this.coreSettings && isCliCoreSettingKey(key)) {
       await this.coreSettings.ready;
       const settings = this.coreSettings.snapshot().settings;
       if (settings) return settings[key];

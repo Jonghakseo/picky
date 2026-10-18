@@ -360,7 +360,7 @@ export class SessionSupervisor extends EventEmitter {
   mainAgentDisplayName(): string { return this.mainAgent.mainAgentDisplayName(); }
   async listMainAgentModels(): Promise<PickyMainAgentModelOption[]> { return this.mainAgent.listMainAgentModels(); }
   async setMainAgentModel(pattern: string): Promise<void> { await this.mainAgent.setMainAgentModel(pattern); }
-  async setDisabledBuiltinTools(names: readonly string[]): Promise<void> { await this.mainAgent.setDisabledBuiltinTools(names); }
+  async setDisabledBuiltinTools(names: readonly string[], options?: { restore?: boolean }): Promise<void> { await this.mainAgent.setDisabledBuiltinTools(names, options); }
   getTTSEnabled(): boolean { return this.mainAgent.getTTSEnabled(); }
   setTTSEnabled(enabled: boolean): void { this.mainAgent.setTTSEnabled(enabled); }
   onTTSEnabledChange(listener: (enabled: boolean) => void): () => void { return this.mainAgent.onTTSEnabledChange(listener); }

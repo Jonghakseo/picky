@@ -450,9 +450,21 @@ export class MainAgentCoordinator {
     }
   }
 
-  async setDisabledBuiltinTools(names: readonly string[]): Promise<void> {
+  /**
+   * `restore` is daemon startup, before the main agent has a handle: the stored
+   * set is the one the last run ended with, and the main session it left was
+   * created with it, so the session is kept. Once a handle exists it is a change.
+   */
+  async setDisabledBuiltinTools(names: readonly string[], options: { restore?: boolean } = {}): Promise<void> {
     const disabled = new Set(names.filter((name) => !RETIRED_PICKLE_CLI_CAPABILITIES.has(name)));
     const previous = this.disabledBuiltinTools;
+    if (options.restore && !this.mainHandle && !this.mainHandlePromise) {
+      this.disabledBuiltinTools = disabled;
+      this.deps.options.onDisabledBuiltinToolsChanged?.(disabled);
+      this.applyMainCustomTools(previous, disabled);
+      logAgentd("disabled builtin tools restored", { count: disabled.size });
+      return;
+    }
     const same = previous.size === disabled.size && [...disabled].every((name) => previous.has(name));
     this.disabledBuiltinTools = disabled;
     logAgentd("disabled builtin tools configured", { count: disabled.size, changed: same ? 0 : 1 });

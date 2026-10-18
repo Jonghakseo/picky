@@ -1,5 +1,29 @@
 import { z } from "zod";
+import { MainAgentNameError, normalizeMainAgentName } from "../../domain/main-agent-name.js";
 import { CommandBaseSchema, EventBaseSchema, ThinkingLevelSchema } from "../../protocol-base.js";
+
+function isValidMainAgentName(value: string): boolean {
+  try {
+    normalizeMainAgentName(value);
+    return true;
+  } catch (error) {
+    if (error instanceof MainAgentNameError) return false;
+    throw error;
+  }
+}
+
+/** Stored in the form `normalizeMainAgentName` returns, the same string the Mac app keeps. */
+const MainAgentDisplayNameSchema = z.string()
+  .refine(isValidMainAgentName, { message: "Invalid main agent display name" })
+  .transform((value) => normalizeMainAgentName(value));
+
+/**
+ * Built-in main-agent tools the user turned off. Kept as plain names, sorted and
+ * without repeats so the same set always compares equal; a name this build does
+ * not know may come from a newer one and is kept.
+ */
+const DisabledBuiltinToolsSchema = z.array(z.string().min(1).max(200)).max(100)
+  .transform((names) => [...new Set(names)].sort());
 
 /**
  * Settings the primary daemon owns from step 1c of docs/multi-platform-plan.md,
@@ -9,7 +33,8 @@ import { CommandBaseSchema, EventBaseSchema, ThinkingLevelSchema } from "../../p
  *
  * Adding a key: add it here, run `pnpm --dir agentd run gen:contracts` (the
  * Swift `PickyCoreSettingKey` list is generated from this object), and map it in
- * the Mac app's settings mirror.
+ * the Mac app's settings mirror. A key reaches `picky settings` only through an
+ * entry in `cli-exposure.ts`.
  */
 export const CoreSettingsValuesSchema = z.object({
   "mainAgent.model": z.string().max(500),
@@ -19,6 +44,8 @@ export const CoreSettingsValuesSchema = z.object({
   "pickleAgent.thinkingLevel": z.union([z.literal("automatic"), ThinkingLevelSchema]),
   "notifications.newPicklesNotifyMainOnCompletion": z.boolean(),
   "notifications.newPicklesNotifyMacOSOnCompletion": z.boolean(),
+  "mainAgent.displayName": MainAgentDisplayNameSchema,
+  "mainAgent.disabledBuiltinTools": DisabledBuiltinToolsSchema,
 }).strict();
 export type CoreSettingsValues = z.infer<typeof CoreSettingsValuesSchema>;
 export type CoreSettingKey = keyof CoreSettingsValues;

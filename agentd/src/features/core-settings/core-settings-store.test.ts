@@ -13,6 +13,8 @@ const appValues: CoreSettingsValues = {
   "pickleAgent.thinkingLevel": "automatic",
   "notifications.newPicklesNotifyMainOnCompletion": true,
   "notifications.newPicklesNotifyMacOSOnCompletion": false,
+  "mainAgent.displayName": "Picky",
+  "mainAgent.disabledBuiltinTools": [],
 };
 
 let dir: string;
@@ -53,10 +55,18 @@ describe("CoreSettingsStore", () => {
     expect(await store.update({ "mainAgent.thinkingLevel": "high" })).toMatchObject({ revision: 2, settings: { "mainAgent.thinkingLevel": "high" } });
     expect((await store.update({ "mainAgent.thinkingLevel": "high" })).revision).toBe(2);
     await expect(store.update({ "mainAgent.thinkingLevel": "extreme" } as never)).rejects.toThrow();
+    await expect(store.update({ "mainAgent.displayName": "   " })).rejects.toThrow();
     await expect(store.update({ "hud.dockVisible": true } as never)).rejects.toThrow();
 
+    // A name is stored the way both apps normalize it, and the same tools listed
+    // in another order or twice are the same setting.
+    expect((await store.update({ "mainAgent.displayName": "  Nori " })).settings?.["mainAgent.displayName"]).toBe("Nori");
+    const tools = await store.update({ "mainAgent.disabledBuiltinTools": ["read_picky_user_guide", "picky_screen_overlay", "read_picky_user_guide"] });
+    expect(tools).toMatchObject({ revision: 4, settings: { "mainAgent.disabledBuiltinTools": ["picky_screen_overlay", "read_picky_user_guide"] } });
+    expect((await store.update({ "mainAgent.disabledBuiltinTools": ["read_picky_user_guide", "picky_screen_overlay"] })).revision).toBe(4);
+
     const persisted = JSON.parse(await readFile(file, "utf8")) as { revision: number; settings: CoreSettingsValues };
-    expect(persisted.revision).toBe(2);
+    expect(persisted.revision).toBe(4);
     expect(persisted.settings["mainAgent.thinkingLevel"]).toBe("high");
   });
 

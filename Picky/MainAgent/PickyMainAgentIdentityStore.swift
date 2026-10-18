@@ -13,6 +13,11 @@
 //    connection (`syncState`). An ACK means the daemon holds the value for its
 //    next run, not that the model has said it.
 //
+//  The primary daemon also stores the name as a core setting
+//  (docs/multi-platform-plan.md section 5.3): `PickyCoreSettingsMirror` sends
+//  a saved name there, and a name the daemon reports comes back through the
+//  mirrored settings file like any other save.
+//
 //  File writes go through `PickySettingsPersistenceCoordinator` (FIFO, strict
 //  load, atomic write). This store never writes the file itself.
 //

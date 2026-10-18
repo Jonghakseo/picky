@@ -1,0 +1,112 @@
+//
+//  PickyCoreSettingsMirrorTests.swift
+//  PickyTests
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+private final class MirrorHarness {
+    var settings = PickySettings.defaults(seedDefaultWorkspace: false)
+    var sent: [PickyCommandEnvelope] = []
+    private(set) var mirror: PickyCoreSettingsMirror!
+
+    init() {
+        mirror = PickyCoreSettingsMirror(
+            sendCommand: { [unowned self] command in sent.append(command) },
+            loadSettings: { [unowned self] in settings },
+            // Production posts `.pickySettingsDidSave` after the write; the app
+            // forwards it to the mirror the same way.
+            persist: { [unowned self] mutation in
+                try mutation(&settings)
+                await mirror.settingsDidSave()
+            }
+        )
+    }
+
+    func daemonSnapshot(revision: Int, _ values: [String: JSONValue]?) -> PickyCoreSettingsSnapshot {
+        PickyCoreSettingsSnapshot(revision: revision, settings: values)
+    }
+}
+
+@MainActor
+struct PickyCoreSettingsMirrorTests {
+    @Test func handsTheAppValuesToADaemonThatHasNone() async {
+        let harness = MirrorHarness()
+        harness.settings.mainAgentModelPattern = "openai-codex/gpt-5.5"
+        harness.settings.notifications.notifyMainOnCompletionForNewPickles = true
+
+        await harness.mirror.connected()
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 0, nil))
+
+        #expect(harness.sent.map(\.type) == [.getCoreSettings, .seedCoreSettings])
+        guard case .object(let seeded) = harness.sent.last?.value else {
+            Issue.record("seed carried no values")
+            return
+        }
+        #expect(Set(seeded.keys) == Set(PickyCoreSettingKey.allCases.map(\.rawValue)))
+        #expect(seeded["mainAgent.model"] == .string("openai-codex/gpt-5.5"))
+        #expect(seeded["notifications.newPicklesNotifyMainOnCompletion"] == .bool(true))
+    }
+
+    @Test func mirrorsTheDaemonValuesWithoutSendingThemBack() async {
+        let harness = MirrorHarness()
+        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
+        daemon["mainAgent.thinkingLevel"] = .string("high")
+        daemon["mainAgent.fastMode"] = .bool(true)
+        daemon["pickleAgent.thinkingLevel"] = .string("low")
+        daemon["notifications.newPicklesNotifyMacOSOnCompletion"] = .bool(true)
+
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 2, daemon))
+
+        #expect(harness.settings.mainAgentThinkingLevel == .high)
+        #expect(harness.settings.mainAgentFastMode)
+        #expect(harness.settings.pickleAgentThinkingLevel == .low)
+        #expect(harness.settings.notifications.notifyMacOSOnCompletionForNewPickles)
+        #expect(harness.sent.isEmpty)
+    }
+
+    @Test func sendsOnlyTheValuesTheUserChanged() async {
+        let harness = MirrorHarness()
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, PickyCoreSettingsMapping.values(from: harness.settings)))
+
+        harness.settings.mainAgentFastMode.toggle()
+        harness.settings.useConversationCard.toggle()
+        await harness.mirror.settingsDidSave()
+
+        #expect(harness.sent.map(\.type) == [.updateCoreSettings])
+        #expect(harness.sent.last?.value == .object(["mainAgent.fastMode": .bool(harness.settings.mainAgentFastMode)]))
+    }
+
+    @Test func ignoresAnOlderSnapshotUntilTheNextConnection() async {
+        let harness = MirrorHarness()
+        var newer = PickyCoreSettingsMapping.values(from: harness.settings)
+        newer["mainAgent.model"] = .string("newer/model")
+        var older = newer
+        older["mainAgent.model"] = .string("older/model")
+
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 5, newer))
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 4, older))
+        #expect(harness.settings.mainAgentModelPattern == "newer/model")
+
+        // A restarted daemon whose store was reset starts from revision 0 again.
+        await harness.mirror.connected()
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 0, nil))
+        #expect(harness.sent.map(\.type) == [.getCoreSettings, .seedCoreSettings])
+    }
+
+    @Test func keepsTheAppValueForALevelThisAppCannotRead() async {
+        let harness = MirrorHarness()
+        harness.settings.mainAgentThinkingLevel = .medium
+        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
+        daemon["mainAgent.thinkingLevel"] = .string("ultra")
+        daemon["pickleAgent.model"] = .string("anthropic/claude")
+
+        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
+
+        #expect(harness.settings.mainAgentThinkingLevel == .medium)
+        #expect(harness.settings.pickleAgentModelPattern == "anthropic/claude")
+    }
+}

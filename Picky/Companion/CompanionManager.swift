@@ -792,25 +792,8 @@ final class CompanionManager: ObservableObject {
             } catch {
                 print("⚠️ Failed to apply Pickle default cwd: \(error.localizedDescription)")
             }
-            do {
-                try await agentClient.send(PickyCommandEnvelope(
-                    type: .setMainAgentThinkingLevel,
-                    mainAgentThinkingLevel: settings.mainAgentThinkingLevel
-                ))
-                try await agentClient.send(PickyCommandEnvelope(type: .setMainAgentFastMode, enabled: settings.mainAgentFastMode))
-                print("🎛️ Picky thinking level and fast mode applied — \(settings.mainAgentThinkingLevel.rawValue), fast \(settings.mainAgentFastMode)")
-            } catch {
-                print("⚠️ Failed to apply Picky thinking level or fast mode: \(error.localizedDescription)")
-            }
-            do {
-                try await agentClient.send(PickyCommandEnvelope(
-                    type: .setMainAgentModel,
-                    mainAgentModelPattern: settings.mainAgentModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
-                ))
-                print("🎛️ Picky model applied — \(settings.mainAgentModelPattern.isEmpty ? "Pi default" : settings.mainAgentModelPattern)")
-            } catch {
-                print("⚠️ Failed to apply Picky model: \(error.localizedDescription)")
-            }
+            // The main agent's model, thinking level, and fast mode are core settings the
+            // daemon owns and applies itself; PickyCoreSettingsMirror sends edits to it.
             do {
                 try await agentClient.send(.setMainTaskModelPresets(settings.taskModelPresets.normalized.wirePresets))
                 // A changed main model also changes what automatic means for each level.

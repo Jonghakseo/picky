@@ -89,6 +89,8 @@ interface ComposeResult {
   pickleClassifier?: PickleClassifier;
   /** Primary daemon with a real main runtime only. Closed on shutdown so workers stop with the daemon. */
   mainTasks?: MainTaskService;
+  /** Primary daemon only: the settings it owns. */
+  coreSettings?: CoreSettingsStore;
 }
 
 export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
@@ -265,6 +267,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     : undefined;
   void pickleClassifier?.start();
 
+  const coreSettings = createCoreSettingsStore(config);
   const server = new AgentdServer({
     port: config.port,
     token: config.token,
@@ -281,7 +284,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     hubStatistics,
     pickleClassifier,
     usageLimits: createUsageLimitsService(config),
-    coreSettings: createCoreSettingsStore(config),
+    coreSettings,
     ...mainTaskServerOptions(mainTaskBundle),
   });
   appPickleBridgeRef.current = (request) => server.requestPickleBridgeFromApp(request);
@@ -296,6 +299,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     config,
     supervisor,
     server,
+    coreSettings,
     runtime,
     mainRuntime,
     cwdStabilization,

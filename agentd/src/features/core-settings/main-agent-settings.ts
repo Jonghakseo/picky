@@ -1,0 +1,50 @@
+import { logAgentd } from "../../local-log.js";
+import type { ThinkingLevel } from "../../protocol-base.js";
+import type { CoreSettingsStore } from "./core-settings-store.js";
+import type { CoreSettingsValues } from "./schema.js";
+
+/** What the core settings drive on the primary daemon: the values the main agent runs with. */
+export interface MainAgentSettingsPort {
+  setMainAgentModel(pattern: string): Promise<void>;
+  setMainAgentThinkingLevel(level: ThinkingLevel): Promise<void>;
+  setMainAgentFastMode(enabled: boolean): void;
+}
+
+/**
+ * Applies the main-agent core settings that differ from `previous` (all of them
+ * when there is no previous value: the first seed, or daemon startup). Each
+ * value is applied on its own, so one failure is logged without blocking the
+ * others; the stored value stays authoritative either way.
+ */
+export async function applyCoreSettingsToMainAgent(
+  port: MainAgentSettingsPort,
+  next: CoreSettingsValues,
+  previous?: CoreSettingsValues,
+): Promise<void> {
+  const changed = <Key extends keyof CoreSettingsValues>(key: Key) => previous === undefined || previous[key] !== next[key];
+  const attempt = async (key: keyof CoreSettingsValues, apply: () => Promise<void> | void) => {
+    if (!changed(key)) return;
+    try {
+      await apply();
+    } catch (error) {
+      logAgentd("core setting could not be applied", { key, error: error instanceof Error ? error.message : String(error) });
+    }
+  };
+  await attempt("mainAgent.model", () => port.setMainAgentModel(next["mainAgent.model"]));
+  await attempt("mainAgent.thinkingLevel", () => port.setMainAgentThinkingLevel(next["mainAgent.thinkingLevel"]));
+  await attempt("mainAgent.fastMode", () => port.setMainAgentFastMode(next["mainAgent.fastMode"]));
+}
+
+/**
+ * Daemon startup: once the store has loaded, its values win over the launch
+ * environment the Mac app derived from its own copy.
+ */
+export async function applyStoredCoreSettings(
+  store: Pick<CoreSettingsStore, "ready" | "snapshot"> | undefined,
+  port: MainAgentSettingsPort,
+): Promise<void> {
+  if (!store) return;
+  await store.ready;
+  const settings = store.snapshot().settings;
+  if (settings) await applyCoreSettingsToMainAgent(port, settings);
+}

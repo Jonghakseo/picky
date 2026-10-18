@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoadExtensionsResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult } from "./server.js";
-import { defaultAppSupportRoot } from "./artifact-store.js";
+import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
@@ -107,7 +107,7 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     mode,
     port: parseAgentdPort(mode, env.PICKY_AGENTD_PORT),
     token,
-    appSupportDir: env.PICKY_APP_SUPPORT_DIR ?? defaultAppSupportRoot(),
+    appSupportDir: env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ env }),
     defaultCwd: initialDefaultCwd,
     mainAgentCwd: env.PICKY_MAIN_AGENT_CWD ?? initialDefaultCwd,
     mainAgentThinkingLevel: parseThinkingLevel(env.PICKY_MAIN_AGENT_THINKING_LEVEL, { fallback: "medium", label: "main" }) ?? "medium",

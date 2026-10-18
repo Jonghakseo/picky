@@ -25,7 +25,7 @@ Picky 앱은 텔레메트리나 사용 분석 데이터를 보내지 않아요. 
 - 브라우저, 운영체제, 기기 종류, 화면 크기
 - 다운로드 버튼 클릭과 어느 버튼을 눌렀는지
 
-Google Analytics는 재방문을 구분하려고 `_ga`, `_ga_<ID>`라는 퍼스트파티 쿠키를 저장해요. 최대 2년 동안 유지돼요. 광고 기능, Google 신호, 교차 사이트 추적은 쓰지 않고, 분석 데이터를 다른 데이터와 결합하지 않아요. 이벤트 데이터는 Google Analytics 기본 보관 기간인 2개월 동안 보관돼요.
+Google Analytics는 재방문을 구분하려고 `_ga`, `_ga_<ID>`라는 퍼스트파티 쿠키를 저장해요. 최대 2년 동안 유지돼요. 광고 기능, Google 신호, 교차 사이트 추적은 쓰지 않고, 분석 데이터를 다른 데이터와 결합하지 않아요. Google Analytics는 이벤트 데이터를 14개월 동안, 방문자 식별자에 연결된 데이터를 마지막 방문 후 14개월 동안 보관해요.
 
 Google의 처리 방식은 [Google 서비스를 사용하는 사이트 또는 앱의 정보를 Google이 사용하는 방법](https://policies.google.com/technologies/partner-sites?hl=ko)에 있어요. 수집을 원하지 않으면 `picky.day` 쿠키를 차단하거나, 콘텐츠 차단기를 쓰거나, [Google 애널리틱스 차단 브라우저 부가기능](https://tools.google.com/dlpage/gaoptout?hl=ko)을 설치해요.
 

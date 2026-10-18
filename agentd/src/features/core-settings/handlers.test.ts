@@ -18,6 +18,8 @@ const values: CoreSettingsValues = {
   "pickleAgent.thinkingLevel": "automatic",
   "notifications.newPicklesNotifyMainOnCompletion": false,
   "notifications.newPicklesNotifyMacOSOnCompletion": false,
+  "mainAgent.displayName": "Picky",
+  "mainAgent.disabledBuiltinTools": [],
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;
 const socket = {} as WebSocket;

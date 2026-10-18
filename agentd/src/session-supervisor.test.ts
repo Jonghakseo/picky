@@ -1852,6 +1852,26 @@ describe("SessionSupervisor", () => {
     await expect(handle!.followUp({ text: "deferred cron input", imagePaths: [] })).rejects.toThrow(/disposed/);
   });
 
+  it("resumes the stored main session when startup restores a tool the user turned off", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-restore-disabled-tools-"));
+    const store = new SessionStore(dir);
+    await store.saveMainAgentState({ sessionFilePath: "/tmp/main-pi-session.jsonl", cwd: "/tmp/project", messages: [] });
+    const mainRuntime = new ToolRegistryRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), store, {
+      mainRuntime,
+      mainCustomToolsBuilder: (disabled) =>
+        disabled.has("read_picky_user_guide") ? [] : [{ name: "read_picky_user_guide" } as never],
+    });
+    await supervisor.load();
+
+    // The stored set is the one the last run ended with, so the session it left still fits it.
+    await supervisor.setDisabledBuiltinTools(["read_picky_user_guide"], { restore: true });
+    await supervisor.route(context("재시작 후 질문"));
+
+    expect(mainRuntime.resumeCalls).toEqual([{ sessionFilePath: "/tmp/main-pi-session.jsonl", cwd: "/tmp/project", sessionId: "picky" }]);
+    expect(mainRuntime.registries.at(-1)).toEqual([]);
+  });
+
   it("drops DSL overlays after the turn context is replaced", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-dsl-stale-context-"));
     const mainRuntime = new ManualRuntime();
@@ -9988,6 +10008,14 @@ class ManualHandle implements RuntimeSessionHandle {
   }
   emit(event: RuntimeEvent): void {
     for (const listener of this.listeners) listener(event);
+  }
+}
+
+class ToolRegistryRuntime extends ResumableRuntime {
+  registries: string[][] = [];
+
+  setCustomTools(tools: Array<{ name: string }>): void {
+    this.registries.push(tools.map((tool) => tool.name));
   }
 }
 

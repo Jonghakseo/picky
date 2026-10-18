@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { logAgentd } from "../../local-log.js";
 import type { ThinkingLevel } from "../../protocol-base.js";
 import type { CoreSettingsStore } from "./core-settings-store.js";
@@ -9,6 +10,9 @@ export interface MainAgentSettingsPort {
   setMainAgentModel(pattern: string): Promise<void>;
   setMainAgentThinkingLevel(level: ThinkingLevel): Promise<void>;
   setMainAgentFastMode(enabled: boolean): void;
+  setMainAgentDisplayName(name: string): void;
+  /** `restore`: startup only, the set the last run ended with, which the stored main session was created with. */
+  setDisabledBuiltinTools(names: readonly string[], options?: { restore?: boolean }): Promise<void>;
 }
 
 /**
@@ -16,14 +20,19 @@ export interface MainAgentSettingsPort {
  * when there is no previous value: the first seed, or daemon startup). Each
  * value is applied on its own, so one failure is logged without blocking the
  * others; the stored value stays authoritative either way.
+ *
+ * At `startup` the disabled tools are restored rather than changed: turning a
+ * tool off starts a new main session, but at startup the stored session already
+ * belongs to the stored set.
  */
 export async function applyCoreSettingsToMainAgent(
   port: MainAgentSettingsPort,
   next: CoreSettingsValues,
   previous?: CoreSettingsValues,
+  options: { startup?: boolean } = {},
 ): Promise<CoreSettingsApplyFailure[]> {
   const failures: CoreSettingsApplyFailure[] = [];
-  const changed = <Key extends keyof CoreSettingsValues>(key: Key) => previous === undefined || previous[key] !== next[key];
+  const changed = <Key extends keyof CoreSettingsValues>(key: Key) => previous === undefined || !isDeepStrictEqual(previous[key], next[key]);
   const attempt = async (key: keyof CoreSettingsValues, apply: () => Promise<void> | void) => {
     if (!changed(key)) return;
     try {
@@ -37,6 +46,8 @@ export async function applyCoreSettingsToMainAgent(
   await attempt("mainAgent.model", () => port.setMainAgentModel(next["mainAgent.model"]));
   await attempt("mainAgent.thinkingLevel", () => port.setMainAgentThinkingLevel(next["mainAgent.thinkingLevel"]));
   await attempt("mainAgent.fastMode", () => port.setMainAgentFastMode(next["mainAgent.fastMode"]));
+  await attempt("mainAgent.displayName", () => port.setMainAgentDisplayName(next["mainAgent.displayName"]));
+  await attempt("mainAgent.disabledBuiltinTools", () => port.setDisabledBuiltinTools(next["mainAgent.disabledBuiltinTools"], { restore: options.startup === true }));
   return failures;
 }
 
@@ -51,5 +62,5 @@ export async function applyStoredCoreSettings(
   if (!store) return;
   await store.ready;
   const settings = store.snapshot().settings;
-  if (settings) await applyCoreSettingsToMainAgent(port, settings);
+  if (settings) await applyCoreSettingsToMainAgent(port, settings, undefined, { startup: true });
 }

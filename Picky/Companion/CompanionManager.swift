@@ -792,24 +792,15 @@ final class CompanionManager: ObservableObject {
             } catch {
                 print("⚠️ Failed to apply Pickle default cwd: \(error.localizedDescription)")
             }
-            // The main agent's model, thinking level, and fast mode are core settings the
-            // daemon owns and applies itself; PickyCoreSettingsMirror sends edits to it.
+            // The main agent's model, thinking level, fast mode, name, and disabled tools are
+            // core settings the daemon owns and applies itself; PickyCoreSettingsMirror sends
+            // edits to it. (PickyMainAgentIdentityStore still confirms a rename separately.)
             do {
                 try await agentClient.send(.setMainTaskModelPresets(settings.taskModelPresets.normalized.wirePresets))
                 // A changed main model also changes what automatic means for each level.
                 try await agentClient.send(PickyCommandEnvelope(type: .getMainTaskModelPresets))
             } catch {
                 print("⚠️ Failed to apply Task models: \(error.localizedDescription)")
-            }
-            do {
-                let disabledNames = settings.disabledBuiltinTools.map(\.rawValue).sorted()
-                try await agentClient.send(PickyCommandEnvelope(
-                    type: .setDisabledBuiltinTools,
-                    disabledBuiltinTools: disabledNames
-                ))
-                print("🏛️ Picky disabled built-in tools applied — \(disabledNames.isEmpty ? "<none>" : disabledNames.joined(separator: ","))")
-            } catch {
-                print("⚠️ Failed to apply disabled built-in tools: \(error.localizedDescription)")
             }
             do {
                 try await agentClient.send(PickyCommandEnvelope(

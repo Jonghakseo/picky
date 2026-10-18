@@ -19,6 +19,8 @@ const values: CoreSettingsValues = {
   "pickleAgent.thinkingLevel": "automatic",
   "notifications.newPicklesNotifyMainOnCompletion": true,
   "notifications.newPicklesNotifyMacOSOnCompletion": false,
+  "mainAgent.displayName": "Picky",
+  "mainAgent.disabledBuiltinTools": [],
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;
 const socket = {} as WebSocket;
@@ -96,6 +98,11 @@ describe("picky settings commands with daemon-owned core settings", () => {
 
     await handlers.getPickySettings({ ...base, id: "c2", type: "getPickySettings", key: "cursor.visible" });
     expect(appRequests).toEqual([{ action: "get", key: "cursor.visible", caller: undefined }]);
+
+    // A core key without a CLI entry is not a `picky settings` key; the app answers as it always has.
+    await handlers.getPickySettings({ ...base, id: "c3", type: "getPickySettings", key: "mainAgent.displayName" });
+    await handlers.setPickySettings({ ...base, id: "c4", type: "setPickySettings", key: "mainAgent.disabledBuiltinTools", value: [] });
+    expect(appRequests.slice(1).map((request) => `${request.action}:${request.key}`)).toEqual(["get:mainAgent.displayName", "set:mainAgent.disabledBuiltinTools"]);
   });
 
   it("stores, applies, and broadcasts a core key set, reporting the result the CLI prints", async () => {

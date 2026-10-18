@@ -9,6 +9,8 @@
     "pickleAgent.model": "",
     "pickleAgent.thinkingLevel": "automatic",
     "notifications.newPicklesNotifyMainOnCompletion": true,
-    "notifications.newPicklesNotifyMacOSOnCompletion": false
+    "notifications.newPicklesNotifyMacOSOnCompletion": false,
+    "mainAgent.displayName": "Picky",
+    "mainAgent.disabledBuiltinTools": []
   }
 }

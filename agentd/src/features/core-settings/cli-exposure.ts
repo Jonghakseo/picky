@@ -1,6 +1,6 @@
 import { ThinkingLevelSchema } from "../../protocol-base.js";
 import { SettingsControlError } from "../settings/settings-control-broker.js";
-import { CORE_SETTING_KEYS, type CoreSettingKey, type CoreSettingsPatch, type CoreSettingsValues } from "./schema.js";
+import type { CoreSettingKey, CoreSettingsPatch, CoreSettingsValues } from "./schema.js";
 
 /**
  * How the `picky settings` commands and the main agent see the core settings
@@ -33,8 +33,9 @@ export const CORE_SETTING_CLI_ENTRIES: readonly CoreSettingCliEntry[] = [
   { key: "notifications.newPicklesNotifyMacOSOnCompletion", type: "bool", writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles send a macOS completion notification." },
 ];
 
-export function isCoreSettingKey(key: string): key is CoreSettingKey {
-  return (CORE_SETTING_KEYS as readonly string[]).includes(key);
+/** A core key `picky settings` reads and writes through the daemon. Other core keys stay out of the CLI. */
+export function isCliCoreSettingKey(key: string): key is CoreSettingKey {
+  return CORE_SETTING_CLI_ENTRIES.some((entry) => entry.key === key);
 }
 
 function entry(key: CoreSettingKey): CoreSettingCliEntry {

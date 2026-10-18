@@ -30,6 +30,8 @@ enum PickyCoreSettingsMapping {
         case .pickleAgentThinkingLevel: .string(settings.pickleAgentThinkingLevel.rawValue)
         case .notificationsNewPicklesNotifyMainOnCompletion: .bool(settings.notifications.notifyMainOnCompletionForNewPickles)
         case .notificationsNewPicklesNotifyMacOSOnCompletion: .bool(settings.notifications.notifyMacOSOnCompletionForNewPickles)
+        case .mainAgentDisplayName: .string(PickyMainAgentNamePolicy.displayName(settings.mainAgentDisplayName))
+        case .mainAgentDisabledBuiltinTools: .array(settings.disabledBuiltinTools.map(\.rawValue).sorted().map(JSONValue.string))
         }
     }
 
@@ -50,14 +52,28 @@ enum PickyCoreSettingsMapping {
                 settings.notifications.notifyMainOnCompletionForNewPickles = enabled
             case (.notificationsNewPicklesNotifyMacOSOnCompletion, .bool(let enabled)):
                 settings.notifications.notifyMacOSOnCompletionForNewPickles = enabled
+            case (.mainAgentDisplayName, .string(let raw)):
+                if let name = try? PickyMainAgentNamePolicy.normalize(raw) { settings.mainAgentDisplayName = name }
+            case (.mainAgentDisabledBuiltinTools, .array(let names)):
+                settings.disabledBuiltinTools = Set(names.compactMap { value -> PickyBuiltinTool? in
+                    guard case .string(let raw) = value else { return nil }
+                    return PickyBuiltinTool(rawValue: raw)
+                })
             default: continue
             }
         }
     }
 
-    /// The values in the app's copy that differ from the daemon's.
+    /// The values in the app's copy that differ from the daemon's, compared
+    /// with the daemon's values as this app reads them. A value this app cannot
+    /// represent, such as a level or tool name a newer build stored, is not
+    /// overwritten by a save that left that setting alone. Turning a tool on or
+    /// off here still sends only the tools this app knows.
     static func patch(from settings: PickySettings, daemon: [String: JSONValue]) -> [String: JSONValue] {
-        values(from: settings).filter { daemon[$0.key] != $0.value }
+        var daemonAsRead = settings
+        apply(daemon, to: &daemonAsRead)
+        let readValues = values(from: daemonAsRead)
+        return values(from: settings).filter { readValues[$0.key] != $0.value }
     }
 }
 

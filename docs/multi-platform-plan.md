@@ -1,10 +1,10 @@
 # Picky 멀티 플랫폼 준비 계획
 
-_상태: 0단계 적용, 1~5단계는 계획 · 작성일: 2026-10-18_
+_상태: 0단계 완료, 1단계 진행 중(1a 완료), 2~5단계는 계획 · 작성일: 2026-10-18 · 갱신: 2026-10-18_
 
 나중에 Electron이나 Tauri로 Windows·Linux 클라이언트를 붙일 수 있도록, Picky.app이 쥐고 있는 제어와 제품 상태를 플랫폼 중립 코어로 옮기는 단계별 리팩터링 계획이다. 기준은 안정성이다. 단계마다 따로 끝내고, 각 단계가 끝난 시점에도 Mac 앱은 지금처럼 동작해야 한다.
 
-이 문서는 계획이다. 0단계만 적용됐고, 1단계부터는 단계마다 사용자가 진행을 정한 뒤 시작한다. 계획에 적혀 있다는 이유만으로 다음 단계를 구현하지 않는다.
+이 문서는 계획이다. 단계마다 사용자가 진행을 정한 뒤 시작한다. 계획에 적혀 있다는 이유만으로 다음 단계를 구현하지 않는다. 진행 상황은 5절과 로컬 그림 `.diagrams/multi-platform-client-roadmap.excalidraw`(git 제외)에 함께 적는다.
 
 ## 1. 지금 무엇이 macOS에 묶여 있나
 
@@ -58,8 +58,8 @@ flowchart LR
 | 단계 | 하는 일 | 끝났다고 보는 기준 |
 |---|---|---|
 | 0. 결합이 늘지 않게 막기 | 가드로 현재 결합을 고정하고, agentd의 Mac 전용 경로를 한 모듈로 모은다. 4절 | 가드가 pre-push에서 돌고, agentd가 Linux에서 타입체크·테스트를 통과하거나 실패 목록이 기록된다 |
-| 1. 제품 상태를 TS로 | 설정을 코어 설정과 Mac 화면 설정으로 나눈다. 독 그룹·순서·읽음 상태를 primary agentd가 저장하고 방송한다. 설정·그룹 되묻기 브리지를 없앤다. API 키는 비밀값 포트 뒤로 보낸다. 새 프로토콜 메시지부터 zod에서 Swift 모델을 생성한다 | CLI와 폰이 Mac 앱에 묻지 않고 같은 설정·그룹·읽음 상태를 읽는다. `settingsControl` capability와 `manageGroups` operation이 기준선에서 빠진다 |
-| 2. 코어(Host) 세우기 | 게이트웨이의 데몬 모으기·라우팅 코드를 코어로 올린다. child 생성·해제, 소유권 판정, 완료 알림 라우팅을 코어 정책으로 옮긴다. primary가 child 세션까지 나열하는 겹침을 없앤다 | 소유권 규칙이 한 벌만 남는다. Swift 풀·라우터·원장이 빠지고 Mac 앱은 세션 제어 포트에만 붙는다 |
+| 1. 제품 상태를 TS로 | 설정 키마다 주인을 정한다. 읽음 상태와 코어 설정을 agentd가 저장한다. API 키는 비밀값 포트(Keychain) 뒤로 보낸다. 새 프로토콜 메시지부터 zod에서 Swift 모델을 생성한다. 세부 순서와 진행은 5절 | CLI와 폰이 Mac 앱에 묻지 않고 코어 설정과 읽음 상태를 읽고 쓴다. `settingsControl`은 Mac 화면 설정 3개만 맡는다. `settings.json`에 API 키가 남지 않는다 |
+| 2. 코어(Host) 세우기 | 게이트웨이의 데몬 모으기·라우팅 코드를 코어로 올린다. child 생성·해제, 소유권 판정, 완료 알림 라우팅을 코어 정책으로 옮긴다. primary가 child 세션까지 나열하는 겹침을 없앤다. 독 그룹·순서와 `host`로 분류한 설정도 이때 코어로 옮긴다(5.2) | 소유권 규칙이 한 벌만 남는다. Swift 풀·라우터·원장이 빠지고 Mac 앱은 세션 제어 포트에만 붙는다. `manageGroups` operation이 기준선에서 빠진다 |
 | 3. OS 쪽 포트 정의 | `desktop` 프로필을 기능별 capability(오버레이·알림·PTT)로 나눈다. 클라우드 STT/TTS를 음성 포트 어댑터로 옮긴다(Apple 온디바이스 인식은 Mac 어댑터). git 리뷰 계산을 agentd 한 곳으로 모은다. 음성·PTT 상태 머신은 시나리오 fixture로 동작을 고정한다 | 새 OS 앱이 채워야 할 포트 목록이 테스트로 정해진다 |
 | 4. 공유 웹 UI 기반 | `agentd/web`을 독립 패키지로 떼고 전송 계층에 로컬 코어 연결을 추가한다. 디자인 토큰 원본을 Swift에서 중립 JSON으로 옮긴다. 상태 표시 같은 화면 규칙은 TS 원본과 공용 fixture로 둔다 | 셸 없이 브라우저 데스크톱 모드로 Linux·Windows에서 Picky를 쓸 수 있다 |
 | 5. 멀티 플랫폼 셸 | Electron과 Tauri를 포트 위에서 1~2주 스파이크로 비교해 고른다. OS별 Node 런타임·서명·자동 업데이트를 만든다. OS 어댑터는 트레이·알림, PTT·마이크, 화면 캡처, 오버레이 순서로 붙인다 | Windows·Linux 사용자에게 배포한다. macOS는 Swift 앱을 유지한다 |
@@ -73,7 +73,7 @@ flowchart LR
 - HUD 이벤트 경로가 바뀌면 바꾸기 전후 지연을 `docs/perf-profiling.md` 방식으로 잰다.
 - 실행 중인 Picky 앱은 다시 시작하지 않는다. 런타임 확인은 별도 포트의 mock 데몬으로 한다(`AGENTS.md`).
 
-## 4. 0단계: 결합이 더 늘지 않게 막기 (적용됨)
+## 4. 0단계: 결합이 더 늘지 않게 막기 (완료)
 
 ### 4.1 agentd의 앱 지원 폴더 기본값
 
@@ -95,13 +95,13 @@ Windows·Linux 값은 5단계에서 셸을 고를 때 다시 정한다. 그 셸�
 |---|---|---|
 | agentd macOS 가정 | `"Application Support"`, `"LaunchAgents"`, `launchctl`·`osascript`·`open` 같은 Mac 전용 명령, `/opt/homebrew`, `process.platform === "darwin"` 분기 | `agentd/src/platform/`, Cron launchd 어댑터, fd 탐색 경로 목록 |
 | 앱 되묻기 | capability 7개, `complete*` 명령 7개, `pickleBridgeRequested.operation` 11개 | `APP_ASK_BACK_EXCEPTIONS`에 이유와 없앨 단계를 적은 항목 |
-| Swift 영속 상태 | `PickySettings` 최상위 CodingKey 87개, UserDefaults를 쓰는 Swift 파일 19개 | `SWIFT_STATE_EXCEPTIONS`에 `mac-presentation` 또는 `core-pending`으로 분류한 항목 |
+| Swift 영속 상태 | `PickySettings` 최상위 CodingKey 87개(키마다 주인을 적은 `SETTINGS_KEY_OWNERS`, 5.1), UserDefaults를 쓰는 Swift 파일 19개 | `SWIFT_STATE_EXCEPTIONS`에 `mac-app` 또는 `core-pending`으로 분류한 항목 |
 
 가드가 실패하면 이렇게 판단한다.
 
 1. CLI, 폰, 앞으로 생길 Windows·Linux 클라이언트도 알아야 하는 상태라면 agentd에 둔다.
 2. 그런 상태지만 agentd 쪽 저장소가 아직 없다면(1단계 전 설정 등) `core-pending`으로 예외에 올리고 옮길 단계를 적는다. 빚을 숨기지 않고 목록으로 남기는 방식이다.
-3. 이 Mac의 창·패널 위치처럼 화면 표시 상태라면 `mac-presentation`으로 올린다.
+3. 이 Mac의 창·패널 위치처럼 이 앱에만 필요한 상태라면 `mac-app`으로 올린다.
 4. 기준선 항목을 없앴다면 기준선에서도 지운다.
 
 `node scripts/check-architecture-rules.js --print-platform-coupling`은 가드가 지금 감지하는 집합을 출력한다. 기준선을 고칠 때 이 출력과 비교한다.
@@ -136,13 +136,63 @@ pre-push에는 넣지 않았다. 모든 push에 Docker를 요구하게 되기 �
 
 처음 계획에는 "새 프로토콜 메시지부터 zod에서 Swift 코드를 생성"이 0단계에 있었다. 1단계로 옮겼다. 지금은 생성기를 써 볼 새 메시지가 없어서, 만들면 실제 메시지로 검증하지 못한 코드가 Swift 디코딩 경로에 들어간다. 1단계는 설정·독 그룹 동기화 메시지를 새로 만들어야 하므로, 생성기를 그 메시지와 테스트로 함께 검증한다. 기존 `gen:contracts`(`agentd/src/codegen/session-field-contracts.ts`)처럼 순수 렌더러, 쓰기 스크립트, 커밋된 생성물과의 차이를 잡는 vitest 구성을 따른다. 그때까지 메시지 집합이 어긋나는 문제는 기존 parity 가드가 막는다.
 
-## 5. 단계 전에 확인할 것
+## 5. 1단계: 제품 상태를 TS 코어로 (진행 중)
+
+조사해 보니 처음 계획의 1단계에는 2단계 없이는 안전하게 옮길 수 없는 것이 섞여 있었다. 그래서 하위 단계를 다시 나눴다. 하나가 끝날 때마다 검증하고 커밋한 뒤 다음으로 넘어간다.
+
+| 하위 단계 | 내용 | 상태 |
+|---|---|---|
+| 1a | `settings.json` 키마다 주인을 정하고 가드로 강제한다 | 완료 |
+| 1b | 읽음 상태를 세션을 가진 데몬이 저장한다 | 대기 |
+| 1c | 코어 설정을 agentd가 저장한다. 새 메시지에 zod → Swift 생성을 처음 적용한다 | 대기 |
+| 1d | `settings.json`에 남은 API 키 6개를 Keychain으로 옮긴다 | 대기 |
+
+### 5.1 설정 소유권 분류 (1a, 완료)
+
+`settings.json` 최상위 키 87개마다 주인을 정했다. 표는 `scripts/architecture-rules/platform-coupling.js`의 `SETTINGS_KEY_OWNERS`에 있고, 가드가 다음을 강제한다.
+
+- 모든 키에 알려진 주인이 있어야 한다.
+- 표는 87개보다 커질 수 없다(`SETTINGS_KEY_BASELINE_SIZE`). 새 키는 이유를 적어 `SWIFT_STATE_EXCEPTIONS`에 올린다. 키를 없애면 이 숫자도 낮춘다.
+- `unused`로 분류한 키를 설정 모델(`PickySettings.swift`)과 저장소(`PickySettingsStore.swift`) 밖에서 읽기 시작하면 실패한다. 분류가 사실과 어긋나지 않게 하는 장치다.
+
+| 주인 | 개수 | 옮기는 때 | 예 |
+|---|---|---|---|
+| `core` | 12 | 1c | 메인·Pickle 모델과 사고 수준, 빠른 모드, 기본 cwd, 메인 cwd, 내장 도구 끄기, Task 모델 프리셋, 메인 이름, 보관 Pickle 자동 삭제, 새 Pickle 알림 기본값 |
+| `host` | 5 | 2단계 | 독 레이아웃과 그 펼침 이전 표시, 최근·고정 폴더, 원격 접속 |
+| `launcher` | 2 | 2단계 | Pi 실행 파일 경로, Pi 에이전트 폴더. 데몬보다 먼저 읽어야 한다 |
+| `voice` | 24 | 3단계 | 음성 인식·합성 provider와 그 모델·음성·주소·언어, 단어 힌트 |
+| `secret` | 6 | 1d | Azure·OpenAI·ElevenLabs API 키 |
+| `mac-app` | 33 | 옮기지 않음 | HUD 위치·크기·표시, 단축키, 화면 캡처 범위, 커서·말풍선, 글자 크기, 업데이트, 로그인 항목, 온보딩 |
+| `unused` | 5 | 정리 때 삭제 | `worktreeParent`(저장 때 검증만 함), `preferredToolVisibility`, `readOnlyInvestigationPreference`, `daemonPath`, `logPath` |
+
+`notifications`는 값 하나에 두 종류가 들어 있다. 새 Pickle 알림 기본값 두 개는 코어 설정이고, `notifyOnFailed`·`notifyOnWaitingForInput`은 macOS 알림을 띄울지 정하는 Mac 앱 설정이다. 1c에서 키를 나눈다.
+
+CLI에 노출된 설정 10개(`PickySettingsCLIExposure.swift`) 중 7개가 `core`이고, `hud.dockVisible`·`hud.dockSizePreset`·`cursor.visible` 3개가 `mac-app`이다. 그래서 1c가 끝나도 `settingsControl` 브리지는 이 3개를 위해 남는다. 3단계에서 데스크톱 기능 포트의 capability로 정리한다.
+
+### 5.2 2단계로 옮긴 것: 독 그룹·순서
+
+처음 계획은 1단계에서 독 그룹·순서를 primary agentd로 옮기려 했다. 두 가지 이유로 2단계로 미뤘다.
+
+1. 독 레이아웃에는 모든 활성 Pickle이 들어 있어야 하고, 새 Pickle은 아래에 붙고 없어진 Pickle은 빠진다(`PickySessionDockLayoutController.reconcile`). primary는 시작할 때만 공유 세션 저장소를 읽어서, 그 뒤 child 데몬이 만든 수동 Pickle을 모른다(`docs/remote-pwa-implementation.md` 2.5). primary로는 이 목록을 맞출 수 없다.
+2. 그룹 보관(`archiveGroup`)은 멤버마다 실행을 멈추고 보관한 뒤 child 데몬을 해제한다. 이 수명주기는 2단계 전까지 Mac 앱이 가진다.
+
+두 조건 모두 모든 데몬을 모아 보고 child 수명주기를 가지는 2단계 Host에서 풀린다. 그 전에 primary로 옮기면 앱과 데몬이 같은 레이아웃을 함께 쓰는 두 쓰기 주체가 생긴다. 독 레이아웃은 이미 `PickyDockLayoutStoring` 포트 뒤에 있어서, 2단계에서 Host 어댑터를 끼우면 된다.
+
+### 5.3 남은 하위 단계 설계
+
+**1b 읽음 상태.** 지금은 `PickySessionViewModel.updateUnreadStateIfNeeded`가 메모리에서 계산한다. 앱이 지켜보는 동안 완료·실패·입력 대기로 바뀌면 켜고, 그 상태를 벗어나거나 카드를 열거나 보관하면 끈다. 폰은 Mac 앱이 보내는 overlay에서 읽고, 읽음 처리도 Mac 앱(`session.markRead` hub 요청)을 거친다. 같은 규칙을 세션 소유 데몬의 세션 필드로 옮긴다. 앱과 게이트웨이는 그 세션을 가진 데몬에 읽음 명령을 보낸다. 앱을 다시 켜도 읽지 않음 표시가 남게 되는 것은 의도한 변화다.
+
+**1c 코어 설정.** 지금은 앱이 정본이고, 데몬을 띄울 때 환경 변수로, 연결 뒤에는 `syncDaemonSettings`의 `set*` 명령으로 값을 밀어 넣는다. 1c에서 데몬이 `core` 키를 저장하고 바꾸면 방송한다. 앱 설정 화면은 그 값을 구독하고 명령으로 바꾼다. CLI와 메인 에이전트의 `core` 키 get/set은 데몬이 직접 처리한다. 첫 실행 때 기존 값을 그대로 옮기고 옛 키는 지우지 않는다. 이전 버전으로 돌아가도 값이 남게 하려는 것이다.
+
+**1d API 키.** `checkSecretCodingKeys`가 경고하는 6개를 Keychain으로 옮긴다. 지금 Keychain(`PickySecretStore`)에 저장하는 건 Groq 키뿐이다. 다른 provider는 `settings.json` 값을 쓰고, 그 값이 비었을 때만 환경 변수와 예전 통합 Keychain 항목(`AzureOpenAIKeychainStore`)을 읽는다. Keychain에 쓰기를 확인한 뒤에만 평문 값을 지운다.
+
+## 6. 단계 전에 확인할 것
 
 - **2단계 전:** 코어 프로세스를 한 번 더 거치면 HUD 이벤트가 늦어지는지 잰다. Mac 앱이 지금처럼 데몬에 직접 붙는 경로를 남길지도 이 측정으로 정한다.
 - **3단계 전:** 음성 인식을 코어 경유로 바꿀 때 첫 부분 결과가 늦어지는지 잰다.
 - **5단계 전:** Windows에서 Pi SDK와 도구(셸, 경로, 프로세스 그룹)가 동작하는지 확인한다. 아직 확인하지 않았다.
 
-## 6. 하지 않는 것
+## 7. 하지 않는 것
 
 - 지금 Electron과 Tauri 중 하나로 정하는 것. 4단계가 끝나면 셸이 할 일이 화면과 OS 어댑터만 남아 비교가 쉬워진다.
 - HUD와 Hub를 웹으로 다시 쓰는 것. macOS는 Swift 앱을 유지한다.

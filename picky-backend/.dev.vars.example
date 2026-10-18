@@ -1,0 +1,16 @@
+# Copy to .dev.vars (git-ignored) for `pnpm run dev`. Never commit real values.
+# `wrangler dev` reads .dev.vars and lets it override the vars in wrangler.jsonc.
+
+# Local API origin. Google redirects back to ${BETTER_AUTH_URL}/api/auth/callback/google.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Comma-separated exact browser origins allowed to call the API with credentials.
+# Leave empty until a client exists. No wildcards, no paths.
+ALLOWED_ORIGINS=
+
+# At least 32 random characters, for example: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# OAuth client of type "Web application" from Google Cloud Console.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.wrangler/
+# Local secrets and per-developer settings. Only the *.example file is tracked.
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+# Downloaded Google OAuth client credentials and local provisioning metadata.
+.secrets/
+client_secret*.json
+credentials*.json
+*.log
+.DS_Store

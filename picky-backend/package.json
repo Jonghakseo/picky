@@ -1,0 +1,31 @@
+{
+	"name": "picky-backend",
+	"private": true,
+	"license": "UNLICENSED",
+	"type": "module",
+	"packageManager": "pnpm@10.15.1",
+	"scripts": {
+		"dev": "wrangler dev --port 8787",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"build": "wrangler deploy --dry-run --outdir dist",
+		"db:generate": "node --disable-warning=ExperimentalWarning scripts/db-schema.ts",
+		"db:check": "node --disable-warning=ExperimentalWarning scripts/db-schema.ts --check",
+		"db:migrate:local": "wrangler d1 migrations apply DB --local",
+		"db:reset:local": "rm -rf .wrangler/state/v3/d1"
+	},
+	"dependencies": {
+		"better-auth": "1.7.10"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-pool-workers": "0.23.0",
+		"@cloudflare/workers-types": "^5.20261018.1",
+		"@types/node": "^24.19.2",
+		"typescript": "^7.0.2",
+		"vitest": "^4.1.12",
+		"wrangler": "4.151.1"
+	},
+	"engines": {
+		"node": ">=24"
+	}
+}

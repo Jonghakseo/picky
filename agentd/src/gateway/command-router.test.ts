@@ -90,8 +90,8 @@ const CASES: Record<RemoteCommand["type"], () => void> = {
       .toEqual({ type: "setNotifyMacOSOnCompletion", sessionId: SESSION, enabled: false });
   },
   "session.markRead": () => {
-    expect(plan({ type: "session.markRead", sessionId: SESSION }))
-      .toEqual({ target: "hub", request: { type: "session.markRead", sessionId: SESSION } });
+    expect(daemonCommand({ type: "session.markRead", sessionId: SESSION }))
+      .toEqual({ type: "markSessionRead", sessionId: SESSION });
   },
   "session.archive": () => {
     expect(plan({ type: "session.archive", sessionId: SESSION, archived: true }))

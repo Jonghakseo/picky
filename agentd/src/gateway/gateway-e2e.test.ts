@@ -87,6 +87,9 @@ beforeAll(async () => {
   await hub.seed(["원격 E2E 테스트용 Pickle이에요"]);
   await until(() => gateway.core.rooms().rooms.some((room) => room.kind === "pickle"), "no Pickle reached the room list");
   seededSessionId = gateway.core.rooms().rooms.find((room) => room.kind === "pickle")?.id ?? "";
+  // Settle the seeded turn; the Pickle's own daemon then marks it unread.
+  await hub.settle(seededSessionId);
+  await until(() => gateway.core.rooms().rooms.some((room) => room.id === seededSessionId && room.unread), "the seeded Pickle's daemon never marked it unread");
 }, 120_000);
 
 afterAll(async () => {
@@ -217,7 +220,7 @@ describe("a phone from pairing to revocation", () => {
       client.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR" });
       const rooms = await client.waitFor((message) => message.type === "rooms");
       expect((rooms.rooms as Array<{ id: string }>).map((room) => room.id)).toContain(seededSessionId);
-      // The hub marks a new Pickle unread; reading it on the phone must clear the mark on the Mac.
+      // The daemon marked the finished Pickle unread; reading it on the phone clears the mark on that daemon.
       expect((rooms.rooms as Array<{ id: string; unread: boolean }>).find((room) => room.id === seededSessionId)?.unread).toBe(true);
 
       client.send({ type: "room.open", roomId: seededSessionId });

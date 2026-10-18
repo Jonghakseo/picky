@@ -76,7 +76,7 @@ export class GatewayCore {
   private readonly throttle = new PushThrottle();
   private readonly lastMainSendAt = new Map<string, number>();
   private readonly mainUnread = new Set<string>();
-  /** Pickles with a `session.markRead` on its way to the hub, so a burst of rebuilds asks once. */
+  /** Pickles with a read on its way to their daemon, so a burst of rebuilds asks once. */
   private readonly markReadInFlight = new Set<string>();
 
   constructor(options: GatewayCoreOptions) {
@@ -243,17 +243,19 @@ export class GatewayCore {
 
   /**
    * A Pickle a phone is looking at has been read, the way an open HUD card is:
-   * clear its unread mark on the Mac. Runs when the room opens, when the list
-   * marks it unread while it is on screen, and when the app comes back to the
-   * foreground with the room still open.
+   * clear its unread mark on the daemon that owns it. Runs when the room opens,
+   * when the list marks it unread while it is on screen, and when the app comes
+   * back to the foreground with the room still open. Like every room command,
+   * it waits while the Mac hub is disconnected.
    */
   markViewedRoomsRead(): void {
     for (const room of this.roomsResult.rooms) {
       if (!room.unread || room.id === MAIN_ROOM_ID || this.markReadInFlight.has(room.id)) continue;
       const viewer = [...this.clients].find((client) => client.visible && client.openRooms.has(room.id));
-      if (!viewer || !this.hub.connected) continue;
+      const owner = this.daemons.ownerFor(room.id);
+      if (!viewer || !owner || !this.hub.connected) continue;
       this.markReadInFlight.add(room.id);
-      void this.hub.request(viewer.deviceId, { type: "session.markRead", sessionId: room.id })
+      void owner.send({ type: "markSessionRead", sessionId: room.id })
         .catch((error: unknown) => logGateway("mark read failed", { sessionId: room.id, error: errorMessage(error) }))
         .finally(() => this.markReadInFlight.delete(room.id));
     }

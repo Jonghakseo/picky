@@ -4,7 +4,7 @@
  * Session control is a thin wrapper around one daemon command, exactly the one
  * the HUD sends, so the phone and the Mac drive a session through the same
  * path. Only actions the app owns (Pickle creation, the main conversation,
- * unread, archive) become hub requests.
+ * archive) become hub requests.
  *
  * Pure: the text is already built (uploads resolved) by the caller.
  */
@@ -58,7 +58,8 @@ const PLANNERS: CommandPlanners = {
     sessionId: command.sessionId,
     enabled: command.enabled,
   }),
-  "session.markRead": (command) => ({ target: "hub", request: { type: "session.markRead", sessionId: command.sessionId } }),
+  // The owning daemon keeps the unread mark (domain/session-unread.ts), as it does for the Mac.
+  "session.markRead": (command) => daemon(command.sessionId, { type: "markSessionRead", sessionId: command.sessionId }),
   "session.archive": (command) => ({ target: "hub", request: { type: "session.archive", sessionId: command.sessionId, archived: command.archived } }),
   "pickle.create": (command, text) => {
     const prompt = text ?? command.text;

@@ -37,7 +37,6 @@ function overlay(overrides: Partial<Omit<HubOverlay, "type">> = {}): HubOverlay 
     type: "hub.overlay",
     activeSessionIds: [],
     archivedSessionIds: [],
-    unreadSessionIds: [],
     groups: [],
     folders: { pinned: [], recent: [] },
     ...overrides,
@@ -115,17 +114,17 @@ describe("what the HUD overlay decides", () => {
     expect(result.rooms.find((room) => room.id === "docked")?.archived).toBe(false);
   });
 
-  it("carries unread, groups and folders through", () => {
-    const result = build([session("s1")], {
+  it("takes unread from the daemon's projection and carries groups and folders through", () => {
+    const result = build([session("s1", { unread: true }), session("s2")], {
       overlay: overlay({
-        activeSessionIds: ["s1"],
-        unreadSessionIds: ["s1"],
+        activeSessionIds: ["s1", "s2"],
         groups: [{ id: "g1", name: "작업", color: "blue", memberIds: ["s1"] }],
         folders: { pinned: ["/work"], recent: ["/tmp"] },
       }),
     });
     const room = result.rooms.find((item) => item.id === "s1");
     expect(room?.unread).toBe(true);
+    expect(result.rooms.find((item) => item.id === "s2")?.unread).toBe(false);
     expect(room?.groupIds).toEqual(["g1"]);
     expect(result.groups).toEqual([{ id: "g1", name: "작업", color: "blue" }]);
     expect(result.folders).toEqual({ pinned: ["/work"], recent: ["/tmp"] });

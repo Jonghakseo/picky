@@ -3,9 +3,9 @@
 //  Picky
 //
 //  Pure projection from app-owned state into the `hub.overlay` payload. The
-//  gateway uses it to decide which rooms exist, which are archived, and which
-//  still have unread activity; it carries nothing the session projection
-//  already streams.
+//  gateway uses it to decide which rooms exist, which are archived, and how the
+//  Mac Dock orders and groups them; it carries nothing the session projection
+//  already streams (unread is a session field the owning daemon keeps).
 //
 
 import Foundation
@@ -18,7 +18,6 @@ enum PickyRemoteOverlayBuilder {
     enum Limits {
         static let activeSessions = 2000
         static let archivedSessions = 5000
-        static let unreadSessions = 2000
         static let groups = 200
         static let groupMembers = 2000
         static let groupNameCharacters = 200
@@ -28,7 +27,6 @@ enum PickyRemoteOverlayBuilder {
     static func build(
         activeSessionIDs: [String],
         archivedSessionIDs: [String],
-        unreadSessionIDs: Set<String>,
         dockLayout: PickyDockLayout,
         pinnedFolders: [String],
         recentFolders: [String]
@@ -68,9 +66,6 @@ enum PickyRemoteOverlayBuilder {
         return PickyRemoteOverlaySnapshot(
             activeSessionIds: activeIDs,
             archivedSessionIds: Array(archived.prefix(Limits.archivedSessions)),
-            // Unread for a session the phone cannot see would be a badge with
-            // nothing behind it.
-            unreadSessionIds: Array(activeIDs.filter { unreadSessionIDs.contains($0) }.prefix(Limits.unreadSessions)),
             groups: Array(groups),
             folders: PickyRemoteOverlayFolders(
                 pinned: Array(deduplicated(pinnedFolders).prefix(Limits.folders)),

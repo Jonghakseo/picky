@@ -158,6 +158,7 @@ final class PickyCloudflareQuickTunnel: PickyQuickTunnelControlling {
     private let pidFile: PickyQuickTunnelPidFile
     private var process: Process?
     private var stderrPipe: Pipe?
+    private var stderrReadTask: Task<Void, Never>?
     private var stderrBuffer: [UInt8] = []
     private var desiredPort: Int?
     private var launchGeneration = 0
@@ -207,6 +208,8 @@ final class PickyCloudflareQuickTunnel: PickyQuickTunnelControlling {
     }
 
     private func terminateProcess(waitForExit: Bool = false) {
+        stderrReadTask?.cancel()
+        stderrReadTask = nil
         stderrPipe?.fileHandleForReading.readabilityHandler = nil
         stderrPipe = nil
         let running = process
@@ -252,23 +255,40 @@ final class PickyCloudflareQuickTunnel: PickyQuickTunnelControlling {
         process.standardError = stderrPipe
         launchGeneration &+= 1
         let generation = launchGeneration
-        stderrPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        let (stderrStream, continuation) = AsyncStream<Data>.makeStream()
+        stderrPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
-            Task { @MainActor [weak self] in self?.handleStderr(data, generation: generation) }
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                continuation.finish()
+            } else {
+                continuation.yield(data)
+            }
+        }
+        let stderrReadTask = Task { @MainActor [weak self] in
+            for await data in stderrStream {
+                self?.handleStderr(data, generation: generation)
+            }
         }
         process.terminationHandler = { [weak self] finished in
             let status = finished.terminationStatus
-            Task { @MainActor [weak self] in self?.handleExit(status: status, generation: generation) }
+            Task { @MainActor [weak self] in
+                // Exit can arrive before pipe callbacks. Drain stderr in order
+                // through EOF before choosing the failure reason.
+                await stderrReadTask.value
+                guard !stderrReadTask.isCancelled else { return }
+                self?.handleExit(status: status, generation: generation)
+            }
         }
         self.stderrPipe = stderrPipe
+        self.stderrReadTask = stderrReadTask
 
         do {
             try process.run()
             self.process = process
             pidFile.write(process.processIdentifier)
         } catch {
-            self.process = nil
+            terminateProcess()
             state = .failed(error.localizedDescription)
             scheduleRestart()
         }
@@ -310,6 +330,8 @@ final class PickyCloudflareQuickTunnel: PickyQuickTunnelControlling {
     private func handleExit(status: Int32, generation: Int) {
         guard generation == launchGeneration else { return }
         process = nil
+        stderrReadTask = nil
+        stderrPipe = nil
         pidFile.remove()
         guard desiredPort != nil else {
             state = .stopped

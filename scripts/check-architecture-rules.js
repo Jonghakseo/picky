@@ -4,6 +4,7 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const platformCoupling = require("./architecture-rules/platform-coupling.js");
 
 const root = path.resolve(__dirname, "..");
 const strict = process.env.PICKY_ARCH_GUARD_STRICT === "1";
@@ -1408,7 +1409,21 @@ function checkGlobalPointerMonitorBoundary() {
   }
 }
 
+// Helpers the rule modules under scripts/architecture-rules/ share with this file.
+function ruleContext() {
+  return { fs, rel, read, exists, walk, addError, addWarning, stripSwiftCommentsAndStrings, zodUnionTypeLiterals, featureSliceSchemaSources };
+}
+
 function main() {
+  if (process.argv.includes("--print-platform-coupling")) {
+    platformCoupling.printPlatformCoupling(ruleContext());
+    return;
+  }
+  if (process.argv.includes("--self-test=platform-coupling")) {
+    platformCoupling.checkPlatformCouplingFixtures(ruleContext());
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=global-pointer-monitor")) {
     checkGlobalPointerMonitorBoundary();
     finish();
@@ -1470,6 +1485,9 @@ function main() {
     checkRepeatForeverBoundary();
     checkGlobalPointerMonitorBoundary();
     checkFileSizeRatchet();
+    // Step 0 of docs/multi-platform-plan.md: macOS coupling may shrink, not grow.
+    platformCoupling.checkPlatformCouplingFixtures(ruleContext());
+    platformCoupling.checkPlatformCoupling(ruleContext());
   }
 
   finish();

@@ -18512,9 +18512,21 @@
     "hub.stats.work.classifying": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Pickles have not been classified."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Pickle has not been classified."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Pickles have not been classified."
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -31718,11 +31730,34 @@
       }
     },
     "hub.stats.rhythm.streak.unit": {
+      "comment": "Unit after the large streak number, which is drawn separately. %1$lld only picks the plural form.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "days in a row"
+            "value": "%#@days@"
+          },
+          "substitutions": {
+            "days": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "day in a row"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "days in a row"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -31768,9 +31803,21 @@
     "hub.stats.rhythm.streak.longest": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Longest: %lld days"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Longest: %1$lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Longest: %1$lld days"
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -31784,9 +31831,21 @@
     "hub.stats.rhythm.streak.toRecord": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld days to go"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld day to go"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld days to go"
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -31830,11 +31889,54 @@
       }
     },
     "hub.stats.rhythm.calendar.summary": {
+      "comment": "Activity heatmap summary. %1$lld: Pickles started. %2$lld: days with at least one Pickle.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld Pickles on %2$lld active days so far"
+            "value": "%#@pickles@ on %#@days@ so far"
+          },
+          "substitutions": {
+            "pickles": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Pickle"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Pickles"
+                    }
+                  }
+                }
+              }
+            },
+            "days": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg active day"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg active days"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -31846,11 +31948,34 @@
       }
     },
     "hub.stats.rhythm.calendar.dayTooltip": {
+      "comment": "Heatmap cell tooltip. %1$@: date. %2$lld: Pickles started that day.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@: %2$lld Pickles"
+            "value": "%1$@: %#@pickles@"
+          },
+          "substitutions": {
+            "pickles": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Pickle"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Pickles"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -31958,11 +32083,34 @@
       }
     },
     "hub.stats.rhythm.hours.tooltip": {
+      "comment": "Hour bar tooltip. %1$lld: hour of day. %2$lld: Pickles started in that hour.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld:00: %2$lld Pickles"
+            "value": "%1$lld:00: %#@pickles@"
+          },
+          "substitutions": {
+            "pickles": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Pickle"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Pickles"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -32056,9 +32204,21 @@
     "hub.stats.rhythm.pickleCount": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Pickles"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Pickle"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Pickles"
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -32648,9 +32808,21 @@
     "hub.stats.fame.value.files": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld files"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld files"
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -32664,9 +32836,21 @@
     "hub.stats.fame.value.subagents": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld subagents"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld subagent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld subagents"
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -32680,9 +32864,21 @@
     "hub.stats.fame.value.followUps": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld follow-ups"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld follow-up"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld follow-ups"
+                }
+              }
+            }
           }
         },
         "ko": {

@@ -1,11 +1,6 @@
 import { createHash } from "node:crypto";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import type { PickyAgentSession, PickyArtifact } from "./protocol.js";
-
-export function defaultAppSupportRoot(): string {
-  return join(homedir(), "Library", "Application Support", "Picky");
-}
 
 export function safeRelativeName(name: string): string {
   if (!name || name.includes("\0") || name.includes("/") || name.includes("\\") || name !== basename(name) || name === "." || name === "..") {

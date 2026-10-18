@@ -5,8 +5,8 @@
  * Mac, so every knob is an explicit environment variable and the listen address
  * is hard-coded to loopback.
  */
-import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 
 export const GATEWAY_LOOPBACK_HOST = "127.0.0.1";
 export const DEFAULT_GATEWAY_PORT = 17640;
@@ -34,7 +34,7 @@ export function parseGatewayConfig({ env, entryDir }: GatewayConfigInput): Gatew
   const hubToken = env.PICKY_GATEWAY_HUB_TOKEN?.trim();
   if (!hubToken) throw new Error("PICKY_GATEWAY_HUB_TOKEN is required");
 
-  const appSupportDir = env.PICKY_APP_SUPPORT_DIR?.trim() || defaultAppSupportRoot();
+  const appSupportDir = env.PICKY_APP_SUPPORT_DIR?.trim() || defaultPickyAppSupportDir({ env });
   const webRootOverride = env.PICKY_GATEWAY_WEB_ROOT?.trim();
 
   return {
@@ -67,8 +67,4 @@ function parseParentPidValue(raw: string | undefined): number | undefined {
   if (!trimmed || !/^[0-9]+$/.test(trimmed)) return undefined;
   const pid = Number(trimmed);
   return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
-}
-
-function defaultAppSupportRoot(): string {
-  return join(homedir(), "Library", "Application Support", "Picky");
 }

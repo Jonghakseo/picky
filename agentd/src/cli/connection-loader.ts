@@ -1,6 +1,5 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { readConnectionInfo } from "../connection-info-store.js";
+import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 
 export interface PickyCliConnection {
   url: string;
@@ -12,7 +11,8 @@ export interface PickyCliConnection {
 /**
  * Locate Picky.app's agentd connection info file. Resolution order:
  *   1. PICKY_APP_SUPPORT_DIR env (used by tests and ad-hoc dev runs)
- *   2. macOS default: ~/Library/Application Support/Picky
+ *   2. The platform default from `platform/app-support-dir.ts`
+ *      (macOS: ~/Library/Application Support/Picky)
  *
  * Always re-read from disk on every CLI invocation so a daemon restart
  * (which rotates token + port) is picked up without caching.
@@ -20,7 +20,7 @@ export interface PickyCliConnection {
 export function defaultAppSupportDir(): string {
   const override = process.env.PICKY_APP_SUPPORT_DIR;
   if (override && override.trim().length > 0) return override;
-  return join(homedir(), "Library", "Application Support", "Picky");
+  return defaultPickyAppSupportDir();
 }
 
 export class PickyCliDaemonNotRunningError extends Error {

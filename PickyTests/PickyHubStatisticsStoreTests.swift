@@ -186,6 +186,8 @@ struct PickyHubStatisticsStoreTests {
         let navigator = PickyHubNavigator()
         #expect(!navigator.shouldRefreshStatistics)
         navigator.isWindowVisible = true
+        #expect(!navigator.shouldRefreshStatistics)
+        navigator.select(.dashboard)
         #expect(navigator.shouldRefreshStatistics)
         navigator.select(.settings)
         #expect(!navigator.shouldRefreshStatistics)

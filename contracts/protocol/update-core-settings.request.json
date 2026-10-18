@@ -1,0 +1,9 @@
+{
+  "id": "cmd-update-core-settings-001",
+  "protocolVersion": "2026-08-25",
+  "type": "updateCoreSettings",
+  "value": {
+    "mainAgent.thinkingLevel": "high",
+    "mainAgent.fastMode": true
+  }
+}

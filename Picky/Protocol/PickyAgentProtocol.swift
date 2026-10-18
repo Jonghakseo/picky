@@ -404,14 +404,12 @@ enum PickyCommandType: String, Codable, Equatable {
     case getSessionProjectionSnapshot
     case answerExtensionUi
     case answerMainExtensionUi
-    case setNotifyMainOnCompletion
-    case setNotifyMacOSOnCompletion
-    case markSessionRead
+    case setNotifyMainOnCompletion, setNotifyMacOSOnCompletion, markSessionRead
     case setSessionArchived
     case deleteSession
     case notifyMainOfPickleCompletion
-    case setDisabledBuiltinTools
-    case setMainAgentTTSEnabled
+    case setDisabledBuiltinTools, setMainAgentTTSEnabled
+    case getCoreSettings, seedCoreSettings, updateCoreSettings
     case installPackage
     case removePackage
     case checkPackageUpdates
@@ -511,6 +509,7 @@ enum PickyEvent: Equatable {
     case dockGroupsRequested(requestId: String)
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
     case pickySettingsRequested(PickySettingsRequest)
+    case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
     /// `debugAppResult` / `debugTrace` replies go to the CLI socket, not here.
     case debugAppRequested(PickyDebugAppRequest)
@@ -699,6 +698,7 @@ enum PickyEvent: Equatable {
             return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
         case "pickySettingsRequested":
             return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
+        case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
         case "debugAppRequested":
             return .debugAppRequested(try PickyDebugAppRequest(from: decoder))
         default: return nil

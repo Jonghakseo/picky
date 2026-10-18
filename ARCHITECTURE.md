@@ -243,6 +243,7 @@ agentd/src/
   features/                             schema/handler slices and narrow service ports
     settings/, package/, pi-oauth/, hub/  original Hub-side pilot slices
     main-tasks/, usage-limits/           Task controls/settings and provider usage-limit requests
+    core-settings/                       settings the primary daemon owns (docs/multi-platform-plan.md 5.3)
     debug/                               development-only app bridge
 
   gateway/                              separate remote server: pairing, transport, command routing

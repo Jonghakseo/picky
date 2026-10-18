@@ -1,0 +1,89 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CoreSettingsNotSeededError, CoreSettingsStore } from "./core-settings-store.js";
+import type { CoreSettingsValues } from "./schema.js";
+
+const appValues: CoreSettingsValues = {
+  "mainAgent.model": "openai-codex/gpt-5.5",
+  "mainAgent.thinkingLevel": "medium",
+  "mainAgent.fastMode": false,
+  "pickleAgent.model": "",
+  "pickleAgent.thinkingLevel": "automatic",
+  "notifications.newPicklesNotifyMainOnCompletion": true,
+  "notifications.newPicklesNotifyMacOSOnCompletion": false,
+};
+
+let dir: string;
+let file: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "picky-core-settings-"));
+  file = join(dir, "Core", "settings.json");
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe("CoreSettingsStore", () => {
+  it("starts without settings, keeps the first seed across a restart, and ignores a later seed", async () => {
+    const store = new CoreSettingsStore(file);
+    await store.ready;
+    expect(store.snapshot()).toEqual({ revision: 0 });
+
+    expect(await store.seed(appValues)).toBe(true);
+    expect(await store.seed({ ...appValues, "mainAgent.model": "other/model" })).toBe(false);
+
+    const restarted = new CoreSettingsStore(file);
+    await restarted.ready;
+    expect(restarted.snapshot()).toEqual({ revision: 1, settings: appValues });
+  });
+
+  it("rejects an edit before the app hands over its values", async () => {
+    const store = new CoreSettingsStore(file);
+    await expect(store.update({ "mainAgent.fastMode": true })).rejects.toBeInstanceOf(CoreSettingsNotSeededError);
+  });
+
+  it("applies valid edits, keeps the revision for a no-op, and persists every change", async () => {
+    const store = new CoreSettingsStore(file);
+    await store.seed(appValues);
+
+    expect(await store.update({ "mainAgent.thinkingLevel": "high" })).toMatchObject({ revision: 2, settings: { "mainAgent.thinkingLevel": "high" } });
+    expect((await store.update({ "mainAgent.thinkingLevel": "high" })).revision).toBe(2);
+    await expect(store.update({ "mainAgent.thinkingLevel": "extreme" } as never)).rejects.toThrow();
+    await expect(store.update({ "hud.dockVisible": true } as never)).rejects.toThrow();
+
+    const persisted = JSON.parse(await readFile(file, "utf8")) as { revision: number; settings: CoreSettingsValues };
+    expect(persisted.revision).toBe(2);
+    expect(persisted.settings["mainAgent.thinkingLevel"]).toBe("high");
+  });
+
+  it("applies concurrent edits one after another without losing either", async () => {
+    const store = new CoreSettingsStore(file);
+    await store.seed(appValues);
+
+    await Promise.all([
+      store.update({ "mainAgent.fastMode": true }),
+      store.update({ "pickleAgent.model": "anthropic/claude" }),
+    ]);
+
+    expect(store.snapshot()).toMatchObject({
+      revision: 3,
+      settings: { "mainAgent.fastMode": true, "pickleAgent.model": "anthropic/claude" },
+    });
+  });
+
+  it("sets an invalid file aside instead of overwriting it, so the app can seed again", async () => {
+    await new CoreSettingsStore(file).seed(appValues);
+    await writeFile(file, JSON.stringify({ schemaVersion: 1, revision: 4, settings: { "mainAgent.model": 42 } }));
+
+    const store = new CoreSettingsStore(file, () => 1_000);
+    await store.ready;
+
+    expect(store.snapshot()).toEqual({ revision: 0 });
+    expect(await readdir(join(dir, "Core"))).toEqual(["settings.json.invalid-1000"]);
+    expect(await store.seed(appValues)).toBe(true);
+  });
+});

@@ -3,7 +3,7 @@ import SwiftUI
 import ObjectiveC
 @testable import Picky
 
-// Renders the README, landing and Hub guide images from production Picky
+// Renders the landing and Hub guide images from production Picky
 // components with inert, illustrative fixture data. Driven by
 // tools/product-content/render.sh; see tools/product-content/README.md.
 //   Renderer <out-root> <repo-root> [--hub-only]

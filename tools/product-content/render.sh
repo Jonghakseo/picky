@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders the README, landing and Hub guide images from production SwiftUI
+# Renders the landing and Hub guide images from production SwiftUI
 # components with inert fixture data. Writes only under build/product-content
 # (or $PICKY_PRODUCT_CONTENT_OUT), plus a throwaway sample repository that it
 # removes again (/Users/Shared/shop, or $PICKY_PRODUCT_CONTENT_DEV_REPO). It never

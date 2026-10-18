@@ -1,10 +1,10 @@
-# README and landing screenshots
+# Product screenshots
 
 The English and Korean JPEGs show production Picky components rendered with mock data, composited over a staged desktop. They illustrate the product; they are not recordings of live work. The landing page uses copies of images 01 through 05 and 09 through 11 under `picky-day/public/images/` and `picky-day/public/images/ko/`.
 
 ## Copy source
 
-[`copy.json`](copy.json) holds the bilingual titles and captions embedded in the images. Keep it consistent with [the product positioning guide](../../design/UX_WRITING.md), the README captions, and the landing page. Captions say what the user gets and how to do it. Leave out how the images are made (sample data, the spreadsheet mockup, staging), setup conditions, and disclaimers. Setup conditions belong in Getting started, the privacy notice, and the README body. Never claim more than the product does.
+[`copy.json`](copy.json) holds the bilingual titles and captions embedded in the images. Keep it consistent with [the product positioning guide](../../design/UX_WRITING.md) and the landing page. Captions say what the user gets and how to do it. Leave out how the images are made (sample data, the spreadsheet mockup, staging), setup conditions, and disclaimers. Setup conditions belong in the website's Getting started page and privacy notice. The root READMEs do not embed these images. Never claim more than the product does.
 
 The tracked renderer is [`tools/product-content`](../../tools/product-content/README.md). It reads this copy file directly, renders both languages from production components with sample data over a staged desktop and a spreadsheet mockup, and writes 1920×1200 JPEGs. Nothing is published by default: `export.py` builds a tree under `build/product-content/export/` and only `export.py --apply` copies it into `assets/screenshots/` and `picky-day/public/images/`. The README there lists what is real, staged, and sample data, the Debug build and Chrome it needs, and the exact commands.
 

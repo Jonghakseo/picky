@@ -55,12 +55,13 @@ final class PickySessionListViewModel: ObservableObject {
     /// same terminal session.
     private var shellTerminalSessionsBySessionID: [String: PickyShellTerminalSession] = [:]
     private let shellTerminalSessionFactory: (SessionCard) -> PickyShellTerminalSession
-    /// Sessions that finished or are waiting for input but have not been opened
-    /// by the user yet. Lives on the view model (single source of truth) so all
-    /// dock instances render the indicator in sync.
+    /// Sessions whose unread dot is visible: the owning daemon's `unread` mark,
+    /// minus reads sent from this Mac that the daemon has not confirmed yet
+    /// (`PickySessionUnreadController`). Lives here so all docks render it in sync.
     @Published var unreadSessionIDs: Set<String> = [] {
         didSet { scheduleDockStateSync() }
     }
+    private var unreadController: PickySessionUnreadController!
     @Published private(set) var recentPickleCwds: [String] {
         didSet { scheduleDockStateSync() }
     }
@@ -268,6 +269,11 @@ final class PickySessionListViewModel: ObservableObject {
         self.slashCommandController = PickySessionSlashCommandController(
             sendCommand: { [client] in try await client.send($0) },
             onSendFailure: { [weak self] in self?.lastError = $0 }
+        )
+        self.unreadController = PickySessionUnreadController(
+            sendCommand: { [client] in try await client.send($0) },
+            currentMark: { [weak self] in (self?.sessionProjectionStorage.session(id: $0)?.unread == true, self?.archiveStore.manuallyArchivedSessionIDs.contains($0) ?? true) },
+            publish: { [weak self] in self?.unreadSessionIDs = $0 }
         )
         self.screenContextTargetCancellable = NotificationCenter.default.publisher(for: .pickyScreenContextTargetChanged)
             .receive(on: DispatchQueue.main)
@@ -927,8 +933,7 @@ final class PickySessionListViewModel: ObservableObject {
     /// Clears unread state without implying that the user opened the actual
     /// conversation card. Passive panel focus and utility surfaces use this.
     func markSessionRead(sessionID: String) {
-        guard unreadSessionIDs.contains(sessionID) else { return }
-        unreadSessionIDs.remove(sessionID)
+        unreadController.markRead(sessionID: sessionID)
     }
 
     /// Records only a confirmed held conversation card open. This drives the
@@ -1620,7 +1625,7 @@ final class PickySessionListViewModel: ObservableObject {
             removeSession(id: sessionID)
         }
         sessionProjectionTransitions.forgetSessions([sessionID])
-        unreadSessionIDs.remove(sessionID)
+        unreadController.forget(sessionIDs: [sessionID])
         pendingDoneFlashSessionIDs.remove(sessionID)
         notificationController.clearTerminalNotifications(sessionID: sessionID)
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
@@ -1683,7 +1688,7 @@ final class PickySessionListViewModel: ObservableObject {
         archiveStore.archivedSessionIDs.remove(sessionID)
         archiveStore.manuallyArchivedSessionIDs.remove(sessionID)
         releasedArchivedChildSessionIDs.remove(sessionID)
-        unreadSessionIDs.remove(sessionID)
+        unreadController.forget(sessionIDs: [sessionID])
         pendingDoneFlashSessionIDs.remove(sessionID)
         notificationController.forgetSession(sessionID: sessionID)
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
@@ -1966,7 +1971,7 @@ final class PickySessionListViewModel: ObservableObject {
         composerDraftController.prune(knownSessionIDs: knownSessionIDs)
         mutateDisclosureState { $0.prune(knownSessionIDs: knownSessionIDs) }
         pendingDoneFlashSessionIDs = pendingDoneFlashSessionIDs.filter { knownSessionIDs.contains($0) }
-        unreadSessionIDs = unreadSessionIDs.filter { knownSessionIDs.contains($0) }
+        unreadController.retain(knownSessionIDs: knownSessionIDs)
         releasedArchivedChildSessionIDs = releasedArchivedChildSessionIDs.filter { knownSessionIDs.contains($0) }
         sessionDiffStoresBySessionID = sessionDiffStoresBySessionID.filter { knownSessionIDs.contains($0.key) }
         let removedShellTerminalIDs = Set(shellTerminalSessionsBySessionID.keys).subtracting(knownSessionIDs)
@@ -1989,25 +1994,10 @@ final class PickySessionListViewModel: ObservableObject {
         pendingDoneFlashSessionIDs.insert(incoming.id)
     }
 
-    /// Mark a session unread when it transitions live into a state the user is
-    /// expected to acknowledge (completed, failed, or waiting for input). Clear
-    /// the flag the moment the session leaves that bucket on its own — e.g. a
-    /// follow-up turn drives it back into `.running` — so the dot does not
-    /// linger past the user's attention.
-    func updateUnreadStateIfNeeded(previousStatus: PickySessionStatus?, incoming: SessionCard) {
-        let attentionStates: Set<PickySessionStatus> = [.completed, .failed, .waiting_for_input]
-        let isAttentionNow = attentionStates.contains(incoming.status)
-        let wasAttentionBefore = previousStatus.map(attentionStates.contains) ?? false
-        if isAttentionNow {
-            // Skip cold hydration: nil previousStatus means we are seeing this
-            // session for the first time (snapshot replay routed through upsert).
-            // The user never witnessed the transition, so we should not nag.
-            guard let previousStatus else { return }
-            guard previousStatus != incoming.status else { return }
-            unreadSessionIDs.insert(incoming.id)
-        } else if wasAttentionBefore {
-            unreadSessionIDs.remove(incoming.id)
-        }
+    /// Shows the daemon's unread mark for a projected session. Runs for bootstrap
+    /// snapshots too, so a mark survives an app restart.
+    func syncUnreadMark(for card: SessionCard, archived: Bool) {
+        unreadController.apply(sessionID: card.id, daemonUnread: card.unread == true, archived: archived)
     }
 
     // MARK: - Storage presentation boundary

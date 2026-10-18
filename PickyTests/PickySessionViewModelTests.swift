@@ -4147,32 +4147,63 @@ struct PickySessionViewModelTests {
         #expect(viewModel.pendingDoneFlashSessionIDs.isEmpty)
     }
 
-    @MainActor @Test func liveAttentionTransitionMarksUnreadUntilSessionIsRead() {
-        let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter())
-
+    @MainActor @Test func unreadDotFollowsTheDaemonMarkAndAReadStaysHiddenUntilTheDaemonClearsIt() async {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "running"))))
-        #expect(viewModel.unreadSessionIDs.isEmpty)
 
+        // The daemon decides unread; a settled status alone shows no dot.
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed", updatedAt: "2026-05-01T00:00:05.000Z"))))
+        #expect(viewModel.unreadSessionIDs.isEmpty)
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed", updatedAt: "2026-05-01T00:00:06.000Z", unread: true))))
         #expect(viewModel.unreadSessionIDs == ["pickle-1"])
 
         viewModel.markSessionRead(sessionID: "pickle-1")
         #expect(viewModel.unreadSessionIDs.isEmpty)
         #expect(viewModel.lastActualConversationCardOpenedID == nil)
+        await yieldUntil { client.sentCommands.contains { $0.type == .markSessionRead && $0.sessionId == "pickle-1" } }
 
-        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "running", updatedAt: "2026-05-01T00:00:10.000Z"))))
+        // A frame that still carries the old mark does not bring the dot back
+        // while the read is in flight.
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed", summary: "Tool settled", updatedAt: "2026-05-01T00:00:07.000Z"))))
         #expect(viewModel.unreadSessionIDs.isEmpty)
+
+        // The daemon's clear settles the read, so its next mark is a new dot.
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed", updatedAt: "2026-05-01T00:00:08.000Z", unread: false))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "running", updatedAt: "2026-05-01T00:00:09.000Z"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed", updatedAt: "2026-05-01T00:00:10.000Z", unread: true))))
+        #expect(viewModel.unreadSessionIDs == ["pickle-1"])
     }
 
-    @MainActor @Test func actualConversationCardOpenRecordsTargetAndClearsUnread() {
-        let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter())
+    @MainActor @Test func aReadThatNeverReachesTheDaemonShowsTheDotAgain() async {
+        let client = FakePickyAgentClient()
+        client.shouldThrowOnSend = true
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "running"))))
-        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed", updatedAt: "2026-05-01T00:00:05.000Z"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "failed", updatedAt: "2026-05-01T00:00:05.000Z", unread: true))))
+
+        viewModel.markSessionRead(sessionID: "pickle-1")
+        #expect(viewModel.unreadSessionIDs.isEmpty)
+
+        await yieldUntil { viewModel.unreadSessionIDs == ["pickle-1"] }
+    }
+
+    @MainActor @Test func actualConversationCardOpenRecordsTargetAndReadsTheSession() async {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "running"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed", updatedAt: "2026-05-01T00:00:05.000Z", unread: true))))
 
         viewModel.markConversationCardOpened(sessionID: "pickle-1")
 
         #expect(viewModel.lastActualConversationCardOpenedID == "pickle-1")
         #expect(viewModel.unreadSessionIDs.isEmpty)
+        await yieldUntil { client.sentCommands.contains { $0.type == .markSessionRead && $0.sessionId == "pickle-1" } }
+    }
+
+    @MainActor private func yieldUntil(_ predicate: () -> Bool) async {
+        for _ in 0..<100 where !predicate() { await Task.yield() }
+        #expect(predicate())
     }
 
     @MainActor @Test func snapshotHydrationDoesNotQueueDoneFlashForHistoricalCompletedSessions() {
@@ -5939,6 +5970,7 @@ private final class EventJSON {
         lastRequest: String? = nil,
         asyncWorkSummaryJSON: String? = nil,
         agentCycleJSON: String? = nil,
+        unread: Bool? = nil,
         seq: Int? = nil
     ) -> String {
         let scalars = scalarFields(
@@ -5955,7 +5987,8 @@ private final class EventJSON {
             pinned: pinned,
             lastRequest: lastRequest,
             asyncWorkSummaryJSON: asyncWorkSummaryJSON,
-            agentCycleJSON: agentCycleJSON
+            agentCycleJSON: agentCycleJSON,
+            unread: unread
         )
         if !builder.hasSnapshottedSession(id) {
             return builder.snapshotEventJSON(
@@ -6370,7 +6403,8 @@ private final class EventJSON {
         pinned: Bool?,
         lastRequest: String?,
         asyncWorkSummaryJSON: String?,
-        agentCycleJSON: String? = nil
+        agentCycleJSON: String? = nil,
+        unread: Bool? = nil
     ) -> String {
         var fields = """
         "id":\(encode(id)),"title":\(encode(title)),"status":\(encode(status)),"cwd":\(encode(cwd)),\
@@ -6383,6 +6417,8 @@ private final class EventJSON {
         if let lastRequest { fields += ",\"lastRequest\":{\"source\":\"steer\",\"text\":\(encode(lastRequest))}" }
         if let asyncWorkSummaryJSON { fields += ",\"asyncWorkSummary\":\(asyncWorkSummaryJSON)" }
         if let agentCycleJSON { fields += ",\"agentCycle\":\(agentCycleJSON)" }
+        // The daemon owns the mark: `true` sets it, `false` sends the clear.
+        if let unread { fields += unread ? ",\"unread\":true" : ",\"unread\":null" }
         return fields
     }
 

@@ -320,7 +320,7 @@ struct PickyHubInstalledGroupCard<Rows: View>: View {
                 }
             }
             .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
-            .padding(.vertical, 6)
+            .padding(.vertical, DS.Spacing.space1)
             .frame(minHeight: 48)
             if !isCollapsed {
                 rows()

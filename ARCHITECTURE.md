@@ -246,6 +246,7 @@ agentd/src/
     debug/                               development-only app bridge
 
   gateway/                              separate remote server: pairing, transport, command routing
+  platform/                             OS adapters: per-OS default folders (docs/multi-platform-plan.md)
   remote/                               phone/gateway and hub/gateway contracts
 
   domain/
@@ -374,6 +375,7 @@ Expected: `picky-agentd listening on 127.0.0.1:17631`; quitting the app closes t
 - Access-control widening (`private`/`fileprivate` to broader visibility) must be explicit and justified by the file boundary introduced.
 - Do not promote nested Swift types to top-level without a separate API cleanup decision.
 - Keep warning-only line-count checks non-blocking; urgent hotfixes should not be blocked by file-size policy.
+- macOS coupling may shrink but not grow. `scripts/architecture-rules/platform-coupling.js` pins agentd's macOS assumptions, the ways the daemon asks Picky.app for state or work, and Swift-persisted product state. When it fails, follow `docs/multi-platform-plan.md` section 4.2.
 - `Picky.xcodeproj` uses filesystem-synchronized root groups, so moves under `Picky/` usually do not need manual project file edits, but tests still must verify access-control/runtime behavior.
 
 ## 12. Deferred structural splits

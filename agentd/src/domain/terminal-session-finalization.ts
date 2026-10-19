@@ -98,7 +98,8 @@ export function finalizeTerminalSession(input: TerminalSessionFinalizationInput)
     ?? (event.status === "failed" ? undefined : cleanFinalAnswer(input.runtimeSnapshot.assistantDraft));
   const finalAnswer = eventFinalAnswer;
   // Settling is when a session becomes unread, so the planned projection carries the mark the
-  // supervisor's commit aggregation would add anyway (domain/session-unread.ts).
+  // supervisor's commit aggregation would add anyway (domain/session-unread.ts). The aggregation
+  // has the final say: it drops the mark when background work keeps the session running.
   const nextSession: PickyAgentSession = withUnreadAfterCommit(currentSession, {
     ...currentSession,
     status: event.status,

@@ -1,0 +1,11 @@
+{
+  "id": "event-memory-operation-failed",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-19T05:00:01.000Z",
+  "type": "memoryOperationCompleted",
+  "commandId": "cmd-save-memory",
+  "operation": "save",
+  "ok": false,
+  "errorCode": "duplicateTitle",
+  "errorMessage": "A memory titled \"AWS CLI는 읽기 전용\" already exists in this topic."
+}

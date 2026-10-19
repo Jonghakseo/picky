@@ -1,0 +1,20 @@
+{
+  "id": "event-memory-operation-completed",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-19T05:00:02.000Z",
+  "type": "memoryOperationCompleted",
+  "commandId": "cmd-save-memory",
+  "operation": "save",
+  "ok": true,
+  "errorCode": null,
+  "errorMessage": null,
+  "memory": {
+    "memoryId": "5c7e19a0b2d4",
+    "scope": "user",
+    "projectId": null,
+    "topic": "general",
+    "title": "대답과 보고는 한국어 문장으로",
+    "content": "영단어를 섞는 건 괜찮지만 문장은 한국어로 써요.",
+    "tier": "profile"
+  }
+}

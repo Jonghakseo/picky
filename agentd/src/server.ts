@@ -45,6 +45,8 @@ import { piOAuthCommandHandlers } from "./features/pi-oauth/handlers.js";
 import { hubCommandHandlers } from "./features/hub/handlers.js";
 import { HubStatisticsBroker } from "./features/hub/hub-statistics-broker.js";
 import { usageLimitsCommandHandlers, type UsageLimitsPort } from "./features/usage-limits/handlers.js";
+import { memoryCommandHandlers, type MemoryPort } from "./features/memory/handlers.js";
+import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { mainTasksCommandHandlers, type MainTaskModelsPort, type MainTasksPort } from "./features/main-tasks/handlers.js";
 import type { CommandHandlerMap, EventPayload, ParsedCommand } from "./features/slice-contract.js";
 import type { HubStatisticsServiceLike } from "./application/hub-statistics-service.js";
@@ -76,6 +78,8 @@ export interface AgentdServerOptions {
   pickleClassifier?: PickleClassifier;
   /** Primary-only subscription limit checks; absent with the mock runtime. */
   usageLimits?: UsageLimitsPort;
+  /** Memory Layer files. Defaults to the store the extension itself reads. */
+  memory?: MemoryPort;
   /** Primary daemon only: the settings the daemon owns (docs/multi-platform-plan.md 5.3). */
   coreSettings?: CoreSettingsStore;
   /** What the core settings drive; defaults to the supervisor's main agent alone. */
@@ -121,6 +125,7 @@ export class AgentdServer {
   private readonly hubStatistics: HubStatisticsBroker;
   private readonly packageOperations: PackageOperations;
   private readonly mcpServers: McpServerAdmin;
+  private readonly memory: MemoryPort;
   /**
    * FIFO queue of external CLI submissions. Per the agreed Q3 policy, only one
    * `submitMainFromExternal` / `createPickleFromExternal` is processed at a time;
@@ -137,6 +142,8 @@ export class AgentdServer {
 
   constructor(private readonly options: AgentdServerOptions) {
     this.mcpServers = options.mcpServerAdmin ?? new McpServerAdmin({ getAgentDir: options.getAgentDir });
+    // The extension runs in this process, so it resolves the same directory from the same environment.
+    this.memory = options.memory ?? new MemoryFileStore();
     this.packageOperations = new PackageOperations({
       createPackageManager: options.createPackageManager,
       createCronLifecycle: options.createCronLifecycle,
@@ -758,6 +765,11 @@ export class AgentdServer {
       ...usageLimitsCommandHandlers({
         socket: ws,
         usageLimits: this.options.usageLimits,
+        send: (socket, event) => { this.send(socket, event); },
+      }),
+      ...memoryCommandHandlers({
+        socket: ws,
+        memory: this.memory,
         send: (socket, event) => { this.send(socket, event); },
       }),
       ...mainTasksCommandHandlers({

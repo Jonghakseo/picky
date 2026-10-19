@@ -138,7 +138,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var records: [PickyDebugTraceRecord]?
     /// `setPluginResourceEnabled` target. `listPluginResources` reuses `cwd` for the project folder.
     var resourceKind: PickyPluginResourceKind?
-    var resourceId: String?
+    var resourceId: String?, memoryDraft: PickyMemoryDraft?, memoryId: String? // memory*: PickyAgentMemoryProtocol.swift
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -219,7 +219,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         callerContext: PickyCliCallerContext? = nil,
         records: [PickyDebugTraceRecord]? = nil,
         resourceKind: PickyPluginResourceKind? = nil,
-        resourceId: String? = nil
+        resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil
     ) {
         self.id = id
         self.protocolVersion = pickyAgentProtocolVersion
@@ -300,7 +300,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.callerContext = callerContext
         self.records = records
         self.resourceKind = resourceKind
-        self.resourceId = resourceId
+        (self.resourceId, self.memoryDraft, self.memoryId) = (resourceId, memoryDraft, memoryId)
     }
 }
 
@@ -425,7 +425,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case signOutMcpServer
     case listPluginResources
     case setPluginResourceEnabled
-    case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits
+    case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory
     case controlMainTask, resolveMainDelegation
     case setMainTaskModelPresets, getMainTaskModelPresets
     /// `picky-debug` channel. `completeDebugApp` and `publishDebugTrace` are the
@@ -496,7 +496,7 @@ enum PickyEvent: Equatable {
     case packageOperationProgress(PickyPackageOperationProgressEvent)
     case packageOperationCompleted(PickyPackageOperationCompletedEvent)
     case mcpServerList(PickyMcpServerListEvent)
-    case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent)
+    case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent), memoryList(PickyMemoryListEvent), memoryOperationCompleted(PickyMemoryOperationCompletedEvent)
     case pluginResourceList(PickyPluginResourceListEvent)
     case pluginResourceOperationCompleted(PickyPluginResourceOperationCompletedEvent)
     case extensionUiRequest(PickyExtensionUiRequest)
@@ -666,10 +666,10 @@ enum PickyEvent: Equatable {
             return .packageOperationProgress(try PickyPackageOperationProgressEvent(from: decoder))
         case "packageOperationCompleted":
             return .packageOperationCompleted(try PickyPackageOperationCompletedEvent(from: decoder))
-        case "mcpServerList":
-            return .mcpServerList(try PickyMcpServerListEvent(from: decoder))
+        case "mcpServerList": return .mcpServerList(try PickyMcpServerListEvent(from: decoder))
         case "mcpServerOperationCompleted":
             return .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
+        case "memoryList", "memoryOperationCompleted": return try Self.decodeMemoryEvent(type: type, decoder: decoder)
         case "pluginResourceList":
             return .pluginResourceList(try PickyPluginResourceListEvent(from: decoder))
         case "pluginResourceOperationCompleted":

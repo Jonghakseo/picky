@@ -43381,6 +43381,990 @@
           }
         }
       }
+    },
+    "hub.plugins.section.memory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리"
+          }
+        }
+      }
+    },
+    "hub.memory.intro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules and decisions Picky and Pickles keep using across conversations."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky와 Pickle이 다른 대화에서도 참고하는 규칙과 결정이에요."
+          }
+        }
+      }
+    },
+    "hub.memory.loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading memories…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리를 불러오고 있어요…"
+          }
+        }
+      }
+    },
+    "hub.memory.install.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install Memory Layer to manage memories"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리를 관리하려면 Memory Layer를 설치하세요"
+          }
+        }
+      }
+    },
+    "hub.memory.install.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once it's installed, rules and decisions you ask Picky to remember are saved on this Mac, and you can review, edit, and delete them here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치하면 대화에서 기억해 달라고 한 규칙과 결정이 이 Mac에 저장되고, 여기에서 확인·수정·삭제할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.memory.install.existing": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld memory is already saved on this Mac. Install to keep using it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld memories are already saved on this Mac. Install to keep using them."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 이미 저장된 메모리가 %lld개 있어요. 설치하면 이어서 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.memory.install.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install Memory Layer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory Layer 설치"
+          }
+        }
+      }
+    },
+    "hub.memory.update.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Memory Layer to manage memories"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory Layer를 업데이트해야 관리할 수 있어요"
+          }
+        }
+      }
+    },
+    "hub.memory.update.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@ can't safely share memory files with Picky. Updating keeps your saved memories."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치된 %@ 버전은 Picky와 메모리 파일을 함께 쓰기에 안전하지 않아요. 업데이트해도 저장된 메모리는 그대로 남아요."
+          }
+        }
+      }
+    },
+    "hub.memory.update.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Memory Layer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory Layer 업데이트"
+          }
+        }
+      }
+    },
+    "hub.memory.search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search titles and content"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목이나 내용으로 검색"
+          }
+        }
+      }
+    },
+    "hub.memory.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add memory"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 추가"
+          }
+        }
+      }
+    },
+    "hub.memory.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "hub.memory.filter.scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "범위"
+          }
+        }
+      }
+    },
+    "hub.memory.filter.scope.all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All scopes (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 범위 (%lld)"
+          }
+        }
+      }
+    },
+    "hub.memory.filter.scope.option": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$lld)"
+          }
+        }
+      }
+    },
+    "hub.memory.filter.tier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importance"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중요도"
+          }
+        }
+      }
+    },
+    "hub.memory.filter.tier.all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any importance"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 중요도"
+          }
+        }
+      }
+    },
+    "hub.memory.scope.user": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공통"
+          }
+        }
+      }
+    },
+    "hub.memory.scope.user.caption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used in every project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 프로젝트에서 참고"
+          }
+        }
+      }
+    },
+    "hub.memory.scope.project.caption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used only in this project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트에서만 참고"
+          }
+        }
+      }
+    },
+    "hub.memory.count": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld memory"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld memories"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개"
+          }
+        }
+      }
+    },
+    "hub.memory.tier.profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "핵심"
+          }
+        }
+      }
+    },
+    "hub.memory.tier.log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록"
+          }
+        }
+      }
+    },
+    "hub.memory.tier.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모"
+          }
+        }
+      }
+    },
+    "hub.memory.tier.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core memories are used first, then Log, then Note. Lowering importance never deletes a memory."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "핵심, 기록, 메모 순서로 먼저 참고해요. 중요도를 낮춰도 메모리는 지워지지 않아요."
+          }
+        }
+      }
+    },
+    "hub.memory.tier.hint.short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core memories are used first, then Log, then Note."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "핵심, 기록, 메모 순서로 먼저 참고해요."
+          }
+        }
+      }
+    },
+    "hub.memory.empty.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No memories yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 저장된 메모리가 없어요"
+          }
+        }
+      }
+    },
+    "hub.memory.empty.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say “remember this” in a conversation and it appears here. You can also add one yourself."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화에서 “이건 기억해 줘”라고 말하면 여기에 쌓여요. 직접 추가할 수도 있어요."
+          }
+        }
+      }
+    },
+    "hub.memory.noResults.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching memories"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "조건에 맞는 메모리가 없어요"
+          }
+        }
+      }
+    },
+    "hub.memory.noResults.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try a different search, scope, or importance."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검색어나 범위, 중요도를 바꿔 보세요."
+          }
+        }
+      }
+    },
+    "hub.memory.agentNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memories saved for a single conversation stay in that conversation and aren't listed here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 하나에만 저장한 메모리는 여기에 나오지 않고, 그 대화 안에서만 쓰여요."
+          }
+        }
+      }
+    },
+    "hub.memory.readErrors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some memory files couldn't be read: %@. The other memories are shown."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 못한 메모리 파일이 있어요: %@. 나머지 메모리는 그대로 보여요."
+          }
+        }
+      }
+    },
+    "hub.memory.loadError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load memories. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리를 불러오지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.memory.row.accessibilityHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the memory to view, edit, or delete it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용을 보고 수정하거나 삭제해요"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.addTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add memory"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 추가"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.editTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit memory"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 수정"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.content": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.content.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should Picky and Pickles remember?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky와 Pickle이 기억할 내용을 적어 주세요."
+          }
+        }
+      }
+    },
+    "hub.memory.editor.scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "적용 범위"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.scope.user": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All projects"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 프로젝트"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.scope.project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 프로젝트만"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.tier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importance"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중요도"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.topic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Topic"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주제"
+          }
+        }
+      }
+    },
+    "hub.memory.editor.topic.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memories with the same topic share one file. Leave it empty to use general."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 주제의 메모리는 한 파일에 저장돼요. 비워 두면 general에 저장해요."
+          }
+        }
+      }
+    },
+    "hub.memory.editor.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "hub.memory.delete.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this memory?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리를 삭제할까요?"
+          }
+        }
+      }
+    },
+    "hub.memory.delete.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky and Pickles will stop using “%@” in later conversations. You can't undo this."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 메모리를 삭제하면 이후 대화에서 참고하지 않아요. 삭제한 메모리는 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.memory.feedback.added": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added “%@”."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 메모리를 추가했어요."
+          }
+        }
+      }
+    },
+    "hub.memory.feedback.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved “%@”."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 메모리를 저장했어요."
+          }
+        }
+      }
+    },
+    "hub.memory.feedback.deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted “%@”."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 메모리를 삭제했어요."
+          }
+        }
+      }
+    },
+    "hub.memory.error.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the memory. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리를 삭제하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.memory.error.duplicateTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A memory with this title already exists in this topic. Change the title or topic."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 주제에 제목이 같은 메모리가 이미 있어요. 제목이나 주제를 바꿔 주세요."
+          }
+        }
+      }
+    },
+    "hub.memory.error.notFound": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This memory was changed or deleted elsewhere. The list has been refreshed; check it and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 메모리가 다른 곳에서 바뀌거나 삭제됐어요. 목록을 새로 불러왔으니 다시 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.memory.error.busy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another conversation is saving memories. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 대화가 메모리를 저장하고 있어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.memory.error.timedOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This took too long and was stopped. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답이 너무 늦어 중단했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.memory.error.invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a single-line title of up to 200 characters, and a topic made of letters, numbers, or Korean. The topic can't be named memory."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목은 200자 이내의 한 줄로, 주제는 영문·숫자·한글로 적어 주세요. 주제 이름으로 memory는 쓸 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.memory.install.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll be told if the change needs applying. Running work isn't interrupted."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치 후 적용이 필요하면 안내해요. 진행 중인 작업을 자동으로 중단하지는 않아요."
+          }
+        }
+      }
+    },
+    "hub.memory.install.retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry installation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치 다시 시도"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

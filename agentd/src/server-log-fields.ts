@@ -5,6 +5,7 @@
  */
 import { runtimeControlCommandLogFields } from "./domain/runtime-control-log-fields.js";
 import { pluginResourceEventLogFields } from "./features/package/log-fields.js";
+import { memoryEventLogFields } from "./features/memory/log-fields.js";
 import type { EventEnvelope, parseCommand } from "./protocol.js";
 
 // eslint-disable-next-line complexity, max-lines-per-function -- This exhaustive protocol projection intentionally mirrors every command variant without executing behavior.
@@ -151,6 +152,13 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
     case "getUsageLimits":
       return { commandId: command.id, type: command.type, force: command.force ? 1 : 0 };
+    // Memory text is private; log only its shape.
+    case "listMemories":
+      return { commandId: command.id, type: command.type };
+    case "saveMemory":
+      return { commandId: command.id, type: command.type, scope: command.memoryDraft.scope, tier: command.memoryDraft.tier, replacing: command.memoryId ? 1 : 0, titleChars: command.memoryDraft.title.length, contentChars: command.memoryDraft.content.length };
+    case "deleteMemory":
+      return { commandId: command.id, type: command.type };
     case "controlMainTask":
       return { commandId: command.id, type: command.type, taskId: command.taskId, action: command.action };
     case "resolveMainDelegation":
@@ -243,6 +251,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "packageOperationCompleted":
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sourceChars: event.source.length, ok: event.ok ? 1 : 0, errorChars: event.errorMessage?.length };
     case "pluginResourceList": case "pluginResourceOperationCompleted": return pluginResourceEventLogFields(event);
+    case "memoryList": case "memoryOperationCompleted": return memoryEventLogFields(event);
     case "toolHistoryDetailResult": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, status: event.status, textChars: event.text?.length };
     case "mainExtensionUiRequested": case "extensionUiRequest":
       return { eventId: event.id, type: event.type, sessionId: event.request.sessionId, requestId: event.request.id, method: event.request.method };
@@ -299,7 +308,6 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, code: event.code };
     case "cliIdentity":
       return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.identity.kind };
-    case "pickySettingsAck": case "ack":
-      return { eventId: event.id, type: event.type, commandId: event.commandId };
+    case "pickySettingsAck": case "ack": return { eventId: event.id, type: event.type, commandId: event.commandId };
   }
 }

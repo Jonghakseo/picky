@@ -5,7 +5,7 @@
 //  The live card for a Pickle the main agent handed work to. It replaces the
 //  one-line "Handed to a Pickle" record, so the conversation shows one entry
 //  for that handoff, not a line and a card. Completion is passive here: the
-//  card shows the result whether or not macOS notifications are on.
+//  card shows the outcome whether or not macOS notifications are on.
 //
 
 import AppKit
@@ -47,7 +47,6 @@ struct PickyHubPickleCard: View {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 titleRow
                 detail
-                resultRow
                 if let error = store.actionError {
                     PickyHubInlineStatus(
                         tone: .error,
@@ -117,52 +116,20 @@ struct PickyHubPickleCard: View {
         }
     }
 
-    /// The file or link the result opens. A reply-only result has no name to show.
-    @ViewBuilder
-    private var resultRow: some View {
-        switch model.result {
-        case let .file(title, _):
-            resultName(title, systemImage: "doc.text", monospaced: true)
-        case let .link(title, _):
-            resultName(title, systemImage: "link", monospaced: false)
-        case .report, .none:
-            EmptyView()
-        }
-    }
-
-    private func resultName(_ title: String, systemImage: String, monospaced: Bool) -> some View {
-        HStack(spacing: PickyHubTheme.Spacing.related) {
-            Image(systemName: systemImage)
-                .pickyFont(size: 13, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .accessibilityHidden(true)
-            Text(verbatim: title)
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular, design: monospaced ? .monospaced : .default)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(title)
-        }
-    }
-
     // MARK: - Actions
 
+    /// One way in: the Pickle itself. Its links and files can be inputs as
+    /// easily as outputs, so the card does not guess which one is "the result".
     @ViewBuilder
     private var actions: some View {
-        if model.result != nil || model.canOpenTask {
+        if model.canOpenTask {
             HStack(spacing: PickyHubTheme.Spacing.field) {
-                if model.result != nil {
-                    PickyHubButton(title: "hub.pickleCard.openResult", role: .primary, minWidth: 104) {
-                        Task { await store.openResult() }
-                    }
-                }
-                if model.canOpenTask {
-                    PickyHubButton(
-                        title: "hub.pickleCard.openTask",
-                        role: model.result == nil && needsAttention ? .primary : .secondary,
-                        action: { store.openTask() }
-                    )
-                }
+                PickyHubButton(
+                    title: "hub.pickleCard.openPickle",
+                    role: model.phase == .completed || needsAttention ? .primary : .secondary,
+                    minWidth: 104,
+                    action: { store.openTask() }
+                )
                 Spacer(minLength: 0)
             }
         }

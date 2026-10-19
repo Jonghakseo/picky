@@ -11,22 +11,8 @@
 //  banner appear.
 //
 
-import AppKit
 import Combine
 import Foundation
-
-/// The system effects a card can cause, injectable so tests observe them.
-struct PickyHubPickleSystemActions {
-    var openFile: (URL) -> Void
-    var revealFile: (URL) -> Void
-    var openURL: (URL) -> Void
-
-    static let live = PickyHubPickleSystemActions(
-        openFile: { NSWorkspace.shared.open($0) },
-        revealFile: { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
-        openURL: { NSWorkspace.shared.open($0) }
-    )
-}
 
 @MainActor
 final class PickyHubPickleCardStore: ObservableObject {
@@ -41,9 +27,7 @@ final class PickyHubPickleCardStore: ObservableObject {
     private let fallbackTitle: String
     private let sessions: PickySessionListViewModel
     private let opener: PickyPickleOpener
-    private let system: PickyHubPickleSystemActions
     private let notificationAuthorization: PickyHubNotificationAuthorization
-    private let fileManager: FileManager
     private var cancellable: AnyCancellable?
 
     init(
@@ -51,22 +35,17 @@ final class PickyHubPickleCardStore: ObservableObject {
         fallbackTitle: String,
         sessions: PickySessionListViewModel,
         opener: PickyPickleOpener,
-        system: PickyHubPickleSystemActions = .live,
-        notificationAuthorization: PickyHubNotificationAuthorization = .live,
-        fileManager: FileManager = .default
+        notificationAuthorization: PickyHubNotificationAuthorization = .live
     ) {
         self.sessionID = sessionID
         self.fallbackTitle = fallbackTitle
         self.sessions = sessions
         self.opener = opener
-        self.system = system
         self.notificationAuthorization = notificationAuthorization
-        self.fileManager = fileManager
         model = PickyHubPickleCardModel.make(
             sessionID: sessionID,
             fallbackTitle: fallbackTitle,
-            card: sessions.card(sessionID: sessionID),
-            fileManager: fileManager
+            card: sessions.card(sessionID: sessionID)
         )
         // The publishers fire before their property changes, so read the
         // emitted arrays, not the view model. A session moving between the
@@ -82,8 +61,7 @@ final class PickyHubPickleCardStore: ObservableObject {
         let next = PickyHubPickleCardModel.make(
             sessionID: sessionID,
             fallbackTitle: fallbackTitle,
-            card: card,
-            fileManager: fileManager
+            card: card
         )
         if next != model { model = next }
     }
@@ -95,32 +73,6 @@ final class PickyHubPickleCardStore: ObservableObject {
     func openTask() {
         guard model.canOpenTask else { return }
         opener.open(sessionID)
-    }
-
-    func openResult() async {
-        guard let target = model.result else { return }
-        actionError = nil
-        switch target {
-        case let .file(title, url):
-            guard fileManager.fileExists(atPath: url.path) else {
-                actionError = L10n.t("hub.pickleCard.error.fileMissing", title)
-                return
-            }
-            if PickyHubPickleResultPolicy.opensInDefaultApp(url) {
-                system.openFile(url)
-            } else {
-                system.revealFile(url)
-            }
-        case let .link(_, url):
-            guard PickyHubPickleResultPolicy.isWebURL(url) else { return }
-            system.openURL(url)
-        case .report:
-            do {
-                try await sessions.openLatestAgentResponseReport(sessionID: sessionID)
-            } catch {
-                actionError = L10n.t("hub.pickleCard.error.report", error.localizedDescription)
-            }
-        }
     }
 
     func setMacOSNotification(_ enabled: Bool) async {

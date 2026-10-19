@@ -469,6 +469,36 @@ struct PickyReviewStoreTests {
         #expect(store.listing.value?.paths == ["README.md", "Sources/App.swift"])
     }
 
+    @Test func theFilesViewerShowsTheNewestEndOfThePickAndCanStepToAnotherPointWithoutLosingIt() async throws {
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .range(from: "c2c2c2c2", to: "c3c3c3c3"): [Self.commitFile]],
+            commits: Self.history,
+            files: [
+                .commit("c3c3c3c3"): [Self.commitFile.path: ["at third"]],
+                .commit("c2c2c2c2"): [Self.commitFile.path: ["at second"]],
+            ]
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        await store.selectTimeline(rows: 1...2)?.value
+        let pick = store.scope
+
+        store.openFile(path: Self.commitFile.path, line: nil)
+        try await waitUntil { store.openFile == .loaded(.text(lines: ["at third"], isTruncated: false)) }
+        #expect(store.filesPointIndex == 1)
+
+        await store.selectFilesPoint(id: "c2c2c2c2")?.value
+        #expect(store.openFile == .loaded(.text(lines: ["at second"], isTruncated: false)))
+        #expect(store.filesPointIndex == 2)
+        #expect(store.scope == pick)
+
+        // A new pick in Changes brings the Files viewer back to that pick's newest end.
+        await store.select(scope: .uncommitted)?.value
+        #expect(store.filesPointIndex == 0)
+        try await waitUntil { store.openFile == .loaded(.text(lines: ["new", "same"], isTruncated: false)) }
+    }
+
     @Test func theAlwaysAvailableEntryOpensTodaysFilesEvenWhenACommitWasLeftOpen() async {
         let loader = FakeReviewLoader(
             repository: Self.repository,

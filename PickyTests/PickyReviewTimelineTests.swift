@@ -88,6 +88,26 @@ struct PickyReviewTimelineTests {
         #expect(PickyReviewTimelinePolicy.moved(0...0, anchor: 0, by: -1, extending: false, count: 4).rows == 0...0)
     }
 
+    @Test func aDraggedCommitAreaHeightKeepsRoomForTheFileTreeAndIsRestoredInTheNextWindow() {
+        let policy = PickyReviewTimelineHeightPolicy.self
+        #expect(policy.height(10, sidebarHeight: 800) == policy.minimumHeight)
+        #expect(policy.height(700, sidebarHeight: 800) == 800 - policy.minimumFileTreeHeight)
+        #expect(policy.height(300, sidebarHeight: 800) == 300)
+
+        var saved: CGFloat?
+        let preference = PickyReviewLayoutPreference(
+            load: { .unified }, save: { _ in },
+            loadTimelineHeight: { saved }, saveTimelineHeight: { saved = $0 }
+        )
+        let context = PickyReviewSessionContext(sessionID: "s", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in })
+        PickyReviewStore(context: context, layoutPreference: preference).setTimelineHeight(300)
+        #expect(PickyReviewStore(context: context, layoutPreference: preference).timelineHeight == 300)
+
+        // Double-clicking the divider fits the commits again, in later windows too.
+        PickyReviewStore(context: context, layoutPreference: preference).setTimelineHeight(nil)
+        #expect(PickyReviewStore(context: context, layoutPreference: preference).timelineHeight == nil)
+    }
+
     // MARK: Branch picker
 
     private static func branch(_ name: String, daysAgo: Double, worktree: String? = nil) -> PickyReviewBranch {

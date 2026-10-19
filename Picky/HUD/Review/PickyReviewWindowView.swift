@@ -15,6 +15,11 @@ struct PickyReviewWindowView: View {
     /// Width while the divider is being dragged; saved to the store on release.
     @State private var draggedSidebarWidth: CGFloat?
     @State private var dragStartSidebarWidth: CGFloat?
+    /// Height of the branch and commit area while its divider is dragged; saved on release.
+    @State private var draggedTimelineHeight: CGFloat?
+    @State private var dragStartTimelineHeight: CGFloat?
+    /// The area's laid-out height, where a drag from the fitted size starts.
+    @State private var gitPanelHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,8 +33,33 @@ struct PickyReviewWindowView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         if store.loadedRepository?.isGitRepository == true {
-                            PickyReviewGitPanel(store: store, maxTimelineHeight: geometry.size.height * 0.45)
-                            Divider().padding(.horizontal, DS.Spacing.space3)
+                            let sidebarHeight = geometry.size.height
+                            PickyReviewGitPanel(
+                                store: store,
+                                maxTimelineHeight: sidebarHeight * PickyReviewTimelineHeightPolicy.fitFraction,
+                                fixedHeight: (draggedTimelineHeight ?? store.timelineHeight).map {
+                                    PickyReviewTimelineHeightPolicy.height($0, sidebarHeight: sidebarHeight)
+                                }
+                            )
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gitPanelHeight = $0 }
+                            PickyReviewTimelineResizeHandle(
+                                height: gitPanelHeight,
+                                onDrag: { translation in
+                                    let start = dragStartTimelineHeight ?? gitPanelHeight
+                                    dragStartTimelineHeight = start
+                                    // Screen y grows upward; dragging down makes the area taller.
+                                    draggedTimelineHeight = PickyReviewTimelineHeightPolicy.height(start - translation, sidebarHeight: sidebarHeight)
+                                },
+                                onDragEnded: {
+                                    if let draggedTimelineHeight { store.setTimelineHeight(draggedTimelineHeight) }
+                                    draggedTimelineHeight = nil
+                                    dragStartTimelineHeight = nil
+                                },
+                                onReset: { store.setTimelineHeight(nil) },
+                                onAdjust: { delta in
+                                    store.setTimelineHeight(PickyReviewTimelineHeightPolicy.height(gitPanelHeight + delta, sidebarHeight: sidebarHeight))
+                                }
+                            )
                         }
                         PickyReviewSidebar(store: store)
                     }
@@ -126,6 +156,61 @@ struct PickyReviewSidebarResizeHandle: View {
     }
 }
 
+/// The divider between the branch and commit area and the file tree.
+/// Dragging it sets the area's height, double-clicking fits the commits
+/// again, and VoiceOver can adjust it in steps.
+struct PickyReviewTimelineResizeHandle: View {
+    let height: CGFloat
+    let onDrag: (CGFloat) -> Void
+    let onDragEnded: () -> Void
+    let onReset: () -> Void
+    let onAdjust: (CGFloat) -> Void
+    @State private var isHovered = false
+    @State private var isDragging = false
+
+    private static let hitHeight: CGFloat = DS.Spacing.space2
+    private static let step: CGFloat = DS.Spacing.space6
+
+    var body: some View {
+        Divider()
+            .padding(.horizontal, DS.Spacing.space3)
+            .overlay {
+                if isHovered || isDragging {
+                    Rectangle()
+                        .fill(DS.Colors.borderStrong)
+                        .frame(height: DS.Spacing.space1 / 2)
+                }
+            }
+            .overlay {
+                PickyHUDCardResizeHandleHost(
+                    onHoverChanged: { isHovered = $0 },
+                    onDragChanged: { translation in
+                        isDragging = true
+                        onDrag(translation.y)
+                    },
+                    onDragEnded: {
+                        isDragging = false
+                        onDragEnded()
+                    },
+                    onDoubleClick: onReset,
+                    cursor: .resizeUpDown
+                )
+                .frame(height: Self.hitHeight)
+            }
+            .help(L10n.t("hud.review.timeline.resize.help"))
+            .accessibilityElement()
+            .accessibilityLabel(L10n.t("hud.review.timeline.resize"))
+            .accessibilityValue(L10n.t("hud.review.sidebar.resize.value", Int64(height.rounded())))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: onAdjust(Self.step)
+                case .decrement: onAdjust(-Self.step)
+                @unknown default: break
+                }
+            }
+    }
+}
+
 // MARK: - Toolbar
 
 struct PickyReviewToolbar: View {
@@ -207,7 +292,7 @@ struct PickyReviewToolbar: View {
         guard let repository = store.loadedRepository, repository.isGitRepository else {
             return store.cwd ?? ""
         }
-        return store.scopeDescription(store.scope)
+        return store.mode == .files ? store.filesDescription : store.scopeDescription(store.scope)
     }
 }
 
@@ -362,7 +447,7 @@ struct PickyReviewFilesPane: View {
         case .loaded(.missing):
             PickyReviewEmptyState(
                 systemImage: "trash",
-                title: L10n.t(store.scope.revision == .workingTree ? "hud.review.file.missing" : "hud.review.file.missingAtCommit"),
+                title: L10n.t(store.filesRevision == .workingTree ? "hud.review.file.missing" : "hud.review.file.missingAtCommit"),
                 detail: nil,
                 actionTitle: store.diffFile(path: path) == nil ? nil : L10n.t("hud.review.openInChanges"),
                 action: { store.revealInChanges(path: path) }
@@ -409,11 +494,15 @@ struct PickyReviewFileHeader: View {
                 }
             }
             if diffFile != nil {
-                Button(L10n.t("hud.review.openInChanges")) { store.revealInChanges(path: path, line: store.fileTopLine) }
-                    .buttonStyle(PickyReviewTextButtonStyle())
+                Button(L10n.t("hud.review.openInChanges")) {
+                    // The line only carries over when Changes numbers the same version of the file.
+                    let sameVersion = store.diffNumbering.newSide == store.filesRevision
+                    store.revealInChanges(path: path, line: sameVersion ? store.fileTopLine : nil)
+                }
+                .buttonStyle(PickyReviewTextButtonStyle())
             }
             // The default app opens the working-tree file, not the commit's version shown here.
-            if store.scope.revision == .workingTree {
+            if store.filesRevision == .workingTree {
                 headerButton("arrow.up.forward.app", help: L10n.t("hud.review.file.openInDefaultApp")) { openInDefaultApp() }
             }
         }

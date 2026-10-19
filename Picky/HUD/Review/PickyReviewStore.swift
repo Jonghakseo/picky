@@ -14,6 +14,8 @@ import Foundation
 nonisolated struct PickyReviewShownContent: Sendable {
     let repository: PickyReviewRepository
     let scope: PickyReviewScope
+    /// The file versions the Files viewer shows.
+    var filesRevision: PickyReviewRevision = .workingTree
     /// The local branch the timeline shows; nil is the checked-out one.
     var branch: String? = nil
     let diff: PickyReviewDiff?
@@ -45,7 +47,7 @@ nonisolated enum PickyReviewChangeCheck {
                 return true
             }
         }
-        let revision = shown.scope.revision
+        let revision = shown.filesRevision
         if let listing = shown.listing, await loader.listFiles(repository: repository, revision: revision) != listing { return true }
         if let file = shown.openFile, await loader.readFile(repository: repository, path: file.path, revision: revision) != file.content {
             return true
@@ -165,6 +167,8 @@ struct PickyReviewLayoutPreference {
     let save: (PickyReviewDiffLayout) -> Void
     var loadSidebarWidth: () -> CGFloat? = { nil }
     var saveSidebarWidth: (CGFloat?) -> Void = { _ in }
+    var loadTimelineHeight: () -> CGFloat? = { nil }
+    var saveTimelineHeight: (CGFloat?) -> Void = { _ in }
 
     /// Not persisted: tests and previews.
     static var inMemory: PickyReviewLayoutPreference {
@@ -178,7 +182,9 @@ struct PickyReviewLayoutPreference {
             load: { settingsStore.load().reviewDiffLayout },
             save: { layout in persistence.enqueue { $0.reviewDiffLayout = layout } },
             loadSidebarWidth: { settingsStore.load().reviewSidebarWidth.map { CGFloat($0) } },
-            saveSidebarWidth: { width in persistence.enqueue { $0.reviewSidebarWidth = width.map(Double.init) } }
+            saveSidebarWidth: { width in persistence.enqueue { $0.reviewSidebarWidth = width.map(Double.init) } },
+            loadTimelineHeight: { settingsStore.load().reviewTimelineHeight.map { CGFloat($0) } },
+            saveTimelineHeight: { height in persistence.enqueue { $0.reviewTimelineHeight = height.map(Double.init) } }
         )
     }
 }
@@ -196,6 +202,21 @@ nonisolated enum PickyReviewSidebarWidthPolicy {
     static func width(saved: CGFloat?, windowWidth: CGFloat) -> CGFloat {
         let upper = max(minimumWidth, min(maximumWidth, windowWidth - minimumContentWidth))
         return min(max(saved ?? defaultWidth, minimumWidth), upper)
+    }
+}
+
+/// How tall the sidebar's branch and commit area may be. Without a dragged
+/// height it fits the commits, up to `fitFraction` of the sidebar.
+nonisolated enum PickyReviewTimelineHeightPolicy {
+    static let fitFraction: CGFloat = 0.45
+    /// Room for the branch button and about one commit.
+    static let minimumHeight: CGFloat = 120
+    /// The file tree below keeps at least this much.
+    static let minimumFileTreeHeight: CGFloat = 160
+
+    static func height(_ height: CGFloat, sidebarHeight: CGFloat) -> CGFloat {
+        let upper = max(minimumHeight, sidebarHeight - minimumFileTreeHeight)
+        return min(max(height, minimumHeight), upper)
     }
 }
 
@@ -252,8 +273,16 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var mode: PickyReviewMode = .changes { didSet { if mode != oldValue { find.sourceChanged() } } }
     @Published private(set) var layout: PickyReviewDiffLayout { didSet { if layout != oldValue { find.sourceChanged() } } }
     @Published private(set) var scope: PickyReviewScope = .uncommitted {
-        didSet { if scope.revision != oldValue.revision { dropFilesOfAnotherRevision() } }
+        didSet {
+            let shownRevision = Self.filesRevision(scope: oldValue, point: filesPoint)
+            // A new pick in Changes moves the Files viewer back to the pick's newest end.
+            if scope != oldValue { filesPoint = nil }
+            if filesRevision != shownRevision { dropFilesOfAnotherRevision() }
+        }
     }
+    /// The timeline row the Files viewer shows, picked there; nil follows the
+    /// newest end of the Changes pick. Changes keeps its pick either way.
+    @Published private(set) var filesPoint: String?
     /// Recent commits on the shown branch, newest first, for the timeline.
     @Published private(set) var commits: Phase<[PickyReviewCommit]> = .idle
     /// The local branch the timeline shows; nil is the one checked out in the
@@ -264,6 +293,8 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var pinnedBranches: [String] = []
     /// The sidebar width the user dragged to; nil keeps the default.
     @Published private(set) var sidebarWidth: CGFloat?
+    /// The branch and commit area's height the user dragged to; nil fits the commits.
+    @Published private(set) var timelineHeight: CGFloat?
     @Published private(set) var repository: Phase<PickyReviewRepository?> = .idle
     // The sidebar tree lists the diff's files, so any change to the diff, a failed or pending load included, drops the cached trees.
     @Published private(set) var diff: Phase<PickyReviewDiff> = .idle {
@@ -328,7 +359,7 @@ final class PickyReviewStore: ObservableObject {
     private var listingsByRevision: [PickyReviewRevision: PickyReviewFileListing] = [:]
     /// Which file versions `listing` and `openFile` hold or are loading. A
     /// load whose revision is no longer the scope's is dropped, so the viewer
-    /// reloads whenever these differ from `scope.revision`.
+    /// reloads whenever these differ from `filesRevision`.
     private var listingRevision: PickyReviewRevision?
     private var openFileRevision: PickyReviewRevision?
     private var sessionToken = 0
@@ -367,6 +398,7 @@ final class PickyReviewStore: ObservableObject {
         self.branchPins = branchPins
         self.layout = layoutPreference.load()
         self.sidebarWidth = layoutPreference.loadSidebarWidth()
+        self.timelineHeight = layoutPreference.loadTimelineHeight()
         // Unsent work from before a restart. Sent comments are never saved.
         if let saved = draftPersistence.load(context.sessionID) {
             comments = saved.comments.filter { !$0.isSent }
@@ -452,7 +484,22 @@ final class PickyReviewStore: ObservableObject {
     }
 
     /// What the Files viewer's line numbers count in.
-    var filesNumbering: PickyReviewNumbering { .files(scope.revision) }
+    var filesNumbering: PickyReviewNumbering { .files(filesRevision) }
+
+    /// The file versions the Files viewer shows: the row picked there, or the
+    /// newest end of the Changes pick.
+    var filesRevision: PickyReviewRevision { Self.filesRevision(scope: scope, point: filesPoint) }
+
+    static func filesRevision(scope: PickyReviewScope, point: String?) -> PickyReviewRevision {
+        guard let point else { return scope.revision }
+        return point == PickyReviewTimelineNode.workingTreeID ? .workingTree : .commit(point)
+    }
+
+    /// The timeline row the Files viewer shows.
+    var filesPointIndex: Int? {
+        if let filesPoint { return timeline.index(of: filesPoint) }
+        return timelineSelection?.lowerBound
+    }
 
     func scopeDescription(_ scope: PickyReviewScope) -> String {
         let description: String
@@ -477,6 +524,17 @@ final class PickyReviewStore: ObservableObject {
     /// Git's abbreviation when the commit is listed, otherwise the first seven characters.
     func shortHash(_ hash: String) -> String {
         commits.value?.first { $0.hash == hash }?.shortHash ?? String(hash.prefix(7))
+    }
+
+    /// Which version of the files the Files viewer shows: the one the
+    /// Changes pick ends on.
+    var filesDescription: String {
+        let description = switch filesRevision {
+        case .workingTree: L10n.t("hud.review.files.workingTree.detail")
+        case .commit(let hash): L10n.t("hud.review.files.atCommit.detail", shortHash(hash))
+        }
+        guard let viewedBranch else { return description }
+        return L10n.t("hud.review.scope.onBranch", viewedBranch, description)
     }
 
     // MARK: - Timeline and branches
@@ -627,6 +685,8 @@ final class PickyReviewStore: ObservableObject {
                     scope = fallback
                 }
             }
+            // A Files point that left the timeline gives way to the pick's newest end.
+            if let point = filesPoint, timeline.index(of: point) == nil { filesPoint = nil }
             await loadDiff(scope: scope, repository: probed)
         }
         guard token == sessionToken else { return }
@@ -762,7 +822,7 @@ final class PickyReviewStore: ObservableObject {
         listingToken += 1
         let token = listingToken
         let session = sessionToken
-        let revision = scope.revision
+        let revision = filesRevision
         if let cached = listingsByRevision[revision] {
             listingRevision = revision
             setListing(cached)
@@ -773,7 +833,7 @@ final class PickyReviewStore: ObservableObject {
         listingRevision = revision
         let loaded = await loader.listFiles(repository: repository, revision: revision)
         guard token == listingToken, session == sessionToken else { return }
-        guard scope.revision == revision else {
+        guard filesRevision == revision else {
             listingRevision = nil
             return
         }
@@ -786,7 +846,7 @@ final class PickyReviewStore: ObservableObject {
     /// viewer can show, number, or quote them under the new scope while the
     /// right ones load.
     private func dropFilesOfAnotherRevision() {
-        let revision = scope.revision
+        let revision = filesRevision
         if listingRevision != revision {
             listingRevision = nil
             listingToken += 1
@@ -813,12 +873,12 @@ final class PickyReviewStore: ObservableObject {
         fileToken += 1
         let token = fileToken
         let session = sessionToken
-        let revision = scope.revision
+        let revision = filesRevision
         if openFile.value == nil || openFileRevision != revision { openFile = .loading }
         openFileRevision = revision
         let content = await loader.readFile(repository: repository, path: path, revision: revision)
         guard token == fileToken, session == sessionToken, openFilePath == path else { return }
-        guard scope.revision == revision else {
+        guard filesRevision == revision else {
             openFileRevision = nil
             return
         }
@@ -832,8 +892,8 @@ final class PickyReviewStore: ObservableObject {
     /// only when it is showing, or when it comes back after the scope changed.
     private func reloadFilesForScopeIfNeeded(repository: PickyReviewRepository) async {
         guard mode == .files else { return }
-        if listingRevision != scope.revision { await loadListing(repository: repository) }
-        if let path = openFilePath, openFileRevision != scope.revision {
+        if listingRevision != filesRevision { await loadListing(repository: repository) }
+        if let path = openFilePath, openFileRevision != filesRevision {
             await loadOpenFile(path: path, repository: repository)
         }
     }
@@ -870,6 +930,7 @@ final class PickyReviewStore: ObservableObject {
         let shown = PickyReviewShownContent(
             repository: repository,
             scope: scope,
+            filesRevision: filesRevision,
             branch: viewedBranch,
             // While a keyboard selection settles, `scope` is new but `diff` is still the old one.
             diff: diff.value?.scope == scope ? diff.value : nil,
@@ -1000,6 +1061,7 @@ final class PickyReviewStore: ObservableObject {
     private func show(branch next: String?, repository: PickyReviewRepository) -> Task<Void, Never> {
         navigationToken += 1
         viewedBranch = next
+        filesPoint = nil
         commitsToken += 1
         commits = .loading
         if draft != nil, draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1028,6 +1090,27 @@ final class PickyReviewStore: ObservableObject {
             scope = target
             await loadDiff(scope: target, repository: repository)
             guard session == sessionToken, scope == target else { return }
+            await reloadFilesForScopeIfNeeded(repository: repository)
+        }
+    }
+
+    /// Shows the files as they were at one timeline row, from the Files viewer.
+    /// The Changes pick stays as it is.
+    @discardableResult
+    func selectFilesPoint(id: String) -> Task<Void, Never>? {
+        guard let repository = loadedRepository, repository.isGitRepository, timeline.index(of: id) != nil else { return nil }
+        let followsPick = Self.filesRevision(scope: scope, point: nil) == Self.filesRevision(scope: scope, point: id)
+        let next = followsPick ? nil : id
+        guard next != filesPoint else { return nil }
+        navigationToken += 1
+        let shownRevision = filesRevision
+        filesPoint = next
+        guard filesRevision != shownRevision else { return nil }
+        dropFilesOfAnotherRevision()
+        recomputeOpenFileMarks()
+        let session = sessionToken
+        return Task {
+            guard session == sessionToken else { return }
             await reloadFilesForScopeIfNeeded(repository: repository)
         }
     }
@@ -1075,6 +1158,14 @@ final class PickyReviewStore: ObservableObject {
         layoutPreference.saveSidebarWidth(next)
     }
 
+    /// Saves the dragged branch and commit area height; nil fits the commits again.
+    func setTimelineHeight(_ height: CGFloat?) {
+        let next = height.map { max($0, PickyReviewTimelineHeightPolicy.minimumHeight) }
+        guard next != timelineHeight else { return }
+        timelineHeight = next
+        layoutPreference.saveTimelineHeight(next)
+    }
+
     /// Switches between one column and side by side, keeping the current file in view.
     func select(layout next: PickyReviewDiffLayout) {
         guard layout != next else { return }
@@ -1103,7 +1194,7 @@ final class PickyReviewStore: ObservableObject {
         navigationToken += 1
         mode = .files
         let session = sessionToken
-        let revision = scope.revision
+        let revision = filesRevision
         // Another file, or the same path held in another scope's version.
         if openFilePath != path || openFileRevision != revision {
             openFilePath = path
@@ -1112,14 +1203,14 @@ final class PickyReviewStore: ObservableObject {
             rebuildFileRows()
             if let repository = loadedRepository {
                 Task {
-                    guard session == sessionToken, revision == scope.revision, openFilePath == path else { return }
+                    guard session == sessionToken, revision == filesRevision, openFilePath == path else { return }
                     await loadOpenFile(path: path, repository: repository)
                 }
             }
         }
         if let repository = loadedRepository, listingRevision != revision {
             Task {
-                guard session == sessionToken, revision == scope.revision else { return }
+                guard session == sessionToken, revision == filesRevision else { return }
                 await loadListing(repository: repository)
             }
         }
@@ -1377,8 +1468,11 @@ final class PickyReviewStore: ObservableObject {
         fileRowsVersion += 1
     }
 
+    /// Change marks only fit the open file when the diff's new side is the
+    /// version the Files viewer shows.
     private func recomputeOpenFileMarks() {
-        openFileMarks = PickyReviewChangeMarks.compute(openFilePath.flatMap(diffFile(path:)))
+        let fits = diff.value?.numbering.newSide == filesRevision
+        openFileMarks = PickyReviewChangeMarks.compute(fits ? openFilePath.flatMap(diffFile(path:)) : nil)
     }
 
     /// Drops loaded diffs and file text when the window closes; comments,

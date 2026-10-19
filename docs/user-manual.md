@@ -84,7 +84,7 @@ Closing a guide, plugin detail, or settings confirmation returns keyboard focus 
 
 Picky's background Tasks and its questions about handing work to a Pickle appear inside the conversation, in the turn where they started (see [5.2](#52-tasks-and-pickle-choices)). A Task block follows the reply in which Picky started it; a question follows what Picky said right before asking. When a waiting question has scrolled out of view, a bar above the composer shows it with **Answer**, which scrolls back to it.
 
-After a Pickle handoff, its card follows the real task status and offers **Open task**. A completed task can offer **Open result** for an existing file, web link, or saved reply. Files that can run code are revealed in Finder instead of launched. The card updates even when completion notifications are off; its macOS notification setting is independent of completion reports to the main agent.
+After a Pickle handoff, its card follows the real task status and offers **Open Pickle**, where the reply, links, and files are all in one place. The card updates even when completion notifications are off; its macOS notification setting is independent of completion reports to the main agent.
 
 After the first practice reply, optional cards lead to voice guidance and Quick Start. Opening either card does not send a request or create a Pickle.
 

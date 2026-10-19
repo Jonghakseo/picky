@@ -5,7 +5,7 @@
 //  The Hub conversation's live Pickle card, its first-use next steps, the
 //  reply a navigation request points at, and the unsent draft. The card is
 //  driven through the real session view model; only the daemon client and the
-//  system effects (files, macOS notification permission) are fakes.
+//  macOS notification permission are fakes.
 //
 
 import Foundation
@@ -19,92 +19,35 @@ struct PickyHubOnboardingConversationTests {
 
     // MARK: - Live Pickle card
 
-    @Test func cardFollowsTheRealSessionFromMissingToRunningToCompletedWithItsFile() throws {
+    @Test func cardFollowsTheRealSessionFromMissingToRunningToCompleted() {
         let harness = Harness()
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        let file = try directory.write("checklist.md", contents: "- passport\n")
         let store = harness.makeStore()
 
         // Before the projection has the session, the card claims nothing.
         #expect(store.model.phase == .unavailable)
-        #expect(store.model.result == nil)
         #expect(!store.model.canOpenTask)
 
         harness.publish(status: .running)
         #expect(store.model.phase == .running)
-        #expect(store.model.result == nil)
+        #expect(store.model.summary == nil)
         #expect(store.model.canOpenTask)
 
-        harness.publish(
-            status: .completed,
-            summary: "Created a checklist with 12 items.",
-            artifacts: [harness.fileArtifact(file)]
-        )
+        harness.publish(status: .completed, summary: "Created a checklist with 12 items.")
         #expect(store.model.phase == .completed)
         #expect(store.model.summary == "Created a checklist with 12 items.")
-        guard case let .file(title, url) = try #require(store.model.result) else {
-            Issue.record("a finished Pickle with a file offers that file")
-            return
-        }
-        #expect(title == "checklist.md")
-        #expect(url.lastPathComponent == "checklist.md")
+        #expect(store.model.canOpenTask)
         // Completion is passive: it shows with every notification off.
         #expect(!store.model.notifiesMacOSOnCompletion)
     }
 
-    @Test func completedPickleWithNoFileOffersNoInventedResult() {
+    @Test func failedPickleShowsItsSummary() {
         let harness = Harness()
         let store = harness.makeStore()
 
-        harness.publish(status: .completed, summary: "Nothing was written.")
-
-        #expect(store.model.phase == .completed)
-        #expect(store.model.result == nil)
-        #expect(store.model.canOpenTask)
-    }
-
-    @Test func failedAndRunningPicklesNeverOfferAResult() throws {
-        let harness = Harness()
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        let file = try directory.write("partial.md", contents: "draft")
-        let store = harness.makeStore()
-
-        harness.publish(status: .running, artifacts: [harness.fileArtifact(file)])
-        #expect(store.model.result == nil)
-
-        harness.publish(status: .failed, summary: "Ran out of time.", artifacts: [harness.fileArtifact(file)])
+        harness.publish(status: .failed, summary: "Ran out of time.")
         #expect(store.model.phase == .failed)
         #expect(store.model.summary == "Ran out of time.")
-        #expect(store.model.result == nil)
-    }
-
-    @Test func openingAResultStartsDocumentsButOnlyRevealsProgramsAndMissingFilesFail() async throws {
-        let harness = Harness()
-        let directory = try TemporaryDirectory()
-        defer { directory.remove() }
-        let document = try directory.write("notes.md", contents: "hello")
-        let script = try directory.write("run.sh", contents: "#!/bin/sh\necho hi\n")
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        let store = harness.makeStore()
-
-        harness.publish(status: .completed, artifacts: [harness.fileArtifact(document)])
-        await store.openResult()
-        #expect(harness.system.opened.map(\.lastPathComponent) == ["notes.md"])
-        #expect(harness.system.revealed.isEmpty)
-
-        harness.publish(status: .completed, artifacts: [harness.fileArtifact(script)])
-        await store.openResult()
-        #expect(harness.system.opened.count == 1)
-        #expect(harness.system.revealed.map(\.lastPathComponent) == ["run.sh"])
-
-        // The file vanished after the card was drawn: say so, launch nothing.
-        try FileManager.default.removeItem(at: script)
-        await store.openResult()
-        #expect(store.actionError != nil)
-        #expect(harness.system.opened.count == 1)
-        #expect(harness.system.revealed.count == 1)
+        #expect(store.model.canOpenTask)
     }
 
     @Test func openTaskReachesThePickleOnlyWhileItIsOnThisMac() {
@@ -462,7 +405,6 @@ struct PickyHubOnboardingConversationTests {
 private final class Harness {
     let client = FakePickyAgentClient()
     let sessions: PickySessionListViewModel
-    let system = SystemRecorder()
     let opened = OpenedRecorder()
     /// macOS allows notifications unless a test says otherwise.
     let authorization = FakeNotificationAuthorization()
@@ -476,17 +418,11 @@ private final class Harness {
 
     func makeStore(sessionID: String = "pickle-1", fallbackTitle: String = "Trip checklist") -> PickyHubPickleCardStore {
         let recorder = opened
-        let system = system
         return PickyHubPickleCardStore(
             sessionID: sessionID,
             fallbackTitle: fallbackTitle,
             sessions: sessions,
             opener: PickyPickleOpener(canOpen: { _ in true }, open: { recorder.ids.append($0) }),
-            system: PickyHubPickleSystemActions(
-                openFile: { system.opened.append($0) },
-                revealFile: { system.revealed.append($0) },
-                openURL: { system.urls.append($0) }
-            ),
             notificationAuthorization: authorization.boundary
         )
     }
@@ -494,7 +430,6 @@ private final class Harness {
     func publish(
         status: PickySessionStatus,
         summary: String = "",
-        artifacts: [PickyArtifact] = [],
         notifyMacOS: Bool? = nil
     ) {
         tick += 1
@@ -508,23 +443,13 @@ private final class Harness {
             lastSummary: summary,
             logs: [],
             tools: [],
-            artifacts: artifacts,
+            artifacts: [],
             changedFiles: [],
             notifyMacOSOnCompletion: notifyMacOS
         )
         sessions.apply(.protocolEvent(events.snapshotEnvelope(session: session)))
     }
 
-    func fileArtifact(_ url: URL) -> PickyArtifact {
-        PickyArtifact(
-            id: "artifact-\(url.lastPathComponent)",
-            kind: "file",
-            title: url.lastPathComponent,
-            path: url.path,
-            url: nil,
-            updatedAt: start.addingTimeInterval(1)
-        )
-    }
 }
 
 /// Stands in for the macOS notification permission. Nothing here can prompt.
@@ -549,31 +474,6 @@ private final class FakeNotificationAuthorization {
     }
 }
 
-private final class SystemRecorder {
-    var opened: [URL] = []
-    var revealed: [URL] = []
-    var urls: [URL] = []
-}
-
 private final class OpenedRecorder {
     var ids: [String] = []
-}
-
-private struct TemporaryDirectory {
-    let url: URL
-
-    init() throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("PickyHubPickleCard-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-
-    func write(_ name: String, contents: String) throws -> URL {
-        let file = url.appendingPathComponent(name)
-        try contents.write(to: file, atomically: true, encoding: .utf8)
-        return file
-    }
-
-    func remove() {
-        try? FileManager.default.removeItem(at: url)
-    }
 }

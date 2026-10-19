@@ -39289,23 +39289,6 @@
         }
       }
     },
-    "hub.pickleCard.error.fileMissing": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't find %@. It may have been moved or deleted."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 파일을 찾을 수 없어요. 옮기거나 삭제했을 수 있어요."
-          }
-        }
-      }
-    },
     "hub.pickleCard.error.notification": {
       "extractionState": "manual",
       "localizations": {
@@ -39319,23 +39302,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "알림을 바꾸지 못했어요: %@"
-          }
-        }
-      }
-    },
-    "hub.pickleCard.error.report": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't open the result: %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "결과를 열지 못했어요: %@"
           }
         }
       }
@@ -39527,36 +39493,19 @@
         }
       }
     },
-    "hub.pickleCard.openResult": {
+    "hub.pickleCard.openPickle": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open result"
+            "value": "Open Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "결과 열기"
-          }
-        }
-      }
-    },
-    "hub.pickleCard.openTask": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open task"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 열기"
+            "value": "Pickle 열기"
           }
         }
       }

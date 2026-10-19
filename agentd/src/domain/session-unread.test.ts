@@ -31,6 +31,10 @@ describe("unreadAfterCommit", () => {
     expect(unreadAfterCommit(state("completed", true), state("completed", true))).toBe(true);
   });
 
+  it("does not set the mark on a commit that stays running, even when the proposal carries one", () => {
+    expect(unreadAfterCommit(state("running"), state("running", true))).toBeUndefined();
+  });
+
   it("clears the mark when the session goes back to work", () => {
     expect(unreadAfterCommit(state("completed", true), state("running", true))).toBeUndefined();
     expect(unreadAfterCommit(state("waiting_for_input", true), state("queued", true))).toBeUndefined();

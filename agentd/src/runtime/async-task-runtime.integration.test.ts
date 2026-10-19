@@ -935,6 +935,7 @@ it("keeps a zero-execution ticket gap running, finalizes each cycle, and notifie
   await f.drainEvents();
   const first = PickyAgentSessionSchema.parse(await f.store.loadReadOnly("session-sdk"));
   expect(first).toMatchObject({ status: "running", asyncWorkSummary: { activeRootCount: 0, pendingCompletionCount: 1, canReleaseRuntime: false, episode: { settled: false } } });
+  expect(first.unread).toBeUndefined();
   expect(first.messages?.filter((message) => message.kind === "agent_text")).toHaveLength(1);
   expect(f.notifications).toEqual([]);
   expect(waiterReplies).toEqual([]);
@@ -951,6 +952,7 @@ it("keeps a zero-execution ticket gap running, finalizes each cycle, and notifie
   await f.drainEvents();
   const completed = await f.store.loadReadOnly("session-sdk");
   expect(completed).toMatchObject({ status: "completed", asyncWorkSummary: { canReleaseRuntime: true, episode: { id: episodeId, settled: true } } });
+  expect(completed?.unread).toBe(true);
   expect(completed?.messages?.filter((message) => message.kind === "agent_text")).toHaveLength(2);
   expect(waiterReplies).toHaveLength(1);
   expect(waiterReplies[0]?.asyncWorkSummary?.episode?.settled).toBe(true);

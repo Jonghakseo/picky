@@ -17,24 +17,7 @@ import Testing
 struct PickyReviewDiffTableTests {
     @Test(arguments: PickyReviewDiffLayout.allCases)
     func theStickyFileHeaderKeepsItsControlsOnScreenWhileCodeScrollsSideways(layout: PickyReviewDiffLayout) async throws {
-        let longLine = String(repeating: "let total = compute(input, offset) + ", count: 10)
-        var lines = [
-            PickyReviewDiffLine(kind: .deletion, oldNumber: 1, newNumber: 0, text: longLine),
-            PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: longLine + "1"),
-        ]
-        for number in 2...80 {
-            lines.append(PickyReviewDiffLine(kind: .context, oldNumber: number, newNumber: number, text: "    step(\(number))"))
-        }
-        let file = PickyReviewFileDiff(
-            path: "Sources/App.swift",
-            status: .modified,
-            hunks: [PickyReviewHunk(header: "@@ -1,80 +1,80 @@", lines: lines)]
-        )
-        let store = PickyReviewStore(
-            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
-            loader: SingleDiffLoader(files: [file]),
-            layoutPreference: PickyReviewLayoutPreference(load: { layout }, save: { _ in })
-        )
+        let store = Self.wideCodeStore(layout: layout)
         await store.open(.changes(.uncommitted)).value
 
         let host = NSHostingView(rootView: PickyReviewWindowView(store: store).frame(width: 1_180, height: 760))
@@ -64,6 +47,99 @@ struct PickyReviewDiffTableTests {
                 #expect(onScreen.minX >= 0 && onScreen.maxX <= scrollView.contentSize.width, "\(region.id) at \(onScreen) is off screen")
             }
         }
+    }
+
+    /// Dragging the sidebar changes the viewer's width while code longer than
+    /// either width keeps the table as wide as it was. Draws through the window
+    /// so only what AppKit was told to redraw is redrawn.
+    @Test(arguments: PickyReviewDiffLayout.allCases)
+    func theStickyFileHeaderKeepsItsControlsAtTheEdgeWhileTheSidebarResizes(layout: PickyReviewDiffLayout) async throws {
+        let store = Self.wideCodeStore(layout: layout)
+        store.setSidebarWidth(PickyReviewSidebarWidthPolicy.minimumWidth)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let scrollView = try #require(table.enclosingScrollView)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 120))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        window.displayIfNeeded()
+
+        // Wider sidebar first (the viewer shrinks), then back (it grows).
+        for sidebar in [PickyReviewSidebarWidthPolicy.maximumWidth, PickyReviewSidebarWidthPolicy.minimumWidth] {
+            store.setSidebarWidth(sidebar)
+            try await Self.settle(host)
+            window.displayIfNeeded()
+
+            let edge = scrollView.contentSize.width
+            #expect(table.bounds.width > edge, "the code still overflows at sidebar \(sidebar)")
+            let sticky = try #require(Self.descendants(of: scrollView, as: PickyReviewFileHeaderCell.self)
+                .first { !$0.isDescendant(of: table) && !$0.regions.isEmpty }, "a sticky header is showing")
+            let viewed = try #require(sticky.regions.first { $0.id == "viewed" })
+            let onScreen = sticky.convert(viewed.rect, to: scrollView)
+            #expect(abs(onScreen.maxX - (edge - DS.Spacing.space3)) < 1, "Viewed ends at \(onScreen.maxX), viewer edge \(edge), sidebar \(sidebar)")
+        }
+    }
+
+    @Test func theFileViewersCommentEditorFollowsTheViewerWhileTheSidebarResizes() async throws {
+        let longLine = String(repeating: "let total = compute(input, offset) + ", count: 10)
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: SingleDiffLoader(files: Self.readingFiles, fileLines: (1...60).map { "\(longLine)\($0)" })
+        )
+        store.setSidebarWidth(PickyReviewSidebarWidthPolicy.minimumWidth)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        store.openFile(path: Self.readingFiles[0].path, line: nil)
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let scrollView = try #require(table.enclosingScrollView)
+        let row = table.row(at: NSPoint(x: 1, y: scrollView.contentView.bounds.minY + PickyReviewMetrics.lineHeight * 2.5))
+        let gutter = NSPoint(x: PickyReviewFileGutter.markerBarWidth + DS.Spacing.space2, y: table.rect(ofRow: row).midY)
+        Self.drag(in: table, from: gutter, to: gutter)
+        try await Self.settle(host)
+        #expect(store.draft?.origin == .files)
+        window.displayIfNeeded()
+
+        // The widest sidebar leaves the viewer narrower than a full-width card.
+        store.setSidebarWidth(PickyReviewSidebarWidthPolicy.maximumWidth)
+        try await Self.settle(host)
+        window.displayIfNeeded()
+
+        let edge = scrollView.contentSize.width
+        #expect(table.bounds.width > edge, "the code still overflows")
+        #expect(edge < PickyReviewMetrics.commentCardMaxWidth, "the viewer is narrower than a full-width card")
+        let editor = try #require(Self.descendants(of: table, as: PickyReviewDraftCell.self).first)
+        let buttons = Self.descendants(of: editor, as: PickyReviewActionButton.self)
+        #expect(buttons.count == 2)
+        for button in buttons {
+            let onScreen = button.convert(button.bounds, to: scrollView)
+            #expect(onScreen.minX >= 0 && onScreen.maxX <= edge, "\(button.title) at \(onScreen) is outside the \(edge)pt viewer")
+        }
+    }
+
+    /// One file whose first lines are far wider than the window.
+    private static func wideCodeStore(layout: PickyReviewDiffLayout) -> PickyReviewStore {
+        let longLine = String(repeating: "let total = compute(input, offset) + ", count: 10)
+        var lines = [
+            PickyReviewDiffLine(kind: .deletion, oldNumber: 1, newNumber: 0, text: longLine),
+            PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: 1, text: longLine + "1"),
+        ]
+        for number in 2...80 {
+            lines.append(PickyReviewDiffLine(kind: .context, oldNumber: number, newNumber: number, text: "    step(\(number))"))
+        }
+        let file = PickyReviewFileDiff(
+            path: "Sources/App.swift",
+            status: .modified,
+            hunks: [PickyReviewHunk(header: "@@ -1,80 +1,80 @@", lines: lines)]
+        )
+        return PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: SingleDiffLoader(files: [file]),
+            layoutPreference: PickyReviewLayoutPreference(load: { layout }, save: { _ in })
+        )
     }
 
     // MARK: Where the viewers open

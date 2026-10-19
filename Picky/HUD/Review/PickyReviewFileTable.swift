@@ -162,9 +162,9 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         scrollView.drawsBackground = true
         scrollView.backgroundColor = PickyReviewPalette.surface
         scrollView.contentView.postsBoundsChangedNotifications = true
-        scrollView.postsFrameChangedNotifications = true
+        scrollView.contentView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(clipBoundsChanged), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-        NotificationCenter.default.addObserver(self, selector: #selector(scrollFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView)
+        NotificationCenter.default.addObserver(self, selector: #selector(clipFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView.contentView)
     }
 
     func sync(fontScale: CGFloat, locale: String) {
@@ -278,13 +278,20 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         scrollView.pickyReviewScroll(toY: tableView.rect(ofRow: row).minY - anchor.offset)
     }
 
-    @objc private func scrollFrameChanged() {
+    @objc private func clipFrameChanged() {
         updateColumnWidth()
         let commentRows = IndexSet(snapshot.rows.indices.filter {
             if case .comment = snapshot.rows[$0] { return true }
             return false
         })
         if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
+        // Comment cards and the inline editor size to the visible width, which
+        // changes with the pane even when the column keeps its width.
+        tableView.pickyReviewRedrawPinnedRows { row in
+            guard row < self.snapshot.rows.count else { return false }
+            if case .line = self.snapshot.rows[row] { return false }
+            return true
+        }
     }
 
     @objc private func clipBoundsChanged() {

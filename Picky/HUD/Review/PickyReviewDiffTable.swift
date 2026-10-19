@@ -618,9 +618,9 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         scrollView.drawsBackground = true
         scrollView.backgroundColor = PickyReviewPalette.surface
         scrollView.contentView.postsBoundsChangedNotifications = true
-        scrollView.postsFrameChangedNotifications = true
+        scrollView.contentView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(clipBoundsChanged), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-        NotificationCenter.default.addObserver(self, selector: #selector(scrollFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView)
+        NotificationCenter.default.addObserver(self, selector: #selector(clipFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView.contentView)
     }
 
     func sync(fontScale: CGFloat, locale: String) {
@@ -787,7 +787,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         }
     }
 
-    @objc private func scrollFrameChanged() {
+    @objc private func clipFrameChanged() {
         updateColumnWidth()
         let commentRows = IndexSet(snapshot.rows.indices.filter {
             if case .comment = snapshot.rows[$0] { return true }
@@ -797,6 +797,8 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         // A wider or narrower clip moves the visible edges even when the column
         // keeps its width (code longer than the view), so pinned content such as
         // the header's Viewed checkbox must be redrawn at the new edge.
+        // Observing the clip view's frame also catches legacy scrollers that
+        // appear or hide without the scroll view changing size.
         redrawPinnedContent(includingLines: isSplit)
     }
 
@@ -813,29 +815,14 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     private func redrawPinnedContent(includingLines: Bool) {
-        tableView.enumerateAvailableRowViews { rowView, row in
-            guard row < self.snapshot.rows.count else { return }
-            if case .line = self.snapshot.rows[row] { return }
-            if case .splitLine = self.snapshot.rows[row], !includingLines { return }
-            rowView.needsDisplay = true
-            rowView.subviews.forEach {
-                $0.needsDisplay = true
-                $0.needsLayout = true
+        tableView.pickyReviewRedrawPinnedRows { row in
+            guard row < self.snapshot.rows.count else { return false }
+            switch self.snapshot.rows[row] {
+            case .line: return false
+            case .splitLine: return includingLines
+            default: return true
             }
         }
-        // The sticky copy of a file header floats outside the clip view, where
-        // the row enumeration above does not reach.
-        for view in scrollView.subviews where view !== scrollView.contentView && !(view is NSScroller) {
-            markPinnedContentDirty(in: view)
-        }
-    }
-
-    private func markPinnedContentDirty(in view: NSView) {
-        if view is PickyReviewFlippedView || view is NSTableRowView {
-            view.needsDisplay = true
-            view.needsLayout = true
-        }
-        view.subviews.forEach(markPinnedContentDirty(in:))
     }
 
     private func updateCurrentPath() {

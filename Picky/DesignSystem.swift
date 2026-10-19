@@ -810,15 +810,12 @@ enum BuddyComposerVisualStyle {
 
 // MARK: - Open Hand Cursor (AppKit Bridge)
 
-/// Shows the macOS open-hand cursor on hover via AppKit cursor rects. While the
-/// SwiftUI .gesture system runs, AppKit automatically swaps to the closed-hand
-/// cursor for the duration of the drag, so we don't need to push/pop a second
-/// cursor explicitly.
-private class OpenHandCursorNSView: NSView {
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .openHand)
-    }
+/// Shows the macOS open-hand cursor on hover (see `PickyCursorOwningView`).
+/// While the SwiftUI .gesture system runs, AppKit automatically swaps to the
+/// closed-hand cursor for the duration of the drag, so we don't need to
+/// push/pop a second cursor explicitly.
+private final class OpenHandCursorNSView: PickyCursorOwningView {
+    override class var defaultCursor: NSCursor? { .openHand }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         return nil
@@ -837,20 +834,15 @@ private struct OpenHandCursorView: NSViewRepresentable {
 
 // MARK: - I-Beam Cursor (AppKit Bridge)
 
-/// Uses AppKit's cursor rect system to reliably show an I-beam (text selection) cursor.
-/// Cursor rects are managed at the window level
-/// and don't conflict with SwiftUI's internal cursor handling.
-/// Unlike NSCursor.push()/pop() in .onHover, this avoids cursor stack imbalance
-/// when the mouse moves quickly between views.
-private class IBeamCursorNSView: NSView {
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .iBeam)
-    }
+/// Shows an I-beam (text selection) cursor over the view it overlays (see
+/// `PickyCursorOwningView`). Unlike NSCursor.push()/pop() in .onHover, this
+/// avoids cursor stack imbalance when the mouse moves quickly between views.
+private final class IBeamCursorNSView: PickyCursorOwningView {
+    override class var defaultCursor: NSCursor? { .iBeam }
 
     /// Pass through all mouse events so the TextField underneath still receives
-    /// focus, clicks, and text selection. Cursor rects are registered with the
-    /// window (via resetCursorRects) and work independently of hit testing.
+    /// focus, clicks, and text selection. The cursor rect and cursor-update
+    /// tracking area belong to the window and work independently of hit testing.
     override func hitTest(_ point: NSPoint) -> NSView? {
         return nil
     }

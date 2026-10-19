@@ -297,7 +297,9 @@ private struct PickyWindowDragHandle: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { DragHandleView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
-    private final class DragHandleView: NSView {
+    private final class DragHandleView: PickyCursorOwningView {
+        override class var defaultCursor: NSCursor? { .openHand }
+
         override var mouseDownCanMoveWindow: Bool { true }
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -308,10 +310,6 @@ private struct PickyWindowDragHandle: NSViewRepresentable {
                 return
             }
             window.performDrag(with: event)
-        }
-
-        override func resetCursorRects() {
-            addCursorRect(bounds, cursor: .openHand)
         }
     }
 }

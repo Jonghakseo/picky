@@ -26,20 +26,31 @@ private final class MirrorHarness {
         )
     }
 
-    func daemonSnapshot(revision: Int, _ values: [String: JSONValue]?) -> PickyCoreSettingsSnapshot {
+    func daemonSnapshot(revision: Int, _ values: [String: JSONValue]) -> PickyCoreSettingsSnapshot {
         PickyCoreSettingsSnapshot(revision: revision, settings: values)
+    }
+
+    /// A daemon no client has set anything on: every key unset, holding its defaults.
+    func freshDaemon() -> PickyCoreSettingsSnapshot {
+        PickyCoreSettingsSnapshot(
+            revision: 0,
+            settings: PickyCoreSettingsMapping.values(from: PickySettings.defaults(seedDefaultWorkspace: false)),
+            unsetKeys: PickyCoreSettingKey.allCases.map(\.rawValue)
+        )
     }
 }
 
 @MainActor
 struct PickyCoreSettingsMirrorTests {
-    @Test func handsTheAppValuesToADaemonThatHasNone() async {
+    @Test func handsTheAppCopyToADaemonThatHasNoValuesSetWithoutTakingItsDefaults() async {
         let harness = MirrorHarness()
         harness.settings.mainAgentModelPattern = "openai-codex/gpt-5.5"
         harness.settings.notifications.notifyMainOnCompletionForNewPickles = true
 
         await harness.mirror.connected()
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 0, nil))
+        await harness.mirror.receive(harness.freshDaemon())
+        // Still unset on the same connection: the hand-over is not repeated.
+        await harness.mirror.receive(harness.freshDaemon())
 
         #expect(harness.sent.map(\.type) == [.getCoreSettings, .seedCoreSettings])
         guard case .object(let seeded) = harness.sent.last?.value else {
@@ -49,6 +60,9 @@ struct PickyCoreSettingsMirrorTests {
         #expect(Set(seeded.keys) == Set(PickyCoreSettingKey.allCases.map(\.rawValue)))
         #expect(seeded["mainAgent.model"] == .string("openai-codex/gpt-5.5"))
         #expect(seeded["notifications.newPicklesNotifyMainOnCompletion"] == .bool(true))
+        // The daemon's defaults for unset keys never replace the user's values in the copy.
+        #expect(harness.settings.mainAgentModelPattern == "openai-codex/gpt-5.5")
+        #expect(harness.settings.notifications.notifyMainOnCompletionForNewPickles)
     }
 
     @Test func mirrorsTheDaemonValuesWithoutSendingThemBack() async {
@@ -93,8 +107,9 @@ struct PickyCoreSettingsMirrorTests {
 
         // A restarted daemon whose store was reset starts from revision 0 again.
         await harness.mirror.connected()
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 0, nil))
+        await harness.mirror.receive(harness.freshDaemon())
         #expect(harness.sent.map(\.type) == [.getCoreSettings, .seedCoreSettings])
+        #expect(harness.settings.mainAgentModelPattern == "newer/model")
     }
 
     @Test func keepsTheAppValueForALevelThisAppCannotRead() async {
@@ -158,13 +173,13 @@ struct PickyCoreSettingsMirrorTests {
         ])]))
     }
 
-    /// The daemon rejects an empty folder, which would fail the whole hand-over.
+    /// The daemon would keep its default for an empty folder; the app hands over its workspace instead.
     @Test func handsOverTheDefaultWorkspaceInsteadOfAnEmptyFolder() async {
         let harness = MirrorHarness()
         harness.settings.defaultCwd = "  "
 
         await harness.mirror.connected()
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 0, nil))
+        await harness.mirror.receive(harness.freshDaemon())
 
         guard case .object(let seeded) = harness.sent.last?.value else {
             Issue.record("seed carried no values")

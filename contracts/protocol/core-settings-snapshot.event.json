@@ -26,5 +26,6 @@
       }
     },
     "pickleAgent.defaultCwd": "/Users/me/Projects"
-  }
+  },
+  "unsetKeys": []
 }

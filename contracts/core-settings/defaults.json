@@ -1,0 +1,16 @@
+{
+  "appSupportDir": "/picky-contract/Application Support/Picky",
+  "settings": {
+    "mainAgent.model": "",
+    "mainAgent.thinkingLevel": "off",
+    "mainAgent.fastMode": false,
+    "pickleAgent.model": "",
+    "pickleAgent.thinkingLevel": "automatic",
+    "notifications.newPicklesNotifyMainOnCompletion": false,
+    "notifications.newPicklesNotifyMacOSOnCompletion": false,
+    "mainAgent.displayName": "Picky",
+    "mainAgent.disabledBuiltinTools": [],
+    "mainAgent.taskModelPresets": {},
+    "pickleAgent.defaultCwd": "/picky-contract/Application Support/Picky/Workspace"
+  }
+}

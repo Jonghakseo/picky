@@ -1,9 +1,8 @@
 import type { WebSocket } from "ws";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
 import { coreSettingMetadata, coreSettingPatch, CORE_SETTING_CLI_ENTRIES, isCliCoreSettingKey } from "../core-settings/cli-exposure.js";
-import { CORE_SETTINGS_UNAVAILABLE_MESSAGE, type CoreSettingsService } from "../core-settings/core-settings-service.js";
-import type { CoreSettingsValues } from "../core-settings/schema.js";
-import { SettingsControlError, type SettingsControlBroker } from "./settings-control-broker.js";
+import type { CoreSettingsService } from "../core-settings/core-settings-service.js";
+import type { SettingsControlBroker } from "./settings-control-broker.js";
 
 export type SettingsCommandType =
   | "listPickySettings"
@@ -14,8 +13,7 @@ export type SettingsCommandType =
 /**
  * What the settings slice needs from the server: the requesting socket, the
  * broker that round-trips to the Picky app, a way to answer that socket, and,
- * on the primary daemon, the core settings it answers itself (`coreSeedWaitMs`
- * overrides how long a request waits for the app's first hand-over). Nothing here
+ * on the primary daemon, the core settings it answers itself. Nothing here
  * reaches the session supervisor.
  */
 export interface SettingsFeatureContext {
@@ -23,7 +21,6 @@ export interface SettingsFeatureContext {
   settingsControl: Pick<SettingsControlBroker, "request" | "complete">;
   send: (socket: WebSocket, event: EventPayload) => void;
   coreSettings?: CoreSettingsService;
-  coreSeedWaitMs?: number;
 }
 
 // The order `picky settings-list` printed before the core keys moved to the daemon.
@@ -39,23 +36,15 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
   const ack = (commandId: string, result: Record<string, unknown>) => {
     ctx.send(ctx.socket, { type: "pickySettingsAck", commandId, result });
   };
-  // On the primary daemon the core keys are the daemon's. The app no longer
-  // answers for them, so a request that arrives before the app's first
-  // hand-over waits for it instead of falling back to the app.
-  const seededCoreSettings = (): Promise<CoreSettingsValues | undefined> =>
-    ctx.coreSettings ? ctx.coreSettings.valuesWhenSeeded(ctx.coreSeedWaitMs) : Promise.resolve(undefined);
-  const requireCoreSettings = async (): Promise<CoreSettingsValues> => {
-    const core = await seededCoreSettings();
-    if (!core) throw new SettingsControlError("APP_SETTINGS_CONTROL_UNAVAILABLE", CORE_SETTINGS_UNAVAILABLE_MESSAGE);
-    return core;
-  };
+  // On the primary daemon the core keys are the daemon's, and it always has a
+  // value for each, its default until the Mac app hands over its copy.
   return {
     listPickySettings: async (command) => {
-      const core = await seededCoreSettings();
-      if (!core) {
+      if (!ctx.coreSettings) {
         ack(command.id, await ctx.settingsControl.request({ action: "list", caller: command.caller }));
         return;
       }
+      const core = await ctx.coreSettings.values();
       const coreEntries = CORE_SETTING_CLI_ENTRIES.map((entry) => coreSettingMetadata(entry.key, core));
       // The app lists only its own keys now; without the app the core keys still answer.
       const appEntries = await ctx.settingsControl.request({ action: "list", caller: command.caller })
@@ -66,7 +55,7 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
     },
     getPickySettings: async (command) => {
       if (ctx.coreSettings && isCliCoreSettingKey(command.key)) {
-        const core = await requireCoreSettings();
+        const core = await ctx.coreSettings.values();
         ack(command.id, { key: command.key, value: core[command.key] });
         return;
       }
@@ -74,7 +63,7 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
     },
     setPickySettings: async (command) => {
       if (ctx.coreSettings && isCliCoreSettingKey(command.key)) {
-        const core = await requireCoreSettings();
+        const core = await ctx.coreSettings.values();
         const { patch } = coreSettingPatch({
           key: command.key,
           value: command.value,
@@ -86,7 +75,7 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
         const failure = result.failures.find((entry) => entry.key === command.key);
         ack(command.id, {
           key: command.key,
-          value: result.snapshot.settings?.[command.key],
+          value: result.snapshot.settings[command.key],
           persisted: true,
           applied: failure === undefined,
           restartRequired: false,

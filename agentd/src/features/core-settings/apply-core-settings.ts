@@ -67,8 +67,9 @@ export async function applyCoreSettings(
 }
 
 /**
- * Daemon startup: once the store has loaded, its values win over the launch
- * environment the Mac app derived from its own copy.
+ * Daemon startup: once the store has loaded, its values, with the defaults for
+ * keys no client has set yet, win over the launch environment the Mac app
+ * derived from its own copy. The daemon runs on the values it reports.
  */
 export async function applyStoredCoreSettings(
   store: Pick<CoreSettingsStore, "ready" | "snapshot"> | undefined,
@@ -76,6 +77,5 @@ export async function applyStoredCoreSettings(
 ): Promise<void> {
   if (!store) return;
   await store.ready;
-  const settings = store.snapshot().settings;
-  if (settings) await applyCoreSettings(targets, settings, undefined, { startup: true });
+  await applyCoreSettings(targets, store.snapshot().settings, undefined, { startup: true });
 }

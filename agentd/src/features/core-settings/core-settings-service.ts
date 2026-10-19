@@ -1,11 +1,7 @@
+import { logAgentd } from "../../local-log.js";
 import type { EventPayload } from "../slice-contract.js";
 import type { CoreSettingsSnapshot, CoreSettingsStore } from "./core-settings-store.js";
 import type { CoreSettingsPatch, CoreSettingsValues } from "./schema.js";
-
-/** How long a CLI request waits for the Mac app's first hand-over of the core settings. */
-export const CORE_SETTINGS_SEED_WAIT_MS = 3000;
-
-export const CORE_SETTINGS_UNAVAILABLE_MESSAGE = "Core settings are not available until the Picky app connects";
 
 export interface CoreSettingsApplyFailure {
   key: string;
@@ -13,8 +9,8 @@ export interface CoreSettingsApplyFailure {
 }
 
 export interface CoreSettingsServiceDependencies {
-  /** Applies stored values to the running daemon; `previous` is absent after the first seed. */
-  apply: (next: CoreSettingsValues, previous?: CoreSettingsValues) => Promise<CoreSettingsApplyFailure[]>;
+  /** Applies the values that differ from `previous` to the running daemon. */
+  apply: (next: CoreSettingsValues, previous: CoreSettingsValues) => Promise<CoreSettingsApplyFailure[]>;
   broadcast: (event: EventPayload) => void;
 }
 
@@ -26,16 +22,18 @@ export interface CoreSettingsUpdateResult {
 }
 
 export function coreSettingsSnapshotEvent(snapshot: CoreSettingsSnapshot): EventPayload {
-  return { type: "coreSettingsSnapshot", revision: snapshot.revision, ...(snapshot.settings ? { settings: snapshot.settings } : {}) };
+  return { type: "coreSettingsSnapshot", revision: snapshot.revision, settings: snapshot.settings, unsetKeys: snapshot.unsetKeys };
 }
 
 /**
  * Every change to the core settings, whether the Mac app saved it or the CLI or
  * main agent set it, goes store, then apply, then broadcast, so all clients see
- * the same revision (docs/multi-platform-plan.md section 5.3).
+ * the same revision (docs/multi-platform-plan.md section 5.3). Changes run one
+ * at a time in arrival order, so the running daemon always ends on the value
+ * the store keeps, even when two clients set the same key at once.
  */
 export class CoreSettingsService {
-  private readonly seedWaiters = new Set<(values: CoreSettingsValues) => void>();
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly store: CoreSettingsStore, private readonly deps: CoreSettingsServiceDependencies) {}
 
@@ -47,52 +45,42 @@ export class CoreSettingsService {
     return this.store.snapshot();
   }
 
-  /**
-   * The stored values, or `undefined` when the app has not handed them over
-   * within `timeoutMs`. The wait never keeps the process alive.
-   */
-  async valuesWhenSeeded(timeoutMs: number = CORE_SETTINGS_SEED_WAIT_MS): Promise<CoreSettingsValues | undefined> {
+  /** Every value, the defaults included for keys no client has set. */
+  async values(): Promise<CoreSettingsValues> {
     await this.ready;
-    const stored = this.store.snapshot().settings;
-    if (stored || timeoutMs <= 0) return stored;
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.seedWaiters.delete(onSeed);
-        resolve(undefined);
-      }, timeoutMs);
-      timer.unref();
-      const onSeed = (values: CoreSettingsValues) => {
-        clearTimeout(timer);
-        resolve(values);
-      };
-      this.seedWaiters.add(onSeed);
+    return this.store.snapshot().settings;
+  }
+
+  /** The Mac app's one-time hand-over of its copy. Returns false, changing nothing, when every key was already set. */
+  seed(values: Record<string, unknown>): Promise<boolean> {
+    return this.enqueue(async () => {
+      const before = this.store.snapshot();
+      const result = await this.store.seed(values);
+      if (!result.changed) return false;
+      if (result.defaulted.length > 0) {
+        logAgentd("core settings hand-over had values this build cannot use; kept the defaults", { keys: result.defaulted.join(",") });
+      }
+      const after = this.store.snapshot();
+      await this.deps.apply(after.settings, before.settings);
+      this.deps.broadcast(coreSettingsSnapshotEvent(after));
+      return true;
     });
   }
 
-  /** Stores the app's first values. Returns false, applying nothing, when already seeded. */
-  async seed(values: CoreSettingsValues): Promise<boolean> {
-    const applied = await this.store.seed(values);
-    const snapshot = this.store.snapshot();
-    if (applied && snapshot.settings) {
-      await this.deps.apply(snapshot.settings);
-      this.deps.broadcast(coreSettingsSnapshotEvent(snapshot));
-    }
-    const seeded = this.store.snapshot().settings;
-    if (seeded) {
-      const waiters = [...this.seedWaiters];
-      this.seedWaiters.clear();
-      for (const release of waiters) release(seeded);
-    }
-    return applied;
+  update(patch: CoreSettingsPatch): Promise<CoreSettingsUpdateResult> {
+    return this.enqueue(async () => {
+      const before = this.store.snapshot();
+      const after = await this.store.update(patch);
+      const changed = after.revision !== before.revision;
+      const failures = changed ? await this.deps.apply(after.settings, before.settings) : [];
+      if (changed) this.deps.broadcast(coreSettingsSnapshotEvent(after));
+      return { snapshot: after, changed, failures };
+    });
   }
 
-  async update(patch: CoreSettingsPatch): Promise<CoreSettingsUpdateResult> {
-    // Read before queueing: a stale `previous` only makes `apply` re-apply values, never skip one.
-    const before = this.store.snapshot();
-    const after = await this.store.update(patch);
-    const changed = after.revision !== before.revision;
-    const failures = changed && after.settings ? await this.deps.apply(after.settings, before.settings) : [];
-    if (changed) this.deps.broadcast(coreSettingsSnapshotEvent(after));
-    return { snapshot: after, changed, failures };
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(() => this.ready).then(work);
+    this.queue = run.catch(() => undefined);
+    return run;
   }
 }

@@ -19,14 +19,39 @@ struct PickyCoreSettingsProtocolTests {
             return
         }
         #expect(snapshot.revision == 3)
-        #expect(Set(snapshot.settings?.keys.map { $0 } ?? []) == Set(PickyCoreSettingKey.allCases.map(\.rawValue)))
-        #expect(snapshot.settings?[PickyCoreSettingKey.mainAgentThinkingLevel.rawValue] == .string("high"))
+        #expect(Set(snapshot.settings.keys) == Set(PickyCoreSettingKey.allCases.map(\.rawValue)))
+        #expect(snapshot.settings[PickyCoreSettingKey.mainAgentThinkingLevel.rawValue] == .string("high"))
+        #expect(snapshot.unsetKeys.isEmpty)
     }
 
-    @Test func decodesAnUnseededSnapshotWithoutSettings() throws {
-        let json = #"{"id":"e","protocolVersion":"\#(pickyAgentProtocolVersion)","timestamp":"2026-10-18T12:00:00.000Z","type":"coreSettingsSnapshot","revision":0}"#
-        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(json.utf8))
-        #expect(envelope.event == .coreSettingsSnapshot(PickyCoreSettingsSnapshot(revision: 0, settings: nil)))
+    @Test func decodesAFreshDaemonSnapshotWithEveryKeyUnsetAndItsDefaults() throws {
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: fixture("core-settings-snapshot-fresh.event.json"))
+        guard case .coreSettingsSnapshot(let snapshot) = envelope.event else {
+            Issue.record("coreSettingsSnapshot did not decode")
+            return
+        }
+        let everyKey = Set(PickyCoreSettingKey.allCases.map(\.rawValue))
+        #expect(snapshot.revision == 0)
+        #expect(Set(snapshot.unsetKeys) == everyKey)
+        #expect(Set(snapshot.settings.keys) == everyKey)
+    }
+
+    /// The daemon holds its defaults until the app hands over its copy. If the
+    /// app's defaults differed, a fresh install would flip those values when it
+    /// connects. `contracts/core-settings/defaults.json` is generated from the
+    /// daemon's defaults (`pnpm --dir agentd run gen:contracts`).
+    @Test func appDefaultsMatchTheDaemonDefaults() throws {
+        struct Contract: Decodable {
+            let appSupportDir: String
+            let settings: [String: JSONValue]
+        }
+        let url = try #require(fixtureURLs(in: "contracts/core-settings").first { $0.lastPathComponent == "defaults.json" })
+        let contract = try JSONDecoder().decode(Contract.self, from: Data(contentsOf: url))
+        let appDefaults = PickySettings.defaults(
+            appSupportRoot: URL(fileURLWithPath: contract.appSupportDir, isDirectory: true),
+            seedDefaultWorkspace: false
+        )
+        #expect(PickyCoreSettingsMapping.values(from: appDefaults) == contract.settings)
     }
 
     @Test(arguments: ["seed-core-settings.request.json", "update-core-settings.request.json"])

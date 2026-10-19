@@ -33,7 +33,7 @@ export function coreSettingsCommandHandlers(ctx: CoreSettingsFeatureContext): Co
     seedCoreSettings: async (command) => {
       requireAppOwner();
       const owner = service();
-      // An applied seed is broadcast by the service; an ignored one is answered here.
+      // A hand-over that set keys is broadcast by the service; one that found every key set is answered here.
       if (!(await owner.seed(command.value))) ctx.send(ctx.socket, coreSettingsSnapshotEvent(owner.snapshot()));
     },
     updateCoreSettings: async (command) => {

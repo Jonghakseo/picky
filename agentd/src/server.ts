@@ -34,7 +34,7 @@ import { SettingsControlBroker, SettingsControlError } from "./features/settings
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
-import { CORE_SETTINGS_UNAVAILABLE_MESSAGE, CoreSettingsService } from "./features/core-settings/core-settings-service.js";
+import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
 import { isCliCoreSettingKey } from "./features/core-settings/cli-exposure.js";
 import { applyCoreSettings, type CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { DebugControlBroker, DebugControlError } from "./features/debug/debug-control-broker.js";
@@ -975,17 +975,9 @@ export class AgentdServer {
     }
   }
 
-  /**
-   * On the primary daemon, core keys come from its own store. The app no
-   * longer answers for them, so this waits for the app's first hand-over and
-   * throws when none arrives. Other keys are asked of the app.
-   */
+  /** On the primary daemon, core keys come from its own store, which always has a value. Other keys are asked of the app. */
   private async readSettingValue(key: string): Promise<unknown> {
-    if (this.coreSettings && isCliCoreSettingKey(key)) {
-      const settings = await this.coreSettings.valuesWhenSeeded();
-      if (!settings) throw new SettingsControlError("APP_SETTINGS_CONTROL_UNAVAILABLE", CORE_SETTINGS_UNAVAILABLE_MESSAGE);
-      return settings[key];
-    }
+    if (this.coreSettings && isCliCoreSettingKey(key)) return (await this.coreSettings.values())[key];
     return (await this.settingsControl.request({ action: "get", key })).value;
   }
 

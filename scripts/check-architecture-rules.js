@@ -1341,6 +1341,37 @@ function checkRepeatForeverBoundary() {
   }
 }
 
+// A cursor rect alone loses to NSHostingView: SwiftUI answers cursorUpdate for
+// its whole tree with the arrow, and it gets one whenever a hover state change
+// reinstalls its tracking areas. The review window's resize handles showed their
+// cursor for a moment and then the arrow (2026-10). PickyCursorOwningView also
+// owns a cursor-update tracking area and is the only place cursor rects are set.
+const cursorRectOwner = "Picky/App/PickyCursorOwningView.swift";
+
+function hasCursorRect(source) {
+  return /\baddCursorRect\s*\(|\bresetCursorRects\b/.test(stripSwiftCommentsAndStrings(source));
+}
+
+function checkCursorRectBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    if (rel(file) === cursorRectOwner) continue;
+    if (hasCursorRect(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: a cursor rect alone is overridden by SwiftUI's cursorUpdate (the cursor shows, then turns ` +
+          `into the arrow); subclass PickyCursorOwningView and set defaultCursor or cursorOverride (see ${cursorRectOwner}).`,
+      );
+    }
+  }
+  const blocked = [
+    "override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }",
+    "view.addCursorRect(rect, cursor: .iBeam)",
+  ];
+  const allowed = ["// addCursorRect(bounds, cursor: .openHand)", 'Text("resetCursorRects")', "override class var defaultCursor: NSCursor? { .openHand }"];
+  if (blocked.some((sample) => !hasCursorRect(sample)) || allowed.some(hasCursorRect)) {
+    addError("cursor rect boundary self-test failed.");
+  }
+}
+
 // While Picky is not the active app, a global NSEvent monitor that includes
 // mouse-moved events delays or drops NSTrackingArea enter events for every
 // Picky window until the pointer moves again. Dock rows lost or lagged their
@@ -1434,6 +1465,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=cursor-rect")) {
+    checkCursorRectBoundary();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=app-storage")) {
     checkAppStorageBoundary();
     finish();
@@ -1483,6 +1519,7 @@ function main() {
     checkInstantPopoverBoundary();
     checkAppStorageBoundary();
     checkRepeatForeverBoundary();
+    checkCursorRectBoundary();
     checkGlobalPointerMonitorBoundary();
     checkFileSizeRatchet();
     // Step 0 of docs/multi-platform-plan.md: macOS coupling may shrink, not grow.

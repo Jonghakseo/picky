@@ -512,7 +512,7 @@ struct PickyHUDCardResizeHandleHost: NSViewRepresentable {
         context.coordinator.onDoubleClick = onDoubleClick
         let view = PickyHUDCardResizeHandleNSView()
         view.coordinator = context.coordinator
-        view.cursor = cursor
+        view.cursorOverride = cursor
         return view
     }
 
@@ -521,9 +521,8 @@ struct PickyHUDCardResizeHandleHost: NSViewRepresentable {
         context.coordinator.onDragChanged = onDragChanged
         context.coordinator.onDragEnded = onDragEnded
         context.coordinator.onDoubleClick = onDoubleClick
-        if let view = nsView as? PickyHUDCardResizeHandleNSView, view.cursor != cursor {
-            view.cursor = cursor
-            view.window?.invalidateCursorRects(for: view)
+        if let view = nsView as? PickyHUDCardResizeHandleNSView {
+            view.cursorOverride = cursor
         }
     }
 
@@ -544,9 +543,9 @@ struct PickyHUDCardResizeHandleHost: NSViewRepresentable {
     }
 }
 
-final class PickyHUDCardResizeHandleNSView: NSView {
+final class PickyHUDCardResizeHandleNSView: PickyCursorOwningView {
     weak var coordinator: PickyHUDCardResizeHandleHost.Coordinator?
-    var cursor: NSCursor = .resizeLeftRight
+    override class var defaultCursor: NSCursor? { .resizeLeftRight }
     private var dragStartScreenPoint: CGPoint?
     private var trackingArea: NSTrackingArea?
 
@@ -563,11 +562,6 @@ final class PickyHUDCardResizeHandleNSView: NSView {
         } else {
             reconcileHoverState()
         }
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: cursor)
     }
 
     override func updateTrackingAreas() {
@@ -624,10 +618,13 @@ final class PickyHUDCardResizeHandleNSView: NSView {
             return
         }
         dragStartScreenPoint = NSEvent.mouseLocation
+        reassertOwnedCursor()
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard let startPoint = dragStartScreenPoint else { return }
+        // The pointer leaves the thin handle while dragging; the resize cursor stays.
+        reassertOwnedCursor()
         coordinator?.onDragChanged?(
             CGPoint(
                 x: NSEvent.mouseLocation.x - startPoint.x,
@@ -648,7 +645,7 @@ final class PickyHUDCardResizeHandleNSView: NSView {
     override var acceptsFirstResponder: Bool { false }
 }
 
-final class PickyHUDDockAnchorHandleNSView: NSView {
+final class PickyHUDDockAnchorHandleNSView: PickyCursorOwningView {
     weak var coordinator: PickyHUDDockAnchorHandleHost.Coordinator?
     private var dragStartScreenPoint: CGPoint?
     private var hasDragged = false
@@ -659,6 +656,7 @@ final class PickyHUDDockAnchorHandleNSView: NSView {
 
     override var isFlipped: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override class var defaultCursor: NSCursor? { .openHand }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -683,11 +681,6 @@ final class PickyHUDDockAnchorHandleNSView: NSView {
         } else {
             hoverTracker.viewDidMoveToWindow()
         }
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .openHand)
     }
 
     override func updateTrackingAreas() {

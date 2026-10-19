@@ -14,6 +14,8 @@ import Foundation
 nonisolated struct PickyReviewShownContent: Sendable {
     let repository: PickyReviewRepository
     let scope: PickyReviewScope
+    /// The local branch the timeline shows; nil is the checked-out one.
+    var branch: String? = nil
     let diff: PickyReviewDiff?
     let commits: [PickyReviewCommit]?
     /// The file list and open file count only while the Files viewer shows them.
@@ -33,16 +35,14 @@ nonisolated enum PickyReviewChangeCheck {
         guard let repository = await loader.probe(cwd: cwd) else { return true }
         if repository != shown.repository { return true }
         if repository.isGitRepository {
-            switch shown.scope {
-            case .commit:
-                // A commit's changes are fixed; new or rewritten history is not.
-                if let commits = shown.commits, let current = try? await loader.listCommits(repository: repository), current != commits {
-                    return true
-                }
-            case .uncommitted, .branch:
-                if let diff = shown.diff, let current = try? await loader.loadDiff(repository: repository, scope: shown.scope), current != diff {
-                    return true
-                }
+            // Commits' changes are fixed; new or rewritten history is not.
+            if let commits = shown.commits, let current = try? await loader.listCommitHashes(repository: repository, branch: shown.branch),
+               current != commits.map(\.hash) {
+                return true
+            }
+            if shown.scope.revision == .workingTree, let diff = shown.diff,
+               let current = try? await loader.loadDiff(repository: repository, scope: shown.scope), current != diff {
+                return true
             }
         }
         let revision = shown.scope.revision
@@ -59,8 +59,28 @@ protocol PickyReviewLoading: Sendable {
     func probe(cwd: String) async -> PickyReviewRepository?
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit]
+    /// Commits on a local branch other than the checked-out one; nil is `HEAD`.
+    func listCommits(repository: PickyReviewRepository, branch: String?) async throws -> [PickyReviewCommit]
+    /// Only the hashes of `listCommits`; the change check polls this, so it must stay cheap.
+    func listCommitHashes(repository: PickyReviewRepository, branch: String?) async throws -> [String]
+    func listBranches(repository: PickyReviewRepository) async -> [PickyReviewBranch]
+    func workingTreeSummary(repository: PickyReviewRepository) async -> PickyReviewWorkingTreeSummary?
     func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing
     func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent
+}
+
+extension PickyReviewLoading {
+    func listCommits(repository: PickyReviewRepository, branch: String?) async throws -> [PickyReviewCommit] {
+        branch == nil ? try await listCommits(repository: repository) : []
+    }
+
+    func listCommitHashes(repository: PickyReviewRepository, branch: String?) async throws -> [String] {
+        try await listCommits(repository: repository, branch: branch).map(\.hash)
+    }
+
+    func listBranches(repository: PickyReviewRepository) async -> [PickyReviewBranch] { [] }
+
+    func workingTreeSummary(repository: PickyReviewRepository) async -> PickyReviewWorkingTreeSummary? { nil }
 }
 
 nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
@@ -96,14 +116,37 @@ nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
     }
 
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] {
+        try await listCommits(repository: repository, branch: nil)
+    }
+
+    func listCommits(repository: PickyReviewRepository, branch: String?) async throws -> [PickyReviewCommit] {
         let result: Result<[PickyReviewCommit], PickyReviewLoadError> = await perform {
-            do { return .success(try PickyReviewGitService.listCommits(repository: repository)) } catch let error as PickyReviewLoadError {
+            do { return .success(try PickyReviewGitService.listCommits(repository: repository, branch: branch)) } catch let error as PickyReviewLoadError {
                 return .failure(error)
             } catch {
                 return .failure(.gitFailed(error.localizedDescription))
             }
         }
         return try result.get()
+    }
+
+    func listCommitHashes(repository: PickyReviewRepository, branch: String?) async throws -> [String] {
+        let result: Result<[String], PickyReviewLoadError> = await perform {
+            do { return .success(try PickyReviewGitService.listCommitHashes(repository: repository, branch: branch)) } catch let error as PickyReviewLoadError {
+                return .failure(error)
+            } catch {
+                return .failure(.gitFailed(error.localizedDescription))
+            }
+        }
+        return try result.get()
+    }
+
+    func listBranches(repository: PickyReviewRepository) async -> [PickyReviewBranch] {
+        await perform { PickyReviewGitService.listBranches(repository: repository) }
+    }
+
+    func workingTreeSummary(repository: PickyReviewRepository) async -> PickyReviewWorkingTreeSummary? {
+        await perform { PickyReviewGitService.workingTreeSummary(repository: repository) }
     }
 
     func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
@@ -166,6 +209,8 @@ struct PickyReviewSessionContext {
     /// Delivers the review as a follow-up: queued behind a running response,
     /// or started right away when the Pickle is idle.
     let send: (String) async throws -> Void
+    /// Other Pickles' folders, so the branch picker can name the branches they have checked out.
+    var otherPickles: () -> [PickyReviewPickleFolder] = { [] }
 }
 
 @MainActor
@@ -209,8 +254,14 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var scope: PickyReviewScope = .uncommitted {
         didSet { if scope.revision != oldValue.revision { dropFilesOfAnotherRevision() } }
     }
-    /// Recent commits on `HEAD`, newest first, for the By Commit scope.
+    /// Recent commits on the shown branch, newest first, for the timeline.
     @Published private(set) var commits: Phase<[PickyReviewCommit]> = .idle
+    /// The local branch the timeline shows; nil is the one checked out in the
+    /// Pickle's folder, the only one with a working tree here.
+    @Published private(set) var viewedBranch: String?
+    @Published private(set) var branches: Phase<[PickyReviewBranch]> = .idle
+    @Published private(set) var workingTreeSummary: PickyReviewWorkingTreeSummary?
+    @Published private(set) var pinnedBranches: [String] = []
     /// The sidebar width the user dragged to; nil keeps the default.
     @Published private(set) var sidebarWidth: CGFloat?
     @Published private(set) var repository: Phase<PickyReviewRepository?> = .idle
@@ -269,6 +320,8 @@ final class PickyReviewStore: ObservableObject {
     private let loader: PickyReviewLoading
     private let layoutPreference: PickyReviewLayoutPreference
     private let draftPersistence: PickyReviewDraftPersistence
+    private let branchPins: PickyReviewBranchPinPersistence
+    private var pinnedRepositoryRoot: String?
     private var draftSaveTask: Task<Void, Never>?
     static let draftSaveDelay: Duration = .seconds(1)
     private var diffsByScope: [PickyReviewScope: PickyReviewDiff] = [:]
@@ -278,8 +331,6 @@ final class PickyReviewStore: ObservableObject {
     /// reloads whenever these differ from `scope.revision`.
     private var listingRevision: PickyReviewRevision?
     private var openFileRevision: PickyReviewRevision?
-    /// Reopening By Commit returns to the commit the reviewer last looked at.
-    private var lastCommitHash: String?
     private var sessionToken = 0
     /// Bumped by the reviewer's own navigation (viewer, scope, open file). A
     /// load that started before it must not move the window back to where its
@@ -303,7 +354,8 @@ final class PickyReviewStore: ObservableObject {
         context: PickyReviewSessionContext,
         loader: PickyReviewLoading = PickyReviewLiveLoader(),
         layoutPreference: PickyReviewLayoutPreference = .inMemory,
-        draftPersistence: PickyReviewDraftPersistence = .inMemory
+        draftPersistence: PickyReviewDraftPersistence = .inMemory,
+        branchPins: PickyReviewBranchPinPersistence = .inMemory
     ) {
         self.context = context
         self.sessionID = context.sessionID
@@ -312,6 +364,7 @@ final class PickyReviewStore: ObservableObject {
         self.loader = loader
         self.layoutPreference = layoutPreference
         self.draftPersistence = draftPersistence
+        self.branchPins = branchPins
         self.layout = layoutPreference.load()
         self.sidebarWidth = layoutPreference.loadSidebarWidth()
         // Unsent work from before a restart. Sent comments are never saved.
@@ -402,20 +455,23 @@ final class PickyReviewStore: ObservableObject {
     var filesNumbering: PickyReviewNumbering { .files(scope.revision) }
 
     func scopeDescription(_ scope: PickyReviewScope) -> String {
+        let description: String
         switch scope {
         case .uncommitted:
-            return L10n.t("hud.review.scope.uncommitted.detail")
+            description = L10n.t("hud.review.scope.uncommitted.detail")
         case .branch:
             let base = loadedRepository?.baseRef ?? "origin"
-            return L10n.t("hud.review.scope.branch.detail", base)
+            description = L10n.t("hud.review.scope.branch.detail", base)
         case .commit(let hash):
-            return L10n.t("hud.review.scope.commit.detail", shortHash(hash))
+            description = L10n.t("hud.review.scope.commit.detail", shortHash(hash))
+        case .range(let from, let to?):
+            description = L10n.t("hud.review.scope.range.detail", shortHash(from), shortHash(to))
+        case .range(let from, nil):
+            description = L10n.t("hud.review.scope.rangeToWorkingTree.detail", shortHash(from))
         }
-    }
-
-    var selectedCommit: PickyReviewCommit? {
-        guard let hash = scope.commitHash else { return nil }
-        return commits.value?.first { $0.hash == hash }
+        // Another branch's commits are named with it, in the toolbar and in the message.
+        guard let viewedBranch else { return description }
+        return L10n.t("hud.review.scope.onBranch", viewedBranch, description)
     }
 
     /// Git's abbreviation when the commit is listed, otherwise the first seven characters.
@@ -423,16 +479,41 @@ final class PickyReviewStore: ObservableObject {
         commits.value?.first { $0.hash == hash }?.shortHash ?? String(hash.prefix(7))
     }
 
-    enum CommitStep {
-        case older
-        case newer
+    // MARK: - Timeline and branches
+
+    /// The rows of the shown branch: its uncommitted changes when it is the
+    /// checked-out one, then its commits.
+    var timeline: PickyReviewTimeline {
+        PickyReviewTimelinePolicy.timeline(
+            commits: commits.value ?? [],
+            includesWorkingTree: viewedBranch == nil,
+            workingTree: workingTreeSummary,
+            baseRef: loadedRepository?.baseRef
+        )
     }
 
-    func adjacentCommit(_ step: CommitStep) -> PickyReviewCommit? {
-        guard let hash = scope.commitHash, let list = commits.value,
-              let index = list.firstIndex(where: { $0.hash == hash }) else { return nil }
-        let next = step == .older ? index + 1 : index - 1
-        return list.indices.contains(next) ? list[next] : nil
+    /// The timeline rows the current scope covers.
+    var timelineSelection: ClosedRange<Int>? {
+        PickyReviewTimelinePolicy.selection(for: scope, in: timeline)
+    }
+
+    /// The branch the timeline shows.
+    var shownBranchName: String? { viewedBranch ?? loadedRepository?.branchName }
+
+    func branchPickerContent(query: String) -> PickyReviewBranchPickerPolicy.Content {
+        PickyReviewBranchPickerPolicy.content(
+            branches: branches.value ?? [],
+            currentBranch: loadedRepository?.branchName,
+            baseRef: loadedRepository?.baseRef,
+            pinned: pinnedBranches,
+            otherPickles: otherPickleFolders(),
+            query: query
+        )
+    }
+
+    private func otherPickleFolders() -> [PickyReviewPickleFolder] {
+        let own = cwd.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+        return context.otherPickles().filter { URL(fileURLWithPath: $0.cwd).standardizedFileURL.path != own }
     }
 
     // MARK: - Loading
@@ -445,6 +526,11 @@ final class PickyReviewStore: ObservableObject {
         sessionToken += 1
         let token = sessionToken
         hasNewChanges = false
+        // Every entry point is about this Pickle's own branch.
+        if viewedBranch != nil {
+            viewedBranch = nil
+            commits = .idle
+        }
         diffsByScope = [:]
         listingsByRevision = [:]
         let navigation = navigationToken
@@ -506,17 +592,40 @@ final class PickyReviewStore: ObservableObject {
                 case .files:
                     mode = .files
                     // This entry opens the current files, not a commit left open earlier.
-                    if scope.commitHash != nil { scope = .uncommitted }
+                    if scope.revision != .workingTree { scope = .uncommitted }
                 }
             }
         }
         if probed.isGitRepository {
+            if pinnedRepositoryRoot != probed.root {
+                pinnedRepositoryRoot = probed.root
+                pinnedBranches = branchPins.load(probed.root)
+            }
+            await loadBranches(repository: probed)
+            guard token == sessionToken else { return }
+            // A branch that was deleted, or is now the one checked out here, gives way to this Pickle's own.
+            if let viewed = viewedBranch, viewed == probed.branchName || branches.value?.contains(where: { $0.name == viewed }) == false {
+                viewedBranch = nil
+                commits = .idle
+                scope = PickyReviewEntryPolicy.effectiveScope(.branch, repository: probed)
+            }
             await loadCommits(repository: probed)
             guard token == sessionToken else { return }
-            // A commit that left the history (amended, rebased) gives way to the newest one.
-            // Only a history that was read decides this: a failed read says nothing about the commit.
-            if let hash = scope.commitHash, let history = commits.value, !history.contains(where: { $0.hash == hash }) {
-                scope = history.first.map { .commit($0.hash) } ?? .uncommitted
+            if viewedBranch == nil {
+                let summary = await loader.workingTreeSummary(repository: probed)
+                guard token == sessionToken else { return }
+                if workingTreeSummary != summary { workingTreeSummary = summary }
+            }
+            // Commits that left the history (amended, rebased) or the timeline (absorbed into the
+            // base) give way: one commit to the newest, a run to the branch's default. Only a
+            // history that was read decides this: a failed read says nothing about the commits.
+            if let history = commits.value,
+               !scope.namedCommits.allSatisfy({ hash in history.contains { $0.hash == hash } }) || timelineSelection == nil {
+                if scope.commitHash != nil, viewedBranch == nil {
+                    scope = history.first.map { .commit($0.hash) } ?? .uncommitted
+                } else if let fallback = defaultScope(repository: probed) {
+                    scope = fallback
+                }
             }
             await loadDiff(scope: scope, repository: probed)
         }
@@ -534,15 +643,32 @@ final class PickyReviewStore: ObservableObject {
         commitsToken += 1
         let token = commitsToken
         let session = sessionToken
+        let branch = viewedBranch
         if commits.value == nil { commits = .loading }
         do {
-            let loaded = try await loader.listCommits(repository: repository)
-            guard token == commitsToken, session == sessionToken else { return }
+            let loaded = try await loader.listCommits(repository: repository, branch: branch)
+            guard token == commitsToken, session == sessionToken, branch == viewedBranch else { return }
             if commits != .loaded(loaded) { commits = .loaded(loaded) }
         } catch {
-            guard token == commitsToken, session == sessionToken else { return }
+            guard token == commitsToken, session == sessionToken, branch == viewedBranch else { return }
             commits = .failed(Self.message(for: error))
         }
+    }
+
+    private func loadBranches(repository: PickyReviewRepository) async {
+        let session = sessionToken
+        if branches.value == nil { branches = .loading }
+        let loaded = await loader.listBranches(repository: repository)
+        guard session == sessionToken else { return }
+        if branches != .loaded(loaded) { branches = .loaded(loaded) }
+    }
+
+    /// Where a branch opens: this Pickle's whole branch, or another branch's
+    /// new commits (its newest one when it has none). Nil before its commits load.
+    private func defaultScope(repository: PickyReviewRepository) -> PickyReviewScope? {
+        if viewedBranch == nil { return PickyReviewEntryPolicy.effectiveScope(.branch, repository: repository) }
+        let timeline = self.timeline
+        return PickyReviewTimelinePolicy.defaultRows(in: timeline).flatMap { PickyReviewTimelinePolicy.scope(for: $0, in: timeline) }
     }
 
     /// Picks where an automatic entry lands. Hands back the diffs it read
@@ -744,7 +870,9 @@ final class PickyReviewStore: ObservableObject {
         let shown = PickyReviewShownContent(
             repository: repository,
             scope: scope,
-            diff: diff.value,
+            branch: viewedBranch,
+            // While a keyboard selection settles, `scope` is new but `diff` is still the old one.
+            diff: diff.value?.scope == scope ? diff.value : nil,
             commits: commits.value,
             listing: mode == .files ? listing.value : nil,
             openFile: mode == .files ? openFilePath.flatMap { path in openFile.value.map { PickyReviewShownFile(path: path, content: $0) } } : nil
@@ -824,22 +952,10 @@ final class PickyReviewStore: ObservableObject {
     @discardableResult
     func select(scope next: PickyReviewScope) -> Task<Void, Never>? {
         guard scope != next, let repository = loadedRepository,
-              PickyReviewEntryPolicy.effectiveScope(next, repository: repository) == next else { return nil }
+              PickyReviewEntryPolicy.effectiveScope(next, repository: repository) == next,
+              // Only this Pickle's own branch has a working tree in this folder.
+              viewedBranch == nil || next.revision != .workingTree else { return nil }
         return switchScope(to: next, repository: repository)
-    }
-
-    /// The toolbar's scope control. By Commit opens the commit looked at last,
-    /// or the newest one.
-    @discardableResult
-    func select(scopeKind kind: PickyReviewScopeKind) -> Task<Void, Never>? {
-        switch kind {
-        case .uncommitted: return select(scope: .uncommitted)
-        case .branch: return select(scope: .branch)
-        case .commits:
-            guard scope.commitHash == nil, let list = commits.value, let newest = list.first else { return nil }
-            let hash = lastCommitHash.flatMap { last in list.contains { $0.hash == last } ? last : nil } ?? newest.hash
-            return select(commit: hash)
-        }
     }
 
     @discardableResult
@@ -848,23 +964,100 @@ final class PickyReviewStore: ObservableObject {
         return switchScope(to: .commit(hash), repository: repository)
     }
 
-    /// Steps to the next older or newer commit in the list.
+    /// Shows a run of timeline rows, newest first. With `settle`, the scope
+    /// changes at once but the diff loads only if the scope is still the same
+    /// after that wait: holding an arrow key must not start a Git diff per repeat.
     @discardableResult
-    func selectAdjacentCommit(_ step: CommitStep) -> Task<Void, Never>? {
-        guard let commit = adjacentCommit(step) else { return nil }
-        return select(commit: commit.hash)
+    func selectTimeline(rows: ClosedRange<Int>, settle: Duration? = nil) -> Task<Void, Never>? {
+        guard let next = PickyReviewTimelinePolicy.scope(for: rows, in: timeline), scope != next,
+              let repository = loadedRepository, repository.isGitRepository else { return nil }
+        return switchScope(to: next, repository: repository, settle: settle)
     }
 
-    private func switchScope(to next: PickyReviewScope, repository: PickyReviewRepository) -> Task<Void, Never> {
+    /// One row: its commit, or the uncommitted changes.
+    @discardableResult
+    func selectTimelineRow(id: String) -> Task<Void, Never>? {
+        guard let index = timeline.index(of: id) else { return nil }
+        return selectTimeline(rows: index...index)
+    }
+
+    /// From this row up to the newest one, uncommitted changes included.
+    @discardableResult
+    func selectTimelineFromHere(id: String) -> Task<Void, Never>? {
+        guard let index = timeline.index(of: id) else { return nil }
+        return selectTimeline(rows: 0...index)
+    }
+
+    /// Shows another local branch without checking it out, or this Pickle's own again.
+    @discardableResult
+    func select(branch name: String) -> Task<Void, Never>? {
+        guard let repository = loadedRepository, repository.isGitRepository else { return nil }
+        let next = name == repository.branchName ? nil : name
+        guard next != viewedBranch else { return nil }
+        return show(branch: next, repository: repository)
+    }
+
+    private func show(branch next: String?, repository: PickyReviewRepository) -> Task<Void, Never> {
+        navigationToken += 1
+        viewedBranch = next
+        commitsToken += 1
+        commits = .loading
+        if draft != nil, draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            draft = nil
+        }
+        let session = sessionToken
+        return Task {
+            guard session == sessionToken, viewedBranch == next else { return }
+            await loadCommits(repository: repository)
+            guard session == sessionToken, viewedBranch == next else { return }
+            if next == nil {
+                let summary = await loader.workingTreeSummary(repository: repository)
+                guard session == sessionToken, viewedBranch == next else { return }
+                workingTreeSummary = summary
+            }
+            guard let target = defaultScope(repository: repository) else {
+                if case .failed(let message) = commits {
+                    diff = .failed(message)
+                    diffDidChange()
+                } else if next != nil, commits.value?.isEmpty == true {
+                    // The branch vanished while it loaded; keep no other branch's diff under its name.
+                    await show(branch: nil, repository: repository).value
+                }
+                return
+            }
+            scope = target
+            await loadDiff(scope: target, repository: repository)
+            guard session == sessionToken, scope == target else { return }
+            await reloadFilesForScopeIfNeeded(repository: repository)
+        }
+    }
+
+    func isPinned(branch name: String) -> Bool { pinnedBranches.contains(name) }
+
+    func togglePin(branch name: String) {
+        if let index = pinnedBranches.firstIndex(of: name) {
+            pinnedBranches.remove(at: index)
+        } else {
+            pinnedBranches.append(name)
+        }
+        if let root = pinnedRepositoryRoot ?? loadedRepository?.root {
+            branchPins.save(root, pinnedBranches)
+        }
+    }
+
+    private func switchScope(to next: PickyReviewScope, repository: PickyReviewRepository, settle: Duration? = nil) -> Task<Void, Never> {
         navigationToken += 1
         scope = next
-        if let hash = next.commitHash { lastCommitHash = hash }
         // An editor with nothing typed closes; one with text stays for when the reviewer comes back.
         if draft != nil, draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             draft = nil
         }
         let session = sessionToken
         return Task {
+            if let settle {
+                try? await Task.sleep(for: settle)
+                guard !Task.isCancelled else { return }
+            }
             // Closing the window released this content; do not load it back.
             // A load already waiting on Git is dropped by its own token.
             guard session == sessionToken, scope == next else { return }
@@ -1207,6 +1400,8 @@ final class PickyReviewStore: ObservableObject {
         listingToken += 1
         diff = .idle
         commits = .idle
+        branches = .idle
+        workingTreeSummary = nil
         listing = .idle
         openFile = .idle
         diffSnapshot = PickyReviewDiffSnapshot()

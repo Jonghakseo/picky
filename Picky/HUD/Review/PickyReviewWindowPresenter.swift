@@ -61,7 +61,8 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
         let store = stores[context.sessionID] ?? PickyReviewStore(
             context: context,
             layoutPreference: .backed(by: settingsStore),
-            draftPersistence: .userDefaults()
+            draftPersistence: .userDefaults(),
+            branchPins: .userDefaults()
         )
         store.update(context: context)
         stores[context.sessionID] = store

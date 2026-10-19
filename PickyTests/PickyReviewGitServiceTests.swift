@@ -485,6 +485,103 @@ struct PickyReviewGitServiceTests {
         #expect(PickyReviewGitService.readFile(repository: repository, path: "../a.txt", revision: first) == .unreadable)
     }
 
+    @Test func anotherBranchAndARunOfCommitsAreReadWithoutCheckingAnythingOut() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = try makeRepositoryWithOrigin(in: root)
+        try git(["checkout", "-b", "other"], cwd: directory)
+        try write("one\n", to: "other.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "Other one"], cwd: directory)
+        try write("one\ntwo\n", to: "other.txt", in: directory)
+        try git(["commit", "-am", "Other two"], cwd: directory)
+        try git(["checkout", "main"], cwd: directory)
+        try write("base\nmain\n", to: "notes.txt", in: directory)
+        try git(["commit", "-am", "Main second"], cwd: directory)
+        // Uncommitted work on main, one tracked edit and one new file.
+        try write("base\nmain\nwip\n", to: "notes.txt", in: directory)
+        try write("new\n", to: "new.txt", in: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        #expect(Set(PickyReviewGitService.listBranches(repository: repository).map(\.name)) == ["main", "other"])
+
+        let other = try PickyReviewGitService.listCommits(repository: repository, branch: "other")
+        #expect(other.map(\.subject) == ["Other two", "Other one", "base"])
+        #expect(other.map(\.isInBase) == [false, false, true])
+        #expect(other.map(\.additions) == [1, 1, 1])
+
+        let otherRun = try PickyReviewGitService.loadDiff(repository: repository, scope: .range(from: other[1].hash, to: other[0].hash))
+        #expect(otherRun.files.map(\.path) == ["other.txt"])
+        #expect(otherRun.files.map(\.status) == [.added])
+        #expect(otherRun.additions == 2)
+        #expect(otherRun.numbering.newSide == .commit(other[0].hash))
+
+        // Through the working tree: the commit's line, the edit after it, and the untracked file.
+        let main = try PickyReviewGitService.listCommits(repository: repository)
+        let toNow = try PickyReviewGitService.loadDiff(repository: repository, scope: .range(from: main[0].hash, to: nil))
+        #expect(toNow.files.map(\.path) == ["new.txt", "notes.txt"])
+        #expect(toNow.additions == 3)
+        #expect(PickyReviewGitService.workingTreeSummary(repository: repository) == PickyReviewWorkingTreeSummary(filesChanged: 2, additions: 2, deletions: 0))
+    }
+
+    @Test func theTimelineFollowsFirstParentsSoARunAcrossAMergeDiffsExactlyItsRows() throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try write("a\n", to: "a.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "base"], cwd: directory)
+        try git(["checkout", "-b", "feature"], cwd: directory)
+        try write("f1\n", to: "f.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "f1"], cwd: directory)
+        try git(["checkout", "main"], cwd: directory)
+        try write("m\n", to: "m.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "m1"], cwd: directory)
+        try git(["checkout", "feature"], cwd: directory)
+        try git(["merge", "--no-ff", "-m", "merge main", "main"], cwd: directory)
+        try write("f1\nf2\n", to: "f.txt", in: directory)
+        try git(["commit", "-am", "f2"], cwd: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let commits = try PickyReviewGitService.listCommits(repository: repository)
+
+        // The commit merged in from main is not a row; the merge row carries what it brought in.
+        #expect(commits.map(\.subject) == ["f2", "merge main", "f1", "base"])
+        #expect(try PickyReviewGitService.listCommitHashes(repository: repository) == commits.map(\.hash))
+        #expect((commits[1].filesChanged, commits[1].additions, commits[1].deletions) == (1, 1, 0))
+
+        let acrossMerge = try PickyReviewGitService.loadDiff(repository: repository, scope: .range(from: commits[1].hash, to: commits[0].hash))
+        #expect(acrossMerge.files.map(\.path) == ["f.txt", "m.txt"])
+        #expect(acrossMerge.additions == 2)
+        let wholeRun = try PickyReviewGitService.loadDiff(repository: repository, scope: .range(from: commits[2].hash, to: commits[0].hash))
+        #expect(wholeRun.files.map(\.path) == ["f.txt", "m.txt"])
+        #expect(wholeRun.additions == 3)
+    }
+
+    @Test func aBinaryFileCountsAsAChangedFileWithNoLinesAndAMissingCommitIsAnError() throws {
+        let directory = try makeRepository()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data([0x89, 0x50, 0x00, 0x01]).write(to: directory.appendingPathComponent("image.png"))
+        try write("one\n", to: "a.txt", in: directory)
+        try git(["add", "."], cwd: directory)
+        try git(["commit", "-m", "first"], cwd: directory)
+
+        let repository = try #require(PickyReviewGitService.probe(cwd: directory.path))
+        let commits = try PickyReviewGitService.listCommits(repository: repository)
+        #expect((commits[0].filesChanged, commits[0].additions, commits[0].deletions) == (2, 1, 0))
+
+        let gone = String(repeating: "a", count: 40)
+        #expect(throws: PickyReviewLoadError.self) {
+            try PickyReviewGitService.loadDiff(repository: repository, scope: .range(from: gone, to: nil))
+        }
+        #expect(throws: PickyReviewLoadError.self) {
+            try PickyReviewGitService.loadDiff(repository: repository, scope: .commit(gone))
+        }
+        // A root commit still starts from nothing.
+        #expect(try PickyReviewGitService.loadDiff(repository: repository, scope: .commit(commits[0].hash)).files.count == 2)
+    }
+
     // MARK: Helpers
 
     private func makeTemporaryDirectory() throws -> URL {

@@ -491,7 +491,7 @@ nonisolated enum PickyReviewEntryPolicy {
     static func effectiveScope(_ requested: PickyReviewScope, repository: PickyReviewRepository) -> PickyReviewScope {
         switch requested {
         case .branch where !repository.supportsBranchScope: .uncommitted
-        case .commit where !repository.isGitRepository: .uncommitted
+        case .commit where !repository.isGitRepository, .range where !repository.isGitRepository: .uncommitted
         default: requested
         }
     }
@@ -580,7 +580,7 @@ enum PickyReviewPromptBuilder {
             if byGroup[group] == nil { order.append(group) }
             byGroup[group, default: []].append(comment)
         }
-        let namesWorkingTree = scope.commitHash != nil || order.contains { $0.revision != .workingTree }
+        let namesWorkingTree = scope.revision != .workingTree || order.contains { $0.revision != .workingTree }
         for group in order {
             lines.append("")
             switch group.revision {

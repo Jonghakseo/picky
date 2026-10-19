@@ -13,19 +13,16 @@ import Foundation
 /// working tree against `HEAD`, `.branch` the working tree against the
 /// merge-base with the default branch. Untracked files count in both, as they
 /// do in the chip. `.commit` is one commit against its first parent.
+/// `.range` is a run of commits picked on the timeline: from `from` (included,
+/// measured against its first parent) through `to`, or through the working
+/// tree when `to` is nil.
 nonisolated enum PickyReviewScope: Hashable, Sendable {
     case uncommitted
     case branch
     /// Full commit hash.
     case commit(String)
-
-    var kind: PickyReviewScopeKind {
-        switch self {
-        case .uncommitted: .uncommitted
-        case .branch: .branch
-        case .commit: .commits
-        }
-    }
+    /// Full commit hashes, oldest first.
+    case range(from: String, to: String?)
 
     var commitHash: String? {
         if case .commit(let hash) = self { return hash }
@@ -34,15 +31,21 @@ nonisolated enum PickyReviewScope: Hashable, Sendable {
 
     /// The file versions this scope's new side numbers: the working tree, or the commit.
     var revision: PickyReviewRevision {
-        commitHash.map(PickyReviewRevision.commit) ?? .workingTree
+        switch self {
+        case .uncommitted, .branch: .workingTree
+        case .commit(let hash): .commit(hash)
+        case .range(_, let to): to.map(PickyReviewRevision.commit) ?? .workingTree
+        }
     }
-}
 
-/// The toolbar's scope choices; `.commits` then picks one commit.
-nonisolated enum PickyReviewScopeKind: String, CaseIterable, Sendable {
-    case uncommitted
-    case branch
-    case commits
+    /// The commits this scope names, which must still be in the history it was picked from.
+    var namedCommits: [String] {
+        switch self {
+        case .uncommitted, .branch: []
+        case .commit(let hash): [hash]
+        case .range(let from, let to): [from] + (to.map { [$0] } ?? [])
+        }
+    }
 }
 
 /// Which version of the files a read targets.
@@ -61,8 +64,39 @@ nonisolated struct PickyReviewCommit: Identifiable, Equatable, Sendable {
     let date: Date
     /// Already part of the branch base (`origin/main`), so not new on this branch.
     let isInBase: Bool
+    /// `git --numstat` totals; zero when they were not read.
+    var filesChanged = 0
+    var additions = 0
+    var deletions = 0
 
     var id: String { hash }
+}
+
+/// A local branch the review window can show without checking it out.
+nonisolated struct PickyReviewBranch: Identifiable, Equatable, Sendable {
+    let name: String
+    let tipCommit: String
+    let committerDate: Date
+    /// The worktree that has the branch checked out, if any.
+    var worktreePath: String?
+
+    var id: String { name }
+}
+
+/// What the working tree changed since `HEAD`, untracked files included, for
+/// the timeline's first row.
+nonisolated struct PickyReviewWorkingTreeSummary: Equatable, Sendable {
+    let filesChanged: Int
+    let additions: Int
+    let deletions: Int
+
+    var isEmpty: Bool { filesChanged == 0 }
+}
+
+/// Another Pickle's folder, so a branch checked out there can be named after it.
+struct PickyReviewPickleFolder: Equatable {
+    let title: String
+    let cwd: String
 }
 
 /// The two viewers that share one window, one sidebar, and one comment list.

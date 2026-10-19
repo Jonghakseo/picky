@@ -737,6 +737,9 @@ struct PickySettings: Codable, Equatable {
     var reviewDiffLayout: PickyReviewDiffLayout
     /// Review window sidebar width the user dragged to; nil keeps the default.
     var reviewSidebarWidth: Double?
+    /// Height of the review sidebar's branch and commit area the user dragged
+    /// to; nil fits the commits.
+    var reviewTimelineHeight: Double?
     /// Persisted dock layout for user-created Pickle groups. Source of truth
     /// for top-level icon/group order; ungrouped sessions live as
     /// `.session(id)` entries and groups as `.group(PickyDockGroup)` with
@@ -862,6 +865,7 @@ struct PickySettings: Codable, Equatable {
         reportViewerOutlinePresented: Bool = false,
         reviewDiffLayout: PickyReviewDiffLayout = .unified,
         reviewSidebarWidth: Double? = nil,
+        reviewTimelineHeight: Double? = nil,
         dockLayout: PickyDockLayout = .empty,
         remoteAccess: PickyRemoteAccessSettings = .defaults,
         mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
@@ -951,6 +955,7 @@ struct PickySettings: Codable, Equatable {
         self.reportViewerOutlinePresented = reportViewerOutlinePresented
         self.reviewDiffLayout = reviewDiffLayout
         self.reviewSidebarWidth = reviewSidebarWidth
+        self.reviewTimelineHeight = reviewTimelineHeight
         self.dockLayout = dockLayout
         self.remoteAccess = remoteAccess
         self.mainAgentDisplayName = mainAgentDisplayName
@@ -1056,6 +1061,7 @@ struct PickySettings: Codable, Equatable {
             reportViewerOutlinePresented: false,
             reviewDiffLayout: .unified,
             reviewSidebarWidth: nil,
+            reviewTimelineHeight: nil,
             dockLayout: .empty,
             remoteAccess: .defaults,
             // A fresh install has not named its agent yet. Only a missing
@@ -1208,6 +1214,7 @@ struct PickySettings: Codable, Equatable {
         case reportViewerOutlinePresented
         case reviewDiffLayout
         case reviewSidebarWidth
+        case reviewTimelineHeight
         case dockLayout
         case remoteAccess
         case mainAgentDisplayName
@@ -1313,6 +1320,7 @@ struct PickySettings: Codable, Equatable {
         // An unknown value (written by a newer build) falls back instead of failing the whole file.
         reviewDiffLayout = (try? container.decodeIfPresent(PickyReviewDiffLayout.self, forKey: .reviewDiffLayout)) ?? defaults.reviewDiffLayout
         reviewSidebarWidth = (try? container.decodeIfPresent(Double.self, forKey: .reviewSidebarWidth)) ?? defaults.reviewSidebarWidth
+        reviewTimelineHeight = (try? container.decodeIfPresent(Double.self, forKey: .reviewTimelineHeight)) ?? defaults.reviewTimelineHeight
         // Missing dockLayout means the user is on a pre-grouping build. Decode
         // as empty and let `PickySessionListViewModel` rehydrate from the
         // legacy manualOrder UserDefaults so existing reorders survive the

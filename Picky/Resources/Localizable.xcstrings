@@ -43331,6 +43331,91 @@
           }
         }
       }
+    },
+    "hud.review.files.workingTree.detail": {
+      "comment": "Toolbar detail in the review window's Files viewer when it shows the current files.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 폴더의 파일"
+          }
+        }
+      }
+    },
+    "hud.review.files.atCommit.detail": {
+      "comment": "Toolbar detail in the review window's Files viewer when a commit is picked in Changes. %1$@: short commit hash.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files as of commit %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %1$@ 시점의 파일"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.viewing": {
+      "comment": "Help and VoiceOver value on the timeline row whose files the Files viewer shows.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing these files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 시점의 파일을 보는 중"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.resize": {
+      "comment": "VoiceOver label of the divider between the review sidebar's commit area and the file tree.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit Area Height"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 영역 높이"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.resize.help": {
+      "comment": "Tooltip on the divider between the review sidebar's commit area and the file tree.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to resize. Double-click to fit the commits."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "드래그해서 높이를 바꿔요. 두 번 클릭하면 커밋 목록에 맞춰져요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

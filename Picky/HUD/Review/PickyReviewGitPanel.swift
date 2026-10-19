@@ -14,8 +14,10 @@ import SwiftUI
 
 struct PickyReviewGitPanel: View {
     @ObservedObject var store: PickyReviewStore
-    /// The timeline scrolls past this height so the file tree keeps its room.
+    /// Without a dragged height, the timeline scrolls past this height so the file tree keeps its room.
     let maxTimelineHeight: CGFloat
+    /// The whole panel's height the reviewer dragged to; the timeline fills what the button leaves.
+    var fixedHeight: CGFloat? = nil
     @State private var isPickerOpen = false
 
     var body: some View {
@@ -33,14 +35,16 @@ struct PickyReviewGitPanel: View {
                     .font(PickyHUDTypography.meta)
                     .foregroundColor(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
-            case .idle, .loading where timeline.nodes.isEmpty:
+            case .idle, .loading where timeline.nodes.isEmpty: // `where` guards only `.loading`; idle has nothing to list yet.
                 PickyReviewLoadingState()
                     .frame(height: DS.Spacing.space8)
             default:
                 PickyReviewTimelineList(
                     timeline: timeline,
                     selection: PickyReviewTimelinePolicy.selection(for: store.scope, in: timeline),
+                    filesPoint: store.mode == .files ? store.filesPointIndex ?? 0 : nil,
                     maxHeight: maxTimelineHeight,
+                    fillsHeight: fixedHeight != nil,
                     actions: PickyReviewTimelineActions(store: store)
                 )
                 .equatable()
@@ -48,6 +52,8 @@ struct PickyReviewGitPanel: View {
         }
         .padding([.horizontal, .top], DS.Spacing.space3)
         .padding(.bottom, DS.Spacing.space2)
+        .frame(height: fixedHeight, alignment: .top)
+        .clipped()
     }
 }
 
@@ -58,9 +64,10 @@ struct PickyReviewTimelineActions {
     let store: PickyReviewStore
 
     func select(_ rows: ClosedRange<Int>) { store.selectTimeline(rows: rows) }
-    /// Arrow keys repeat fast; the diff loads once they settle.
-    func selectByKey(_ rows: ClosedRange<Int>) { store.selectTimeline(rows: rows, settle: .milliseconds(150)) }
+    /// Arrow keys repeat fast and drags cross rows quickly; the diff loads once they settle.
+    func selectLive(_ rows: ClosedRange<Int>) { store.selectTimeline(rows: rows, settle: .milliseconds(150)) }
     func selectRow(_ id: String) { store.selectTimelineRow(id: id) }
+    func selectFilesPoint(_ id: String) { store.selectFilesPoint(id: id) }
     func selectFromHere(_ id: String) { store.selectTimelineFromHere(id: id) }
 }
 
@@ -113,23 +120,30 @@ struct PickyReviewBranchButton: View {
 struct PickyReviewTimelineList: View, Equatable {
     let timeline: PickyReviewTimeline
     let selection: ClosedRange<Int>?
+    /// Set in the Files viewer: the row whose files are shown. The Changes pick
+    /// stays visible as a quieter range, without handles.
+    let filesPoint: Int?
     let maxHeight: CGFloat
+    /// Fill the height the panel was dragged to instead of fitting the rows.
+    var fillsHeight = false
     let actions: PickyReviewTimelineActions
 
+    private var isFilesViewer: Bool { filesPoint != nil }
+
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.timeline == rhs.timeline && lhs.selection == rhs.selection
-            && lhs.maxHeight == rhs.maxHeight
+        lhs.timeline == rhs.timeline && lhs.selection == rhs.selection && lhs.filesPoint == rhs.filesPoint
+            && lhs.maxHeight == rhs.maxHeight && lhs.fillsHeight == rhs.fillsHeight
     }
 
-    private static let coordinateSpace = "picky.review.timeline"
     /// Center of the graph rail from a row's leading edge.
     static let railX: CGFloat = 15
 
     @State private var hoveredID: String?
-    /// The run a handle is being dragged over; applied on release.
+    /// The run a handle is being dragged over. It is applied as it changes;
+    /// held here too so the rows follow the pointer before the store catches up.
     @State private var dragRows: ClosedRange<Int>?
-    @State private var rowFrames: [Int: CGRect] = [:]
-    @State private var contentHeight: CGFloat = 0
+    /// The dragged edge, where it started (content coordinates), and the run then.
+    @State private var dragStart: (edge: Edge, y: CGFloat, rows: ClosedRange<Int>)?
     /// The end Shift-arrows keep still.
     @State private var anchor: Int?
     @FocusState private var isFocused: Bool
@@ -150,21 +164,30 @@ struct PickyReviewTimelineList: View, Equatable {
                         footerRow(L10n.t("hud.review.timeline.olderHidden"))
                     }
                 }
-                .coordinateSpace(name: Self.coordinateSpace)
-                .onPreferenceChange(PickyReviewTimelineRowFrames.self) { rowFrames = $0 }
+                // One layer for both handles: a handle drawn inside a row would be
+                // rebuilt in another row as the run changes, ending the drag. Row
+                // anchors resolve in the same layout pass, so the handles never wait
+                // for a measurement round trip.
+                .overlayPreferenceValue(PickyReviewTimelineRowAnchors.self) { anchors in
+                    GeometryReader { proxy in
+                        handles(frames: anchors.mapValues { proxy[$0] })
+                    }
+                }
                 // Room for the selection handles, which stick out past the first and last row.
                 .padding(.vertical, DS.Spacing.space2)
-                .background(GeometryReader { geometry in
-                    Color.clear.preference(key: PickyReviewTimelineContentHeight.self, value: geometry.size.height)
-                })
-                .onPreferenceChange(PickyReviewTimelineContentHeight.self) { contentHeight = $0 }
             }
             .scrollIndicators(.automatic)
-            .frame(height: min(max(contentHeight, 1), maxHeight))
+            .modifier(PickyReviewTimelineHeight(maxHeight: maxHeight, fills: fillsHeight))
             .focusable()
             .focused($isFocused)
             .focusEffectDisabled()
             .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                if let filesPoint {
+                    let next = min(max(filesPoint + (press.key == .upArrow ? -1 : 1), 0), timeline.nodes.count - 1)
+                    actions.selectFilesPoint(timeline.nodes[next].id)
+                    proxy.scrollTo(timeline.nodes[next].id)
+                    return .handled
+                }
                 guard let selection else { return .ignored }
                 let moved = PickyReviewTimelinePolicy.moved(
                     selection,
@@ -174,7 +197,7 @@ struct PickyReviewTimelineList: View, Equatable {
                     count: timeline.nodes.count
                 )
                 anchor = moved.anchor
-                actions.selectByKey(moved.rows)
+                actions.selectLive(moved.rows)
                 let visible = press.key == .upArrow ? moved.rows.lowerBound : moved.rows.upperBound
                 proxy.scrollTo(timeline.nodes[visible].id)
                 return .handled
@@ -193,17 +216,29 @@ struct PickyReviewTimelineList: View, Equatable {
         let previous = isSelected(index - 1)
         let next = isSelected(index + 1)
         let hovered = hoveredID == node.id && dragRows == nil
+        let isFilesPoint = filesPoint == index
         let radius = DS.CornerRadius.compact
+        // In Files the shown row is the strong highlight; the Changes pick around it stays as a quiet range.
+        let fill: Color = if isFilesViewer {
+            isFilesPoint ? DS.Colors.accentSubtle : selected ? DS.Colors.surface3 : hovered ? DS.Colors.surface3 : .clear
+        } else {
+            selected ? DS.Colors.accentSubtle : hovered ? DS.Colors.surface3 : .clear
+        }
         return HStack(alignment: .center, spacing: DS.Spacing.space2) {
             Color.clear.frame(width: 14, height: 1)
             VStack(alignment: .leading, spacing: 2) {
-                title(node, selected: selected)
+                title(node, selected: isFilesViewer ? isFilesPoint : selected)
                 meta(node)
                     .font(PickyHUDTypography.meta)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if hovered, index > 0 {
+            if isFilesPoint {
+                Image(systemName: "eye")
+                    .font(PickyHUDTypography.statusSemibold)
+                    .foregroundColor(DS.Colors.accentText)
+                    .help(L10n.t("hud.review.timeline.viewing"))
+            } else if hovered, index > 0, !isFilesViewer {
                 fromHereButton(node)
             }
         }
@@ -214,29 +249,25 @@ struct PickyReviewTimelineList: View, Equatable {
         }
         .background(
             UnevenRoundedRectangle(
-                topLeadingRadius: previous ? 0 : radius, bottomLeadingRadius: next ? 0 : radius,
-                bottomTrailingRadius: next ? 0 : radius, topTrailingRadius: previous ? 0 : radius,
+                topLeadingRadius: previous && !isFilesPoint ? 0 : radius, bottomLeadingRadius: next && !isFilesPoint ? 0 : radius,
+                bottomTrailingRadius: next && !isFilesPoint ? 0 : radius, topTrailingRadius: previous && !isFilesPoint ? 0 : radius,
                 style: .continuous
             )
-            .fill(selected ? DS.Colors.accentSubtle : hovered ? DS.Colors.surface3 : .clear)
+            .fill(fill)
         )
-        .background(GeometryReader { geometry in
-            Color.clear.preference(key: PickyReviewTimelineRowFrames.self, value: [index: geometry.frame(in: .named(Self.coordinateSpace))])
-        })
+        .anchorPreference(key: PickyReviewTimelineRowAnchors.self, value: .bounds) { [index: $0] }
         .contentShape(Rectangle())
         .onTapGesture {
             isFocused = true
             anchor = index
-            actions.selectRow(node.id)
+            if isFilesViewer {
+                actions.selectFilesPoint(node.id)
+            } else {
+                actions.selectRow(node.id)
+            }
         }
         .onHover { inside in
             if inside { hoveredID = node.id } else if hoveredID == node.id { hoveredID = nil }
-        }
-        .overlay(alignment: .topLeading) {
-            if selected, !previous { handle(edge: .top) }
-        }
-        .overlay(alignment: .bottomLeading) {
-            if selected, !next { handle(edge: .bottom) }
         }
         .overlay(alignment: .bottomTrailing) {
             if selected, !next, let dragRows {
@@ -254,9 +285,16 @@ struct PickyReviewTimelineList: View, Equatable {
         .contextMenu { contextMenu(node, index: index) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(node))
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { actions.selectRow(node.id) }
-        .accessibilityAction(named: L10n.t("hud.review.timeline.fromHere")) { actions.selectFromHere(node.id) }
+        .accessibilityValue(isFilesPoint ? L10n.t("hud.review.timeline.viewing") : "")
+        .accessibilityAddTraits((isFilesViewer ? isFilesPoint : selected) ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            if isFilesViewer { actions.selectFilesPoint(node.id) } else { actions.selectRow(node.id) }
+        }
+        .accessibilityActions {
+            if !isFilesViewer {
+                Button(L10n.t("hud.review.timeline.fromHere")) { actions.selectFromHere(node.id) }
+            }
+        }
     }
 
     @ViewBuilder
@@ -318,11 +356,13 @@ struct PickyReviewTimelineList: View, Equatable {
 
     @ViewBuilder
     private func contextMenu(_ node: PickyReviewTimelineNode, index: Int) -> some View {
-        Button(L10n.t(node.isWorkingTree ? "hud.review.timeline.onlyWorkingTree" : "hud.review.timeline.onlyThisCommit")) {
-            actions.selectRow(node.id)
-        }
-        if index > 0 {
-            Button(L10n.t("hud.review.timeline.fromHere.help")) { actions.selectFromHere(node.id) }
+        if !isFilesViewer {
+            Button(L10n.t(node.isWorkingTree ? "hud.review.timeline.onlyWorkingTree" : "hud.review.timeline.onlyThisCommit")) {
+                actions.selectRow(node.id)
+            }
+            if index > 0 {
+                Button(L10n.t("hud.review.timeline.fromHere.help")) { actions.selectFromHere(node.id) }
+            }
         }
         if let commit = node.commit {
             Divider()
@@ -402,83 +442,102 @@ struct PickyReviewTimelineList: View, Equatable {
 
     private enum Edge { case top, bottom }
 
-    private func handle(edge: Edge) -> some View {
-        let dragging = dragRows != nil
-        let size = dragging ? CGSize(width: 22, height: 8) : CGSize(width: 18, height: 6)
-        // Padding gives a larger target than the drawn handle; the offset centers it on the rail and the row edge.
-        let inset = DS.Spacing.space1
-        return Capsule()
-            .fill(DS.Colors.accent)
-            .frame(width: size.width, height: size.height)
-            .overlay(Capsule().stroke(DS.Colors.surface1, lineWidth: 1.5))
-            .padding(inset)
-            .contentShape(Rectangle())
-            .overlay(PickyReviewResizeCursorView())
-            .offset(
-                x: Self.railX - size.width / 2 - inset,
-                y: (size.height / 2 + inset) * (edge == .top ? -1 : 1)
-            )
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.coordinateSpace))
-                    .onChanged { value in drag(edge: edge, to: value.location.y) }
-                    .onEnded { _ in
-                        if let rows = dragRows { actions.select(rows) }
-                        dragRows = nil
-                    }
-            )
-            .help(L10n.t("hud.review.timeline.handle.help"))
-            .accessibilityHidden(true)
-    }
-
-    private func drag(edge: Edge, to y: CGFloat) {
-        guard let current = dragRows ?? selection, !rowFrames.isEmpty else { return }
-        let index = rowIndex(at: y)
-        switch edge {
-        case .top: dragRows = min(index, current.upperBound)...current.upperBound
-        case .bottom: dragRows = current.lowerBound...max(index, current.lowerBound)
+    /// `frames` are the rows' bounds in the list's own coordinates.
+    @ViewBuilder
+    private func handles(frames: [Int: CGRect]) -> some View {
+        // The Files viewer shows one point in time; only Changes stretches a range.
+        if !isFilesViewer, let rows = shownRows, let top = frames[rows.lowerBound], let bottom = frames[rows.upperBound] {
+            ZStack(alignment: .topLeading) {
+                handle(edge: .top, frames: frames)
+                    .position(x: top.minX + Self.railX, y: top.minY)
+                handle(edge: .bottom, frames: frames)
+                    .position(x: bottom.minX + Self.railX, y: bottom.maxY)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
+    private func handle(edge: Edge, frames: [Int: CGRect]) -> some View {
+        let dragging = dragStart?.edge == edge
+        let size = dragging ? CGSize(width: 22, height: 8) : CGSize(width: 18, height: 6)
+        return ZStack {
+            Capsule()
+                .fill(DS.Colors.accent)
+                .frame(width: size.width, height: size.height)
+                .overlay(Capsule().stroke(DS.Colors.surface1, lineWidth: 1.5))
+            // AppKit owns the press so the resize cursor shows reliably and the
+            // drag survives SwiftUI re-rendering the rows under it.
+            PickyHUDCardResizeHandleHost(
+                onHoverChanged: { _ in },
+                onDragChanged: { translation in drag(edge: edge, translation: translation, frames: frames) },
+                onDragEnded: endDrag,
+                onDoubleClick: {},
+                cursor: .resizeUpDown
+            )
+        }
+        // A larger target than the drawn handle.
+        .frame(width: size.width + DS.Spacing.space3, height: size.height + DS.Spacing.space3)
+        .help(L10n.t("hud.review.timeline.handle.help"))
+        .accessibilityHidden(true)
+    }
+
+    /// `translation` is in screen points, y up, from where the press began.
+    private func drag(edge: Edge, translation: CGPoint, frames: [Int: CGRect]) {
+        if dragStart == nil {
+            guard let rows = selection, let top = frames[rows.lowerBound], let bottom = frames[rows.upperBound] else { return }
+            dragStart = (edge, edge == .top ? top.minY : bottom.maxY, rows)
+        }
+        guard let start = dragStart, !frames.isEmpty else { return }
+        let index = Self.rowIndex(at: start.y - translation.y, frames: frames)
+        let next = switch edge {
+        case .top: min(index, start.rows.upperBound)...start.rows.upperBound
+        case .bottom: start.rows.lowerBound...max(index, start.rows.lowerBound)
+        }
+        guard next != (dragRows ?? start.rows) else { return }
+        dragRows = next
+        actions.selectLive(next)
+    }
+
+    private func endDrag() {
+        if let rows = dragRows { actions.select(rows) }
+        dragRows = nil
+        dragStart = nil
+    }
+
     /// The row under `y`, or the nearest end above or below the rows.
-    private func rowIndex(at y: CGFloat) -> Int {
-        let sorted = rowFrames.sorted { $0.key < $1.key }
+    private static func rowIndex(at y: CGFloat, frames: [Int: CGRect]) -> Int {
+        let sorted = frames.sorted { $0.key < $1.key }
         if let first = sorted.first, y < first.value.minY { return first.key }
         for (index, frame) in sorted where y < frame.maxY { return index }
         return sorted.last?.key ?? 0
     }
 }
 
-/// A vertical-resize cursor over the view it overlays, through AppKit cursor
-/// rects (see `IBeamCursorView`): `NSCursor.push()/pop()` in `.onHover` unbalances
-/// the cursor stack when the handle disappears under the pointer.
-private struct PickyReviewResizeCursorView: NSViewRepresentable {
-    private final class CursorView: NSView {
-        override func resetCursorRects() {
-            super.resetCursorRects()
-            addCursorRect(bounds, cursor: .resizeUpDown)
+/// As tall as the rows up to `maxHeight`, then it scrolls; or, after the
+/// reviewer dragged the divider, exactly the room the panel leaves.
+private struct PickyReviewTimelineHeight: ViewModifier {
+    let maxHeight: CGFloat
+    let fills: Bool
+
+    func body(content: Content) -> some View {
+        if fills {
+            content.frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            // A measured height fed back through a preference could settle at zero.
+            content
+                .frame(maxHeight: maxHeight)
+                .fixedSize(horizontal: false, vertical: true)
         }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-
-    func makeNSView(context: Context) -> NSView { CursorView() }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        nsView.window?.invalidateCursorRects(for: nsView)
     }
 }
 
-private struct PickyReviewTimelineRowFrames: PreferenceKey {
-    static let defaultValue: [Int: CGRect] = [:]
-    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+private struct PickyReviewTimelineRowAnchors: PreferenceKey {
+    static let defaultValue: [Int: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [Int: Anchor<CGRect>], nextValue: () -> [Int: Anchor<CGRect>]) {
         value.merge(nextValue()) { $1 }
     }
 }
 
-private struct PickyReviewTimelineContentHeight: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
 
 // MARK: - Branch picker
 

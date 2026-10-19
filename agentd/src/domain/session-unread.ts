@@ -22,10 +22,11 @@ type UnreadInput = Pick<PickyAgentSession, "status" | "unread" | "archived" | "l
  *   puts the session back to work.
  * - An archived session is never unread.
  * - A daemon restart is not a new result. Startup recovery holds an async
- *   Pickle as blocked until its new runtime reconciles, then restores the
- *   outcome of the cycle it had already finished; that return keeps the mark
- *   the session was saved with. The app never saw these restart states, and
- *   counting the return marked every settled Pickle unread after a restart.
+ *   Pickle as blocked until its new runtime reconciles. Leaving that
+ *   placeholder, whether for the settled outcome or for a question, keeps the
+ *   mark the session was saved with unless a newly finished cycle arrives. The
+ *   app never saw these restart states, and counting the return marked every
+ *   settled Pickle unread after a restart.
  * - Otherwise the mark carries over, so a user's "read" survives later commits.
  *
  * A session created in an attention status is not unread: the commit pipeline
@@ -41,12 +42,10 @@ export function unreadAfterCommit(before: UnreadInput, proposed: UnreadInput): t
   return proposed.unread === true ? true : undefined;
 }
 
-/** `before` is the restart placeholder and `proposed` the outcome its last finished cycle already had. */
+/** `before` is the restart placeholder and `proposed` leaves it without a newly finished cycle. */
 function returnsFromRestartRecovery(before: UnreadInput, proposed: UnreadInput): boolean {
-  const finished = before.asyncWorkSummary?.episode;
-  return isAsyncRestartPlaceholder(before) && finished?.finalizedCycleId !== undefined
-    && proposed.asyncWorkSummary?.episode?.finalizedCycleId === finished.finalizedCycleId
-    && proposed.status === finished.outcome;
+  return isAsyncRestartPlaceholder(before)
+    && proposed.asyncWorkSummary?.episode?.finalizedCycleId === before.asyncWorkSummary?.episode?.finalizedCycleId;
 }
 
 /**

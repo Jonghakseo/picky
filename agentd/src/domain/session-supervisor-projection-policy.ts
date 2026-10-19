@@ -407,7 +407,7 @@ export function shouldResumeIdleAsyncSession(session: PickyAgentSession, release
   return isAsyncTracked(session) && !releasedOwner && session.archived !== true && session.status === "completed" && hasPiSessionFile;
 }
 
-const ASYNC_RESTART_SUMMARY = "Async owner restarted; resource and delivery reconciliation required";
+export const ASYNC_RESTART_SUMMARY = "Async owner restarted; resource and delivery reconciliation required";
 
 /**
  * The state `recoverAsyncSession` holds an async session in until its restarted runtime reconciles

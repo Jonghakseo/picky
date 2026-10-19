@@ -29446,6 +29446,22 @@
         }
       }
     },
+    "settings.remote.cloudflare.url.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
     "settings.remote.cloudflare.url.saved": {
       "localizations": {
         "en": {

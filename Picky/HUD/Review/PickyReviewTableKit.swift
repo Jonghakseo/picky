@@ -1056,6 +1056,21 @@ extension NSScrollView {
 // MARK: - Reuse
 
 extension NSTableView {
+    /// Redraws and relays out the rows `isPinned` selects. Their content sits
+    /// against the visible edges (`pinnedRect`, `visibleRect`), which move on
+    /// horizontal scrolls and whenever the clip view changes width, even when
+    /// the row itself keeps its frame. Covers the floating sticky row too.
+    func pickyReviewRedrawPinnedRows(where isPinned: (Int) -> Bool) {
+        enumerateAvailableRowViews { rowView, row in
+            guard isPinned(row) else { return }
+            rowView.needsDisplay = true
+            rowView.subviews.forEach {
+                $0.needsDisplay = true
+                $0.needsLayout = true
+            }
+        }
+    }
+
     func pickyReviewReuse<Cell: NSView>(_ identifier: String, make: () -> Cell) -> Cell {
         let id = NSUserInterfaceItemIdentifier(identifier)
         if let view = makeView(withIdentifier: id, owner: nil) as? Cell { return view }

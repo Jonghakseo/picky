@@ -342,33 +342,82 @@ struct PickyReviewStoreTests {
         commit("c1c1c1c1", "First", inBase: true),
     ]
 
-    @Test func byCommitOpensTheNewestCommitAndStepsThroughTheHistory() async {
+    @Test func theTimelinePicksOneCommitOrARunOfCommitsAndMapsWholeRunsToTheChipScopes() async {
         let readme = PickyReviewFileDiff(path: "README.md", status: .modified, hunks: Self.commitFile.hunks)
         let loader = FakeReviewLoader(
             repository: Self.repository,
-            diffs: [.uncommitted: [Self.changedFile], .commit("c3c3c3c3"): [Self.commitFile], .commit("c2c2c2c2"): [readme]],
+            diffs: [
+                .uncommitted: [Self.changedFile],
+                .branch: [Self.changedFile, readme],
+                .commit("c3c3c3c3"): [Self.commitFile],
+                .range(from: "c2c2c2c2", to: "c3c3c3c3"): [readme],
+            ],
             commits: Self.history
         )
         let store = makeStore(loader: loader)
         await store.open(.changes(.uncommitted)).value
 
-        await store.select(scopeKind: .commits)?.value
+        // The base already has c1, so the timeline is the working tree and the branch's two commits.
+        #expect(store.timeline.nodes.map(\.id) == [PickyReviewTimelineNode.workingTreeID, "c3c3c3c3", "c2c2c2c2"])
+        #expect(store.timelineSelection == 0...0)
+
+        await store.selectTimelineRow(id: "c3c3c3c3")?.value
         #expect(store.scope == .commit("c3c3c3c3"))
-        #expect(store.selectedCommit?.subject == "Third")
         #expect(store.diffFiles.map(\.path) == ["Sources/App.swift"])
-        #expect(store.adjacentCommit(.newer) == nil)
 
-        await store.selectAdjacentCommit(.older)?.value
-        #expect(store.scope == .commit("c2c2c2c2"))
+        await store.selectTimeline(rows: 1...2)?.value
+        #expect(store.scope == .range(from: "c2c2c2c2", to: "c3c3c3c3"))
         #expect(store.diffFiles.map(\.path) == ["README.md"])
-        await store.selectAdjacentCommit(.older)?.value
-        #expect(store.adjacentCommit(.older) == nil)
-        #expect(store.diffFiles.isEmpty)
+        #expect(store.timelineSelection == 1...2)
 
-        // Coming back to By Commit reopens the commit looked at last.
-        await store.select(scope: .uncommitted)?.value
-        await store.select(scopeKind: .commits)?.value
-        #expect(store.scope == .commit("c1c1c1c1"))
+        // From the oldest new commit through the working tree is the chip's whole branch.
+        await store.selectTimelineFromHere(id: "c2c2c2c2")?.value
+        #expect(store.scope == .branch)
+        #expect(store.timelineSelection == 0...2)
+        #expect(Set(store.diffFiles.map(\.path)) == ["README.md", "Sources/App.swift"])
+    }
+
+    @Test func aKeyboardSelectionStillSettlingIsNotMistakenForNewChanges() async {
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .commit("c3c3c3c3"): [Self.commitFile]],
+            commits: Self.history
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        await store.selectTimelineRow(id: "c3c3c3c3")?.value
+
+        // The scope is the working tree again, but its diff has not loaded: the commit's diff is still shown.
+        let settling = store.selectTimeline(rows: 0...0, settle: .seconds(30))
+        #expect(store.scope == .uncommitted)
+        await store.checkForChanges()?.value
+
+        #expect(store.hasNewChanges == false)
+        settling?.cancel()
+    }
+
+    @Test func anotherBranchShowsItsNewCommitsWithoutAWorkingTreeAndTheOwnBranchComesBack() async {
+        let other = [Self.commit("d2d2d2d2", "Other second"), Self.commit("d1d1d1d1", "Other first"), Self.commit("c1c1c1c1", "First", inBase: true)]
+        let loader = FakeReviewLoader(
+            repository: Self.repository,
+            diffs: [.uncommitted: [Self.changedFile], .branch: [Self.changedFile]],
+            commits: Self.history,
+            branchCommits: ["other": other],
+            branches: [PickyReviewBranch(name: "feature", tipCommit: "c3c3c3c3", committerDate: Date()), PickyReviewBranch(name: "other", tipCommit: "d2d2d2d2", committerDate: Date())]
+        )
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+
+        await store.select(branch: "other")?.value
+        #expect(store.shownBranchName == "other")
+        #expect(store.timeline.nodes.map(\.id) == ["d2d2d2d2", "d1d1d1d1"])
+        #expect(store.scope == .range(from: "d1d1d1d1", to: "d2d2d2d2"))
+        #expect(store.scopeDescription(store.scope).contains("other"))
+
+        await store.select(branch: "feature")?.value
+        #expect(store.shownBranchName == "feature")
+        #expect(store.timeline.nodes.first?.id == PickyReviewTimelineNode.workingTreeID)
+        #expect(store.scope == .branch)
     }
 
     @Test func aCommentInACommitStaysWithThatCommitAndNamesItWhenSent() async throws {
@@ -1063,10 +1112,19 @@ private struct FakeReviewLoader: PickyReviewLoading {
     let repository: PickyReviewRepository?
     let diffs: [PickyReviewScope: [PickyReviewFileDiff]]
     var commits: [PickyReviewCommit] = []
+    /// Commits of the other local branches, by name.
+    var branchCommits: [String: [PickyReviewCommit]] = [:]
+    var branches: [PickyReviewBranch] = []
     /// Files per revision; the working tree when a revision is missing.
     var files: [PickyReviewRevision: [String: [String]]] = [:]
 
     func probe(cwd: String) async -> PickyReviewRepository? { repository }
+
+    func listCommits(repository: PickyReviewRepository, branch: String?) async throws -> [PickyReviewCommit] {
+        branch.map { branchCommits[$0] ?? [] } ?? commits
+    }
+
+    func listBranches(repository: PickyReviewRepository) async -> [PickyReviewBranch] { branches }
 
     static let head = "head-commit"
     static let forkPoint = "fork-point-commit"
@@ -1078,6 +1136,7 @@ private struct FakeReviewLoader: PickyReviewLoading {
         case .uncommitted: Self.head
         case .branch: Self.forkPoint
         case .commit(let hash): "parent-of-\(hash)"
+        case .range(let from, _): "parent-of-\(from)"
         }
         return PickyReviewDiff(scope: scope, files: diffs[scope] ?? [], oldSideCommit: oldSide)
     }

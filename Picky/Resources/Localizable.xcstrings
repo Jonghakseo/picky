@@ -36345,54 +36345,6 @@
         }
       }
     },
-    "hud.review.scope.uncommitted": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uncommitted"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커밋 전 변경"
-          }
-        }
-      }
-    },
-    "hud.review.scope.branch": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Whole Branch"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "브랜치 전체"
-          }
-        }
-      }
-    },
-    "hud.review.scope.accessibilityLabel": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change scope"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 범위"
-          }
-        }
-      }
-    },
     "hud.review.scope.uncommitted.detail": {
       "localizations": {
         "en": {
@@ -38043,40 +37995,6 @@
         }
       }
     },
-    "hud.review.scope.commits": {
-      "comment": "Review window scope segment that shows one commit at a time.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "By Commit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커밋별"
-          }
-        }
-      }
-    },
-    "hud.review.scope.commits.unavailable": {
-      "comment": "Tooltip on the disabled By Commit segment when the repository has no commits.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No commits yet"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "아직 커밋이 없어요"
-          }
-        }
-      }
-    },
     "hud.review.scope.commit.detail": {
       "comment": "Describes the one-commit scope. %1$@: short commit hash.",
       "localizations": {
@@ -38090,108 +38008,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "커밋 %1$@에서 바뀐 내용"
-          }
-        }
-      }
-    },
-    "hud.review.commit.previous": {
-      "comment": "Commit bar button that opens the next older commit.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Previous Commit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이전 커밋"
-          }
-        }
-      }
-    },
-    "hud.review.commit.next": {
-      "comment": "Commit bar button that opens the next newer commit.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next Commit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음 커밋"
-          }
-        }
-      }
-    },
-    "hud.review.commit.picker": {
-      "comment": "Tooltip and VoiceOver label of the commit menu in the commit bar.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Commit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커밋 선택"
-          }
-        }
-      }
-    },
-    "hud.review.commit.section.branch": {
-      "comment": "Commit menu section for commits the base branch does not have yet.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New on This Branch"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 브랜치에서 만든 커밋"
-          }
-        }
-      }
-    },
-    "hud.review.commit.section.base": {
-      "comment": "Commit menu section for older commits. %1$@: base branch ref, such as origin/main.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Already in %1$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@에 이미 있는 커밋"
-          }
-        }
-      }
-    },
-    "hud.review.commit.meta": {
-      "comment": "Commit bar detail. %1$@: author name. %2$@: how long ago, such as 2 hr. ago.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · %2$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · %2$@"
           }
         }
       }
@@ -42971,6 +42787,547 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 폴더에서만 불러오는 스킬은 없어요."
+          }
+        }
+      }
+    },
+    "hud.review.scope.range.detail": {
+      "comment": "Describes a run of commits picked on the review timeline. %1$@: short hash of the oldest commit. %2$@: short hash of the newest commit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes in commits %1$@ through %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %1$@부터 %2$@까지 바뀐 내용"
+          }
+        }
+      }
+    },
+    "hud.review.scope.rangeToWorkingTree.detail": {
+      "comment": "Describes the commits from one commit through the uncommitted changes. %1$@: short hash of the oldest commit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes from commit %1$@ through uncommitted changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %1$@부터 커밋 안 된 변경까지"
+          }
+        }
+      }
+    },
+    "hud.review.scope.onBranch": {
+      "comment": "Prefixes the scope when the review window shows a branch other than the Pickle's own. %1$@: branch name. %2$@: scope description.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ branch: %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 브랜치: %2$@"
+          }
+        }
+      }
+    },
+    "hud.review.empty.range": {
+      "comment": "Empty state when a run of commits changed no files.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No files changed in these commits"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 커밋들에서 바뀐 파일이 없어요"
+          }
+        }
+      }
+    },
+    "hud.review.branch.picker": {
+      "comment": "Accessibility label of the review sidebar's branch button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 선택"
+          }
+        }
+      }
+    },
+    "hud.review.branch.search": {
+      "comment": "Placeholder of the branch picker's search field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 찾기"
+          }
+        }
+      }
+    },
+    "hud.review.branch.section.thisPickle": {
+      "comment": "Branch picker section and row detail: the branch checked out in this Pickle's folder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Pickle"
+          }
+        }
+      }
+    },
+    "hud.review.branch.section.otherPickles": {
+      "comment": "Branch picker section: branches checked out in other Pickles' folders. Also the row detail in search results.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other Pickles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 Pickle"
+          }
+        }
+      }
+    },
+    "hud.review.branch.section.pinned": {
+      "comment": "Branch picker section: branches the reviewer pinned, plus the base branch.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정"
+          }
+        }
+      }
+    },
+    "hud.review.branch.section.recent": {
+      "comment": "Branch picker section: most recently committed branches.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근"
+          }
+        }
+      }
+    },
+    "hud.review.branch.section.results": {
+      "comment": "Branch picker section while searching. %1$lld: number of matching branches.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld result"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld results"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검색 결과 %1$lld개"
+          }
+        }
+      }
+    },
+    "hud.review.branch.more": {
+      "comment": "Branch picker footer. %1$lld: branches not listed until the reviewer searches.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Search to find 1 more branch"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Search to find %1$lld more branches"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 브랜치 %1$lld개는 검색해서 찾을 수 있어요"
+          }
+        }
+      }
+    },
+    "hud.review.branch.noResults": {
+      "comment": "Branch picker when the search matches nothing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching branches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치하는 브랜치가 없어요"
+          }
+        }
+      }
+    },
+    "hud.review.branch.base": {
+      "comment": "Branch picker row detail: the branch the others are measured from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준"
+          }
+        }
+      }
+    },
+    "hud.review.branch.pin": {
+      "comment": "Pins a branch to the top of the branch picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정"
+          }
+        }
+      }
+    },
+    "hud.review.branch.unpin": {
+      "comment": "Removes a branch from the pinned section of the branch picker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고정 해제"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.accessibilityLabel": {
+      "comment": "Accessibility label of the commit timeline in the review sidebar.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit timeline"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 타임라인"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.workingTree": {
+      "comment": "Timeline row for changes not yet committed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncommitted changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 안 된 변경"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.workingTree.empty": {
+      "comment": "Detail of the uncommitted-changes row when nothing changed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 없음"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.base": {
+      "comment": "Last line of the timeline. %1$@: base ref such as origin/main.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branched from %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에서 분기"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.fromHere": {
+      "comment": "Button on a hovered timeline row that shows this commit through the newest changes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기부터"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.fromHere.help": {
+      "comment": "Help and context menu item for From Here.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show From This Commit to Now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 커밋부터 지금까지 보기"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.onlyThisCommit": {
+      "comment": "Timeline context menu item.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Only This Commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 커밋만 보기"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.onlyWorkingTree": {
+      "comment": "Timeline context menu item on the uncommitted-changes row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Only Uncommitted Changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 안 된 변경만 보기"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.copyHash": {
+      "comment": "Timeline context menu item.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Commit Hash"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 해시 복사"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.handle.help": {
+      "comment": "Help on the handles at the ends of the timeline selection.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to include more or fewer commits"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끌어서 볼 커밋 범위를 바꿔요"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.commitCount": {
+      "comment": "Label while dragging a timeline handle. %1$lld: commits in the run.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld commits"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %1$lld개"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.commitsAndWorkingTree": {
+      "comment": "Label while dragging a timeline handle over commits and the uncommitted changes. %1$lld: commits in the run.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld commit + uncommitted"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld commits + uncommitted"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %1$lld개 + 커밋 안 된 변경"
+          }
+        }
+      }
+    },
+    "hud.review.timeline.olderHidden": {
+      "comment": "Last line of a timeline whose commit list was cut at its limit, so older commits are not shown.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older commits aren't shown"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 커밋은 표시하지 않아요"
           }
         }
       }

@@ -83,9 +83,13 @@ nonisolated enum PickyReviewGitService {
             base = commit
         case .commit(let hash):
             // The first parent, so a merge shows what it brought in; a root commit starts from nothing.
-            base = output(["rev-parse", "--verify", "--quiet", "\(hash)^"], cwd: repository.root)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? emptyTreeHash
+            try requireCommit(hash, root: repository.root)
+            base = firstParent(of: hash, root: repository.root)
             target = hash
+        case .range(let from, let to):
+            try requireCommit(from, root: repository.root)
+            base = firstParent(of: from, root: repository.root)
+            target = to
         }
         let patch = try run(
             ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--find-renames", base] + (target.map { [$0] } ?? []) + ["--"],
@@ -103,34 +107,127 @@ nonisolated enum PickyReviewGitService {
         return PickyReviewDiff(scope: scope, files: files, oldSideCommit: base)
     }
 
+    /// A commit that left the repository must fail, not read as a root commit against the empty tree.
+    private static func requireCommit(_ hash: String, root: String) throws {
+        guard output(["rev-parse", "--verify", "--quiet", "\(hash)^{commit}"], cwd: root) != nil else {
+            throw PickyReviewLoadError.gitFailed("bad revision '\(hash)'")
+        }
+    }
+
+    /// The first parent, or Git's empty tree for a root commit.
+    private static func firstParent(of hash: String, root: String) -> String {
+        output(["rev-parse", "--verify", "--quiet", "\(hash)^"], cwd: root)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? emptyTreeHash
+    }
+
     // MARK: - Commits
 
-    /// The most recent commits on `HEAD`, newest first. Commits the branch base
-    /// already has are marked so the list can tell new work from history.
-    static func listCommits(repository: PickyReviewRepository) throws -> [PickyReviewCommit] {
+    /// The most recent commits on the first-parent chain of `HEAD`, or of the
+    /// local `branch`, newest first, with their `--numstat` totals. Following
+    /// first parents only keeps every run of rows contiguous, so a run's diff
+    /// (`from^..to`) is exactly its rows. Commits the branch base already has
+    /// are marked so the timeline can tell new work from history.
+    static func listCommits(repository: PickyReviewRepository, branch: String? = nil) throws -> [PickyReviewCommit] {
         guard repository.isGitRepository else { throw PickyReviewLoadError.notGitRepository }
-        guard output(["rev-parse", "--verify", "--quiet", "HEAD"], cwd: repository.root) != nil else { return [] }
+        let tip = branch.map { "refs/heads/\($0)" } ?? "HEAD"
+        guard output(["rev-parse", "--verify", "--quiet", tip], cwd: repository.root) != nil else { return [] }
         let raw = try run(
-            ["log", "--max-count=\(maxListedCommits)", "--no-color", "--format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1e", "HEAD", "--"],
+            ["log", "--first-parent", "--diff-merges=first-parent", "--max-count=\(maxListedCommits)", "--no-color", "--numstat",
+             "--format=%x00%H%x1f%h%x1f%an%x1f%at%x1f%s", tip, "--"],
             cwd: repository.root
         )
+        // The current branch is measured from the chip's merge-base; another
+        // branch from the base ref itself, which is what it forked from.
         var newOnBranch: Set<Substring>?
-        if let base = repository.baseCommit {
-            let ahead = output(["rev-list", "--max-count=\(maxListedCommits)", "\(base)..HEAD"], cwd: repository.root) ?? ""
+        if let exclusion = branch == nil ? repository.baseCommit : repository.baseRef {
+            let ahead = output(["rev-list", "--max-count=\(maxListedCommits)", "\(exclusion)..\(tip)", "--"], cwd: repository.root) ?? ""
             newOnBranch = Set(ahead.split(separator: "\n"))
         }
-        return raw.split(separator: "\u{1e}").compactMap { record in
-            let fields = record.trimmingCharacters(in: .newlines).split(separator: "\u{1f}", maxSplits: 4, omittingEmptySubsequences: false)
-            guard fields.count == 5, !fields[0].isEmpty else { return nil }
+        // Records start with NUL, which no subject or name can contain.
+        return raw.split(separator: "\u{0}").compactMap { record -> PickyReviewCommit? in
+            let lines = record.split(separator: "\n", omittingEmptySubsequences: true)
+            guard let header = lines.first else { return nil }
+            let fields = header.split(separator: "\u{1f}", maxSplits: 4, omittingEmptySubsequences: false)
+            guard fields.count == 5, isObjectHash(fields[0]) else { return nil }
+            let stat = parseNumstat(lines.dropFirst().joined(separator: "\n"))
             return PickyReviewCommit(
                 hash: String(fields[0]),
                 shortHash: String(fields[1]),
                 subject: String(fields[4]),
                 author: String(fields[2]),
                 date: Date(timeIntervalSince1970: TimeInterval(fields[3]) ?? 0),
-                isInBase: newOnBranch.map { !$0.contains(fields[0]) } ?? false
+                isInBase: newOnBranch.map { !$0.contains(fields[0]) } ?? false,
+                filesChanged: stat.files,
+                additions: stat.additions,
+                deletions: stat.deletions
             )
         }
+    }
+
+    /// Only the hashes `listCommits` would list, without the `--numstat` cost.
+    /// The change check polls this to notice new or rewritten history.
+    static func listCommitHashes(repository: PickyReviewRepository, branch: String? = nil) throws -> [String] {
+        guard repository.isGitRepository else { throw PickyReviewLoadError.notGitRepository }
+        let tip = branch.map { "refs/heads/\($0)" } ?? "HEAD"
+        guard output(["rev-parse", "--verify", "--quiet", tip], cwd: repository.root) != nil else { return [] }
+        let raw = try run(["log", "--first-parent", "--max-count=\(maxListedCommits)", "--no-color", "--format=%H", tip, "--"], cwd: repository.root)
+        return raw.split(separator: "\n").map(String.init)
+    }
+
+    /// `git diff --numstat` lines: `added<TAB>deleted<TAB>path`. A binary file is
+    /// `-<TAB>-<TAB>path`; it counts as a changed file with no lines.
+    static func parseNumstat(_ output: String) -> (files: Int, additions: Int, deletions: Int) {
+        var result = (files: 0, additions: 0, deletions: 0)
+        for line in output.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3 else { continue }
+            result.files += 1
+            result.additions += Int(fields[0]) ?? 0
+            result.deletions += Int(fields[1]) ?? 0
+        }
+        return result
+    }
+
+    private static func isObjectHash(_ text: Substring) -> Bool {
+        (text.count == 40 || text.count == 64) && text.allSatisfy(\.isHexDigit)
+    }
+
+    /// Local branches, most recently committed first.
+    static let maxListedBranches = 2_000
+
+    static func listBranches(repository: PickyReviewRepository) -> [PickyReviewBranch] {
+        guard repository.isGitRepository else { return [] }
+        let raw = output([
+            "for-each-ref", "--sort=-committerdate", "--count=\(maxListedBranches)",
+            "--format=%(refname:short)%1f%(objectname)%1f%(committerdate:unix)%1f%(worktreepath)", "refs/heads",
+        ], cwd: repository.root) ?? ""
+        return raw.split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\u{1f}", maxSplits: 3, omittingEmptySubsequences: false)
+            guard fields.count >= 3, !fields[0].isEmpty else { return nil }
+            let worktree = fields.count > 3 ? String(fields[3]) : ""
+            return PickyReviewBranch(
+                name: String(fields[0]),
+                tipCommit: String(fields[1]),
+                committerDate: Date(timeIntervalSince1970: TimeInterval(fields[2]) ?? 0),
+                worktreePath: worktree.isEmpty ? nil : worktree
+            )
+        }
+    }
+
+    /// The working tree against `HEAD`, untracked files counted as the HUD chip counts them.
+    static func workingTreeSummary(repository: PickyReviewRepository) -> PickyReviewWorkingTreeSummary? {
+        guard repository.isGitRepository else { return nil }
+        let base = output(["rev-parse", "--verify", "--quiet", "HEAD"], cwd: repository.root)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? emptyTreeHash
+        guard let numstat = output(["diff", "--numstat", base, "--"], cwd: repository.root) else { return nil }
+        let tracked = parseNumstat(numstat)
+        let untracked = untrackedPaths(root: repository.root)
+        let untrackedLines = untracked.isEmpty ? 0 : PickyGitRepositoryStatus.countUntrackedTextLines(cwd: repository.root, topLevel: repository.root)
+        return PickyReviewWorkingTreeSummary(
+            filesChanged: tracked.files + untracked.count,
+            additions: tracked.additions + untrackedLines,
+            deletions: tracked.deletions
+        )
     }
 
     private static func untrackedPaths(root: String) -> [String] {

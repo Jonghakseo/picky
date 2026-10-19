@@ -46,7 +46,6 @@ struct PickyReviewSidebar: View {
         }
         .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(DS.Colors.surface2.opacity(0.6))
         .onChange(of: store.listing) { _, _ in folderState.resetFiles() }
         .onChange(of: query) { _, _ in folderState.resetFiltered() }
         .onChange(of: store.mode) { _, _ in folderState.resetFiltered() }

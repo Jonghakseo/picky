@@ -623,6 +623,8 @@ struct PickyHubEmptyState: View {
     /// name) instead of a localization key.
     var actionTitleIsLiteral = false
     var actionSystemImage: String?
+    var actionIsBusy = false
+    var actionIsEnabled = true
     var action: (() -> Void)?
 
     init(
@@ -649,6 +651,8 @@ struct PickyHubEmptyState: View {
         literalMessage: String,
         literalActionTitle: String? = nil,
         actionSystemImage: String? = nil,
+        actionIsBusy: Bool = false,
+        actionIsEnabled: Bool = true,
         action: (() -> Void)? = nil
     ) {
         self.systemImage = systemImage
@@ -657,6 +661,8 @@ struct PickyHubEmptyState: View {
         self.actionTitle = literalActionTitle
         self.actionTitleIsLiteral = true
         self.actionSystemImage = actionSystemImage
+        self.actionIsBusy = actionIsBusy
+        self.actionIsEnabled = actionIsEnabled
         self.action = action
     }
 
@@ -685,6 +691,8 @@ struct PickyHubEmptyState: View {
                     title: actionTitle,
                     role: .primary,
                     systemImage: actionSystemImage,
+                    isBusy: actionIsBusy,
+                    isEnabled: actionIsEnabled,
                     titleIsLiteral: actionTitleIsLiteral,
                     action: action
                 )

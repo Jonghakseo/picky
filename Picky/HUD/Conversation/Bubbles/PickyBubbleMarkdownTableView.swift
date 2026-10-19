@@ -72,6 +72,9 @@ final class PickyTableMarkdownBlockView: PickyMarkdownBlockNSView {
     private let minimumColumnWidths: [CGFloat]
     private let maximumColumnWidths: [CGFloat]
     private var layoutCache: [CGFloat: TableLayout] = [:]
+    /// Layout measured for each width this table reported, keyed by that width.
+    private var reportedLayouts: [CGFloat: TableLayout] = [:]
+    private static let reportedLayoutsLimit = 16
     private var showsCards = false
 
     private enum TableLayout {
@@ -111,13 +114,18 @@ final class PickyTableMarkdownBlockView: PickyMarkdownBlockNSView {
     override func computeMeasuredSize(forWidth width: CGFloat) -> NSSize {
         let cap = max(0, width)
         guard cap > 0 else { return .zero }
-        let size = tableLayout(forWidth: cap).size
-        return NSSize(width: min(cap, size.width), height: size.height)
+        let layout = tableLayout(forWidth: cap)
+        let reported = NSSize(width: min(cap, layout.size.width), height: layout.size.height)
+        if reportedLayouts.count >= Self.reportedLayoutsLimit {
+            reportedLayouts.removeAll(keepingCapacity: true)
+        }
+        reportedLayouts[ceil(reported.width)] = layout
+        return reported
     }
 
     override func layout() {
         super.layout()
-        switch layoutFittingFrame() {
+        switch layoutForFrame() {
         case .grid(let columnWidths, let rowHeights, let size):
             showsCards = false
             scrollView.isHidden = false
@@ -150,14 +158,17 @@ final class PickyTableMarkdownBlockView: PickyMarkdownBlockNSView {
     private var columnCount: Int { headers.count }
 
     /// The bubble measures the table at its full content width but frames it
-    /// at the narrower width the table reported. A grid measured above the
-    /// card threshold can report a width below it, where `tableLayout` would
-    /// pick taller cards that spill over the text under the table. The frame
-    /// height was reserved for the measured form, so keep the grid when only
-    /// the grid fits it.
-    private func layoutFittingFrame() -> TableLayout {
+    /// at the narrower width the table reported. Re-laying out at that width
+    /// can pick narrower columns (or cards) that wrap taller than the height
+    /// the bubble reserved, so reuse the layout measured for that report.
+    private func layoutForFrame() -> TableLayout {
+        if let reported = reportedLayouts[ceil(bounds.width)],
+           reported.size.height <= bounds.height + 0.5 {
+            return reported
+        }
+        // Pruned entry: prefer whichever form fits the reserved height.
         let layout = tableLayout(forWidth: bounds.width)
-        guard case .cards = layout, layout.size.height > bounds.height + 0.5 else { return layout }
+        guard layout.size.height > bounds.height + 0.5 else { return layout }
         let grid = gridLayout(forWidth: bounds.width)
         return grid.size.height <= bounds.height + 0.5 ? grid : layout
     }

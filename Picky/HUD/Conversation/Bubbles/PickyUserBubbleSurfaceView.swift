@@ -267,6 +267,7 @@ final class PickyUserBubbleSurfaceNSView: NSView {
             layoutSkillHeader(in: bubbleRect, y: &y, textWidth: textWidth)
             if hasBodyText { y += Metrics.headerBodySpacing }
         }
+        markdownView.measurementWidth = metrics.measurementWidth
         markdownView.frame = NSRect(
             x: bubbleRect.minX + Metrics.horizontalPadding,
             y: y,
@@ -327,7 +328,7 @@ final class PickyUserBubbleSurfaceNSView: NSView {
     /// identical at both widths (`ceil` on the content width never re-wraps a
     /// line), so the second measure was pure thrash against the content view's
     /// per-width cache. Mirrors `PickyAgentBubbleSurfaceNSView.bubbleMetrics`.
-    private func bubbleMetrics(rootWidth: CGFloat) -> (bubbleWidth: CGFloat, bubbleHeight: CGFloat, textHeight: CGFloat) {
+    private func bubbleMetrics(rootWidth: CGFloat) -> (bubbleWidth: CGFloat, bubbleHeight: CGFloat, textHeight: CGFloat, measurementWidth: CGFloat) {
         let bubbleCap = max(0, min(maxBubbleWidth, rootWidth) - timestampAccessory.reservedWidth)
         let interiorCap = max(0, bubbleCap - 2 * Metrics.horizontalPadding)
         let hasSkillHeader = header != nil
@@ -356,7 +357,7 @@ final class PickyUserBubbleSurfaceNSView: NSView {
             bubbleHeight += Metrics.expansionSpacing + Metrics.expansionButtonHeight
         }
         bubbleHeight += Metrics.verticalPadding
-        return (bubbleWidth, bubbleHeight, textHeight)
+        return (bubbleWidth, bubbleHeight, textHeight, interiorCap)
     }
 
     private func skillHeaderHeight() -> CGFloat {

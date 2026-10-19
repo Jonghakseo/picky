@@ -77,9 +77,13 @@ jobs:
 
       - name: Upload Hub focus evidence
         if: ${{ always() }}
+        # Evidence only: the gate result is the step above. A full artifact
+        # quota must not fail a gate whose tests passed.
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: picky-hub-focus-${{ github.run_id }}
+          retention-days: 14
           if-no-files-found: warn
           path: |
             build/perf/hub-focus/

@@ -43435,13 +43435,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Install Memory Layer to manage memories"
+            "value": "Install memory"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메모리를 관리하려면 Memory Layer를 설치하세요"
+            "value": "메모리 기능을 설치하세요"
           }
         }
       }
@@ -43451,13 +43451,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Once it's installed, rules and decisions you ask Picky to remember are saved on this Mac, and you can review, edit, and delete them here."
+            "value": "Install Memory Layer to review, edit, and delete the rules and decisions you ask Picky to remember."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설치하면 대화에서 기억해 달라고 한 규칙과 결정이 이 Mac에 저장되고, 여기에서 확인·수정·삭제할 수 있어요."
+            "value": "Memory Layer를 설치하면 기억해 달라고 한 규칙과 결정을 여기에서 확인·수정·삭제할 수 있어요."
           }
         }
       }
@@ -43470,13 +43470,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld memory is already saved on this Mac. Install to keep using it."
+                  "value": "Your %lld saved memory carries over."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld memories are already saved on this Mac. Install to keep using them."
+                  "value": "Your %lld saved memories carry over."
                 }
               }
             }
@@ -43485,23 +43485,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에 이미 저장된 메모리가 %lld개 있어요. 설치하면 이어서 쓸 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.memory.install.action": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install Memory Layer"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory Layer 설치"
+            "value": "이미 저장된 메모리 %lld개도 이어서 쓸 수 있어요."
           }
         }
       }
@@ -43511,13 +43495,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update Memory Layer to manage memories"
+            "value": "Update Memory Layer"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memory Layer를 업데이트해야 관리할 수 있어요"
+            "value": "Memory Layer를 업데이트하세요"
           }
         }
       }
@@ -43534,22 +43518,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "설치된 %@ 버전은 Picky와 메모리 파일을 함께 쓰기에 안전하지 않아요. 업데이트해도 저장된 메모리는 그대로 남아요."
-          }
-        }
-      }
-    },
-    "hub.memory.update.action": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update Memory Layer"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory Layer 업데이트"
           }
         }
       }
@@ -44330,22 +44298,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "제목은 200자 이내의 한 줄로, 주제는 영문·숫자·한글로 적어 주세요. 주제 이름으로 memory는 쓸 수 없어요."
-          }
-        }
-      }
-    },
-    "hub.memory.install.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You'll be told if the change needs applying. Running work isn't interrupted."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설치 후 적용이 필요하면 안내해요. 진행 중인 작업을 자동으로 중단하지는 않아요."
           }
         }
       }

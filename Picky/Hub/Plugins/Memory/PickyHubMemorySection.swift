@@ -68,62 +68,34 @@ struct PickyHubMemorySection: View {
 
     // MARK: Install gate
 
+    /// One card: what the tab needs, why, and the button. The plugin name appears once.
     private func installation(_ plugin: PickyHubPluginItem, outdatedVersion: String?) -> some View {
-        VStack(spacing: PickyHubTheme.Spacing.group) {
-            if let outdatedVersion {
-                PickyHubEmptyState(
-                    systemImage: "arrow.down.circle",
-                    literalTitle: L10n.t("hub.memory.update.title"),
-                    literalMessage: L10n.t("hub.memory.update.message", outdatedVersion)
-                )
-            } else {
-                PickyHubEmptyState(systemImage: "brain", title: "hub.memory.install.title", message: "hub.memory.install.message")
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubEmptyState(
+                systemImage: outdatedVersion == nil ? "brain" : "arrow.down.circle",
+                literalTitle: L10n.t(outdatedVersion == nil ? "hub.memory.install.title" : "hub.memory.update.title"),
+                literalMessage: installMessage(outdatedVersion: outdatedVersion),
+                literalActionTitle: L10n.t(buttonTitle(plugin: plugin, outdated: outdatedVersion != nil)),
+                actionIsBusy: plugin.isBusy,
+                actionIsEnabled: !plugin.isBusy && (outdatedVersion != nil || plugin.canInstall),
+                action: { if outdatedVersion != nil { catalog.update(plugin) } else { catalog.install(plugin) } }
+            )
+            if let error = plugin.errorMessage {
+                PickyHubInlineStatus(tone: .error, message: error)
             }
-            VStack(spacing: PickyHubTheme.Spacing.related) {
-                Text(verbatim: plugin.title)
-                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                if let outdatedVersion {
-                    Text(verbatim: plugin.latestVersion.map { "\(outdatedVersion) → \($0)" } ?? outdatedVersion)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .monospacedDigit()
-                }
-                if outdatedVersion == nil, let count = model.snapshot?.entries.count, count > 0 {
-                    PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.memory.install.existing", count))
-                        .fixedSize()
-                        .padding(.vertical, DS.Spacing.space1)
-                }
-                if let error = plugin.errorMessage {
-                    PickyHubInlineStatus(tone: .error, message: error)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 520)
-                        .padding(.vertical, DS.Spacing.space1)
-                }
-                PickyHubButton(
-                    title: buttonTitle(plugin: plugin, outdated: outdatedVersion != nil),
-                    isBusy: plugin.isBusy,
-                    isEnabled: !plugin.isBusy && (outdatedVersion != nil || plugin.canInstall)
-                ) {
-                    if outdatedVersion != nil { catalog.update(plugin) } else { catalog.install(plugin) }
-                }
-                if let progress = plugin.progressMessage {
-                    Text(verbatim: progress)
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                }
-                Text("hub.memory.install.note")
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
         }
     }
 
+    private func installMessage(outdatedVersion: String?) -> String {
+        if let outdatedVersion { return L10n.t("hub.memory.update.message", outdatedVersion) }
+        let message = L10n.t("hub.memory.install.message")
+        guard let count = model.snapshot?.entries.count, count > 0 else { return message }
+        return message + "\n" + L10n.t("hub.memory.install.existing", count)
+    }
+
     private func buttonTitle(plugin: PickyHubPluginItem, outdated: Bool) -> String {
-        if outdated { return "hub.memory.update.action" }
-        return plugin.errorMessage == nil ? "hub.memory.install.action" : "hub.memory.install.retry"
+        if outdated { return "hub.plugins.card.update" }
+        return plugin.errorMessage == nil ? "hub.plugins.card.install" : "hub.memory.install.retry"
     }
 
     // MARK: Installed

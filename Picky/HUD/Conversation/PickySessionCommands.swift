@@ -116,6 +116,9 @@ protocol PickySessionCommands: AnyObject {
     func markSessionRead(sessionID: String)
     func markConversationCardOpened(sessionID: String)
     func sessionStore(sessionID: String) -> PickySessionStore?
+    /// Every other active Pickle's title and folder, for naming the branches
+    /// they have checked out in the review window's branch picker.
+    func otherPickleFolders(excluding sessionID: String) -> [PickyReviewPickleFolder]
     var archivedSessionAccess: PickyHUDArchivedSessionAccess? { get }
     func toggleStickyScreenContextTarget(sessionID: String)
     func assignSessionToDockGroup(sessionID: String, groupID: String)
@@ -143,6 +146,10 @@ protocol PickySessionCommands: AnyObject {
     func sessionDiffStore(for sessionID: String) -> PickySessionDiffStore
     func setSessionDiffVisible(_ isVisible: Bool, sessionID: String)
     func selectSessionDiffView(_ view: PickySessionDiffView, sessionID: String)
+}
+
+extension PickySessionCommands {
+    func otherPickleFolders(excluding sessionID: String) -> [PickyReviewPickleFolder] { [] }
 }
 
 /// Lifecycle capability for AppKit's overlay manager. It is separate from the

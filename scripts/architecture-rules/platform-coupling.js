@@ -316,7 +316,16 @@ const USER_DEFAULTS_FILE_BASELINE = new Set([
 // Reviewed additions. Owner is "mac-app" (this Mac app only, such as window
 // or panel state; stays in Swift) or "core-pending" (product state that moves
 // to agentd; name the stage). Keys: "settings:<key>" or "userDefaults:<path>".
-const SWIFT_STATE_EXCEPTIONS = new Map([]);
+const SWIFT_STATE_EXCEPTIONS = new Map([
+  ["settings:reviewTimelineHeight", {
+    owner: "mac-app",
+    reason: "Height of the review window's commit area on this Mac, like reviewSidebarWidth.",
+  }],
+  ["userDefaults:Picky/HUD/Review/PickyReviewBranchPinPersistence.swift", {
+    owner: "mac-app",
+    reason: "Branches pinned in this Mac's review branch picker; a presentation preference with no other client.",
+  }],
+]);
 const SWIFT_STATE_OWNERS = new Set(["mac-app", "core-pending"]);
 
 // Brace-matched body of the first `enum CodingKeys: String, CodingKey` declared

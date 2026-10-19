@@ -856,6 +856,8 @@ Picky is local-first and keeps everything under one durable folder:
 ```text
 ~/Library/Application Support/Picky/
   Settings/settings.json    — every preference except API keys (plain JSON)
+  Core/settings.json        — the daemon's copy of agent settings (models, thinking,
+                              default Pickle folder, completion alerts); this copy wins
   Workspace/                — main agent cwd, seeded AGENTS.md, optional .pi/*
   sessions/                 — Pickle session history (active + archived)
   picky.json                — main agent runtime state (compaction summaries, etc.)

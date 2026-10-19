@@ -26,6 +26,8 @@ const values: CoreSettingsValues = {
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;
 const socket = {} as WebSocket;
+// The Mac app's CLI catalog holds only these keys; it rejects every other key, core keys included.
+const appValues: Record<string, unknown> = { "hud.dockVisible": true, "hud.dockSizePreset": "medium", "cursor.visible": false };
 const appEntries = [
   { key: "hud.dockVisible", currentValue: true },
   { key: "hud.dockSizePreset", currentValue: "medium" },
@@ -42,7 +44,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-async function harness(options: { seeded?: boolean; appConnected?: boolean; applyFailures?: CoreSettingsApplyFailure[] } = {}) {
+async function harness(options: { seeded?: boolean; appConnected?: boolean; applyFailures?: CoreSettingsApplyFailure[]; coreSeedWaitMs?: number } = {}) {
   const appRequests: AppPickySettingsRequest[] = [];
   const acks: Array<Record<string, unknown>> = [];
   const broadcast: EventPayload[] = [];
@@ -55,12 +57,15 @@ async function harness(options: { seeded?: boolean; appConnected?: boolean; appl
   const handlers = settingsCommandHandlers({
     socket,
     coreSettings,
+    ...(options.coreSeedWaitMs !== undefined ? { coreSeedWaitMs: options.coreSeedWaitMs } : {}),
     settingsControl: {
       request: async (request) => {
         appRequests.push(request);
         if (options.appConnected === false) throw new SettingsControlError("APP_SETTINGS_CONTROL_UNAVAILABLE", "Picky app settings control unavailable");
         if (request.action === "list") return { entries: appEntries };
-        return { key: request.key, value: "from-app" };
+        const key = request.key ?? "";
+        if (!(key in appValues)) throw new SettingsControlError("SETTINGS_KEY_UNKNOWN", `Unknown settings key: ${key}`);
+        return { key, value: appValues[key] };
       },
       complete: () => {},
     },
@@ -68,7 +73,7 @@ async function harness(options: { seeded?: boolean; appConnected?: boolean; appl
       if (event.type === "pickySettingsAck") acks.push(event.result as Record<string, unknown>);
     },
   });
-  return { handlers, appRequests, acks, broadcast, store };
+  return { handlers, appRequests, acks, broadcast, store, coreSettings };
 }
 
 describe("picky settings commands with daemon-owned core settings", () => {
@@ -101,9 +106,9 @@ describe("picky settings commands with daemon-owned core settings", () => {
     await handlers.getPickySettings({ ...base, id: "c2", type: "getPickySettings", key: "cursor.visible" });
     expect(appRequests).toEqual([{ action: "get", key: "cursor.visible", caller: undefined }]);
 
-    // A core key without a CLI entry is not a `picky settings` key; the app answers as it always has.
-    await handlers.getPickySettings({ ...base, id: "c3", type: "getPickySettings", key: "mainAgent.displayName" });
-    await handlers.setPickySettings({ ...base, id: "c4", type: "setPickySettings", key: "mainAgent.disabledBuiltinTools", value: [] });
+    // A core key without a CLI entry is not a `picky settings` key; it goes to the app, which rejects it.
+    await expect(handlers.getPickySettings({ ...base, id: "c3", type: "getPickySettings", key: "mainAgent.displayName" })).rejects.toMatchObject({ code: "SETTINGS_KEY_UNKNOWN" });
+    await expect(handlers.setPickySettings({ ...base, id: "c4", type: "setPickySettings", key: "mainAgent.disabledBuiltinTools", value: [] })).rejects.toMatchObject({ code: "SETTINGS_KEY_UNKNOWN" });
     expect(appRequests.slice(1).map((request) => `${request.action}:${request.key}`)).toEqual(["get:mainAgent.displayName", "set:mainAgent.disabledBuiltinTools"]);
   });
 
@@ -135,11 +140,36 @@ describe("picky settings commands with daemon-owned core settings", () => {
     expect(store.snapshot().revision).toBe(1);
   });
 
-  it("lets the app answer for core keys until it has handed them over", async () => {
-    const { handlers, acks, appRequests } = await harness({ seeded: false });
-    await handlers.getPickySettings({ ...base, id: "c1", type: "getPickySettings", key: "mainAgent.model" });
-    await handlers.setPickySettings({ ...base, id: "c2", type: "setPickySettings", key: "mainAgent.model", value: "x/y" });
-    expect(appRequests.map((request) => request.action)).toEqual(["get", "set"]);
-    expect(acks[0]).toEqual({ key: "mainAgent.model", value: "from-app" });
+  it("answers a core key request made before the app's first hand-over from the daemon, without asking the app", async () => {
+    const { handlers, acks, appRequests, coreSettings } = await harness({ seeded: false, coreSeedWaitMs: 5000 });
+    const get = handlers.getPickySettings({ ...base, id: "c1", type: "getPickySettings", key: "mainAgent.model" });
+    const set = handlers.setPickySettings({ ...base, id: "c2", type: "setPickySettings", key: "mainAgent.fastMode", value: true });
+    await coreSettings.seed(values);
+    await Promise.all([get, set]);
+
+    expect(acks[0]).toEqual({ key: "mainAgent.model", value: "openai-codex/gpt-5.5" });
+    expect(acks[1]).toMatchObject({ key: "mainAgent.fastMode", value: true, persisted: true });
+    expect(appRequests).toEqual([]);
+  });
+
+  it("reports the app as not connected when no hand-over arrives, without asking the app for the core key", async () => {
+    const { handlers, appRequests } = await harness({ seeded: false, coreSeedWaitMs: 20 });
+    await expect(handlers.getPickySettings({ ...base, id: "c1", type: "getPickySettings", key: "mainAgent.model" }))
+      .rejects.toMatchObject({ code: "APP_SETTINGS_CONTROL_UNAVAILABLE" });
+    await expect(handlers.setPickySettings({ ...base, id: "c2", type: "setPickySettings", key: "mainAgent.model", value: "x/y" }))
+      .rejects.toMatchObject({ code: "APP_SETTINGS_CONTROL_UNAVAILABLE" });
+    expect(appRequests).toEqual([]);
+  });
+
+  it("lists the app's keys alone when no hand-over arrives, and the merged list once it has", async () => {
+    const early = await harness({ seeded: false, coreSeedWaitMs: 20 });
+    await early.handlers.listPickySettings({ ...base, id: "c1", type: "listPickySettings" });
+    expect((early.acks[0]?.entries as unknown[]).length).toBe(3);
+
+    const waiting = await harness({ seeded: false, coreSeedWaitMs: 5000 });
+    const list = waiting.handlers.listPickySettings({ ...base, id: "c2", type: "listPickySettings" });
+    await waiting.coreSettings.seed(values);
+    await list;
+    expect((waiting.acks[0]?.entries as unknown[]).length).toBe(10);
   });
 });

@@ -388,6 +388,26 @@ it("keeps a finished answer completed when the restart cut off the compaction af
   expect(disk?.asyncWorkSummary?.episode).toMatchObject({ finalizedCycleId: "cycle-answered", outcome: "completed" });
 }, 20_000);
 
+it.each([{ unread: undefined }, { unread: true }] as const)("keeps a settled Pickle's unread mark ($unread) through a restart instead of reporting its old answer as new", async ({ unread }) => {
+  // Startup recovery holds an async Pickle as blocked until its new runtime reconciles, then
+  // restores the answer it already had. Counting that return as a new answer marked every
+  // settled Pickle in the dock unread after an app restart.
+  const f = await fixture({ readyOnDiscovery: true });
+  await f.drainEvents();
+  await f.handle.dispose?.();
+  const original = (await f.store.loadReadOnly("session-sdk"))!;
+  await f.store.save({ ...original, status: "completed", lastSummary: "Earlier answer", finalAnswer: "Earlier answer", unread,
+    agentCycle: { cycleId: "cycle-answered", runtimeInstanceId: "runtime-before-restart", phase: "settled", outcome: "completed", controlGeneration: original.asyncControl!.controlGeneration },
+    asyncWorkSummary: { ...original.asyncWorkSummary!, episode: { id: "cycle-answered", settled: true, finalizedCycleId: "cycle-answered", outcome: "completed" } } });
+  const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
+  await restarted.load();
+  await vi.waitFor(() => expect(restarted.asyncControls.context("session-sdk").tracking).toBe("ready"));
+  await restarted.withSessionProjectionBarrier("session-sdk", async () => {});
+  expect(restarted.get("session-sdk")?.status).toBe("completed");
+  expect(restarted.get("session-sdk")?.unread).toBe(unread);
+  expect((await f.store.loadReadOnly("session-sdk"))?.unread).toBe(unread);
+}, 20_000);
+
 it.each(["waiting_for_input", "completed"] as const)("reopens admission for an idle %s Pickle after restart so an extension-injected prompt reaches the model", async persistedStatus => {
   const f = await fixture({ readyOnDiscovery: true });
   await f.drainEvents();

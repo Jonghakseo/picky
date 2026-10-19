@@ -884,8 +884,8 @@ export class SessionSupervisor extends EventEmitter {
     return this.mustGet(sessionId);
   }
 
-  /** The user looked at the session on some client: clears the unread mark (domain/session-unread.ts). */
-  async markSessionRead(sessionId: string): Promise<void> { this.mustGet(sessionId); await this.patch(sessionId, { unread: undefined }); }
+  /** The user looked at the session on some client: clears the unread mark (domain/session-unread.ts). Not activity, so `updatedAt` stays. */
+  async markSessionRead(sessionId: string): Promise<void> { this.mustGet(sessionId); await this.patch(sessionId, { unread: undefined }, { stampUpdatedAt: false }); }
   /**
    * Permanently deletes an archived Pickle: the user's Delete, and the archive auto-delete at load.
    * Distinct from runtime release, which keeps the record.
@@ -1931,8 +1931,8 @@ export class SessionSupervisor extends EventEmitter {
     };
   }
   private async finalizeTerminal(sessionId: string, event: Extract<RuntimeEvent, { type: "status" }>): Promise<void> { await finalizeTerminalOperation(this.terminalDurableCommitDependencies(), sessionId, event); }
-  private async patch(sessionId: string, patch: Partial<PickyAgentSession>, options: { emitSession?: boolean; emitFullSession?: boolean; forceCollectionReplacements?: boolean } = {}): Promise<void> {
-    const commit = await this.commitSession(sessionId, (current) => isSemanticNoOpPatch(current, patch) ? current : { ...current, ...patch, updatedAt: new Date().toISOString() }, options);
+  private async patch(sessionId: string, patch: Partial<PickyAgentSession>, options: { emitSession?: boolean; emitFullSession?: boolean; forceCollectionReplacements?: boolean; stampUpdatedAt?: boolean } = {}): Promise<void> {
+    const commit = await this.commitSession(sessionId, (current) => isSemanticNoOpPatch(current, patch) ? current : { ...current, ...patch, ...(options.stampUpdatedAt === false ? {} : { updatedAt: new Date().toISOString() }) }, options);
     if (commit.changed && (options.emitSession ?? true)) this.emit(options.emitFullSession ? "session" : "sessionMeta", commit.after);
   }
   private async updateTodoState(sessionId: string, todoState: PickyAgentSession["todoState"]): Promise<void> {

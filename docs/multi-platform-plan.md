@@ -182,7 +182,7 @@ CLI에 노출된 설정 10개(`PickySettingsCLIExposure.swift`) 중 7개가 `cor
 
 **1b 읽음 상태 (완료).** 전에는 Mac 앱이 메모리에서 계산하고(`updateUnreadStateIfNeeded`), 폰은 앱의 overlay와 `session.markRead` hub 요청을 거쳤다. 세 커밋으로 옮겼다.
 
-- 1b-i: 세션을 가진 데몬이 `unread` 필드를 정하고 저장한다(`agentd/src/domain/session-unread.ts`). 완료·실패·입력 대기로 바뀌면 켜고, 그 상태를 벗어나거나 `markSessionRead`를 받거나 보관하면 끈다. 모든 커밋이 지나는 `aggregateSession`과 종료 계획기가 같은 규칙을 쓴다.
+- 1b-i: 세션을 가진 데몬이 `unread` 필드를 정하고 저장한다(`agentd/src/domain/session-unread.ts`). 완료·실패·입력 대기로 바뀌면 켜고, 그 상태를 벗어나거나 `markSessionRead`를 받거나 보관하면 끈다. 모든 커밋이 지나는 `aggregateSession`과 종료 계획기가 같은 규칙을 쓴다. 데몬 재시작 복구가 잠깐 둔 상태에서 이미 끝난 결과로 돌아오는 것은 새 결과가 아니므로 저장된 표시를 그대로 둔다. 읽음은 활동이 아니어서 `updatedAt`을 바꾸지 않는다. 처음 구현에는 이 두 규칙이 빠져 있었다. 그래서 1b 뒤 첫 재시작에서 독의 완료된 Pickle이 모두 읽지 않음이 됐고, 누르면 시각이 "조금 전"으로 바뀌었다.
 - 1b-ii: Mac 앱은 모든 투영 프레임(부트스트랩 포함)에서 데몬의 값을 보여 준다. 읽으면 점을 바로 숨기고 소유 데몬에 `markSessionRead`를 보낸다. 데몬의 해제가 올 때까지 옛 값이 실린 프레임이 와도 숨긴 채로 두고, 전송이 실패하면 다시 보여 준다(`PickySessionUnreadController`).
 - 1b-iii: 게이트웨이는 방 목록의 읽지 않음을 세션 투영에서 읽고, 폰의 읽음을 소유 데몬의 `markSessionRead`로 보낸다. hub overlay의 `unreadSessionIds`와 `session.markRead` hub 요청을 없앴다.
 

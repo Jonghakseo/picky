@@ -1,3 +1,4 @@
+import { defaultCoreSettings } from "../features/core-settings/defaults.js";
 import { CORE_SETTING_KEYS } from "../features/core-settings/schema.js";
 import type { GeneratedContractFile } from "./session-field-contracts.js";
 
@@ -10,8 +11,23 @@ import type { GeneratedContractFile } from "./session-field-contracts.js";
  */
 export const SWIFT_CORE_SETTING_KEYS_PATH = "Picky/Protocol/Generated/PickyCoreSettingKey.generated.swift";
 
+/**
+ * The daemon's defaults for a fixed app support folder. `PickyCoreSettingsProtocolTests`
+ * checks that the Mac app's `PickySettings.defaults` for the same folder agree.
+ */
+export const CORE_SETTING_DEFAULTS_PATH = "contracts/core-settings/defaults.json";
+const CONTRACT_APP_SUPPORT_DIR = "/picky-contract/Application Support/Picky";
+
 export function renderCoreSettingContracts(): GeneratedContractFile[] {
-  return [{ path: SWIFT_CORE_SETTING_KEYS_PATH, content: renderSwiftCoreSettingKeys() }];
+  return [
+    { path: SWIFT_CORE_SETTING_KEYS_PATH, content: renderSwiftCoreSettingKeys() },
+    { path: CORE_SETTING_DEFAULTS_PATH, content: renderCoreSettingDefaults() },
+  ];
+}
+
+function renderCoreSettingDefaults(): string {
+  const contract = { appSupportDir: CONTRACT_APP_SUPPORT_DIR, settings: defaultCoreSettings(CONTRACT_APP_SUPPORT_DIR) };
+  return `${JSON.stringify(contract, null, 2)}\n`;
 }
 
 /** `mainAgent.model` -> `mainAgentModel`. */

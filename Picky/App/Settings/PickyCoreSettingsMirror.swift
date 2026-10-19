@@ -5,8 +5,9 @@
 //  The primary daemon owns the core settings (docs/multi-platform-plan.md
 //  section 5.3). The app keeps them in `PickySettings` as a copy its screens
 //  bind to: daemon snapshots update the copy, and edits saved in the app go to
-//  the daemon. On first contact the daemon has no values yet, and the app
-//  hands over its own once.
+//  the daemon. Keys no client has set yet hold the daemon's defaults, while the
+//  app's copy still has the user's values for them, so the app hands its copy
+//  over once instead of mirroring those defaults.
 //
 
 import Foundation
@@ -132,9 +133,13 @@ final class PickyCoreSettingsMirror {
     private let sendCommand: (PickyCommandEnvelope) async throws -> Void
     private let loadSettings: () -> PickySettings
     private let persist: Persist
-    /// The daemon's latest values; nil until a seeded snapshot arrives.
+    /// The daemon's latest values for the keys some client has set; nil until a
+    /// snapshot arrives on this connection.
     private(set) var daemonValues: [String: JSONValue]?
     private var lastRevision = -1
+    /// Whether this connection already handed over the app's copy. Once per
+    /// connection, so a daemon that keeps reporting unset keys cannot loop.
+    private var handedOver = false
 
     init(
         sendCommand: @escaping (PickyCommandEnvelope) async throws -> Void,
@@ -151,17 +156,19 @@ final class PickyCoreSettingsMirror {
     func connected() async {
         lastRevision = -1
         daemonValues = nil
+        handedOver = false
         await send(.getCoreSettings(), label: "get")
     }
 
     func receive(_ snapshot: PickyCoreSettingsSnapshot) async {
         guard snapshot.revision >= lastRevision else { return }
         lastRevision = snapshot.revision
-        guard let values = snapshot.settings else {
-            daemonValues = nil
+        let unset = Set(snapshot.unsetKeys)
+        if !unset.isEmpty, !handedOver {
+            handedOver = true
             await send(.seedCoreSettings(PickyCoreSettingsMapping.values(from: loadSettings())), label: "seed")
-            return
         }
+        let values = snapshot.settings.filter { !unset.contains($0.key) }
         daemonValues = values
         let current = loadSettings()
         var mirrored = current

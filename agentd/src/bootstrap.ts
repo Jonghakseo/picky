@@ -7,6 +7,7 @@ import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, type AppPickleBridgeReque
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import type { CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
+import { defaultCoreSettings } from "./features/core-settings/defaults.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
@@ -204,7 +205,9 @@ function stabilizeChildCwd(config: AgentdConfig, override?: (targetDir: string) 
 
 /** One writer: child daemons share the app support folder but never own core settings. */
 function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | undefined {
-  return config.mode === "primary" ? new CoreSettingsStore(join(config.appSupportDir, "Core", "settings.json")) : undefined;
+  return config.mode === "primary"
+    ? new CoreSettingsStore(join(config.appSupportDir, "Core", "settings.json"), defaultCoreSettings(config.appSupportDir))
+    : undefined;
 }
 
 export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOverrides = {}): ComposeResult {

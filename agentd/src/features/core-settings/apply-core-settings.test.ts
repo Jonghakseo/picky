@@ -69,18 +69,17 @@ describe("applyCoreSettings", () => {
 });
 
 describe("applyStoredCoreSettings", () => {
-  it("applies stored values at startup and does nothing before the app seeded them", async () => {
-    const seeded = recordingTargets();
-    await applyStoredCoreSettings({ ready: Promise.resolve(), snapshot: () => ({ revision: 1, settings: stored }) }, seeded.targets);
+  it("applies every stored value at startup, the defaults of unset keys included, and nothing on a daemon without the store", async () => {
+    const started = recordingTargets();
+    await applyStoredCoreSettings({ ready: Promise.resolve(), snapshot: () => ({ revision: 1, settings: stored, unsetKeys: ["mainAgent.fastMode"] }) }, started.targets);
     // The disabled tools are the ones the stored main session was created with: restored, not changed.
-    expect(seeded.calls).toEqual([
+    expect(started.calls).toEqual([
       "model:openai-codex/gpt-5.5", "thinking:medium", "fast:false", "name:Picky", "restoreTools:picky_screen_overlay",
       "taskModels:fast", "defaultCwd:/tmp/pickles",
     ]);
 
-    const unseeded = recordingTargets();
-    await applyStoredCoreSettings({ ready: Promise.resolve(), snapshot: () => ({ revision: 0 }) }, unseeded.targets);
-    await applyStoredCoreSettings(undefined, unseeded.targets);
-    expect(unseeded.calls).toEqual([]);
+    const child = recordingTargets();
+    await applyStoredCoreSettings(undefined, child.targets);
+    expect(child.calls).toEqual([]);
   });
 });

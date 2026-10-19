@@ -5,9 +5,8 @@ const thinkingLevels = new Set<string>(["off", "minimal", "low", "medium", "high
 
 /**
  * Snapshot the new-Pickle defaults without changing the runtime shared by existing
- * sessions. On the primary daemon `readSetting` answers from its core settings,
- * waiting briefly for the Picky app's first hand-over; a key it cannot read
- * keeps the default the daemon started with.
+ * sessions. On the primary daemon `readSetting` answers from its core settings;
+ * a key it cannot read keeps the default the daemon started with.
  */
 export async function readNewPickleRuntimeDefaults(readSetting: (key: string) => Promise<unknown>): Promise<RuntimeCreateOptions> {
   const read = async (key: string): Promise<string | undefined> => {

@@ -458,7 +458,7 @@ private struct PickyHubRemoteCloudflareRow: View {
                     }
                 if hasUnsavedChange {
                     PickyHubButton(
-                        title: "common.save",
+                        title: "settings.remote.cloudflare.url.save",
                         role: .primary,
                         isEnabled: !isDraftInvalid,
                         action: commit

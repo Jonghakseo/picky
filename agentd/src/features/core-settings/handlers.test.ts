@@ -64,8 +64,11 @@ describe("core settings commands", () => {
     await handlers.seedCoreSettings({ ...base, id: "c2", type: "seedCoreSettings", value: values });
     await handlers.seedCoreSettings({ ...base, id: "c3", type: "seedCoreSettings", value: { ...values, "mainAgent.fastMode": true } });
 
-    const handedOver = { type: "coreSettingsSnapshot", revision: 1, settings: values, unsetKeys: [] };
-    expect(sent).toEqual([{ type: "coreSettingsSnapshot", revision: 0, settings: defaults, unsetKeys: CORE_SETTING_KEYS }, handedOver]);
+    const handedOver = { type: "coreSettingsSnapshot", revision: 1, settings: values, unsetKeys: [], commandId: "c2" };
+    expect(sent).toEqual([
+      { type: "coreSettingsSnapshot", revision: 0, settings: defaults, unsetKeys: CORE_SETTING_KEYS },
+      { ...handedOver, commandId: "c3" },
+    ]);
     expect(broadcast).toEqual([handedOver]);
     // The daemon already runs on the defaults, so the hand-over applies only what differs; a second one applies nothing.
     expect(applied).toEqual([{ next: values, previous: defaults }]);
@@ -80,8 +83,9 @@ describe("core settings commands", () => {
 
     const changed = { ...values, "mainAgent.fastMode": true };
     expect(applied).toEqual([{ next: changed, previous: values }]);
-    expect(broadcast).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: changed, unsetKeys: [] }]);
-    expect(sent).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: changed, unsetKeys: [] }]);
+    // Both answers name their command, so the sender knows the daemon took its edit.
+    expect(broadcast).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: changed, unsetKeys: [], commandId: "c1" }]);
+    expect(sent).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: changed, unsetKeys: [], commandId: "c2" }]);
   });
 
   it("applies two edits of the same key in arrival order, so the daemon ends on the value it stores", async () => {

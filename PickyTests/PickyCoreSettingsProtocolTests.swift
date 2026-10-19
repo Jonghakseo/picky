@@ -22,6 +22,7 @@ struct PickyCoreSettingsProtocolTests {
         #expect(Set(snapshot.settings.keys) == Set(PickyCoreSettingKey.allCases.map(\.rawValue)))
         #expect(snapshot.settings[PickyCoreSettingKey.mainAgentThinkingLevel.rawValue] == .string("high"))
         #expect(snapshot.unsetKeys.isEmpty)
+        #expect(snapshot.commandId == "cmd-update-core-settings-001")
     }
 
     @Test func decodesAFreshDaemonSnapshotWithEveryKeyUnsetAndItsDefaults() throws {

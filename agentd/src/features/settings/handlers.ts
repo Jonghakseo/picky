@@ -71,7 +71,7 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
           ...(command.displayId !== undefined ? { displayId: command.displayId } : {}),
           ...(command.caller !== undefined ? { caller: command.caller } : {}),
         }, core);
-        const result = await ctx.coreSettings.update(patch);
+        const result = await ctx.coreSettings.update(patch, command.id);
         const failure = result.failures.find((entry) => entry.key === command.key);
         ack(command.id, {
           key: command.key,

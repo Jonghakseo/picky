@@ -9,6 +9,12 @@
 //  app's copy still has the user's values for them, so the app hands its copy
 //  over once instead of mirroring those defaults.
 //
+//  An edit is what a settings.json write changed, read from the persistence
+//  coordinator's commit of that write, never a guess from comparing the copy
+//  with the daemon. A save of other settings therefore never sends back a
+//  core value the daemon changed in the meantime. Until the daemon takes an
+//  edit, snapshots leave that key alone in the copy.
+//
 
 import Foundation
 
@@ -105,18 +111,6 @@ enum PickyCoreSettingsMapping {
             }
         }
     }
-
-    /// The values in the app's copy that differ from the daemon's, compared
-    /// with the daemon's values as this app reads them. A value this app cannot
-    /// represent, such as a level or tool name a newer build stored, is not
-    /// overwritten by a save that left that setting alone. Turning a tool on or
-    /// off here still sends only the tools this app knows.
-    static func patch(from settings: PickySettings, daemon: [String: JSONValue]) -> [String: JSONValue] {
-        var daemonAsRead = settings
-        apply(daemon, to: &daemonAsRead)
-        let readValues = values(from: daemonAsRead)
-        return values(from: settings).filter { readValues[$0.key] != $0.value }
-    }
 }
 
 @MainActor
@@ -128,66 +122,138 @@ final class PickyCoreSettingsMirror {
     nonisolated deinit {}
 #endif
 
-    typealias Persist = (@escaping PickySettingsPersistenceCoordinator.Mutation) async throws -> Void
+    /// Sends an edit and waits for the daemon: nil once it acknowledged the
+    /// command, or its rejection. Throws when the command was not delivered.
+    typealias SendEdit = (PickyCommandEnvelope) async throws -> PickyErrorEvent?
+
+    private struct PendingEdit {
+        var value: JSONValue
+        /// The update command carrying this value; nil until it is sent.
+        var commandID: String?
+    }
 
     private let sendCommand: (PickyCommandEnvelope) async throws -> Void
+    private let sendEdit: SendEdit
     private let loadSettings: () -> PickySettings
-    private let persist: Persist
-    /// The daemon's latest values for the keys some client has set; nil until a
-    /// snapshot arrives on this connection.
-    private(set) var daemonValues: [String: JSONValue]?
+    private let persistence: PickySettingsPersistenceCoordinator
+    /// The daemon's latest snapshot on this connection.
+    private var daemon: PickyCoreSettingsSnapshot?
     private var lastRevision = -1
+    private var isConnected = false
     /// Whether this connection already handed over the app's copy. Once per
     /// connection, so a daemon that keeps reporting unset keys cannot loop.
     private var handedOver = false
+    /// Edits saved in this app that the daemon has not taken yet, by key. Only
+    /// in memory: an edit made while the daemon is away is lost if the app
+    /// quits before it reconnects.
+    private var pendingEdits: [String: PendingEdit] = [:]
 
     init(
         sendCommand: @escaping (PickyCommandEnvelope) async throws -> Void,
+        sendEdit: @escaping SendEdit,
         loadSettings: @escaping () -> PickySettings,
-        persist: @escaping Persist
+        persistence: PickySettingsPersistenceCoordinator
     ) {
         self.sendCommand = sendCommand
+        self.sendEdit = sendEdit
         self.loadSettings = loadSettings
-        self.persist = persist
+        self.persistence = persistence
+        persistence.addCommitObserver { [weak self] commit in self?.settingsCommitted(commit) }
     }
 
-    /// Asks the primary daemon for its values after every (re)connection. A
-    /// restarted daemon may report a lower revision, so ordering starts over.
+    /// Asks the primary daemon for its values after every (re)connection, and
+    /// sends the edits it has not taken yet. A restarted daemon may report a
+    /// lower revision, so ordering starts over.
     func connected() async {
+        isConnected = true
         lastRevision = -1
-        daemonValues = nil
+        daemon = nil
         handedOver = false
         await send(.getCoreSettings(), label: "get")
+        await sendPendingEdits()
+    }
+
+    /// Edits in flight on the lost connection are sent again on the next one.
+    func disconnected() {
+        isConnected = false
+        for key in pendingEdits.keys { pendingEdits[key]?.commandID = nil }
     }
 
     func receive(_ snapshot: PickyCoreSettingsSnapshot) async {
         guard snapshot.revision >= lastRevision else { return }
         lastRevision = snapshot.revision
-        let unset = Set(snapshot.unsetKeys)
-        if !unset.isEmpty, !handedOver {
+        daemon = snapshot
+        // The snapshot an edit's own update produced holds that edit, or the
+        // daemon's answer to it; from here on the daemon decides those keys.
+        if let commandID = snapshot.commandId {
+            pendingEdits = pendingEdits.filter { $0.value.commandID != commandID }
+        }
+        if !snapshot.unsetKeys.isEmpty, !handedOver {
             handedOver = true
             await send(.seedCoreSettings(PickyCoreSettingsMapping.values(from: loadSettings())), label: "seed")
         }
-        let values = snapshot.settings.filter { !unset.contains($0.key) }
-        daemonValues = values
+        await mirrorDaemonValues()
+        // An edit whose send failed is tried again whenever the daemon speaks.
+        await sendPendingEdits()
+    }
+
+    /// A settings.json write finished. The core values it changed are edits
+    /// made in this app, whatever else was saved with them; only those go to
+    /// the daemon. The mirror's own writes are not edits.
+    private func settingsCommitted(_ commit: PickySettingsCommit) {
+        guard commit.origin != .coreSettingsMirror else { return }
+        let before = PickyCoreSettingsMapping.values(from: commit.before)
+        let edits = PickyCoreSettingsMapping.values(from: commit.after).filter { before[$0.key] != $0.value }
+        guard !edits.isEmpty else { return }
+        for (key, value) in edits { pendingEdits[key] = PendingEdit(value: value, commandID: nil) }
+        Task { await sendPendingEdits() }
+    }
+
+    /// Writes the daemon's values into the copy, except keys no client has set
+    /// (the copy holds the user's values for them until the hand-over) and
+    /// keys with an edit the daemon has not taken yet.
+    private func mirrorDaemonValues(only keys: Set<String>? = nil) async {
+        guard let daemon else { return }
+        let skipped = Set(daemon.unsetKeys).union(pendingEdits.keys)
+        let values = daemon.settings.filter { entry in !skipped.contains(entry.key) && (keys?.contains(entry.key) ?? true) }
+        guard !values.isEmpty else { return }
         let current = loadSettings()
         var mirrored = current
         PickyCoreSettingsMapping.apply(values, to: &mirrored)
         guard mirrored != current else { return }
         do {
-            try await persist { PickyCoreSettingsMapping.apply(values, to: &$0) }
+            _ = try await persistence.persist(notification: .settingsDidSave, origin: .coreSettingsMirror) {
+                PickyCoreSettingsMapping.apply(values, to: &$0)
+            }
         } catch {
             pickySessionLog("core settings mirror write failed error=\(error)")
         }
     }
 
-    /// A save in the app may have changed a core value; tell the daemon. A save
-    /// that only mirrored the daemon's values produces no patch.
-    func settingsDidSave() async {
-        guard let daemonValues else { return }
-        let patch = PickyCoreSettingsMapping.patch(from: loadSettings(), daemon: daemonValues)
-        guard !patch.isEmpty else { return }
-        await send(.updateCoreSettings(patch), label: "update")
+    /// Sends the edits not sent yet as one update. An acknowledged update is
+    /// settled by the snapshot it produced; a rejected one gives its keys back
+    /// to the daemon's values; one that was not delivered is sent again later.
+    private func sendPendingEdits() async {
+        guard isConnected else { return }
+        let unsent = pendingEdits.filter { $0.value.commandID == nil }
+        guard !unsent.isEmpty else { return }
+        let command = PickyCommandEnvelope.updateCoreSettings(unsent.mapValues(\.value))
+        for key in unsent.keys { pendingEdits[key]?.commandID = command.id }
+        do {
+            guard let rejection = try await sendEdit(command) else { return }
+            // A newer edit of the same key replaced its entry and is not part of this command.
+            let rejected = keys(carriedBy: command.id)
+            pickySessionLog("core settings edit rejected code=\(rejection.code) keys=\(rejected.sorted())")
+            for key in rejected { pendingEdits.removeValue(forKey: key) }
+            await mirrorDaemonValues(only: rejected)
+        } catch {
+            pickySessionLog("core settings edit not delivered error=\(error)")
+            for key in keys(carriedBy: command.id) { pendingEdits[key]?.commandID = nil }
+        }
+    }
+
+    private func keys(carriedBy commandID: String) -> Set<String> {
+        Set(pendingEdits.filter { $0.value.commandID == commandID }.keys)
     }
 
     private func send(_ command: PickyCommandEnvelope, label: String) async {

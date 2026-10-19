@@ -34,12 +34,12 @@ export function coreSettingsCommandHandlers(ctx: CoreSettingsFeatureContext): Co
       requireAppOwner();
       const owner = service();
       // A hand-over that set keys is broadcast by the service; one that found every key set is answered here.
-      if (!(await owner.seed(command.value))) ctx.send(ctx.socket, coreSettingsSnapshotEvent(owner.snapshot()));
+      if (!(await owner.seed(command.value, command.id))) ctx.send(ctx.socket, coreSettingsSnapshotEvent(owner.snapshot(), command.id));
     },
     updateCoreSettings: async (command) => {
       requireAppOwner();
-      const result = await service().update(command.value);
-      if (!result.changed) ctx.send(ctx.socket, coreSettingsSnapshotEvent(result.snapshot));
+      const result = await service().update(command.value, command.id);
+      if (!result.changed) ctx.send(ctx.socket, coreSettingsSnapshotEvent(result.snapshot, command.id));
     },
   };
 }

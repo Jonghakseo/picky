@@ -21,6 +21,21 @@ extension PickySettingsStore {
     }
 }
 
+/// Who wrote settings.json. The core settings mirror tags the daemon values it
+/// writes, so they are not taken for edits made in this app.
+enum PickySettingsWriteOrigin: Equatable {
+    case app
+    case coreSettingsMirror
+}
+
+/// One completed settings.json write: the settings before and after its
+/// mutation, both with normalized paths, and who wrote them.
+struct PickySettingsCommit {
+    let before: PickySettings
+    let after: PickySettings
+    let origin: PickySettingsWriteOrigin
+}
+
 @MainActor
 final class PickySettingsPersistenceCoordinator {
     enum NotificationPolicy {
@@ -33,8 +48,11 @@ final class PickySettingsPersistenceCoordinator {
     typealias Completion = @MainActor (Result<PickySettings, Error>) -> Void
     typealias DrainCompletion = @MainActor (Result<Void, Error>) -> Void
 
+    typealias CommitObserver = @MainActor (PickySettingsCommit) -> Void
+
     private struct Admission {
         let notificationPolicy: NotificationPolicy
+        let origin: PickySettingsWriteOrigin
         let continuation: CheckedContinuation<PickySettings, Error>?
         let completion: Completion?
     }
@@ -63,6 +81,7 @@ final class PickySettingsPersistenceCoordinator {
     private var completions: [UInt64: Admission] = [:]
     private var flushWaiters: [(watermark: UInt64, completion: @MainActor () -> Void)] = []
     private var drainWaiters: [DrainWaiter] = []
+    private var commitObservers: [CommitObserver] = []
 
     init(
         store: PickySettingsStore,
@@ -76,21 +95,30 @@ final class PickySettingsPersistenceCoordinator {
     @discardableResult
     func enqueue(
         notification: NotificationPolicy = .none,
+        origin: PickySettingsWriteOrigin = .app,
         mutation: @escaping Mutation,
         completion: Completion? = nil
     ) -> UInt64 {
-        admit(notification: notification, continuation: nil, completion: completion, mutation: mutation)
+        admit(notification: notification, origin: origin, continuation: nil, completion: completion, mutation: mutation)
     }
 
     /// Completes only after the worker has validated, encoded, and atomically
     /// written this mutation. Notification delivery remains main-actor bound.
     func persist(
         notification: NotificationPolicy = .none,
+        origin: PickySettingsWriteOrigin = .app,
         mutation: @escaping Mutation
     ) async throws -> PickySettings {
         try await withCheckedThrowingContinuation { continuation in
-            _ = admit(notification: notification, continuation: continuation, completion: nil, mutation: mutation)
+            _ = admit(notification: notification, origin: origin, continuation: continuation, completion: nil, mutation: mutation)
         }
+    }
+
+    /// Observers see every successful write in write order, also the ones that
+    /// post no notification, before its notification is posted and its caller
+    /// resumes.
+    func addCommitObserver(_ observer: @escaping CommitObserver) {
+        commitObservers.append(observer)
     }
 
     var hasPendingWork: Bool {
@@ -131,13 +159,14 @@ final class PickySettingsPersistenceCoordinator {
 
     private func admit(
         notification: NotificationPolicy,
+        origin: PickySettingsWriteOrigin,
         continuation: CheckedContinuation<PickySettings, Error>?,
         completion: Completion?,
         mutation: @escaping Mutation
     ) -> UInt64 {
         nextTicket += 1
         let ticket = nextTicket
-        completions[ticket] = Admission(notificationPolicy: notification, continuation: continuation, completion: completion)
+        completions[ticket] = Admission(notificationPolicy: notification, origin: origin, continuation: continuation, completion: completion)
         worker.submit(ticket: ticket, mutation: mutation) { [weak self] ticket, result in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -148,16 +177,18 @@ final class PickySettingsPersistenceCoordinator {
         return ticket
     }
 
-    private func finish(_ ticket: UInt64, result: Result<PickySettings, Error>) {
+    private func finish(_ ticket: UInt64, result: Result<Worker.Transaction, Error>) {
         guard let admission = completions.removeValue(forKey: ticket) else { return }
         // The worker is FIFO, and its main-queue callbacks retain that order.
         completedTicket = ticket
         switch result {
-        case .success(let settings):
+        case .success(let transaction):
+            let commit = PickySettingsCommit(before: transaction.before, after: transaction.after, origin: admission.origin)
+            commitObservers.forEach { $0(commit) }
             if admission.notificationPolicy == .settingsDidSave {
                 NotificationCenter.default.post(name: .pickySettingsDidSave, object: nil)
             }
-            admission.continuation?.resume(returning: settings)
+            admission.continuation?.resume(returning: transaction.after)
         case .failure(let error):
             PickyLog.notice(
                 .sessionUI,
@@ -169,7 +200,7 @@ final class PickySettingsPersistenceCoordinator {
                 drainWaiters[index].firstError = error
             }
         }
-        admission.completion?(result)
+        admission.completion?(result.map(\.after))
         let ready = flushWaiters.filter { $0.watermark <= completedTicket }
         flushWaiters.removeAll { $0.watermark <= completedTicket }
         ready.forEach { $0.completion() }
@@ -188,6 +219,11 @@ final class PickySettingsPersistenceCoordinator {
     }
 
     private final class Worker {
+        struct Transaction {
+            let before: PickySettings
+            let after: PickySettings
+        }
+
         private let store: PickySettingsStore
         private let transactionObserver: () -> Void
         private let queue = DispatchQueue(label: "com.jonghakseo.picky.settings.persistence", qos: .utility)
@@ -200,15 +236,16 @@ final class PickySettingsPersistenceCoordinator {
         func submit(
             ticket: UInt64,
             mutation: @escaping Mutation,
-            completion: @escaping (UInt64, Result<PickySettings, Error>) -> Void
+            completion: @escaping (UInt64, Result<Transaction, Error>) -> Void
         ) {
             queue.async { [store, transactionObserver] in
-                let result = Result { () throws -> PickySettings in
+                let result = Result { () throws -> Transaction in
                     transactionObserver()
                     var latest = try store.loadStrict()
+                    let before = latest.normalizedPaths()
                     try mutation(&latest)
                     try store.save(latest)
-                    return latest.normalizedPaths()
+                    return Transaction(before: before, after: latest.normalizedPaths())
                 }
                 completion(ticket, result)
             }

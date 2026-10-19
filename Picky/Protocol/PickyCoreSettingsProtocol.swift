@@ -12,20 +12,23 @@ import Foundation
 
 /// The daemon's core settings. `settings` holds every key. `unsetKeys` lists
 /// the keys no client has set yet; they hold the daemon's default until the
-/// app hands over its copy.
+/// app hands over its copy. `commandId` names the seed or update command whose
+/// result this is, also when it changed nothing.
 struct PickyCoreSettingsSnapshot: Decodable, Equatable {
     let revision: Int
     let settings: [String: JSONValue]
     let unsetKeys: [String]
+    let commandId: String?
 
-    init(revision: Int, settings: [String: JSONValue], unsetKeys: [String] = []) {
+    init(revision: Int, settings: [String: JSONValue], unsetKeys: [String] = [], commandId: String? = nil) {
         self.revision = revision
         self.settings = settings
         self.unsetKeys = unsetKeys
+        self.commandId = commandId
     }
 
     private enum CodingKeys: String, CodingKey {
-        case revision, settings, unsetKeys
+        case revision, settings, unsetKeys, commandId
     }
 
     init(from decoder: Decoder) throws {
@@ -33,6 +36,7 @@ struct PickyCoreSettingsSnapshot: Decodable, Equatable {
         revision = try container.decode(Int.self, forKey: .revision)
         settings = try container.decode([String: JSONValue].self, forKey: .settings)
         unsetKeys = try container.decodeIfPresent([String].self, forKey: .unsetKeys) ?? []
+        commandId = try container.decodeIfPresent(String.self, forKey: .commandId)
     }
 }
 

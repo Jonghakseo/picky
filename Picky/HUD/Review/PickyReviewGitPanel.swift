@@ -26,7 +26,7 @@ struct PickyReviewGitPanel: View {
             PickyReviewBranchButton(name: store.shownBranchName ?? "", isOpen: isPickerOpen) {
                 isPickerOpen.toggle()
             }
-            .popover(isPresented: $isPickerOpen, arrowEdge: .bottom) {
+            .pickyInstantPopover(isPresented: $isPickerOpen, arrowEdge: .bottom) {
                 PickyReviewBranchPicker(store: store, isPresented: $isPickerOpen)
             }
             switch store.commits {

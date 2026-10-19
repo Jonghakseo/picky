@@ -28,13 +28,7 @@ extension PickySessionCommands {
                 guard let self else { throw PickySessionListViewModelError.noSessionSelected }
                 try await self.followUp(text: text, sessionID: sessionID)
             },
-            otherPickles: { [weak self] in
-                guard let list = self as? PickySessionListViewModel else { return [] }
-                return list.sessions.compactMap { card in
-                    guard card.id != sessionID, let cwd = card.cwd else { return nil }
-                    return PickyReviewPickleFolder(title: card.title, cwd: cwd)
-                }
-            }
+            otherPickles: { [weak self] in self?.otherPickleFolders(excluding: sessionID) ?? [] }
         )
         presenter.openReview(context: context, request: request)
     }

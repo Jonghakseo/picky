@@ -19,6 +19,13 @@ extension PickySessionListViewModel: PickySessionCommands, PickyHUDSessionLifecy
         activeSessionCard(sessionID: sessionID)
     }
 
+    func otherPickleFolders(excluding sessionID: String) -> [PickyReviewPickleFolder] {
+        sessions.compactMap { card in
+            guard card.id != sessionID, let cwd = card.cwd else { return nil }
+            return PickyReviewPickleFolder(title: card.title, cwd: cwd)
+        }
+    }
+
     func setNotifyMainOnCompletion(sessionID: String, enabled: Bool) async throws {
         pickySessionLog("set notify main on completion session=\(sessionID) enabled=\(enabled)")
         try await client.send(PickyCommandEnvelope(type: .setNotifyMainOnCompletion, sessionId: sessionID, enabled: enabled))

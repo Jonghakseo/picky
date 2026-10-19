@@ -431,21 +431,41 @@ private struct PickyHubRemoteCloudflareRow: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && normalizedDraft == nil
     }
 
+    /// The field also commits on Return and when it loses focus, but neither is
+    /// visible, so an unsaved edit shows an explicit save button.
+    private var hasUnsavedChange: Bool {
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return !saved.isEmpty
+        }
+        return normalizedDraft != saved
+    }
+
     var body: some View {
         PickyHubSettingsRow(
             title: "settings.remote.cloudflare.url",
             detail: "settings.remote.cloudflare.url.detail"
         ) {
-            TextField(L10n.t("settings.remote.cloudflare.url.placeholder"), text: $draft)
-                .textFieldStyle(.plain)
-                .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                .focused($isFocused)
-                .pickyHubInputChrome(isFocused: isFocused, isInvalid: isDraftInvalid)
-                .onSubmit(commit)
-                .onChange(of: isFocused) { _, focused in
-                    if !focused { commit() }
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                TextField(L10n.t("settings.remote.cloudflare.url.placeholder"), text: $draft)
+                    .textFieldStyle(.plain)
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .focused($isFocused)
+                    .pickyHubInputChrome(isFocused: isFocused, isInvalid: isDraftInvalid)
+                    .onSubmit(commit)
+                    .onChange(of: isFocused) { _, focused in
+                        if !focused { commit() }
+                    }
+                if hasUnsavedChange {
+                    PickyHubButton(
+                        title: "common.save",
+                        role: .primary,
+                        isEnabled: !isDraftInvalid,
+                        action: commit
+                    )
+                    .fixedSize()
                 }
+            }
         }
         .onAppear {
             guard !hasLoadedDraft else { return }

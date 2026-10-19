@@ -1,0 +1,14 @@
+{
+  "id": "cmd-save-memory",
+  "protocolVersion": "2026-08-25",
+  "type": "saveMemory",
+  "memoryId": "3f2a9c1b7d4e",
+  "memoryDraft": {
+    "scope": "project",
+    "projectId": "github-com-jonghakseo-picky",
+    "topic": "general",
+    "title": "Picky 앱 재실행은 매번 허락받기",
+    "content": "실행 중인 Picky 앱은 사용자가 그때그때 명시적으로 허락했을 때만 다시 실행해요.",
+    "tier": "profile"
+  }
+}

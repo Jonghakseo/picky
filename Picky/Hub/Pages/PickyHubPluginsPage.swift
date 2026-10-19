@@ -20,6 +20,7 @@ struct PickyHubPluginsPage: View {
     /// Project folders worth listing at the bottom of a tab: ones whose files add Pi resources.
     @State private var folderChoices: [String] = []
     @StateObject private var mcpServers: PickyHubMcpServersViewModel
+    @StateObject private var memory: PickyHubMemoryViewModel
 
     /// Extensions and skills: recommended catalog cards, then everything installed, then what one
     /// project folder adds. MCP servers come from Pi's `mcp.json`.
@@ -27,12 +28,14 @@ struct PickyHubPluginsPage: View {
         case extensions
         case skills
         case mcpServers
+        case memory
 
         var titleKey: LocalizedStringKey {
             switch self {
             case .extensions: "hub.plugins.section.extensions"
             case .skills: "hub.plugins.section.skills"
             case .mcpServers: "hub.plugins.section.mcp"
+            case .memory: "hub.plugins.section.memory"
             }
         }
 
@@ -40,7 +43,7 @@ struct PickyHubPluginsPage: View {
             switch self {
             case .extensions: .extension
             case .skills: .skill
-            case .mcpServers: nil
+            case .mcpServers, .memory: nil
             }
         }
 
@@ -48,7 +51,7 @@ struct PickyHubPluginsPage: View {
             switch self {
             case .extensions: .extension
             case .skills: .skill
-            case .mcpServers: nil
+            case .mcpServers, .memory: nil
             }
         }
     }
@@ -61,6 +64,7 @@ struct PickyHubPluginsPage: View {
             client: dependencies.agentClient,
             onSessionConfigChanged: { reloadController.notePluginsChanged() }
         ))
+        _memory = StateObject(wrappedValue: PickyHubMemoryViewModel(client: dependencies.agentClient))
     }
 
     private var gridColumns: [GridItem] {
@@ -121,6 +125,8 @@ struct PickyHubPluginsPage: View {
 
                     if let kind = section.installedKind {
                         pluginsSection(kind, scrollProxy: proxy)
+                    } else if section == .memory {
+                        PickyHubMemorySection(model: memory, catalog: catalog)
                     } else {
                         PickyHubMcpServersSection(model: mcpServers)
                     }
@@ -549,7 +555,7 @@ struct PickyHubPluginsPage: View {
         guard commandFMonitor == nil else { return }
         commandFMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard dependencies.navigator.selectedPage == .plugins,
-                  section != .mcpServers,
+                  section.installedKind != nil,
                   !modalHost.isPresenting,
                   event.modifierFlags.contains(.command),
                   event.charactersIgnoringModifiers?.lowercased() == "f" else {

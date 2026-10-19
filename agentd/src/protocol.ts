@@ -11,6 +11,7 @@ import { packageCommandSchemas, packageEventSchemas } from "./features/package/s
 import { piOAuthCommandSchemas, piOAuthEventSchemas } from "./features/pi-oauth/schema.js";
 import { hubCommandSchemas, hubEventSchemas } from "./features/hub/schema.js";
 import { usageLimitsCommandSchemas, usageLimitsEventSchemas } from "./features/usage-limits/schema.js";
+import { memoryCommandSchemas, memoryEventSchemas } from "./features/memory/schema.js";
 import { mainTasksCommandSchemas, mainTasksEventSchemas } from "./features/main-tasks/schema.js";
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
 
@@ -909,6 +910,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("reloadPlugins") }),
   ...hubCommandSchemas,
   ...usageLimitsCommandSchemas,
+  ...memoryCommandSchemas,
   ...mainTasksCommandSchemas,
   ...debugCommandSchemas,
 ]).superRefine((command, context) => {
@@ -1070,6 +1072,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   }),
   ...hubEventSchemas,
   ...usageLimitsEventSchemas,
+  ...memoryEventSchemas,
   ...mainTasksEventSchemas,
   ...packageEventSchemas,
   EventBaseSchema.extend({ type: z.literal("extensionUiRequest"), request: PickyExtensionUiRequestSchema }),

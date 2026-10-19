@@ -1,0 +1,36 @@
+{
+  "id": "event-memory-list",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-19T05:00:00.000Z",
+  "type": "memoryList",
+  "commandId": "cmd-list-memories",
+  "ok": true,
+  "errorMessage": null,
+  "snapshot": {
+    "baseDir": "/Users/example/.pi/memory",
+    "entries": [
+      {
+        "memoryId": "8b1d0e2f6a93",
+        "scope": "user",
+        "projectId": null,
+        "topic": "tooling",
+        "title": "AWS CLI는 읽기 전용",
+        "content": "조회만 하고, 쓰기는 Lambda invoke만 허용해요.",
+        "tier": "profile"
+      },
+      {
+        "memoryId": "3f2a9c1b7d4e",
+        "scope": "project",
+        "projectId": "github-com-jonghakseo-picky",
+        "topic": "general",
+        "title": "Task 내재화 실사용 검증 결과",
+        "content": "RPC worker 3개 동시 실행과 취소까지 확인했어요.",
+        "tier": "log"
+      }
+    ],
+    "projects": [
+      { "projectId": "github-com-jonghakseo-picky", "displayName": "jonghakseo-picky" }
+    ],
+    "readErrors": ["projects/local-0a7e4b7f/general.md"]
+  }
+}

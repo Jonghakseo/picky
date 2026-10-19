@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { SessionStatus } from "../protocol.js";
+import { ASYNC_RESTART_SUMMARY } from "./session-supervisor-projection-policy.js";
 import { unreadAfterCommit } from "./session-unread.js";
 
 const state = (status: SessionStatus, unread?: true, archived?: boolean) => ({ status, unread, archived });
+
+const summary = (finalizedCycleId?: string, outcome?: "completed") => ({
+  tracking: "ready" as const, activeRootCount: 0, pendingCompletionCount: 0, uncertainExecutionCount: 0,
+  attentionCount: 0, workRevision: 1, canReleaseRuntime: false,
+  episode: { id: "episode-1", settled: finalizedCycleId !== undefined, ...(finalizedCycleId ? { finalizedCycleId, outcome } : {}) },
+});
+const restartPlaceholder = (unread?: true) => ({
+  status: "blocked" as const, unread, lastSummary: ASYNC_RESTART_SUMMARY, asyncWorkSummary: summary("cycle-1", "completed"),
+});
 
 describe("unreadAfterCommit", () => {
   it.each(["completed", "failed", "waiting_for_input"] as const)("marks a session unread when it moves into %s", (status) => {
@@ -39,5 +49,21 @@ describe("unreadAfterCommit", () => {
 
   it("lets a read mark stay cleared after the user reads a settled session", () => {
     expect(unreadAfterCommit(state("completed", true), state("completed"))).toBeUndefined();
+  });
+
+  describe("after a daemon restart", () => {
+    it.each([
+      ["settled", "completed" as const],
+      ["a question", "waiting_for_input" as const],
+    ])("keeps the saved mark when the restart placeholder resolves to %s with the same finished cycle", (_label, status) => {
+      const proposed = { status, lastSummary: "done", asyncWorkSummary: summary("cycle-1", "completed") };
+      expect(unreadAfterCommit(restartPlaceholder(), { ...proposed, unread: undefined })).toBeUndefined();
+      expect(unreadAfterCommit(restartPlaceholder(true), { ...proposed, unread: true })).toBe(true);
+    });
+
+    it("marks the session unread when the placeholder resolves with a newly finished cycle", () => {
+      const proposed = { status: "completed" as const, lastSummary: "done", asyncWorkSummary: summary("cycle-2", "completed") };
+      expect(unreadAfterCommit(restartPlaceholder(), proposed)).toBe(true);
+    });
   });
 });

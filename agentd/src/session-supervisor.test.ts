@@ -9513,8 +9513,13 @@ describe("SessionSupervisor unread mark", () => {
     expect(supervisor.get(session.id)?.unread).toBe(true);
     expect(await persistedUnread(session.id)).toBe(true);
 
+    // Let the clock move, so a read that stamped updatedAt would show.
+    await delay(5);
+    const settledAt = supervisor.get(session.id)?.updatedAt;
     await supervisor.markSessionRead(session.id);
     expect(supervisor.get(session.id)?.unread).toBeUndefined();
+    // Reading is not activity: the dock shows updatedAt as when the Pickle last changed.
+    expect(supervisor.get(session.id)?.updatedAt).toBe(settledAt);
     expect(await persistedUnread(session.id)).toBeUndefined();
 
     await supervisor.followUp(session.id, "next step");

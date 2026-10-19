@@ -409,6 +409,14 @@ export function shouldResumeIdleAsyncSession(session: PickyAgentSession, release
 
 const ASYNC_RESTART_SUMMARY = "Async owner restarted; resource and delivery reconciliation required";
 
+/**
+ * The state `recoverAsyncSession` holds an async session in until its restarted runtime reconciles
+ * it. Only the daemon's own startup produces it; no client has seen it when it resolves.
+ */
+export function isAsyncRestartPlaceholder(session: Pick<PickyAgentSession, "status" | "lastSummary">): boolean {
+  return session.status === "blocked" && session.lastSummary === ASYNC_RESTART_SUMMARY;
+}
+
 function hasNoInterruptedSessionActivity(session: PickyAgentSession): boolean {
   return !session.pendingExtensionUiRequest && !(session.queuedSteers?.length || session.queuedFollowUps?.length)
     && !session.tools.some((tool) => tool.status === "running")
@@ -428,7 +436,7 @@ function idleReentryStatus(session: PickyAgentSession): PickyAgentSession["statu
     || session.asyncWorkSummary?.tracking !== "ready" || !session.asyncWorkSummary.canReleaseRuntime) return undefined;
   if (session.status === "completed") return "completed";
   if (session.status === "waiting_for_input") return "waiting_for_input";
-  if (session.status !== "blocked" || session.lastSummary !== ASYNC_RESTART_SUMMARY) return undefined;
+  if (!isAsyncRestartPlaceholder(session)) return undefined;
   return session.finalAnswer ? "completed" : "waiting_for_input";
 }
 

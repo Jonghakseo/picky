@@ -2,6 +2,9 @@
 //  PickyCoreSettingsMirrorTests.swift
 //  PickyTests
 //
+//  Runs the mirror against the real settings persistence (temp folder, FIFO
+//  worker, atomic writes). Only the daemon is faked.
+//
 
 import Foundation
 import Testing
@@ -9,43 +12,98 @@ import Testing
 
 @MainActor
 private final class MirrorHarness {
-    var settings = PickySettings.defaults(seedDefaultWorkspace: false)
+    let root: URL
+    let store: PickySettingsStore
+    let persistence: PickySettingsPersistenceCoordinator
     var sent: [PickyCommandEnvelope] = []
+    /// The fake daemon's answer to an edit: nil acknowledges it.
+    var answerEdit: (PickyCommandEnvelope) throws -> PickyErrorEvent? = { _ in nil }
     private(set) var mirror: PickyCoreSettingsMirror!
 
-    init() {
+    init() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("picky-core-mirror-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        store = PickySettingsStore(appSupportRoot: root)
+        persistence = PickySettingsPersistenceCoordinator(store: store)
         mirror = PickyCoreSettingsMirror(
             sendCommand: { [unowned self] command in sent.append(command) },
-            loadSettings: { [unowned self] in settings },
-            // Production posts `.pickySettingsDidSave` after the write; the app
-            // forwards it to the mirror the same way.
-            persist: { [unowned self] mutation in
-                try mutation(&settings)
-                await mirror.settingsDidSave()
-            }
+            sendEdit: { [unowned self] command in
+                sent.append(command)
+                return try answerEdit(command)
+            },
+            loadSettings: { [store] in store.load() },
+            persistence: persistence
         )
     }
 
-    func daemonSnapshot(revision: Int, _ values: [String: JSONValue]) -> PickyCoreSettingsSnapshot {
-        PickyCoreSettingsSnapshot(revision: revision, settings: values)
+    func removeFiles() {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    var settings: PickySettings { store.load() }
+
+    /// The copy's core values, as the daemon would encode them.
+    func values() -> [String: JSONValue] {
+        PickyCoreSettingsMapping.values(from: settings)
+    }
+
+    /// A settings.json written before this run, not through the coordinator.
+    func writeCopy(_ change: (inout PickySettings) -> Void) throws {
+        var settings = PickySettings.defaults(appSupportRoot: root)
+        change(&settings)
+        try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(settings).write(to: store.url)
+    }
+
+    /// A save made in the app, the way settings screens save.
+    func save(_ change: @escaping (inout PickySettings) -> Void) async throws {
+        _ = try await persistence.persist(notification: .settingsDidSave, mutation: change)
+        await settle()
+    }
+
+    /// Lets the edit sends and mirror writes that commits started finish.
+    func settle() async {
+        for _ in 0..<5 {
+            for _ in 0..<10 { await Task.yield() }
+            await persistence.flush()
+        }
+    }
+
+    var edits: [PickyCommandEnvelope] { sent.filter { $0.type == .updateCoreSettings } }
+
+    func values(of command: PickyCommandEnvelope?) -> [String: JSONValue]? {
+        guard case .object(let values)? = command?.value else { return nil }
+        return values
     }
 
     /// A daemon no client has set anything on: every key unset, holding its defaults.
     func freshDaemon() -> PickyCoreSettingsSnapshot {
         PickyCoreSettingsSnapshot(
             revision: 0,
-            settings: PickyCoreSettingsMapping.values(from: PickySettings.defaults(seedDefaultWorkspace: false)),
+            settings: PickyCoreSettingsMapping.values(from: PickySettings.defaults(appSupportRoot: root, seedDefaultWorkspace: false)),
             unsetKeys: PickyCoreSettingKey.allCases.map(\.rawValue)
         )
     }
 }
 
+private extension Dictionary where Key == String, Value == JSONValue {
+    func with(_ key: String, _ value: JSONValue) -> Self {
+        var copy = self
+        copy[key] = value
+        return copy
+    }
+}
+
 @MainActor
 struct PickyCoreSettingsMirrorTests {
-    @Test func handsTheAppCopyToADaemonThatHasNoValuesSetWithoutTakingItsDefaults() async {
-        let harness = MirrorHarness()
-        harness.settings.mainAgentModelPattern = "openai-codex/gpt-5.5"
-        harness.settings.notifications.notifyMainOnCompletionForNewPickles = true
+    @Test func handsTheAppCopyToADaemonThatHasNoValuesSetWithoutTakingItsDefaults() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        try harness.writeCopy {
+            $0.mainAgentModelPattern = "openai-codex/gpt-5.5"
+            $0.notifications.notifyMainOnCompletionForNewPickles = true
+        }
 
         await harness.mirror.connected()
         await harness.mirror.receive(harness.freshDaemon())
@@ -53,10 +111,7 @@ struct PickyCoreSettingsMirrorTests {
         await harness.mirror.receive(harness.freshDaemon())
 
         #expect(harness.sent.map(\.type) == [.getCoreSettings, .seedCoreSettings])
-        guard case .object(let seeded) = harness.sent.last?.value else {
-            Issue.record("seed carried no values")
-            return
-        }
+        let seeded = try #require(harness.values(of: harness.sent.last))
         #expect(Set(seeded.keys) == Set(PickyCoreSettingKey.allCases.map(\.rawValue)))
         #expect(seeded["mainAgent.model"] == .string("openai-codex/gpt-5.5"))
         #expect(seeded["notifications.newPicklesNotifyMainOnCompletion"] == .bool(true))
@@ -65,44 +120,128 @@ struct PickyCoreSettingsMirrorTests {
         #expect(harness.settings.notifications.notifyMainOnCompletionForNewPickles)
     }
 
-    @Test func mirrorsTheDaemonValuesWithoutSendingThemBack() async {
-        let harness = MirrorHarness()
-        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
-        daemon["mainAgent.thinkingLevel"] = .string("high")
-        daemon["mainAgent.fastMode"] = .bool(true)
-        daemon["pickleAgent.thinkingLevel"] = .string("low")
-        daemon["notifications.newPicklesNotifyMacOSOnCompletion"] = .bool(true)
+    @Test func mirrorsTheDaemonValuesWithoutSendingThemBack() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let daemon = harness.values()
+            .with("mainAgent.thinkingLevel", .string("high"))
+            .with("mainAgent.fastMode", .bool(true))
+            .with("pickleAgent.thinkingLevel", .string("low"))
+            .with("notifications.newPicklesNotifyMacOSOnCompletion", .bool(true))
 
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 2, daemon))
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 2, settings: daemon))
+        await harness.settle()
 
-        #expect(harness.settings.mainAgentThinkingLevel == .high)
+        let settings = harness.settings
+        #expect(settings.mainAgentThinkingLevel == .high)
+        #expect(settings.mainAgentFastMode)
+        #expect(settings.pickleAgentThinkingLevel == .low)
+        #expect(settings.notifications.notifyMacOSOnCompletionForNewPickles)
+        #expect(harness.sent.map(\.type) == [.getCoreSettings])
+    }
+
+    @Test func sendsOnlyTheCoreSettingsASaveChanged() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: harness.values()))
+
+        try await harness.save {
+            $0.mainAgentFastMode = true
+            $0.useConversationCard.toggle()
+        }
+
+        #expect(harness.edits.map { harness.values(of: $0) } == [["mainAgent.fastMode": .bool(true)]])
+    }
+
+    /// The mirror used to guess edits by comparing the copy with the daemon
+    /// after every save, so a save of another setting that landed before the
+    /// mirror wrote a newer daemon value sent the copy's older value back.
+    @Test func aSaveOfOtherSettingsDoesNotSendBackAValueTheDaemonJustChanged() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let base = harness.values()
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: base.with("mainAgent.model", .string("app/model"))))
+
+        // The CLI changes the model while a save of fast mode is already queued.
+        harness.persistence.enqueue(notification: .settingsDidSave) { $0.mainAgentFastMode = true }
+        let cliChange = base.with("mainAgent.model", .string("cli/model"))
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 2, settings: cliChange))
+        await harness.settle()
+
+        let edit = try #require(harness.edits.first)
+        #expect(harness.edits.count == 1)
+        #expect(harness.values(of: edit) == ["mainAgent.fastMode": .bool(true)])
+        // The daemon takes the edit after the CLI change and both end up in the copy.
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 3, settings: cliChange.with("mainAgent.fastMode", .bool(true)), commandId: edit.id))
+        #expect(harness.settings.mainAgentModelPattern == "cli/model")
         #expect(harness.settings.mainAgentFastMode)
-        #expect(harness.settings.pickleAgentThinkingLevel == .low)
-        #expect(harness.settings.notifications.notifyMacOSOnCompletionForNewPickles)
-        #expect(harness.sent.isEmpty)
     }
 
-    @Test func sendsOnlyTheValuesTheUserChanged() async {
-        let harness = MirrorHarness()
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, PickyCoreSettingsMapping.values(from: harness.settings)))
+    @Test func keepsAnEditMadeWhileDisconnectedUntilTheDaemonTakesIt() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let base = harness.values()
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: base))
+        harness.mirror.disconnected()
 
-        harness.settings.mainAgentFastMode.toggle()
-        harness.settings.useConversationCard.toggle()
-        await harness.mirror.settingsDidSave()
+        try await harness.save { $0.mainAgentModelPattern = "app/edit" }
+        #expect(harness.edits.isEmpty)
 
-        #expect(harness.sent.map(\.type) == [.updateCoreSettings])
-        #expect(harness.sent.last?.value == .object(["mainAgent.fastMode": .bool(harness.settings.mainAgentFastMode)]))
+        await harness.mirror.connected()
+        let edit = try #require(harness.edits.last)
+        #expect(harness.values(of: edit) == ["mainAgent.model": .string("app/edit")])
+        // The answer to `get` predates the edit; the copy keeps the edit.
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: base))
+        #expect(harness.settings.mainAgentModelPattern == "app/edit")
+
+        // The snapshot the edit produced settles it; later changes are mirrored again.
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 2, settings: base.with("mainAgent.model", .string("app/edit")), commandId: edit.id))
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 3, settings: base.with("mainAgent.model", .string("cli/model"))))
+        #expect(harness.settings.mainAgentModelPattern == "cli/model")
     }
 
-    @Test func ignoresAnOlderSnapshotUntilTheNextConnection() async {
-        let harness = MirrorHarness()
-        var newer = PickyCoreSettingsMapping.values(from: harness.settings)
-        newer["mainAgent.model"] = .string("newer/model")
-        var older = newer
-        older["mainAgent.model"] = .string("older/model")
+    @Test func sendsAnUndeliveredEditAgainWhenTheDaemonSpeaksNext() async throws {
+        struct Unreachable: Error {}
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let base = harness.values()
+        harness.answerEdit = { _ in throw Unreachable() }
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: base))
 
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 5, newer))
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 4, older))
+        try await harness.save { $0.mainAgentModelPattern = "app/edit" }
+        harness.answerEdit = { _ in nil }
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 2, settings: base))
+
+        #expect(harness.edits.count == 2)
+        #expect(harness.values(of: harness.edits.last) == ["mainAgent.model": .string("app/edit")])
+        #expect(harness.settings.mainAgentModelPattern == "app/edit")
+    }
+
+    @Test func showsTheDaemonValueAgainWhenItRejectsAnEdit() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        harness.answerEdit = { command in PickyErrorEvent(code: "bad_message", message: "Invalid value", commandId: command.id) }
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: harness.values()))
+
+        try await harness.save { $0.mainAgentFastMode = true }
+
+        #expect(harness.edits.count == 1)
+        #expect(harness.settings.mainAgentFastMode == false)
+    }
+
+    @Test func ignoresAnOlderSnapshotUntilTheNextConnection() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let base = harness.values()
+
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 5, settings: base.with("mainAgent.model", .string("newer/model"))))
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 4, settings: base.with("mainAgent.model", .string("older/model"))))
         #expect(harness.settings.mainAgentModelPattern == "newer/model")
 
         // A restarted daemon whose store was reset starts from revision 0 again.
@@ -112,97 +251,98 @@ struct PickyCoreSettingsMirrorTests {
         #expect(harness.settings.mainAgentModelPattern == "newer/model")
     }
 
-    @Test func keepsTheAppValueForALevelThisAppCannotRead() async {
-        let harness = MirrorHarness()
-        harness.settings.mainAgentThinkingLevel = .medium
-        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
-        daemon["mainAgent.thinkingLevel"] = .string("ultra")
-        daemon["pickleAgent.model"] = .string("anthropic/claude")
+    @Test func keepsTheAppValueForALevelThisAppCannotRead() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        try harness.writeCopy { $0.mainAgentThinkingLevel = .medium }
+        let daemon = harness.values()
+            .with("mainAgent.thinkingLevel", .string("ultra"))
+            .with("pickleAgent.model", .string("anthropic/claude"))
 
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: daemon))
 
         #expect(harness.settings.mainAgentThinkingLevel == .medium)
         #expect(harness.settings.pickleAgentModelPattern == "anthropic/claude")
     }
 
-    @Test func mirrorsTheNameAndDisabledToolsTheDaemonStores() async {
-        let harness = MirrorHarness()
-        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
-        daemon["mainAgent.displayName"] = .string("Nori")
-        daemon["mainAgent.disabledBuiltinTools"] = .array([.string("picky_screen_overlay")])
+    /// After a downgrade the daemon may hold values a newer build stored. A
+    /// save that did not touch those settings must not replace them.
+    @Test func leavesValuesThisAppCannotReadAloneWhenOtherSettingsChange() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let daemon = harness.values()
+            .with("mainAgent.thinkingLevel", .string("ultra"))
+            .with("mainAgent.disabledBuiltinTools", .array([.string("newer_tool"), .string("picky_screen_overlay")]))
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: daemon))
 
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
+        try await harness.save { $0.mainAgentFastMode = true }
+
+        #expect(harness.edits.map { harness.values(of: $0) } == [["mainAgent.fastMode": .bool(true)]])
+    }
+
+    @Test func mirrorsTheNameAndDisabledToolsTheDaemonStores() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let daemon = harness.values()
+            .with("mainAgent.displayName", .string("Nori"))
+            .with("mainAgent.disabledBuiltinTools", .array([.string("picky_screen_overlay")]))
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: daemon))
 
         #expect(harness.settings.mainAgentDisplayName == "Nori")
         #expect(harness.settings.disabledBuiltinTools == [.screenOverlay])
-        #expect(harness.sent.isEmpty)
+        #expect(harness.edits.isEmpty)
 
-        harness.settings.disabledBuiltinTools.insert(.readUserGuide)
-        await harness.mirror.settingsDidSave()
-        #expect(harness.sent.last?.value == .object([
+        try await harness.save { $0.disabledBuiltinTools.insert(.readUserGuide) }
+        #expect(harness.values(of: harness.edits.last) == [
             "mainAgent.disabledBuiltinTools": .array([.string("picky_screen_overlay"), .string("read_picky_user_guide")]),
-        ]))
+        ])
     }
 
-    @Test func mirrorsTheTaskModelsAndDefaultFolderTheDaemonStores() async {
-        let harness = MirrorHarness()
-        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
+    @Test func mirrorsTheTaskModelsAndDefaultFolderTheDaemonStores() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
         let fast: JSONValue = .object([
             "model": .object(["provider": .string("openrouter"), "id": .string("anthropic/claude-haiku")]),
             "thinking": .string("high"),
         ])
+        let folder = harness.root.appendingPathComponent("Projects", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // A level only a newer build understands reads as automatic and stays in the daemon.
-        daemon["mainAgent.taskModelPresets"] = .object(["fast": fast, "powerful": .object(["thinking": .string("ultra")])])
-        daemon["pickleAgent.defaultCwd"] = .string("/Users/me/Projects")
-
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
+        let daemon = harness.values()
+            .with("mainAgent.taskModelPresets", .object(["fast": fast, "powerful": .object(["thinking": .string("ultra")])]))
+            .with("pickleAgent.defaultCwd", .string(folder.path))
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: daemon))
 
         #expect(harness.settings.taskModelPresets.fast == PickyTaskModelPresetSetting(modelPattern: "openrouter/anthropic/claude-haiku", thinkingLevel: .high))
         #expect(harness.settings.taskModelPresets.powerful == PickyTaskModelPresetSetting())
-        #expect(harness.settings.defaultCwd == "/Users/me/Projects")
-        #expect(harness.sent.isEmpty)
+        #expect(harness.settings.defaultCwd == folder.path)
+        #expect(harness.edits.isEmpty)
 
-        harness.settings.taskModelPresets.balanced = PickyTaskModelPresetSetting(modelPattern: "anthropic/claude-opus-5-5", thinkingLevel: .medium)
-        await harness.mirror.settingsDidSave()
-        #expect(harness.sent.last?.value == .object(["mainAgent.taskModelPresets": .object([
+        try await harness.save { $0.taskModelPresets.balanced = PickyTaskModelPresetSetting(modelPattern: "anthropic/claude-opus-5-5", thinkingLevel: .medium) }
+        #expect(harness.values(of: harness.edits.last) == ["mainAgent.taskModelPresets": .object([
             "fast": fast,
             "balanced": .object([
                 "model": .object(["provider": .string("anthropic"), "id": .string("claude-opus-5-5")]),
                 "thinking": .string("medium"),
             ]),
-        ])]))
+        ])])
     }
 
     /// The daemon would keep its default for an empty folder; the app hands over its workspace instead.
-    @Test func handsOverTheDefaultWorkspaceInsteadOfAnEmptyFolder() async {
-        let harness = MirrorHarness()
-        harness.settings.defaultCwd = "  "
+    @Test func handsOverTheDefaultWorkspaceInsteadOfAnEmptyFolder() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        try harness.writeCopy { $0.defaultCwd = "  " }
 
         await harness.mirror.connected()
         await harness.mirror.receive(harness.freshDaemon())
 
-        guard case .object(let seeded) = harness.sent.last?.value else {
-            Issue.record("seed carried no values")
-            return
-        }
+        let seeded = try #require(harness.values(of: harness.sent.last))
         let workspace = PickySettings.defaults(seedDefaultWorkspace: false).defaultCwd
         #expect(!workspace.isEmpty)
         #expect(seeded["pickleAgent.defaultCwd"] == .string(workspace))
-    }
-
-    /// After a downgrade the daemon may hold values a newer build stored. A
-    /// save that did not touch those settings must not replace them.
-    @Test func leavesValuesThisAppCannotReadAloneWhenOtherSettingsChange() async {
-        let harness = MirrorHarness()
-        var daemon = PickyCoreSettingsMapping.values(from: harness.settings)
-        daemon["mainAgent.thinkingLevel"] = .string("ultra")
-        daemon["mainAgent.disabledBuiltinTools"] = .array([.string("newer_tool"), .string("picky_screen_overlay")])
-        await harness.mirror.receive(harness.daemonSnapshot(revision: 1, daemon))
-
-        harness.settings.mainAgentFastMode.toggle()
-        await harness.mirror.settingsDidSave()
-
-        #expect(harness.sent.map(\.type) == [.updateCoreSettings])
-        #expect(harness.sent.last?.value == .object(["mainAgent.fastMode": .bool(harness.settings.mainAgentFastMode)]))
     }
 }

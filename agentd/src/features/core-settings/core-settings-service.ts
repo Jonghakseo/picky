@@ -21,8 +21,15 @@ export interface CoreSettingsUpdateResult {
   failures: CoreSettingsApplyFailure[];
 }
 
-export function coreSettingsSnapshotEvent(snapshot: CoreSettingsSnapshot): EventPayload {
-  return { type: "coreSettingsSnapshot", revision: snapshot.revision, settings: snapshot.settings, unsetKeys: snapshot.unsetKeys };
+/** `commandId`: the seed or update command whose result this snapshot reports. */
+export function coreSettingsSnapshotEvent(snapshot: CoreSettingsSnapshot, commandId?: string): EventPayload {
+  return {
+    type: "coreSettingsSnapshot",
+    revision: snapshot.revision,
+    settings: snapshot.settings,
+    unsetKeys: snapshot.unsetKeys,
+    ...(commandId ? { commandId } : {}),
+  };
 }
 
 /**
@@ -52,7 +59,7 @@ export class CoreSettingsService {
   }
 
   /** The Mac app's one-time hand-over of its copy. Returns false, changing nothing, when every key was already set. */
-  seed(values: Record<string, unknown>): Promise<boolean> {
+  seed(values: Record<string, unknown>, commandId?: string): Promise<boolean> {
     return this.enqueue(async () => {
       const before = this.store.snapshot();
       const result = await this.store.seed(values);
@@ -62,18 +69,18 @@ export class CoreSettingsService {
       }
       const after = this.store.snapshot();
       await this.deps.apply(after.settings, before.settings);
-      this.deps.broadcast(coreSettingsSnapshotEvent(after));
+      this.deps.broadcast(coreSettingsSnapshotEvent(after, commandId));
       return true;
     });
   }
 
-  update(patch: CoreSettingsPatch): Promise<CoreSettingsUpdateResult> {
+  update(patch: CoreSettingsPatch, commandId?: string): Promise<CoreSettingsUpdateResult> {
     return this.enqueue(async () => {
       const before = this.store.snapshot();
       const after = await this.store.update(patch);
       const changed = after.revision !== before.revision;
       const failures = changed ? await this.deps.apply(after.settings, before.settings) : [];
-      if (changed) this.deps.broadcast(coreSettingsSnapshotEvent(after));
+      if (changed) this.deps.broadcast(coreSettingsSnapshotEvent(after, commandId));
       return { snapshot: after, changed, failures };
     });
   }

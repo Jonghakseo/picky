@@ -118,7 +118,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
     await handlers.setPickySettings({ ...base, id: "c1", type: "setPickySettings", key: "mainAgent.fastMode", value: true, toggle: true });
 
     expect(acks).toEqual([{ key: "mainAgent.fastMode", value: true, persisted: true, applied: true, restartRequired: false, revision: 2 }]);
-    expect(broadcast).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: { ...values, "mainAgent.fastMode": true }, unsetKeys: [] }]);
+    expect(broadcast).toEqual([{ type: "coreSettingsSnapshot", revision: 2, settings: { ...values, "mainAgent.fastMode": true }, unsetKeys: [], commandId: "c1" }]);
     expect(appRequests).toEqual([]);
   });
 

@@ -38,7 +38,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// Mirrors the settings the primary daemon owns into `settingsStore` (docs/multi-platform-plan.md 5.3).
     private var coreSettingsMirror: PickyCoreSettingsMirror?
     private var coreSettingsMirrorTask: Task<Void, Never>?
-    private var coreSettingsSaveObserver: NSObjectProtocol?
     private var hubWindowController: PickyHubWindowController?
     private let settingsStore = PickySettingsStore()
     /// Captured before anything can write settings: no settings file means this is
@@ -651,11 +650,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// The router forwards `.connected` only for the primary daemon, after the
     /// app's capabilities are registered, so the mirror may seed right away.
     private func wireCoreSettingsMirror(on router: PickyAgentClientRouter) {
-        let mutationCoordinator = settingsMutationCoordinator
         let mirror = PickyCoreSettingsMirror(
             sendCommand: { [router] in try await router.send($0) },
+            sendEdit: { [router] in try await router.sendAwaitingError($0, timeout: 5.0, requireAcknowledgement: true) },
             loadSettings: { [settingsStore] in settingsStore.load() },
-            persist: { mutation in _ = try await mutationCoordinator.applyPatch(mutation) }
+            persistence: settingsPersistence
         )
         coreSettingsMirror = mirror
         coreSettingsMirrorTask = Task { @MainActor [weak mirror] in
@@ -664,15 +663,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 switch event {
                 case .connected:
                     await mirror.connected()
+                case .disconnected:
+                    mirror.disconnected()
                 case .protocolEvent(let envelope):
                     if case .coreSettingsSnapshot(let snapshot) = envelope.event { await mirror.receive(snapshot) }
                 default:
                     break
                 }
             }
-        }
-        coreSettingsSaveObserver = NotificationCenter.default.addObserver(forName: .pickySettingsDidSave, object: nil, queue: .main) { [weak mirror] _ in
-            Task { @MainActor in await mirror?.settingsDidSave() }
         }
     }
 

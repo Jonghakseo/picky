@@ -91,12 +91,15 @@ export const coreSettingsEventSchemas = [
    * The daemon's core settings, sent to the client that asked and to every
    * client after a change. `settings` always holds every key; `unsetKeys` lists
    * the keys no client has set, which hold the daemon's default until the Mac
-   * app hands over its copy.
+   * app hands over its copy. `commandId` names the seed or update command whose
+   * result this is, also when it changed nothing, so a client can tell when the
+   * daemon has taken its edit.
    */
   EventBaseSchema.extend({
     type: z.literal("coreSettingsSnapshot"),
     settings: CoreSettingsValuesSchema,
     unsetKeys: z.array(CoreSettingKeySchema),
     revision: z.number().int().nonnegative(),
+    commandId: z.string().optional(),
   }),
 ] as const;

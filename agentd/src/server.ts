@@ -34,7 +34,7 @@ import { SettingsControlBroker, SettingsControlError } from "./features/settings
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
-import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
+import { CORE_SETTINGS_UNAVAILABLE_MESSAGE, CoreSettingsService } from "./features/core-settings/core-settings-service.js";
 import { isCliCoreSettingKey } from "./features/core-settings/cli-exposure.js";
 import { applyCoreSettings, type CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { DebugControlBroker, DebugControlError } from "./features/debug/debug-control-broker.js";
@@ -976,20 +976,24 @@ export class AgentdServer {
   }
 
   /**
-   * The primary daemon owns external CLI creation, but the preference belongs
-   * to Picky.app. A missing, invalid, or timed-out app reply must not block
-   * creation, because older app versions do not expose this key.
+   * On the primary daemon, core keys come from its own store. The app no
+   * longer answers for them, so this waits for the app's first hand-over and
+   * throws when none arrives. Other keys are asked of the app.
    */
-  /** Core settings come from the daemon's store once seeded; until then the app answers, as before step 1c. */
   private async readSettingValue(key: string): Promise<unknown> {
     if (this.coreSettings && isCliCoreSettingKey(key)) {
-      await this.coreSettings.ready;
-      const settings = this.coreSettings.snapshot().settings;
-      if (settings) return settings[key];
+      const settings = await this.coreSettings.valuesWhenSeeded();
+      if (!settings) throw new SettingsControlError("APP_SETTINGS_CONTROL_UNAVAILABLE", CORE_SETTINGS_UNAVAILABLE_MESSAGE);
+      return settings[key];
     }
     return (await this.settingsControl.request({ action: "get", key })).value;
   }
 
+  /**
+   * The primary daemon owns external CLI creation, but the preference belongs
+   * to Picky.app. A missing, invalid, or timed-out app reply must not block
+   * creation, because older app versions do not expose this key.
+   */
   private async newPicklesCompletionDefault(key: string, channel: string): Promise<boolean> {
     try {
       const value = await this.readSettingValue(key);

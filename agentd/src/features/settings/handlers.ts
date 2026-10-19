@@ -1,9 +1,9 @@
 import type { WebSocket } from "ws";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
 import { coreSettingMetadata, coreSettingPatch, CORE_SETTING_CLI_ENTRIES, isCliCoreSettingKey } from "../core-settings/cli-exposure.js";
-import type { CoreSettingsService } from "../core-settings/core-settings-service.js";
+import { CORE_SETTINGS_UNAVAILABLE_MESSAGE, type CoreSettingsService } from "../core-settings/core-settings-service.js";
 import type { CoreSettingsValues } from "../core-settings/schema.js";
-import type { SettingsControlBroker } from "./settings-control-broker.js";
+import { SettingsControlError, type SettingsControlBroker } from "./settings-control-broker.js";
 
 export type SettingsCommandType =
   | "listPickySettings"
@@ -14,7 +14,8 @@ export type SettingsCommandType =
 /**
  * What the settings slice needs from the server: the requesting socket, the
  * broker that round-trips to the Picky app, a way to answer that socket, and,
- * on the primary daemon, the core settings it answers itself. Nothing here
+ * on the primary daemon, the core settings it answers itself (`coreSeedWaitMs`
+ * overrides how long a request waits for the app's first hand-over). Nothing here
  * reaches the session supervisor.
  */
 export interface SettingsFeatureContext {
@@ -22,6 +23,7 @@ export interface SettingsFeatureContext {
   settingsControl: Pick<SettingsControlBroker, "request" | "complete">;
   send: (socket: WebSocket, event: EventPayload) => void;
   coreSettings?: CoreSettingsService;
+  coreSeedWaitMs?: number;
 }
 
 // The order `picky settings-list` printed before the core keys moved to the daemon.
@@ -37,12 +39,15 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
   const ack = (commandId: string, result: Record<string, unknown>) => {
     ctx.send(ctx.socket, { type: "pickySettingsAck", commandId, result });
   };
-  // Core keys are the daemon's once the app has seeded them. Before that, the
-  // app still answers for them, exactly as before step 1c.
-  const seededCoreSettings = async (): Promise<CoreSettingsValues | undefined> => {
-    if (!ctx.coreSettings) return undefined;
-    await ctx.coreSettings.ready;
-    return ctx.coreSettings.snapshot().settings;
+  // On the primary daemon the core keys are the daemon's. The app no longer
+  // answers for them, so a request that arrives before the app's first
+  // hand-over waits for it instead of falling back to the app.
+  const seededCoreSettings = (): Promise<CoreSettingsValues | undefined> =>
+    ctx.coreSettings ? ctx.coreSettings.valuesWhenSeeded(ctx.coreSeedWaitMs) : Promise.resolve(undefined);
+  const requireCoreSettings = async (): Promise<CoreSettingsValues> => {
+    const core = await seededCoreSettings();
+    if (!core) throw new SettingsControlError("APP_SETTINGS_CONTROL_UNAVAILABLE", CORE_SETTINGS_UNAVAILABLE_MESSAGE);
+    return core;
   };
   return {
     listPickySettings: async (command) => {
@@ -60,16 +65,16 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
       ack(command.id, { entries });
     },
     getPickySettings: async (command) => {
-      const core = isCliCoreSettingKey(command.key) ? await seededCoreSettings() : undefined;
-      if (core && isCliCoreSettingKey(command.key)) {
+      if (ctx.coreSettings && isCliCoreSettingKey(command.key)) {
+        const core = await requireCoreSettings();
         ack(command.id, { key: command.key, value: core[command.key] });
         return;
       }
       ack(command.id, await ctx.settingsControl.request({ action: "get", key: command.key, caller: command.caller }));
     },
     setPickySettings: async (command) => {
-      const core = isCliCoreSettingKey(command.key) ? await seededCoreSettings() : undefined;
-      if (core && ctx.coreSettings && isCliCoreSettingKey(command.key)) {
+      if (ctx.coreSettings && isCliCoreSettingKey(command.key)) {
+        const core = await requireCoreSettings();
         const { patch } = coreSettingPatch({
           key: command.key,
           value: command.value,

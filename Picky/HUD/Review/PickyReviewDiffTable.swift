@@ -794,7 +794,10 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             return false
         })
         if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
-        if isSplit { redrawPinnedContent(includingLines: true) }
+        // A wider or narrower clip moves the visible edges even when the column
+        // keeps its width (code longer than the view), so pinned content such as
+        // the header's Viewed checkbox must be redrawn at the new edge.
+        redrawPinnedContent(includingLines: isSplit)
     }
 
     @objc private func clipBoundsChanged() {
@@ -820,6 +823,19 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
                 $0.needsLayout = true
             }
         }
+        // The sticky copy of a file header floats outside the clip view, where
+        // the row enumeration above does not reach.
+        for view in scrollView.subviews where view !== scrollView.contentView && !(view is NSScroller) {
+            markPinnedContentDirty(in: view)
+        }
+    }
+
+    private func markPinnedContentDirty(in view: NSView) {
+        if view is PickyReviewFlippedView || view is NSTableRowView {
+            view.needsDisplay = true
+            view.needsLayout = true
+        }
+        view.subviews.forEach(markPinnedContentDirty(in:))
     }
 
     private func updateCurrentPath() {

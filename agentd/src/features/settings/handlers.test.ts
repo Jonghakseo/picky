@@ -141,7 +141,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
   });
 
   it("answers a core key request made before the app's first hand-over from the daemon, without asking the app", async () => {
-    const { handlers, acks, appRequests, coreSettings } = await harness({ seeded: false, coreSeedWaitMs: 5000 });
+    const { handlers, acks, appRequests, coreSettings } = await harness({ seeded: false, coreSeedWaitMs: 1000 });
     const get = handlers.getPickySettings({ ...base, id: "c1", type: "getPickySettings", key: "mainAgent.model" });
     const set = handlers.setPickySettings({ ...base, id: "c2", type: "setPickySettings", key: "mainAgent.fastMode", value: true });
     await coreSettings.seed(values);
@@ -166,7 +166,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
     await early.handlers.listPickySettings({ ...base, id: "c1", type: "listPickySettings" });
     expect((early.acks[0]?.entries as unknown[]).length).toBe(3);
 
-    const waiting = await harness({ seeded: false, coreSeedWaitMs: 5000 });
+    const waiting = await harness({ seeded: false, coreSeedWaitMs: 1000 });
     const list = waiting.handlers.listPickySettings({ ...base, id: "c2", type: "listPickySettings" });
     await waiting.coreSettings.seed(values);
     await list;

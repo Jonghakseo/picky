@@ -288,6 +288,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
         lastBubbleRect = bubbleRect
 
         let textWidth = max(0, bubbleRect.width - 2 * Metrics.horizontalPadding)
+        markdownView.measurementWidth = metrics.measurementWidth
         markdownView.frame = NSRect(
             x: bubbleRect.minX + Metrics.horizontalPadding,
             y: bubbleRect.minY + Metrics.verticalPadding,
@@ -379,7 +380,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
     /// identical at both widths. The second measure was pure thrash against
     /// the content view's per-width cache — eliminating it halves the
     /// surface-initiated measurement count.
-    private func bubbleMetrics(rootWidth: CGFloat) -> (bubbleWidth: CGFloat, bubbleHeight: CGFloat, textHeight: CGFloat) {
+    private func bubbleMetrics(rootWidth: CGFloat) -> (bubbleWidth: CGFloat, bubbleHeight: CGFloat, textHeight: CGFloat, measurementWidth: CGFloat) {
         let bubbleCap = max(0, min(maxBubbleWidth, rootWidth) - timestampAccessory.reservedWidth)
         let interiorCap = max(0, bubbleCap - 2 * Metrics.horizontalPadding)
         let textSize = measuredTextContentSize(forWidth: interiorCap)
@@ -387,7 +388,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
         let bubbleWidth = min(bubbleCap, contentWidth + 2 * Metrics.horizontalPadding)
         let textHeight = ceil(textSize.height)
         let bubbleHeight = textHeight + 2 * Metrics.verticalPadding
-        return (bubbleWidth, bubbleHeight, textHeight)
+        return (bubbleWidth, bubbleHeight, textHeight, interiorCap)
     }
 
     private func measuredTextContentSize(forWidth width: CGFloat) -> NSSize {

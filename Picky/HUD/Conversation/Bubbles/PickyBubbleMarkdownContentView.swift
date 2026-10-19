@@ -72,6 +72,15 @@ final class PickyBubbleMarkdownContentView: NSView {
     /// pick a sentinel value safely.
     private var lastMarkdown: String?
 
+    /// Width the parent surface measured this content at. The surface frames
+    /// the view at the narrower width the content reported, but reserves the
+    /// height measured here, so blocks must keep these sizes. Re-measuring at
+    /// the frame width can wrap a table one line taller and push the text
+    /// after it below the bubble.
+    var measurementWidth: CGFloat? {
+        didSet { if measurementWidth != oldValue { needsLayout = true } }
+    }
+
     var onOpenAsReport: (() -> Void)? {
         didSet { blockViews.forEach { $0.onOpenAsReport = onOpenAsReport } }
     }
@@ -236,7 +245,7 @@ final class PickyBubbleMarkdownContentView: NSView {
 
     override func layout() {
         super.layout()
-        let measurement = measurement(forWidth: bounds.width)
+        let measurement = measurement(forWidth: max(bounds.width, measurementWidth ?? 0))
         guard measurement.blockSizes.count == blockViews.count else { return }
         let gaps = blockGaps()
         guard gaps.count == blockViews.count else { return }

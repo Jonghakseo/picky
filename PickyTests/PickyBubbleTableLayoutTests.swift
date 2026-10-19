@@ -105,6 +105,40 @@ struct PickyBubbleTableLayoutTests {
         }
     }
 
+    /// The bubble reserves the height it measured at its full interior width,
+    /// then frames the markdown at the narrower width the content reported.
+    /// Text after a table must still sit inside the painted bubble at that
+    /// narrower width; a table that re-wrapped taller used to push the closing
+    /// paragraph below the bubble.
+    @Test func textAfterATableStaysInsideTheBubble() {
+        let markdown = """
+        머지 가능한 PR은 #5755 하나이고, 아카이브 후보는 없어요. 직전 점검과 비교하면 #5897 피클이 새로 들어왔어요.
+
+        **머지 가능:** #5755 "헤이비디 오프라인 쿠폰 활성·비활성 지원". SpaceTime52가 승인했어요.
+
+        | PR | 피클 | 막힌 이유 |
+        |---|---|---|
+        | #5897 | GA codegen Nullable 출력 수정 (신규) | HiCreatrip과 사람 리뷰어 승인 없음, CI 진행 중 |
+        | #5826 | FCM 푸시 이미지 표시 PR | 사람 리뷰어 승인 필요 |
+        | #5785 | 뉴스피드 전체 제거 리서치·PR 준비 | CI 실패 (`Backward Compatibility Check`) |
+        | #5762 | 이탈리아 문자전송 핫픽스 | HiCreatrip 승인 필요 (사람 리뷰어 2명은 승인함) |
+        | #5696 | ct cli 가드레일 | draft, HiCreatrip과 사람 리뷰어 승인 없음 |
+
+        머지와 아카이브는 실행하지 않았어요.
+        """
+        for width in stride(from: CGFloat(320), through: 900, by: 1) {
+            let surface = layoutSurface(markdown: markdown, width: width)
+            let bubble = surface.lastBubbleRect
+            for view in visibleTextViews(in: surface) {
+                let frame = view.convert(view.bounds, to: surface)
+                #expect(
+                    frame.maxY <= bubble.maxY + 0.5,
+                    "width \(width): text at y=\(frame.maxY) is below the bubble bottom \(bubble.maxY)"
+                )
+            }
+        }
+    }
+
     @Test func alignedDelimiterRowsParseAsTablesWithTheirAlignment() {
         let blocks = PickyReportMarkdownRenderer().blocks(from: """
         | # | Name | Cost |
@@ -176,6 +210,15 @@ struct PickyBubbleTableLayoutTests {
             if let match = firstView(of: type, in: subview) { return match }
         }
         return nil
+    }
+
+    private func visibleTextViews(in root: NSView) -> [NSView] {
+        guard !root.isHidden else { return [] }
+        var views: [NSView] = []
+        if let field = root as? NSTextField, !field.stringValue.isEmpty { views.append(field) }
+        if let text = root as? NSTextView, !text.string.isEmpty { views.append(text) }
+        for subview in root.subviews { views.append(contentsOf: visibleTextViews(in: subview)) }
+        return views
     }
 
     private func visibleTextFields(in root: NSView) -> [NSTextField] {

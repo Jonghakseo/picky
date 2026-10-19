@@ -838,11 +838,22 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !Self.isRunningUnitTests else { return .terminateNow }
-        guard settingsPersistence.hasPendingWork else { return .terminateNow }
+        let coreSettings = coreSettingsMirror
+        guard settingsPersistence.hasPendingWork || coreSettings?.hasUndeliveredEdits == true else { return .terminateNow }
         _ = settingsTerminationDrain.beginRace(
             drain: { [settingsPersistence] completion in
                 settingsPersistence.drain { result in
-                    completion((try? result.get()) != nil)
+                    guard (try? result.get()) != nil else {
+                        completion(false)
+                        return
+                    }
+                    // Edits saved just before quitting still go to the daemon that owns
+                    // them. Best effort only: a daemon that does not answer never keeps
+                    // Picky from quitting.
+                    Task { @MainActor in
+                        await coreSettings?.deliverEdits(within: 1.5)
+                        completion(true)
+                    }
                 }
             },
             scheduleTimeout: { completion in

@@ -130,6 +130,8 @@ final class PickyCoreSettingsMirror {
         var value: JSONValue
         /// The update command carrying this value; nil until it is sent.
         var commandID: String?
+        /// The daemon acknowledged that command, so it has stored the value.
+        var acknowledged = false
     }
 
     private let sendCommand: (PickyCommandEnvelope) async throws -> Void
@@ -176,25 +178,69 @@ final class PickyCoreSettingsMirror {
     /// Edits in flight on the lost connection are sent again on the next one.
     func disconnected() {
         isConnected = false
-        for key in pendingEdits.keys { pendingEdits[key]?.commandID = nil }
+        for key in pendingEdits.keys {
+            pendingEdits[key]?.commandID = nil
+            pendingEdits[key]?.acknowledged = false
+        }
+    }
+
+    /// Whether an edit saved in this app is still on its way to a connected daemon.
+    var hasUndeliveredEdits: Bool {
+        isConnected && pendingEdits.values.contains { !$0.acknowledged }
+    }
+
+    /// Quitting: gives edits saved just before a short time to reach the
+    /// daemon, which stores them before it acknowledges. Without a connection
+    /// nothing waits; those edits are lost, as for edits made while the daemon
+    /// is away.
+    func deliverEdits(within seconds: TimeInterval) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        Task { await sendPendingEdits() }
+        while hasUndeliveredEdits, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
     }
 
     func receive(_ snapshot: PickyCoreSettingsSnapshot) async {
-        guard snapshot.revision >= lastRevision else { return }
+        // The snapshot an edit's own update produced shows the daemon took it,
+        // even if a newer snapshot overtook it; from here on the daemon decides
+        // those keys.
+        let settled = settleEdits(carriedBy: snapshot.commandId)
+        guard snapshot.revision >= lastRevision else {
+            // The newer snapshot already seen skipped these keys while they were pending.
+            await mirrorDaemonValues(only: settled)
+            return
+        }
         lastRevision = snapshot.revision
         daemon = snapshot
-        // The snapshot an edit's own update produced holds that edit, or the
-        // daemon's answer to it; from here on the daemon decides those keys.
-        if let commandID = snapshot.commandId {
-            pendingEdits = pendingEdits.filter { $0.value.commandID != commandID }
-        }
         if !snapshot.unsetKeys.isEmpty, !handedOver {
-            handedOver = true
-            await send(.seedCoreSettings(PickyCoreSettingsMapping.values(from: loadSettings())), label: "seed")
+            await handOver()
         }
         await mirrorDaemonValues()
         // An edit whose send failed is tried again whenever the daemon speaks.
         await sendPendingEdits()
+    }
+
+    private func settleEdits(carriedBy commandID: String?) -> Set<String> {
+        guard let commandID else { return [] }
+        let settled = keys(carriedBy: commandID)
+        for key in settled { pendingEdits.removeValue(forKey: key) }
+        return settled
+    }
+
+    /// Hands the app's copy over once per connection. A hand-over the daemon
+    /// did not store is tried again with the next snapshot, so the daemon does
+    /// not keep running on its defaults for the rest of the connection.
+    private func handOver() async {
+        handedOver = true
+        let command = PickyCommandEnvelope.seedCoreSettings(PickyCoreSettingsMapping.values(from: loadSettings()))
+        do {
+            guard let rejection = try await sendEdit(command) else { return }
+            pickySessionLog("core settings hand-over rejected code=\(rejection.code)")
+        } catch {
+            pickySessionLog("core settings hand-over not delivered error=\(error)")
+        }
+        handedOver = false
     }
 
     /// A settings.json write finished. The core values it changed are edits
@@ -240,7 +286,10 @@ final class PickyCoreSettingsMirror {
         let command = PickyCommandEnvelope.updateCoreSettings(unsent.mapValues(\.value))
         for key in unsent.keys { pendingEdits[key]?.commandID = command.id }
         do {
-            guard let rejection = try await sendEdit(command) else { return }
+            guard let rejection = try await sendEdit(command) else {
+                for key in keys(carriedBy: command.id) { pendingEdits[key]?.acknowledged = true }
+                return
+            }
             // A newer edit of the same key replaced its entry and is not part of this command.
             let rejected = keys(carriedBy: command.id)
             pickySessionLog("core settings edit rejected code=\(rejection.code) keys=\(rejected.sorted())")

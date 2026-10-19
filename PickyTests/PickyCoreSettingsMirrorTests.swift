@@ -235,6 +235,72 @@ struct PickyCoreSettingsMirrorTests {
         #expect(harness.settings.mainAgentFastMode == false)
     }
 
+    /// A hand-over the daemon could not store (its settings file could not be
+    /// written) is tried again, instead of leaving the daemon on its defaults
+    /// for the rest of the connection.
+    @Test func triesTheHandOverAgainWhenTheDaemonDidNotStoreIt() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        harness.answerEdit = { command in PickyErrorEvent(code: "bad_message", message: "No space left", commandId: command.id) }
+        let seeds = { harness.sent.filter { $0.type == .seedCoreSettings }.count }
+        await harness.mirror.connected()
+
+        await harness.mirror.receive(harness.freshDaemon())
+        await harness.mirror.receive(harness.freshDaemon())
+        #expect(seeds() == 2)
+
+        harness.answerEdit = { _ in nil }
+        await harness.mirror.receive(harness.freshDaemon())
+        await harness.mirror.receive(harness.freshDaemon())
+        #expect(seeds() == 3)
+    }
+
+    /// The daemon sends an edit's own snapshot before any later one today, but
+    /// the mirror must not depend on it: an edit settled by a snapshot that
+    /// arrives late still gives the key back to the newest daemon value.
+    @Test func settlesAnEditWhoseSnapshotArrivesAfterANewerOne() async throws {
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        let base = harness.values()
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: base))
+        try await harness.save { $0.mainAgentFastMode = true }
+        let edit = try #require(harness.edits.last)
+
+        // The CLI turns fast mode off right after the daemon took the edit (revision 2),
+        // and that newer snapshot arrives first, while the edit is still pending.
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 3, settings: base.with("mainAgent.fastMode", .bool(false))))
+        #expect(harness.settings.mainAgentFastMode)
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 2, settings: base.with("mainAgent.fastMode", .bool(true)), commandId: edit.id))
+
+        #expect(harness.settings.mainAgentFastMode == false)
+        #expect(!harness.mirror.hasUndeliveredEdits)
+    }
+
+    @Test func deliversAnEditSavedJustBeforeQuittingWhileConnected() async throws {
+        struct Unreachable: Error {}
+        let harness = try MirrorHarness()
+        defer { harness.removeFiles() }
+        await harness.mirror.connected()
+        await harness.mirror.receive(PickyCoreSettingsSnapshot(revision: 1, settings: harness.values()))
+        harness.answerEdit = { _ in throw Unreachable() }
+        try await harness.save { $0.mainAgentModelPattern = "app/edit" }
+        #expect(harness.mirror.hasUndeliveredEdits)
+
+        harness.answerEdit = { _ in nil }
+        await harness.mirror.deliverEdits(within: 1)
+
+        #expect(!harness.mirror.hasUndeliveredEdits)
+        #expect(harness.values(of: harness.edits.last) == ["mainAgent.model": .string("app/edit")])
+
+        // Without a connection quitting does not wait; the edit is lost, as decided.
+        harness.mirror.disconnected()
+        try await harness.save { $0.mainAgentModelPattern = "offline/edit" }
+        let started = Date()
+        await harness.mirror.deliverEdits(within: 1)
+        #expect(Date().timeIntervalSince(started) < 0.5)
+    }
+
     @Test func ignoresAnOlderSnapshotUntilTheNextConnection() async throws {
         let harness = try MirrorHarness()
         defer { harness.removeFiles() }
@@ -309,7 +375,9 @@ struct PickyCoreSettingsMirrorTests {
         ])
         let folder = harness.root.appendingPathComponent("Projects", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // A level only a newer build understands reads as automatic and stays in the daemon.
+        // A level only a newer build understands reads as automatic. It stays in the daemon until
+        // this app edits the Task models, which sends only the levels it can read: the same known
+        // downgrade limitation as tool names this app does not know.
         let daemon = harness.values()
             .with("mainAgent.taskModelPresets", .object(["fast": fast, "powerful": .object(["thinking": .string("ultra")])]))
             .with("pickleAgent.defaultCwd", .string(folder.path))

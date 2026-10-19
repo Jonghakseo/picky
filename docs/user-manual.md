@@ -967,7 +967,7 @@ An archived or detached Pickle can be renamed without resuming it. If Picky cann
 
 #### CLI settings control
 
-`picky settings-list`, `picky settings-get <key>`, and `picky settings-set <key> <value>` read and change a small allowlisted subset of Picky settings while Picky.app is running (the commands fail with a clear error when the app is not connected). The current keys are:
+`picky settings-list`, `picky settings-get <key>`, and `picky settings-set <key> <value>` read and change a small allowlisted subset of Picky settings while Picky is running. Picky's daemon answers the agent, Pickle, and notification keys; the dock and cursor keys go to the app and fail with a clear error when it is not connected. The current keys are:
 
 | Key | Type | Notes |
 | --- | --- | --- |

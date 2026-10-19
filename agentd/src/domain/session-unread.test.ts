@@ -56,13 +56,21 @@ describe("unreadAfterCommit", () => {
   });
 
   describe("after a daemon restart", () => {
-    it.each([
-      ["settled", "completed" as const],
-      ["a question", "waiting_for_input" as const],
-    ])("keeps the saved mark when the restart placeholder resolves to %s with the same finished cycle", (_label, status) => {
-      const proposed = { status, lastSummary: "done", asyncWorkSummary: summary("cycle-1", "completed") };
+    it("keeps the saved mark when the restart placeholder resolves to the outcome of the same finished cycle", () => {
+      const proposed = { status: "completed" as const, lastSummary: "done", asyncWorkSummary: summary("cycle-1", "completed") };
       expect(unreadAfterCommit(restartPlaceholder(), { ...proposed, unread: undefined })).toBeUndefined();
       expect(unreadAfterCommit(restartPlaceholder(true), { ...proposed, unread: true })).toBe(true);
+    });
+
+    it("marks a question that arrives after the restart as a new result", () => {
+      const proposed = { status: "waiting_for_input" as const, lastSummary: "ask", asyncWorkSummary: summary("cycle-1", "completed") };
+      expect(unreadAfterCommit(restartPlaceholder(), proposed)).toBe(true);
+    });
+
+    it("marks a failure when the placeholder had no finished cycle", () => {
+      const placeholder = { status: "blocked" as const, lastSummary: ASYNC_RESTART_SUMMARY, asyncWorkSummary: summary() };
+      const proposed = { status: "failed" as const, lastSummary: "boom", asyncWorkSummary: summary() };
+      expect(unreadAfterCommit(placeholder, proposed)).toBe(true);
     });
 
     it("marks the session unread when the placeholder resolves with a newly finished cycle", () => {

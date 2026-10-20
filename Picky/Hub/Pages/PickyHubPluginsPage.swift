@@ -126,7 +126,7 @@ struct PickyHubPluginsPage: View {
                     if let kind = section.installedKind {
                         pluginsSection(kind, scrollProxy: proxy)
                     } else if section == .memory {
-                        PickyHubMemorySection(model: memory, catalog: catalog)
+                        PickyHubMemorySection(model: memory, catalog: catalog, modalHost: modalHost)
                     } else {
                         PickyHubMcpServersSection(model: mcpServers)
                     }

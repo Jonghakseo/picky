@@ -12,21 +12,28 @@ and are unit-tested in `PickyTests/PickyProjectionOwnershipLedgerTests.swift`.
 
 ```text
 Picky.app
-  ├─ primary daemon   127.0.0.1:17631   PICKY_AGENTD_MODE=primary (default)
-  │     hosts: main Picky agent, CLI/external Pickles, handoff/pinned Pickles,
-  │            settings/dock-group/push-to-talk bridges, Pi OAuth, package ops
-  └─ child daemon ×N  random port       PICKY_AGENTD_MODE=child
-        hosts: exactly one manual Pickle, bound to that Pickle's workspace cwd
+  └─ Host             random port       agentd/src/host (dist/host/index.js); no Pi SDK
+        ├─ primary daemon   127.0.0.1:17631   PICKY_AGENTD_MODE=primary (default)
+        │     hosts: main Picky agent, CLI/external Pickles, handoff/pinned Pickles,
+        │            settings/dock-group/push-to-talk bridges, Pi OAuth, package ops
+        └─ child daemon ×N  random port       PICKY_AGENTD_MODE=child
+              hosts: exactly one manual Pickle, bound to that Pickle's workspace cwd
 ```
+
+The app launches the Host with the environment it builds for the primary. The Host
+starts the primary with that environment unchanged and builds each child's from it
+(`agentd/src/host/environment.ts`). Since step 2b of `docs/multi-platform-plan.md` the
+app no longer launches daemons itself, but it still connects to each of them directly.
 
 | Env var | Primary | Child |
 |---|---|---|
 | `PICKY_AGENTD_TOKEN` | shared bearer token | same token |
 | `PICKY_AGENTD_PORT` | fixed (17631) | omitted; child binds a random port |
-| `PICKY_AGENTD_PARENT_PID` | app pid, daemon exits with the app | same |
+| `PICKY_AGENTD_PARENT_PID` | app pid, daemon exits with the app | same; daemons watch the app, not the Host, so a Host crash leaves them running |
+| `PICKY_AGENTD_READY_FD` | set by the Host: the ready line also goes to fd 3 | set by the Host: the ready line goes only to fd 3, nothing on stdout |
 | `PICKY_AGENTD_SESSION_ID` | – | required; the only session id the child may create |
 | `PICKY_AGENTD_SESSION_CWD` | – | required; initial default cwd |
-| `PICKY_AGENTD_PRIMARY_URL` | – | parsed and logged only; nothing connects to it (reserved in `PickyAgentDaemonLauncher.swift`) |
+| `PICKY_AGENTD_PRIMARY_URL` | – | parsed and logged only; nothing connects to it |
 | `PICKY_APP_SUPPORT_DIR` | app support root | same root; sessions share one store |
 
 `agentd/src/bootstrap.ts` validates the mode. In child mode the session id
@@ -38,16 +45,20 @@ second create throws, so a child can never grow a second session.
 1. The HUD asks `PickySessionListViewModel` to create a manual Pickle. The view
    model calls `PickyManualPickleChildSpawning.spawnManualPickleChild` on the
    router.
-2. `PickyAgentDaemonPool.spawnChild` launches `picky-agentd` in child mode and
-   waits for the `picky-agentd listening on 127.0.0.1:<port>` stdout line. The
-   pool owns the process; it does not retry.
+2. `PickyAgentDaemonPool.spawnChild` asks the Host (`spawnPickleDaemon`, through
+   `PickyHostClient`) with the launch values it reads fresh from settings. The Host
+   starts `picky-agentd` in child mode, waits for its ready line on fd 3 (30 s), and
+   answers with the port and a per-session generation. It allows one live daemon per
+   session, so the pool waits for an earlier released child of the same session to
+   exit first. The pool does not retry.
 3. `PickyAgentClientRouter.spawnChildClient` builds a websocket client for the
    endpoint, registers app capabilities (including `sessionProjectionV2`), and
    starts forwarding events under the owner key `child:<sessionId>`.
 4. Commands addressed to that session id are routed to the child; everything
    else goes to the primary (`connectedClient(for:)`).
-5. `releaseChild` tears the websocket down, terminates the process through the
-   pool, and marks the id retired. A retired id can be respawned with the same
+5. `releaseChild` tears the websocket down, asks the Host to release that
+   generation (`releasePickleDaemon`: the Host checks the generation and signals in
+   one turn, then answers after the real exit), and marks the id retired. A retired id can be respawned with the same
    id (same cwd) after a HUD restart; ownership returns to the child only once
    the pool has actually recreated it.
 
@@ -58,6 +69,17 @@ bridge operation (`forwardPickleCompletionToPrimary` in `agentd/src/bootstrap.ts
 which despite its name does not contact the primary). The app-owned coordinator
 honors the user's Main Picky / macOS destination: it posts the macOS notification
 itself and sends the main agent delivery to the primary.
+
+Daemons inherit the Host's stdout and stderr, whose read end the app holds, so
+their logs reach `Logs/agentd.stdout.log` and `agentd.stderr.log` as before, also
+after a Host restart; the app keeps draining a replaced pipe until EOF. The Host
+records every daemon in `<app support>/Host/daemons.json` as soon as it exists.
+When the primary exits, the Host exits with the same code and leaves children
+running, so the app's launcher restart and failure handling apply as before. A
+restarted Host adopts a recorded daemon only when its `hello.instance` matches the
+recorded pid, mode, and session, terminates one that never became ready, and leaves
+anything it cannot verify alone. On SIGTERM (app quit, update relaunch) it signals
+every daemon at once and kills what is left after 1.5 s.
 
 ## 3. Session projection ownership
 
@@ -105,7 +127,8 @@ App-owned actions, including creating and archiving Pickles, still go through th
 
 | Concern | File |
 |---|---|
-| Child process lifecycle | `Picky/PickyAgentDaemonPool.swift` |
+| Daemon processes, registry, adoption | `agentd/src/host/` (`supervisor.ts`, `adoption.ts`, `registry.ts`), `contracts/host/` |
+| Child lifecycle as the app sees it | `Picky/PickyAgentDaemonPool.swift`, `Picky/PickyHostClient.swift`, `Picky/PickyHostChildSpawner.swift` |
 | Command routing, child client cache, retirement | `Picky/PickyAgentClientRouter.swift` |
 | Ownership and completion rules (pure) | `Picky/Sessions/Projection/PickyProjectionOwnershipLedger.swift` |
 | Mode/env validation, single-use session id | `agentd/src/bootstrap.ts` |

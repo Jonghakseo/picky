@@ -1,0 +1,524 @@
+import { randomUUID } from "node:crypto";
+import type { LogField } from "../local-log.js";
+import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDirectory, type SessionTopology } from "./session-directory.js";
+import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
+
+/** What the relay needs from one client connection. */
+export interface RelayClient {
+  send(text: string): void;
+  close(code: number, reason: string): void;
+  bufferedAmount(): number;
+}
+
+export interface RelayTiming {
+  /** The primary has not reported ready: commands queue this long, then `primaryUnavailable`. */
+  primaryStartingHoldMs: number;
+  /** The upstream a command needs is between sockets while its daemon lives. */
+  linkDownHoldMs: number;
+  /** A child for the command's session is still starting. */
+  childStartingHoldMs: number;
+  /** An upstream that has not completed a client's bootstrap by now no longer holds it up. */
+  bootstrapTimeoutMs: number;
+  backoff?: BackoffOptions;
+}
+
+export const DEFAULT_RELAY_TIMING: RelayTiming = {
+  primaryStartingHoldMs: 120_000,
+  linkDownHoldMs: 10_000,
+  childStartingHoldMs: 35_000,
+  bootstrapTimeoutMs: 30_000,
+};
+
+/** A client that cannot keep up is closed rather than buffered without bound. */
+export const MAX_CLIENT_BUFFERED_BYTES = 64 * 1024 * 1024;
+export const MEMBERSHIP_CHANGED_CLOSE_CODE = 4000;
+export const MEMBERSHIP_CHANGED_REASON = "membership-changed";
+const BACKPRESSURE_CLOSE_CODE = 1013;
+const MAX_REMEMBERED_REQUESTS = 1_024;
+
+export type MembershipRemovalOrigin = "fanout" | "rebootstrap";
+
+export interface RelayHooks {
+  /**
+   * An accepted completion removed sessions clients know. `fanout`: it belongs to this relay's own
+   * registration, so this client's completion reflects it. `rebootstrap`: it does not, so every
+   * client must reconnect and bootstrap again.
+   */
+  onMembershipRemoved(origin: MembershipRemovalOrigin, relay: SessionRelay): void;
+}
+
+export interface SessionRelayOptions {
+  client: RelayClient;
+  directory: SessionDirectory;
+  topology: SessionTopology;
+  connector: UpstreamConnector;
+  hooks: RelayHooks;
+  timing?: Partial<RelayTiming>;
+  log?: (event: string, fields?: Record<string, LogField>) => void;
+}
+
+type Frame = Record<string, unknown>;
+type HoldKind = "primaryStarting" | "primaryLinkDown" | "ownerLinkDown" | "childStarting";
+
+interface Bootstrap {
+  /** The registration id this bootstrap answers; only a completion with this id counts. */
+  id: string;
+  epochs: Set<string>;
+  completed: boolean;
+}
+
+interface Fanout {
+  id: string;
+  /** Upstreams the client's completion still waits for. */
+  awaiting: Set<DaemonId>;
+  done: boolean;
+  timer?: NodeJS.Timeout;
+}
+
+interface LinkEntry {
+  link: UpstreamLink;
+  bootstrap?: Bootstrap;
+}
+
+interface HeldCommand {
+  frame: Frame;
+  text: string;
+  startedAt: number;
+  kind: HoldKind;
+  timer?: NodeJS.Timeout;
+}
+
+type Route = { kind: "send"; entry: LinkEntry } | { kind: "wait"; hold: HoldKind };
+
+const HOLD_ERRORS: Record<HoldKind, { code: string; message: string }> = {
+  primaryStarting: { code: "primaryUnavailable", message: "The primary daemon is not ready." },
+  primaryLinkDown: { code: "primaryUnavailable", message: "The primary daemon is not reachable." },
+  ownerLinkDown: { code: "sessionOwnerUnavailable", message: "The daemon that owns this session is not reachable." },
+  childStarting: { code: "sessionOwnerUnavailable", message: "The daemon for this session did not become ready in time." },
+};
+
+function isRecord(value: unknown): value is Frame {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hostEvent(body: Frame): string {
+  return JSON.stringify({ id: `event-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, timestamp: new Date().toISOString(), ...body });
+}
+
+/**
+ * One session connection's side of the Host's session endpoint (its root path) (docs/multi-platform-plan.md 6.3).
+ * It owns one upstream per live daemon, so every daemon sees this client as its own subscriber with
+ * its own capabilities. Frames pass through as the daemon sent them; only the listed fields of
+ * projection frames are rewritten, and bootstrap completions are merged into one. It never folds.
+ */
+export class SessionRelay {
+  private readonly links = new Map<DaemonId, LinkEntry>();
+  private readonly timing: RelayTiming;
+  private registration?: { id: string; frame: Frame; text: string };
+  /** Every id the relay registered with on some upstream; a stray ack or error for one is swallowed. */
+  private readonly registrationIds = new Set<string>();
+  private readonly ackTrackers = new Map<string, Set<DaemonId>>();
+  private fanout?: Fanout;
+  private readonly requestOrigins = new Map<string, DaemonId>();
+  private held: HeldCommand[] = [];
+  private stopped = false;
+
+  constructor(private readonly options: SessionRelayOptions) {
+    this.timing = { ...DEFAULT_RELAY_TIMING, ...options.timing };
+  }
+
+  /** Opens an upstream to every live daemon. */
+  start(): void {
+    this.reconcile();
+  }
+
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    for (const entry of this.links.values()) entry.link.stop();
+    this.links.clear();
+    for (const item of this.held) if (item.timer) clearTimeout(item.timer);
+    this.held = [];
+    if (this.fanout?.timer) clearTimeout(this.fanout.timer);
+    this.ackTrackers.clear();
+  }
+
+  /** Closes the client's connection with the membership-changed code, so it bootstraps again. */
+  closeForMembershipChange(): void {
+    this.close(MEMBERSHIP_CHANGED_CLOSE_CODE, MEMBERSHIP_CHANGED_REASON);
+  }
+
+  /** Stops the relay and closes the client's connection. A relay that already stopped does nothing. */
+  close(code: number, reason: string): void {
+    if (this.stopped) return;
+    this.stop();
+    this.options.client.close(code, reason);
+  }
+
+  /** The supervisor's view changed (a daemon became ready or exited): match the upstreams to it. */
+  topologyChanged(): void {
+    if (this.stopped) return;
+    this.reconcile();
+  }
+
+  // MARK: Commands from the client
+
+  handleClientMessage(text: string): void {
+    if (this.stopped) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      this.sendError(undefined, "bad_message", "Message is not valid JSON.");
+      return;
+    }
+    if (!isRecord(parsed) || typeof parsed.type !== "string") {
+      this.sendError(typeof (parsed as Frame | null)?.id === "string" ? String((parsed as Frame).id) : undefined, "bad_message", "Message has no command type.");
+      return;
+    }
+    if (parsed.type === "registerAppCapabilities" && typeof parsed.id !== "string") {
+      this.sendError(undefined, "bad_message", "registerAppCapabilities needs an id.");
+      return;
+    }
+    this.dispatch(parsed, text);
+  }
+
+  private dispatch(frame: Frame, text: string): void {
+    const route = this.resolveRoute(frame);
+    if (route.kind === "wait") {
+      this.hold({ frame, text, startedAt: Date.now(), kind: route.hold });
+      return;
+    }
+    this.deliver(frame, text, route.entry);
+  }
+
+  private deliver(frame: Frame, text: string, entry: LinkEntry): void {
+    if (frame.type === "registerAppCapabilities") this.register(frame as Frame & { id: string }, text);
+    else entry.link.send(text);
+  }
+
+  /**
+   * 1. `registerAppCapabilities` fans out. 2. A `complete*` command with a `requestId` goes to the
+   * upstream that delivered that request, before the `sessionId` rule because `completePickleHandoff`
+   * carries the new session's id. 3. A `sessionId` goes to `owner(S)`. 4. Everything else, the primary.
+   */
+  private resolveRoute(frame: Frame): Route {
+    const type = frame.type as string;
+    if (type.startsWith("complete") && typeof frame.requestId === "string") {
+      const origin = this.requestOrigins.get(frame.requestId);
+      const entry = origin === undefined ? undefined : this.links.get(origin);
+      if (entry) return entry.link.ready ? { kind: "send", entry } : { kind: "wait", hold: "ownerLinkDown" };
+      return this.primaryRoute(false);
+    }
+    if (typeof frame.sessionId === "string") return this.sessionRoute(frame.sessionId);
+    return this.primaryRoute(false);
+  }
+
+  private sessionRoute(sessionId: string): Route {
+    const child = this.options.topology.childFor(sessionId);
+    if (child) {
+      const entry = this.links.get(childDaemonId(child.sessionId, child.generation));
+      return entry?.link.ready ? { kind: "send", entry } : { kind: "wait", hold: "ownerLinkDown" };
+    }
+    // A child that is still starting owns nothing yet, but its session's commands must not reach the primary.
+    if (this.options.topology.isChildStarting(sessionId)) return { kind: "wait", hold: "childStarting" };
+    return this.primaryRoute(true);
+  }
+
+  private primaryRoute(sessionScoped: boolean): Route {
+    if (this.options.topology.primaryPort() === undefined) return { kind: "wait", hold: "primaryStarting" };
+    const entry = this.links.get(PRIMARY_DAEMON);
+    if (entry?.link.ready) return { kind: "send", entry };
+    return { kind: "wait", hold: sessionScoped ? "ownerLinkDown" : "primaryLinkDown" };
+  }
+
+  // MARK: Held commands
+
+  private holdLimit(kind: HoldKind): number {
+    switch (kind) {
+      case "primaryStarting": return this.timing.primaryStartingHoldMs;
+      case "childStarting": return this.timing.childStartingHoldMs;
+      case "primaryLinkDown":
+      case "ownerLinkDown": return this.timing.linkDownHoldMs;
+    }
+  }
+
+  private hold(item: HeldCommand): void {
+    const remaining = item.startedAt + this.holdLimit(item.kind) - Date.now();
+    if (remaining <= 0) {
+      this.failHeld(item);
+      return;
+    }
+    item.timer = setTimeout(() => this.failHeld(item), remaining);
+    item.timer.unref?.();
+    this.held.push(item);
+  }
+
+  private failHeld(item: HeldCommand): void {
+    this.held = this.held.filter((candidate) => candidate !== item);
+    if (item.timer) clearTimeout(item.timer);
+    const { code, message } = HOLD_ERRORS[item.kind];
+    this.sendError(typeof item.frame.id === "string" ? item.frame.id : undefined, code, message);
+  }
+
+  /** Re-resolves every held command in arrival order; the owner may have changed since it was held. */
+  private drainHeld(): void {
+    if (this.held.length === 0) return;
+    const queue = this.held;
+    this.held = [];
+    for (const item of queue) {
+      if (item.timer) clearTimeout(item.timer);
+      if (this.stopped) return;
+      const route = this.resolveRoute(item.frame);
+      if (route.kind === "wait") this.hold({ ...item, kind: route.hold, timer: undefined });
+      else this.deliver(item.frame, item.text, route.entry);
+    }
+  }
+
+  // MARK: Upstreams
+
+  private reconcile(): void {
+    const wanted = new Map<DaemonId, () => number | undefined>();
+    const { topology } = this.options;
+    if (topology.primaryPort() !== undefined) wanted.set(PRIMARY_DAEMON, () => topology.primaryPort());
+    for (const child of topology.liveChildren()) {
+      wanted.set(childDaemonId(child.sessionId, child.generation), () => {
+        const current = topology.childFor(child.sessionId);
+        return current?.generation === child.generation ? current.port : undefined;
+      });
+    }
+    for (const [daemon, entry] of this.links) {
+      if (wanted.has(daemon)) continue;
+      entry.link.stop();
+      this.links.delete(daemon);
+      this.forgetLink(daemon, entry);
+    }
+    for (const [daemon, resolvePort] of wanted) {
+      if (!this.links.has(daemon)) this.openLink(daemon, resolvePort);
+    }
+    this.drainHeld();
+  }
+
+  private openLink(daemon: DaemonId, resolvePort: () => number | undefined): void {
+    const entry: LinkEntry = {
+      link: new UpstreamLink({
+        daemon,
+        connector: this.options.connector,
+        resolvePort,
+        ...(this.timing.backoff ? { backoff: this.timing.backoff } : {}),
+        onReady: () => this.linkReady(entry),
+        onMessage: (text) => this.handleUpstreamMessage(entry, text),
+        onDown: () => this.forgetLink(daemon, entry),
+      }),
+    };
+    this.links.set(daemon, entry);
+    entry.link.start();
+    if (this.registration && entry.link.hasSocket) this.registerOn(entry);
+  }
+
+  private linkReady(entry: LinkEntry): void {
+    if (this.registration && !entry.link.registeredOnSocket) this.registerOn(entry);
+    this.drainHeld();
+  }
+
+  /** The upstream is gone (closed, or its daemon exited): nothing waits for it any more. */
+  private forgetLink(daemon: DaemonId, entry: LinkEntry): void {
+    entry.bootstrap = undefined;
+    if (this.fanout && !this.fanout.done && this.fanout.awaiting.delete(daemon)) this.checkFanout(this.fanout);
+    for (const [commandId, awaiting] of [...this.ackTrackers]) {
+      if (awaiting.delete(daemon)) this.checkAck(commandId, awaiting);
+    }
+  }
+
+  // MARK: Registration and bootstrap merge
+
+  private register(frame: Frame & { id: string }, text: string): void {
+    const first = this.registration === undefined;
+    this.registration = { id: frame.id, frame, text };
+    this.registrationIds.add(frame.id);
+    if (first) {
+      this.startFanout(frame.id);
+      return;
+    }
+    // A second registration on a subscribed socket starts no bootstrap: forward it and ack it once.
+    const targets = [...this.links].filter(([, entry]) => entry.link.registeredOnSocket);
+    this.ackTrackers.set(frame.id, new Set(targets.map(([daemon]) => daemon)));
+    for (const [, entry] of targets) entry.link.send(text);
+    this.checkAck(frame.id, this.ackTrackers.get(frame.id) as Set<DaemonId>);
+  }
+
+  private startFanout(id: string): void {
+    const targets = [...this.links].filter(([, entry]) => entry.link.hasSocket);
+    const fanout: Fanout = { id, awaiting: new Set(targets.map(([daemon]) => daemon)), done: false };
+    this.fanout = fanout;
+    this.ackTrackers.set(id, new Set(fanout.awaiting));
+    fanout.timer = setTimeout(() => {
+      fanout.awaiting.clear();
+      this.checkFanout(fanout);
+    }, this.timing.bootstrapTimeoutMs);
+    fanout.timer.unref?.();
+    for (const [, entry] of targets) this.registerOn(entry);
+    this.checkFanout(fanout);
+  }
+
+  /**
+   * Registers on one upstream with the client's latest registration: its own id the first time,
+   * `<id>~<n>` after that, so the daemon bootstraps the new socket afresh.
+   */
+  private registerOn(entry: LinkEntry): void {
+    const registration = this.registration;
+    if (!registration) return;
+    const { link } = entry;
+    const count = link.registrationCount++;
+    const id = count === 0 ? registration.id : `${registration.id}~${count}`;
+    link.registeredOnSocket = true;
+    entry.bootstrap = { id, epochs: new Set(), completed: false };
+    this.registrationIds.add(id);
+    link.send(count === 0 ? registration.text : JSON.stringify({ ...registration.frame, id }));
+  }
+
+  private checkFanout(fanout: Fanout): void {
+    if (fanout.done || fanout.awaiting.size > 0) return;
+    fanout.done = true;
+    if (fanout.timer) clearTimeout(fanout.timer);
+    this.sendToClient(hostEvent({
+      type: "sessionProjectionBootstrapComplete",
+      epoch: this.options.directory.hostEpoch,
+      bootstrapId: fanout.id,
+      sessionIds: this.options.directory.presentSessionIds(),
+    }));
+  }
+
+  private checkAck(commandId: string, awaiting: Set<DaemonId>): void {
+    if (awaiting.size > 0) return;
+    this.ackTrackers.delete(commandId);
+    this.sendToClient(hostEvent({ type: "ack", commandId }));
+  }
+
+  // MARK: Frames from a daemon
+
+  private handleUpstreamMessage(entry: LinkEntry, text: string): void {
+    if (this.stopped) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      this.sendToClient(text);
+      return;
+    }
+    if (!isRecord(parsed)) {
+      this.sendToClient(text);
+      return;
+    }
+    switch (parsed.type) {
+      case "sessionProjectionSnapshot":
+      case "sessionProjectionTransaction":
+        this.forwardProjection(entry, parsed);
+        return;
+      case "sessionProjectionBootstrapComplete":
+        this.handleCompletion(entry, parsed);
+        return;
+      case "ack":
+      case "error":
+        if (this.handleReply(entry, parsed, text)) return;
+        break;
+    }
+    this.rememberRequestOrigin(entry, parsed);
+    this.sendToClient(text);
+  }
+
+  private forwardProjection(entry: LinkEntry, frame: Frame): void {
+    const { sessionId, epoch, revision, baseRevision } = frame;
+    const isTransaction = frame.type === "sessionProjectionTransaction";
+    if (typeof sessionId !== "string" || typeof epoch !== "string" || typeof revision !== "number" || (isTransaction && typeof baseRevision !== "number")) {
+      this.options.log?.("malformed projection frame dropped", { daemon: entry.link.daemon });
+      return;
+    }
+    if (entry.bootstrap && !entry.bootstrap.completed && !isTransaction) entry.bootstrap.epochs.add(epoch);
+    const { directory, topology } = this.options;
+    const admitted = directory.admit({
+      daemon: entry.link.daemon,
+      owner: ownerOf(topology, sessionId),
+      sessionId,
+      epoch,
+      revision,
+      ...(isTransaction ? { baseRevision: baseRevision as number } : {}),
+    });
+    if (!admitted) return;
+    frame.epoch = directory.hostEpoch;
+    frame.revision = admitted.revision;
+    if (admitted.baseRevision !== undefined) frame.baseRevision = admitted.baseRevision;
+    this.sendToClient(JSON.stringify(frame));
+  }
+
+  /**
+   * A completion counts only for its upstream's pending registration id, once. It is authoritative
+   * only if its bootstrap's snapshots carried one epoch and the completion has the same: then it
+   * may remove sessions. Any other matching completion still settles the client's fan-out.
+   */
+  private handleCompletion(entry: LinkEntry, frame: Frame): void {
+    const bootstrap = entry.bootstrap;
+    if (!bootstrap || bootstrap.completed || frame.bootstrapId !== bootstrap.id) return;
+    bootstrap.completed = true;
+    const daemon = entry.link.daemon;
+    const fanout = this.fanout;
+    const ownFanout = fanout !== undefined && !fanout.done && fanout.id === bootstrap.id && fanout.awaiting.has(daemon);
+    const epoch = frame.epoch;
+    const sessionIds = Array.isArray(frame.sessionIds) ? frame.sessionIds.filter((id): id is string => typeof id === "string") : [];
+    const authoritative = typeof epoch === "string" && bootstrap.epochs.size <= 1 && (bootstrap.epochs.size === 0 || bootstrap.epochs.has(epoch));
+    if (authoritative) {
+      const { directory, topology } = this.options;
+      const removed = directory.applyCompletion({ daemon, epoch, sessionIds, ownerOf: (sessionId) => ownerOf(topology, sessionId) });
+      if (removed.length > 0) this.options.hooks.onMembershipRemoved(ownFanout ? "fanout" : "rebootstrap", this);
+      if (this.stopped) return;
+    }
+    if (ownFanout && fanout) {
+      fanout.awaiting.delete(daemon);
+      this.checkFanout(fanout);
+    }
+  }
+
+  /** Acks and errors of a registration are merged. Returns true when the frame was consumed. */
+  private handleReply(entry: LinkEntry, frame: Frame, text: string): boolean {
+    const commandId = frame.commandId;
+    if (typeof commandId !== "string") return false;
+    const awaiting = this.ackTrackers.get(commandId);
+    if (awaiting) {
+      if (!awaiting.has(entry.link.daemon)) return true;
+      if (frame.type === "error" && entry.link.daemon === PRIMARY_DAEMON) {
+        this.ackTrackers.delete(commandId);
+        this.sendToClient(text);
+        return true;
+      }
+      awaiting.delete(entry.link.daemon);
+      this.checkAck(commandId, awaiting);
+      return true;
+    }
+    return this.registrationIds.has(commandId);
+  }
+
+  private rememberRequestOrigin(entry: LinkEntry, frame: Frame): void {
+    if (typeof frame.type !== "string" || !frame.type.endsWith("Requested") || typeof frame.requestId !== "string") return;
+    this.requestOrigins.set(frame.requestId, entry.link.daemon);
+    if (this.requestOrigins.size > MAX_REMEMBERED_REQUESTS) {
+      const oldest = this.requestOrigins.keys().next().value;
+      if (oldest !== undefined) this.requestOrigins.delete(oldest);
+    }
+  }
+
+  // MARK: To the client
+
+  private sendError(commandId: string | undefined, code: string, message: string): void {
+    this.sendToClient(hostEvent({ type: "error", code, message, ...(commandId ? { commandId } : {}) }));
+  }
+
+  private sendToClient(text: string): void {
+    if (this.stopped) return;
+    if (this.options.client.bufferedAmount() > MAX_CLIENT_BUFFERED_BYTES) {
+      this.close(BACKPRESSURE_CLOSE_CODE, "backpressure");
+      return;
+    }
+    this.options.client.send(text);
+  }
+}

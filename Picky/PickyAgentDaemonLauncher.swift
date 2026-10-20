@@ -15,12 +15,18 @@ struct PickyHostEndpoint: Equatable {
     var host = "127.0.0.1"
     var port: Int
 
-    var url: URL {
+    /// The Host lifecycle protocol (spawn and release Pickle daemons).
+    var controlURL: URL { url(path: "/host") }
+
+    /// The session endpoint: behaves like one agentd daemon (docs/multi-platform-plan.md 6.3).
+    var sessionURL: URL { url(path: "/") }
+
+    private func url(path: String) -> URL {
         var components = URLComponents()
         components.scheme = "ws"
         components.host = host
         components.port = port
-        components.path = "/"
+        components.path = path
         return components.url!
     }
 

@@ -114,7 +114,7 @@ struct PickyHostClientTests {
         let client = makeClient(factory: factory)
         client.setEndpoint(PickyHostEndpoint(port: 51234))
         let socket = try #require(factory.sockets.first)
-        #expect(factory.requests.first?.url.absoluteString == "ws://127.0.0.1:51234/")
+        #expect(factory.requests.first?.url.absoluteString == "ws://127.0.0.1:51234/host")
         #expect(factory.requests.first?.token == "host-token")
         socket.deliver(HostJSON.hello)
 

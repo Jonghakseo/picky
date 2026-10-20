@@ -42,7 +42,7 @@ afterEach(async () => {
 interface Client { events: HostEventEnvelope[]; send: (message: Record<string, unknown>) => void; next: (predicate: (event: HostEventEnvelope) => boolean) => Promise<HostEventEnvelope> }
 
 async function connect(): Promise<Client> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { Authorization: `Bearer ${token}` } });
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/host`, { headers: { Authorization: `Bearer ${token}` } });
   sockets.push(socket);
   const events: HostEventEnvelope[] = [];
   socket.on("message", (data) => events.push(HostEventEnvelopeSchema.parse(JSON.parse(data.toString()))));
@@ -65,8 +65,40 @@ describe("Host server", () => {
     expect(hello).toMatchObject({ serverName: "picky-host", supportedProtocolVersions: [PROTOCOL_VERSION] });
   });
 
+  it("serves sessions on the root path, the Host protocol on /host, and refuses other paths", async () => {
+    const upgradeStatus = (path: string, target = port) => new Promise<number>((resolve) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${target}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+      sockets.push(socket);
+      socket.once("open", () => resolve(101));
+      socket.once("unexpected-response", (_request, response) => resolve(response.statusCode ?? 0));
+      socket.once("error", () => resolve(-1));
+    });
+    // This server was started without a session endpoint, so the root path has nothing to serve.
+    expect(await upgradeStatus("/")).toBe(404);
+    expect(await upgradeStatus("/agentd")).toBe(404);
+    expect(await upgradeStatus("/host")).toBe(101);
+
+    const accepted: string[] = [];
+    const withSessions = new HostServer({
+      port: 0,
+      token,
+      supervisor,
+      sessions: { connect: () => { accepted.push("session"); return { receive: () => {}, closed: () => {} }; }, stop: async () => {} },
+    });
+    const sessionPort = await withSessions.start();
+    try {
+      expect(await upgradeStatus("/", sessionPort)).toBe(101);
+      expect(await upgradeStatus("/?client=gateway", sessionPort)).toBe(101);
+      expect(await upgradeStatus("/elsewhere", sessionPort)).toBe(404);
+      expect(accepted).toEqual(["session", "session"]);
+    } finally {
+      for (const socket of sockets.splice(0)) socket.terminate();
+      await withSessions.stop();
+    }
+  });
+
   it("refuses a connection without the token", async () => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/host`);
     sockets.push(socket);
     const status = await new Promise<number>((resolve) => {
       socket.once("unexpected-response", (_request, response) => resolve(response.statusCode ?? 0));
@@ -144,7 +176,7 @@ describe("Host server while adoption is still running", () => {
     const gated = new HostServer({ port: 0, token, supervisor: real, ready: adoption });
     const gatedPort = await gated.start();
     try {
-      const socket = new WebSocket(`ws://127.0.0.1:${gatedPort}`, { headers: { Authorization: `Bearer ${token}` } });
+      const socket = new WebSocket(`ws://127.0.0.1:${gatedPort}/host`, { headers: { Authorization: `Bearer ${token}` } });
       sockets.push(socket);
       const events: HostEventEnvelope[] = [];
       socket.on("message", (data) => events.push(HostEventEnvelopeSchema.parse(JSON.parse(data.toString()))));

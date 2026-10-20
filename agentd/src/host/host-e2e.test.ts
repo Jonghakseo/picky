@@ -335,7 +335,7 @@ interface HostClient {
 }
 
 async function connectHost(port: number): Promise<HostClient> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { Authorization: `Bearer ${token}` } });
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/host`, { headers: { Authorization: `Bearer ${token}` } });
   const events: HostEventEnvelope[] = [];
   socket.on("message", (data) => events.push(HostEventEnvelopeSchema.parse(JSON.parse(data.toString()))));
   await new Promise<void>((done, fail) => { socket.once("open", () => done()); socket.once("error", fail); });
@@ -365,7 +365,7 @@ async function connectHost(port: number): Promise<HostClient> {
 
 /** The `instance` a daemon reports in its `hello`. */
 async function readDaemonInstance(port: number): Promise<{ pid: number; mode: string; sessionId?: string } | undefined> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { Authorization: `Bearer ${token}` } });
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/host`, { headers: { Authorization: `Bearer ${token}` } });
   return new Promise((done) => {
     const timer = setTimeout(() => { socket.terminate(); done(undefined); }, 15_000);
     socket.on("message", (data) => {

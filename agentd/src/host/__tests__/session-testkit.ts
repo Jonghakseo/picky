@@ -1,0 +1,223 @@
+/**
+ * In-memory fakes for the Host's session endpoint: a topology the test edits, daemons that accept
+ * upstream connections, and a client socket. Frames travel on the microtask queue, as they would
+ * over a socket (never inside the call that sent them), and `quiesce` waits until nothing is in flight.
+ */
+import type { SessionTopology } from "../session-directory.js";
+import type { RelayClient } from "../session-relay.js";
+import type { UpstreamConnector, UpstreamSocketHandlers } from "../upstream-link.js";
+
+type Json = Record<string, unknown>;
+
+export class FakeTopology implements SessionTopology {
+  private primary?: number;
+  private readonly children = new Map<string, { generation: number; port: number; phase: "starting" | "ready" }>();
+
+  primaryPort(): number | undefined {
+    return this.primary;
+  }
+
+  childFor(sessionId: string): { sessionId: string; generation: number; port: number } | undefined {
+    const child = this.children.get(sessionId);
+    return child?.phase === "ready" ? { sessionId, generation: child.generation, port: child.port } : undefined;
+  }
+
+  liveChildren(): Array<{ sessionId: string; generation: number; port: number }> {
+    return [...this.children].flatMap(([sessionId, child]) => (child.phase === "ready" ? [{ sessionId, generation: child.generation, port: child.port }] : []));
+  }
+
+  isChildStarting(sessionId: string): boolean {
+    return this.children.get(sessionId)?.phase === "starting";
+  }
+
+  setPrimary(port: number | undefined): void {
+    this.primary = port;
+  }
+
+  startChild(sessionId: string, generation: number, port: number): void {
+    this.children.set(sessionId, { generation, port, phase: "starting" });
+  }
+
+  readyChild(sessionId: string, generation: number, port: number): void {
+    this.children.set(sessionId, { generation, port, phase: "ready" });
+  }
+
+  /** The supervisor forgets the child: it has exited (or its spawn failed). */
+  removeChild(sessionId: string): void {
+    this.children.delete(sessionId);
+  }
+}
+
+export class FakeConnection {
+  /** Every frame the Host sent, as text. */
+  readonly received: string[] = [];
+  closed = false;
+
+  constructor(readonly daemon: FakeDaemon, private readonly handlers: UpstreamSocketHandlers, private readonly network: FakeNetwork) {}
+
+  get frames(): Json[] {
+    return this.received.map((text) => JSON.parse(text) as Json);
+  }
+
+  /** The daemon sends a frame to the Host. */
+  emit(frame: Json | string): void {
+    const text = typeof frame === "string" ? frame : JSON.stringify(frame);
+    this.network.later(() => {
+      if (!this.closed) this.handlers.onMessage(text);
+    });
+  }
+
+  /** The daemon's side closes the socket while the process lives. */
+  drop(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.network.later(() => this.handlers.onClose());
+  }
+}
+
+export class FakeDaemon {
+  readonly connections: FakeConnection[] = [];
+  /** False: a connection attempt fails at once. */
+  accepting = true;
+  /** Runs for every frame the Host sends, after it is recorded. */
+  onReceive?: (connection: FakeConnection, frame: Json, text: string) => void;
+  /** Runs when a connection opens, right before its `hello`. */
+  onConnect?: (connection: FakeConnection) => void;
+
+  constructor(readonly port: number) {}
+
+  get open(): FakeConnection[] {
+    return this.connections.filter((connection) => !connection.closed);
+  }
+
+  /** The newest open connection. */
+  get current(): FakeConnection {
+    const connection = this.open.at(-1);
+    if (!connection) throw new Error(`daemon ${this.port} has no open connection`);
+    return connection;
+  }
+}
+
+export class FakeNetwork {
+  readonly daemons = new Map<number, FakeDaemon>();
+  private inFlight = 0;
+  private activity = 0;
+
+  addDaemon(port: number): FakeDaemon {
+    const daemon = new FakeDaemon(port);
+    this.daemons.set(port, daemon);
+    return daemon;
+  }
+
+  readonly connector: UpstreamConnector = ({ port }, handlers) => {
+    const daemon = this.daemons.get(port);
+    if (!daemon?.accepting) {
+      this.later(() => handlers.onClose());
+      return { send: () => {}, close: () => {} };
+    }
+    const connection = new FakeConnection(daemon, handlers, this);
+    daemon.connections.push(connection);
+    this.later(() => {
+      daemon.onConnect?.(connection);
+      connection.emit({ type: "hello", serverName: "picky-agentd", supportedProtocolVersions: ["x"] });
+    });
+    return {
+      send: (text) => {
+        this.later(() => {
+          if (connection.closed) return;
+          connection.received.push(text);
+          daemon.onReceive?.(connection, JSON.parse(text) as Json, text);
+        });
+      },
+      close: () => {
+        connection.closed = true;
+      },
+    };
+  };
+
+  later(task: () => void): void {
+    this.inFlight += 1;
+    queueMicrotask(() => {
+      this.inFlight -= 1;
+      this.activity += 1;
+      task();
+    });
+  }
+
+  /** Real time passes (reconnect backoff runs); then every frame in flight is delivered. */
+  async elapse(ms: number): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await this.quiesce();
+  }
+
+  /** Waits until no frame is in flight. `timers` also lets zero-delay timers (reconnect backoff) fire. */
+  async quiesce(options: { timers?: boolean } = {}): Promise<void> {
+    let quiet = 0;
+    let seen = -1;
+    while (quiet < (options.timers ? 3 : 2)) {
+      if (options.timers) await new Promise((resolve) => setTimeout(resolve, 2));
+      else await Promise.resolve();
+      if (this.inFlight === 0 && this.activity === seen) quiet += 1;
+      else quiet = 0;
+      seen = this.activity;
+    }
+  }
+}
+
+export class FakeClient implements RelayClient {
+  readonly sent: string[] = [];
+  closedWith?: { code: number; reason: string };
+  buffered = 0;
+
+  send(text: string): void {
+    this.sent.push(text);
+  }
+
+  close(code: number, reason: string): void {
+    this.closedWith ??= { code, reason };
+  }
+
+  bufferedAmount(): number {
+    return this.buffered;
+  }
+
+  get frames(): Json[] {
+    return this.sent.map((text) => JSON.parse(text) as Json);
+  }
+
+  framesOfType(type: string): Json[] {
+    return this.frames.filter((frame) => frame.type === type);
+  }
+}
+
+export function snapshotFrame(sessionId: string, fields: { epoch: string; revision: number; title?: string; requestId?: string }): Json {
+  return {
+    type: "sessionProjectionSnapshot",
+    ...(fields.requestId ? { requestId: fields.requestId } : {}),
+    sessionId,
+    epoch: fields.epoch,
+    revision: fields.revision,
+    complete: true,
+    omittedFields: [],
+    projection: { id: sessionId, title: fields.title ?? sessionId, status: "running" },
+  };
+}
+
+export function transactionFrame(sessionId: string, fields: { epoch: string; baseRevision: number; revision: number; title?: string }): Json {
+  return {
+    type: "sessionProjectionTransaction",
+    sessionId,
+    epoch: fields.epoch,
+    baseRevision: fields.baseRevision,
+    revision: fields.revision,
+    mutations: [{ type: "metaPatch", patch: { title: fields.title ?? "updated" } }],
+  };
+}
+
+export function completionFrame(bootstrapId: string, epoch: string, sessionIds: string[]): Json {
+  return { type: "sessionProjectionBootstrapComplete", epoch, bootstrapId, sessionIds };
+}
+
+export function registrationCommand(id: string, profile: "core" | "desktop" = "core"): Json {
+  return { id, protocolVersion: "x", type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile };
+}

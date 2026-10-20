@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AuditEvent, AuditLog } from "./audit.js";
 import { executeCommand, RemoteCommandError, type CommandContext } from "./command-executor.js";
-import type { DaemonCommand, DaemonLink } from "./daemon-link.js";
+import { DaemonCommandError, type DaemonCommand, type DaemonLink } from "./daemon-link.js";
 import { RemoteCommandSchema, type RemoteCommand } from "../remote/protocol.js";
 
 const DEVICE = "device-1";
@@ -23,13 +23,13 @@ interface Harness {
   audit: AuditEvent[];
 }
 
-function harness(options: { primary?: boolean; sendFails?: string } = {}): Harness {
+function harness(options: { primary?: boolean; sendFails?: string | Error } = {}): Harness {
   const sent: DaemonCommand[] = [];
   const hub: unknown[] = [];
   const audit: AuditEvent[] = [];
   const primary = {
     send: async (command: DaemonCommand) => {
-      if (options.sendFails) throw new Error(options.sendFails);
+      if (options.sendFails) throw typeof options.sendFails === "string" ? new Error(options.sendFails) : options.sendFails;
       sent.push(command);
     },
   } as unknown as DaemonLink;
@@ -43,8 +43,7 @@ function harness(options: { primary?: boolean; sendFails?: string } = {}): Harne
         hub.push(request);
         return undefined;
       },
-      ownerFor: () => undefined,
-      primaryDaemon: () => (options.primary === false ? undefined : primary),
+      daemon: () => (options.primary === false ? undefined : primary),
       resolveUploads: async () => [],
       waitForSession: async () => true,
       audit: { record: (event: AuditEvent) => audit.push(event) } as unknown as AuditLog,
@@ -91,6 +90,20 @@ describe("main Task commands from a paired device", () => {
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(RemoteCommandError);
     expect((error as RemoteCommandError).toRemoteError()).toEqual({ code: "rejected", message: "unknown task" });
+  });
+});
+
+describe("a command the Host could not deliver", () => {
+  it.each(["primaryUnavailable", "sessionOwnerUnavailable"])("reaches the phone as macOffline for %s", async (code) => {
+    const { context } = harness({ sendFails: new DaemonCommandError("The daemon is not reachable.", code) });
+    await expect(executeCommand(context, DEVICE, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }))
+      .rejects.toMatchObject({ code: "macOffline" });
+  });
+
+  it("stays rejected for any other daemon error code", async () => {
+    const { context } = harness({ sendFails: new DaemonCommandError("bad", "bad_message") });
+    await expect(executeCommand(context, DEVICE, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }))
+      .rejects.toMatchObject({ code: "rejected" });
   });
 });
 

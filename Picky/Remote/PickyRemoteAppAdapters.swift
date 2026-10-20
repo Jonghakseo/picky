@@ -18,25 +18,21 @@ protocol PickyRemoteOverlaySource: AnyObject {
     var remoteOverlayPublisher: AnyPublisher<PickyRemoteOverlaySnapshot, Never> { get }
 }
 
-/// Daemon endpoints the gateway connects to directly. All daemons share one token.
-struct PickyRemoteDaemonTopology: Equatable {
+/// Where the gateway reaches the Host's session endpoint, which presents every daemon as one.
+/// `url` is nil while the app knows no Host endpoint (not started yet, or restarting).
+struct PickyRemoteHostEndpoint: Equatable {
     var token: String
-    var primaryURL: String?
-    var children: [PickyRemoteDaemonChild]
+    var url: String?
 
     var hubMessage: PickyHubToGatewayMessage {
-        .daemons(
-            token: token,
-            primary: primaryURL.map { PickyRemoteDaemonEndpoint(url: $0) },
-            children: children
-        )
+        .host(token: token, url: url)
     }
 }
 
 @MainActor
-protocol PickyRemoteDaemonTopologySource: AnyObject {
-    func currentRemoteDaemonTopology() -> PickyRemoteDaemonTopology
-    var remoteDaemonTopologyPublisher: AnyPublisher<PickyRemoteDaemonTopology, Never> { get }
+protocol PickyRemoteHostEndpointSource: AnyObject {
+    func currentRemoteHostEndpoint() -> PickyRemoteHostEndpoint
+    var remoteHostEndpointPublisher: AnyPublisher<PickyRemoteHostEndpoint, Never> { get }
 }
 
 // MARK: - Session list
@@ -100,75 +96,40 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource, PickyRemoteSessio
     }
 }
 
-// MARK: - Daemon topology
+// MARK: - Host endpoint
 
-/// The slice of `PickyAgentDaemonPool` the topology needs. A child is announced
-/// before its port is known, so the source has to report both the membership
-/// and the moment an address arrives.
+/// Builds the hub's Host endpoint from the launcher's published `PickyHostEndpoint` (its
+/// `sessionURL`) and the token every daemon and the Host share.
 @MainActor
-protocol PickyRemoteChildDaemonSource: AnyObject {
-    var remoteChildSessionIDs: Set<String> { get }
-    func remoteChildEndpoint(for sessionID: String) -> (host: String, port: Int)?
-    /// Emits the current child ids whenever that set changes **or** a child's
-    /// endpoint resolves.
-    var remoteChildDaemonChanges: AnyPublisher<Set<String>, Never> { get }
-}
-
-extension PickyAgentDaemonPool: PickyRemoteChildDaemonSource {
-    var remoteChildSessionIDs: Set<String> { activeChildSessionIds }
-
-    func remoteChildEndpoint(for sessionID: String) -> (host: String, port: Int)? {
-        guard let endpoint = endpoint(for: sessionID) else { return nil }
-        return (endpoint.host, endpoint.port)
-    }
-
-    var remoteChildDaemonChanges: AnyPublisher<Set<String>, Never> {
-        $activeChildSessionIds
-            .combineLatest($childEndpointRevision)
-            .map { ids, _ in ids }
-            .eraseToAnyPublisher()
-    }
-}
-
-/// Reads the daemon endpoints the router currently owns. Republished whenever
-/// a child daemon is spawned, released, or finishes booting.
-@MainActor
-final class PickyRemoteDaemonTopologyProvider: PickyRemoteDaemonTopologySource {
-    private let pool: any PickyRemoteChildDaemonSource
+final class PickyRemoteHostEndpointProvider: PickyRemoteHostEndpointSource {
     private let token: String
-    private let primaryPort: Int
+    private let currentEndpoint: () -> PickyHostEndpoint?
+    private let endpoints: AnyPublisher<PickyHostEndpoint?, Never>
 
-    init(pool: any PickyRemoteChildDaemonSource, token: String, primaryPort: Int) {
-        self.pool = pool
+    init(
+        token: String,
+        currentEndpoint: @escaping () -> PickyHostEndpoint?,
+        endpoints: AnyPublisher<PickyHostEndpoint?, Never>
+    ) {
         self.token = token
-        self.primaryPort = primaryPort
+        self.currentEndpoint = currentEndpoint
+        self.endpoints = endpoints
     }
 
-    func currentRemoteDaemonTopology() -> PickyRemoteDaemonTopology {
-        topology(for: pool.remoteChildSessionIDs)
+    func currentRemoteHostEndpoint() -> PickyRemoteHostEndpoint {
+        remoteEndpoint(for: currentEndpoint())
     }
 
-    var remoteDaemonTopologyPublisher: AnyPublisher<PickyRemoteDaemonTopology, Never> {
-        pool.remoteChildDaemonChanges
-            .map { [weak self] ids in
-                self?.topology(for: ids) ?? PickyRemoteDaemonTopology(token: "", primaryURL: nil, children: [])
+    var remoteHostEndpointPublisher: AnyPublisher<PickyRemoteHostEndpoint, Never> {
+        endpoints
+            .map { [weak self] endpoint in
+                self?.remoteEndpoint(for: endpoint) ?? PickyRemoteHostEndpoint(token: "", url: nil)
             }
             .removeDuplicates()
             .eraseToAnyPublisher()
     }
 
-    private func topology(for sessionIDs: Set<String>) -> PickyRemoteDaemonTopology {
-        let children = sessionIDs.sorted().compactMap { sessionID -> PickyRemoteDaemonChild? in
-            guard let endpoint = pool.remoteChildEndpoint(for: sessionID) else { return nil }
-            return PickyRemoteDaemonChild(
-                sessionId: sessionID,
-                url: "ws://\(endpoint.host):\(endpoint.port)"
-            )
-        }
-        return PickyRemoteDaemonTopology(
-            token: token,
-            primaryURL: "ws://127.0.0.1:\(primaryPort)",
-            children: children
-        )
+    private func remoteEndpoint(for endpoint: PickyHostEndpoint?) -> PickyRemoteHostEndpoint {
+        PickyRemoteHostEndpoint(token: token, url: endpoint.map { $0.sessionURL.absoluteString })
     }
 }

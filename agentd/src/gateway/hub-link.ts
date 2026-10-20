@@ -1,7 +1,7 @@
 /**
  * The `/hub` socket: one Picky.app at a time (docs/remote-pwa-implementation.md 2).
  *
- * The hub owns the daemon list, the HUD overlay state, pairing, and the actions
+ * The hub owns the Host endpoint, the HUD overlay state, pairing, and the actions
  * that only the app can run. Everything a phone asks the Mac to do travels
  * through `gateway.request` and comes back as `hub.response`.
  */
@@ -32,7 +32,7 @@ export function hubRequestTimeoutMs(request: HubRequest): number {
 export type HubOverlay = Extract<HubToGatewayMessage, { type: "hub.overlay" }>;
 export type HubConfig = Extract<HubToGatewayMessage, { type: "hub.config" }>;
 export type HubHello = Extract<HubToGatewayMessage, { type: "hub.hello" }>;
-export type HubDaemons = Extract<HubToGatewayMessage, { type: "hub.daemons" }>;
+export type HubHost = Extract<HubToGatewayMessage, { type: "hub.host" }>;
 
 export class HubRequestError extends Error {
   constructor(readonly code: string, message: string) {
@@ -42,7 +42,7 @@ export class HubRequestError extends Error {
 
 export interface HubLinkListener {
   onHello: (hello: HubHello) => void;
-  onDaemons: (daemons: HubDaemons) => void;
+  onHost: (host: HubHost) => void;
   onOverlay: (overlay: HubOverlay) => void;
   onConfig: (config: HubConfig) => void;
   onPairingStart: () => void;
@@ -129,8 +129,8 @@ export class HubLink {
         this.hello = message;
         this.listener.onHello(message);
         return;
-      case "hub.daemons":
-        this.listener.onDaemons(message);
+      case "hub.host":
+        this.listener.onHost(message);
         return;
       case "hub.overlay":
         this.overlay = message;

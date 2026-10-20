@@ -12,11 +12,11 @@
  */
 import { z } from "zod";
 
-export const HUB_PROTOCOL_VERSION = 1;
+export const HUB_PROTOCOL_VERSION = 2;
 
 const IdSchema = z.string().min(1).max(200);
 const PathSchema = z.string().min(1).max(4096);
-const LoopbackWsUrlSchema = z.string().regex(/^ws:\/\/127\.0\.0\.1:\d{2,5}\/?$/, "daemon url must be ws://127.0.0.1:<port>");
+const LoopbackWsUrlSchema = z.string().regex(/^ws:\/\/127\.0\.0\.1:\d{2,5}\/?$/, "host url must be ws://127.0.0.1:<port>");
 
 export const HubDictationAvailabilitySchema = z.discriminatedUnion("available", [
   z.object({ available: z.literal(true) }),
@@ -46,15 +46,14 @@ const HubEventSchema = z.discriminatedUnion("type", [
     macName: z.string().max(200),
   }),
   /**
-   * Every daemon the app currently runs. All daemons share one bearer token.
-   * A child daemon hosts exactly one Pickle session (`sessionId`); frames for
-   * that session are taken from the child, everything else from the primary.
+   * Where the Host's session endpoint is (`ws://127.0.0.1:<hostPort>`). The Host presents every
+   * daemon as one, so the gateway keeps a single link to it and never learns about children.
+   * `url` is absent while the app knows no Host endpoint.
    */
   z.object({
-    type: z.literal("hub.daemons"),
+    type: z.literal("hub.host"),
     token: z.string().min(1).max(512),
-    primary: z.object({ url: LoopbackWsUrlSchema }).optional(),
-    children: z.array(z.object({ sessionId: IdSchema, url: LoopbackWsUrlSchema })).max(500),
+    url: LoopbackWsUrlSchema.optional(),
   }),
   /** App-owned room state the projection does not carry. Sent on change, throttled by the hub. */
   z.object({

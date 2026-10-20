@@ -1315,7 +1315,7 @@ final class PickyHubRenderGalleryFixture {
             gateway: remoteGateway,
             transport: remoteTransport,
             overlaySource: nil,
-            topologySource: nil,
+            hostEndpointSource: nil,
             requestHandler: PickyRemoteHubRequestHandler(sessions: nil, mainAgent: nil, dictation: nil),
             dictationReadiness: { .ready },
             tailscale: PickyTailscaleService(executableURL: nil),

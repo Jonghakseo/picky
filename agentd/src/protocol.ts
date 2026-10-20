@@ -974,6 +974,12 @@ export const PickySessionProjectionBootstrapCompleteEventSchema = EventBaseSchem
   type: z.literal("sessionProjectionBootstrapComplete"),
   epoch: z.string().min(1),
   bootstrapId: z.string().min(1),
+  /**
+   * Only a Host sets this, daemons never do. `true` means the Host could not hear from every
+   * daemon (one was starting, reconnecting, gone, or slow), so `sessionIds` may omit live
+   * sessions. A client must not remove any session on a partial completion.
+   */
+  partial: z.boolean().optional(),
   sessionIds: z.array(z.string().min(1)).superRefine((sessionIds, context) => {
     const seen = new Set<string>();
     sessionIds.forEach((sessionId, index) => {

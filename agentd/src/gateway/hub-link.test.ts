@@ -12,7 +12,7 @@ import { HubLink, type HubLinkListener } from "./hub-link.js";
 function quietListener(): HubLinkListener {
   return {
     onHello: () => {},
-    onDaemons: () => {},
+    onHost: () => {},
     onOverlay: () => {},
     onConfig: () => {},
     onPairingStart: () => {},

@@ -199,14 +199,17 @@ struct PickySessionProjectionBootstrapComplete: Decodable, Equatable {
     let epoch: String
     let bootstrapId: String
     let sessionIds: [String]
+    /// Set only by a Host: `sessionIds` may omit live sessions, so a client must not remove any session on it.
+    let partial: Bool
 
-    private enum CodingKeys: String, CodingKey { case epoch, bootstrapId, sessionIds }
+    private enum CodingKeys: String, CodingKey { case epoch, bootstrapId, sessionIds, partial }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         epoch = try container.decode(String.self, forKey: .epoch)
         bootstrapId = try container.decode(String.self, forKey: .bootstrapId)
         sessionIds = try container.decode([String].self, forKey: .sessionIds)
+        partial = try container.decodeIfPresent(Bool.self, forKey: .partial) ?? false
         guard !epoch.isEmpty,
               !bootstrapId.isEmpty,
               sessionIds.allSatisfy({ !$0.isEmpty }),

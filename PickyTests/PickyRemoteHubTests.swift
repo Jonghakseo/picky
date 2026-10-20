@@ -217,30 +217,6 @@ private final class FakeHubSocketFactory: PickyWebSocketTaskMaking, @unchecked S
 }
 
 @MainActor
-private final class FakeChildDaemons: PickyRemoteChildDaemonSource {
-    private let subject = CurrentValueSubject<Set<String>, Never>([])
-    private var endpoints: [String: (host: String, port: Int)] = [:]
-
-    var remoteChildSessionIDs: Set<String> { subject.value }
-
-    func remoteChildEndpoint(for sessionID: String) -> (host: String, port: Int)? { endpoints[sessionID] }
-
-    var remoteChildDaemonChanges: AnyPublisher<Set<String>, Never> { subject.eraseToAnyPublisher() }
-
-    /// What the pool does at spawn start: the session is active, the port is
-    /// not known yet.
-    func announceSpawn(_ sessionID: String) {
-        subject.send(subject.value.union([sessionID]))
-    }
-
-    /// What the pool does when the child prints its listening line.
-    func resolveEndpoint(_ sessionID: String, port: Int) {
-        endpoints[sessionID] = ("127.0.0.1", port)
-        subject.send(subject.value)
-    }
-}
-
-@MainActor
 private final class FakeOverlaySource: PickyRemoteOverlaySource {
     var snapshot = PickyRemoteOverlaySnapshot.empty
     let subject = PassthroughSubject<PickyRemoteOverlaySnapshot, Never>()
@@ -250,12 +226,12 @@ private final class FakeOverlaySource: PickyRemoteOverlaySource {
 }
 
 @MainActor
-private final class FakeTopologySource: PickyRemoteDaemonTopologySource {
-    var topology = PickyRemoteDaemonTopology(token: "tok", primaryURL: "ws://127.0.0.1:17631", children: [])
-    let subject = PassthroughSubject<PickyRemoteDaemonTopology, Never>()
+private final class FakeHostEndpointSource: PickyRemoteHostEndpointSource {
+    var endpoint = PickyRemoteHostEndpoint(token: "tok", url: "ws://127.0.0.1:17630/")
+    let subject = PassthroughSubject<PickyRemoteHostEndpoint, Never>()
 
-    func currentRemoteDaemonTopology() -> PickyRemoteDaemonTopology { topology }
-    var remoteDaemonTopologyPublisher: AnyPublisher<PickyRemoteDaemonTopology, Never> { subject.eraseToAnyPublisher() }
+    func currentRemoteHostEndpoint() -> PickyRemoteHostEndpoint { endpoint }
+    var remoteHostEndpointPublisher: AnyPublisher<PickyRemoteHostEndpoint, Never> { subject.eraseToAnyPublisher() }
 }
 
 // MARK: - Request handler
@@ -422,7 +398,7 @@ struct PickyRemoteAccessControllerTests {
         let gateway = FakeGateway()
         let transport = FakeHubTransport()
         let overlay = FakeOverlaySource()
-        let topology = FakeTopologySource()
+        let hostEndpoint = FakeHostEndpointSource()
         let sessions = FakeRemoteSessions()
         let mainAgent = FakeRemoteMainAgent()
         let quickTunnel = FakeQuickTunnel()
@@ -441,7 +417,7 @@ struct PickyRemoteAccessControllerTests {
             gateway: harness.gateway,
             transport: harness.transport,
             overlaySource: harness.overlay,
-            topologySource: harness.topology,
+            hostEndpointSource: harness.hostEndpoint,
             requestHandler: PickyRemoteHubRequestHandler(
                 sessions: harness.sessions,
                 mainAgent: harness.mainAgent,
@@ -531,7 +507,7 @@ struct PickyRemoteAccessControllerTests {
         harness.gateway.transition(to: .running(port: 17640))
         harness.transport.simulateConnected()
 
-        #expect(harness.transport.sentTypes == ["hub.hello", "hub.daemons", "hub.overlay", "hub.config"])
+        #expect(harness.transport.sentTypes == ["hub.hello", "hub.host", "hub.overlay", "hub.config"])
         let config = try #require(harness.transport.lastConfig())
         #expect(config.publicUrl == "https://picky.example.com")
         #expect(config.dictation == .availableNow)
@@ -781,14 +757,36 @@ struct PickyRemoteAccessControllerTests {
         _ = make(harness)
         harness.gateway.transition(to: .running(port: 17640))
         harness.transport.simulateConnected()
-        #expect(harness.transport.sentTypes == ["hub.hello", "hub.daemons", "hub.overlay", "hub.config"])
+        #expect(harness.transport.sentTypes == ["hub.hello", "hub.host", "hub.overlay", "hub.config"])
 
         harness.transport.simulateDisconnected()
         harness.transport.simulateConnected()
         #expect(harness.transport.sentTypes == [
-            "hub.hello", "hub.daemons", "hub.overlay", "hub.config",
-            "hub.hello", "hub.daemons", "hub.overlay", "hub.config"
+            "hub.hello", "hub.host", "hub.overlay", "hub.config",
+            "hub.hello", "hub.host", "hub.overlay", "hub.config"
         ])
+    }
+
+    /// The Host restarts on its own port: the gateway has to hear the new address,
+    /// and an unchanged address must not be sent twice.
+    @Test func aChangedHostEndpointIsSentOnceAndAnUnchangedOneIsNot() async throws {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        let hostMessages = { harness.transport.sentTypes.filter { $0 == "hub.host" }.count }
+        #expect(hostMessages() == 1)
+
+        // The controller hops to the main queue before it sends, so wait for the
+        // last change and only then count.
+        harness.hostEndpoint.subject.send(harness.hostEndpoint.endpoint)
+        harness.hostEndpoint.subject.send(PickyRemoteHostEndpoint(token: "tok", url: "ws://127.0.0.1:53211/"))
+        harness.hostEndpoint.subject.send(PickyRemoteHostEndpoint(token: "tok", url: nil))
+        let deadline = Date().addingTimeInterval(2)
+        while hostMessages() < 3, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(hostMessages() == 3)
+        withExtendedLifetime(controller) {}
     }
 
     /// Saving a new port replaces the gateway process. Leaving the socket
@@ -873,27 +871,34 @@ struct PickyRemoteHubClientTests {
     }
 }
 
-// MARK: - Daemon topology
+// MARK: - Host endpoint
 
 @MainActor
-struct PickyRemoteDaemonTopologyProviderTests {
-    /// A child is in `activeChildSessionIds` from the moment it is spawned, but
-    /// its port only exists once it prints its listening line. Without a second
-    /// publish the gateway keeps routing that Pickle to the primary daemon, and
-    /// a Pickle created from the phone times out.
-    @Test func theTopologyIsPublishedAgainWhenAChildEndpointResolves() {
-        let pool = FakeChildDaemons()
-        let provider = PickyRemoteDaemonTopologyProvider(pool: pool, token: "tok", primaryPort: 17631)
-        var published: [PickyRemoteDaemonTopology] = []
-        let subscription = provider.remoteDaemonTopologyPublisher.sink { published.append($0) }
+struct PickyRemoteHostEndpointProviderTests {
+    /// The gateway dials exactly what the launcher published as the Host's session
+    /// endpoint, never the control path or a daemon port.
+    @Test func theEndpointIsTheHostSessionURLAndFollowsTheLauncher() {
+        let launcherEndpoint = CurrentValueSubject<PickyHostEndpoint?, Never>(nil)
+        let provider = PickyRemoteHostEndpointProvider(
+            token: "tok",
+            currentEndpoint: { launcherEndpoint.value },
+            endpoints: launcherEndpoint.eraseToAnyPublisher()
+        )
+        var published: [PickyRemoteHostEndpoint] = []
+        let subscription = provider.remoteHostEndpointPublisher.sink { published.append($0) }
         defer { subscription.cancel() }
 
-        pool.announceSpawn("s1")
-        #expect(published.last?.children.isEmpty == true)
+        #expect(provider.currentRemoteHostEndpoint() == PickyRemoteHostEndpoint(token: "tok", url: nil))
 
-        pool.resolveEndpoint("s1", port: 51234)
-        #expect(published.last?.children == [PickyRemoteDaemonChild(sessionId: "s1", url: "ws://127.0.0.1:51234")])
-        #expect(provider.currentRemoteDaemonTopology().children.count == 1)
+        launcherEndpoint.send(PickyHostEndpoint(port: 53211))
+        #expect(published.last == PickyRemoteHostEndpoint(token: "tok", url: "ws://127.0.0.1:53211/"))
+        #expect(provider.currentRemoteHostEndpoint().url == "ws://127.0.0.1:53211/")
+
+        // A launcher that republishes the same endpoint, or loses it while the Host
+        // restarts, must not look like a new address to the gateway.
+        launcherEndpoint.send(PickyHostEndpoint(port: 53211))
+        launcherEndpoint.send(nil)
+        #expect(published.map(\.url) == [nil, "ws://127.0.0.1:53211/", nil])
     }
 }
 

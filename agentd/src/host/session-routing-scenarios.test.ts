@@ -135,6 +135,8 @@ class ScenarioClient implements RelayClient {
         return;
       case "sessionProjectionBootstrapComplete":
         if (frame.bootstrapId !== this.registrationId) return;
+        // A partial completion is the Host saying its list may omit live sessions.
+        if (frame.partial === true) return;
         for (const id of [...this.sessions.keys()]) if (!(frame.sessionIds as string[]).includes(id)) this.sessions.delete(id);
         return;
     }

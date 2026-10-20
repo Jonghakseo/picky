@@ -2,30 +2,30 @@
  * The whole path a phone takes, over real sockets: pair, open the WebSocket,
  * open a room, send a message into a mock-runtime agentd, and get revoked.
  *
- * Everything is throwaway: a mock daemon on a free port with its own temp
+ * Everything is throwaway: a Host (mock runtime, free ports) with its own temp
  * support directory, a gateway on an ephemeral port with its own data
  * directory, and the stand-in hub. It never touches the user's Picky (17631 /
  * 17640) or `~/Library/Application Support/Picky`.
  */
-import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
+import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { parseGatewayConfig } from "./config.js";
 import { GatewayServer } from "./server.js";
+import { startDevHost, type DevHost } from "./dev/host-process.js";
 import { StandInHub } from "./dev/stand-in-hub.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const hubToken = randomBytes(24).toString("base64url");
 const daemonToken = randomBytes(24).toString("base64url");
 
-let daemon: ChildProcess;
+let host: DevHost;
 let gateway: GatewayServer;
 let hub: StandInHub;
 let daemonSupportDir: string;
@@ -38,24 +38,16 @@ let seededSessionId = "";
 let cookie = "";
 
 beforeAll(async () => {
-  const daemonPort = await freePort();
   daemonSupportDir = await mkdtemp(join(tmpdir(), "picky-e2e-agentd-"));
   gatewaySupportDir = await mkdtemp(join(tmpdir(), "picky-e2e-gateway-"));
 
-  daemon = spawn("node", ["--import", "tsx", join(packageRoot, "src", "index.ts")], {
-    cwd: packageRoot,
-    env: {
-      ...process.env,
-      PICKY_AGENTD_RUNTIME: "mock",
-      PICKY_AGENTD_PORT: String(daemonPort),
-      PICKY_AGENTD_TOKEN: daemonToken,
-      PICKY_APP_SUPPORT_DIR: daemonSupportDir,
-      PICKY_DEFAULT_CWD: daemonSupportDir,
-      PICKY_AGENTD_PARENT_PID: String(process.pid),
-    },
-    stdio: ["ignore", "pipe", "pipe"],
+  host = await startDevHost({
+    packageRoot,
+    token: daemonToken,
+    supportDir: daemonSupportDir,
+    primaryPort: 0,
+    cwd: daemonSupportDir,
   });
-  await waitForDaemonReady(daemon);
 
   gateway = new GatewayServer({
     config: parseGatewayConfig({
@@ -74,14 +66,12 @@ beforeAll(async () => {
   hub = new StandInHub({
     gatewayUrl: `ws://127.0.0.1:${port}`,
     hubToken,
-    daemonUrl: `ws://127.0.0.1:${daemonPort}`,
+    host,
     daemonToken,
     cwd: daemonSupportDir,
-    packageRoot,
-    daemonSupportDir,
     print: () => {},
   });
-  hub.start();
+  await hub.start();
   await until(() => gateway.core.hub.connected, "the stand-in hub did not connect");
 
   await hub.seed(["원격 E2E 테스트용 Pickle이에요"]);
@@ -95,7 +85,7 @@ beforeAll(async () => {
 afterAll(async () => {
   hub?.stop();
   await gateway?.stop();
-  daemon?.kill("SIGKILL");
+  await host?.stop();
   await rm(daemonSupportDir, { recursive: true, force: true }).catch(() => {});
   await rm(gatewaySupportDir, { recursive: true, force: true }).catch(() => {});
 });
@@ -329,7 +319,7 @@ describe("renaming the main agent while a phone is connected", () => {
     });
     let client: TestClient | undefined;
     try {
-      sendFromMac({ type: "hub.hello", protocolVersion: 1, appVersion: "rename-e2e", macName: "Rename Mac" });
+      sendFromMac({ type: "hub.hello", protocolVersion: HUB_PROTOCOL_VERSION, appVersion: "rename-e2e", macName: "Rename Mac" });
       sendFromMac(config());
       sendFromMac({ type: "hub.pairing.start" });
       await until(() => gateway.core.pairing.current() !== undefined, "no pairing code was issued");
@@ -490,29 +480,3 @@ async function until(condition: () => boolean, message: string, timeoutMs = 30_0
   throw new Error(message);
 }
 
-async function freePort(): Promise<number> {
-  return new Promise((resolvePort, rejectPort) => {
-    const probe = createServer();
-    probe.once("error", rejectPort);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      const found = typeof address === "object" && address ? address.port : 0;
-      probe.close(() => resolvePort(found));
-    });
-  });
-}
-
-async function waitForDaemonReady(child: ChildProcess): Promise<void> {
-  await new Promise<void>((resolveReady, rejectReady) => {
-    const timer = setTimeout(() => rejectReady(new Error("the mock daemon did not start in time")), 90_000);
-    child.stdout?.on("data", (chunk: Buffer) => {
-      if (!chunk.toString().includes("picky-agentd listening on")) return;
-      clearTimeout(timer);
-      resolveReady();
-    });
-    child.once("exit", (code) => {
-      clearTimeout(timer);
-      rejectReady(new Error(`the mock daemon exited with code ${String(code)}`));
-    });
-  });
-}

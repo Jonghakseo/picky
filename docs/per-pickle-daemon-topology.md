@@ -119,9 +119,9 @@ The five failed approaches that led to these rules are recorded in
 
 ### Remote access uses the same execution owners
 
-The optional phone PWA reaches these daemons through a local gateway. The Mac app's remote hub reports the daemon topology; the gateway subscribes to session projections and sends session commands to the owning daemon. The gateway and browser do not host another Pi runtime or create an independent copy of a Pickle.
+The optional phone PWA reaches these daemons through a local gateway. Since step 2d-1 of `docs/multi-platform-plan.md` the gateway connects only to the Host's session endpoint (the Host's root path; the Mac app's remote hub reports its URL as `hub.host`). That endpoint behaves like one daemon: per client it opens one socket to each daemon, drops frames from daemons that do not own the session (the primary also lists child sessions), shows one epoch, and sends commands to the session's owner (`agentd/src/host/session-relay.ts`, `session-directory.ts`, scenarios in `contracts/session-routing/`). The gateway and browser do not host another Pi runtime or create an independent copy of a Pickle.
 
-App-owned actions, including creating and archiving Pickles, still go through the Mac hub and its existing lifecycle. Gateway connection and projection recovery are separate from the desktop ownership ledger described above. Their rules are documented in the [remote implementation guide](remote-pwa-implementation.md#25-daemon-links), rather than duplicated here.
+App-owned actions, including creating and archiving Pickles, still go through the Mac hub and its existing lifecycle. The Mac app itself still connects to each daemon and uses the ownership ledger above until step 2d-2 moves it onto the Host endpoint too. The gateway's link rules are in the [remote implementation guide](remote-pwa-implementation.md#25-host-link).
 
 ## 4. Where to look
 

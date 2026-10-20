@@ -6,31 +6,32 @@
  * daemon's projection frames correctly while that child joins and after it is
  * released. Two bugs only appeared here: a child's bootstrap snapshot arrives
  * before the ack of its registration, and a released child's session is not in
- * the primary's memory, so nothing can re-seed it.
+ * the primary's memory, so nothing can re-seed it. The gateway sees all of it through the
+ * Host's one session endpoint (docs/multi-platform-plan.md 6.3).
  *
- * Everything is throwaway: mock-runtime daemons on free ports with their own
+ * Everything is throwaway: a Host with mock-runtime daemons on free ports and its own
  * temp support directory, a gateway on an ephemeral port. It never touches the
  * user's Picky (17631 / 17640) or `~/Library/Application Support/Picky`.
  */
-import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import WebSocket from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
 import { parseGatewayConfig } from "./config.js";
 import { GatewayServer } from "./server.js";
+import { startDevHost, type DevHost } from "./dev/host-process.js";
 import { StandInHub } from "./dev/stand-in-hub.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const hubToken = randomBytes(24).toString("base64url");
 const daemonToken = randomBytes(24).toString("base64url");
 
-let daemon: ChildProcess;
+let host: DevHost;
+let hostProxy: HostProxy;
 let gateway: GatewayServer;
 let hub: StandInHub;
 let daemonSupportDir: string;
@@ -40,24 +41,16 @@ let origin = "";
 let cookie = "";
 
 beforeAll(async () => {
-  const daemonPort = await freePort();
   daemonSupportDir = await mkdtemp(join(tmpdir(), "picky-child-e2e-agentd-"));
   gatewaySupportDir = await mkdtemp(join(tmpdir(), "picky-child-e2e-gateway-"));
 
-  daemon = spawn("node", ["--import", "tsx", join(packageRoot, "src", "index.ts")], {
-    cwd: packageRoot,
-    env: {
-      ...process.env,
-      PICKY_AGENTD_RUNTIME: "mock",
-      PICKY_AGENTD_PORT: String(daemonPort),
-      PICKY_AGENTD_TOKEN: daemonToken,
-      PICKY_APP_SUPPORT_DIR: daemonSupportDir,
-      PICKY_DEFAULT_CWD: daemonSupportDir,
-      PICKY_AGENTD_PARENT_PID: String(process.pid),
-    },
-    stdio: ["ignore", "pipe", "pipe"],
+  host = await startDevHost({
+    packageRoot,
+    token: daemonToken,
+    supportDir: daemonSupportDir,
+    primaryPort: 0,
+    cwd: daemonSupportDir,
   });
-  await waitForDaemonReady(daemon);
 
   gateway = new GatewayServer({
     config: parseGatewayConfig({
@@ -73,17 +66,19 @@ beforeAll(async () => {
   port = await gateway.start();
   origin = `http://127.0.0.1:${port}`;
 
+  // The gateway reaches the Host through a pass-through proxy, so a test can close its socket with the
+  // 4000 `membership-changed` code the way the Host does when membership shrinks.
+  hostProxy = await HostProxy.start(host.url);
   hub = new StandInHub({
     gatewayUrl: `ws://127.0.0.1:${port}`,
     hubToken,
-    daemonUrl: `ws://127.0.0.1:${daemonPort}`,
+    host,
+    gatewayHostUrl: hostProxy.url,
     daemonToken,
     cwd: daemonSupportDir,
-    packageRoot,
-    daemonSupportDir,
     print: () => {},
   });
-  hub.start();
+  await hub.start();
   await until(() => gateway.core.hub.connected, "the stand-in hub did not connect");
 
   hub.startPairing();
@@ -99,7 +94,8 @@ beforeAll(async () => {
 afterAll(async () => {
   hub?.stop();
   await gateway?.stop();
-  daemon?.kill("SIGKILL");
+  await hostProxy?.stop();
+  await host?.stop();
   await rm(daemonSupportDir, { recursive: true, force: true }).catch(() => {});
   await rm(gatewaySupportDir, { recursive: true, force: true }).catch(() => {});
 });
@@ -140,7 +136,9 @@ describe("a Pickle created from the phone into its own child daemon", () => {
       expect(JSON.stringify(snapshot.projection)).toContain(probe);
 
       // 3. Live frames flow from the child too, not just its bootstrap: a
-      //    second message comes back as a transaction on the open room.
+      //    follow-up from the phone reaches the child-hosted Pickle through
+      //    the Host (the primary never owned it) and comes back as a
+      //    transaction on the open room.
       const second = `child daemon 후속 ${randomBytes(4).toString("hex")}`;
       const sendId = `cmd-${randomBytes(6).toString("hex")}`;
       client.send({
@@ -160,8 +158,9 @@ describe("a Pickle created from the phone into its own child daemon", () => {
       );
 
       // 4. Archiving releases the child daemon, exactly like the Mac does. The
-      //    primary never learned this session, so only the handed over
-      //    projection can keep the room alive (bug 2).
+      //    primary never learned this session. The room stays because the Host
+      //    still lists the released child's session and the gateway keeps the
+      //    projections it holds (bug 2).
       const archiveId = `cmd-${randomBytes(6).toString("hex")}`;
       client.send({
         type: "command",
@@ -206,6 +205,59 @@ describe("a Pickle created from the phone into its own child daemon", () => {
       client.close();
     }
   }, 180_000);
+
+  it("keeps every room's content when the Host closes the gateway's socket with 4000", async () => {
+    const client = await openSocket();
+    try {
+      await client.waitFor((message) => message.type === "welcome");
+      client.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR" });
+      await client.waitFor((message) => message.type === "rooms");
+
+      const probe = `4000 이후에도 남는 내용 ${randomBytes(4).toString("hex")}`;
+      const createId = `cmd-${randomBytes(6).toString("hex")}`;
+      client.send({ type: "command", commandId: createId, command: { type: "pickle.create", cwd: daemonSupportDir, text: probe } });
+      const created = await client.waitFor((message) => message.type === "command.result" && message.commandId === createId, 60_000);
+      expect(created.ok).toBe(true);
+      const sessionId = (created.data as { sessionId?: string } | undefined)?.sessionId ?? "";
+      expect(sessionId).not.toBe("");
+      client.send({ type: "room.open", roomId: sessionId });
+      await client.waitFor((message) => message.type === "session.snapshot" && message.sessionId === sessionId);
+
+      await until(() => gateway.core.rooms().rooms.some((room) => room.id === sessionId), "the new Pickle never reached the room list");
+      const roomIdsBefore = gateway.core.rooms().rooms.map((room) => room.id).sort();
+      expect(roomIdsBefore).toContain(sessionId);
+      const connectionsBefore = hostProxy.connections;
+      const messagesBefore = client.count();
+
+      hostProxy.closeGatewaySockets(4000, "membership-changed");
+      await until(() => hostProxy.connections > connectionsBefore && gateway.core.daemons.host() !== undefined, "the gateway never came back to the Host", 30_000);
+
+      // Nothing was reset: the same rooms, the open room kept its projection, and the phone was never
+      // told the session went away.
+      expect(gateway.core.rooms().rooms.map((room) => room.id).sort()).toEqual(roomIdsBefore);
+      expect(JSON.stringify(gateway.core.session(sessionId))).toContain(probe);
+      expect(client.messagesSince(messagesBefore).some((message) => message.type === "session.unavailable")).toBe(false);
+
+      // A new phone opening the room after the reconnect still gets the whole conversation.
+      const reopened = await openSocket();
+      try {
+        await reopened.waitFor((message) => message.type === "welcome");
+        reopened.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR" });
+        await reopened.waitFor((message) => message.type === "rooms");
+        reopened.send({ type: "room.open", roomId: sessionId });
+        const snapshot = await reopened.waitFor(
+          (message) => (message.type === "session.snapshot" || message.type === "session.unavailable") && message.sessionId === sessionId,
+          30_000,
+        );
+        expect(snapshot.type).toBe("session.snapshot");
+        expect(JSON.stringify(snapshot.projection)).toContain(probe);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      client.close();
+    }
+  }, 180_000);
 });
 
 /* ------------------------------------------------------------------ */
@@ -215,6 +267,8 @@ type Message = Record<string, unknown> & { type: string };
 interface TestClient {
   send: (message: Record<string, unknown>) => void;
   waitFor: (predicate: (message: Message) => boolean, timeoutMs?: number, skip?: number) => Promise<Message>;
+  count: () => number;
+  messagesSince: (index: number) => Message[];
   close: () => void;
 }
 
@@ -241,8 +295,62 @@ async function openSocket(): Promise<TestClient> {
       }
       throw new Error(`no matching message within ${timeoutMs} ms (saw ${received.map((item) => item.type).join(", ")})`);
     },
+    count: () => received.length,
+    messagesSince: (index) => received.slice(index),
     close: () => socket.close(),
   };
+}
+
+/**
+ * A pass-through WebSocket proxy in front of the Host's session endpoint. Frames go both ways
+ * untouched; `closeGatewaySockets` ends the gateway-facing side with a chosen close code, which is
+ * what the Host does on a membership change.
+ */
+class HostProxy {
+  connections = 0;
+  private readonly downstream = new Set<WebSocket>();
+
+  private constructor(private readonly server: WebSocketServer, readonly url: string) {}
+
+  static async start(hostUrl: string): Promise<HostProxy> {
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await new Promise<void>((resolveListening) => server.once("listening", () => resolveListening()));
+    const address = server.address();
+    const proxy = new HostProxy(server, `ws://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`);
+    server.on("connection", (socket, request) => {
+      proxy.connections += 1;
+      proxy.downstream.add(socket);
+      const upstream = new WebSocket(hostUrl, { headers: { Authorization: request.headers.authorization ?? "" } });
+      const queued: Array<{ data: WebSocket.RawData; isBinary: boolean }> = [];
+      socket.on("message", (data, isBinary) => {
+        if (upstream.readyState === WebSocket.OPEN) upstream.send(data, { binary: isBinary });
+        else queued.push({ data, isBinary });
+      });
+      upstream.on("open", () => {
+        for (const item of queued.splice(0)) upstream.send(item.data, { binary: item.isBinary });
+      });
+      upstream.on("message", (data, isBinary) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(data, { binary: isBinary });
+      });
+      upstream.on("error", () => socket.terminate());
+      upstream.on("close", () => socket.close());
+      socket.on("close", () => {
+        proxy.downstream.delete(socket);
+        upstream.terminate();
+      });
+      socket.on("error", () => upstream.terminate());
+    });
+    return proxy;
+  }
+
+  closeGatewaySockets(code: number, reason: string): void {
+    for (const socket of this.downstream) socket.close(code, reason);
+  }
+
+  async stop(): Promise<void> {
+    for (const socket of this.downstream) socket.terminate();
+    await new Promise<void>((resolveClosed) => this.server.close(() => resolveClosed()));
+  }
 }
 
 function delay(ms: number): Promise<void> {
@@ -258,29 +366,3 @@ async function until(condition: () => boolean, message: string, timeoutMs = 30_0
   throw new Error(message);
 }
 
-async function freePort(): Promise<number> {
-  return new Promise((resolvePort, rejectPort) => {
-    const probe = createServer();
-    probe.once("error", rejectPort);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      const found = typeof address === "object" && address ? address.port : 0;
-      probe.close(() => resolvePort(found));
-    });
-  });
-}
-
-async function waitForDaemonReady(child: ChildProcess): Promise<void> {
-  await new Promise<void>((resolveReady, rejectReady) => {
-    const timer = setTimeout(() => rejectReady(new Error("the mock daemon did not start in time")), 90_000);
-    child.stdout?.on("data", (chunk: Buffer) => {
-      if (!chunk.toString().includes("picky-agentd listening on")) return;
-      clearTimeout(timer);
-      resolveReady();
-    });
-    child.once("exit", (code) => {
-      clearTimeout(timer);
-      rejectReady(new Error(`the mock daemon exited with code ${String(code)}`));
-    });
-  });
-}

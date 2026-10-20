@@ -1543,6 +1543,16 @@ struct ProtocolContractTests {
         #expect(value.epoch == "epoch-001")
         #expect(value.bootstrapId == "register-capabilities-command-001")
         #expect(value.sessionIds == ["session-001", "session-002"])
+        #expect(value.partial == false)
+
+        let partialFixture = try #require(fixtures.first { $0.lastPathComponent == "session-projection-bootstrap-complete-partial.event.json" })
+        let partialCompletion = try decoder.decode(PickyEventEnvelope.self, from: Data(contentsOf: partialFixture))
+        guard case .sessionProjectionBootstrapComplete(let partialValue) = partialCompletion.event else {
+            Issue.record("Expected partial sessionProjectionBootstrapComplete")
+            return
+        }
+        #expect(partialValue.partial == true)
+        #expect(partialValue.sessionIds == ["session-001"])
     }
 
     @Test func rejectsInvalidProjectionBootstrapCompletionAsUnknown() throws {

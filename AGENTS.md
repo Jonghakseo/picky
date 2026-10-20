@@ -58,7 +58,7 @@ picky-agentd (Node/TypeScript): primary + one child per manual Pickle
 local ~/.pi/agent skills/extensions/MCP/tools
 ```
 
-The optional remote path is `phone PWA -> user-managed Tailscale/Cloudflare -> local gateway`. The gateway connects directly to session-owning daemons for session state and commands, and to the app's remote hub for app-owned actions. It does not host Pi sessions. Remote actions must not implicitly capture the Mac screen, change its selected conversation, or trigger desktop voice, cursor presentation, or permission prompts. Mac and phone share session semantics while adapting input and presentation to their platform.
+The optional remote path is `phone PWA -> user-managed Tailscale/Cloudflare -> local gateway`. The gateway connects to the Host's session endpoint, which relays to the session-owning daemons, for session state and commands, and to the app's remote hub for app-owned actions. It does not host Pi sessions. Remote actions must not implicitly capture the Mac screen, change its selected conversation, or trigger desktop voice, cursor presentation, or permission prompts. Mac and phone share session semantics while adapting input and presentation to their platform.
 
 Default daemon port is `127.0.0.1:17631`. Mock runtime is available via `PICKY_AGENTD_RUNTIME=mock`.
 

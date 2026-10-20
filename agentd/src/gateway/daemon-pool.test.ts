@@ -1,11 +1,11 @@
 /**
- * Which daemon a session's frames belong to, while a child joins and after it
- * leaves the topology.
+ * The gateway's single link to the Host: what survives a disconnect, what a
+ * bootstrap completion prunes, and how a gap or a new epoch is repaired.
  *
- * Both rules exist because of the same real failure: a Pickle created in the
- * HUD runs in its own child daemon, and the phone either never saw it or saw
- * it disappear. The fakes here reproduce agentd's actual frame order, where a
- * link's bootstrap snapshots arrive before the ack of its registration.
+ * The fake Host reproduces the real frame order: a registration's snapshots
+ * arrive, then the completion, then the ack. A Pickle created in the HUD
+ * runs in a child daemon, but the Host hides that, so the gateway only ever
+ * sees one stream.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -14,31 +14,61 @@ import { MAIN_ROOM_ID } from "../remote/constants.js";
 import { DaemonPool, type DaemonPoolListener } from "./daemon-pool.js";
 import { buildRoomList } from "./rooms.js";
 
-interface FakeDaemon {
+interface FakeHost {
   url: string;
+  /** Sessions the Host lists in its next bootstrap. */
+  sessions: Map<string, PickyAgentSession>;
+  epoch: string;
+  /** Commands the gateway sent, in order. */
+  commands: Array<{ id: string; type: string; sessionId?: string }>;
+  /** Overrides the id the next completion answers (default: the registration's id). */
+  completeAs?: string;
+  /** Marks the next completions partial, as a Host that could not hear from every daemon does. */
+  partial?: boolean;
+  /** Answers every command of this type with an error. */
+  failCommand?: { type: string; code: string; message: string };
+  revision: number;
+  /** Closes every client socket from the Host side, like a restart or a 4000 close. */
+  dropClients: (code?: number) => void;
+  /** Sends a frame to every connected client. */
+  broadcast: (frame: Record<string, unknown>) => void;
   close: () => Promise<void>;
 }
 
-/**
- * A daemon just real enough for DaemonLink: it says hello, acks the capability
- * registration, bootstraps the sessions it hosts, and answers snapshot
- * requests for any session it knows about.
- */
-async function startFakeDaemon(sessions: Map<string, PickyAgentSession>, bootstrap: string[]): Promise<FakeDaemon> {
+async function startFakeHost(sessions: PickyAgentSession[], epoch = "host-1"): Promise<FakeHost> {
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   await new Promise<void>((done) => server.once("listening", done));
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
 
+  const host: FakeHost = {
+    url: `ws://127.0.0.1:${port}`,
+    sessions: new Map(sessions.map((item) => [item.id, item])),
+    epoch,
+    commands: [],
+    revision: 1,
+    dropClients: (code = 1012) => {
+      for (const socket of server.clients) socket.close(code);
+    },
+    broadcast: (frame) => {
+      for (const socket of server.clients) socket.send(JSON.stringify(frame));
+    },
+    close: () =>
+      new Promise<void>((done) => {
+        for (const socket of server.clients) socket.terminate();
+        server.close(() => done());
+      }),
+  };
+
   const snapshot = (socket: WebSocket, sessionId: string, requestId?: string) => {
-    const projection = sessions.get(sessionId);
+    const projection = host.sessions.get(sessionId);
     if (!projection) return;
     socket.send(JSON.stringify({
       type: "sessionProjectionSnapshot",
       ...(requestId ? { requestId } : {}),
       sessionId,
-      epoch: `epoch-${port}`,
-      revision: 1,
+      epoch: host.epoch,
+      revision: host.revision,
       complete: true,
       omittedFields: [],
       projection,
@@ -49,11 +79,21 @@ async function startFakeDaemon(sessions: Map<string, PickyAgentSession>, bootstr
     socket.send(JSON.stringify({ type: "hello" }));
     socket.on("message", (data) => {
       const message = JSON.parse(data.toString()) as { id: string; type: string; sessionId?: string; requestId?: string };
+      host.commands.push({ id: message.id, type: message.type, ...(message.sessionId ? { sessionId: message.sessionId } : {}) });
+      if (host.failCommand?.type === message.type) {
+        socket.send(JSON.stringify({ type: "error", commandId: message.id, code: host.failCommand.code, message: host.failCommand.message }));
+        return;
+      }
       if (message.type === "registerAppCapabilities") {
-        // agentd's order, which the gateway has to survive: the broadcaster
-        // bootstraps the new subscriber inside the command, so every snapshot
-        // is on the wire before the ack that ends it.
-        for (const sessionId of bootstrap) snapshot(socket, sessionId);
+        // The Host's order: every snapshot, then the completion, then the ack.
+        for (const sessionId of host.sessions.keys()) snapshot(socket, sessionId);
+        socket.send(JSON.stringify({
+          type: "sessionProjectionBootstrapComplete",
+          epoch: host.epoch,
+          bootstrapId: host.completeAs ?? message.id,
+          sessionIds: [...host.sessions.keys()],
+          ...(host.partial ? { partial: true } : {}),
+        }));
         socket.send(JSON.stringify({ type: "ack", commandId: message.id }));
         return;
       }
@@ -66,24 +106,17 @@ async function startFakeDaemon(sessions: Map<string, PickyAgentSession>, bootstr
     });
   });
 
-  return {
-    url: `ws://127.0.0.1:${port}`,
-    close: () =>
-      new Promise<void>((done) => {
-        for (const socket of server.clients) socket.terminate();
-        server.close(() => done());
-      }),
-  };
+  return host;
 }
 
-function session(id: string, title: string): PickyAgentSession {
+function session(id: string, title: string, logs: string[] = []): PickyAgentSession {
   return {
     id,
     title,
     status: "completed",
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
-    logs: [],
+    logs,
     tools: [],
     artifacts: [],
     changedFiles: [],
@@ -91,20 +124,30 @@ function session(id: string, title: string): PickyAgentSession {
   } as unknown as PickyAgentSession;
 }
 
-function listener(counts: { sessionsChanged: number }): DaemonPoolListener {
+interface Recorder {
+  resets: string[];
+  sessionsChanged: number;
+  linkConnected: number;
+}
+
+function listener(recorder: Recorder): DaemonPoolListener {
   return {
-    onSessionReset: () => {},
+    onSessionReset: (sessionId) => {
+      recorder.resets.push(sessionId);
+    },
     onSessionTransaction: () => {},
     onSessionsChanged: () => {
-      counts.sessionsChanged += 1;
+      recorder.sessionsChanged += 1;
     },
     onMainEvent: () => {},
-    onPrimaryConnected: () => {},
+    onLinkConnected: () => {
+      recorder.linkConnected += 1;
+    },
     onConnectionChange: () => {},
   };
 }
 
-async function until(condition: () => boolean, message: string, timeoutMs = 2_000): Promise<void> {
+async function until(condition: () => boolean, message: string, timeoutMs = 3_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (condition()) return;
@@ -112,6 +155,8 @@ async function until(condition: () => boolean, message: string, timeoutMs = 2_00
   }
   throw new Error(message);
 }
+
+const delay = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -126,89 +171,202 @@ function roomIds(pool: DaemonPool): string[] {
   }).rooms.map((room) => room.id);
 }
 
-describe("a child daemon joining the topology", () => {
-  it("keeps the bootstrap snapshot it sends before its registration ack", async () => {
-    // The Pickle was created in the HUD, inside the child, after the primary
-    // started: the primary has no record of it, so the child's own bootstrap is
-    // the only projection the gateway will ever get for this room.
-    const sessionId = "s-hud-created";
-    const primary = await startFakeDaemon(new Map(), []);
-    const child = await startFakeDaemon(new Map([[sessionId, session(sessionId, "from the child")]]), [sessionId]);
-    const counts = { sessionsChanged: 0 };
-    const pool = new DaemonPool(listener(counts));
-    cleanups.push(async () => {
-      pool.stop();
-      await child.close();
-      await primary.close();
-    });
+async function connect(sessions: PickyAgentSession[]): Promise<{ host: FakeHost; pool: DaemonPool; recorder: Recorder }> {
+  const host = await startFakeHost(sessions);
+  const recorder: Recorder = { resets: [], sessionsChanged: 0, linkConnected: 0 };
+  const pool = new DaemonPool(listener(recorder));
+  cleanups.push(async () => {
+    pool.stop();
+    await host.close();
+  });
+  pool.setHost({ token: "t", url: host.url });
+  await until(() => pool.host() !== undefined, "the pool never registered with the Host");
+  return { host, pool, recorder };
+}
 
-    pool.setTopology({ token: "t", primaryUrl: primary.url, children: [{ sessionId, url: child.url }] });
+describe("the Host link", () => {
+  it("keeps the snapshots the Host sends before its registration ack", async () => {
+    // A Pickle created in the HUD lives in a child daemon the gateway never
+    // meets; the Host's bootstrap is the only way its room reaches the phone.
+    const { pool, recorder } = await connect([session("s-hud-created", "from a child")]);
 
-    await until(
-      () => pool.projection(sessionId)?.title === "from the child",
-      `the child's pre-ack bootstrap was dropped (ids=${pool.sessionIds().join(",")})`,
-    );
-    expect(roomIds(pool)).toEqual([MAIN_ROOM_ID, sessionId]);
+    expect(pool.projection("s-hud-created")?.title).toBe("from a child");
+    expect(roomIds(pool)).toEqual([MAIN_ROOM_ID, "s-hud-created"]);
+    expect(recorder.linkConnected).toBe(1);
+  });
+
+  it("sends every command through the one link and surfaces a Host refusal with its message", async () => {
+    const { host, pool } = await connect([session("s1", "one")]);
+    host.failCommand = { type: "followUp", code: "sessionOwnerUnavailable", message: "The daemon that owns this session is not reachable." };
+
+    await expect(pool.host()!.send({ type: "followUp", sessionId: "s1", text: "hi" }))
+      .rejects.toMatchObject({ message: "The daemon that owns this session is not reachable.", code: "sessionOwnerUnavailable" });
+    await pool.host()!.send({ type: "markSessionRead", sessionId: "s1" });
+    expect(host.commands.map((command) => command.type)).toEqual(["registerAppCapabilities", "followUp", "markSessionRead"]);
   });
 });
 
-describe("releasing a child daemon", () => {
-  it("re-seeds the child's session from the primary so the room survives", async () => {
-    const sessionId = "s-archived";
-    const primary = await startFakeDaemon(new Map([[sessionId, session(sessionId, "from the primary")]]), []);
-    const child = await startFakeDaemon(new Map([[sessionId, session(sessionId, "from the child")]]), [sessionId]);
-    const counts = { sessionsChanged: 0 };
-    const pool = new DaemonPool(listener(counts));
-    cleanups.push(async () => {
-      pool.stop();
-      await child.close();
-      await primary.close();
-    });
+describe("a Host that goes away", () => {
+  it("keeps the projections and the rooms while the link is down, and reconnects", async () => {
+    const { host, pool, recorder } = await connect([session("s1", "one"), session("s2", "two")]);
+    const resetsBefore = recorder.resets.length;
 
-    pool.setTopology({ token: "t", primaryUrl: primary.url, children: [{ sessionId, url: child.url }] });
-    await until(() => pool.projection(sessionId)?.title === "from the child", `the child never took ownership (ids=${pool.sessionIds().join(",")} title=${pool.projection(sessionId)?.title})`);
+    host.dropClients(4000);
+    await until(() => pool.host() === undefined, "the link did not notice the close");
 
-    const before = counts.sessionsChanged;
-    pool.setTopology({ token: "t", primaryUrl: primary.url, children: [] });
+    // The rooms stay: nothing was reset for an open room, and the list is intact.
+    expect(pool.projection("s1")?.title).toBe("one");
+    expect(pool.projection("s2")?.title).toBe("two");
+    expect(roomIds(pool)).toEqual([MAIN_ROOM_ID, "s1", "s2"]);
+    expect(recorder.resets.length).toBe(resetsBefore);
+    await expect(pool.refreshSnapshot("s1")).rejects.toThrow("not connected");
 
-    // The room never blinks out: the handed over state stays until the
-    // primary's fresher snapshot replaces it.
-    expect(pool.projection(sessionId)?.title).toBe("from the child");
-    await until(
-      () => pool.projection(sessionId)?.title === "from the primary",
-      "the released session was never re-seeded from the primary",
-    );
-
-    expect(roomIds(pool)).toEqual([MAIN_ROOM_ID, sessionId]);
-
-    // The room list is rebuilt from this signal, so losing it would leave the
-    // phone on a stale list until the next unrelated change.
-    expect(counts.sessionsChanged).toBeGreaterThan(before);
+    await until(() => pool.host() !== undefined, "the link never reconnected");
+    expect(recorder.linkConnected).toBe(2);
+    expect(pool.projection("s1")?.title).toBe("one");
   });
 
-  it("keeps the child's last projection when the primary cannot serve the session", async () => {
-    // A primary only learns the shared store when it starts, so a session a
-    // child created later is unknown to it: the re-seed fails and the handed
-    // over state is all the phone has.
-    const sessionId = "s-unknown-to-primary";
-    const primary = await startFakeDaemon(new Map(), []);
-    const child = await startFakeDaemon(new Map([[sessionId, session(sessionId, "from the child")]]), [sessionId]);
-    const counts = { sessionsChanged: 0 };
-    const pool = new DaemonPool(listener(counts));
-    cleanups.push(async () => {
-      pool.stop();
-      await child.close();
-      await primary.close();
+  it("keeps the projections when the app reports no Host endpoint", async () => {
+    const { pool } = await connect([session("s1", "one")]);
+
+    pool.setHost({ token: "t" });
+
+    expect(pool.host()).toBeUndefined();
+    expect(pool.projection("s1")?.title).toBe("one");
+  });
+});
+
+describe("a bootstrap completion", () => {
+  it("drops the sessions the Host no longer lists and resets them for open rooms", async () => {
+    const { host, pool, recorder } = await connect([session("kept", "kept"), session("deleted", "deleted")]);
+    recorder.resets.length = 0;
+
+    host.sessions.delete("deleted");
+    host.dropClients();
+    await until(() => pool.projection("deleted") === undefined, "the session the Host dropped was never pruned");
+
+    expect(pool.projection("kept")?.title).toBe("kept");
+    expect(roomIds(pool)).toEqual([MAIN_ROOM_ID, "kept"]);
+    expect(recorder.resets).toContain("deleted");
+  });
+
+  it("prunes nothing when the Host marks the completion partial", async () => {
+    const { host, pool, recorder } = await connect([session("kept", "kept"), session("child", "child")]);
+    recorder.resets.length = 0;
+
+    // The Host could not hear from the daemon that owns "child", so its list omits it.
+    host.sessions.delete("child");
+    host.partial = true;
+    host.dropClients();
+    await until(() => pool.host() === undefined, "the link did not notice the close");
+    await until(() => pool.host() !== undefined, "the link never reconnected");
+    await delay(100);
+
+    expect(pool.sessionIds().sort()).toEqual(["child", "kept"]);
+    expect(recorder.resets).not.toContain("child");
+  });
+
+  it("changes nothing when it answers a different registration", async () => {
+    const { host, pool, recorder } = await connect([session("s1", "one"), session("s2", "two")]);
+    recorder.resets.length = 0;
+
+    // A completion for some other subscriber's registration, sent on this socket.
+    host.broadcast({ type: "sessionProjectionBootstrapComplete", epoch: host.epoch, bootstrapId: "someone-else", sessionIds: [] });
+    // And one that repeats this link's own id after its completion was already taken: it counts once.
+    const registrationId = host.commands.find((command) => command.type === "registerAppCapabilities")!.id;
+    host.broadcast({ type: "sessionProjectionBootstrapComplete", epoch: host.epoch, bootstrapId: registrationId, sessionIds: [] });
+    await delay(150);
+
+    expect(pool.sessionIds().sort()).toEqual(["s1", "s2"]);
+    expect(recorder.resets).toEqual([]);
+  });
+
+  it("does not let a completion from the registration before a reconnect prune the new bootstrap", async () => {
+    const { host, pool } = await connect([session("s1", "one"), session("s2", "two")]);
+
+    // The next registration is answered with a stale id and an empty list: it must be ignored.
+    host.completeAs = "an-earlier-registration";
+    host.dropClients();
+    await until(() => pool.host() === undefined, "the link did not notice the close");
+    await until(() => pool.host() !== undefined, "the link never reconnected");
+    await delay(100);
+
+    expect(pool.sessionIds().sort()).toEqual(["s1", "s2"]);
+  });
+});
+
+describe("keeping the fold honest", () => {
+  it("asks for a fresh snapshot when a transaction does not continue the held revision", async () => {
+    const { host, pool } = await connect([session("s1", "one", ["first"])]);
+    expect(pool.entry("s1")?.revision).toBe(1);
+
+    // The Host moved on to revision 5 and the gateway missed 2 to 4.
+    host.sessions.set("s1", session("s1", "one", ["first", "second", "third"]));
+    host.revision = 5;
+    host.broadcast({
+      type: "sessionProjectionTransaction",
+      sessionId: "s1",
+      epoch: host.epoch,
+      baseRevision: 4,
+      revision: 5,
+      mutations: [{ type: "logAppend", line: "third" }],
     });
 
-    pool.setTopology({ token: "t", primaryUrl: primary.url, children: [{ sessionId, url: child.url }] });
-    await until(() => pool.projection(sessionId) !== undefined, "the child never took ownership");
+    await until(() => pool.entry("s1")?.revision === 5, "the gap was never repaired");
+    expect(pool.projection("s1")?.logs).toEqual(["first", "second", "third"]);
+    expect(host.commands.some((command) => command.type === "getSessionProjectionSnapshot" && command.sessionId === "s1")).toBe(true);
+  });
 
-    pool.setTopology({ token: "t", primaryUrl: primary.url, children: [] });
-    // Long enough for the failed refresh to come back from the primary.
-    await new Promise((done) => setTimeout(done, 300));
+  it("applies the transaction that continues the held revision and forwards it", async () => {
+    const recorderFrames: number[] = [];
+    const host = await startFakeHost([session("s1", "one", ["first"])]);
+    const recorder: Recorder = { resets: [], sessionsChanged: 0, linkConnected: 0 };
+    const pool = new DaemonPool({ ...listener(recorder), onSessionTransaction: (frame) => recorderFrames.push(frame.revision) });
+    cleanups.push(async () => {
+      pool.stop();
+      await host.close();
+    });
+    pool.setHost({ token: "t", url: host.url });
+    await until(() => pool.host() !== undefined, "the pool never registered with the Host");
 
-    expect(pool.projection(sessionId)?.title).toBe("from the child");
-    expect(roomIds(pool)).toEqual([MAIN_ROOM_ID, sessionId]);
+    host.broadcast({
+      type: "sessionProjectionTransaction",
+      sessionId: "s1",
+      epoch: host.epoch,
+      baseRevision: 1,
+      revision: 2,
+      mutations: [{ type: "logAppend", line: "second" }],
+    });
+
+    await until(() => pool.entry("s1")?.revision === 2, "the transaction was not applied");
+    expect(pool.projection("s1")?.logs).toEqual(["first", "second"]);
+    expect(recorderFrames).toEqual([2]);
+  });
+
+  it("replaces its state when the Host comes back with a new epoch", async () => {
+    const { host, pool } = await connect([session("s1", "before the restart", ["old"])]);
+    expect(pool.entry("s1")?.epoch).toBe("host-1");
+
+    // A restarted Host: new epoch, new content, revisions start over.
+    host.epoch = "host-2";
+    host.revision = 1;
+    host.sessions.set("s1", session("s1", "after the restart", ["new"]));
+    host.dropClients();
+
+    await until(() => pool.projection("s1")?.title === "after the restart", "the new epoch never replaced the state");
+    expect(pool.entry("s1")).toMatchObject({ epoch: "host-2", revision: 1 });
+    expect(pool.projection("s1")?.logs).toEqual(["new"]);
+
+    // A straggler from the old epoch no longer continues anything and is repaired, not folded.
+    host.broadcast({
+      type: "sessionProjectionTransaction",
+      sessionId: "s1",
+      epoch: "host-1",
+      baseRevision: 1,
+      revision: 2,
+      mutations: [{ type: "logAppend", line: "stale" }],
+    });
+    await delay(150);
+    expect(pool.projection("s1")?.logs).toEqual(["new"]);
   });
 });

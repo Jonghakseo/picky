@@ -10,7 +10,7 @@ import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "../remote/protocol.js";
 import { planCommand, roomIdForCommand } from "./command-router.js";
-import type { DaemonLink } from "./daemon-link.js";
+import { DaemonCommandError, type DaemonLink } from "./daemon-link.js";
 import { summarizeShellCommand } from "./shell-audit.js";
 import { bashCommandIn, submissionTextWithAttachments } from "./submission-text.js";
 
@@ -20,9 +20,11 @@ export const PICKLE_CREATE_SETTLE_MS = 15_000;
 export interface CommandContext {
   hubConnected: boolean;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
-  ownerFor: (sessionId: string) => DaemonLink | undefined;
-  /** The daemon that owns main-conversation state (Tasks, delegation decisions). */
-  primaryDaemon: () => DaemonLink | undefined;
+  /**
+   * The link to the Host, whose session endpoint acts as one daemon: it sends a command with a
+   * `sessionId` to that session's owner and any other command to the primary.
+   */
+  daemon: () => DaemonLink | undefined;
   resolveUploads: (uploadIds: readonly string[]) => Promise<string[]>;
   waitForSession: (sessionId: string, timeoutMs: number) => Promise<boolean>;
   audit: AuditLog;
@@ -53,16 +55,12 @@ export async function executeCommand(
   const plan = planCommand({ command, ...(text !== undefined ? { text } : {}) });
 
   switch (plan.target) {
-    case "daemon": {
-      const owner = context.ownerFor(plan.sessionId);
-      if (!owner) throw new RemoteCommandError("macOffline", "No Picky daemon owns this session right now.");
-      await owner.send(plan.command).catch(rethrowAsRemote);
-      return undefined;
-    }
+    // The Host picks the daemon: a session command goes to that session's owner, a main one to the primary.
+    case "daemon":
     case "primaryDaemon": {
-      const primary = context.primaryDaemon();
-      if (!primary) throw new RemoteCommandError("macOffline", "The primary Picky daemon is not connected.");
-      await primary.send(plan.command).catch(rethrowAsRemote);
+      const daemon = context.daemon();
+      if (!daemon) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
+      await daemon.send(plan.command).catch(rethrowAsRemote);
       return undefined;
     }
     case "hub": {
@@ -94,13 +92,13 @@ async function createPickle(
   }
   if (!text) return { sessionId };
 
-  // The child daemon has to exist and project the session before it can accept
+  // The new Pickle's daemon has to exist and the Host has to project the session before it can accept
   // a message, so the first prompt waits for the projection rather than racing it.
   const ready = await context.waitForSession(sessionId, PICKLE_CREATE_SETTLE_MS);
   if (!ready) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
-  const owner = context.ownerFor(sessionId);
-  if (!owner) throw new RemoteCommandError("macOffline", "No Picky daemon owns the new Pickle.");
-  await owner.send({ type: "followUp", sessionId, text }).catch(rethrowAsRemote);
+  const daemon = context.daemon();
+  if (!daemon) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
+  await daemon.send({ type: "followUp", sessionId, text }).catch(rethrowAsRemote);
   return { sessionId };
 }
 
@@ -127,8 +125,8 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
 }
 
 export async function executeQuery(context: CommandContext, query: RemoteQuery): Promise<unknown> {
-  const owner = context.ownerFor(query.sessionId);
-  if (!owner) throw new RemoteCommandError("macOffline", "No Picky daemon owns this session right now.");
+  const owner = context.daemon();
+  if (!owner) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
 
   if (query.type === "session.runtimeOptions") {
     const event = await owner.request(
@@ -164,6 +162,10 @@ function rethrowAsRemote(error: unknown): never {
   if (error instanceof RemoteCommandError) throw error;
   if (error instanceof HubRequestError) throw new RemoteCommandError(remoteCodeForHubError(error.code), error.message);
   const message = error instanceof Error ? error.message : String(error);
+  // The Host answers these when it cannot reach the daemon that would run the command: same as the Mac being away.
+  if (error instanceof DaemonCommandError && (error.code === "primaryUnavailable" || error.code === "sessionOwnerUnavailable")) {
+    throw new RemoteCommandError("macOffline", message);
+  }
   throw new RemoteCommandError(/timed out/i.test(message) ? "timeout" : "rejected", message);
 }
 

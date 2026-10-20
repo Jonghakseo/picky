@@ -66,12 +66,16 @@ interface Bootstrap {
   id: string;
   epochs: Set<string>;
   completed: boolean;
+  /** The client fan-out this bootstrap was registered for, if one was running then. */
+  fanout?: Fanout;
 }
 
 interface Fanout {
   id: string;
   /** Upstreams the client's completion still waits for. */
   awaiting: Set<DaemonId>;
+  /** Some daemon left `awaiting` without an accepted, authoritative completion: the client's list may omit sessions. */
+  partial: boolean;
   done: boolean;
   timer?: NodeJS.Timeout;
 }
@@ -118,7 +122,8 @@ export class SessionRelay {
   private registration?: { id: string; frame: Frame; text: string };
   /** Every id the relay registered with on some upstream; a stray ack or error for one is swallowed. */
   private readonly registrationIds = new Set<string>();
-  private readonly ackTrackers = new Map<string, Set<DaemonId>>();
+  /** Registration ids the client still waits an ack for; the primary's ack (or error) answers them. */
+  private readonly pendingAcks = new Set<string>();
   private fanout?: Fanout;
   private readonly requestOrigins = new Map<string, DaemonId>();
   private held: HeldCommand[] = [];
@@ -141,7 +146,7 @@ export class SessionRelay {
     for (const item of this.held) if (item.timer) clearTimeout(item.timer);
     this.held = [];
     if (this.fanout?.timer) clearTimeout(this.fanout.timer);
-    this.ackTrackers.clear();
+    this.pendingAcks.clear();
   }
 
   /** Closes the client's connection with the membership-changed code, so it bootstraps again. */
@@ -292,7 +297,8 @@ export class SessionRelay {
       if (wanted.has(daemon)) continue;
       entry.link.stop();
       this.links.delete(daemon);
-      this.forgetLink(daemon, entry);
+      this.linkRemoved(daemon);
+      this.linkDown(entry);
     }
     for (const [daemon, resolvePort] of wanted) {
       if (!this.links.has(daemon)) this.openLink(daemon, resolvePort);
@@ -309,7 +315,7 @@ export class SessionRelay {
         ...(this.timing.backoff ? { backoff: this.timing.backoff } : {}),
         onReady: () => this.linkReady(entry),
         onMessage: (text) => this.handleUpstreamMessage(entry, text),
-        onDown: () => this.forgetLink(daemon, entry),
+        onDown: () => this.linkDown(entry),
       }),
     };
     this.links.set(daemon, entry);
@@ -322,12 +328,22 @@ export class SessionRelay {
     this.drainHeld();
   }
 
-  /** The upstream is gone (closed, or its daemon exited): nothing waits for it any more. */
-  private forgetLink(daemon: DaemonId, entry: LinkEntry): void {
+  /**
+   * The upstream's socket closed. The daemon may be back within a moment, so a fan-out keeps
+   * waiting for it: its next socket registers again and that completion counts.
+   */
+  private linkDown(entry: LinkEntry): void {
     entry.bootstrap = undefined;
-    if (this.fanout && !this.fanout.done && this.fanout.awaiting.delete(daemon)) this.checkFanout(this.fanout);
-    for (const [commandId, awaiting] of [...this.ackTrackers]) {
-      if (awaiting.delete(daemon)) this.checkAck(commandId, awaiting);
+    // A registration the primary never answered on this socket is settled; its re-registration is acked under a derived id, which nobody awaits.
+    if (entry.link.daemon === PRIMARY_DAEMON) this.ackPending();
+  }
+
+  /** The daemon is no longer live: the client's fan-out cannot hear from it, so its completion is partial. */
+  private linkRemoved(daemon: DaemonId): void {
+    const fanout = this.fanout;
+    if (fanout && !fanout.done && fanout.awaiting.delete(daemon)) {
+      fanout.partial = true;
+      this.checkFanout(fanout);
     }
   }
 
@@ -339,26 +355,29 @@ export class SessionRelay {
     this.registrationIds.add(frame.id);
     if (first) {
       this.startFanout(frame.id);
-      return;
+    } else {
+      // A second registration on a subscribed socket starts no bootstrap: forward it to the subscribed upstreams.
+      for (const [, entry] of this.links) if (entry.link.registeredOnSocket) entry.link.send(text);
     }
-    // A second registration on a subscribed socket starts no bootstrap: forward it and ack it once.
-    const targets = [...this.links].filter(([, entry]) => entry.link.registeredOnSocket);
-    this.ackTrackers.set(frame.id, new Set(targets.map(([daemon]) => daemon)));
-    for (const [, entry] of targets) entry.link.send(text);
-    this.checkAck(frame.id, this.ackTrackers.get(frame.id) as Set<DaemonId>);
+    // Every daemon runs the same registration code, so the primary's answer stands for all. A child's ack never holds the client up.
+    if (this.links.get(PRIMARY_DAEMON)?.link.registeredOnSocket) {
+      this.pendingAcks.add(frame.id);
+    } else {
+      this.sendToClient(hostEvent({ type: "ack", commandId: frame.id }));
+    }
   }
 
   private startFanout(id: string): void {
-    const targets = [...this.links].filter(([, entry]) => entry.link.hasSocket);
-    const fanout: Fanout = { id, awaiting: new Set(targets.map(([daemon]) => daemon)), done: false };
+    // Every daemon that is live now, whether or not its link has a socket at the moment.
+    const fanout: Fanout = { id, awaiting: new Set(this.links.keys()), partial: false, done: false };
     this.fanout = fanout;
-    this.ackTrackers.set(id, new Set(fanout.awaiting));
     fanout.timer = setTimeout(() => {
+      if (fanout.awaiting.size > 0) fanout.partial = true;
       fanout.awaiting.clear();
       this.checkFanout(fanout);
     }, this.timing.bootstrapTimeoutMs);
     fanout.timer.unref?.();
-    for (const [, entry] of targets) this.registerOn(entry);
+    for (const [, entry] of this.links) if (entry.link.hasSocket) this.registerOn(entry);
     this.checkFanout(fanout);
   }
 
@@ -373,7 +392,8 @@ export class SessionRelay {
     const count = link.registrationCount++;
     const id = count === 0 ? registration.id : `${registration.id}~${count}`;
     link.registeredOnSocket = true;
-    entry.bootstrap = { id, epochs: new Set(), completed: false };
+    const fanout = this.fanout && !this.fanout.done ? this.fanout : undefined;
+    entry.bootstrap = { id, epochs: new Set(), completed: false, ...(fanout ? { fanout } : {}) };
     this.registrationIds.add(id);
     link.send(count === 0 ? registration.text : JSON.stringify({ ...registration.frame, id }));
   }
@@ -387,13 +407,17 @@ export class SessionRelay {
       epoch: this.options.directory.hostEpoch,
       bootstrapId: fanout.id,
       sessionIds: this.options.directory.presentSessionIds(),
+      ...(fanout.partial ? { partial: true } : {}),
     }));
   }
 
-  private checkAck(commandId: string, awaiting: Set<DaemonId>): void {
-    if (awaiting.size > 0) return;
-    this.ackTrackers.delete(commandId);
-    this.sendToClient(hostEvent({ type: "ack", commandId }));
+  /** Acks one pending registration, or every one when no id is given. */
+  private ackPending(commandId?: string): void {
+    const ids = commandId === undefined ? [...this.pendingAcks] : this.pendingAcks.has(commandId) ? [commandId] : [];
+    for (const id of ids) {
+      this.pendingAcks.delete(id);
+      this.sendToClient(hostEvent({ type: "ack", commandId: id }));
+    }
   }
 
   // MARK: Frames from a daemon
@@ -463,7 +487,7 @@ export class SessionRelay {
     bootstrap.completed = true;
     const daemon = entry.link.daemon;
     const fanout = this.fanout;
-    const ownFanout = fanout !== undefined && !fanout.done && fanout.id === bootstrap.id && fanout.awaiting.has(daemon);
+    const ownFanout = fanout !== undefined && !fanout.done && bootstrap.fanout === fanout && fanout.awaiting.has(daemon);
     const epoch = frame.epoch;
     const sessionIds = Array.isArray(frame.sessionIds) ? frame.sessionIds.filter((id): id is string => typeof id === "string") : [];
     const authoritative = typeof epoch === "string" && bootstrap.epochs.size <= 1 && (bootstrap.epochs.size === 0 || bootstrap.epochs.has(epoch));
@@ -474,25 +498,26 @@ export class SessionRelay {
       if (this.stopped) return;
     }
     if (ownFanout && fanout) {
+      if (!authoritative) fanout.partial = true;
       fanout.awaiting.delete(daemon);
       this.checkFanout(fanout);
     }
   }
 
-  /** Acks and errors of a registration are merged. Returns true when the frame was consumed. */
+  /**
+   * The primary's ack or error answers the client's registration. Replies to registrations from
+   * any other daemon, and to derived ids, are consumed. Returns true when the frame was consumed.
+   */
   private handleReply(entry: LinkEntry, frame: Frame, text: string): boolean {
     const commandId = frame.commandId;
     if (typeof commandId !== "string") return false;
-    const awaiting = this.ackTrackers.get(commandId);
-    if (awaiting) {
-      if (!awaiting.has(entry.link.daemon)) return true;
-      if (frame.type === "error" && entry.link.daemon === PRIMARY_DAEMON) {
-        this.ackTrackers.delete(commandId);
+    if (this.pendingAcks.has(commandId) && entry.link.daemon === PRIMARY_DAEMON) {
+      if (frame.type === "error") {
+        this.pendingAcks.delete(commandId);
         this.sendToClient(text);
-        return true;
+      } else {
+        this.ackPending(commandId);
       }
-      awaiting.delete(entry.link.daemon);
-      this.checkAck(commandId, awaiting);
       return true;
     }
     return this.registrationIds.has(commandId);

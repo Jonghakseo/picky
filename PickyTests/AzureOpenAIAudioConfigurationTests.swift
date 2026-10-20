@@ -79,15 +79,17 @@ struct AzureOpenAIAudioConfigurationTests {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.sttProvider = .azure
         settings.azureOpenAIEndpoint = "https://picky-resource.openai.azure.com/openai/deployments/whisper-stt/audio/transcriptions?api-version=2024-02-01"
-        settings.azureOpenAIAPIKey = "test-key"
         settings.azureSTTPreferredLanguage = "ko"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("test-key", for: .azureOpenAIAPIKey)
 
         let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider(
             settings: settings,
             environment: [
                 "PICKY_STT_PROVIDER": "local",
                 "AZURE_OPENAI_API_KEY": "ignored-key"
-            ]
+            ],
+            secretStore: keychain
         )
 
         #expect(provider is AzureOpenAITranscriptionProvider)
@@ -115,15 +117,17 @@ struct AzureOpenAIAudioConfigurationTests {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.ttsProvider = .azure
         settings.azureOpenAIEndpoint = "https://picky-resource.openai.azure.com/openai/deployments/whisper-stt/audio/transcriptions?api-version=2024-02-01"
-        settings.azureOpenAIAPIKey = "shared-key"
         settings.azureOpenAITTSEndpoint = "https://picky-resource.openai.azure.com/openai/deployments/tts-voice/audio/speech?api-version=2025-04-01-preview"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("shared-key", for: .azureOpenAIAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeAzureOpenAITTSConfiguration(
             settings: settings,
             environment: [
                 "AZURE_OPENAI_API_KEY": "ignored-env-key",
                 "AZURE_OPENAI_TTS_DEPLOYMENT_NAME": "ignored-env-deployment"
-            ]
+            ],
+            secretStore: keychain
         )
 
         #expect(configuration.endpoint == URL(string: "https://picky-resource.openai.azure.com"))
@@ -168,9 +172,7 @@ struct AzureOpenAIAudioConfigurationTests {
         let settings = try JSONDecoder().decode(PickySettings.self, from: legacyJSON)
 
         #expect(settings.azureOpenAIEndpoint == "")
-        #expect(settings.azureOpenAIAPIKey == "")
         #expect(settings.azureOpenAITTSEndpoint == "")
-        #expect(settings.azureOpenAITTSAPIKey == "")
         #expect(settings.azureOpenAITTSVoice == "")
     }
 }

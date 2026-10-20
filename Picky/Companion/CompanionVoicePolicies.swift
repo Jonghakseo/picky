@@ -125,34 +125,33 @@ struct PickyVoiceProviderSettings: Equatable {
     let sttVocabulary: String
     let sttIncludesContextTerms: Bool
 
-    /// Keys count as they are resolved, so a key saved only in the Keychain
-    /// still changes the snapshot and rebuilds the voice stack.
+    /// API keys come from the Keychain, so saving one there changes the
+    /// snapshot and rebuilds the voice stack.
     init(_ settings: PickySettings, secretStore: PickySecretStoring = PickySecretStore.shared) {
-        let settings = PickyVoiceSecrets.resolved(settings, store: secretStore)
         sttProvider = settings.sttProvider
         ttsProvider = settings.ttsProvider
         ttsEnabled = settings.ttsEnabled
         edgeTTSVoice = settings.edgeTTSVoice
         azureOpenAIEndpoint = settings.azureOpenAIEndpoint
-        azureOpenAIAPIKey = settings.azureOpenAIAPIKey
+        azureOpenAIAPIKey = secretStore.secret(for: .azureOpenAIAPIKey) ?? ""
         azureOpenAITTSEndpoint = settings.azureOpenAITTSEndpoint
-        azureOpenAITTSAPIKey = settings.azureOpenAITTSAPIKey
+        azureOpenAITTSAPIKey = secretStore.secret(for: .azureOpenAITTSAPIKey) ?? ""
         azureOpenAITTSVoice = settings.azureOpenAITTSVoice
         azureSTTPreferredLanguage = settings.azureSTTPreferredLanguage
-        openAITTSAPIKey = settings.openAITTSAPIKey
+        openAITTSAPIKey = secretStore.secret(for: .openAITTSAPIKey) ?? ""
         openAITTSVoice = settings.openAITTSVoice
         openAITTSModel = settings.openAITTSModel
-        openAISTTAPIKey = settings.openAISTTAPIKey
+        openAISTTAPIKey = secretStore.secret(for: .openAISTTAPIKey) ?? ""
         openAISTTModel = settings.openAISTTModel
         openAISTTPreferredLanguage = settings.openAISTTPreferredLanguage
         openAITTSBaseURL = settings.openAITTSBaseURL
         openAISTTBaseURL = settings.openAISTTBaseURL
-        elevenLabsTTSAPIKey = settings.elevenLabsTTSAPIKey
+        elevenLabsTTSAPIKey = secretStore.secret(for: .elevenLabsTTSAPIKey) ?? ""
         elevenLabsTTSVoiceID = settings.elevenLabsTTSVoiceID
         elevenLabsTTSModel = settings.elevenLabsTTSModel
         elevenLabsTTSOutputFormat = settings.elevenLabsTTSOutputFormat
         elevenLabsTTSBaseURL = settings.elevenLabsTTSBaseURL
-        elevenLabsSTTAPIKey = settings.elevenLabsSTTAPIKey
+        elevenLabsSTTAPIKey = secretStore.secret(for: .elevenLabsSTTAPIKey) ?? ""
         elevenLabsSTTModel = settings.elevenLabsSTTModel
         elevenLabsSTTLanguage = settings.elevenLabsSTTLanguage
         groqSTTModel = settings.groqSTTModel

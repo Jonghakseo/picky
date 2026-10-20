@@ -1568,40 +1568,36 @@ struct CompanionPanelSettingsView: View {
 
     private func commitVoiceField() {
         viewModel.settings.azureOpenAIEndpoint = azureSTTEndpointDraft
-        saveVoiceKey(azureSTTAPIKeyDraft, for: .azureOpenAIAPIKey)
         viewModel.settings.azureOpenAITTSEndpoint = azureTTSEndpointDraft
-        saveVoiceKey(azureTTSAPIKeyDraft, for: .azureOpenAITTSAPIKey)
         viewModel.settings.azureOpenAITTSVoice = azureTTSVoiceDraft
         viewModel.settings.azureSTTPreferredLanguage = azureLanguageDraft
-        saveVoiceKey(openAITTSAPIKeyDraft, for: .openAITTSAPIKey)
         viewModel.settings.openAITTSVoice = openAITTSVoiceDraft
         viewModel.settings.openAITTSModel = openAITTSModelDraft
         viewModel.settings.openAITTSBaseURL = openAITTSBaseURLDraft
-        saveVoiceKey(openAISTTAPIKeyDraft, for: .openAISTTAPIKey)
         viewModel.settings.openAISTTModel = openAISTTModelDraft
         viewModel.settings.openAISTTPreferredLanguage = openAISTTLanguageDraft
         viewModel.settings.openAISTTBaseURL = openAISTTBaseURLDraft
-        saveVoiceKey(elevenLabsTTSAPIKeyDraft, for: .elevenLabsTTSAPIKey)
         viewModel.settings.elevenLabsTTSVoiceID = elevenLabsTTSVoiceIDDraft
         viewModel.settings.elevenLabsTTSModel = elevenLabsTTSModelDraft
         viewModel.settings.elevenLabsTTSOutputFormat = elevenLabsTTSOutputFormatDraft
         viewModel.settings.elevenLabsTTSBaseURL = elevenLabsTTSBaseURLDraft
-        saveVoiceKey(elevenLabsSTTAPIKeyDraft, for: .elevenLabsSTTAPIKey)
         viewModel.settings.elevenLabsSTTModel = elevenLabsSTTModelDraft
         viewModel.settings.elevenLabsSTTLanguage = elevenLabsSTTLanguageDraft
-        if groqSTTAPIKeyDraft != (PickySecretStore.shared.secret(for: .groqSTTAPIKey) ?? "") {
-            PickySecretStore.shared.setSecret(groqSTTAPIKeyDraft, for: .groqSTTAPIKey)
-        }
         viewModel.settings.sttVocabulary = sttVocabularyDraft
-        saveImmediately(for: .voice)
+        // Keys reach the Keychain before the save below, whose notification rebuilds the
+        // voice stack. A key the Keychain refused keeps its text and the Save button.
+        let keyDrafts: [(String, PickySecretAccount)] = [
+            (azureSTTAPIKeyDraft, .azureOpenAIAPIKey), (azureTTSAPIKeyDraft, .azureOpenAITTSAPIKey),
+            (openAITTSAPIKeyDraft, .openAITTSAPIKey), (openAISTTAPIKeyDraft, .openAISTTAPIKey),
+            (elevenLabsTTSAPIKeyDraft, .elevenLabsTTSAPIKey), (elevenLabsSTTAPIKeyDraft, .elevenLabsSTTAPIKey),
+            (groqSTTAPIKeyDraft, .groqSTTAPIKey),
+        ]
+        let refusedKey = keyDrafts.map { PickyVoiceSecrets.saveIfChanged($0, for: $1, store: PickySecretStore.shared) }.contains(false)
+        saveImmediately(for: .voice, keepingDrafts: refusedKey)
     }
 
-    /// Keys reach the Keychain before the save below, whose notification rebuilds the voice stack.
-    private func saveVoiceKey(_ draft: String, for secret: PickyVoiceSecret) {
-        PickyVoiceSecrets.saveIfChanged(draft, for: secret, in: &viewModel.settings, store: PickySecretStore.shared)
-    }
-    private func voiceKey(_ secret: PickyVoiceSecret) -> String {
-        PickyVoiceSecrets.value(secret, in: viewModel.settings, store: PickySecretStore.shared)
+    private func voiceKey(_ account: PickySecretAccount) -> String {
+        PickySecretStore.shared.secret(for: account) ?? ""
     }
 
     private func chooseMainAgentDirectory() {
@@ -1658,8 +1654,9 @@ struct CompanionPanelSettingsView: View {
     /// Persist whatever is currently in `viewModel.settings`, then briefly flash the
     /// saved indicator for the section that changed. On validation failure only that
     /// section falls back to dirty; the validation message itself renders at the
-    /// bottom of the form.
-    private func saveImmediately(for section: CompanionPanelSettingsSection) {
+    /// bottom of the form. `keepingDrafts` leaves the section dirty with its drafts
+    /// after the save, for a part of it that was not stored.
+    private func saveImmediately(for section: CompanionPanelSettingsSection, keepingDrafts: Bool = false) {
         if section == .mainAgent {
             if mainAgentCwdDraft != viewModel.settings.mainAgentCwd {
                 viewModel.settings.mainAgentCwd = mainAgentCwdDraft
@@ -1681,7 +1678,7 @@ struct CompanionPanelSettingsView: View {
                         currentRevision: self.voiceDraftRevision
                     )
                 } ?? false
-                if shouldPreserveDirtyPickleDraft || hasNewerVoiceDraft {
+                if shouldPreserveDirtyPickleDraft || hasNewerVoiceDraft || keepingDrafts {
                     self.saveStatuses.markDirty(section)
                 } else {
                     self.syncDraft(for: section)
@@ -1734,7 +1731,7 @@ struct CompanionPanelSettingsView: View {
         elevenLabsSTTAPIKeyDraft = voiceKey(.elevenLabsSTTAPIKey)
         elevenLabsSTTModelDraft = viewModel.settings.elevenLabsSTTModel
         elevenLabsSTTLanguageDraft = viewModel.settings.elevenLabsSTTLanguage
-        groqSTTAPIKeyDraft = PickySecretStore.shared.secret(for: .groqSTTAPIKey) ?? ""
+        groqSTTAPIKeyDraft = voiceKey(.groqSTTAPIKey)
         sttVocabularyDraft = viewModel.settings.sttVocabulary
     }
 
@@ -1761,7 +1758,7 @@ struct CompanionPanelSettingsView: View {
             || elevenLabsSTTAPIKeyDraft != voiceKey(.elevenLabsSTTAPIKey)
             || elevenLabsSTTModelDraft != viewModel.settings.elevenLabsSTTModel
             || elevenLabsSTTLanguageDraft != viewModel.settings.elevenLabsSTTLanguage
-            || groqSTTAPIKeyDraft != (PickySecretStore.shared.secret(for: .groqSTTAPIKey) ?? "")
+            || groqSTTAPIKeyDraft != voiceKey(.groqSTTAPIKey)
             || sttVocabularyDraft != viewModel.settings.sttVocabulary
     }
 

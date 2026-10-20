@@ -71,11 +71,13 @@ struct OpenAITranscriptionProviderTests {
     @Test func factoryRoutesToOpenAIWhenSelected() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.sttProvider = .openai
-        settings.openAISTTAPIKey = "sk-test"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk-test", for: .openAISTTAPIKey)
 
         let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(provider is OpenAITranscriptionProvider)
     }
@@ -116,11 +118,13 @@ struct OpenAITranscriptionProviderTests {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.sttProvider = .azure
         settings.azureOpenAIEndpoint = "https://test.openai.azure.com/openai/deployments/whisper/audio/transcriptions?api-version=2024-02-01"
-        settings.azureOpenAIAPIKey = "azure-key"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("azure-key", for: .azureOpenAIAPIKey)
 
         let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(provider is AzureOpenAITranscriptionProvider)
     }

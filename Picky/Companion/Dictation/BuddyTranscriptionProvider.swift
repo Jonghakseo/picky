@@ -51,8 +51,6 @@ enum BuddyTranscriptionProviderFactory {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         secretStore: PickySecretStoring = PickySecretStore.shared
     ) -> any BuddyTranscriptionProvider {
-        // The API key fields hold the key to use from here on, wherever it is stored.
-        let settings = PickyVoiceSecrets.resolved(settings, store: secretStore)
         let requestedProvider = providerName(from: settings.sttProvider)
         let vocabulary = PickyTranscriptionVocabulary(settings: settings)
 
@@ -91,7 +89,7 @@ enum BuddyTranscriptionProviderFactory {
             let modelID = settings.elevenLabsSTTModel.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
                 ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_STT_MODEL", environment: environment)
                 ?? ElevenLabsTranscriptionProvider.defaultModelID
-            let apiKey = settings.elevenLabsSTTAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            let apiKey = secretStore.secret(for: .elevenLabsSTTAPIKey)
                 ?? (environment.isEmpty ? nil : AzureOpenAIKeychainStore.value(for: "ELEVENLABS_API_KEY", environment: environment))
             let provider = ElevenLabsTranscriptionProvider(
                 configuration: ElevenLabsTranscriptionConfiguration(apiKey: apiKey),
@@ -107,7 +105,7 @@ enum BuddyTranscriptionProviderFactory {
             let provider = AzureOpenAITranscriptionProvider(
                 configuration: .fromTranscriptionEndpointURL(
                     settings.azureOpenAIEndpoint,
-                    apiKey: settings.azureOpenAIAPIKey
+                    apiKey: secretStore.secret(for: .azureOpenAIAPIKey)
                 ),
                 preferredLanguage: language,
                 vocabulary: vocabulary
@@ -128,7 +126,7 @@ enum BuddyTranscriptionProviderFactory {
         environment: [String: String],
         secretStore: PickySecretStoring = PickySecretStore.shared
     ) -> OpenAIAudioConfiguration {
-        let apiKey = PickyVoiceSecrets.value(.openAISTTAPIKey, in: settings, store: secretStore).nilIfEmpty
+        let apiKey = secretStore.secret(for: .openAISTTAPIKey)
             ?? AzureOpenAIKeychainStore.value(for: "OPENAI_API_KEY", environment: environment)
         let baseURL = OpenAIAudioConfiguration.parseBaseURLOverride(settings.openAISTTBaseURL)
             ?? OpenAIAudioConfiguration.parseBaseURLOverride(

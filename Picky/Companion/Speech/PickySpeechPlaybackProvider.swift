@@ -113,11 +113,10 @@ enum PickySpeechPlaybackProviderFactory {
         environment: [String: String],
         secretStore: PickySecretStoring = PickySecretStore.shared
     ) -> AzureOpenAIAudioConfiguration {
-        let settings = PickyVoiceSecrets.resolved(settings, store: secretStore)
         let configuredTTSEndpoint = trimmedNonEmpty(settings.azureOpenAITTSEndpoint)
-        let configuredTTSAPIKey = trimmedNonEmpty(settings.azureOpenAITTSAPIKey)
+        let configuredTTSAPIKey = secretStore.secret(for: .azureOpenAITTSAPIKey)
         let fallbackAPIKey = configuredTTSAPIKey
-            ?? trimmedNonEmpty(settings.azureOpenAIAPIKey)
+            ?? secretStore.secret(for: .azureOpenAIAPIKey)
             ?? AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_API_KEY", environment: environment)
         let fallbackDeploymentName = AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_DEPLOYMENT_NAME", environment: environment)
             ?? AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_DEPLOYMENT_NAME", environment: environment)
@@ -153,9 +152,8 @@ enum PickySpeechPlaybackProviderFactory {
         environment: [String: String],
         secretStore: PickySecretStoring = PickySecretStore.shared
     ) -> OpenAIAudioConfiguration {
-        let settings = PickyVoiceSecrets.resolved(settings, store: secretStore)
-        let apiKey = trimmedNonEmpty(settings.openAITTSAPIKey)
-            ?? trimmedNonEmpty(settings.openAISTTAPIKey)
+        let apiKey = secretStore.secret(for: .openAITTSAPIKey)
+            ?? secretStore.secret(for: .openAISTTAPIKey)
             ?? AzureOpenAIKeychainStore.value(for: "OPENAI_API_KEY", environment: environment)
         let baseURL = OpenAIAudioConfiguration.parseBaseURLOverride(settings.openAITTSBaseURL)
             ?? OpenAIAudioConfiguration.parseBaseURLOverride(
@@ -191,14 +189,13 @@ enum PickySpeechPlaybackProviderFactory {
         environment: [String: String],
         secretStore: PickySecretStoring = PickySecretStore.shared
     ) -> ElevenLabsSpeechConfiguration {
-        let settings = PickyVoiceSecrets.resolved(settings, store: secretStore)
         let baseURLString = trimmedNonEmpty(settings.elevenLabsTTSBaseURL)
             ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_BASE_URL", environment: environment)
         let baseURL = baseURLString.flatMap(URL.init(string:)) ?? URL(string: "https://api.elevenlabs.io")!
 
         return ElevenLabsSpeechConfiguration(
-            apiKey: trimmedNonEmpty(settings.elevenLabsTTSAPIKey)
-                ?? trimmedNonEmpty(settings.elevenLabsSTTAPIKey)
+            apiKey: secretStore.secret(for: .elevenLabsTTSAPIKey)
+                ?? secretStore.secret(for: .elevenLabsSTTAPIKey)
                 ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_API_KEY", environment: environment),
             voiceID: trimmedNonEmpty(settings.elevenLabsTTSVoiceID)
                 ?? AzureOpenAIKeychainStore.value(for: "ELEVENLABS_VOICE_ID", environment: environment)

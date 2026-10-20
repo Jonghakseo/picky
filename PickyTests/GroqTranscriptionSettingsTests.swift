@@ -48,9 +48,9 @@ struct GroqTranscriptionSettingsTests {
     @Test func groqSelectionUsesGroqEndpointAndStoredKey() throws {
         var settings = defaults()
         settings.sttProvider = .groq
-        settings.openAISTTAPIKey = "sk-should-not-be-used"
         let secrets = PickyInMemorySecretStore()
         secrets.setSecret(" gsk_test ", for: .groqSTTAPIKey)
+        secrets.setSecret("sk-should-not-be-used", for: .openAISTTAPIKey)
 
         let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider(
             settings: settings, environment: [:], secretStore: secrets

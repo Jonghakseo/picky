@@ -105,12 +105,14 @@ struct OpenAIBaseURLOverrideTests {
             seedDefaultWorkspace: false
         )
         settings.ttsProvider = .openai
-        settings.openAITTSAPIKey = "sk"
         settings.openAITTSBaseURL = "http://localhost:5050"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk", for: .openAITTSAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeOpenAITTSConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(configuration.baseURL.absoluteString == "http://localhost:5050")
     }
@@ -149,12 +151,14 @@ struct OpenAIBaseURLOverrideTests {
             seedDefaultWorkspace: false
         )
         settings.sttProvider = .openai
-        settings.openAISTTAPIKey = "sk"
         settings.openAISTTBaseURL = "http://localhost:8000"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk", for: .openAISTTAPIKey)
 
         let configuration = BuddyTranscriptionProviderFactory.makeOpenAISTTConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
 
         #expect(configuration.apiKey == "sk")
@@ -169,12 +173,14 @@ struct OpenAIBaseURLOverrideTests {
             seedDefaultWorkspace: false
         )
         settings.ttsProvider = .openai
-        settings.openAITTSAPIKey = "sk"
         settings.openAITTSBaseURL = "not a url"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk", for: .openAITTSAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeOpenAITTSConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(configuration.baseURL == OpenAIAudioConfiguration.defaultBaseURL)
     }

@@ -154,15 +154,17 @@ struct ElevenLabsSpeechPlaybackProviderTests {
 
     @Test func factoryUsesPersistedTTSSettings() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
-        settings.elevenLabsTTSAPIKey = " el-tts-key "
         settings.elevenLabsTTSVoiceID = " voice-123 "
         settings.elevenLabsTTSModel = " eleven_flash_v2_5 "
         settings.elevenLabsTTSOutputFormat = " pcm_24000 "
         settings.elevenLabsTTSBaseURL = " https://api.elevenlabs.io "
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret(" el-tts-key ", for: .elevenLabsTTSAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeElevenLabsTTSConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
 
         #expect(configuration.apiKey == "el-tts-key")
@@ -173,12 +175,14 @@ struct ElevenLabsSpeechPlaybackProviderTests {
     }
 
     @Test func factoryDefaultsBlankModelAndVoiceToV4FemaleVoice() {
-        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
-        settings.elevenLabsTTSAPIKey = "el-tts-key"
+        let settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("el-tts-key", for: .elevenLabsTTSAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeElevenLabsTTSConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
 
         #expect(configuration.isConfigured)
@@ -189,13 +193,14 @@ struct ElevenLabsSpeechPlaybackProviderTests {
 
     @Test func factoryFallsBackToSTTKeyWhenTTSKeyEmpty() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
-        settings.elevenLabsTTSAPIKey = ""
-        settings.elevenLabsSTTAPIKey = " el-shared-key "
         settings.elevenLabsTTSVoiceID = "voice-123"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret(" el-shared-key ", for: .elevenLabsSTTAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeElevenLabsTTSConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
 
         #expect(configuration.apiKey == "el-shared-key")
@@ -206,12 +211,14 @@ struct ElevenLabsSpeechPlaybackProviderTests {
     @Test func factoryRoutesToElevenLabsWhenSelected() throws {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.ttsProvider = .elevenLabs
-        settings.elevenLabsTTSAPIKey = "el-tts-key"
         settings.elevenLabsTTSVoiceID = "voice-123"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("el-tts-key", for: .elevenLabsTTSAPIKey)
 
         let provider = PickySpeechPlaybackProviderFactory.makeDefaultProvider(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
 
         let wrapper = try #require(provider as? PickyFallbackSpeechPlaybackProvider)

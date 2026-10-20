@@ -2,9 +2,10 @@
 //  PickyVoiceSecretsTests.swift
 //  PickyTests
 //
-//  Voice API keys moved from settings.json to the Keychain (step 1d of
-//  docs/multi-platform-plan.md). Settings persistence is real, in a temp
-//  folder; only the Keychain is replaced by an in-memory store.
+//  Voice API keys live in the Keychain (step 1d of docs/multi-platform-plan.md);
+//  settings.json files that older builds wrote still hold them. Settings
+//  persistence is real, in a temp folder; only the Keychain is replaced by an
+//  in-memory store.
 //
 
 import Foundation
@@ -26,28 +27,32 @@ struct PickyVoiceSecretsTests {
         return (PickySettingsStore(appSupportRoot: root), root)
     }
 
-    /// A settings.json written before the move, with keys in plain JSON.
-    private func writeSettingsWithKeys(_ store: PickySettingsStore, root: URL) throws {
+    /// A settings.json that an older build wrote, with keys in plain JSON.
+    private func writeSettingsWithKeys(
+        _ store: PickySettingsStore,
+        root: URL,
+        keys: [String: String] = ["openAISTTAPIKey": "sk-stt", "elevenLabsTTSAPIKey": "el-tts"]
+    ) throws {
         var settings = PickySettings.defaults(appSupportRoot: root)
         settings.sttProvider = .openai
-        settings.openAISTTAPIKey = "sk-stt"
-        settings.elevenLabsTTSAPIKey = "el-tts"
         try store.save(settings)
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: store.url)) as? [String: Any])
+        object.merge(keys) { _, key in key }
+        try JSONSerialization.data(withJSONObject: object).write(to: store.url)
     }
 
+    /// The launch move, then its settings.json rewrite.
     private func moveKeys(_ store: PickySettingsStore, keychain: PickySecretStoring) async {
-        await PickyVoiceSecrets.moveKeysOutOfSettingsFile(
-            settingsStore: store,
-            persistence: PickySettingsPersistenceCoordinator(store: store),
-            store: keychain
-        )
+        let persistence = PickySettingsPersistenceCoordinator(store: store)
+        PickyVoiceSecrets.moveKeysOutOfSettingsFile(settingsStore: store, persistence: persistence, store: keychain)
+        await persistence.flush()
     }
 
-    private func blankSettings() -> PickySettings {
-        PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+    private func settingsFile(_ store: PickySettingsStore) throws -> String {
+        try String(contentsOf: store.url, encoding: .utf8)
     }
 
-    @Test func launchMovesKeysOutOfSettingsJSONAndProvidersStillFindThem() async throws {
+    @Test func launchMovesKeysOutOfSettingsJSONAndProvidersFindThem() async throws {
         let (settingsStore, root) = try makeSettingsStore()
         defer { try? FileManager.default.removeItem(at: root) }
         try writeSettingsWithKeys(settingsStore, root: root)
@@ -55,20 +60,21 @@ struct PickyVoiceSecretsTests {
 
         await moveKeys(settingsStore, keychain: keychain)
 
-        let file = try String(contentsOf: settingsStore.url, encoding: .utf8)
+        let file = try settingsFile(settingsStore)
         #expect(!file.contains("sk-stt"))
         #expect(!file.contains("el-tts"))
         #expect(keychain.secret(for: .openAISTTAPIKey) == "sk-stt")
         #expect(keychain.secret(for: .elevenLabsTTSAPIKey) == "el-tts")
 
         let settings = try settingsStore.loadStrict()
+        #expect(settings.sttProvider == .openai)
         let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider(settings: settings, environment: [:], secretStore: keychain)
         #expect(provider.isConfigured)
-        #expect(BuddyTranscriptionProviderFactory.makeOpenAISTTConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == "sk-stt")
         #expect(PickySpeechPlaybackProviderFactory.makeElevenLabsTTSConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == "el-tts")
     }
 
-    @Test func aKeyTheKeychainRefusesStaysInSettingsJSONAndKeepsWorking() async throws {
+    /// Nothing keeps a key the Keychain refused: the user types it again.
+    @Test func aKeyTheKeychainRefusesLeavesSettingsJSONToo() async throws {
         let (settingsStore, root) = try makeSettingsStore()
         defer { try? FileManager.default.removeItem(at: root) }
         try writeSettingsWithKeys(settingsStore, root: root)
@@ -76,64 +82,55 @@ struct PickyVoiceSecretsTests {
 
         await moveKeys(settingsStore, keychain: keychain)
 
+        let file = try settingsFile(settingsStore)
+        #expect(!file.contains("sk-stt"))
         let settings = try settingsStore.loadStrict()
-        #expect(settings.openAISTTAPIKey == "sk-stt")
-        #expect(settings.elevenLabsTTSAPIKey == "el-tts")
-        #expect(BuddyTranscriptionProviderFactory.makeOpenAISTTConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == "sk-stt")
+        #expect(BuddyTranscriptionProviderFactory.makeOpenAISTTConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == nil)
     }
 
     /// After a downgrade an older build writes a re-entered key to the file;
     /// it is the newest one the user typed.
-    @Test func aKeyLeftInSettingsJSONWinsOverTheKeychainUntilItMoves() {
-        var settings = blankSettings()
-        settings.openAISTTAPIKey = "sk-new"
+    @Test func aKeyLeftInSettingsJSONReplacesTheKeychainOne() async throws {
+        let (settingsStore, root) = try makeSettingsStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeSettingsWithKeys(settingsStore, root: root, keys: ["openAISTTAPIKey": "sk-new"])
         let keychain = PickyInMemorySecretStore()
         keychain.setSecret("sk-old", for: .openAISTTAPIKey)
 
-        #expect(BuddyTranscriptionProviderFactory.makeOpenAISTTConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == "sk-new")
+        await moveKeys(settingsStore, keychain: keychain)
 
-        PickyVoiceSecrets.moveToKeychain(&settings, store: keychain)
-        #expect(settings.openAISTTAPIKey.isEmpty)
+        let file = try settingsFile(settingsStore)
         #expect(keychain.secret(for: .openAISTTAPIKey) == "sk-new")
+        #expect(!file.contains("sk-new"))
     }
 
-    /// Spoken replies fall back to the same provider's transcription key,
-    /// wherever that key is stored.
-    @Test func speechFallsBackToTheTranscriptionKeyInTheKeychain() {
-        let settings = blankSettings()
+    /// Any settings write drops the keys, since `PickySettings` has no field
+    /// for them, so the launch move must have them before a later write runs.
+    @Test func aSettingsWriteRightAfterTheLaunchMoveDoesNotLoseTheKeys() async throws {
+        let (settingsStore, root) = try makeSettingsStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeSettingsWithKeys(settingsStore, root: root)
         let keychain = PickyInMemorySecretStore()
-        keychain.setSecret("sk-stt", for: .openAISTTAPIKey)
-        keychain.setSecret("el-stt", for: .elevenLabsSTTAPIKey)
+        let persistence = PickySettingsPersistenceCoordinator(store: settingsStore)
 
-        #expect(PickySpeechPlaybackProviderFactory.makeOpenAITTSConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == "sk-stt")
-        #expect(PickySpeechPlaybackProviderFactory.makeElevenLabsTTSConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == "el-stt")
-    }
+        PickyVoiceSecrets.moveKeysOutOfSettingsFile(settingsStore: settingsStore, persistence: persistence, store: keychain)
+        persistence.enqueue { $0.ttsEnabled = false }
+        await persistence.flush()
 
-    /// The settings screen saves through this: clearing a field removes the
-    /// key, whether it was still in the file or already in the Keychain.
-    @Test func clearingAKeyInSettingsRemovesItEverywhere() {
-        var settings = blankSettings()
-        settings.openAISTTAPIKey = "sk-plain"
-        let keychain = PickyInMemorySecretStore()
-        keychain.setSecret("sk-old", for: .openAISTTAPIKey)
-
-        PickyVoiceSecrets.saveIfChanged("", for: .openAISTTAPIKey, in: &settings, store: keychain)
-
-        #expect(settings.openAISTTAPIKey.isEmpty)
-        #expect(keychain.secret(for: .openAISTTAPIKey) == nil)
-        #expect(BuddyTranscriptionProviderFactory.makeOpenAISTTConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == nil)
+        #expect(keychain.secret(for: .openAISTTAPIKey) == "sk-stt")
+        #expect(keychain.secret(for: .elevenLabsTTSAPIKey) == "el-tts")
+        #expect(try settingsStore.loadStrict().ttsEnabled == false)
     }
 
     /// The voice stack is rebuilt when this snapshot changes, so a key saved
-    /// only in the Keychain must change it.
+    /// in the Keychain alone must change it.
     @Test func aKeySavedInTheKeychainChangesTheVoiceProviderSnapshot() {
-        var settings = blankSettings()
+        let settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         let keychain = PickyInMemorySecretStore()
         let before = PickyVoiceProviderSettings(settings, secretStore: keychain)
 
-        PickyVoiceSecrets.save("sk-new", for: .openAISTTAPIKey, in: &settings, store: keychain)
+        keychain.setSecret("sk-new", for: .openAISTTAPIKey)
 
-        #expect(settings.openAISTTAPIKey.isEmpty)
         #expect(PickyVoiceProviderSettings(settings, secretStore: keychain) != before)
     }
 }

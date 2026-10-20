@@ -14,7 +14,11 @@ import Testing
 
 /// A Keychain that refuses every change, as a locked or denied one would.
 private final class RefusingSecretStore: PickySecretStoring {
-    func secret(for account: PickySecretAccount) -> String? { nil }
+    private let stored: [PickySecretAccount: String]
+
+    init(stored: [PickySecretAccount: String] = [:]) { self.stored = stored }
+
+    func secret(for account: PickySecretAccount) -> String? { stored[account] }
     func setSecret(_ value: String, for account: PickySecretAccount) -> Bool { false }
 }
 
@@ -120,6 +124,18 @@ struct PickyVoiceSecretsTests {
         #expect(keychain.secret(for: .openAISTTAPIKey) == "sk-stt")
         #expect(keychain.secret(for: .elevenLabsTTSAPIKey) == "el-tts")
         #expect(try settingsStore.loadStrict().ttsEnabled == false)
+    }
+
+    /// The settings screen keeps a key's Save button only when `saveIfChanged` is false: a refused write, never an untouched or cleared key.
+    @Test func saveIfChangedReportsOnlyARefusedWriteAsUnsaved() {
+        let refusing = RefusingSecretStore(stored: [.openAISTTAPIKey: "sk-saved"])
+        #expect(PickyVoiceSecrets.saveIfChanged("sk-changed", for: .openAISTTAPIKey, store: refusing) == false)
+        #expect(PickyVoiceSecrets.saveIfChanged("  sk-saved\n", for: .openAISTTAPIKey, store: refusing) == true)
+
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk-saved", for: .openAISTTAPIKey)
+        #expect(PickyVoiceSecrets.saveIfChanged("", for: .openAISTTAPIKey, store: keychain) == true)
+        #expect(keychain.secret(for: .openAISTTAPIKey) == nil)
     }
 
     /// The voice stack is rebuilt when this snapshot changes, so a key saved

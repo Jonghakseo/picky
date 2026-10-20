@@ -639,7 +639,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
 
     /// Spawn a child daemon for `sessionId` rooted at `cwd`, then return the per-child client.
     /// Subsequent calls for the same session id return the cached client without re-spawning.
-    func spawnChildClient(sessionId: String, cwd: String, primaryUrl: String? = nil) async throws -> PickyAgentClient {
+    func spawnChildClient(sessionId: String, cwd: String) async throws -> PickyAgentClient {
         if let existing = childClients[sessionId] {
             knownChildSessionIds.insert(sessionId)
             return existing
@@ -654,7 +654,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         bootingChildSessionIds.insert(sessionId)
         let endpoint: PickyChildDaemonEndpoint
         do {
-            endpoint = try await pool.spawnChild(sessionId: sessionId, cwd: cwd, primaryUrl: primaryUrl)
+            endpoint = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
         } catch {
             bootingChildSessionIds.remove(sessionId)
             throw error

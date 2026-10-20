@@ -132,61 +132,19 @@ private final class RoutingStubClient: PickyAgentClient {
     var registrationIDs: [String] { sentCommands.filter { $0.type == .registerAppCapabilities }.map(\.id) }
 }
 
-private final class RoutingStubRunner: PickyProcessRunning {
-    let port: Int
-    var terminationHandler: ((Int32) -> Void)?
-    private var stdout: ((Data) -> Void)?
-    private(set) var launchCount = 0
-
-    init(port: Int) { self.port = port }
-
-    func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws {
-        self.stdout = stdout
-        launchCount += 1
-    }
-    func terminate() {}
-    func emitReady() { stdout?(Data("picky-agentd listening on 127.0.0.1:\(port)\n".utf8)) }
-    func emitTermination(exitCode: Int32) { terminationHandler?(exitCode) }
-}
-
-private struct RoutingAlwaysExists: PickyExecutableChecking {
-    func executableExists(named name: String, environment: [String: String]) -> Bool { true }
-    func executableVersion(named name: String, environment: [String: String], workingDirectory: URL) -> String? {
-        name == "node" ? "v22.19.0" : nil
-    }
-}
-
-/// Launcher factory and websocket client factory in one place, so a child's
-/// client can be named after the session whose ready line produced its port.
+/// The child spawner (the Host's side) and the websocket client factory in one place, so a child's
+/// client can be named after the session whose ready report produced its port. Releases are
+/// answered at once: a child the scenario releases is really gone by the time it spawns again.
 @MainActor
-private final class RoutingDaemons: PickyAgentDaemonLauncherMaking, PickyAgentClientFactoryProtocol {
-    let agentdRoot: URL
-    private var nextPort = 49_000
-    private var runnersBySession: [String: [RoutingStubRunner]] = [:]
+private final class RoutingDaemons: PickyAgentClientFactoryProtocol {
+    let spawner = StubChildDaemonSpawner()
     private var sessionByPort: [Int: String] = [:]
-    private(set) var spawnedCwds: [String: [String]] = [:]
     private(set) var madeClients: [(session: String, client: RoutingStubClient)] = []
 
-    init(agentdRoot: URL) { self.agentdRoot = agentdRoot }
+    init() { spawner.answersReleasesAtOnce = true }
 
-    func makeLauncher(
-        configuration: PickyAgentDaemonConfiguration,
-        stdoutLineObserver: @escaping (String) -> Void
-    ) -> PickyAgentDaemonLauncher {
-        var rerouted = configuration
-        rerouted.workingDirectory = agentdRoot
-        nextPort += 1
-        let runner = RoutingStubRunner(port: nextPort)
-        if case .child(let sessionId, let cwd, _) = configuration.role {
-            runnersBySession[sessionId, default: []].append(runner)
-            spawnedCwds[sessionId, default: []].append(cwd)
-        }
-        return PickyAgentDaemonLauncher(
-            configuration: rerouted,
-            runner: runner,
-            executableChecker: RoutingAlwaysExists(),
-            stdoutLineObserver: stdoutLineObserver
-        )
+    var spawnedCwds: [String: [String]] {
+        Dictionary(grouping: spawner.allRunners, by: \.sessionId).mapValues { $0.map(\.cwd) }
     }
 
     func makeClient(endpoint: URL, token: String) -> PickyAgentClient {
@@ -196,11 +154,11 @@ private final class RoutingDaemons: PickyAgentDaemonLauncherMaking, PickyAgentCl
         return client
     }
 
-    func launchCount(session: String) -> Int { runnersBySession[session]?.count ?? 0 }
-    func newestRunner(session: String) -> RoutingStubRunner? { runnersBySession[session]?.last }
+    func launchCount(session: String) -> Int { spawner.allRunners.filter { $0.sessionId == session }.count }
+    func newestRunner(session: String) -> StubChildDaemonRunner? { spawner.runners[session] }
     func latestClient(session: String) -> RoutingStubClient? { madeClients.last { $0.session == session }?.client }
 
-    /// Answers the launch with the ready line the pool waits for.
+    /// Answers the spawn with the ready report the pool waits for.
     func emitReady(session: String) {
         guard let runner = newestRunner(session: session) else { return }
         sessionByPort[runner.port] = session
@@ -240,7 +198,7 @@ private final class RoutingHarness {
         try "{}".write(to: agentd.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
         try "console.log('stub');\n".write(to: agentd.appendingPathComponent("dist/index.js"), atomically: true, encoding: .utf8)
 
-        daemons = RoutingDaemons(agentdRoot: agentd)
+        daemons = RoutingDaemons()
         pool = PickyAgentDaemonPool(
             configuration: .init(
                 token: "tok",
@@ -248,7 +206,7 @@ private final class RoutingHarness {
                 environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
                 bundleResourceURL: nil
             ),
-            factory: daemons
+            factory: daemons.spawner
         )
         router = PickyAgentClientRouter(
             primaryClient: primary,

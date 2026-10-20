@@ -19,7 +19,9 @@ import { HostSupervisor } from "./supervisor.js";
  * It never loads the Pi SDK. Daemons keep watching the app pid themselves, so a Host crash does not
  * stop a running Pickle.
  */
-const SHUTDOWN_DEADLINE_MS = 45_000;
+// Swift gives a terminated Host 2 s before SIGKILL. The supervisor SIGKILLs daemons at 1.5 s; this
+// is the last resort for the Host itself, just inside the 2 s.
+const SHUTDOWN_DEADLINE_MS = 1_900;
 
 const env = process.env;
 const token = env.PICKY_AGENTD_TOKEN ?? "";
@@ -109,8 +111,8 @@ async function shutdown(): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   parentWatcher?.stop();
-  // The daemons see the app pid go away too and exit on their own; this only makes it orderly.
-  // Children get 10 s and the primary 15 s before SIGKILL; this is the last resort after that.
+  // Every daemon is signalled at once and killed after 1.5 s (see HostSupervisor.shutdown), so the
+  // update that replaces this bundle finds nothing running from it.
   const forceExit = setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS);
   forceExit.unref();
   logHost("shutting down");

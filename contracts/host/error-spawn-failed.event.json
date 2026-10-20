@@ -1,0 +1,10 @@
+{
+  "id": "host-event-error-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:00.000Z",
+  "type": "error",
+  "commandId": "host-cmd-spawn-001",
+  "code": "pickleDaemonSpawnFailed",
+  "message": "Child daemon for session-1 exited before it was ready (code 7).",
+  "exitCode": 7
+}

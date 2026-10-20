@@ -27,8 +27,8 @@ final class FoundationPickyProcessRunner: PickyProcessRunning {
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
-        stdoutPipe.fileHandleForReading.readabilityHandler = { handle in stdout(handle.availableData) }
-        stderrPipe.fileHandleForReading.readabilityHandler = { handle in stderr(handle.availableData) }
+        Self.drain(stdoutPipe, into: stdout)
+        Self.drain(stderrPipe, into: stderr)
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
         // Capture the handler at launch time so a stale process's termination
@@ -37,10 +37,36 @@ final class FoundationPickyProcessRunner: PickyProcessRunning {
         let handler = terminationHandler
         process.terminationHandler = { process in handler?(process.terminationStatus) }
 
-        try process.run()
+        do {
+            try process.run()
+        } catch {
+            // Nothing will ever write to these; release the handlers' hold on the pipes.
+            stdoutPipe.fileHandleForReading.readabilityHandler = nil
+            stderrPipe.fileHandleForReading.readabilityHandler = nil
+            throw error
+        }
         self.process = process
         self.stdoutPipe = stdoutPipe
         self.stderrPipe = stderrPipe
+    }
+
+    /// Reads `pipe` until EOF. The handler holds the pipe, so a pipe that a relaunch replaced in
+    /// `stdoutPipe`/`stderrPipe` stays open and keeps delivering: daemons that the next Host adopts
+    /// still write to it. At EOF (empty data) the handler removes itself, which also ends the
+    /// retain cycle; left in place it would fire again and again on a closed pipe.
+    /// `detachProcess` removes the handler early for an explicit stop.
+    /// `handlerDidRun` is a test seam: it is called once per handler invocation.
+    static func drain(_ pipe: Pipe, handlerDidRun: (@Sendable () -> Void)? = nil, into deliver: @escaping (Data) -> Void) {
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            handlerDidRun?()
+            let data = handle.availableData
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                _ = pipe
+                return
+            }
+            deliver(data)
+        }
     }
 
     func terminate() {

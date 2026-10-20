@@ -106,7 +106,7 @@ export class HostServer {
       await this.execute(ws, command);
     } catch (error) {
       if (error instanceof HostError) {
-        this.send(ws, { type: "error", code: error.code, message: error.message, commandId: command.id });
+        this.send(ws, { type: "error", code: error.code, message: error.message, commandId: command.id, ...error.details });
         return;
       }
       logHost("command failed", { type: command.type, error: error instanceof Error ? error.message : String(error) });

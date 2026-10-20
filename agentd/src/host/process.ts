@@ -35,6 +35,9 @@ export interface DaemonProcessLauncher {
 /** The extra pipe every daemon is spawned with; its read end is the Host's. */
 export const READY_FD = 3;
 
+/** How often an adopted daemon is polled once it has been told to stop. */
+const ADOPTED_STOP_POLL_INTERVAL_MS = 50;
+
 const LISTENING_LINE = /^picky-agentd listening on [^:\s]+:(\d+)\s*$/;
 
 /** The port in a `picky-agentd listening on 127.0.0.1:<port>` line, if the line is one. */
@@ -140,17 +143,29 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
     const exitListeners: Array<(exit: ProcessExit) => void> = [];
     let exited = false;
     // Not our child, so there is no exit event and no status: poll the pid.
-    const timer = setInterval(() => {
+    const check = (): void => {
       if (isPidAlive(pid)) return;
       clearInterval(timer);
       exited = true;
       exitListeners.forEach((listener) => listener({ code: null, signal: null }));
-    }, this.adoptedPollIntervalMs);
+    };
+    let timer = setInterval(check, this.adoptedPollIntervalMs);
     timer.unref();
+    let fast = false;
     return {
       pid,
       adopted: true,
-      signal: (signal) => { if (!exited) sendSignal(pid, signal); },
+      signal: (signal) => {
+        if (exited) return;
+        sendSignal(pid, signal);
+        // A stop was asked for: notice the exit quickly, the shutdown deadline is short.
+        if (!fast && this.adoptedPollIntervalMs > ADOPTED_STOP_POLL_INTERVAL_MS) {
+          fast = true;
+          clearInterval(timer);
+          timer = setInterval(check, ADOPTED_STOP_POLL_INTERVAL_MS);
+          timer.unref();
+        }
+      },
       onReady: () => {},
       onExit: (listener) => { exitListeners.push(listener); },
     };

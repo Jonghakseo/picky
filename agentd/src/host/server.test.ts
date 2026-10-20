@@ -17,6 +17,8 @@ const supervisor = {
   async spawnPickleDaemon(request: { sessionId: string }) {
     calls.push(`spawn ${request.sessionId}`);
     if (request.sessionId === "dup") throw new HostError("pickleDaemonAlreadyRunning", "already");
+    if (request.sessionId === "crashed") throw new HostError("pickleDaemonSpawnFailed", "exited", { exitCode: 7 });
+    if (request.sessionId === "slow") throw new HostError("pickleDaemonSpawnTimeout", "late", { timeoutSeconds: 30 });
     return { generation: 2, port: 5001 };
   },
   async releasePickleDaemon(sessionId: string, generation: number) {
@@ -91,6 +93,16 @@ describe("Host server", () => {
     expect(await client.next((event) => event.type === "error" && event.commandId === "e1")).toMatchObject({ code: "pickleDaemonAlreadyRunning" });
     client.send({ id: "e2", type: "releasePickleDaemon", sessionId: "s1", generation: 1 });
     expect(await client.next((event) => event.type === "error" && event.commandId === "e2")).toMatchObject({ code: "pickleDaemonGenerationMismatch" });
+  });
+
+  it("sends the structured exit code and timeout of a spawn failure next to its message", async () => {
+    const client = await connect();
+    client.send({ id: "x1", type: "spawnPickleDaemon", sessionId: "crashed", cwd: "/w", launch });
+    expect(await client.next((event) => event.type === "error" && event.commandId === "x1")).toMatchObject({ code: "pickleDaemonSpawnFailed", exitCode: 7 });
+    client.send({ id: "x2", type: "spawnPickleDaemon", sessionId: "slow", cwd: "/w", launch });
+    const timeout = await client.next((event) => event.type === "error" && event.commandId === "x2");
+    expect(timeout).toMatchObject({ code: "pickleDaemonSpawnTimeout", timeoutSeconds: 30 });
+    expect(timeout).not.toHaveProperty("exitCode");
   });
 
   it("rejects malformed and daemon-only commands without calling the supervisor", async () => {

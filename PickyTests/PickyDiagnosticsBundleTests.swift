@@ -365,6 +365,31 @@ struct PickyDiagnosticsBundleTests {
         #expect(staged.contains("absent"))
     }
 
+    @Test func hostDaemonRegistryIsBundledWithPathsRedactedAndAPlaceholderWhenAbsent() throws {
+        let fixture = try makeFixture(scope: .logsOnly)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let absent = try PickyDiagnosticsBundleBuilder.build(
+            scope: .logsOnly, metadata: makeMetadata(), appSupportRoot: fixture, oslogProvider: { "" }
+        )
+        defer { try? FileManager.default.removeItem(at: absent.zipURL.deletingLastPathComponent()) }
+        #expect(try extractZipEntryText(named: "host.daemons.json", from: absent.zipURL).contains("absent"))
+
+        let hostDir = fixture.appendingPathComponent("Host", isDirectory: true)
+        try FileManager.default.createDirectory(at: hostDir, withIntermediateDirectories: true)
+        try #"{"version":1,"hostPid":4100,"primary":{"pid":4101,"port":17631,"ready":true},"children":[{"sessionId":"session-1","cwd":"/Users/jane/work/picky","pid":4102,"generation":2,"port":51234}],"generations":{"session-1":2}}"#.write(
+            to: hostDir.appendingPathComponent("daemons.json"), atomically: true, encoding: .utf8
+        )
+        let bundle = try PickyDiagnosticsBundleBuilder.build(
+            scope: .logsOnly, metadata: makeMetadata(), appSupportRoot: fixture, oslogProvider: { "" }
+        )
+        defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
+        let staged = try extractZipEntryText(named: "host.daemons.json", from: bundle.zipURL)
+        #expect(staged.contains("\"sessionId\":\"session-1\""))
+        #expect(staged.contains("\"port\":51234"))
+        #expect(staged.contains("/Users/<redacted-user>/work/picky"))
+        #expect(!staged.contains("jane"))
+    }
+
     @Test func roleSpecificDaemonStatusSnapshotsAreBundled() throws {
         let fixture = try makeFixture(scope: .logsOnly)
         defer { try? FileManager.default.removeItem(at: fixture) }

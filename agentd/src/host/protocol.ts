@@ -99,6 +99,10 @@ export const HostEventEnvelopeSchema = z.discriminatedUnion("type", [
     code: HostErrorCodeSchema,
     message: z.string(),
     commandId: z.string().optional(),
+    /** `pickleDaemonSpawnFailed` for a child that exited before it was ready: its exit code, when it had one. */
+    exitCode: z.number().int().optional(),
+    /** `pickleDaemonSpawnTimeout`: how long the Host waited for the child to become ready. */
+    timeoutSeconds: z.number().positive().optional(),
   }),
 ]);
 export type HostEventEnvelope = z.infer<typeof HostEventEnvelopeSchema>;

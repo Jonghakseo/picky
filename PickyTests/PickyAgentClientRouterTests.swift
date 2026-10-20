@@ -116,78 +116,6 @@ private final class StubClientFactory: PickyAgentClientFactoryProtocol {
     }
 }
 
-@MainActor
-private final class StubLauncherFactoryForRouter: PickyAgentDaemonLauncherMaking {
-    let agentdRoot: URL
-    private(set) var runners: [String: RouterPoolStubRunner] = [:]
-
-    init(agentdRoot: URL) { self.agentdRoot = agentdRoot }
-
-    func makeLauncher(
-        configuration: PickyAgentDaemonConfiguration,
-        stdoutLineObserver: @escaping (String) -> Void
-    ) -> PickyAgentDaemonLauncher {
-        var rerouted = configuration
-        rerouted.workingDirectory = agentdRoot
-        let runner = RouterPoolStubRunner()
-        let launcher = PickyAgentDaemonLauncher(
-            configuration: rerouted,
-            runner: runner,
-            executableChecker: RouterAlwaysExists(),
-            stdoutLineObserver: stdoutLineObserver
-        )
-        let sessionId: String
-        if case .child(let id, _, _) = configuration.role { sessionId = id } else { sessionId = "primary" }
-        runners[sessionId] = runner
-        return launcher
-    }
-
-    func emitReady(for sessionId: String) {
-        guard let runner = runners[sessionId] else { return }
-        runner.emitReady(port: 49000 + runner.id)
-    }
-
-    func runner(for sessionId: String) -> RouterPoolStubRunner? { runners[sessionId] }
-
-    func waitForRunner(sessionId: String, timeoutMs: Int = 2_000) async throws -> RouterPoolStubRunner {
-        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
-        while Date() < deadline {
-            if let runner = runners[sessionId], runner.launchCount > 0 { return runner }
-            try await Task.sleep(nanoseconds: 5_000_000)
-        }
-        throw RouterRunnerWaitTimeout(sessionId: sessionId)
-    }
-}
-
-private struct RouterRunnerWaitTimeout: Error { let sessionId: String }
-
-final class RouterPoolStubRunner: PickyProcessRunning {
-    private static var nextId = 0
-    let id: Int
-    var terminationHandler: ((Int32) -> Void)?
-    private var stdout: ((Data) -> Void)?
-    private(set) var launchCount = 0
-    init() {
-        Self.nextId += 1
-        id = Self.nextId
-    }
-    func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws {
-        self.stdout = stdout
-        launchCount += 1
-    }
-    private(set) var terminationCount = 0
-    func terminate() { terminationCount += 1 }
-    func emitReady(port: Int) { stdout?(Data("picky-agentd listening on 127.0.0.1:\(port)\n".utf8)) }
-    func emitTermination(exitCode: Int32) { terminationHandler?(exitCode) }
-}
-
-private struct RouterAlwaysExists: PickyExecutableChecking {
-    func executableExists(named name: String, environment: [String: String]) -> Bool { true }
-    func executableVersion(named name: String, environment: [String: String], workingDirectory: URL) -> String? {
-        name == "node" ? "v22.19.0" : nil
-    }
-}
-
 private func makeStubAgentdPackage(at url: URL) throws {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     try "{}".write(to: url.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
@@ -683,7 +611,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "tok", appSupportRoot: root, environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"], bundleResourceURL: nil), factory: poolFactory)
         let factory = StubClientFactory()
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: factory, supportsSessionProjectionV2: true)
@@ -805,7 +733,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: .init(token: "tok", appSupportRoot: root, environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"], bundleResourceURL: nil),
             factory: poolFactory
@@ -831,6 +759,8 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { completions.count == 1 }
 
         router.releaseChild(sessionId: "respawn")
+        // The Host allows one live daemon per session, so the respawn follows the released child's exit.
+        firstRunner.emitTermination(exitCode: 0)
         async let secondSpawn: PickyAgentClient = router.spawnChildClient(sessionId: "respawn", cwd: "/tmp/ws")
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline {
@@ -1096,7 +1026,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1131,7 +1061,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1159,7 +1089,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1196,7 +1126,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1232,7 +1162,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1286,7 +1216,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1321,7 +1251,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1392,7 +1322,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1460,7 +1390,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1535,7 +1465,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1564,7 +1494,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1650,7 +1580,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1690,7 +1620,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -1712,6 +1642,8 @@ struct PickyAgentClientRouterTests {
         poolFactory.emitReady(for: "pickle-restored")
         _ = try await spawned
         router.releaseChild(sessionId: "pickle-restored")
+        // The Host allows one live daemon per session, so the respawn follows the released child's exit.
+        firstRunner.emitTermination(exitCode: 0)
         router.sessionProjectionStorageDidChange()
         await Task.yield()
 
@@ -1737,7 +1669,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -2754,7 +2686,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -2806,7 +2738,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -2872,7 +2804,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -2973,7 +2905,7 @@ struct PickyAgentClientRouterTests {
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
         let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+        let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
             configuration: PickyAgentDaemonPool.Configuration(
                 token: "tok",
@@ -3367,7 +3299,7 @@ private struct RouterBroadcastSetup {
     let pool: PickyAgentDaemonPool
     let primary: StubAgentClient
     let children: [StubAgentClient]
-    let poolFactory: StubLauncherFactoryForRouter
+    let poolFactory: StubChildDaemonSpawner
 
     /// Reports the child's Node process as really exited. Releasing a child
     /// only asks it to stop, and the router refuses to rewrite stored metadata
@@ -3390,7 +3322,7 @@ private func setUpRouterWithChildren(
     let agentd = root.appendingPathComponent("agentd", isDirectory: true)
     try makeStubAgentdPackage(at: agentd)
     let primary = StubAgentClient(id: "primary")
-    let poolFactory = StubLauncherFactoryForRouter(agentdRoot: agentd)
+    let poolFactory = StubChildDaemonSpawner()
     let pool = PickyAgentDaemonPool(
         configuration: PickyAgentDaemonPool.Configuration(
             token: "tok",
@@ -3884,7 +3816,7 @@ extension PickyAgentClientRouterTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let primary = StubAgentClient(id: "primary")
         let factory = StubClientFactory()
-        let launcherFactory = StubLauncherFactoryForRouter(agentdRoot: root)
+        let launcherFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launcherFactory)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: factory)
         defer { router.disconnect(); pool.terminateAllChildren() }
@@ -3961,7 +3893,7 @@ extension PickyAgentClientRouterTests {
         try makeStubAgentdPackage(at: root)
         defer { try? FileManager.default.removeItem(at: root) }
         let primary = StubAgentClient(id: "primary")
-        let launchers = StubLauncherFactoryForRouter(agentdRoot: root)
+        let launchers = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory())
         defer { router.disconnect(); pool.terminateAllChildren() }
@@ -4001,7 +3933,7 @@ extension PickyAgentClientRouterTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let primary = StubAgentClient(id: "primary")
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root),
-            factory: StubLauncherFactoryForRouter(agentdRoot: root))
+            factory: StubChildDaemonSpawner())
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory())
         defer { router.disconnect(); pool.terminateAllChildren() }
         await router.connect()
@@ -4033,7 +3965,7 @@ extension PickyAgentClientRouterTests {
         try makeStubAgentdPackage(at: root)
         defer { try? FileManager.default.removeItem(at: root) }
         let primary = StubAgentClient(id: "primary")
-        let launchers = StubLauncherFactoryForRouter(agentdRoot: root)
+        let launchers = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory())
         defer { router.disconnect(); pool.terminateAllChildren() }
@@ -4082,7 +4014,7 @@ extension PickyAgentClientRouterTests {
         try makeStubAgentdPackage(at: root)
         defer { try? FileManager.default.removeItem(at: root) }
         let primary = StubAgentClient(id: "primary")
-        let launchers = StubLauncherFactoryForRouter(agentdRoot: root)
+        let launchers = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory(),
             supportsSessionProjectionV2: true)
@@ -4134,7 +4066,7 @@ extension PickyAgentClientRouterTests {
         try makeStubAgentdPackage(at: root)
         defer { try? FileManager.default.removeItem(at: root) }
         let primary = StubAgentClient(id: "primary")
-        let launchers = StubLauncherFactoryForRouter(agentdRoot: root)
+        let launchers = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory(),
             supportsSessionProjectionV2: true)
@@ -4276,7 +4208,7 @@ extension PickyAgentClientRouterTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let primary = StubAgentClient(id: "primary")
         let factory = StubClientFactory()
-        let launchers = StubLauncherFactoryForRouter(agentdRoot: root)
+        let launchers = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: factory)
         defer { router.disconnect(); pool.terminateAllChildren() }
@@ -4537,7 +4469,7 @@ extension PickyAgentClientRouterTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-stop-owner-\(UUID().uuidString)")
         try makeStubAgentdPackage(at: root)
         let primary = StubAgentClient(id: "primary")
-        let factory = StubLauncherFactoryForRouter(agentdRoot: root)
+        let factory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root,
             environment: ["PICKY_AGENTD_ROOT": root.path, "PATH": "/usr/bin"], bundleResourceURL: nil), factory: factory)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory())

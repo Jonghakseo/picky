@@ -9,13 +9,32 @@ import Combine
 import Darwin
 import Foundation
 
-enum PickyAgentDaemonRole: Equatable {
-    case primary
-    /// Per-Pickle child daemon (Phase 2 of the per-Pickle agentd plan). Hosts a single Pickle
-    /// session keyed by sessionId, binds on a random port (env PICKY_AGENTD_PORT is omitted), and
-    /// uses sessionCwd as the workspace cwd so cwd-relative project config resolves from the
-    /// correct directory. `primaryUrl` is reserved for Phase 3 RPC mirroring.
-    case child(sessionId: String, sessionCwd: String, primaryUrl: String?)
+/// Where the Host (`picky-host listening on 127.0.0.1:<port>`) accepts its control socket. The
+/// launcher publishes it once the Host prints that line; the Host client connects to it.
+struct PickyHostEndpoint: Equatable {
+    var host = "127.0.0.1"
+    var port: Int
+
+    var url: URL {
+        var components = URLComponents()
+        components.scheme = "ws"
+        components.host = host
+        components.port = port
+        components.path = "/"
+        return components.url!
+    }
+
+    /// Parses the Host's readiness line. The primary's own `picky-agentd listening` line is not one.
+    static func parse(line: String) -> PickyHostEndpoint? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = "picky-host listening on "
+        guard trimmed.hasPrefix(prefix) else { return nil }
+        let endpoint = trimmed.dropFirst(prefix.count)
+        guard let colonIndex = endpoint.lastIndex(of: ":"),
+              let port = Int(endpoint[endpoint.index(after: colonIndex)...]),
+              port > 0, port <= 65_535 else { return nil }
+        return PickyHostEndpoint(host: String(endpoint[..<colonIndex]), port: port)
+    }
 }
 
 enum PickyResolvedNodeExecutable: Equatable {
@@ -65,17 +84,17 @@ struct PickyAgentDaemonConfiguration: Equatable {
     var bundleShipsNodeRuntime = false
     var requiredExecutableName: String? = nil
     var requiredAgentdEntryPoint: String? = nil
+    /// The app launches the Host, and the Host starts the daemon entry, so a package missing
+    /// either one cannot run.
+    var requiredHostEntryPoint: String? = nil
     var missingAgentdPackageMessage: String? = nil
     var missingAgentdEntryPointMessage: String? = nil
-    var role: PickyAgentDaemonRole = .primary
     /// Optional override for the host process env used as the base of `environment`. Tests
     /// inject a deterministic dictionary so they can prove that scrub logic (removing
-    /// `PICKY_AGENTD_PORT` in child mode, `PICKY_AGENTD_SESSION_*` in primary mode, etc.)
-    /// actually drops keys that exist in the source env. Production primary callers leave
-    /// this nil so the `environment` getter re-reads `ProcessInfo.processInfo.environment`
-    /// on every launch (preserving the pre-Phase-2 behaviour where a launcher restart picks
-    /// up env changes); child callers always set it because the child config is built once
-    /// per spawn from a known env snapshot anyway.
+    /// `PICKY_AGENTD_SESSION_*` from the primary's environment, etc.) actually drops keys that
+    /// exist in the source env. Production callers leave this nil so the `environment` getter
+    /// re-reads `ProcessInfo.processInfo.environment` on every launch (a launcher restart picks
+    /// up env changes).
     var baseEnvironment: [String: String]? = nil
 
     static func development(
@@ -117,13 +136,13 @@ struct PickyAgentDaemonConfiguration: Equatable {
             bundleResourceURL: bundleResourceURL,
             fileManager: fileManager
         )
-        // Intentionally do not stash `environment` as baseEnvironment for primary mode:
-        // the lazy daemonConfiguration in PickyApp.swift is built once at app launch, and
-        // capturing the env dictionary here would freeze the launcher's environment view
-        // to the app-start snapshot. Leave baseEnvironment nil so the getter keeps reading
-        // ProcessInfo.processInfo.environment on every launch, matching pre-Phase-2
-        // behaviour. Tests that need a deterministic env can set baseEnvironment directly
-        // on the returned configuration before reading `environment`.
+        // Intentionally do not stash `environment` as baseEnvironment: the lazy
+        // daemonConfiguration in PickyApp.swift is built once at app launch, and capturing the
+        // env dictionary here would freeze the launcher's environment view to the app-start
+        // snapshot. Leave baseEnvironment nil so the getter keeps reading
+        // ProcessInfo.processInfo.environment on every launch. Tests that need a deterministic
+        // env can set baseEnvironment directly on the returned configuration before reading
+        // `environment`.
     }
 
     private static func configuration(
@@ -176,14 +195,15 @@ struct PickyAgentDaemonConfiguration: Equatable {
                 runtime: runtime,
                 workingDirectory: root,
                 executableURL: URL(fileURLWithPath: "/usr/bin/env"),
-                arguments: ["pnpm", "--dir", root.path, "exec", "tsx", "src/index.ts"],
+                arguments: ["pnpm", "--dir", root.path, "exec", "tsx", "src/host/index.ts"],
                 requiredExecutableName: "pnpm",
-                requiredAgentdEntryPoint: "src/index.ts"
+                requiredAgentdEntryPoint: "src/index.ts",
+                requiredHostEntryPoint: "src/host/index.ts"
             )
             config.baseEnvironment = baseEnvironment
             return config
         case .externalCompiled(let root), .bundled(let root):
-            let entryPoint = root.appendingPathComponent("dist/index.js").path
+            let entryPoint = root.appendingPathComponent("dist/host/index.js").path
             let command = nodeCommand(entryPoint: entryPoint)
             var config = PickyAgentDaemonConfiguration(
                 port: port,
@@ -204,13 +224,14 @@ struct PickyAgentDaemonConfiguration: Equatable {
                 nodeSource: command.3,
                 bundleShipsNodeRuntime: shipsNodeRuntime(bundleResourceURL: bundleResourceURL, fileManager: fileManager),
                 requiredExecutableName: command.2,
-                requiredAgentdEntryPoint: "dist/index.js"
+                requiredAgentdEntryPoint: "dist/index.js",
+                requiredHostEntryPoint: "dist/host/index.js"
             )
             config.baseEnvironment = baseEnvironment
             return config
         case .missingExternal(let root):
             let message = "PICKY_AGENTD_ROOT does not contain a runnable picky-agentd package at \(root.path). Expected src/index.ts for development or dist/index.js for a compiled runtime."
-            let command = nodeCommand(entryPoint: root.appendingPathComponent("dist/index.js").path)
+            let command = nodeCommand(entryPoint: root.appendingPathComponent("dist/host/index.js").path)
             var config = PickyAgentDaemonConfiguration(
                 port: port,
                 token: token,
@@ -230,6 +251,7 @@ struct PickyAgentDaemonConfiguration: Equatable {
                 nodeSource: command.3,
                 requiredExecutableName: command.2,
                 requiredAgentdEntryPoint: "dist/index.js",
+                requiredHostEntryPoint: "dist/host/index.js",
                 missingAgentdPackageMessage: message,
                 missingAgentdEntryPointMessage: message
             )
@@ -237,7 +259,7 @@ struct PickyAgentDaemonConfiguration: Equatable {
             return config
         case .missingBundled(let root):
             let message = "Bundled picky-agentd was not found in app resources at \(root.path). Package Picky with scripts/package-signed-app.sh or set PICKY_AGENTD_ROOT to a local agentd directory."
-            let command = nodeCommand(entryPoint: root.appendingPathComponent("dist/index.js").path)
+            let command = nodeCommand(entryPoint: root.appendingPathComponent("dist/host/index.js").path)
             var config = PickyAgentDaemonConfiguration(
                 port: port,
                 token: token,
@@ -257,6 +279,7 @@ struct PickyAgentDaemonConfiguration: Equatable {
                 nodeSource: command.3,
                 requiredExecutableName: command.2,
                 requiredAgentdEntryPoint: "dist/index.js",
+                requiredHostEntryPoint: "dist/host/index.js",
                 missingAgentdPackageMessage: message,
                 missingAgentdEntryPointMessage: message
             )
@@ -265,61 +288,9 @@ struct PickyAgentDaemonConfiguration: Equatable {
         }
     }
 
-    /// Phase 2 of the per-Pickle agentd plan: build a configuration for a single-session
-    /// child daemon. Inherits the same runtime location resolution as the primary so the child
-    /// runs the exact same agentd binary, but flips role to `.child` and clears the main-agent
-    /// env so the bootstrap takes the child-only code path.
-    static func child(
-        sessionId: String,
-        sessionCwd: String,
-        primaryUrl: String?,
-        token: String,
-        appSupportRoot: URL = PickyAppSupport.defaultRoot(),
-        pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel = .automatic,
-        pickleAgentModelPattern: String = "",
-        piBinaryPath: String = "",
-        piCodingAgentDir: String = "",
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        bundleResourceURL: URL? = Bundle.main.resourceURL,
-        fileManager: FileManager = .default,
-        baseEnvironmentForEnvGetter: [String: String]? = nil
-    ) -> PickyAgentDaemonConfiguration {
-        let location = PickyAgentdRootResolver.resolveRuntimeLocation(
-            environment: environment,
-            bundleResourceURL: bundleResourceURL,
-            fileManager: fileManager
-        )
-        var configuration = Self.configuration(
-            for: location,
-            port: 0,
-            token: token,
-            appSupportRoot: appSupportRoot,
-            defaultCwd: sessionCwd,
-            mainAgentCwd: sessionCwd,
-            mainAgentThinkingLevel: .medium,
-            mainAgentModelPattern: "",
-            pickleAgentThinkingLevel: pickleAgentThinkingLevel,
-            pickleAgentModelPattern: pickleAgentModelPattern,
-            piBinaryPath: piBinaryPath,
-            piCodingAgentDir: piCodingAgentDir,
-            runtime: environment["PICKY_AGENTD_RUNTIME"],
-            environment: environment,
-            bundleResourceURL: bundleResourceURL,
-            fileManager: fileManager
-        )
-        configuration.role = .child(sessionId: sessionId, sessionCwd: sessionCwd, primaryUrl: primaryUrl)
-        configuration.baseEnvironment = baseEnvironmentForEnvGetter ?? environment
-        return configuration
-    }
-
     var environment: [String: String] {
         var env = baseLaunchEnvironment()
-        switch role {
-        case .primary:
-            applyPrimaryEnvironment(to: &env)
-        case .child(let sessionId, let sessionCwd, let primaryUrl):
-            applyChildEnvironment(to: &env, sessionId: sessionId, sessionCwd: sessionCwd, primaryUrl: primaryUrl)
-        }
+        applyPrimaryEnvironment(to: &env)
         if let runtime { env["PICKY_AGENTD_RUNTIME"] = runtime }
         applyPersistedSettingsEnvironment(to: &env)
         return env
@@ -330,9 +301,7 @@ struct PickyAgentDaemonConfiguration: Equatable {
     private func applyPersistedSettingsEnvironment(to env: inout [String: String]) {
         let settings = PickySettingsStore(appSupportRoot: appSupportRoot).load()
         env["PICKY_ARCHIVED_PICKLE_AUTO_DELETE"] = settings.archivedPickleAutoDeleteEnabled ? "1" : "0"
-        if case .primary = role {
-            env["PICKY_MAIN_AGENT_DISPLAY_NAME"] = PickyMainAgentNamePolicy.displayName(settings.mainAgentDisplayName)
-        }
+        env["PICKY_MAIN_AGENT_DISPLAY_NAME"] = PickyMainAgentNamePolicy.displayName(settings.mainAgentDisplayName)
     }
 
     private func baseLaunchEnvironment() -> [String: String] {
@@ -361,9 +330,9 @@ struct PickyAgentDaemonConfiguration: Equatable {
 
     private func applyPrimaryEnvironment(to env: inout [String: String]) {
         // PICKY_AGENTD_MODE is set first so the bootstrap's mode parser sees a deterministic
-        // value regardless of any leaked env from the host shell (the per-Pickle plan documents
-        // that primary launches must scrub child-mode env to avoid accidentally booting in the
-        // wrong role).
+        // value regardless of any leaked env from the host shell (the primary must scrub
+        // child-mode env to avoid accidentally booting in the wrong role). The Host derives each
+        // Pickle child's environment from this one.
         env["PICKY_AGENTD_MODE"] = "primary"
         env["PICKY_AGENTD_PORT"] = String(port)
         env["PICKY_DEFAULT_CWD"] = defaultCwd
@@ -376,29 +345,6 @@ struct PickyAgentDaemonConfiguration: Equatable {
         env.removeValue(forKey: "PICKY_AGENTD_SESSION_ID")
         env.removeValue(forKey: "PICKY_AGENTD_SESSION_CWD")
         env.removeValue(forKey: "PICKY_AGENTD_PRIMARY_URL")
-    }
-
-    private func applyChildEnvironment(to env: inout [String: String], sessionId: String, sessionCwd: String, primaryUrl: String?) {
-        env["PICKY_AGENTD_MODE"] = "child"
-        env["PICKY_AGENTD_SESSION_ID"] = sessionId
-        env["PICKY_AGENTD_SESSION_CWD"] = sessionCwd
-        if let primaryUrl {
-            env["PICKY_AGENTD_PRIMARY_URL"] = primaryUrl
-        } else {
-            // Make child env construction deterministic; never inherit a stale primary URL
-            // exported from the user shell or a previous run.
-            env.removeValue(forKey: "PICKY_AGENTD_PRIMARY_URL")
-        }
-        applyPickleAgentEnvironment(to: &env)
-        // Children always bind on an OS-assigned port; never inherit a primary's pinned port.
-        env.removeValue(forKey: "PICKY_AGENTD_PORT")
-        // Children do not run main-agent code, so strip the main-agent env so the child
-        // bootstrap stays minimal and doesn't accidentally prewarm anything.
-        env.removeValue(forKey: "PICKY_DEFAULT_CWD")
-        env.removeValue(forKey: "PICKY_MAIN_AGENT_CWD")
-        env.removeValue(forKey: "PICKY_MAIN_AGENT_THINKING_LEVEL")
-        env.removeValue(forKey: "PICKY_MAIN_AGENT_MODEL")
-        env.removeValue(forKey: "PICKY_MAIN_AGENT_DISPLAY_NAME")
     }
 
     private func applyMainAgentModelEnvironment(to env: inout [String: String]) {
@@ -746,13 +692,23 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     /// is starting, running, or still being restarted; `start()` and `stop()` clear it. It is
     /// set before `state` changes, so an observer of `state` always sees the matching cause.
     @Published private(set) var terminalFailure: PickyDaemonTerminalFailure?
+    /// Where the Host currently listens, once it has printed its `picky-host listening` line.
+    /// Cleared at every launch and when the process goes away, so an observer never connects to
+    /// the port of a Host that is gone. The primary's own readiness line is separate.
+    @Published private(set) var hostEndpoint: PickyHostEndpoint?
 
     let configuration: PickyAgentDaemonConfiguration
     private let runner: PickyProcessRunning
     private let logDirectory: URL
     private let fileManager: FileManager
     private let executableChecker: PickyExecutableChecking
-    private let stdoutInterceptor: PickyTerminalOutputInterceptor
+    private let clipboardWriter: PickyClipboardWriting
+    /// Filters the current launch's stdout. Replaced at every launch so an unfinished escape
+    /// sequence of one launch never leaks into the next.
+    private var stdoutInterceptor: PickyTerminalOutputInterceptor
+    /// Filters stdout of earlier launches that is still draining. It never writes to the clipboard:
+    /// only the current launch's daemon may ask for that.
+    private var staleStdoutInterceptor = PickyTerminalOutputInterceptor(clipboardWriter: PickyDiscardingClipboardWriter())
     private let stdoutLineObserver: ((String) -> Void)?
     // Byte-level buffer so chunks that split mid-UTF-8-codepoint or mid-line do not drop a
     // ready-announce line. We only decode bytes once a full newline-terminated slice arrives.
@@ -779,8 +735,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     private let maxLogFileSize: Int64
     private let maxLogRotations: Int
     /// Log writers keep their file open for the launcher's lifetime and judge the size cap from
-    /// the file itself, so launchers that share `Logs/` (primary and per-Pickle children)
-    /// still keep each file under the cap.
+    /// the file itself, so launchers that share `Logs/` still keep each file under the cap.
     private var logFiles: [String: PickyRotatingLogFile] = [:]
     /// Consecutive restarts allowed before the launcher gives up. The counter resets after a
     /// run that stayed up for `restartBackoffResetUptime`, so only a crash loop reaches it.
@@ -844,6 +799,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         self.logDirectory = logDirectory ?? configuration.appSupportRoot.appendingPathComponent("Logs", isDirectory: true)
         self.fileManager = fileManager
         self.executableChecker = executableChecker
+        self.clipboardWriter = clipboardWriter
         self.stdoutInterceptor = PickyTerminalOutputInterceptor(clipboardWriter: clipboardWriter)
         self.stdoutLineObserver = stdoutLineObserver
         self.maxLogFileSize = maxLogFileSize
@@ -900,6 +856,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     func stop() {
         pickyDaemonLog("stop requested")
         prepareForIntentionalStop()
+        hostEndpoint = nil
         runner.terminate()
         updateState(.stopped)
     }
@@ -907,6 +864,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     func stopAndWaitForExit() {
         pickyDaemonLog("stop requested wait=1")
         prepareForIntentionalStop()
+        hostEndpoint = nil
         runner.terminateAndWaitForExit()
         // The runner only returns once the process is reaped, so exit is
         // confirmed here even if the termination callback has not run yet.
@@ -923,6 +881,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
 
     private func launch() {
         clearLastFailureClassification()
+        hostEndpoint = nil
         pickyDaemonLog("launching executable=\(configuration.executableURL.path) args=\(configuration.arguments.joined(separator: " "))")
         updateState(.starting)
         do {
@@ -934,12 +893,15 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             runner.terminationHandler = { [weak self] code in
                 Task { @MainActor in self?.handleProcessExit(exitCode: code, generation: generation) }
             }
+            // Bytes of the previous launch that are still queued belong to that launch now.
+            stdoutLineBufferBytes.removeAll(keepingCapacity: false)
+            stdoutInterceptor = PickyTerminalOutputInterceptor(clipboardWriter: clipboardWriter)
             try fileManager.createDirectory(at: logDirectory, withIntermediateDirectories: true)
             try preflightConfiguration()
             // The runner reads pipes on a background queue. The relay is the only thing those
             // closures touch; it moves the bytes onto the main actor in batches.
-            let stdoutRelay = PickyDaemonOutputRelay { [weak self] data in self?.appendStdout(data) }
-            let stderrRelay = PickyDaemonOutputRelay { [weak self] data in self?.appendStderr(data) }
+            let stdoutRelay = PickyDaemonOutputRelay { [weak self] data in self?.appendStdout(data, generation: generation) }
+            let stderrRelay = PickyDaemonOutputRelay { [weak self] data in self?.appendStderr(data, generation: generation) }
             try runner.launch(
                 configuration: configuration,
                 stdout: { @Sendable data in stdoutRelay.receive(data) },
@@ -964,18 +926,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         } catch {
             recordLastFailure(kind: "launchError")
             pickyDaemonLog("launch failed")
-            // Child daemons must fail fast (see processTerminated()). A generic launch error
-            // in child role surfaces as .failedToStart so the pool's spawn promise rejects;
-            // primary daemons keep the historical backoff-restart loop.
-            if case .child = configuration.role {
-                failTerminally(PickyDaemonTerminalFailure(
-                    cause: .launchFailed,
-                    message: error.localizedDescription,
-                    restartAttempts: attempts
-                ))
-            } else {
-                scheduleRestart(afterExitCode: -1)
-            }
+            scheduleRestart(afterExitCode: -1)
         }
     }
 
@@ -993,6 +944,15 @@ final class PickyAgentDaemonLauncher: ObservableObject {
                 throw PickyDaemonLaunchPreflightError.missingAgentdEntryPoint(
                     configuration.missingAgentdEntryPointMessage
                         ?? "picky-agentd entry point was not found at \(entryPointURL.path)."
+                )
+            }
+        }
+        if let requiredHostEntryPoint = configuration.requiredHostEntryPoint {
+            let entryPointURL = configuration.workingDirectory.appendingPathComponent(requiredHostEntryPoint)
+            guard fileManager.fileExists(atPath: entryPointURL.path) else {
+                throw PickyDaemonLaunchPreflightError.missingAgentdEntryPoint(
+                    configuration.missingAgentdEntryPointMessage
+                        ?? "picky-agentd Host entry point was not found at \(entryPointURL.path)."
                 )
             }
         }
@@ -1046,6 +1006,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     /// about before writing to its files.
     private func handleProcessExit(exitCode: Int32, generation: Int) {
         if liveProcessGeneration == generation { liveProcessGeneration = nil }
+        if generation == launchGeneration { hostEndpoint = nil }
         processTerminated(exitCode: exitCode, generation: generation)
     }
 
@@ -1059,11 +1020,6 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             return
         }
         updateState(.crashed(exitCode: exitCode))
-        // Per-Pickle child daemons must not auto-restart: the pool resolved an endpoint pinned
-        // to the previous port=0 bind, so a fresh restart would come back on a different port
-        // that the router doesn't know about. The pool itself surfaces the crash to callers
-        // (and Phase 4 can grow an explicit retry policy on top of that).
-        if case .child = configuration.role { return }
         if let lastRunningAt, now().timeIntervalSince(lastRunningAt) >= Self.restartBackoffResetUptime {
             attempts = 0
         }
@@ -1111,9 +1067,13 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         updateState(.failedToStart(failure.message))
     }
 
-    private func appendStderr(_ data: Data) {
+    /// Output of an earlier launch still arrives after a relaunch (daemons the next Host adopted
+    /// write to the old pipes). It belongs in the log, but it must not classify the current launch's
+    /// failure (port conflict, unsupported Node), so only the current generation is inspected.
+    private func appendStderr(_ data: Data, generation: Int) {
         append(data, to: "agentd.stderr.log")
-        guard terminalLaunchFailureMessage == nil,
+        guard generation == launchGeneration,
+              terminalLaunchFailureMessage == nil,
               let text = String(data: data, encoding: .utf8),
               !text.isEmpty else { return }
         stderrDiagnosticBuffer.append(text)
@@ -1158,17 +1118,25 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         return fallbackPort > 0 ? fallbackPort : nil
     }
 
-    private func appendStdout(_ data: Data) {
+    /// `generation` is the launch the bytes came from. Output of an earlier launch still arrives
+    /// after a relaunch (daemons the next Host adopted write to the old pipes). It goes to the log
+    /// only: it must not share the current launch's line buffer (a partial line would corrupt the
+    /// Host's `picky-host listening` line), reach the clipboard, or publish a stale endpoint.
+    private func appendStdout(_ data: Data, generation: Int) {
+        guard generation == launchGeneration else {
+            append(staleStdoutInterceptor.process(data), to: "agentd.stdout.log")
+            return
+        }
         let processed = stdoutInterceptor.process(data)
         append(processed, to: "agentd.stdout.log")
-        guard let observer = stdoutLineObserver, !processed.isEmpty else { return }
+        guard !processed.isEmpty else { return }
         // Append raw bytes first so a chunk that ends mid-UTF-8 codepoint does not cause us to
         // drop the buffered prefix. Each line is decoded only once its terminating LF arrives.
         stdoutLineBufferBytes.append(contentsOf: processed)
         if stdoutLineBufferBytes.count > Self.stdoutLineBufferLimit {
             let droppedCount = stdoutLineBufferBytes.count
             stdoutLineBufferBytes.removeAll(keepingCapacity: false)
-            observer("<picky-agent-daemon: dropped \(droppedCount) buffered stdout bytes; child emitted no newline>")
+            stdoutLineObserver?("<picky-agent-daemon: dropped \(droppedCount) buffered stdout bytes; child emitted no newline>")
             return
         }
         while let newlineIndex = stdoutLineBufferBytes.firstIndex(of: 0x0A) {
@@ -1177,9 +1145,12 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             // Strip a trailing CR so Windows/CRLF style streams (unlikely from Node but cheap to
             // accommodate) do not break ready-line parsing.
             let trimmed = lineBytes.last == 0x0D ? Array(lineBytes.dropLast()) : lineBytes
-            if let line = String(bytes: trimmed, encoding: .utf8) {
-                observer(line)
+            guard let line = String(bytes: trimmed, encoding: .utf8) else { continue }
+            if let endpoint = PickyHostEndpoint.parse(line: line) {
+                hostEndpoint = endpoint
+                pickyDaemonLog("host endpoint port=\(endpoint.port)")
             }
+            stdoutLineObserver?(line)
         }
     }
 
@@ -1199,6 +1170,10 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         return created
     }
 
+    /// Only cleans up files written by older builds: the Host starts Pickle children now, and no
+    /// launcher writes a per-child status snapshot any more (their state is in the Host registry,
+    /// `Host/daemons.json`, which the diagnostics bundle includes).
+    ///
     /// Delete `agentd.status.child-session-*.json` snapshots whose mtime is
     /// older than `staleStatusFileAge`. Pickle daemons write one of these on
     /// every transition and never remove them on exit, so without cleanup
@@ -1288,21 +1263,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     }
 
     private func statusSnapshotFileNames() -> [String] {
-        [Self.legacyStatusSnapshotFileName, roleSpecificStatusSnapshotFileName()]
-    }
-
-    private func roleSpecificStatusSnapshotFileName() -> String {
-        switch configuration.role {
-        case .primary:
-            return "agentd.status.primary.json"
-        case let .child(sessionId, _, _):
-            let safeId = sessionId
-                .map { character in
-                    character.isLetter || character.isNumber || character == "-" || character == "_" ? character : "-"
-                }
-            let prefix = String(String(safeId).prefix(24))
-            return "agentd.status.child-\(prefix).json"
-        }
+        [Self.legacyStatusSnapshotFileName, "agentd.status.primary.json"]
     }
 
     private func writeNodePreflightSnapshot(path: String?, result: PickyExecutableVersionProbeResult) {
@@ -1368,19 +1329,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         }
     }
 
-    private var roleLabel: String {
-        switch configuration.role {
-        case .primary:
-            return "primary"
-        case let .child(sessionId, _, _):
-            // Keep enough of the sessionId to correlate with other log
-            // lines from the same Pickle but drop the rest so the status
-            // file does not act as a stable per-session beacon if the
-            // bundle is shared more widely than intended.
-            let prefix = sessionId.prefix(8)
-            return "child(\(prefix)…)"
-        }
-    }
+    private var roleLabel: String { "primary" }
 
     private func stateDetail(_ state: PickyDaemonLifecycleState) -> String? {
         switch state {
@@ -1404,4 +1353,10 @@ final class PickyAgentDaemonLauncher: ObservableObject {
 
 private func pickyDaemonLog(_ message: String) {
     PickyLog.notice(.daemonLauncher, prefix: "🛠️ Picky agentd launcher —", message: message)
+}
+
+/// For output of an earlier launch: the clipboard request in it is stripped from the log and
+/// otherwise ignored.
+private struct PickyDiscardingClipboardWriter: PickyClipboardWriting {
+    func copy(_ text: String) {}
 }

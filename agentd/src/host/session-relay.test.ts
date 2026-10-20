@@ -85,7 +85,7 @@ describe("session endpoint hello and bootstrap merge", () => {
     expect(child.current.received).toEqual([text]);
   });
 
-  it("answers one merged completion and one ack once every daemon completed and acked", async () => {
+  it("answers one merged completion once every daemon completed, and acks as soon as the primary does", async () => {
     const h = new Harness();
     const child = h.readyChild("c1");
     const { client, send } = h.connect();
@@ -97,7 +97,7 @@ describe("session endpoint hello and bootstrap merge", () => {
     h.primary.current.emit({ type: "ack", commandId: "X" });
     await h.quiesce();
     expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
-    expect(client.framesOfType("ack")).toEqual([]);
+    expect(client.framesOfType("ack")).toMatchObject([{ commandId: "X" }]);
 
     child.current.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
     child.current.emit(completionFrame("X", "c-e1", ["c1"]));
@@ -112,6 +112,18 @@ describe("session endpoint hello and bootstrap merge", () => {
     expect(completions).toHaveLength(1);
     expect(completions[0]).toMatchObject({ epoch: HOST_EPOCH, bootstrapId: "X" });
     expect([...(completions[0]?.sessionIds as string[])].sort()).toEqual(["c1", "s1"]);
+    expect(completions[0]).not.toHaveProperty("partial");
+    expect(client.framesOfType("ack")).toMatchObject([{ commandId: "X" }]);
+  });
+
+  it("acks a registration without waiting for a child that never answers", async () => {
+    const h = new Harness();
+    h.readyChild("c1");
+    const { client, send } = h.connect();
+    send(registrationCommand("X"));
+    await h.quiesce();
+    h.primary.current.emit({ type: "ack", commandId: "X" });
+    await h.quiesce();
     expect(client.framesOfType("ack")).toMatchObject([{ commandId: "X" }]);
   });
 
@@ -153,25 +165,105 @@ describe("session endpoint hello and bootstrap merge", () => {
     const { client, send } = h.connect();
     send(registrationCommand("X"));
     await h.quiesce();
-    h.primary.current.emit(completionFrame("X", "p-e1", []));
+    h.primary.current.emit(snapshotFrame("s1", { epoch: "p-e1", revision: 1 }));
+    h.primary.current.emit(completionFrame("X", "p-e1", ["s1"]));
     await h.quiesce();
     expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toHaveLength(1);
+    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ bootstrapId: "X", sessionIds: ["s1"], partial: true }]);
   });
 
-  it("settles a daemon whose socket closes before it completed", async () => {
-    vi.useFakeTimers();
+  it("keeps waiting for a daemon whose socket closes mid-fan-out and counts its completion after it reconnects", async () => {
     const h = new Harness();
     const child = h.readyChild("c1");
     const { client, send } = h.connect();
     send(registrationCommand("X"));
     await h.quiesce();
-    h.primary.current.emit(completionFrame("X", "p-e1", []));
+    h.primary.current.emit(snapshotFrame("s1", { epoch: "p-e1", revision: 1 }));
+    h.primary.current.emit(completionFrame("X", "p-e1", ["s1"]));
     await h.quiesce();
     child.current.drop();
     await h.quiesce();
-    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toHaveLength(1);
+    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
+
+    await h.network.quiesce({ timers: true });
+    expect(registrationIds(child.current)).toEqual(["X~1"]);
+    child.current.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
+    child.current.emit(completionFrame("X~1", "c-e1", ["c1"]));
+    await h.quiesce();
+    const completions = client.framesOfType("sessionProjectionBootstrapComplete");
+    expect(completions).toHaveLength(1);
+    expect(completions[0]).toMatchObject({ bootstrapId: "X" });
+    expect([...(completions[0]?.sessionIds as string[])].sort()).toEqual(["c1", "s1"]);
+    expect(completions[0]).not.toHaveProperty("partial");
+  });
+
+  it("waits for a daemon whose link has no socket when the registration arrives", async () => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { client, send } = h.connect();
+    await h.quiesce();
+    child.accepting = false;
+    child.current.drop();
+    await h.network.elapse(20);
+    send(registrationCommand("X"));
+    h.primary.current.emit(snapshotFrame("s1", { epoch: "p-e1", revision: 1 }));
+    h.primary.current.emit(completionFrame("X", "p-e1", ["s1"]));
+    await h.network.elapse(20);
+    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
+
+    child.accepting = true;
+    await h.network.elapse(20);
+    expect(registrationIds(child.current)).toEqual(["X"]);
+    child.current.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
+    child.current.emit(completionFrame("X", "c-e1", ["c1"]));
+    await h.quiesce();
+    const completions = client.framesOfType("sessionProjectionBootstrapComplete");
+    expect(completions).toHaveLength(1);
+    expect([...(completions[0]?.sessionIds as string[])].sort()).toEqual(["c1", "s1"]);
+    expect(completions[0]).not.toHaveProperty("partial");
+  });
+
+  it("completes as partial when a daemon exits before it completed", async () => {
+    const h = new Harness();
+    h.readyChild("c1");
+    const { client, send } = h.connect();
+    send(registrationCommand("X"));
+    await h.quiesce();
+    h.primary.current.emit(snapshotFrame("s1", { epoch: "p-e1", revision: 1 }));
+    h.primary.current.emit(completionFrame("X", "p-e1", ["s1"]));
+    await h.quiesce();
+    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
+    h.childExits("c1");
+    await h.quiesce();
+    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ bootstrapId: "X", sessionIds: ["s1"], partial: true }]);
+  });
+
+  it("completes as partial when a daemon's completion is not authoritative", async () => {
+    const h = new Harness();
+    const { client, send } = h.connect();
+    send(registrationCommand("X"));
+    await h.quiesce();
+    h.primary.current.emit(snapshotFrame("s1", { epoch: "p-e1", revision: 1 }));
+    h.primary.current.emit(completionFrame("X", "p-e2", []));
+    await h.quiesce();
+    expect(client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ sessionIds: ["s1"], partial: true }]);
+  });
+
+  it("delivers a held command to a reconnected child only after it registered again", async () => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { send } = h.connect();
+    send(registrationCommand("X"));
+    await h.quiesce();
+    child.accepting = false;
+    child.current.drop();
+    await h.network.elapse(20);
+    send(followUp("f1", "c1"));
+    child.accepting = true;
+    await h.network.elapse(20);
+    expect(typesReceived(child.current)).toEqual(["registerAppCapabilities", "followUp"]);
+    expect(registrationIds(child.current)).toEqual(["X~1"]);
   });
 });
 

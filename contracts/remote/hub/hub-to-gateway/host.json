@@ -1,0 +1,5 @@
+{
+  "type": "hub.host",
+  "token": "local-shared-token",
+  "url": "ws://127.0.0.1:17630/"
+}

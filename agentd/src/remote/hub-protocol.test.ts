@@ -51,8 +51,8 @@ describe("hub wire examples", () => {
     }
   });
 
-  it("rejects a daemon url that is not loopback", () => {
-    const parsed = HubToGatewayMessageSchema.safeParse({ type: "hub.daemons", token: "t", primary: { url: "ws://10.0.0.5:17631" }, children: [] });
+  it("rejects a Host url that is not loopback", () => {
+    const parsed = HubToGatewayMessageSchema.safeParse({ type: "hub.host", token: "t", url: "ws://10.0.0.5:17631" });
     expect(parsed.success).toBe(false);
   });
 });

@@ -14,7 +14,7 @@ import Foundation
 
 enum PickyRemoteHubProtocol {
     /// Must match `HUB_PROTOCOL_VERSION` in `agentd/src/remote/hub-protocol.ts`.
-    static let version = 1
+    static let version = 2
 }
 
 // MARK: - Shared payloads
@@ -59,15 +59,6 @@ struct PickyRemoteDictationAvailability: Equatable, Codable {
             try container.encode(reason ?? .macUnavailable, forKey: .reason)
         }
     }
-}
-
-struct PickyRemoteDaemonEndpoint: Equatable, Codable {
-    var url: String
-}
-
-struct PickyRemoteDaemonChild: Equatable, Codable {
-    var sessionId: String
-    var url: String
 }
 
 struct PickyRemoteOverlayGroup: Equatable, Codable {
@@ -128,7 +119,8 @@ enum PickyRemoteHubResponse: Equatable {
 
 enum PickyHubToGatewayMessage: Equatable {
     case hello(protocolVersion: Int, appVersion: String, macName: String)
-    case daemons(token: String, primary: PickyRemoteDaemonEndpoint?, children: [PickyRemoteDaemonChild])
+    /// Where the Host's session endpoint is; `url` is nil while the app knows no Host endpoint.
+    case host(token: String, url: String?)
     case overlay(PickyRemoteOverlaySnapshot)
     /// `mainAgentDisplayName` is display data for the phone (room title, push title).
     /// It is optional on the wire so a gateway or app from before the rename still interoperates.
@@ -144,7 +136,7 @@ enum PickyHubToGatewayMessage: Equatable {
     var type: String {
         switch self {
         case .hello: "hub.hello"
-        case .daemons: "hub.daemons"
+        case .host: "hub.host"
         case .overlay: "hub.overlay"
         case .config: "hub.config"
         case .pairingStart: "hub.pairing.start"
@@ -161,7 +153,7 @@ extension PickyHubToGatewayMessage: Codable {
     private enum Key: String, CodingKey {
         case type
         case protocolVersion, appVersion, macName
-        case token, primary, children
+        case token, url
         case activeSessionIds, archivedSessionIds, groups, folders
         case publicUrl, dictation, mainAgentDisplayName
         case deviceId, name
@@ -183,11 +175,10 @@ extension PickyHubToGatewayMessage: Codable {
                 appVersion: try container.decode(String.self, forKey: .appVersion),
                 macName: try container.decode(String.self, forKey: .macName)
             )
-        case "hub.daemons":
-            self = .daemons(
+        case "hub.host":
+            self = .host(
                 token: try container.decode(String.self, forKey: .token),
-                primary: try container.decodeIfPresent(PickyRemoteDaemonEndpoint.self, forKey: .primary),
-                children: try container.decode([PickyRemoteDaemonChild].self, forKey: .children)
+                url: try container.decodeIfPresent(String.self, forKey: .url)
             )
         case "hub.overlay":
             self = .overlay(PickyRemoteOverlaySnapshot(
@@ -240,10 +231,9 @@ extension PickyHubToGatewayMessage: Codable {
             try container.encode(protocolVersion, forKey: .protocolVersion)
             try container.encode(appVersion, forKey: .appVersion)
             try container.encode(macName, forKey: .macName)
-        case .daemons(let token, let primary, let children):
+        case .host(let token, let url):
             try container.encode(token, forKey: .token)
-            try container.encodeIfPresent(primary, forKey: .primary)
-            try container.encode(children, forKey: .children)
+            try container.encodeIfPresent(url, forKey: .url)
         case .overlay(let overlay):
             try container.encode(overlay.activeSessionIds, forKey: .activeSessionIds)
             try container.encode(overlay.archivedSessionIds, forKey: .archivedSessionIds)

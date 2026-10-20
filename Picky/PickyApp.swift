@@ -589,10 +589,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             gateway: PickyRemoteGatewayLauncher(appSupportRoot: daemonConfiguration.appSupportRoot),
             transport: PickyRemoteHubClient(),
             overlaySource: hudSessionViewModel,
-            topologySource: PickyRemoteDaemonTopologyProvider(
-                pool: agentDaemonPool,
+            hostEndpointSource: PickyRemoteHostEndpointProvider(
                 token: daemonConfiguration.token,
-                primaryPort: daemonConfiguration.port
+                currentEndpoint: { [launcher = daemonLauncher] in launcher.hostEndpoint },
+                endpoints: daemonLauncher.$hostEndpoint.eraseToAnyPublisher()
             ),
             requestHandler: PickyRemoteHubRequestHandler(
                 sessions: hudSessionViewModel,

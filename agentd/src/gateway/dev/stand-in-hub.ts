@@ -6,27 +6,28 @@
  * so the gateway and the PWA can be exercised end to end without Picky.app and
  * without touching the user's running daemon.
  *
- * Pickles run in their own child daemons here too, because that is what the app
- * does and because the gateway's ownership rules only get tested that way.
+ * It talks to a real Host (`host-process.ts`) the way the app does: the gateway gets
+ * the Host's session endpoint in `hub.host`, and Pickles run in child daemons the
+ * Host spawns and releases on its lifecycle socket.
  */
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { HUB_PROTOCOL_VERSION, type GatewayToHubMessage, type HubRequest } from "../../remote/hub-protocol.js";
 import { DaemonLink } from "../daemon-link.js";
 import { randomId } from "../storage.js";
-import { ChildDaemon } from "./child-daemon.js";
+import { HostControl, type DevHost } from "./host-process.js";
 
 export interface StandInHubOptions {
   gatewayUrl: string;
   hubToken: string;
-  daemonUrl: string;
+  /** The running Host: its session endpoint is what the gateway connects to. */
+  host: DevHost;
+  /** The session endpoint URL reported to the gateway; defaults to the Host's. A test puts a proxy here. */
+  gatewayHostUrl?: string;
+  /** The token the Host and its daemons share. */
   daemonToken: string;
   publicUrl?: string;
   cwd: string;
-  /** The agentd package root; child daemons are spawned from its `src/index.ts`. */
-  packageRoot: string;
-  /** The primary's support dir: children share the same session store. */
-  daemonSupportDir: string;
   print: (line: string) => void;
 }
 
@@ -36,15 +37,18 @@ export class StandInHub {
   private socket?: WebSocket;
   private readonly sessionIds = new Set<string>();
   private readonly archived = new Set<string>();
+  /** The hub's own subscriber on the Host's session endpoint; the Host routes each command by session. */
   private readonly daemon: DaemonLink;
-  private readonly children = new Map<string, { daemon: ChildDaemon; link: DaemonLink }>();
+  /** The live generation of every Pickle daemon this hub spawned, needed to release it. */
+  private readonly generations = new Map<string, number>();
+  private control?: HostControl;
   private overlayTimer?: NodeJS.Timeout;
   private localOpenWaiters: Array<(url: string) => void> = [];
   /** The last device list the gateway published. */
   devices: Array<{ id: string; name: string; local?: boolean }> = [];
 
   constructor(private readonly options: StandInHubOptions) {
-    this.daemon = new DaemonLink(options.daemonUrl, options.daemonToken, {
+    this.daemon = new DaemonLink(options.host.url, options.daemonToken, {
       onSnapshot: (frame) => {
         this.sessionIds.add(frame.sessionId);
         this.scheduleOverlay();
@@ -54,19 +58,21 @@ export class StandInHub {
       onConnectionChange: (connected) => {
         if (connected) this.options.print("stand-in hub: daemon link ready");
       },
-    }, "dev-primary");
+    }, "dev-host");
   }
 
-  start(): void {
+  async start(): Promise<void> {
+    this.control = await HostControl.connect(this.options.host.url, this.options.daemonToken);
     this.daemon.start();
     this.connect();
   }
 
+  /** The Host stops every Pickle daemon with it, so nothing is released one by one here. */
   stop(): void {
     if (this.overlayTimer) clearTimeout(this.overlayTimer);
     this.daemon.stop();
+    this.control?.close();
     this.socket?.close();
-    for (const sessionId of [...this.children.keys()]) void this.releaseChild(sessionId);
   }
 
   /** Asks the gateway for a pairing code, like the Mac's "connect a phone" sheet. */
@@ -86,7 +92,7 @@ export class StandInHub {
   async seed(prompts: readonly string[]): Promise<void> {
     for (const prompt of prompts) {
       const sessionId = await this.createPickle(this.options.cwd);
-      await this.linkFor(sessionId).send({ type: "followUp", sessionId, text: prompt });
+      await this.daemon.send({ type: "followUp", sessionId, text: prompt });
       this.options.print(`stand-in hub: seeded ${sessionId}`);
     }
   }
@@ -97,7 +103,7 @@ export class StandInHub {
    * way a real turn ends; its daemon then marks the Pickle unread.
    */
   async settle(sessionId: string): Promise<void> {
-    await this.linkFor(sessionId).send({ type: "followUp", sessionId, text: "/compact" });
+    await this.daemon.send({ type: "followUp", sessionId, text: "/compact" });
   }
 
   private connect(): void {
@@ -117,7 +123,7 @@ export class StandInHub {
 
   private announce(): void {
     this.send({ type: "hub.hello", protocolVersion: HUB_PROTOCOL_VERSION, appVersion: "dev", macName: "Dev Mac" });
-    this.sendDaemons();
+    this.sendHost();
     this.send({
       type: "hub.config",
       ...(this.options.publicUrl ? { publicUrl: this.options.publicUrl } : {}),
@@ -208,10 +214,12 @@ export class StandInHub {
         return undefined;
       case "session.archive":
         if (request.archived) {
+          // The app's order: archive through the session endpoint, then release the child daemon.
+          await this.daemon.send({ type: "setSessionArchived", sessionId: request.sessionId, archived: true });
           this.archived.add(request.sessionId);
-          // Archiving a finished Pickle on the Mac releases its child daemon.
           await this.releaseChild(request.sessionId);
         } else {
+          await this.daemon.send({ type: "setSessionArchived", sessionId: request.sessionId, archived: false });
           this.archived.delete(request.sessionId);
         }
         this.sendOverlay();
@@ -222,62 +230,55 @@ export class StandInHub {
   }
 
   /**
-   * The app's order, which is the one that exposes ownership bugs: pick the id,
-   * spawn the child, create the session inside it, and only then tell the
-   * gateway the child exists. The gateway therefore meets a child whose very
-   * first frames already carry the session.
+   * The app's order: pick the id, spawn the child on the Host's lifecycle socket, then create the
+   * empty Pickle inside it. The app still sends that one command straight to the child (it has no
+   * `sessionId`, so the Host's session endpoint would hand it to the primary); everything after it,
+   * the gateway's included, reaches the child through the Host.
    */
   private async createPickle(cwd: string): Promise<string> {
+    const control = this.control;
+    if (!control) throw new Error("the Host control socket is not connected");
     const sessionId = `session-${randomUUID()}`;
-    const daemon = await ChildDaemon.spawn({
+    const spawned = await control.request({
+      type: "spawnPickleDaemon",
       sessionId,
-      sessionCwd: cwd,
-      packageRoot: this.options.packageRoot,
-      token: this.options.daemonToken,
-      appSupportDir: this.options.daemonSupportDir,
-      primaryUrl: this.options.daemonUrl,
-      print: this.options.print,
+      cwd,
+      launch: { piCodingAgentDir: this.options.host.piCodingAgentDir, archivedPickleAutoDelete: false },
     });
-    const link = new DaemonLink(daemon.url, this.options.daemonToken, {
-      onSnapshot: () => this.scheduleOverlay(),
-      onTransaction: () => this.scheduleOverlay(),
+    const generation = spawned.generation as number;
+    const port = spawned.port as number;
+    this.generations.set(sessionId, generation);
+
+    const child = new DaemonLink(`ws://127.0.0.1:${port}`, this.options.daemonToken, {
+      onSnapshot: () => {},
+      onTransaction: () => {},
       onEvent: () => {},
       onConnectionChange: () => {},
     }, `dev-child-${sessionId.slice(8, 16)}`);
-    this.children.set(sessionId, { daemon, link });
-    link.start();
-    await this.waitForLink(link);
-
-    await link.send({ type: "createEmptyPickleSession", context: this.context(undefined, cwd) });
+    child.start();
+    try {
+      await this.waitForLink(child);
+      await child.send({ type: "createEmptyPickleSession", context: this.context(undefined, cwd) });
+    } finally {
+      child.stop();
+    }
     this.sessionIds.add(sessionId);
-    this.sendDaemons();
     this.sendOverlay();
-    this.options.print(`stand-in hub: ${sessionId} runs in ${daemon.url}`);
+    this.options.print(`stand-in hub: ${sessionId} runs in a child daemon on port ${port}`);
     return sessionId;
   }
 
-  /** Mirrors `PickyAgentDaemonPool.releaseChild`: untell, then terminate. */
+  /** Mirrors the app: the Host kills the child and answers once the process is gone. */
   private async releaseChild(sessionId: string): Promise<void> {
-    const child = this.children.get(sessionId);
-    if (!child) return;
-    this.children.delete(sessionId);
-    this.sendDaemons();
-    child.link.stop();
-    await child.daemon.stop();
+    const generation = this.generations.get(sessionId);
+    if (generation === undefined || !this.control) return;
+    this.generations.delete(sessionId);
+    await this.control.request({ type: "releasePickleDaemon", sessionId, generation });
     this.options.print(`stand-in hub: released the child daemon of ${sessionId}`);
   }
 
-  private linkFor(sessionId: string): DaemonLink {
-    return this.children.get(sessionId)?.link ?? this.daemon;
-  }
-
-  private sendDaemons(): void {
-    this.send({
-      type: "hub.daemons",
-      token: this.options.daemonToken,
-      primary: { url: this.options.daemonUrl },
-      children: [...this.children.values()].map((child) => ({ sessionId: child.daemon.sessionId, url: child.daemon.url })),
-    });
+  private sendHost(): void {
+    this.send({ type: "hub.host", token: this.options.daemonToken, url: this.options.gatewayHostUrl ?? this.options.host.url });
   }
 
   private async waitForLink(link: DaemonLink): Promise<void> {

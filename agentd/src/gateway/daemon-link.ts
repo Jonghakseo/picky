@@ -1,8 +1,9 @@
 /**
- * One WebSocket to one agentd (docs/remote-pwa-implementation.md 2.5).
+ * The WebSocket to the Host's session endpoint, which behaves like one agentd
+ * (docs/remote-pwa-implementation.md 2.5, docs/multi-platform-plan.md 6.3).
  *
  * The gateway registers as a `core` client with `sessionProjectionV2`, so the
- * daemon bootstraps it with snapshots and then streams transactions, exactly
+ * Host bootstraps it with snapshots and then streams transactions, exactly
  * like the Mac app. Frames are not re-validated with the protocol zod schemas:
  * the peer is our own daemon on loopback behind a bearer token, and parsing a
  * full session snapshot twice per frame is the one cost this path cannot pay.
@@ -16,6 +17,14 @@ import { randomId } from "./storage.js";
 export const DAEMON_COMMAND_TIMEOUT_MS = 10_000;
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 10_000;
+
+/** A daemon (or the Host, for a command it could not deliver) answered a command with an `error` event. */
+export class DaemonCommandError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+    this.name = "DaemonCommandError";
+  }
+}
 
 export type DaemonSnapshotFrame = {
   type: "sessionProjectionSnapshot";
@@ -37,6 +46,16 @@ export type DaemonTransactionFrame = {
   mutations: PickySessionProjectionMutation[];
 };
 
+/** The end of a bootstrap: the sessions the Host holds for the registration that asked. */
+export type DaemonBootstrapCompleteFrame = {
+  type: "sessionProjectionBootstrapComplete";
+  epoch: string;
+  bootstrapId: string;
+  sessionIds: string[];
+  /** Only a Host sets it: it could not hear from every daemon, so `sessionIds` may omit live sessions. */
+  partial?: boolean;
+};
+
 export interface DaemonEvent {
   type: string;
   [key: string]: unknown;
@@ -45,6 +64,11 @@ export interface DaemonEvent {
 export interface DaemonLinkHandlers {
   onSnapshot: (frame: DaemonSnapshotFrame) => void;
   onTransaction: (frame: DaemonTransactionFrame) => void;
+  /**
+   * The completion that answers this link's current registration, once. A completion for any
+   * other id (an earlier registration, another subscriber) never reaches the handler.
+   */
+  onBootstrapComplete?: (frame: DaemonBootstrapCompleteFrame) => void;
   onEvent: (event: DaemonEvent) => void;
   onConnectionChange: (connected: boolean) => void;
 }
@@ -76,6 +100,8 @@ export class DaemonLink {
   private reconnectDelayMs = RECONNECT_MIN_MS;
   private stopped = false;
   private registered = false;
+  /** The command id of the registration on the current socket; its completion is the only one that counts. */
+  private registrationId?: string;
   private readonly pending = new Map<string, PendingCommand>();
 
   constructor(
@@ -89,24 +115,12 @@ export class DaemonLink {
     return this.registered && this.socket?.readyState === WebSocket.OPEN;
   }
 
-  /**
-   * The socket is up and the capability registration is sent or in flight.
-   *
-   * agentd streams a new subscriber's bootstrap snapshots while it handles
-   * `registerAppCapabilities`, so the first frames of a link always arrive
-   * before its ack. Ownership decisions must use this, not `connected`, or they
-   * credit those frames to the wrong daemon.
-   */
-  get attached(): boolean {
-    return this.socket?.readyState === WebSocket.OPEN;
-  }
-
   start(): void {
     this.stopped = false;
     this.connect();
   }
 
-  /** A new `hub.daemons` can rotate the shared token without changing the url. */
+  /** A new `hub.host` can rotate the shared token without changing the url. */
   updateToken(token: string): void {
     if (this.token === token) return;
     this.token = token;
@@ -121,6 +135,7 @@ export class DaemonLink {
     const socket = this.socket;
     this.socket = undefined;
     this.registered = false;
+    this.registrationId = undefined;
     socket?.removeAllListeners();
     socket?.close();
   }
@@ -168,6 +183,7 @@ export class DaemonLink {
     const socket = new WebSocket(this.url, { headers: { Authorization: `Bearer ${this.token}` } });
     this.socket = socket;
     this.registered = false;
+    this.registrationId = undefined;
 
     socket.on("open", () => logGateway("daemon socket open", { daemon: this.label }));
     socket.on("message", (data) => this.handleMessage(socket, data.toString()));
@@ -176,6 +192,7 @@ export class DaemonLink {
       if (this.socket !== socket) return;
       const wasConnected = this.registered;
       this.registered = false;
+      this.registrationId = undefined;
       this.socket = undefined;
       this.failPending(new Error(`daemon ${this.label} disconnected`));
       if (wasConnected) this.handlers.onConnectionChange(false);
@@ -188,6 +205,7 @@ export class DaemonLink {
     this.socket?.close();
     this.socket = undefined;
     this.registered = false;
+    this.registrationId = undefined;
     this.failPending(new Error(`daemon ${this.label} reconnecting`));
     this.connect();
   }
@@ -231,12 +249,22 @@ export class DaemonLink {
       this.handlers.onTransaction(event as DaemonTransactionFrame);
       return;
     }
+    if (event.type === "sessionProjectionBootstrapComplete") {
+      if (this.registrationId === undefined || event.bootstrapId !== this.registrationId) return;
+      this.registrationId = undefined;
+      this.handlers.onBootstrapComplete?.(event as DaemonBootstrapCompleteFrame);
+      return;
+    }
     this.handlers.onEvent(event);
   }
 
   private async register(socket: WebSocket): Promise<void> {
     try {
-      await this.send({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" });
+      // The completion can arrive before the ack (the Host acks as soon as the primary does), so the id has to be known when the command leaves.
+      await this.send((commandId) => {
+        this.registrationId = commandId;
+        return { type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" };
+      });
       if (this.socket !== socket) return;
       this.registered = true;
       this.reconnectDelayMs = RECONNECT_MIN_MS;
@@ -267,7 +295,10 @@ export class DaemonLink {
     this.pending.delete(commandId);
     clearTimeout(pending.timer);
     if (event.type === "error") {
-      pending.reject(new Error(typeof event.message === "string" ? event.message : "daemon command failed"));
+      pending.reject(new DaemonCommandError(
+        typeof event.message === "string" ? event.message : "daemon command failed",
+        typeof event.code === "string" ? event.code : undefined,
+      ));
       return;
     }
     pending.resolve(pending.matched);

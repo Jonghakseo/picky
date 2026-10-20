@@ -1166,6 +1166,9 @@ describe("protocol contract fixtures", () => {
     };
 
     expect(EventEnvelopeSchema.parse(completion)).toMatchObject(completion);
+    expect(EventEnvelopeSchema.parse(completion)).not.toHaveProperty("partial");
+    expect(EventEnvelopeSchema.parse({ ...completion, partial: true })).toMatchObject({ partial: true });
+    expect(() => EventEnvelopeSchema.parse({ ...completion, partial: "yes" })).toThrow();
     expect(() => EventEnvelopeSchema.parse({ ...completion, epoch: "" })).toThrow();
     expect(() => EventEnvelopeSchema.parse({ ...completion, bootstrapId: "" })).toThrow();
     expect(() => EventEnvelopeSchema.parse({ ...completion, sessionIds: ["session-001", ""] })).toThrow();

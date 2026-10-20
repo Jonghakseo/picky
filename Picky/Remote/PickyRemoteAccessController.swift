@@ -74,7 +74,7 @@ final class PickyRemoteAccessController: ObservableObject {
     private let gateway: any PickyRemoteGatewayControlling
     private let transport: any PickyRemoteHubTransport
     private let overlaySource: (any PickyRemoteOverlaySource)?
-    private let topologySource: (any PickyRemoteDaemonTopologySource)?
+    private let hostEndpointSource: (any PickyRemoteHostEndpointSource)?
     private let requestHandler: PickyRemoteHubRequestHandler
     private let dictationReadiness: () -> PickyRemoteDictationReadiness
     /// Kept even while remote access is off, so turning it on later sends the
@@ -91,7 +91,7 @@ final class PickyRemoteAccessController: ObservableObject {
 
     private var hubToken: String?
     private var lastSentOverlay: PickyRemoteOverlaySnapshot?
-    private var lastSentTopology: PickyRemoteDaemonTopology?
+    private var lastSentHostEndpoint: PickyRemoteHostEndpoint?
     private var cancellables: Set<AnyCancellable> = []
     private var keepAwakeToken: NSObjectProtocol?
 
@@ -100,7 +100,7 @@ final class PickyRemoteAccessController: ObservableObject {
         gateway: any PickyRemoteGatewayControlling,
         transport: any PickyRemoteHubTransport,
         overlaySource: (any PickyRemoteOverlaySource)?,
-        topologySource: (any PickyRemoteDaemonTopologySource)?,
+        hostEndpointSource: (any PickyRemoteHostEndpointSource)?,
         requestHandler: PickyRemoteHubRequestHandler,
         dictationReadiness: @escaping () -> PickyRemoteDictationReadiness,
         mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
@@ -117,7 +117,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.gateway = gateway
         self.transport = transport
         self.overlaySource = overlaySource
-        self.topologySource = topologySource
+        self.hostEndpointSource = hostEndpointSource
         self.requestHandler = requestHandler
         self.dictationReadiness = dictationReadiness
         self.mainAgentDisplayName = PickyMainAgentNamePolicy.displayName(mainAgentDisplayName)
@@ -260,7 +260,7 @@ final class PickyRemoteAccessController: ObservableObject {
         devices = []
         pairing = .idle
         lastSentOverlay = nil
-        lastSentTopology = nil
+        lastSentHostEndpoint = nil
         releaseKeepAwake()
     }
 
@@ -290,10 +290,10 @@ final class PickyRemoteAccessController: ObservableObject {
                 self?.sendOverlay(snapshot)
             }
             .store(in: &cancellables)
-        topologySource?.remoteDaemonTopologyPublisher
+        hostEndpointSource?.remoteHostEndpointPublisher
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] topology in
-                self?.sendDaemons(topology)
+            .sink { [weak self] endpoint in
+                self?.sendHost(endpoint)
             }
             .store(in: &cancellables)
         if settings.enabled { startGateway() }
@@ -308,9 +308,9 @@ final class PickyRemoteAccessController: ObservableObject {
             appVersion: appVersion,
             macName: macName
         ))
-        lastSentTopology = nil
+        lastSentHostEndpoint = nil
         lastSentOverlay = nil
-        if let topology = topologySource?.currentRemoteDaemonTopology() { sendDaemons(topology) }
+        if let endpoint = hostEndpointSource?.currentRemoteHostEndpoint() { sendHost(endpoint) }
         if let overlay = overlaySource?.currentRemoteOverlay() { sendOverlay(overlay) }
         // Read rather than refresh: the config below carries the result, and
         // `refreshDictation` would send a second one.
@@ -324,10 +324,10 @@ final class PickyRemoteAccessController: ObservableObject {
         transport.send(.overlay(snapshot))
     }
 
-    private func sendDaemons(_ topology: PickyRemoteDaemonTopology) {
-        guard isHubConnected, topology != lastSentTopology else { return }
-        lastSentTopology = topology
-        transport.send(topology.hubMessage)
+    private func sendHost(_ endpoint: PickyRemoteHostEndpoint) {
+        guard isHubConnected, endpoint != lastSentHostEndpoint else { return }
+        lastSentHostEndpoint = endpoint
+        transport.send(endpoint.hubMessage)
     }
 
     private func sendConfig() {

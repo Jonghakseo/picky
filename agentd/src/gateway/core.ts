@@ -1,5 +1,5 @@
 /**
- * Gateway state: hub, daemons, rooms, devices, push.
+ * Gateway state: hub, Host link, rooms, devices, push.
  *
  * The HTTP and WebSocket layers are thin on top of this. Everything that
  * decides *what* a phone may see or do lives here so it is reachable from tests
@@ -8,7 +8,7 @@
 import { AuditLog } from "./audit.js";
 import { DeviceStore } from "./device-store.js";
 import { DaemonPool } from "./daemon-pool.js";
-import { HubLink, type HubConfig, type HubDaemons, type HubHello, type HubOverlay } from "./hub-link.js";
+import { HubLink, type HubConfig, type HubHost, type HubHello, type HubOverlay } from "./hub-link.js";
 import { LocalOpenTokens } from "./local-open.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
@@ -252,7 +252,7 @@ export class GatewayCore {
     for (const room of this.roomsResult.rooms) {
       if (!room.unread || room.id === MAIN_ROOM_ID || this.markReadInFlight.has(room.id)) continue;
       const viewer = [...this.clients].find((client) => client.visible && client.openRooms.has(room.id));
-      const owner = this.daemons.ownerFor(room.id);
+      const owner = this.daemons.host();
       if (!viewer || !owner || !this.hub.connected) continue;
       this.markReadInFlight.add(room.id);
       void owner.send({ type: "markSessionRead", sessionId: room.id })
@@ -322,8 +322,7 @@ export class GatewayCore {
     return {
       hubConnected: this.hub.connected,
       hubRequest: (deviceId: string, request: HubRequest) => this.hub.request(deviceId, request),
-      ownerFor: (sessionId: string) => this.daemons.ownerFor(sessionId),
-      primaryDaemon: () => this.daemons.primary(),
+      daemon: () => this.daemons.host(),
       resolveUploads: (uploadIds: readonly string[]) => this.uploads.resolveAll(uploadIds),
       waitForSession: (sessionId: string, timeoutMs: number) => this.waitForSession(sessionId, timeoutMs),
       audit: this.audit,
@@ -378,12 +377,8 @@ export class GatewayCore {
         this.broadcast({ type: "mac", mac: this.macState() });
         this.publishDevices();
       },
-      onDaemons: (daemons: HubDaemons) => {
-        this.daemons.setTopology({
-          token: daemons.token,
-          ...(daemons.primary ? { primaryUrl: normalizeDaemonUrl(daemons.primary.url) } : {}),
-          children: daemons.children.map((child) => ({ sessionId: child.sessionId, url: normalizeDaemonUrl(child.url) })),
-        });
+      onHost: (host: HubHost) => {
+        this.daemons.setHost({ token: host.token, ...(host.url ? { url: normalizeHostUrl(host.url) } : {}) });
       },
       onOverlay: (_overlay: HubOverlay) => this.scheduleRoomRebuild(),
       onConfig: (config: HubConfig) => {
@@ -418,7 +413,9 @@ export class GatewayCore {
       onConnectionChange: (connected: boolean) => {
         this.broadcast({ type: "mac", mac: this.macState() });
         if (connected) this.publishDevices();
-        else this.daemons.setTopology({ token: "", children: [] });
+        // Without the app there is no Host endpoint to hold. The link stops; the projections stay
+        // until the next Host's bootstrap says what is gone.
+        else this.daemons.setHost({ token: "" });
       },
     };
   }
@@ -450,16 +447,16 @@ export class GatewayCore {
       onMainEvent: (event: { type: string; [key: string]: unknown }) => {
         this.main.handleEvent(event);
       },
-      onPrimaryConnected: () => void this.loadMainMessages(),
+      onLinkConnected: () => void this.loadMainMessages(),
       onConnectionChange: () => this.broadcast({ type: "mac", mac: this.macState() }),
     };
   }
 
   private async loadMainMessages(): Promise<void> {
-    const primary = this.daemons.primary();
-    if (!primary) return;
+    const host = this.daemons.host();
+    if (!host) return;
     try {
-      const event = await primary.request({ type: "listMainMessages" }, (candidate) => candidate.type === "mainMessagesSnapshot");
+      const event = await host.request({ type: "listMainMessages" }, (candidate) => candidate.type === "mainMessagesSnapshot");
       this.main.handleEvent(event);
     } catch (error) {
       logGateway("main messages load failed", { error: errorMessage(error) });
@@ -508,7 +505,7 @@ export class GatewayCore {
   }
 }
 
-/** The hub may send `ws://127.0.0.1:17631/`; the links are keyed by exact url. */
-function normalizeDaemonUrl(url: string): string {
+/** The hub may send `ws://127.0.0.1:17630/`; the link compares exact urls. */
+function normalizeHostUrl(url: string): string {
   return url.replace(/\/$/, "");
 }

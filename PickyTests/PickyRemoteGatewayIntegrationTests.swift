@@ -46,14 +46,14 @@ private final class EmptyOverlaySource: PickyRemoteOverlaySource {
     var remoteOverlayPublisher: AnyPublisher<PickyRemoteOverlaySnapshot, Never> { subject.eraseToAnyPublisher() }
 }
 
-/// No primary and no children, so the gateway never dials a daemon on this Mac.
+/// No Host URL, so the gateway never dials a Host or daemon on this Mac.
 @MainActor
-private final class EmptyTopologySource: PickyRemoteDaemonTopologySource {
-    private let subject = PassthroughSubject<PickyRemoteDaemonTopology, Never>()
-    func currentRemoteDaemonTopology() -> PickyRemoteDaemonTopology {
-        PickyRemoteDaemonTopology(token: "integration-token", primaryURL: nil, children: [])
+private final class AbsentHostEndpointSource: PickyRemoteHostEndpointSource {
+    private let subject = PassthroughSubject<PickyRemoteHostEndpoint, Never>()
+    func currentRemoteHostEndpoint() -> PickyRemoteHostEndpoint {
+        PickyRemoteHostEndpoint(token: "integration-token", url: nil)
     }
-    var remoteDaemonTopologyPublisher: AnyPublisher<PickyRemoteDaemonTopology, Never> { subject.eraseToAnyPublisher() }
+    var remoteHostEndpointPublisher: AnyPublisher<PickyRemoteHostEndpoint, Never> { subject.eraseToAnyPublisher() }
 }
 
 // MARK: - Local helpers
@@ -242,7 +242,7 @@ struct PickyRemoteGatewayIntegrationTests {
             gateway: launcher,
             transport: PickyRemoteHubClient(),
             overlaySource: EmptyOverlaySource(),
-            topologySource: EmptyTopologySource(),
+            hostEndpointSource: AbsentHostEndpointSource(),
             requestHandler: PickyRemoteHubRequestHandler(sessions: nil, mainAgent: nil, dictation: nil),
             dictationReadiness: { .unavailable },
             tailscale: PickyTailscaleService(executableURL: nil),
@@ -344,7 +344,7 @@ struct PickyRemoteGatewayIntegrationTests {
             gateway: PickyRemoteGatewayLauncher(appSupportRoot: appSupportRoot, resolveCommand: { command }),
             transport: PickyRemoteHubClient(),
             overlaySource: EmptyOverlaySource(),
-            topologySource: EmptyTopologySource(),
+            hostEndpointSource: AbsentHostEndpointSource(),
             requestHandler: PickyRemoteHubRequestHandler(sessions: nil, mainAgent: nil, dictation: nil),
             dictationReadiness: { .unavailable },
             tailscale: PickyTailscaleService(executableURL: nil),

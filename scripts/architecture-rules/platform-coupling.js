@@ -187,12 +187,13 @@ const SETTINGS_FILE = "Picky/App/Settings/PickySettings.swift";
 // Top-level `PickySettings` CodingKeys (`settings.json`) at step 0, each with
 // the owner it moves to (docs/multi-platform-plan.md section 5.1). Fields
 // nested inside a value (for example `notifications`) are not pinned one by one.
+// Step 1d moved the six API keys to the Keychain; checkSecretCodingKeys keeps
+// credentials out of settings.json.
 const SETTINGS_KEY_OWNER_KINDS = new Map([
   ["core", "agentd owns it from step 1c: the daemon consumes it, or the CLI and other clients need it"],
   ["host", "moves with the Host in step 2: dock layout, recent folders, remote access"],
   ["launcher", "read when a daemon starts, never changed while it runs; the process owner keeps it (the Host in step 2)"],
   ["voice", "speech provider choice and parameters; moves behind the voice port in step 3"],
-  ["secret", "API key; moves to Keychain behind the secrets port in step 1d"],
   ["mac-app", "this Mac app only: windows, panels, shortcuts, capture, updates, onboarding"],
   ["unused", "nothing outside the settings model and its store reads it; delete it in a cleanup"],
 ]);
@@ -240,12 +241,6 @@ const SETTINGS_KEY_OWNERS = new Map([
   ["groqSTTLanguage", "voice"],
   ["sttVocabulary", "voice"],
   ["sttIncludesContextTerms", "voice"],
-  ["azureOpenAIAPIKey", "secret"],
-  ["azureOpenAITTSAPIKey", "secret"],
-  ["openAITTSAPIKey", "secret"],
-  ["openAISTTAPIKey", "secret"],
-  ["elevenLabsTTSAPIKey", "secret"],
-  ["elevenLabsSTTAPIKey", "secret"],
   ["appearance", "mac-app"],
   ["cursor", "mac-app"],
   ["overlayBubbles", "mac-app"],
@@ -287,7 +282,7 @@ const SETTINGS_KEY_OWNERS = new Map([
 ]);
 // Lower-only. New keys go to SWIFT_STATE_EXCEPTIONS with a reason, not into
 // SETTINGS_KEY_OWNERS; lower this when a key leaves settings.json.
-const SETTINGS_KEY_BASELINE_SIZE = 87;
+const SETTINGS_KEY_BASELINE_SIZE = 81;
 
 // Swift files that read or write UserDefaults at step 0. A new key inside one
 // of these files is not caught; a new file is.

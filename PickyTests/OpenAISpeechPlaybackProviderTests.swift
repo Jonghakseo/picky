@@ -115,11 +115,13 @@ struct OpenAISpeechPlaybackProviderTests {
     @Test func factoryRoutesToOpenAIWhenSelected() throws {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.ttsProvider = .openai
-        settings.openAITTSAPIKey = "sk-test"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk-test", for: .openAITTSAPIKey)
 
         let provider = PickySpeechPlaybackProviderFactory.makeDefaultProvider(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         let wrapper = try #require(provider as? PickyFallbackSpeechPlaybackProvider)
         #expect(wrapper.primary is OpenAISpeechPlaybackProvider)
@@ -147,11 +149,13 @@ struct OpenAISpeechPlaybackProviderTests {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.ttsEnabled = false
         settings.ttsProvider = .openai
-        settings.openAITTSAPIKey = "sk-test"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk-test", for: .openAITTSAPIKey)
 
         let provider = PickySpeechPlaybackProviderFactory.makeDefaultProvider(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(provider is PickyMutedSpeechPlaybackProvider)
     }
@@ -161,12 +165,13 @@ struct OpenAISpeechPlaybackProviderTests {
     @Test func ttsFactoryFallsBackToSTTKeyWhenTTSKeyEmpty() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.ttsProvider = .openai
-        settings.openAITTSAPIKey = ""
-        settings.openAISTTAPIKey = "sk-stt-shared"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk-stt-shared", for: .openAISTTAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeOpenAITTSConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(configuration.apiKey == "sk-stt-shared")
     }
@@ -176,12 +181,14 @@ struct OpenAISpeechPlaybackProviderTests {
     @Test func ttsFactoryPrefersTTSKeyOverSTTKey() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.ttsProvider = .openai
-        settings.openAITTSAPIKey = "sk-tts-explicit"
-        settings.openAISTTAPIKey = "sk-stt-shared"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk-tts-explicit", for: .openAITTSAPIKey)
+        keychain.setSecret("sk-stt-shared", for: .openAISTTAPIKey)
 
         let configuration = PickySpeechPlaybackProviderFactory.makeOpenAITTSConfiguration(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(configuration.apiKey == "sk-tts-explicit")
     }

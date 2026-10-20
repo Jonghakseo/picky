@@ -109,11 +109,13 @@ struct ElevenLabsTranscriptionProviderTests {
     @Test func factoryRoutesToElevenLabsWhenSelected() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.sttProvider = .elevenLabs
-        settings.elevenLabsSTTAPIKey = "el-key"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("el-key", for: .elevenLabsSTTAPIKey)
 
         let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(provider is ElevenLabsTranscriptionProvider)
     }
@@ -153,11 +155,13 @@ struct ElevenLabsTranscriptionProviderTests {
     @Test func factoryOpenAIPathStillRoutesToOpenAI() {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         settings.sttProvider = .openai
-        settings.openAISTTAPIKey = "sk-test"
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("sk-test", for: .openAISTTAPIKey)
 
         let provider = BuddyTranscriptionProviderFactory.makeDefaultProvider(
             settings: settings,
-            environment: [:]
+            environment: [:],
+            secretStore: keychain
         )
         #expect(provider is OpenAITranscriptionProvider)
     }

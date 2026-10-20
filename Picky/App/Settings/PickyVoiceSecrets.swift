@@ -4,115 +4,68 @@
 //
 //  The voice API keys typed into Settings live in the Keychain, one
 //  `PickySecretStore` item per key (step 1d of docs/multi-platform-plan.md).
-//  Their `PickySettings` fields stay for one release, so a settings.json
-//  written before the move, or by an older build after a downgrade, still
-//  loads. A key found there is moved to the Keychain and cleared from the
-//  file only after the Keychain returns it.
+//  Builds before 0.18.0 kept them in settings.json, and an older build still
+//  does after a downgrade. `PickySettings` has no field for them, so any
+//  settings write drops them; the launch move below reads them first.
 //
 
 import Foundation
 
-/// A voice API key and the `PickySettings` field it used to live in.
-enum PickyVoiceSecret: CaseIterable {
-    case azureOpenAIAPIKey
-    case azureOpenAITTSAPIKey
-    case openAITTSAPIKey
-    case openAISTTAPIKey
-    case elevenLabsTTSAPIKey
-    case elevenLabsSTTAPIKey
-
-    var account: PickySecretAccount {
-        switch self {
-        case .azureOpenAIAPIKey: .azureOpenAIAPIKey
-        case .azureOpenAITTSAPIKey: .azureOpenAITTSAPIKey
-        case .openAITTSAPIKey: .openAITTSAPIKey
-        case .openAISTTAPIKey: .openAISTTAPIKey
-        case .elevenLabsTTSAPIKey: .elevenLabsTTSAPIKey
-        case .elevenLabsSTTAPIKey: .elevenLabsSTTAPIKey
-        }
-    }
-
-    var field: WritableKeyPath<PickySettings, String> {
-        switch self {
-        case .azureOpenAIAPIKey: \.azureOpenAIAPIKey
-        case .azureOpenAITTSAPIKey: \.azureOpenAITTSAPIKey
-        case .openAITTSAPIKey: \.openAITTSAPIKey
-        case .openAISTTAPIKey: \.openAISTTAPIKey
-        case .elevenLabsTTSAPIKey: \.elevenLabsTTSAPIKey
-        case .elevenLabsSTTAPIKey: \.elevenLabsSTTAPIKey
-        }
-    }
-}
-
 enum PickyVoiceSecrets {
-    /// The key to use. A value still in settings.json comes first: it is
-    /// either waiting to move or one an older build saved after the move,
-    /// so it is the newest the user typed. Otherwise the Keychain's.
-    static func value(_ secret: PickyVoiceSecret, in settings: PickySettings, store: PickySecretStoring) -> String {
-        let leftover = settings[keyPath: secret.field].trimmingCharacters(in: .whitespacesAndNewlines)
-        return leftover.isEmpty ? (store.secret(for: secret.account) ?? "") : leftover
-    }
+    /// The settings.json key that held each voice key before the move.
+    static let legacySettingsKeys: [PickySecretAccount: String] = [
+        .azureOpenAIAPIKey: "azureOpenAIAPIKey",
+        .azureOpenAITTSAPIKey: "azureOpenAITTSAPIKey",
+        .openAITTSAPIKey: "openAITTSAPIKey",
+        .openAISTTAPIKey: "openAISTTAPIKey",
+        .elevenLabsTTSAPIKey: "elevenLabsTTSAPIKey",
+        .elevenLabsSTTAPIKey: "elevenLabsSTTAPIKey",
+    ]
 
-    /// `settings` with every key field holding the key to use, for code that
-    /// reads the fields, such as the voice provider factories.
-    static func resolved(_ settings: PickySettings, store: PickySecretStoring) -> PickySettings {
-        var resolved = settings
-        for secret in PickyVoiceSecret.allCases {
-            resolved[keyPath: secret.field] = value(secret, in: settings, store: store)
-        }
-        return resolved
-    }
-
-    /// Saves a key in the Keychain and clears its field; an empty key deletes
-    /// it. When the Keychain refuses, the field keeps the key so it still
-    /// works, and the next launch tries to move it again.
+    /// The settings screen's save: writes only a key that differs from the
+    /// saved one, and an empty key deletes it. False when the Keychain refused.
     @discardableResult
-    static func save(_ key: String, for secret: PickyVoiceSecret, in settings: inout PickySettings, store: PickySecretStoring) -> Bool {
+    static func saveIfChanged(_ key: String, for account: PickySecretAccount, store: PickySecretStoring) -> Bool {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        let saved = store.setSecret(trimmed, for: secret.account)
-        settings[keyPath: secret.field] = saved ? "" : trimmed
-        return saved
+        guard trimmed != (store.secret(for: account) ?? "") else { return true }
+        return store.setSecret(trimmed, for: account)
     }
 
-    /// The settings screen's save: writes only a key that differs from the one in use.
-    @discardableResult
-    static func saveIfChanged(_ key: String, for secret: PickyVoiceSecret, in settings: inout PickySettings, store: PickySecretStoring) -> Bool {
-        guard key.trimmingCharacters(in: .whitespacesAndNewlines) != value(secret, in: settings, store: store) else { return true }
-        return save(key, for: secret, in: &settings, store: store)
-    }
-
-    /// How many keys `settings` still holds in its fields.
-    static func keysInSettings(_ settings: PickySettings) -> Int {
-        PickyVoiceSecret.allCases.filter { !settings[keyPath: $0.field].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
-    }
-
-    /// Moves every key still in `settings` to the Keychain.
-    static func moveToKeychain(_ settings: inout PickySettings, store: PickySecretStoring) {
-        for secret in PickyVoiceSecret.allCases where !settings[keyPath: secret.field].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            save(settings[keyPath: secret.field], for: secret, in: &settings, store: store)
+    /// The non-empty voice keys a settings.json holds.
+    static func legacyKeys(inSettingsJSON data: Data) -> [PickySecretAccount: String] {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
+        var keys: [PickySecretAccount: String] = [:]
+        for (account, settingsKey) in legacySettingsKeys {
+            let key = (object[settingsKey] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !key.isEmpty { keys[account] = key }
         }
+        return keys
     }
 
-    /// App launch: moves the keys settings.json still holds. Writes the file
-    /// only when it has one. Never throws; a key the Keychain refused stays in
-    /// the file for the next launch.
+    /// App launch, before anything else writes settings.json: moves the keys
+    /// it holds to the Keychain, replacing the Keychain's (a key still in the
+    /// file was typed into an older build, so it is the newest), then rewrites
+    /// the file without them. A key the Keychain refuses is dropped too, and
+    /// the user types it again. When the rewrite fails, the next launch moves
+    /// the same keys again.
     @MainActor
     static func moveKeysOutOfSettingsFile(
         settingsStore: PickySettingsStore,
         persistence: PickySettingsPersistenceCoordinator,
         store: PickySecretStoring
-    ) async {
-        guard let current = try? settingsStore.loadStrict() else { return }
-        let found = keysInSettings(current)
-        guard found > 0 else { return }
-        do {
-            let written = try await persistence.persist(notification: .settingsDidSave) { settings in
-                moveToKeychain(&settings, store: store)
+    ) {
+        guard let data = try? Data(contentsOf: settingsStore.url) else { return }
+        let found = legacyKeys(inSettingsJSON: data)
+        guard !found.isEmpty else { return }
+        let dropped = found.filter { !store.setSecret($0.value, for: $0.key) }.keys.map(\.rawValue).sorted()
+        // `PickySettings` encodes no voice keys, so writing it back removes them.
+        persistence.enqueue(notification: .settingsDidSave, mutation: { _ in }) { result in
+            switch result {
+            case .success:
+                pickySessionLog("voice keys moved out of settings.json moved=\(found.count - dropped.count) dropped=\(dropped)")
+            case .failure(let error):
+                pickySessionLog("voice keys reached the Keychain but settings.json was not rewritten error=\(error)")
             }
-            let kept = keysInSettings(written)
-            pickySessionLog("voice keys moved to Keychain moved=\(found - kept) kept=\(kept)")
-        } catch {
-            pickySessionLog("voice keys move to Keychain failed error=\(error)")
         }
     }
 }

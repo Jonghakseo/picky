@@ -571,22 +571,18 @@ struct PickySettings: Codable, Equatable {
     /// operations are always available and are not represented here. Retired
     /// or unknown raw values from older settings files are discarded on load.
     var disabledBuiltinTools: Set<PickyBuiltinTool>
+    // Voice provider API keys live in `PickySecretStore` (Keychain), not here.
     /// Full Azure OpenAI audio/transcriptions URL copied from the Azure portal.
     /// Picky parses the base endpoint, deployment name, and api-version from it.
     var azureOpenAIEndpoint: String
-    var azureOpenAIAPIKey: String
     /// Full Azure OpenAI audio/speech URL copied from the Azure portal.
     /// Kept separate from STT because speech usually uses a different deployment/path.
     var azureOpenAITTSEndpoint: String
-    var azureOpenAITTSAPIKey: String
     var azureOpenAITTSVoice: String
     var azureSTTPreferredLanguage: String
-    // OpenAI direct (api.openai.com) — TTS/STT keys are kept separate to mirror
-    // the Azure layout above. Empty values mean "not configured".
-    var openAITTSAPIKey: String
+    // OpenAI direct (api.openai.com). Empty values mean "not configured".
     var openAITTSVoice: String
     var openAITTSModel: String
-    var openAISTTAPIKey: String
     var openAISTTModel: String
     var openAISTTPreferredLanguage: String
     /// OpenAI TTS base URL override. Empty = default api.openai.com. Setting this
@@ -600,10 +596,7 @@ struct PickySettings: Codable, Equatable {
     /// OpenAI STT base URL override. Same semantics as `openAITTSBaseURL` for
     /// the transcriptions endpoint.
     var openAISTTBaseURL: String
-    // ElevenLabs TTS — empty values fall back to environment variables. The TTS
-    // API key also falls back to the STT key so one ElevenLabs token can power
-    // both directions when users leave the dedicated TTS field blank.
-    var elevenLabsTTSAPIKey: String
+    // ElevenLabs TTS — empty values fall back to environment variables.
     var elevenLabsTTSVoiceID: String
     var elevenLabsTTSModel: String
     var elevenLabsTTSOutputFormat: String
@@ -611,11 +604,9 @@ struct PickySettings: Codable, Equatable {
     // ElevenLabs STT — empty `elevenLabsSTTModel` falls back to
     // `ElevenLabsTranscriptionProvider.defaultModelID` (currently `scribe_v2`;
     // the legacy `scribe_v1` is deprecated by ElevenLabs as of 2026).
-    var elevenLabsSTTAPIKey: String
     var elevenLabsSTTModel: String
     var elevenLabsSTTLanguage: String
-    // Groq STT (OpenAI-compatible Whisper). The API key lives in
-    // `PickySecretStore`, not here. Empty model falls back to
+    // Groq STT (OpenAI-compatible Whisper). Empty model falls back to
     // `GroqTranscriptionDefaults.accurateModelName`; empty language means auto-detect.
     var groqSTTModel: String
     var groqSTTLanguage: String
@@ -798,25 +789,19 @@ struct PickySettings: Codable, Equatable {
         edgeTTSVoice: String = "ko-KR-SunHiNeural",
         disabledBuiltinTools: Set<PickyBuiltinTool> = [],
         azureOpenAIEndpoint: String = "",
-        azureOpenAIAPIKey: String = "",
         azureOpenAITTSEndpoint: String = "",
-        azureOpenAITTSAPIKey: String = "",
         azureOpenAITTSVoice: String = "",
         azureSTTPreferredLanguage: String = "",
-        openAITTSAPIKey: String = "",
         openAITTSVoice: String = "",
         openAITTSModel: String = "",
-        openAISTTAPIKey: String = "",
         openAISTTModel: String = "",
         openAISTTPreferredLanguage: String = "",
         openAITTSBaseURL: String = "",
         openAISTTBaseURL: String = "",
-        elevenLabsTTSAPIKey: String = "",
         elevenLabsTTSVoiceID: String = "",
         elevenLabsTTSModel: String = "",
         elevenLabsTTSOutputFormat: String = "",
         elevenLabsTTSBaseURL: String = "",
-        elevenLabsSTTAPIKey: String = "",
         elevenLabsSTTModel: String = "",
         elevenLabsSTTLanguage: String = "",
         groqSTTModel: String = "",
@@ -887,25 +872,19 @@ struct PickySettings: Codable, Equatable {
         self.edgeTTSVoice = edgeTTSVoice
         self.disabledBuiltinTools = disabledBuiltinTools
         self.azureOpenAIEndpoint = azureOpenAIEndpoint
-        self.azureOpenAIAPIKey = azureOpenAIAPIKey
         self.azureOpenAITTSEndpoint = azureOpenAITTSEndpoint
-        self.azureOpenAITTSAPIKey = azureOpenAITTSAPIKey
         self.azureOpenAITTSVoice = azureOpenAITTSVoice
         self.azureSTTPreferredLanguage = azureSTTPreferredLanguage
-        self.openAITTSAPIKey = openAITTSAPIKey
         self.openAITTSVoice = openAITTSVoice
         self.openAITTSModel = openAITTSModel
-        self.openAISTTAPIKey = openAISTTAPIKey
         self.openAISTTModel = openAISTTModel
         self.openAISTTPreferredLanguage = openAISTTPreferredLanguage
         self.openAITTSBaseURL = openAITTSBaseURL
         self.openAISTTBaseURL = openAISTTBaseURL
-        self.elevenLabsTTSAPIKey = elevenLabsTTSAPIKey
         self.elevenLabsTTSVoiceID = elevenLabsTTSVoiceID
         self.elevenLabsTTSModel = elevenLabsTTSModel
         self.elevenLabsTTSOutputFormat = elevenLabsTTSOutputFormat
         self.elevenLabsTTSBaseURL = elevenLabsTTSBaseURL
-        self.elevenLabsSTTAPIKey = elevenLabsSTTAPIKey
         self.elevenLabsSTTModel = elevenLabsSTTModel
         self.elevenLabsSTTLanguage = elevenLabsSTTLanguage
         self.groqSTTModel = groqSTTModel
@@ -1002,25 +981,19 @@ struct PickySettings: Codable, Equatable {
             edgeTTSVoice: "ko-KR-SunHiNeural",
             disabledBuiltinTools: [],
             azureOpenAIEndpoint: "",
-            azureOpenAIAPIKey: "",
             azureOpenAITTSEndpoint: "",
-            azureOpenAITTSAPIKey: "",
             azureOpenAITTSVoice: "",
             azureSTTPreferredLanguage: "",
-            openAITTSAPIKey: "",
             openAITTSVoice: "",
             openAITTSModel: "",
-            openAISTTAPIKey: "",
             openAISTTModel: "",
             openAISTTPreferredLanguage: "",
             openAITTSBaseURL: "",
             openAISTTBaseURL: "",
-            elevenLabsTTSAPIKey: "",
             elevenLabsTTSVoiceID: "",
             elevenLabsTTSModel: "",
             elevenLabsTTSOutputFormat: "",
             elevenLabsTTSBaseURL: "",
-            elevenLabsSTTAPIKey: "",
             elevenLabsSTTModel: "",
             elevenLabsSTTLanguage: "",
             appearance: .dark,
@@ -1092,25 +1065,19 @@ struct PickySettings: Codable, Equatable {
             copy.piCodingAgentDir = ""
         }
         copy.azureOpenAIEndpoint = azureOpenAIEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
-        copy.azureOpenAIAPIKey = azureOpenAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.azureOpenAITTSEndpoint = azureOpenAITTSEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
-        copy.azureOpenAITTSAPIKey = azureOpenAITTSAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.azureOpenAITTSVoice = azureOpenAITTSVoice.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.azureSTTPreferredLanguage = azureSTTPreferredLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
-        copy.openAITTSAPIKey = openAITTSAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.openAITTSVoice = openAITTSVoice.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.openAITTSModel = openAITTSModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        copy.openAISTTAPIKey = openAISTTAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.openAISTTModel = openAISTTModel.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.openAISTTPreferredLanguage = openAISTTPreferredLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.openAITTSBaseURL = openAITTSBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.openAISTTBaseURL = openAISTTBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        copy.elevenLabsTTSAPIKey = elevenLabsTTSAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.elevenLabsTTSVoiceID = elevenLabsTTSVoiceID.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.elevenLabsTTSModel = elevenLabsTTSModel.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.elevenLabsTTSOutputFormat = elevenLabsTTSOutputFormat.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.elevenLabsTTSBaseURL = elevenLabsTTSBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        copy.elevenLabsSTTAPIKey = elevenLabsSTTAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.elevenLabsSTTModel = elevenLabsSTTModel.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.elevenLabsSTTLanguage = elevenLabsSTTLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.groqSTTModel = groqSTTModel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1147,25 +1114,19 @@ struct PickySettings: Codable, Equatable {
         case edgeTTSVoice
         case disabledBuiltinTools
         case azureOpenAIEndpoint
-        case azureOpenAIAPIKey
         case azureOpenAITTSEndpoint
-        case azureOpenAITTSAPIKey
         case azureOpenAITTSVoice
         case azureSTTPreferredLanguage
-        case openAITTSAPIKey
         case openAITTSVoice
         case openAITTSModel
-        case openAISTTAPIKey
         case openAISTTModel
         case openAISTTPreferredLanguage
         case openAITTSBaseURL
         case openAISTTBaseURL
-        case elevenLabsTTSAPIKey
         case elevenLabsTTSVoiceID
         case elevenLabsTTSModel
         case elevenLabsTTSOutputFormat
         case elevenLabsTTSBaseURL
-        case elevenLabsSTTAPIKey
         case elevenLabsSTTModel
         case elevenLabsSTTLanguage
         case groqSTTModel
@@ -1242,25 +1203,19 @@ struct PickySettings: Codable, Equatable {
         let rawDisabled = try container.decodeIfPresent([String].self, forKey: .disabledBuiltinTools) ?? []
         disabledBuiltinTools = Set(rawDisabled.compactMap(PickyBuiltinTool.init(rawValue:)))
         azureOpenAIEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAIEndpoint) ?? defaults.azureOpenAIEndpoint
-        azureOpenAIAPIKey = try container.decodeIfPresent(String.self, forKey: .azureOpenAIAPIKey) ?? defaults.azureOpenAIAPIKey
         azureOpenAITTSEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSEndpoint) ?? defaults.azureOpenAITTSEndpoint
-        azureOpenAITTSAPIKey = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSAPIKey) ?? defaults.azureOpenAITTSAPIKey
         azureOpenAITTSVoice = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSVoice) ?? defaults.azureOpenAITTSVoice
         azureSTTPreferredLanguage = try container.decodeIfPresent(String.self, forKey: .azureSTTPreferredLanguage) ?? defaults.azureSTTPreferredLanguage
-        openAITTSAPIKey = try container.decodeIfPresent(String.self, forKey: .openAITTSAPIKey) ?? defaults.openAITTSAPIKey
         openAITTSVoice = try container.decodeIfPresent(String.self, forKey: .openAITTSVoice) ?? defaults.openAITTSVoice
         openAITTSModel = try container.decodeIfPresent(String.self, forKey: .openAITTSModel) ?? defaults.openAITTSModel
-        openAISTTAPIKey = try container.decodeIfPresent(String.self, forKey: .openAISTTAPIKey) ?? defaults.openAISTTAPIKey
         openAISTTModel = try container.decodeIfPresent(String.self, forKey: .openAISTTModel) ?? defaults.openAISTTModel
         openAISTTPreferredLanguage = try container.decodeIfPresent(String.self, forKey: .openAISTTPreferredLanguage) ?? defaults.openAISTTPreferredLanguage
         openAITTSBaseURL = try container.decodeIfPresent(String.self, forKey: .openAITTSBaseURL) ?? defaults.openAITTSBaseURL
         openAISTTBaseURL = try container.decodeIfPresent(String.self, forKey: .openAISTTBaseURL) ?? defaults.openAISTTBaseURL
-        elevenLabsTTSAPIKey = try container.decodeIfPresent(String.self, forKey: .elevenLabsTTSAPIKey) ?? defaults.elevenLabsTTSAPIKey
         elevenLabsTTSVoiceID = try container.decodeIfPresent(String.self, forKey: .elevenLabsTTSVoiceID) ?? defaults.elevenLabsTTSVoiceID
         elevenLabsTTSModel = try container.decodeIfPresent(String.self, forKey: .elevenLabsTTSModel) ?? defaults.elevenLabsTTSModel
         elevenLabsTTSOutputFormat = try container.decodeIfPresent(String.self, forKey: .elevenLabsTTSOutputFormat) ?? defaults.elevenLabsTTSOutputFormat
         elevenLabsTTSBaseURL = try container.decodeIfPresent(String.self, forKey: .elevenLabsTTSBaseURL) ?? defaults.elevenLabsTTSBaseURL
-        elevenLabsSTTAPIKey = try container.decodeIfPresent(String.self, forKey: .elevenLabsSTTAPIKey) ?? defaults.elevenLabsSTTAPIKey
         elevenLabsSTTModel = try container.decodeIfPresent(String.self, forKey: .elevenLabsSTTModel) ?? defaults.elevenLabsSTTModel
         elevenLabsSTTLanguage = try container.decodeIfPresent(String.self, forKey: .elevenLabsSTTLanguage) ?? defaults.elevenLabsSTTLanguage
         groqSTTModel = try container.decodeIfPresent(String.self, forKey: .groqSTTModel) ?? defaults.groqSTTModel

@@ -673,29 +673,13 @@ function checkInteractionReducerMutationBoundary() {
   }
 }
 
+// settings.json holds no credentials: every API key lives in PickySecretStore
+// (Keychain). Step 1d of docs/multi-platform-plan.md moved the last six there.
 function checkSecretCodingKeys() {
   const file = "Picky/App/Settings/PickySettings.swift";
   const text = read(file);
-  const allowed = new Set([
-    "apiKey",
-    "azureOpenAIAPIKey",
-    "azureOpenAITTSAPIKey",
-    "openAITTSAPIKey",
-    "openAISTTAPIKey",
-    "elevenLabsTTSAPIKey",
-    "elevenLabsSTTAPIKey",
-  ]);
-  const found = new Set();
   for (const match of text.matchAll(/case\s+([A-Za-z0-9_]*(?:apiKey|APIKey|token|Token|secret|Secret)[A-Za-z0-9_]*)\b/g)) {
-    found.add(match[1]);
-  }
-  for (const key of found) {
-    if (!allowed.has(key)) {
-      addError(`${file} persists secret-like CodingKey '${key}'. Store new secrets in Keychain-backed storage instead.`);
-    }
-  }
-  if (found.size > 0) {
-    addWarning(`${file} still contains legacy secret-like CodingKeys: ${[...found].sort().join(", ")}. Plan migration to Keychain-backed storage.`);
+    addError(`${file} persists secret-like CodingKey '${match[1]}'. Store secrets in PickySecretStore (Keychain) instead.`);
   }
 }
 

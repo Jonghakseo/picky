@@ -1027,40 +1027,17 @@ struct PickyConversationComposerView: View {
     }
 
     private var composerBackground: some View {
-        RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-            .fill(composerBackgroundFill)
-            .overlay {
-                // Priority: drag-hover beats everything because that's the
-                // action the user is currently performing. Bash mode beats
-                // the running animation so the "this submit will execute,
-                // not converse" cue stays unambiguous even on a live session.
-                switch Self.composerBorderState(
-                    isDropTargeted: isFileDropTargeted && !isComposerInputDisabled,
-                    bashMode: effectiveBashMode,
-                    isRunning: session.status == .running,
-                    isFocused: isFocused
-                ) {
-                case .fileDrop:
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.accentText.opacity(0.85), lineWidth: 1)
-                case .bash:
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(bashAccentColor.opacity(0.9), lineWidth: 1)
-                case .running:
-                    PickyRunningComposerBorder()
-                case .focused:
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderStrong, lineWidth: 1)
-                case .rest:
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle, lineWidth: 0.5)
-                }
-            }
-    }
-
-    private var composerBackgroundFill: Color {
-        if isComposerInputDisabled { return DS.Colors.surface2.opacity(0.38) }
-        return isFileDropTargeted ? DS.Colors.accentSubtle.opacity(0.28) : DS.Colors.surface2.opacity(0.55)
+        PickyComposerBackground(
+            borderState: Self.composerBorderState(
+                isDropTargeted: isFileDropTargeted && !isComposerInputDisabled,
+                bashMode: effectiveBashMode,
+                isRunning: session.status == .running,
+                isFocused: isFocused
+            ),
+            isInputDisabled: isComposerInputDisabled,
+            isFileDropTargeted: isFileDropTargeted,
+            bashAccentColor: bashAccentColor
+        )
     }
 
     /// `.visible`/`.private` is only reported when there are no attachments;

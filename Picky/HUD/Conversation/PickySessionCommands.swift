@@ -124,9 +124,6 @@ protocol PickySessionCommands: AnyObject {
     func assignSessionToDockGroup(sessionID: String, groupID: String)
     var pinnedPickleCwds: [String] { get }
     var recentPickleCwds: [String] { get }
-    /// Continues a Pickle whose working folder is gone: `cwd` nil recreates the folder empty,
-    /// otherwise the Pickle moves to that existing folder. Throws the daemon's refusal.
-    func recoverWorkingDirectory(sessionID: String, cwd: String?) async throws
     func removeRecentPickleFolder(_ cwd: String)
     func pinPickleFolder(_ cwd: String)
     func unpinPickleFolder(_ cwd: String)

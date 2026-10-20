@@ -304,19 +304,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
     }
 }
 
-enum PickyQueueClearKind: String, Codable, Equatable {
-    case steering, followUp, all
-}
-
-/// What a Pickle stop ends. `.all` also stops background async tasks (the default abort).
-enum PickyAbortScope: String, Codable, Equatable {
-    case response, all
-}
-
-enum PickyModelCycleDirection: String, Codable, Equatable {
-    case forward, backward
-}
-
 enum PickyCommandType: String, Codable, Equatable {
     case getAsyncControlContext
     case asyncTaskCommand

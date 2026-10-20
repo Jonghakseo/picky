@@ -94,7 +94,6 @@ struct PickyMissingWorkingDirectoryNotice: View {
                 .buttonStyle(PickyQuestionSecondaryButtonStyle())
             }
             .disabled(isRecovering)
-            .padding(.top, 2)
         }
         .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -137,7 +136,7 @@ struct PickyMissingWorkingDirectoryNotice: View {
         Task { @MainActor in
             defer { isRecovering = false }
             do {
-                try await commands.recoverWorkingDirectory(sessionID: sessionID, cwd: cwd)
+                try await commands.composerSender.recoverWorkingDirectory(sessionID: sessionID, cwd: cwd)
                 onRecovered()
             } catch {
                 failure = L10n.t("hud.workingFolder.recoverFailed", error.localizedDescription)

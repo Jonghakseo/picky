@@ -70,6 +70,7 @@ struct PickyHubPluginMetadata: Equatable {
         "tmux-terminal": .init(category: .development, provider: "@ryan_nookpi", systemImage: "apple.terminal", useCaseKeys: ["hub.plugins.useCase.tmuxTerminal.1", "hub.plugins.useCase.tmuxTerminal.2"]),
         "chrome-cdp": .init(category: .development, provider: "@ryan_nookpi", systemImage: "safari", useCaseKeys: ["hub.plugins.useCase.chromeCDP.1", "hub.plugins.useCase.chromeCDP.2"]),
         "a4": .init(category: .content, provider: "@ryan_nookpi", systemImage: "doc.richtext", useCaseKeys: ["hub.plugins.useCase.a4.1", "hub.plugins.useCase.a4.2"]),
+        "hairline": .init(category: .content, provider: "@ryan_nookpi", systemImage: "cube.transparent", useCaseKeys: ["hub.plugins.useCase.hairline.1", "hub.plugins.useCase.hairline.2"]),
     ]
 
     static let fallback = PickyHubPluginMetadata(category: .development, provider: "npm", systemImage: "puzzlepiece.extension", useCaseKeys: [])

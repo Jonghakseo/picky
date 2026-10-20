@@ -236,8 +236,16 @@ struct PickyCuratedPlugin: Identifiable {
         checksDuplicates: true
     )
 
+    static let hairline = PickyCuratedPlugin(
+        id: "hairline",
+        titleKey: "extensions.curated.hairline.title",
+        descriptionKey: "extensions.curated.hairline.description",
+        commandName: "/skill:hairline",
+        source: "npm:@ryan_nookpi/pi-skill-hairline",
+        checksDuplicates: true
+    )
+
     static let curatedDefaults: [PickyCuratedPlugin] = [
-        .diffReview,
         .askUserQuestion,
         // Retained for existing installations and recommendation-change advice.
         // The Hub hides this entry when it is not installed.
@@ -258,7 +266,8 @@ struct PickyCuratedPlugin: Identifiable {
         .excalidraw,
         .tmuxTerminal,
         .chromeCDP,
-        .a4
+        .a4,
+        .hairline
     ]
 }
 

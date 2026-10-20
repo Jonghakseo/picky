@@ -59,12 +59,13 @@ enum PickyVoiceSecrets {
         guard !found.isEmpty else { return }
         let dropped = found.filter { !store.setSecret($0.value, for: $0.key) }.keys.map(\.rawValue).sorted()
         // `PickySettings` encodes no voice keys, so writing it back removes them.
+        let moved = found.count - dropped.count
         persistence.enqueue(notification: .settingsDidSave, mutation: { _ in }) { result in
             switch result {
             case .success:
-                pickySessionLog("voice keys moved out of settings.json moved=\(found.count - dropped.count) dropped=\(dropped)")
+                pickySessionLog("voice keys moved out of settings.json moved=\(moved) dropped=\(dropped)")
             case .failure(let error):
-                pickySessionLog("voice keys reached the Keychain but settings.json was not rewritten error=\(error)")
+                pickySessionLog("settings.json was not rewritten and still holds the voice keys, the next launch moves them again moved=\(moved) dropped=\(dropped) error=\(error)")
             }
         }
     }

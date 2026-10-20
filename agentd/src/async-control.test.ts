@@ -14,6 +14,7 @@ import type { AgentRuntime } from "./runtime/types.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import type { PickyAgentSession } from "./protocol.js";
+import { RuntimeWorkingDirectoryMissingError } from "./domain/working-directory.js";
 
 const roots: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
@@ -645,6 +646,33 @@ it("requires archive choice for missing provider coverage and for a lost owner",
   const restarted = new SessionSupervisor(new MockRuntime(), f.store);
   await restarted.load();
   expect(restarted.asyncControls.context("session-1")).toMatchObject({ requiresArchiveChoice: true, tracking: "unsupported" });
+});
+
+it("archives and restores a tracked Pickle whose runtime cannot be attached, without an owner choice", async () => {
+  const f = await settledAsyncPickle();
+  // The daemon restarted and this runtime cannot resume Pi sessions, as when the working folder is gone.
+  const restarted = new SessionSupervisor(new MockRuntime(), f.store);
+  await restarted.load();
+  expect(f.supervisor.asyncControls.context("session-1").noRuntimeOwner).toBe(false);
+  expect(restarted.asyncControls.context("session-1")).toMatchObject({ runtimeInstanceId: undefined, noRuntimeOwner: true });
+
+  await restarted.setSessionArchived("session-1", true);
+  expect((await f.store.loadReadOnly("session-1"))?.archived).toBe(true);
+
+  await restarted.setSessionArchived("session-1", false);
+  expect((await f.store.loadReadOnly("session-1"))?.archived).toBe(false);
+});
+
+it("refuses input to a tracked Pickle whose working folder was deleted with the folder-missing code", async () => {
+  const f = await settledAsyncPickle();
+  const workDir = join(f.root, "deleted-worktree");
+  await (f.supervisor as unknown as { commitSession(id: string, build: (current: PickyAgentSession) => PickyAgentSession): Promise<unknown> }).commitSession("session-1", (current) => ({ ...current, cwd: workDir, piSessionFilePath: join(f.root, "pi.jsonl") }));
+  // Mirrors PiSdkRuntime refusing a session whose folder is gone.
+  const refusing: AgentRuntime = { create: new MockRuntime().create, resume: async (_file, options) => { throw new RuntimeWorkingDirectoryMissingError(options.cwd!); } };
+  const restarted = new SessionSupervisor(refusing, f.store, { enableAsyncTasksForSession: () => true });
+  await restarted.load();
+
+  await expect(restarted.followUp("session-1", "continue")).rejects.toMatchObject({ code: "workingDirectoryMissing" });
 });
 
 it("requires archive choice during an admitted input lease before any model or persisted queue activity", async () => {

@@ -118,7 +118,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
     /// A user's continue/stop choice does not depend on the exact work revision.
     /// A running Pickle advances that revision while the dialog is open, so a
     /// stale owner reply refreshes the context and retries the same choice.
-    private func archiveSession(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?) async throws -> PickyAsyncTaskCommandResult {
+    private func archiveSession(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?) async throws -> PickyAsyncArchiveOwner {
         var attempt = 0
         while true {
             do { return try await archiveSessionOnce(sessionID: sessionID, mode: mode) }
@@ -133,7 +133,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
 
     static let staleArchiveChoiceAttempts = 3
 
-    private func archiveSessionOnce(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?) async throws -> PickyAsyncTaskCommandResult {
+    private func archiveSessionOnce(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?) async throws -> PickyAsyncArchiveOwner {
         let generation = asyncControlState.intentGenerations[sessionID, default: 0]
         let intent = asyncControlState.archiveIntents[sessionID] ?? UUID().uuidString
         asyncControlState.archiveIntents[sessionID] = intent
@@ -142,7 +142,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
             guard mode == nil || pending.mode == mode else { throw PickyAsyncControlError.requestConflict }
             let result = try await performRetained(pending, key: executeKey)
             asyncControlState.archiveModes[sessionID] = nil
-            return result
+            return PickyAsyncArchiveOwner(result)
         }
         let prepareKey = "archive-prepare:\(sessionID)"
         defer {
@@ -168,6 +168,9 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
             }
             guard generation == asyncControlState.intentGenerations[sessionID, default: 0] else {
                 throw CancellationError()
+            }
+            if context.hasNoRuntimeOwner {
+                return try await archiveWithoutRuntimeOwner(sessionID: sessionID, context: context)
             }
             if let mode {
                 // A stop without provider coverage can close admission but cannot prove
@@ -198,7 +201,21 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         execute.controlGeneration = prepared.controlGeneration
         execute.preparationId = preparationID
         execute.mode = archiveMode
-        return try await performRetained(execute, key: executeKey)
+        return PickyAsyncArchiveOwner(try await performRetained(execute, key: executeKey))
+    }
+
+    /// No runtime could be attached (for example its working folder was deleted), so nothing
+    /// runs and there is no continue/stop choice. The daemon archives the record itself and
+    /// asks for the choice instead if an owner attached in the meantime.
+    private func archiveWithoutRuntimeOwner(sessionID: String, context: PickyAsyncControlContext) async throws -> PickyAsyncArchiveOwner {
+        let envelope = PickyCommandEnvelope(type: .setSessionArchived, sessionId: sessionID, archived: true)
+        do {
+            // The daemon retries attaching an owner first, which can wait for provider coverage.
+            try await legacyCommand(envelope, timeout: TimeInterval(asyncControlTransport.timeoutNanoseconds) / 1_000_000_000)
+        } catch PickyAgentClientRouterError.bridgeCommandRejected(let message) where message.hasPrefix("Archive choice required") {
+            throw PickyAsyncControlError.archiveChoiceRequired
+        }
+        return PickyAsyncArchiveOwner(daemonInstanceId: context.daemonInstanceId, runtimeInstanceId: nil, requestId: envelope.id)
     }
 
     /// Called synchronously at the user's undo action, before any suspended work.
@@ -259,6 +276,15 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         if let pending = asyncControlState.releases[sessionID] { release = pending }
         else {
             let context = try await asyncControlContext(sessionID: sessionID)
+            // Archived without an owner: nothing runs, so the child daemon is released like a
+            // finished untracked Pickle's, without an owner-approved runtime release.
+            if context.hasNoRuntimeOwner {
+                // Restore or delete may have started while the context was in flight.
+                guard !asyncControlState.restoring.contains(sessionID), asyncControlState.deletions[sessionID] == nil,
+                      generation == asyncControlState.intentGenerations[sessionID, default: 0] else { return false }
+                router.releaseChild(sessionId: sessionID)
+                return true
+            }
             guard context.hasCompleteCoverage, let intent = context.archiveIntentId,
                   generation == asyncControlState.intentGenerations[sessionID, default: 0] else {
                 throw PickyAsyncControlError.unsupported
@@ -305,8 +331,8 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
             let source = try await router.connectedClient(for: sessionID)
             let owner: (daemon: String, runtime: String?, request: String)
             if archived {
-                let result = try await archiveSession(sessionID: sessionID, mode: mode)
-                owner = (result.daemonInstanceId, result.runtimeInstanceId, result.requestId)
+                let archivedBy = try await archiveSession(sessionID: sessionID, mode: mode)
+                owner = (archivedBy.daemonInstanceId, archivedBy.runtimeInstanceId, archivedBy.requestId)
             } else {
                 invalidateAsyncArchiveIntent(sessionID: sessionID)
                 let (context, requestID) = try await restoreSession(sessionID: sessionID)
@@ -398,5 +424,22 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
 
     private func requireAsyncSettlement(_ result: PickyAsyncTaskCommandResult) throws {
         guard result.outcome == .settled else { throw PickyAsyncControlError.outcome(result.outcome, reason: result.reason) }
+    }
+}
+
+/// Which owner an archive went through, for checking that the projection still belongs to it.
+struct PickyAsyncArchiveOwner: Equatable {
+    let daemonInstanceId: String
+    let runtimeInstanceId: String?
+    let requestId: String
+
+    init(daemonInstanceId: String, runtimeInstanceId: String?, requestId: String) {
+        self.daemonInstanceId = daemonInstanceId
+        self.runtimeInstanceId = runtimeInstanceId
+        self.requestId = requestId
+    }
+
+    init(_ result: PickyAsyncTaskCommandResult) {
+        self.init(daemonInstanceId: result.daemonInstanceId, runtimeInstanceId: result.runtimeInstanceId, requestId: result.requestId)
     }
 }

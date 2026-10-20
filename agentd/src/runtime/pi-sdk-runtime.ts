@@ -20,6 +20,7 @@ import { type DialogMethod } from "../runtime/extension-ui-bridge.js";
 import type { AgentRuntime,RuntimeCreateOptions,RuntimeGlobalModelScopeChange,RuntimeModelOption,RuntimeSessionHandle,ThinkingLevel } from "./types.js";
 import { PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { logAgentd } from "../local-log.js";
+import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import {
 availableModelsFromServices,modelFromServices,
 normalizeModelPattern,
@@ -157,7 +158,9 @@ export class PiSdkRuntime implements AgentRuntime {
 
   async resume(sessionFilePath: string, options: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     logAgentd("pi runtime resume", { sessionId: options.sessionId, cwd: options.cwd, sessionFilePath });
-    const handle = await this.createHandle({ ...options, sessionFilePath });
+    const handle = await this.createHandle({ ...options, sessionFilePath }).catch((error: unknown) => {
+      throw workingDirectoryMissing(error) ?? error;
+    });
     setTimeout(() => handle.reportDiagnostics(), 0);
     return handle;
   }
@@ -309,4 +312,14 @@ export class PiSdkRuntime implements AgentRuntime {
     await handle.bindCurrentSession().catch(async (error) => { await handle.dispose(); throw error; });
     return handle;
   }
+}
+
+/**
+ * Pi refuses to open a session whose folder is gone with `MissingSessionCwdError`, which its
+ * package does not export. Name the cause so Picky can offer recovery instead of a generic failure.
+ */
+function workingDirectoryMissing(error: unknown): RuntimeWorkingDirectoryMissingError | undefined {
+  if (!(error instanceof Error) || error.name !== "MissingSessionCwdError") return undefined;
+  const cwd = (error as Error & { issue?: { sessionCwd?: unknown } }).issue?.sessionCwd;
+  return typeof cwd === "string" ? new RuntimeWorkingDirectoryMissingError(cwd) : undefined;
 }

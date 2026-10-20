@@ -9,9 +9,26 @@
 import AppKit
 import Foundation
 
+/// Open-panel wording for what the chosen folder is used for.
+struct PickyHUDWorkingFolderPanelCopy: Equatable {
+    let title: String
+    let prompt: String
+    let message: String
+
+    static var newPickle: Self {
+        .init(title: L10n.t("hud.folderPicker.title"), prompt: L10n.t("hud.folderPicker.start"), message: L10n.t("hud.folderPicker.message"))
+    }
+
+    static var continuePickle: Self {
+        .init(title: L10n.t("hud.folderPicker.title"), prompt: L10n.t("hud.workingFolder.panel.prompt"), message: L10n.t("hud.workingFolder.panel.message"))
+    }
+}
+
 @MainActor
 protocol PickyHUDWorkingFolderPanelPresenting: AnyObject {
-    func begin(completion: @escaping (NSApplication.ModalResponse, URL?) -> Void)
+    func begin(copy: PickyHUDWorkingFolderPanelCopy, completion: @escaping (NSApplication.ModalResponse, URL?) -> Void)
+    /// Closes an open panel as if the user cancelled it.
+    func cancel()
 }
 
 @MainActor
@@ -45,22 +62,28 @@ final class PickyHUDWorkingFolderPickerCoordinator {
     }
 
     @discardableResult
-    func beginSelection(onSelection: @escaping (URL) -> Void) -> Bool {
+    func beginSelection(copy: PickyHUDWorkingFolderPanelCopy = .newPickle, onSelection: @escaping (URL) -> Void, onCancel: @escaping () -> Void = {}) -> Bool {
         guard activePresentationID == nil else { return false }
 
         let presentationID = UUID()
         activePresentationID = presentationID
         let restoreHUDLevels = levelController.lowerHUDPanels()
 
-        presenter.begin { [self] response, url in
+        presenter.begin(copy: copy) { [self] response, url in
             guard activePresentationID == presentationID else { return }
             activePresentationID = nil
             restoreHUDLevels()
 
-            guard response == .OK, let url else { return }
+            guard response == .OK, let url else { return onCancel() }
             onSelection(url)
         }
         return true
+    }
+
+    /// Closes the open panel when the control that opened it goes away; its `onCancel` runs.
+    func cancelSelection() {
+        guard activePresentationID != nil else { return }
+        presenter.cancel()
     }
 }
 
@@ -68,11 +91,11 @@ final class PickyHUDWorkingFolderPickerCoordinator {
 private final class PickyHUDWorkingFolderOpenPanelPresenter: PickyHUDWorkingFolderPanelPresenting {
     private var activePanel: NSOpenPanel?
 
-    func begin(completion: @escaping (NSApplication.ModalResponse, URL?) -> Void) {
+    func begin(copy: PickyHUDWorkingFolderPanelCopy, completion: @escaping (NSApplication.ModalResponse, URL?) -> Void) {
         let panel = NSOpenPanel()
-        panel.title = L10n.t("hud.folderPicker.title")
-        panel.prompt = L10n.t("hud.folderPicker.start")
-        panel.message = L10n.t("hud.folderPicker.message")
+        panel.title = copy.title
+        panel.prompt = copy.prompt
+        panel.message = copy.message
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
@@ -84,6 +107,10 @@ private final class PickyHUDWorkingFolderOpenPanelPresenter: PickyHUDWorkingFold
             activePanel = nil
             completion(response, selectedURL)
         }
+    }
+
+    func cancel() {
+        activePanel?.cancel(nil)
     }
 }
 

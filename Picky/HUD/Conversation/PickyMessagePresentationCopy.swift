@@ -32,6 +32,10 @@ extension PickySessionMessage {
             guard !unsent.isEmpty else { return sentence }
             // The user's own words, quoted so they read as what they wrote, not as Picky's text.
             return "\(sentence)\n\n\(L10n.t("hud.message.interruptedByRestart.unsent"))\n\n\(Self.markdownQuote(unsent))"
+        case .workingDirectoryRecreated:
+            return L10n.t("hud.message.workingFolderRecreated", Self.displayPath(presentation?.params?.detail))
+        case .workingDirectoryMoved:
+            return L10n.t("hud.message.workingFolderMoved", Self.displayPath(presentation?.params?.detail))
         case .sessionCompacted, .sessionCompactedAfterOverflow:
             // Normally drawn by the compaction bubble, which owns its own title.
             return L10n.t("hud.compact.done.title")
@@ -64,6 +68,12 @@ extension PickySessionMessage {
     private static func localizedTokenCount(_ value: Double?) -> String {
         guard let value else { return L10n.t("hud.message.tokenCount.unknown") }
         return Int(value.rounded()).formatted(.number.locale(LocaleManager.nonisolatedEffectiveLocale))
+    }
+
+    /// A folder path as inline code, so markdown never reads underscores or asterisks in it.
+    private static func displayPath(_ path: String?) -> String {
+        let abbreviated = ((path ?? "") as NSString).abbreviatingWithTildeInPath
+        return "`\(abbreviated.replacingOccurrences(of: "`", with: "'"))`"
     }
 
     private static func markdownQuote(_ text: String) -> String {

@@ -341,6 +341,9 @@ enum PickyCommandType: String, Codable, Equatable {
     case completePushToTalkControlRequest
     case completePickySettingsRequest
     case duplicatePickleSession
+    /// Continues a Pickle whose working folder is gone: without `cwd` the folder is recreated empty,
+    /// with `cwd` the Pickle moves to that existing folder.
+    case recoverWorkingDirectory
     case pinPickleSession
     /// CLI-originated: `picky whoami` and `picky pickle-rename`. The app never
     /// sends these — the daemon turns them into a Pickle bridge request — but

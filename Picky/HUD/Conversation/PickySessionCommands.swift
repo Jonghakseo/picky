@@ -35,7 +35,7 @@ protocol PickySessionCommands: AnyObject {
     func beginComposerSubmission(sessionID: String) -> Bool
     func endComposerSubmission(sessionID: String)
     func composerSubmissionInFlightPublisher(for sessionID: String) -> AnyPublisher<Bool, Never>
-    func restoreFailedComposerSubmission(draft: String, attachmentPaths: [String], notice: String?, sessionID: String)
+    func restoreFailedComposerSubmission(draft: String, attachmentPaths: [String], notice: String?, recovery: PickyComposerRecovery?, sessionID: String)
     /// A sent message shown dimmed in the thread until agentd renders it.
     @discardableResult
     func showOptimisticComposerMessage(text: String, sessionID: String) -> UUID
@@ -122,6 +122,11 @@ protocol PickySessionCommands: AnyObject {
     var archivedSessionAccess: PickyHUDArchivedSessionAccess? { get }
     func toggleStickyScreenContextTarget(sessionID: String)
     func assignSessionToDockGroup(sessionID: String, groupID: String)
+    var pinnedPickleCwds: [String] { get }
+    var recentPickleCwds: [String] { get }
+    /// Continues a Pickle whose working folder is gone: `cwd` nil recreates the folder empty,
+    /// otherwise the Pickle moves to that existing folder. Throws the daemon's refusal.
+    func recoverWorkingDirectory(sessionID: String, cwd: String?) async throws
     func removeRecentPickleFolder(_ cwd: String)
     func pinPickleFolder(_ cwd: String)
     func unpinPickleFolder(_ cwd: String)

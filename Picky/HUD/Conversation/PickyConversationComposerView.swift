@@ -58,6 +58,8 @@ struct PickyConversationComposerView: View {
     @StateObject private var scheduled = PickyComposerScheduledModel()
     @State private var localStopError: String?
     @State private var sendError: String?
+    /// Set with `sendError` when the refusal can be fixed from the composer.
+    @State private var sendRecovery: PickyComposerRecovery?
     /// Mirror of the session-owned send lock; see `beginComposerSubmission`.
     @State private var isSubmissionInFlight = false
     private var sharedStopError: Binding<String?>?
@@ -176,7 +178,12 @@ struct PickyConversationComposerView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             // A refused message comes back into the editor; this says why it did not go out.
-            if let notice = sendError ?? (stopErrorInShelf ? nil : stopError.map { L10n.t("hud.asyncTasks.stopError", $0) }) {
+            if sendRecovery == .missingWorkingDirectory, PickyMissingWorkingDirectoryNotice.canRender(metaStore) {
+                PickyMissingWorkingDirectoryNotice(metaStore: metaStore, commands: commands) {
+                    sendRecovery = nil
+                    sendError = nil
+                }
+            } else if let notice = sendError ?? (stopErrorInShelf ? nil : stopError.map { L10n.t("hud.asyncTasks.stopError", $0) }) {
                 Label(notice, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -242,6 +249,9 @@ struct PickyConversationComposerView: View {
             droppedFilePaths = []
         }
         .onChange(of: session.id) { _, _ in
+            // A refusal, and above all its recovery buttons, belongs to the Pickle it came from.
+            sendError = nil
+            sendRecovery = nil
             scheduled.reset()
             attachments = commands.persistedComposerAttachmentPaths(for: session.id)
                 .map { PickyComposerAttachment(path: $0) }
@@ -1125,7 +1135,10 @@ struct PickyConversationComposerView: View {
             let existing = Dictionary(attachments.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
             attachments = paths.map { existing[$0] ?? PickyComposerAttachment(path: $0) }
         }
-        if let notice = request.notice { sendError = notice }
+        if let notice = request.notice {
+            sendError = notice
+            sendRecovery = request.recovery
+        }
         selectedAutocompleteIndex = 0
         autocompleteSuggestions = nil
         autocompleteQueryRequestID = nil
@@ -1208,6 +1221,7 @@ struct PickyConversationComposerView: View {
         let text = Self.submissionText(draft: draft, attachmentPaths: attachments.map(\.path))
         guard !text.isEmpty, let submission = takeDraftOptimistically() else { return }
         sendError = nil
+        sendRecovery = nil
         Task {
             defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {
@@ -1251,11 +1265,12 @@ struct PickyConversationComposerView: View {
     /// request, so the composer showing that Pickle now, or the next one mounted,
     /// gets it ahead of anything typed since. This Task may outlive the view, so
     /// it touches only session-owned state.
-    private func restore(_ submission: OptimisticSubmission, notice: String?) {
+    private func restore(_ submission: OptimisticSubmission, notice: String?, recovery: PickyComposerRecovery? = nil) {
         commands.restoreFailedComposerSubmission(
             draft: submission.draft,
             attachmentPaths: submission.attachmentPaths,
             notice: notice,
+            recovery: recovery,
             sessionID: submission.sessionID
         )
     }
@@ -1273,6 +1288,7 @@ struct PickyConversationComposerView: View {
         }
         guard !text.isEmpty, let kind, let submission = takeDraftOptimistically() else { return }
         sendError = nil
+        sendRecovery = nil
         let sender = commands.composerSender
         // Slash commands and `!bash` get their own receipt in the thread from agentd.
         let optimisticID = PickyComposerAcknowledgementPolicy.acknowledgesOnlyAfterRunning(text)
@@ -1285,7 +1301,8 @@ struct PickyConversationComposerView: View {
                 if let optimisticID { commands.acceptOptimisticComposerMessage(id: optimisticID, sessionID: submission.sessionID) }
             } catch {
                 if let optimisticID { commands.dropOptimisticComposerMessage(id: optimisticID, sessionID: submission.sessionID) }
-                restore(submission, notice: PickyComposerSendFailurePolicy.message(for: error))
+                restore(submission, notice: PickyComposerSendFailurePolicy.message(for: error),
+                        recovery: PickyComposerSendFailurePolicy.recovery(for: error))
             }
         }
     }

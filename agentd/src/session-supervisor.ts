@@ -12,6 +12,7 @@ import { FollowUpLifecycleDiagnostics } from "./application/follow-up-lifecycle-
 import { disposeRuntimeHandle } from "./application/runtime-handle-disposal.js";
 import { RuntimeDisposalGate } from "./application/runtime-disposal-gate.js";
 import { RuntimeTeardownRecovery } from "./application/runtime-teardown-recovery.js";
+import { workingDirectoryMissingError, WorkingDirectoryRecovery } from "./application/working-directory-recovery.js";
 import { parkUnrestorableSession } from "./application/session-restore-failure.js";
 import type { ExternalPickleCompletionRequest } from "./application/pickle-completion-coordinator.js";
 import type { ReloadPluginsSummary, SessionSupervisorOptions } from "./application/session-supervisor-options.js";
@@ -74,9 +75,14 @@ export class SessionSupervisor extends EventEmitter {
   readonly asyncControls = new AsyncControlCoordinator({
     read: (id) => this.mustGet(id), patch: (id, patch) => this.patch(id, patch), handle: (id) => this.runtimeHandles.get(id), runtimeBlocked: (id) => this.runtimeDisposalGate.isBlocked(id), pendingInput: (id) => (this.pendingQueueDeliveries.get(id)?.length ?? 0) > 0, commit: (id, build) => this.commitSession(id, build),
     abortModel: async (id, handle) => { await this.clearQueue(id, "all"); if (handle.isStreaming || handle.isCompacting || handle.hasPendingAsyncWork) await handle.abort(); await this.waitForRuntimeEvents(id); },
-    drain: (id) => this.waitForRuntimeEvents(id), archived: (id, archived) => this.emit("sessionArchivedAuthoritative", id, archived), resumeReleased: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), resumeDetached: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), pendingRuntimeHandle: (id, action) => this.pendingRuntimeHandle(id, action),
+    drain: (id) => this.waitForRuntimeEvents(id), archived: (id, archived) => this.emit("sessionArchivedAuthoritative", id, archived), resumeReleased: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), resumeDetached: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), pendingRuntimeHandle: (id, action) => this.pendingRuntimeHandle(id, action), missingWorkingDirectory: (id) => this.workingDirectoryRecovery.missingFolder(this.mustGet(id)),
   });
   executeAsyncTaskCommand(command: AsyncTaskCommand) { return this.asyncControls.execute(command); }
+  private readonly workingDirectoryRecovery = new WorkingDirectoryRecovery({
+    session: (id) => this.mustGet(id), attachedHandle: (id) => this.runtimeHandles.get(id), patch: (id, patch) => this.patch(id, patch),
+    attachRuntime: (id) => this.attachRuntimeForWorkingDirectoryRecovery(id),
+    recordSystemMessage: (id, text, presentation) => this.messageBuilder.recordSystemMessage(id, text, { presentation }),
+  });
   private sessions = new Map<string, PickyAgentSession>();
   private runtimeHandles = new Map<string, RuntimeSessionHandle>();
   private runtimeHandleUnsubscribes = new Map<string, () => void>();
@@ -442,6 +448,28 @@ export class SessionSupervisor extends EventEmitter {
       logAgentd(`${action} pending runtime failed`, { sessionId, error: error instanceof Error ? error.message : String(error) });
       return undefined;
     }
+  }
+
+  /** The working folder is gone: reject with its own code so the composer offers recovery. */
+  private async rejectInputForMissingWorkingDirectory(sessionId: string, action: string): Promise<void> {
+    const missing = this.workingDirectoryRecovery.missingFolder(this.mustGet(sessionId));
+    if (!missing) return;
+    await this.appendLog(sessionId, `${action} rejected: working folder does not exist: ${missing}`);
+    throw workingDirectoryMissingError(missing);
+  }
+
+  /** Continues a Pickle whose working folder was deleted: recreate it empty, or move to `cwd`. */
+  async recoverWorkingDirectory(sessionId: string, cwd?: string): Promise<PickyAgentSession> {
+    if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
+    await this.workingDirectoryRecovery.recover(sessionId, cwd);
+    return this.mustGet(sessionId);
+  }
+
+  private async attachRuntimeForWorkingDirectoryRecovery(sessionId: string): Promise<RuntimeSessionHandle | undefined> {
+    if (isAsyncTracked(this.mustGet(sessionId))) await this.asyncControls.attachDetachedOwner(sessionId);
+    return this.runtimeHandles.get(sessionId)
+      ?? await this.pendingRuntimeHandle(sessionId, "recover working folder")
+      ?? await this.tryResumeRuntimeHandle(this.mustGet(sessionId));
   }
 
   private async runtimeHandleForUserInput(session: PickyAgentSession, action: string): Promise<RuntimeSessionHandle | undefined> {
@@ -912,6 +940,7 @@ export class SessionSupervisor extends EventEmitter {
       this.pickleSessionIds.delete(sessionId);
       this.sessionContexts.delete(sessionId);
       this.sessionSeq.delete(sessionId);
+      this.workingDirectoryRecovery.forget(sessionId);
       this.clearPendingQueueDeliveries(sessionId);
       this.pickleVisualDslCoordinator.deactivate(sessionId, "session deleted");
       this.materializedQueueDeliveries.delete(sessionId);
@@ -1054,6 +1083,7 @@ export class SessionSupervisor extends EventEmitter {
     if (terminalAfterHandle) return terminalAfterHandle;
     const terminalAfterMissingHandle = !handle ? await this.assertNotTerminalForUserInput(sessionId, "follow-up") : undefined;
     if (terminalAfterMissingHandle) return terminalAfterMissingHandle;
+    if (!handle) await this.rejectInputForMissingWorkingDirectory(sessionId, "follow-up");
     if (!handle) {
       const hasPiSessionFile = Boolean(piSessionFilePathForSession(session));
       const reason = this.runtime.resume
@@ -1070,7 +1100,7 @@ export class SessionSupervisor extends EventEmitter {
     if (isNoTurnStateRestoringSlashCommand(text)) this.rememberNoTurnRanSessionState(sessionId);
     if (isReloadSlashCommand(text)) this.pendingResourceReloadSessionIDs.add(sessionId);
     const visualDslLease = this.makePickleVisualDslLease(sessionId, text, context, visualDslEnabled);
-    const prompt: BuiltPrompt = buildFollowUpPrompt(text, context, { visualDslEnabled: visualDslLease !== undefined });
+    const prompt: BuiltPrompt = this.workingDirectoryRecovery.decorate(sessionId, text, "followUp", buildFollowUpPrompt(text, context, { visualDslEnabled: visualDslLease !== undefined }));
     const runtimeActiveWhileTerminal = this.followUpLifecycleDiagnostics.logFollowUpRouting(
       sessionId,
       handle,
@@ -1546,6 +1576,8 @@ export class SessionSupervisor extends EventEmitter {
     if (!this.runtime.resume) return undefined;
     const sessionFilePath = piSessionFilePathForSession(session);
     if (!sessionFilePath) return undefined;
+    // The runtime already refused this missing folder; the user chooses how to continue (`recoverWorkingDirectory`).
+    if (this.workingDirectoryRecovery.missingFolder(this.mustGet(session.id))) return undefined;
 
     const pendingHandle = this.beginPendingRuntimeHandle(session.id);
 
@@ -1583,6 +1615,7 @@ export class SessionSupervisor extends EventEmitter {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       pendingHandle.reject(error);
+      this.workingDirectoryRecovery.noteResumeFailure(session.id, error);
       logAgentd("runtime resume failed", { sessionId: session.id, sessionFilePath, error: message });
       await this.appendLog(session.id, `runtime reattach failed: ${message}`);
       return undefined;
@@ -1618,6 +1651,7 @@ export class SessionSupervisor extends EventEmitter {
     if (terminalAfterHandle) return terminalAfterHandle;
     const terminalAfterMissingHandle = !handle ? await this.assertNotTerminalForUserInput(sessionId, "steer") : undefined;
     if (terminalAfterMissingHandle) return terminalAfterMissingHandle;
+    if (!handle) await this.rejectInputForMissingWorkingDirectory(sessionId, "steer");
     if (!handle) {
       const reason = "Runtime session is not attached";
       await this.appendLog(sessionId, `steer rejected: ${reason}`);
@@ -1627,7 +1661,7 @@ export class SessionSupervisor extends EventEmitter {
     await this.cancelPendingExtensionUiForUserInput(sessionId, handle);
     this.runtimeEventHandler.resetAssistantDraft(sessionId);
     const visualDslLease = this.makePickleVisualDslLease(sessionId, text, context, visualDslEnabled);
-    const prompt = buildSteerPrompt(text, context, { visualDslEnabled: visualDslLease !== undefined });
+    const prompt = this.workingDirectoryRecovery.decorate(sessionId, text, "steer", buildSteerPrompt(text, context, { visualDslEnabled: visualDslLease !== undefined }));
     const previousSession = this.mustGet(sessionId);
     if (isNoTurnStateRestoringSlashCommand(text)) this.rememberNoTurnRanSessionState(sessionId, previousSession);
     const revivedTerminalSession = isTerminalStatus(previousSession.status);

@@ -91,6 +91,26 @@ struct PickyComposerSendRejectionTests {
         #expect(message("bad_message", "Cannot steer an archived session") == L10n.t("hud.composer.sendError.generic", "Cannot steer an archived session"))
     }
 
+    @Test func aDeletedWorkingFolderOffersRecoveryInsteadOfOnlyAReason() {
+        func recovery(_ code: String) -> PickyComposerRecovery? {
+            PickyComposerSendFailurePolicy.recovery(for: PickyCommandRejection(event: PickyErrorEvent(code: code, message: "Working folder does not exist: /tmp/gone", commandId: nil)))
+        }
+        #expect(recovery("workingDirectoryMissing") == .missingWorkingDirectory)
+        #expect(recovery("runtimeUnavailable") == nil)
+        #expect(PickyComposerSendFailurePolicy.recovery(for: PickyComposerSendUnconfirmed()) == nil)
+    }
+
+    @Test func aRefusedSendForADeletedFolderReachesTheComposerWithItsRecovery() {
+        let (viewModel, _) = makeViewModel()
+
+        viewModel.restoreFailedComposerSubmission(draft: "가이드 어디 있어?", attachmentPaths: [], notice: "notice",
+                                                  recovery: .missingWorkingDirectory, sessionID: "pickle-1")
+
+        let request = viewModel.composerDraftRequest(for: "pickle-1")
+        #expect(request?.text == "가이드 어디 있어?")
+        #expect(request?.recovery == .missingWorkingDirectory)
+    }
+
     @Test func runtimeRecoveryFromTheDaemonReachesTheCardMetadata() throws {
         let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())

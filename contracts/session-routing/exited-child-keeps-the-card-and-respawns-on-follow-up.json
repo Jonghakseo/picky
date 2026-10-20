@@ -1,0 +1,52 @@
+{
+  "name": "exited-child-keeps-the-card-and-respawns-on-follow-up",
+  "description": "When a child daemon exits on its own, the card keeps the last state and the next follow-up starts a child for it again.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Working"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "childExits",
+      "session": "c1"
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "expect": "title",
+      "session": "c1",
+      "title": "Working"
+    },
+    {
+      "expect": "route",
+      "session": "c1",
+      "to": "child:c1",
+      "spawnsChild": true
+    }
+  ]
+}

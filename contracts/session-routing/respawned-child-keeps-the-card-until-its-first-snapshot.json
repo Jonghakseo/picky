@@ -1,0 +1,68 @@
+{
+  "name": "respawned-child-keeps-the-card-until-its-first-snapshot",
+  "description": "A child respawned for an archived Pickle may complete an empty bootstrap before it has sent its own snapshot; the card stays and then shows the new child's state.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "First run"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "releaseChild",
+      "session": "c1"
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": []
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Second run",
+      "revision": 2
+    },
+    {
+      "expect": "title",
+      "session": "c1",
+      "title": "Second run"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "name": "bootstrap-with-two-epochs-removes-nothing",
+  "description": "A bootstrap whose snapshots carry two epochs cannot be trusted, so its completion removes nothing until the next bootstrap.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1"
+      ]
+    },
+    {
+      "do": "reconnect",
+      "daemon": "primary"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s2",
+      "title": "Two",
+      "epoch": "primary-other"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "expect": "visible",
+      "includes": [
+        "s1"
+      ]
+    }
+  ]
+}

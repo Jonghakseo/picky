@@ -1,0 +1,46 @@
+{
+  "name": "child-socket-drop-keeps-routing-to-the-child",
+  "description": "While a live child's socket is down, its card stays and a follow-up is held for that child until its socket is back, then delivered there. It never goes to the primary, which cannot write a child's session.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Child"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "disconnect",
+      "daemon": "child:c1"
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "expect": "route",
+      "session": "c1",
+      "to": "child:c1"
+    }
+  ]
+}

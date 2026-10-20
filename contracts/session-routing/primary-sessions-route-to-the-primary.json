@@ -1,0 +1,32 @@
+{
+  "name": "primary-sessions-route-to-the-primary",
+  "description": "Follow-ups for a session the primary hosts, and for a session no daemon has reported, go to the primary.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1"
+      ]
+    },
+    {
+      "expect": "route",
+      "session": "s1",
+      "to": "primary"
+    },
+    {
+      "expect": "route",
+      "session": "never-reported",
+      "to": "primary"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "name": "released-child-respawns-on-follow-up",
+  "description": "A follow-up for an archived Pickle starts a child for it again, in the same folder, and reaches that child.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1",
+      "cwd": "/tmp/ws-c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Archived"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "releaseChild",
+      "session": "c1"
+    },
+    {
+      "expect": "route",
+      "session": "c1",
+      "to": "child:c1",
+      "spawnsChild": true
+    }
+  ]
+}

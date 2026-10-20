@@ -1,0 +1,75 @@
+{
+  "name": "released-child-survives-primary-reconnect-until-the-epoch-changes",
+  "description": "After a child is released its session keeps the last state. A primary socket reconnect does not prove the shared store was reread, so it cannot remove the session; a primary restart with a new epoch can.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Archived"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "releaseChild",
+      "session": "c1"
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "expect": "title",
+      "session": "c1",
+      "title": "Archived"
+    },
+    {
+      "do": "reconnect",
+      "daemon": "primary"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "restart",
+      "daemon": "primary",
+      "epoch": "primary-e2"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "expect": "visible",
+      "sessions": []
+    }
+  ]
+}

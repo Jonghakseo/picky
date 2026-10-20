@@ -303,7 +303,7 @@ flowchart LR
 |---|---|---|
 | 2a 동작 고정 | 세션이 보이고 사라지는 시나리오와 명령이 가는 데몬을, 사용자가 보는 결과 단위의 fixture로 만든다. child 생성·해제·재시작, primary 재시작, 소켓 끊김, 같은 id로 다시 만들기, 지난 실패 다섯 가지(6.6의 8번)를 넣는다. 지금 Swift 라우터·원장으로 통과시키고, 토폴로지 문서의 틀린 설명을 고친다 | fixture가 `contracts/`에 있고 Swift 테스트가 지금 코드로 통과한다. 뒤 단계의 Host 테스트가 같은 파일을 읽는다 |
 | 2b Host와 데몬 수명주기 | 새 Host 프로세스(`agentd/src/host/`)가 primary와 child를 띄우고 해제한다. 환경 변수 조립, 준비 신호, 재시작과 백오프, 해제 절차, 데몬 목록 파일과 Host가 다시 뜬 뒤 되찾기를 옮긴다. 앱은 Host를 띄우고, 데몬 주소를 Host에게 받아 지금처럼 직접 붙는다 | 앱 동작이 그대로이고 Swift 풀은 Host 클라이언트로 줄어든다. 실제 child 프로세스로 띄우기·해제·Host 재시작을 돌리는 TS 통합 테스트가 통과한다 |
-| 2c 겹침 없애기 | Host가 세션 위치 목록을 가진다. primary는 자기 세션만 읽고 보고하며, child가 해제되면 Host가 그 세션을 primary에 넘긴다. 앱을 다시 켰을 때 실행 중이던 child Pickle은 지금처럼 마지막 상태와 안내로 보이고, follow-up을 보내면 자기 child에서 이어진다 | 막힘 상태로 바꾸는 복구 경로와 `adoptedScopedSessions`가 없어지고 2a fixture가 통과한다 |
+| 2c 겹침 없애기 | Host가 세션 위치 목록을 가진다. primary는 자기 세션만 읽고 보고하며, child가 해제되면 Host가 그 세션을 primary에 넘긴다. 앱을 다시 켰을 때 실행 중이던 child Pickle은 지금처럼 마지막 상태와 안내로 보인다. 지금은 그 follow-up을 primary가 이어서 실행하는데(2a 시나리오), 2c부터는 그 Pickle의 child를 다시 띄워 거기서 잇는다. 어느 Pickle이 child 것인지는 세션 파일의 저장 위치로 안다 | 막힘 상태로 바꾸는 복구 경로와 `adoptedScopedSessions`가 없어지고 2a fixture가 통과한다 |
 | 2d 프로젝션 모으기 | Host가 데몬 프로젝션을 모아 데몬 하나처럼 다시 보낸다(Host epoch, 세션별 새 스냅샷, Host가 정하는 bootstrap 목록, `desktop` 프로필). 게이트웨이를 먼저 Host에 붙여 `daemon-pool.ts`·`daemon-link.ts`와 앱의 원격 토폴로지 보고를 지운다. 그다음 Mac 앱을 Host 하나에 붙이고 Swift 라우터·원장·풀을 지운다 | 6.2 방식으로 실제 Host를 쟀을 때 실사용 최대 부하에서 p99 증가가 5 ms 이하이고 프레임 손실이 없다. 소유권 규칙이 Host에 한 벌만 남는다 |
 | 2e 독 레이아웃과 host 설정 | 독 레이아웃, 그룹 펼침, 최근·고정 폴더를 Host 저장소로 옮긴다. 1c처럼 앱 사본을 한 번 넘기고, 이후 앱은 사본만 둔다. 첫 화면 순서는 Host가 bootstrap에서 세션보다 레이아웃을 먼저 보내 맞춘다 | HUD와 CLI가 모두 Host의 레이아웃 하나를 쓴다. 첫 화면의 독 순서가 저장된 순서와 같다 |
 | 2f 외부 요청과 연결 파일 | Host가 `agentd-connection.json`을 쓰고, CLI와 핸드오프 요청, 폰의 Pickle 만들기와 보관을 직접 처리한다. 앱에 남는 capability 4개는 Host가 앱으로 넘긴다 | `pickleHandoff`와 operation 10개가 기준선에서 빠진다. `manageGroups`가 빠지면서 2단계 종료 기준을 채운다 |
@@ -321,7 +321,11 @@ flowchart LR
 8. **지난 실패의 재발:** `docs/archive/cross-daemon-session-ownership.md`의 다섯 실패는 TS로 옮겨도 모양만 바꿔 다시 나온다. 빈 스냅샷이 다른 카드를 지움, primary 재연결이 살아 있는 child의 세션을 가져감, 해제 뒤 남은 캐시, 잠깐의 재연결로 주인이 너무 일찍 바뀜, 버려진 스트림 소비자가 새 이벤트를 삼킴이다. 마지막 것은 TS에서 지우지 않은 리스너나 남은 async iterator가 된다. 그래서 2a fixture를 먼저 만든다.
 9. **완료 알림 중복 제거:** 지금은 앱 메모리에 있어 앱을 다시 켜면 사라진다. 2g에서 Host가 저장할지 정한다.
 
-### 6.7 2단계에서 하지 않는 것
+### 6.7 진행 기록
+
+- 2a (`b5516b234`): `contracts/session-routing/`에 시나리오 15개를 두었다. 화면에 보이는 세션, 카드가 보여 주는 데몬의 상태, follow-up이 도착하는 데몬을 사용자가 보는 결과로 적고, child 생성·해제·종료, 소켓 끊김, 재연결, 재시작을 섞었다. 원장 규칙 8개와 지난 실패 다섯 가지가 모두 들어 있다. Swift 실행기(`PickyTests/PickySessionRoutingScenarioTests.swift`)는 실제 라우터·풀·세션 목록 화면 모델로 이 파일들을 돌리고, 가짜는 소켓과 Node 프로세스뿐이다. 기대값 하나를 일부러 틀리게 바꾸면 그 시나리오만 실패하는 것도 확인했다. TS 테스트(`agentd/src/domain/session-routing-scenarios.test.ts`)는 형식만 고정하고, 2b 이후의 Host 실행기가 같은 파일을 읽는다. 돌려 보며 두 가지를 새로 알았다. 소켓이 끊긴 child로 가는 follow-up은 다른 데몬으로 가지 않고 그 소켓이 돌아올 때까지 보류된다(최대 10초). 그리고 앱을 다시 켜면 앱은 어느 child가 세션을 맡았는지 기억하지 못해서, 막힘 상태로 보이는 child Pickle의 follow-up이 primary로 가고 primary가 그 Pickle을 이어서 실행한다. 이 절의 2c 설명에 처음 적은 "자기 child에서 이어진다"는 지금 동작이 아니라 2c에서 바꿀 동작이라 고쳤다.
+
+### 6.8 2단계에서 하지 않는 것
 
 - 원격 접속의 실행·터널·`remoteAccess` 설정 이전(결정 3).
 - 폰의 메인 대화 경로(`main.send` 같은 허브 요청). 화면 캡처와 음성을 피하는 원격 컨텍스트 규칙이 앱에 있다.

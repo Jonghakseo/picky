@@ -44,6 +44,13 @@ export interface SpawnPickleDaemonRequest {
   launch: PickleDaemonLaunch;
 }
 
+/** A child the supervisor holds with a port: ready or adopted, including one that is stopping. */
+export interface LiveChild {
+  sessionId: string;
+  generation: number;
+  port: number;
+}
+
 export interface PickleDaemonList {
   primary?: { pid: number; port: number };
   children: Array<{ sessionId: string; generation: number; port: number; adopted: boolean }>;
@@ -68,6 +75,10 @@ export interface HostSupervisorOptions {
   primaryKillGraceMs?: number;
   shutdownKillGraceMs?: number;
   onChildExited: (event: ChildExitEvent) => void;
+  /** The primary reported ready, or was adopted. Session connections open their upstream to it. */
+  onPrimaryReady?: (port: number) => void;
+  /** A child reported ready, or was adopted. Not called for a child whose spawn failed. */
+  onChildReady?: (child: LiveChild & { adopted: boolean }) => void;
   /** The primary went away without the Host asking. Children are left running. */
   onPrimaryExited: (exit: ProcessExit) => void;
 }
@@ -143,6 +154,7 @@ export class HostSupervisor {
       record.ready = true;
       this.persist();
       this.options.log?.("primary ready", { pid: processHandle.pid, port });
+      this.options.onPrimaryReady?.(port);
     });
     this.persist();
     this.options.log?.("primary started", { pid: processHandle.pid });
@@ -160,6 +172,7 @@ export class HostSupervisor {
     this.persist();
     this.options.log?.("primary adopted", { pid: entry.pid, port: entry.port });
     this.options.announcePrimaryReady(entry.port);
+    this.options.onPrimaryReady?.(entry.port);
   }
 
   private trackPrimary(processHandle: DaemonProcess): PrimaryRecord {
@@ -189,6 +202,7 @@ export class HostSupervisor {
     this.generations[entry.sessionId] = Math.max(this.generations[entry.sessionId] ?? 0, entry.generation);
     this.persist();
     this.options.log?.("child adopted", { sessionId: entry.sessionId, generation: entry.generation, pid: entry.pid, port: entry.port });
+    this.options.onChildReady?.({ sessionId: entry.sessionId, generation: entry.generation, port: entry.port, adopted: true });
   }
 
   /**
@@ -268,6 +282,32 @@ export class HostSupervisor {
     };
   }
 
+  // MARK: Session routing input (the Host's session endpoint reads these; docs/multi-platform-plan.md 6.3)
+
+  /** The primary's port once it is ready or adopted. */
+  primaryPort(): number | undefined {
+    return this.primary?.ready ? this.primary.port : undefined;
+  }
+
+  /**
+   * The child that owns this session: ready or adopted, and still held, including while it is
+   * stopping, until it has really exited. A child that is still starting owns nothing.
+   */
+  childFor(sessionId: string): LiveChild | undefined {
+    const record = this.children.get(sessionId);
+    return record?.port !== undefined ? { sessionId, generation: record.generation, port: record.port } : undefined;
+  }
+
+  /** Every child `childFor` would answer for. */
+  liveChildren(): LiveChild[] {
+    return [...this.children.values()].flatMap((record) => (record.port !== undefined ? [{ sessionId: record.sessionId, generation: record.generation, port: record.port }] : []));
+  }
+
+  /** A child for this session exists but has not reported ready (or failed) yet. */
+  isChildStarting(sessionId: string): boolean {
+    return this.children.get(sessionId)?.phase === "starting";
+  }
+
   /**
    * Signals every child and the primary at once and kills whatever is still alive after the
    * shutdown grace, then waits until all of them are gone and leaves the registry empty. Unlike an
@@ -330,6 +370,7 @@ export class HostSupervisor {
     this.persist();
     this.options.log?.("child ready", { sessionId: record.sessionId, generation: record.generation, port });
     pending?.resolve({ generation: record.generation, port });
+    this.options.onChildReady?.({ sessionId: record.sessionId, generation: record.generation, port, adopted: record.process.adopted });
   }
 
   /**

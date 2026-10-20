@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { isAuthorized } from "../auth.js";
 import { logHost } from "./log.js";
+import { HOST_CONTROL_PATH, SESSION_ENDPOINT_PATH, type SessionEndpoint } from "./session-endpoint.js";
 import {
   HostCommandEnvelopeSchema,
   HostEventEnvelopeSchema,
@@ -23,16 +24,22 @@ export interface HostServerOptions {
    * a session whose child is about to be adopted.
    */
   ready?: Promise<void>;
+  /** Serves the session connections on the root path; without it that path is refused. */
+  sessions?: Pick<SessionEndpoint, "connect" | "stop">;
 }
 
 /**
  * The Host's control socket: 127.0.0.1 only, authorized with the same token as the daemons. It
- * answers the four Host commands and broadcasts `pickleDaemonExited` to every client.
+ * answers the four Host commands on `/host` and broadcasts `pickleDaemonExited` to every client
+ * there. WebSocket upgrades on the root path are session connections and speak the agentd protocol
+ * (see `SessionEndpoint`); any other path is refused.
  */
 export class HostServer {
   private httpServer?: Server;
   private wsServer?: WebSocketServer;
   private readonly clients = new Set<WebSocket>();
+  /** Session connections speak the agentd protocol: they never get Host broadcasts. */
+  private readonly sessionSockets = new Set<WebSocket>();
 
   constructor(private readonly options: HostServerOptions) {}
 
@@ -49,7 +56,14 @@ export class HostServer {
         socket.destroy();
         return;
       }
-      wsServer.handleUpgrade(request, socket, head, (ws) => this.accept(ws));
+      const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+      const isSessionConnection = pathname === SESSION_ENDPOINT_PATH;
+      if ((!isSessionConnection && pathname !== HOST_CONTROL_PATH) || (isSessionConnection && !this.options.sessions)) {
+        socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      wsServer.handleUpgrade(request, socket, head, (ws) => (isSessionConnection ? this.acceptSession(ws) : this.accept(ws)));
     });
     this.httpServer = httpServer;
     this.wsServer = wsServer;
@@ -65,8 +79,10 @@ export class HostServer {
   }
 
   async stop(): Promise<void> {
-    for (const client of this.clients) client.terminate();
+    this.options.sessions?.stop();
+    for (const client of [...this.clients, ...this.sessionSockets]) client.terminate();
     this.clients.clear();
+    this.sessionSockets.clear();
     this.wsServer?.close();
     const httpServer = this.httpServer;
     if (!httpServer) return;
@@ -76,6 +92,29 @@ export class HostServer {
   /** Sent to every connected client when a child exits. */
   broadcastChildExit(event: ChildExitEvent): void {
     this.broadcast({ type: "pickleDaemonExited", ...event });
+  }
+
+  private acceptSession(ws: WebSocket): void {
+    const sessions = this.options.sessions;
+    if (!sessions) {
+      ws.close();
+      return;
+    }
+    this.sessionSockets.add(ws);
+    const connection = sessions.connect({
+      send: (text) => {
+        if (ws.readyState === ws.OPEN) ws.send(text);
+      },
+      close: (code, reason) => ws.close(code, reason),
+      bufferedAmount: () => ws.bufferedAmount,
+    });
+    const finish = (): void => {
+      this.sessionSockets.delete(ws);
+      connection.closed();
+    };
+    ws.on("close", finish);
+    ws.on("error", finish);
+    ws.on("message", (data) => connection.receive(data.toString()));
   }
 
   private accept(ws: WebSocket): void {

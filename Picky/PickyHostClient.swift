@@ -104,7 +104,7 @@ final class PickyHostClient {
         guard let endpoint, socket == nil else { return }
         connectionEpoch += 1
         let epoch = connectionEpoch
-        let socket = socketFactory.makeWebSocketTask(url: endpoint.url, token: configuration.token)
+        let socket = socketFactory.makeWebSocketTask(url: endpoint.controlURL, token: configuration.token)
         self.socket = socket
         socket.resume()
         receiveTask = Task { [weak self, weak socket] in

@@ -41,3 +41,19 @@ Each step is an object with `do` or `expect`.
 | `visible` | `sessions` (exact set) or `includes` / `excludes` | Sessions the session list shows. |
 | `title` | `session`, `title` | The title the session's card shows. |
 | `route` | `session`, `to` (`primary` or `child:<id>`), `spawnsChild` (default false) | A follow-up for the session is delivered to that daemon and to no other. While that daemon's socket is down the follow-up is held until the socket is back. With `spawnsChild`, a child daemon is started for it first. |
+
+### Host runner
+
+`agentd/src/host/session-routing-scenarios.test.ts` plays every file against the Host's session endpoint (its root path) (`SessionEndpoint`, `SessionRelay`) with fake daemons, a fake supervisor topology, and a fake client. The client folds what it receives with `domain/session-projection-reducer.ts`, prunes on its own registration's completion, requests `getSessionProjectionSnapshot` on a revision gap, and reconnects and registers again when the Host closes it with code 4000. Steps map like this:
+
+- `start`: the client connects to the Host and registers; the primary is ready.
+- `snapshot`, `update`, `complete`, `completeStale`: that fake daemon sends the frame on the upstream of the client's current registration (`update` is a `metaPatch` title transaction).
+- `spawnChild`: the supervisor reports a ready child for the session; the Host opens its upstream.
+- `releaseChild`, `childExits`: the supervisor reports that child's exit, requested or not.
+- `reconnect D`: if the client's own connection is down, the client reconnects and registers again; otherwise the Host's upstream to D drops and reconnects to the same process (same epoch).
+- `disconnect D`: the Host's upstream to D drops while the process lives. `disconnectAll`: the client's connection to the Host drops.
+- `restart primary <epoch>`: the primary restarts, so the Host restarts too: a new relay and table with a new Host epoch, live children adopted, the client reconnects and registers again.
+- A fake daemon holds the sessions it listed in its latest accepted `complete` step (before any, the sessions it sent snapshots for), each at its latest title, status, and revision. It answers a recovery request with a snapshot of that session. It answers a registration itself (snapshots of what it holds, then a completion) unless the scenario's next step that is not an `expect` is a `snapshot`, `complete`, or `completeStale` for that daemon. That one rule covers registrations after `start`, `reconnect`, `spawnChild`, and `restart`, and the ones the Host causes itself (an upstream reconnect, or the 4000 close). After `disconnect D`, the fake D accepts the Host's reconnect as soon as it is attempted.
+- `expect visible` and `expect title` read the client's folded state. `expect route`: the client sends `followUp` and the runner checks which fake daemon received it, and that no other did.
+
+Until the Host respawns children (step 2d-2), the runner skips `route` expectations with `spawnsChild: true` in exactly two scenarios, named in the runner: `released-child-respawns-on-follow-up` and `exited-child-keeps-the-card-and-respawns-on-follow-up`. Every other expectation in every scenario runs.

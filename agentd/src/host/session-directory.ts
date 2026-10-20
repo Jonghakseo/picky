@@ -1,0 +1,142 @@
+import { randomUUID } from "node:crypto";
+
+/**
+ * The Host's one table of sessions, shared by every session connection (docs/multi-platform-plan.md
+ * 6.3). Pure policy: it never touches a socket. It decides which daemon's frames a client may see,
+ * how a daemon's revisions map onto one monotonic client-facing numbering, and which sessions a
+ * daemon's completed bootstrap proves are gone. It never folds a projection: frames are forwarded,
+ * not reduced.
+ */
+
+/** `primary`, or `child:<sessionId>#<generation>`: a respawned child is a new daemon. */
+export type DaemonId = string;
+
+export const PRIMARY_DAEMON: DaemonId = "primary";
+
+export function childDaemonId(sessionId: string, generation: number): DaemonId {
+  return `child:${sessionId}#${generation}`;
+}
+
+/** What the Host reads from the supervisor. The supervisor is the only source of ownership. */
+export interface SessionTopology {
+  primaryPort(): number | undefined;
+  /** A ready or adopted child for this session, including one that is stopping until it has exited. */
+  childFor(sessionId: string): { sessionId: string; generation: number; port: number } | undefined;
+  liveChildren(): Array<{ sessionId: string; generation: number; port: number }>;
+  /** A child for this session exists but has not reported ready yet. */
+  isChildStarting(sessionId: string): boolean;
+}
+
+/** `owner(S)`: the child the supervisor holds for S, otherwise the primary. */
+export function ownerOf(topology: SessionTopology, sessionId: string): DaemonId {
+  const child = topology.childFor(sessionId);
+  return child ? childDaemonId(child.sessionId, child.generation) : PRIMARY_DAEMON;
+}
+
+interface SessionRecord {
+  /** Highest client-facing revision forwarded for this session to any client. */
+  maxRevision: number;
+  /**
+   * The segment (daemon, daemon epoch) whose frames clients get now, and its offset. A frame from any
+   * other segment, a new owner or an owner coming back, gets a fresh offset above every revision
+   * forwarded so far. Reusing an owner's earlier offset would move revisions backwards after
+   * primary, child, primary, and clients drop a snapshot older than what they hold.
+   */
+  segment?: string;
+  offset: number;
+  /** Segments that reported this session, whether or not the frame was forwarded. */
+  reported: Set<string>;
+  /** A frame was forwarded: clients know this session. */
+  present: boolean;
+}
+
+export interface AdmitFrame {
+  /** The daemon that sent the frame. */
+  daemon: DaemonId;
+  /** The session's owner right now. */
+  owner: DaemonId;
+  sessionId: string;
+  /** The daemon's epoch (not the Host's). */
+  epoch: string;
+  revision: number;
+  baseRevision?: number | undefined;
+}
+
+export interface AdmittedFrame {
+  revision: number;
+  baseRevision?: number;
+}
+
+export interface AcceptedCompletion {
+  daemon: DaemonId;
+  /** The completion's epoch, equal to the epoch of the bootstrap's snapshots (or no snapshot came). */
+  epoch: string;
+  sessionIds: readonly string[];
+  ownerOf: (sessionId: string) => DaemonId;
+}
+
+function segmentKey(daemon: DaemonId, epoch: string): string {
+  return `${daemon}\u0000${epoch}`;
+}
+
+export class SessionDirectory {
+  readonly hostEpoch: string;
+  private readonly sessions = new Map<string, SessionRecord>();
+
+  constructor(hostEpoch: string = `host-${randomUUID()}`) {
+    this.hostEpoch = hostEpoch;
+  }
+
+  /**
+   * Decides whether a projection frame reaches clients and with which revisions. A frame from a
+   * daemon that is not the owner is dropped, but the daemon is still recorded as having reported
+   * the session: that is what lets its later completion remove the session.
+   */
+  admit(frame: AdmitFrame): AdmittedFrame | undefined {
+    const record = this.record(frame.sessionId);
+    const segment = segmentKey(frame.daemon, frame.epoch);
+    record.reported.add(segment);
+    if (frame.daemon !== frame.owner) return undefined;
+
+    if (record.segment !== segment) {
+      record.segment = segment;
+      record.offset = record.maxRevision + 1;
+    }
+    const offset = record.offset;
+    const revision = frame.revision + offset;
+    record.maxRevision = Math.max(record.maxRevision, revision);
+    record.present = true;
+    return frame.baseRevision === undefined ? { revision } : { revision, baseRevision: frame.baseRevision + offset };
+  }
+
+  /**
+   * An accepted, authoritative completion removes every session it omits whose owner is that daemon
+   * and that the daemon reported earlier at the same epoch. Returns the ids clients knew about.
+   */
+  applyCompletion(completion: AcceptedCompletion): string[] {
+    const listed = new Set(completion.sessionIds);
+    const segment = segmentKey(completion.daemon, completion.epoch);
+    const removed: string[] = [];
+    for (const [sessionId, record] of this.sessions) {
+      if (listed.has(sessionId) || !record.reported.has(segment)) continue;
+      if (completion.ownerOf(sessionId) !== completion.daemon) continue;
+      this.sessions.delete(sessionId);
+      if (record.present) removed.push(sessionId);
+    }
+    return removed;
+  }
+
+  /** Every session clients know and that has not been removed. */
+  presentSessionIds(): string[] {
+    return [...this.sessions].flatMap(([sessionId, record]) => (record.present ? [sessionId] : []));
+  }
+
+  private record(sessionId: string): SessionRecord {
+    let record = this.sessions.get(sessionId);
+    if (!record) {
+      record = { maxRevision: 0, offset: 0, reported: new Set(), present: false };
+      this.sessions.set(sessionId, record);
+    }
+    return record;
+  }
+}

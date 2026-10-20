@@ -8,7 +8,9 @@ import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
 import { RegistryStore, registryPath } from "./registry.js";
 import { HostServer } from "./server.js";
+import { SessionEndpoint } from "./session-endpoint.js";
 import { HostSupervisor } from "./supervisor.js";
+import { createWsUpstreamConnector } from "./ws-upstream-connector.js";
 
 /**
  * The Host: a small Node process that owns daemon lifecycle (docs/multi-platform-plan.md 6.3). It
@@ -36,6 +38,7 @@ const registry = new RegistryStore(registryPath(appSupportDir));
 const recorded = registry.read();
 
 let server: HostServer | undefined;
+let sessions: SessionEndpoint | undefined;
 const supervisor = new HostSupervisor({
   launcher: new NodeDaemonLauncher(daemonEntry),
   baseEnvironment: env,
@@ -45,7 +48,12 @@ const supervisor = new HostSupervisor({
   hostPid: process.pid,
   parentPid,
   initialGenerations: recorded?.generations,
-  onChildExited: (event) => server?.broadcastChildExit(event),
+  onChildExited: (event) => {
+    server?.broadcastChildExit(event);
+    sessions?.topologyChanged();
+  },
+  onPrimaryReady: () => sessions?.topologyChanged(),
+  onChildReady: () => sessions?.topologyChanged(),
   onPrimaryExited: (exit) => {
     // Children stay up and stay registered. Exiting with the primary's own code lets the Swift
     // launcher's restart, backoff, and failure classification apply as they do today.
@@ -58,7 +66,10 @@ const supervisor = new HostSupervisor({
 // which sessions already have a child.
 let finishAdoption!: () => void;
 const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; });
-server = new HostServer({ port: hostPort, token, supervisor, ready: adoptionDone });
+// The session endpoint (the root path) is the one place clients see sessions: it relays to every daemon
+// and takes ownership from the supervisor alone.
+sessions = new SessionEndpoint({ topology: supervisor, connector: createWsUpstreamConnector(token), ready: adoptionDone, log: logHost });
+server = new HostServer({ port: hostPort, token, supervisor, ready: adoptionDone, sessions });
 
 let shuttingDown = false;
 const parentWatcher = startParentExitWatcher({

@@ -660,6 +660,25 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
   turn을 놓친다"는 전제로 남아 있다. 1.2.0에서 그 전제 일부가 사라졌지만 steer 경로는 여전히
   해당하고 vendor 코드라 upstream 동기화 때 함께 판단한다.
 
+### 1.2.0 -> 1.3.0
+
+공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md).
+`pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. 제거·이름 변경된 공개 API는 없다.
+
+- 재개 세션이 active tool을 복원하는 수정(#10785)은 CLI `--tools` 처리 경로다. Picky는
+  `createAgentSession`에 `customTools`를 넘기고 `pi-capabilities.ts`가 `setActiveToolsByName`으로
+  다시 맞추므로 동작이 바뀌지 않는다.
+- 모델 전환 때 이전 모델의 thinking 블록을 버리는 변경(#10995)과 잘못된 JSON tool-call 인자를
+  검증 실패로 돌리는 변경(#10897), retry 대상 오류 추가(#10920, #10965)는 upstream에서 그대로 상속한다.
+  Picky 이벤트 정규화가 읽는 필드는 바뀌지 않았다.
+- `sessionShareDestination`, `kimi-coding` Chat Completions 전환, NVIDIA 기본 모델, Nix·Bun 수정,
+  extension overlay `done()` 수정은 Picky가 쓰지 않는 CLI·TUI·provider 기능이다.
+- 내부 Pi 의존성이 정확한 버전으로 고정됐다(#10865). lockfile 변화는 Pi 계열 패키지
+  (`pi-agent-core`, `pi-codemode`, `pi-mcp`, `pi-telemetry` 포함)뿐이다.
+- `createLocalShellOperations`는 1.3.0에서도 cwd 검사 뒤 abort를 다시 확인하지 않는다.
+  기존 패치를 `patches/pi-coding-agent@1.3.0.patch`로 옮긴다(내용과 hash 동일).
+- async task 특성 테스트의 SDK 버전 가드를 `1.3.0`으로 바꾼다. 기대 동작은 그대로다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

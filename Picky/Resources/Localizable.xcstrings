@@ -1775,6 +1775,70 @@
         }
       }
     },
+    "extensions.curated.hairline.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hairline"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hairline"
+          }
+        }
+      }
+    },
+    "extensions.curated.hairline.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds isometric line illustrations that move with the pointer to web pages and HTML files. Choose from 33 included figures."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 페이지나 HTML 결과물에 포인터를 따라 움직이는 등각 선 도형 일러스트를 넣어요. 포함된 33가지 도형 중에서 골라요."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.hairline.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding an illustration to a landing page or empty state"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "랜딩 페이지나 빈 화면에 일러스트를 넣을 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.hairline.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Making an HTML report or mockup less plain"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTML 보고서나 목업이 밋밋할 때"
+          }
+        }
+      }
+    },
     "hub.plugins.duplicate.badge": {
       "localizations": {
         "en": {

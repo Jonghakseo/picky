@@ -153,9 +153,7 @@ struct PickyToolHistoryDetailView: View {
         case .failed: status("failed")
         }
         if let preview = storedPreview {
-            Text(L10n.t(preview.isTruncated
-                        ? "hud.toolHistory.detail.storedPreviewTruncated"
-                        : "hud.toolHistory.detail.storedPreview"))
+            Text(L10n.t(Self.storedPreviewLabelKey(for: preview)))
                 .font(PickyHUDTypography.status)
                 .foregroundStyle(DS.Colors.textSecondary)
             PickyToolHistoryTextBlock(text: preview.text,
@@ -169,9 +167,27 @@ struct PickyToolHistoryDetailView: View {
     }
 
     private var storedPreview: PickyToolHistoryResult? {
-        guard [.unsupported, .unavailable, .failed].contains(model.state),
-              argumentsModel.state != .sourceChanged else { return nil }
-        return entry.result
+        Self.storedPreview(
+            resultState: model.state, argumentsState: argumentsModel.state, stored: entry.result
+        )
+    }
+
+    /// The daemon's stored preview stands in for the original only when the original
+    /// cannot be loaded and the arguments still describe the same source.
+    static func storedPreview(
+        resultState: PickyToolHistoryDetailModel.State,
+        argumentsState: PickyToolHistoryDetailModel.State,
+        stored: PickyToolHistoryResult?
+    ) -> PickyToolHistoryResult? {
+        guard [.unsupported, .unavailable, .failed].contains(resultState),
+              argumentsState != .sourceChanged else { return nil }
+        return stored
+    }
+
+    static func storedPreviewLabelKey(for preview: PickyToolHistoryResult) -> String {
+        preview.isTruncated
+            ? "hud.toolHistory.detail.storedPreviewTruncated"
+            : "hud.toolHistory.detail.storedPreview"
     }
 
     private func status(_ key: String) -> some View {

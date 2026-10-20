@@ -62,7 +62,7 @@ struct PickyAsyncTaskShelfView: View {
                             .foregroundStyle(DS.Colors.textSecondary)
                     }
                     Spacer(minLength: 0)
-                    if summary.attentionCount > 0 && !emptyAttention {
+                    if PickyAsyncTaskShelfPresentation.showsAttentionCount(summary: summary, detail: detailState) {
                         Text(L10n.t("hud.asyncTasks.attentionCount", summary.attentionCount))
                             .foregroundStyle(DS.Colors.destructiveText)
                     }
@@ -91,8 +91,8 @@ struct PickyAsyncTaskShelfView: View {
     private func taskList(_ detail: PickyAsyncTaskDetail) -> some View {
         let roots = PickyAsyncTaskShelfPresentation.roots(in: detail)
         if emptyAttention {
-            Label(L10n.t(unresolvedControl || stopError != nil
-                ? "hud.asyncTasks.controlUnresolved" : "hud.asyncTasks.attentionUnknown"),
+            Label(L10n.t(PickyAsyncTaskShelfPresentation.emptyAttentionKey(
+                controlUnresolved: unresolvedControl || stopError != nil)),
                 systemImage: "exclamationmark.triangle")
                 .foregroundStyle(DS.Colors.destructiveText)
             if let reason = stopError ?? PickyAsyncTaskShelfPresentation.unresolvedControlReason(

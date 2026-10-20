@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import Testing
-import Vision
 @testable import Picky
 
 @MainActor
@@ -112,16 +111,17 @@ struct PickyToolHistoryRenderGalleryTests {
                         view, logicalSize: CGSize(width: Self.width, height: 260), scale: Self.scale,
                         appearance: dark ? .darkAqua : .aqua
                     ))
-                    let request = VNRecognizeTextRequest()
-                    request.recognitionLevel = .accurate
-                    request.recognitionLanguages = ["en-US"]
-                    try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-                    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                    #expect(lines.contains { $0.localizedCaseInsensitiveContains(text) },
-                            "Stored output must be rendered: \(lines)")
-                    #expect(lines.contains { $0.contains("Stored preview") }, "Preview must be labeled: \(lines)")
-                    #expect(lines.contains { $0.contains(unsupported ? "truncated" : "may not include") },
-                            "Preview completeness must be explicit: \(lines)")
+                    // The stored preview is what the view shows in place of the original.
+                    let preview = try #require(PickyToolHistoryDetailView.storedPreview(
+                        resultState: result.state, argumentsState: arguments.state, stored: entry.result
+                    ))
+                    #expect(preview.text == text, "Stored output must be rendered")
+                    #expect(preview.isTruncated == unsupported)
+                    let label = L10n.t(PickyToolHistoryDetailView.storedPreviewLabelKey(for: preview))
+                    #expect(label.contains("Stored preview"), "Preview must be labeled: \(label)")
+                    #expect(label.contains(unsupported ? "truncated" : "may not include"),
+                            "Preview completeness must be explicit: \(label)")
+                    #expect(bitmap.pixelsWide == Int(Self.width * Self.scale))
                     if let path = try? String(contentsOf: Self.outputRequestFile, encoding: .utf8)
                         .trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
                         let state = unsupported ? "unsupported" : "unavailable"

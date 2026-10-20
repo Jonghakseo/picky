@@ -153,6 +153,13 @@ struct PickyBackgroundWorkGroup: Identifiable, Equatable {
             return count == 0 ? nil : PickyBackgroundWorkCount(state: state, count: count)
         }
     }
+
+    /// The group line's tally, for example "Running 1 · Completed 2".
+    var countsText: String {
+        counts
+            .map { L10n.t("hud.backgroundWork.stateCount", L10n.t($0.state.labelKey), $0.count) }
+            .joined(separator: " · ")
+    }
 }
 
 struct PickyBackgroundWorkStatus: Equatable {
@@ -179,6 +186,28 @@ struct PickyBackgroundWorkFooterModel: Equatable {
 }
 
 enum PickyBackgroundWorkFooterPresentation {
+    /// The model the mounted footer renders for one session, read from its section stores.
+    @MainActor
+    static func model(for store: PickySessionStore) -> PickyBackgroundWorkFooterModel? {
+        guard case .loaded(let metadata) = store.metaStore.metadataState,
+              let summary = metadata.asyncWorkSummary else { return nil }
+        return model(
+            summary: summary,
+            detail: store.asyncTaskStore.detailState,
+            // Read, and therefore observe, the run list only for a current subagent group.
+            runs: {
+                guard case .loaded(let value) = store.subagentStore.runsState else { return [] }
+                return value
+            },
+            runtimeInstanceId: metadata.agentCycle?.runtimeInstanceId,
+            sessionStatus: metadata.status,
+            // An unknown question state is treated as a question: the wait is not proven to be a resume wait.
+            extensionQuestionPending: {
+                guard case .loaded(nil) = store.extensionUiStore.requestState else { return true }
+                return false
+            }())
+    }
+
     private static let subagentKinds: Set<String> = ["subagent", "subagent_group", "subagent-group"]
 
     /// `runs` is a closure because subagent names are needed only when a

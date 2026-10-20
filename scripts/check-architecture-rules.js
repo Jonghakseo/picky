@@ -1372,6 +1372,31 @@ function checkCursorRectBoundary() {
   }
 }
 
+// Vision OCR reads the same offscreen render differently from run to run
+// ("Read this first" became "Read this tirst" and blocked a release in
+// 2026-10), so a test that asserts on recognized text is not deterministic.
+// Tests assert on presentation values, view geometry, or localization keys;
+// render galleries stay for human review.
+function hasTextRecognition(source) {
+  return /\bVNRecognizeTextRequest\b|\bVNRecognizedText(Observation)?\b|^\s*import\s+Vision\b/m.test(stripSwiftCommentsAndStrings(source));
+}
+
+function checkTestTextRecognitionBoundary() {
+  for (const file of walk("PickyTests", (candidate) => candidate.endsWith(".swift"))) {
+    if (hasTextRecognition(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: OCR on a render is not deterministic and fails runs at random; assert on the presentation ` +
+          `values, view geometry, or localization keys instead (see checkTestTextRecognitionBoundary).`,
+      );
+    }
+  }
+  const blocked = ["let request = VNRecognizeTextRequest()", "import Vision", "for observation in results as [VNRecognizedTextObservation] {}"];
+  const allowed = ["// VNRecognizeTextRequest", 'Text("import Vision")', "import VisionKitLike"];
+  if (blocked.some((sample) => !hasTextRecognition(sample)) || allowed.some(hasTextRecognition)) {
+    addError("test text recognition boundary self-test failed.");
+  }
+}
+
 // While Picky is not the active app, a global NSEvent monitor that includes
 // mouse-moved events delays or drops NSTrackingArea enter events for every
 // Picky window until the pointer moves again. Dock rows lost or lagged their
@@ -1465,6 +1490,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=test-ocr")) {
+    checkTestTextRecognitionBoundary();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=cursor-rect")) {
     checkCursorRectBoundary();
     finish();
@@ -1520,6 +1550,7 @@ function main() {
     checkAppStorageBoundary();
     checkRepeatForeverBoundary();
     checkCursorRectBoundary();
+    checkTestTextRecognitionBoundary();
     checkGlobalPointerMonitorBoundary();
     checkFileSizeRatchet();
     // Step 0 of docs/multi-platform-plan.md: macOS coupling may shrink, not grow.

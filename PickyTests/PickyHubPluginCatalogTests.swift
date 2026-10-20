@@ -6,7 +6,6 @@
 import AppKit
 import Foundation
 import SwiftUI
-import Vision
 import Testing
 @testable import Picky
 
@@ -310,18 +309,32 @@ struct PickyHubPluginCatalogTests {
 
         catalog.setup(cron)
         try await waitUntil { client.sentCommands.count == 1 }
-        try renderCronCard(catalog, state: "setting-up", expectedText: L10n.t("hub.plugins.feedback.settingUp"))
+        try renderCronCard(catalog, state: "setting-up")
+        let settingUp = try #require(catalog.item(id: cron.id))
+        #expect(settingUp.progressMessage == L10n.t("hub.plugins.feedback.settingUp"))
+        #expect(settingUp.isBusy, "The setup action must show it is working")
+        expectCommonCronActions(settingUp)
+
         client.complete(
             try #require(client.sentCommands.first), operation: .setup, ok: false, errorMessage: "Daemon unavailable"
         )
         try await waitUntil { catalog.feedbackIsError }
-        try renderCronCard(catalog, state: "failed", expectedText: L10n.t("hub.plugins.error.failed.setup"))
+        try renderCronCard(catalog, state: "failed")
+        let failed = try #require(catalog.item(id: cron.id))
+        // People read the app's wording, never the daemon's raw output.
+        #expect(failed.errorMessage == L10n.t("hub.plugins.error.failed.setup"))
+        #expect(failed.progressMessage == nil, "A stale progress line would hide the failure on the card")
+        expectCommonCronActions(failed)
 
         catalog.retryFeedback()
         try await waitUntil { client.sentCommands.count == 2 }
         client.complete(try #require(client.sentCommands.last), operation: .setup, ok: true)
         try await waitUntil { catalog.item(id: cron.id)?.successMessage != nil }
-        try renderCronCard(catalog, state: "succeeded", expectedText: L10n.t("hub.plugins.feedback.setup", cron.title))
+        try renderCronCard(catalog, state: "succeeded")
+        let succeeded = try #require(catalog.item(id: cron.id))
+        #expect(succeeded.successMessage == L10n.t("hub.plugins.feedback.setup", cron.title))
+        #expect(succeeded.errorMessage == nil && succeeded.progressMessage == nil)
+        expectCommonCronActions(succeeded)
     }
 
     @Test func bundledEntriesShareSearchCategoryAndOrdering() throws {
@@ -674,7 +687,15 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.item(id: "generative-ui")?.isInstalled == true)
     }
 
-    private func renderCronCard(_ catalog: PickyHubPluginCatalogViewModel, state: String, expectedText: String) throws {
+    /// Whatever the feedback line says, the installed Cron card keeps its common actions.
+    private func expectCommonCronActions(_ item: PickyHubPluginItem) {
+        #expect(item.plugin.kind == .cron, "The jobs and daemon-setup actions belong to the Cron card")
+        #expect(item.isInstalled)
+        #expect(item.statusLabel == L10n.t("hub.plugins.detail.installed"))
+        #expect(item.canRemove, "The common removal control must remain available")
+    }
+
+    private func renderCronCard(_ catalog: PickyHubPluginCatalogViewModel, state: String) throws {
         let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("build/render-gallery/cron-feedback", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -689,23 +710,6 @@ struct PickyHubPluginCatalogTests {
             let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
                 root, logicalSize: size, scale: 2, appearance: appearance
             ))
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            // Read the rendered glyphs literally. Korean-first language correction
-            // rewrites the English daemon error "unavailable" as "unavallable".
-            request.usesLanguageCorrection = false
-            request.recognitionLanguages = ["ko-KR", "en-US"]
-            try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-            let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-            let visibleWords = text.filter { $0.isLetter || $0.isNumber }
-            let expectedWords = expectedText.filter { $0.isLetter || $0.isNumber }
-            #expect(visibleWords.localizedCaseInsensitiveContains(expectedWords), "Missing card feedback: \(text)")
-            #expect(text.contains(L10n.t("hub.plugins.card.viewJobs")), "Cron jobs must remain accessible")
-            #expect(text.contains(L10n.t("hub.plugins.card.setupDaemon")), "Daemon setup must be a visible action")
-            #expect(text.contains(L10n.t("hub.plugins.detail.installed")),
-                    "The installed badge must remain visible: \(text)")
-            #expect(text.contains(L10n.t("hub.plugins.card.remove")),
-                    "The common removal control must remain visible: \(text)")
             let png = try #require(bitmap.representation(using: .png, properties: [:]))
             try png.write(to: output.appendingPathComponent("cron-\(state)-\(Int(width))-\(Int(scale * 100)).png"))
         }

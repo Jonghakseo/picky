@@ -140,6 +140,19 @@ enum PickyAsyncTaskShelfPresentation {
         return roots(in: value).isEmpty
     }
 
+    /// The header's attention count. Attention the list cannot itemize is explained by
+    /// its own message row, so the count is not repeated beside the title.
+    static func showsAttentionCount(summary: PickyAsyncWorkSummary,
+                                    detail: PickyProjectionSectionState<PickyAsyncTaskDetail>) -> Bool {
+        summary.attentionCount > 0 && !isEmptyAttention(summary: summary, detail: detail)
+    }
+
+    /// An unanswered stop or release request reads as a failed request; attention with
+    /// no owner of its own only asks the person to check the work's status.
+    static func emptyAttentionKey(controlUnresolved: Bool) -> String {
+        controlUnresolved ? "hud.asyncTasks.controlUnresolved" : "hud.asyncTasks.attentionUnknown"
+    }
+
     static func unresolvedControlReason(summary: PickyAsyncWorkSummary,
                                         detail: PickyProjectionSectionState<PickyAsyncTaskDetail>,
                                         control: PickyProjectionSectionState<PickyAsyncControlState>) -> String? {

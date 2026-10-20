@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import Testing
-import Vision
 @testable import Picky
 
 @MainActor
@@ -55,20 +54,19 @@ struct PickyRunningTaskFooterTests {
             fixture.finish(child: 2, execution: .succeeded)
             fixture.finish(child: 3, execution: .succeeded)
             try fixture.publish()
-            let lines = try renderedLines(makeExpandedHost(fixture))
-            let text = lines.joined(separator: "\n")
+            let host = makeExpandedHost(fixture)
+            let model = try footerModel(fixture)
+            let group = try #require(model.groups.first)
             // The reported bug: members that finished first disappeared from a running batch.
-            for agent in ["verifier", "reviewer", "challenger"] {
-                #expect(text.contains(agent), "\(agent) must stay in its batch: \(lines)")
-            }
-            #expect(countsLine(lines, "running1", "completed2") != nil, "Rendered rows: \(lines)")
+            #expect(model.groups.count == 1)
+            #expect(group.children.map(\.title) == ["verifier", "reviewer", "challenger"])
+            #expect(group.countsText == "Running 1 · Completed 2")
+            expectRowsMounted(host, model)
             // The header is translated chrome, never a raw catalog key.
-            #expect(lines.contains { $0.localizedCaseInsensitiveContains("Background work") },
-                "Rendered rows: \(lines)")
-            #expect(!lines.contains { $0.contains("hud.") }, "Rendered rows: \(lines)")
-            #expect(!text.contains("Private delegation instructions"))
-            #expect(!text.contains("subagent batch"))
-            #expect(!lines.contains { $0.lowercased().contains("stop") || $0.lowercased().contains("details") })
+            #expect(L10n.t("hud.backgroundWork.title") == "Background work")
+            #expect(!allText(model).contains("hud."), "Footer text: \(allText(model))")
+            #expect(!allText(model).contains("Private delegation instructions"))
+            #expect(!allText(model).contains("subagent batch"))
         }
     }
 
@@ -82,13 +80,17 @@ struct PickyRunningTaskFooterTests {
             fixture.session.asyncTasks?.append(command)
             fixture.session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: 2)
             try fixture.publish()
-            let lines = try renderedLines(makeExpandedHost(fixture))
-            #expect(lines.contains { normalized($0).contains("subagents") }, "Rendered rows: \(lines)")
-            #expect(countsLine(lines, "running1", "completed1") != nil, "Rendered rows: \(lines)")
-            #expect(lines.contains { normalized($0).contains("collectlogs") },
-                "The standalone command keeps its own row: \(lines)")
+            let host = makeExpandedHost(fixture)
+            let model = try footerModel(fixture)
+            let batch = try #require(model.groups.first { $0.title == "Subagents" })
+            #expect(batch.countsText == "Running 1 · Completed 1")
+            let standalone = try #require(model.groups.first { $0.title == "Collect logs" },
+                "The standalone command keeps its own row: \(model.groups.map(\.title))")
+            #expect(!standalone.isGroup)
             // Agents and commands are never summed into one background-work total.
-            #expect(!lines.contains { normalized($0).contains("running2") }, "Rendered rows: \(lines)")
+            #expect(model.groups.count == 2)
+            #expect(!model.groups.contains { $0.countsText.contains("Running 2") })
+            expectRowsMounted(host, model)
         }
     }
 
@@ -100,14 +102,14 @@ struct PickyRunningTaskFooterTests {
             let fixture = Fixture(routesProtocolEvents: true)
             try fixture.installGroup(["verifier", "reviewer"])
             let host = makeExpandedHost(fixture)
-            let started = try renderedLines(host)
-            #expect(started.contains { $0.contains("verifier") }, "Rendered rows: \(started)")
+            let started = try footerModel(fixture)
+            #expect(started.groups.first?.children.map(\.title) == ["verifier", "reviewer"])
 
             fixture.finish(child: 2, execution: .succeeded)
             try fixture.routeDetail()
             host.layoutSubtreeIfNeeded()
-            let partial = try renderedLines(host)
-            #expect(countsLine(partial, "running1", "completed1") != nil, "Rendered rows: \(partial)")
+            let partial = try footerModel(fixture)
+            #expect(partial.groups.first?.countsText == "Running 1 · Completed 1")
 
             // Every execution finished, but the result has not reached the agent yet.
             fixture.finish(child: 1, execution: .succeeded)
@@ -117,12 +119,14 @@ struct PickyRunningTaskFooterTests {
             try fixture.routeDetail()
             try fixture.routeSummary(PickyAsyncTaskShelfFixtures.summary(active: 0, pending: 1))
             host.layoutSubtreeIfNeeded()
-            let processing = try renderedLines(host)
-            #expect(processing.contains { normalized($0).contains("processingresult") },
-                "Rendered rows: \(processing)")
-            #expect(countsLine(processing, "completed2") != nil, "Rendered rows: \(processing)")
-            #expect(processing.contains { $0.contains("verifier") } &&
-                processing.contains { $0.contains("reviewer") }, "Rendered rows: \(processing)")
+            let processing = try footerModel(fixture)
+            let group = try #require(processing.groups.first)
+            #expect(group.result == .processing)
+            let result = try #require(group.result)
+            #expect(L10n.t(result.labelKey) == "Processing result")
+            #expect(processing.status.text == "Processing result")
+            #expect(group.countsText == "Completed 2")
+            #expect(group.children.map(\.title) == ["verifier", "reviewer"])
             #expect(host.fittingSize.height >= 28, "Result handling keeps the footer open")
 
             fixture.session.completionTickets = [PickyAsyncTaskShelfFixtures.ticket(
@@ -130,6 +134,7 @@ struct PickyRunningTaskFooterTests {
             try fixture.routeDetail()
             try fixture.routeSummary(PickyAsyncTaskShelfFixtures.summary(active: 0))
             host.layoutSubtreeIfNeeded()
+            #expect(PickyBackgroundWorkFooterPresentation.model(for: fixture.store) == nil)
             #expect(host.fittingSize.height == 0, "Handled work leaves no footer and no padding")
         }
     }
@@ -150,15 +155,17 @@ struct PickyRunningTaskFooterTests {
             fixture.session.completionTickets = [PickyAsyncTaskShelfFixtures.ticket(old, state: .handled)]
             fixture.session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: 1, attention: 1)
             try fixture.publish()
-            let lines = try renderedLines(makeExpandedHost(fixture))
-            let text = lines.joined(separator: "\n")
-            #expect(text.contains("Collect daemon logs"), "Rendered rows: \(lines)")
-            #expect(!lines.contains { normalized($0).contains("subagents") },
-                "A handled older failure must not reappear: \(lines)")
-            #expect(!lines.contains { $0.localizedCaseInsensitiveContains("Failed") },
-                "A handled older failure must not reappear: \(lines)")
+            let host = makeExpandedHost(fixture)
+            let model = try footerModel(fixture)
+            #expect(model.groups.map(\.title) == ["Collect daemon logs"])
+            let text = allText(model)
+            #expect(!text.localizedCaseInsensitiveContains("Failed"), "A handled older failure must not reappear: \(text)")
+            #expect(!text.contains("Subagents"), "A handled older failure must not reappear: \(text)")
             // The daemon's own unresolved attention still has to reach the user.
-            #expect(text.localizedCaseInsensitiveContains("needs attention"), "Rendered rows: \(lines)")
+            #expect(model.note == .attention)
+            let note = try #require(model.note)
+            #expect(L10n.t(note.key).localizedCaseInsensitiveContains("needs attention"))
+            expectRowsMounted(host, model)
         }
     }
 
@@ -175,15 +182,19 @@ struct PickyRunningTaskFooterTests {
                 try #require(fixture.session.asyncTasks?.first), state: .unknown)]
             fixture.session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: 0, attention: 1)
             try fixture.publish()
-            let lines = try renderedLines(makeExpandedHost(fixture))
-            #expect(countsLine(lines, "completed2") != nil, "Rendered rows: \(lines)")
-            #expect(lines.contains { $0.localizedCaseInsensitiveContains("Failed") },
-                "The invocation failure must not hide behind finished agents: \(lines)")
-            // The batch root is reported as a state, never as one more agent.
-            #expect(countsLine(lines, "failed1") == nil, "Rendered rows: \(lines)")
-            #expect(lines.contains { normalized($0).contains("verification") }, "Rendered rows: \(lines)")
-            #expect(!lines.contains { $0.lowercased().contains("stop") || $0.lowercased().contains("details") },
-                "Rendered rows: \(lines)")
+            let host = makeExpandedHost(fixture)
+            let model = try footerModel(fixture)
+            let group = try #require(model.groups.first)
+            #expect(group.countsText == "Completed 2")
+            // The batch root is reported as a state beside the counts, never as one more agent.
+            #expect(group.rootIssue == .failed, "The invocation failure must not hide behind finished agents")
+            #expect(L10n.t(PickyBackgroundWorkState.failed.labelKey) == "Failed")
+            #expect(!group.countsText.contains("Failed"))
+            #expect(group.children.count == 2)
+            #expect(group.result == .unverified)
+            let result = try #require(group.result)
+            #expect(L10n.t(result.labelKey) == "Result delivery needs verification")
+            expectRowsMounted(host, model)
         }
     }
 
@@ -200,8 +211,7 @@ struct PickyRunningTaskFooterTests {
             fixture.session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: 0, pending: 1)
             try fixture.publish()
             let host = makeExpandedHost(fixture)
-            let initial = try renderedLines(host)
-            #expect(durations(initial) == ["1:30"], "Rendered rows: \(initial)")
+            #expect(durations(try footerModel(fixture)) == ["1:30"])
 
             // An unrelated lifecycle update bumps updatedAt; a finished duration must not move.
             for index in fixture.session.asyncTasks?.indices ?? (0..<0) {
@@ -210,15 +220,13 @@ struct PickyRunningTaskFooterTests {
             }
             try fixture.publish()
             host.layoutSubtreeIfNeeded()
-            let refreshed = try renderedLines(host)
-            #expect(durations(refreshed) == ["1:30"], "Rendered rows: \(refreshed)")
+            #expect(durations(try footerModel(fixture)) == ["1:30"])
 
             // Corrupt provider metadata is discarded, not rendered or converted.
             fixture.session.asyncTasks?[1].details?["elapsedMs"] = .number(1e25)
             try fixture.publish()
             host.layoutSubtreeIfNeeded()
-            let corrupted = try renderedLines(host)
-            #expect(durations(corrupted).isEmpty, "Rendered rows: \(corrupted)")
+            #expect(durations(try footerModel(fixture)).isEmpty)
             #expect(host.fittingSize.height >= 28, "The work itself stays visible")
         }
     }
@@ -227,18 +235,20 @@ struct PickyRunningTaskFooterTests {
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             let fixture = Fixture()
             try fixture.installGroup(["verifier"])
-            let host = makeExpandedHost(fixture)
-            let queued = try renderedLines(host)
             // `createdAt` includes reservation and queue wait, so it is not a start.
-            #expect(durations(queued).isEmpty, "Rendered rows: \(queued)")
+            #expect(rowTimings(try footerModel(fixture)) == [PickyBackgroundWorkTiming.none])
 
             let formatter = ISO8601DateFormatter()
             fixture.session.asyncTasks?[1].details?["startedAt"] =
                 .string(formatter.string(from: Date(timeIntervalSinceNow: -90)))
             try fixture.publish()
-            host.layoutSubtreeIfNeeded()
-            let running = try renderedLines(host)
-            #expect(!durations(running).isEmpty, "Rendered rows: \(running)")
+            let timings = rowTimings(try footerModel(fixture))
+            #expect(timings.count == 1)
+            guard case .elapsed(let since)? = timings.first else {
+                Issue.record("A reported start must produce a live elapsed time: \(timings)")
+                return
+            }
+            #expect(abs(since.timeIntervalSinceNow + 90) < 2)
         }
     }
 
@@ -248,16 +258,15 @@ struct PickyRunningTaskFooterTests {
             try fixture.installGroup(["worker", "reviewer"])
             try fixture.publish(omitted: ["subagentRuns"])
             let host = makeExpandedHost(fixture)
-            let pending = try renderedLines(host)
+            let pending = try footerModel(fixture)
             #expect(host.fittingSize.height >= 28, "Late metadata must not hide running agents")
-            #expect(!pending.joined().contains("Private delegation instructions"), "Rendered rows: \(pending)")
-            #expect(pending.contains { $0.contains("Agent") }, "Unnamed agents stay visible: \(pending)")
+            #expect(!allText(pending).contains("Private delegation instructions"), "Footer text: \(allText(pending))")
+            #expect(pending.groups.first?.children.map(\.title) == ["Agent", "Agent"],
+                "Unnamed agents stay visible")
 
             try fixture.publish()
             host.layoutSubtreeIfNeeded()
-            let named = try renderedLines(host)
-            #expect(named.contains { $0.contains("worker") } && named.contains { $0.contains("reviewer") },
-                "Rendered rows: \(named)")
+            #expect(try footerModel(fixture).groups.first?.children.map(\.title) == ["worker", "reviewer"])
         }
     }
 
@@ -271,23 +280,13 @@ struct PickyRunningTaskFooterTests {
             fixture.session.completionTickets = []
             fixture.session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: 0, unknown: 1, attention: 1)
             try fixture.publish(omitted: ["asyncTasks", "completionTickets"])
-            guard case .loaded(let metadata) = fixture.store.metaStore.metadataState else {
-                Issue.record("Projected metadata is required for the footer")
-                return
-            }
-            let summary = try #require(metadata.asyncWorkSummary)
-            let model = try #require(PickyBackgroundWorkFooterPresentation.model(
-                summary: summary,
-                detail: fixture.store.asyncTaskStore.detailState, runs: { [] },
-                runtimeInstanceId: metadata.agentCycle?.runtimeInstanceId))
+            let model = try footerModel(fixture)
             #expect(model.status.state == .unknown, "Counts alone are not a confirmed failure")
 
             let host = makeExpandedHost(fixture)
             #expect(host.fittingSize.height >= 28, "Canonical attention stays visible without detail")
-            let lines = try renderedLines(host)
-            let text = lines.joined(separator: "\n").lowercased()
-            #expect(text.contains("verification"), "Rendered rows: \(lines)")
-            #expect(!text.contains("failed"), "Rendered rows: \(lines)")
+            #expect(model.status.text == "Status needs verification")
+            #expect(!allText(model).localizedCaseInsensitiveContains("failed"), "Footer text: \(allText(model))")
         }
     }
 
@@ -303,10 +302,9 @@ struct PickyRunningTaskFooterTests {
                     try #require(fixture.session.asyncTasks?.first), state: ticket)]
                 fixture.session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: 0, attention: 1)
                 try fixture.publish()
-                let lines = try renderedLines(makeExpandedHost(fixture))
-                let text = lines.joined(separator: "\n").lowercased()
-                #expect(text.contains(expected), "\(ticket) delivery: \(lines)")
-                #expect(!text.contains(rejected), "\(ticket) delivery: \(lines)")
+                let text = allText(try footerModel(fixture)).lowercased()
+                #expect(text.contains(expected), "\(ticket) delivery: \(text)")
+                #expect(!text.contains(rejected), "\(ticket) delivery: \(text)")
             }
         }
     }
@@ -362,14 +360,14 @@ struct PickyRunningTaskFooterTests {
 
             // Real v2 metadata transactions update the same mounted footer.
             try fixture.routeStatus(.waiting_for_input)
-            let waiting = try renderedLines(host).joined(separator: "\n")
-            #expect(waiting.localizedCaseInsensitiveContains("resume"), "Rendered rows: \(waiting)")
-            #expect(!waiting.localizedCaseInsensitiveContains("handling"), "Rendered rows: \(waiting)")
+            let waiting = allText(try footerModel(fixture))
+            #expect(waiting.localizedCaseInsensitiveContains("resume"), "Footer text: \(waiting)")
+            #expect(!waiting.localizedCaseInsensitiveContains("handling"), "Footer text: \(waiting)")
 
             try fixture.routeStatus(.running)
-            let responding = try renderedLines(host).joined(separator: "\n")
-            #expect(responding.localizedCaseInsensitiveContains("handling"), "Rendered rows: \(responding)")
-            #expect(!responding.localizedCaseInsensitiveContains("resume"), "Rendered rows: \(responding)")
+            let responding = allText(try footerModel(fixture))
+            #expect(responding.localizedCaseInsensitiveContains("handling"), "Footer text: \(responding)")
+            #expect(!responding.localizedCaseInsensitiveContains("resume"), "Footer text: \(responding)")
 
             fixture.session.completionTickets = [PickyAsyncTaskShelfFixtures.ticket(task, state: .handled)]
             try fixture.routeDetail()
@@ -380,9 +378,11 @@ struct PickyRunningTaskFooterTests {
         }
     }
 
+    private static let expandedListHeight: CGFloat = 180
+
     private func makeExpandedHost(_ fixture: Fixture) -> NSHostingView<some View> {
         let host = makeHost(PickyRunningTaskFooterView(store: fixture.store,
-            maxListHeight: 180, initiallyExpanded: true).frame(width: 422))
+            maxListHeight: Self.expandedListHeight, initiallyExpanded: true).frame(width: 422))
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
         return host
@@ -397,8 +397,8 @@ struct PickyRunningTaskFooterTests {
         return host
     }
 
-    /// Production localization root plus an opaque backdrop, so rendered text is
-    /// readable for the OCR assertions in either system appearance.
+    /// Production localization root plus an opaque backdrop, so the host renders
+    /// the same in either system appearance.
     struct LocalizedFooterTestRoot<Content: View>: View {
         let content: Content
 
@@ -407,38 +407,54 @@ struct PickyRunningTaskFooterTests {
         }
     }
 
-    private func renderedLines(_ host: NSView) throws -> [String] {
-        host.setFrameSize(host.fittingSize)
+    /// The model the mounted footer renders, built through the production path.
+    private func footerModel(_ fixture: Fixture) throws -> PickyBackgroundWorkFooterModel {
+        try #require(PickyBackgroundWorkFooterPresentation.model(for: fixture.store),
+            "The footer must be visible for this state")
+    }
+
+    /// Every row is at least 28pt, so the mounted list can never be shorter than
+    /// its rows (up to the list's own scroll cap) plus the header.
+    private func expectRowsMounted(_ host: NSView, _ model: PickyBackgroundWorkFooterModel) {
+        let rows = model.groups.reduce(0) { total, group in
+            total + (group.isGroup ? 1 + group.children.count : 1) + (group.result == nil ? 0 : 1)
+        } + (model.note == nil ? 0 : 1)
         host.layoutSubtreeIfNeeded()
-        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        let recognition = VNRecognizeTextRequest()
-        recognition.recognitionLevel = .accurate
-        recognition.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([recognition])
-        return (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        let minimum = 28 + min(CGFloat(rows) * 28, Self.expandedListHeight)
+        #expect(host.fittingSize.height >= minimum, "\(rows) rows must all be mounted")
     }
 
-    /// A single work row can never carry two different state tallies, so requiring
-    /// every token on one line identifies the group summary without guessing.
-    private func countsLine(_ lines: [String], _ tokens: String...) -> String? {
-        lines.first { line in tokens.allSatisfy { normalized(line).contains($0) } }
-    }
-
-    private func durations(_ lines: [String]) -> [String] {
-        let pattern = try? NSRegularExpression(pattern: "\\d+:\\d{2}")
-        return lines.flatMap { line -> [String] in
-            let range = NSRange(line.startIndex..., in: line)
-            return (pattern?.matches(in: line, range: range) ?? []).compactMap {
-                Range($0.range, in: line).map { String(line[$0]) }
+    /// Every string the footer shows for this model, in English: header status,
+    /// group lines, row titles and state labels, result and note rows.
+    private func allText(_ model: PickyBackgroundWorkFooterModel) -> String {
+        var lines = [model.status.text]
+        for group in model.groups {
+            lines.append(group.title)
+            lines.append(group.countsText)
+            if let issue = group.rootIssue { lines.append(L10n.t(issue.labelKey)) }
+            if !group.isGroup { lines.append(L10n.t(group.state.labelKey)) }
+            for child in group.children {
+                lines.append(child.title)
+                lines.append(L10n.t(child.state.labelKey))
             }
+            if let result = group.result { lines.append(L10n.t(result.labelKey)) }
+        }
+        if let note = model.note { lines.append(L10n.t(note.key)) }
+        return lines.joined(separator: "\n")
+    }
+
+    private func rowTimings(_ model: PickyBackgroundWorkFooterModel) -> [PickyBackgroundWorkTiming] {
+        model.groups.flatMap { group in
+            group.isGroup ? group.children.map(\.timing) : [group.timing]
         }
     }
 
-    // OCR varies the glyph for the interpunct and multiplication, not the names or counts.
-    private func normalized(_ text: String) -> String {
-        text.lowercased().replacingOccurrences(of: "×", with: "x")
-            .filter { !$0.isWhitespace && !["·", "•", ".", ":", "-"].contains($0) }
+    /// Finished durations the footer prints, such as "1:30".
+    private func durations(_ model: PickyBackgroundWorkFooterModel) -> [String] {
+        rowTimings(model).compactMap { timing in
+            guard case .fixed(let interval) = timing else { return nil }
+            return PickyBackgroundWorkFooterPresentation.durationText(interval)
+        }
     }
 
     @MainActor private final class Fixture {

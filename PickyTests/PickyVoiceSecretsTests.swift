@@ -92,20 +92,22 @@ struct PickyVoiceSecretsTests {
         #expect(BuddyTranscriptionProviderFactory.makeOpenAISTTConfiguration(settings: settings, environment: [:], secretStore: keychain).apiKey == nil)
     }
 
-    /// After a downgrade an older build writes a re-entered key to the file;
-    /// it is the newest one the user typed.
-    @Test func aKeyLeftInSettingsJSONReplacesTheKeychainOne() async throws {
+    /// The Keychain is the one source of truth: a key left in settings.json (a
+    /// rewrite that failed, a restored backup) never replaces one saved since,
+    /// and only fills an account the Keychain has no key for.
+    @Test func aKeyInTheKeychainWinsOverOneLeftInSettingsJSON() async throws {
         let (settingsStore, root) = try makeSettingsStore()
         defer { try? FileManager.default.removeItem(at: root) }
-        try writeSettingsWithKeys(settingsStore, root: root, keys: ["openAISTTAPIKey": "sk-new"])
+        try writeSettingsWithKeys(settingsStore, root: root, keys: ["openAISTTAPIKey": "sk-stale", "elevenLabsTTSAPIKey": "el-tts"])
         let keychain = PickyInMemorySecretStore()
-        keychain.setSecret("sk-old", for: .openAISTTAPIKey)
+        keychain.setSecret("sk-saved", for: .openAISTTAPIKey)
 
         await moveKeys(settingsStore, keychain: keychain)
 
         let file = try settingsFile(settingsStore)
-        #expect(keychain.secret(for: .openAISTTAPIKey) == "sk-new")
-        #expect(!file.contains("sk-new"))
+        #expect(keychain.secret(for: .openAISTTAPIKey) == "sk-saved")
+        #expect(keychain.secret(for: .elevenLabsTTSAPIKey) == "el-tts")
+        #expect(!file.contains("sk-stale"))
     }
 
     /// Any settings write drops the keys, since `PickySettings` has no field

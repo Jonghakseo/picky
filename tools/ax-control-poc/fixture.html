@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AXPOC count=0</title>
+<style>body{font:16px -apple-system;margin:24px} #page2{display:none}</style>
+</head>
+<body>
+<div id="page1">
+  <h1>AX PoC fixture</h1>
+  <button id="inc" onclick="bump()">Increment</button>
+  <label>Email <input id="email" type="text" placeholder="you@example.com" oninput="sync()"></label>
+  <label><input id="agree" type="checkbox" onchange="sync()"> Agree</label>
+  <select id="plan" aria-label="Plan" onchange="sync()"><option>Free</option><option>Pro</option></select>
+  <a href="#next" id="go" onclick="setTimeout(next, 1200)">Continue</a>
+  <div role="button" tabindex="0" id="divbtn" onclick="bump()">Custom div button</div>
+</div>
+<div id="page2"><h1>Welcome aboard</h1></div>
+<script>
+let count = 0;
+function render(){
+  const email = document.getElementById('email').value;
+  const agree = document.getElementById('agree').checked;
+  const plan = document.getElementById('plan').value;
+  document.title = `AXPOC count=${count} email=${email} agree=${agree} plan=${plan}`;
+}
+function bump(){ count++; render(); }
+function sync(){ render(); }
+function next(){ document.getElementById('page1').style.display='none'; document.getElementById('page2').style.display='block'; }
+</script>
+</body>
+</html>

@@ -557,6 +557,80 @@ function checkPiSdkImportBoundaryFixtures() {
   }
 }
 
+// The Host (`agentd/src/host/`) starts and stops daemons; it never runs a Pi session. It must stay a
+// small process that loads in milliseconds and keeps working while a Pi runtime is broken, so it may
+// not import the Pi SDK, the runtime adapters, or the composition root that wires them together.
+// Every import form counts, type-only ones too; the check resolves relative specifiers, so
+// `../runtime/x.js` and `../../src/runtime/x.js` are both caught.
+function moduleSpecifiers(source) {
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const specifiers = [];
+  for (const pattern of [IMPORT_STATEMENT_PATTERN, REEXPORT_STATEMENT_PATTERN]) {
+    for (const match of text.matchAll(pattern)) specifiers.push(match[3]);
+  }
+  for (const match of text.matchAll(SIDE_EFFECT_IMPORT_PATTERN)) specifiers.push(match[1]);
+  for (const match of text.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) specifiers.push(match[1]);
+  for (const match of text.matchAll(/\brequire\s*\(\s*["']([^"']+)["']\s*\)/g)) specifiers.push(match[1]);
+  return specifiers;
+}
+
+/// The forbidden module a Host file imports, or undefined. `relativeFile` is repo-relative.
+function hostForbiddenImport(source, relativeFile) {
+  for (const specifier of moduleSpecifiers(source)) {
+    if (specifier.startsWith("@earendil-works/")) return specifier;
+    if (!specifier.startsWith(".")) continue;
+    const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(relativeFile), specifier));
+    if (resolved === "agentd/src/runtime" || resolved.startsWith("agentd/src/runtime/")) return specifier;
+    if (/^agentd\/src\/bootstrap(?:\.[cm]?[jt]s)?$/.test(resolved)) return specifier;
+  }
+  return undefined;
+}
+
+function checkHostImportBoundary() {
+  for (const file of walk("agentd/src/host", (candidate) => /\.[cm]?ts$/.test(candidate))) {
+    const specifier = hostForbiddenImport(fs.readFileSync(file, "utf8"), rel(file));
+    if (!specifier) continue;
+    addError(
+      `${rel(file)} imports ${specifier}. The Host (agentd/src/host/) must not depend on the Pi SDK, agentd/src/runtime/, or agentd/src/bootstrap.ts; keep it a daemon supervisor that works while a Pi runtime is broken.`,
+    );
+  }
+}
+
+function checkHostImportBoundaryFixtures() {
+  const file = "agentd/src/host/supervisor.ts";
+  const blocked = [
+    'import { PiRuntime } from "../runtime/pi-sdk-runtime.js";',
+    'import type { RuntimeEvent } from "../runtime/types.js";',
+    'import { composeAgentdServices } from "../bootstrap.js";',
+    'import { composeAgentdServices } from "../bootstrap";',
+    'const { composeAgentdServices } = await import("../bootstrap.js");',
+    'const runtime = require("../runtime/types.js");',
+    'export { RuntimeEvent } from "../runtime/types.js";',
+    'import "../runtime/extension-ui-bridge.js";',
+    'import { defineTool } from "@earendil-works/pi-coding-agent";',
+    'const sdk = await import("@earendil-works/pi-ai");',
+    'import { x } from "../../src/runtime/types.js";',
+    'import { x } from "./../runtime/x.js";',
+  ];
+  const allowed = [
+    'import { isAuthorized } from "../auth.js";',
+    'import { CommandBaseSchema } from "../protocol-base.js";',
+    'import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";',
+    'import { WebSocketServer } from "ws";',
+    'import { buildChildEnvironment } from "./environment.js";',
+    'import { bootstrapHelper } from "./bootstrap-helper.js";',
+    'import { x } from "../runtime-notes.js";',
+    '// import { composeAgentdServices } from "../bootstrap.js";',
+    '/** Never import ../runtime/types.js here. */',
+  ];
+  for (const fixture of blocked) {
+    if (!hostForbiddenImport(fixture, file)) addError(`Host import boundary self-test failed to block: ${fixture}`);
+  }
+  for (const fixture of allowed) {
+    if (hostForbiddenImport(fixture, file)) addError(`Host import boundary self-test incorrectly blocked: ${fixture}`);
+  }
+}
+
 // A feature slice (`agentd/src/features/<slice>/`) owns its wire schema, its
 // command handlers, and the services that have no other owner. It must not pull
 // the session supervisor in as a value: supervisor capabilities arrive through a
@@ -1526,6 +1600,8 @@ function main() {
     checkPiSdkImportBoundary();
     checkFeatureSliceSupervisorBoundaryFixtures();
     checkFeatureSliceSupervisorBoundary();
+    checkHostImportBoundaryFixtures();
+    checkHostImportBoundary();
     checkInteractionReducerMutationBoundary();
     checkSecretCodingKeys();
     checkSessionProjectionRules();

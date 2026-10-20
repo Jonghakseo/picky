@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { buildChildEnvironment } from "./environment.js";
+
+/** What the app builds for the primary (`applyPrimaryEnvironment` + `baseLaunchEnvironment`). */
+const primaryEnvironment: NodeJS.ProcessEnv = {
+  PATH: "/Users/me/.pi/agent/bin:/usr/bin:/bin",
+  HOME: "/Users/me",
+  PICKY_AGENTD_MODE: "primary",
+  PICKY_AGENTD_PORT: "17631",
+  PICKY_AGENTD_TOKEN: "token",
+  PICKY_AGENTD_PARENT_PID: "4242",
+  PICKY_AGENTD_RUNTIME: "mock",
+  PICKY_APP_SUPPORT_DIR: "/tmp/support",
+  PICKY_DEFAULT_CWD: "/Users/me/work",
+  PICKY_MAIN_AGENT_CWD: "/Users/me/work",
+  PICKY_MAIN_AGENT_THINKING_LEVEL: "medium",
+  PICKY_MAIN_AGENT_MODEL: "provider/main",
+  PICKY_MAIN_AGENT_DISPLAY_NAME: "Pickle",
+  PICKY_PICKLE_MODEL: "provider/launch-time",
+  PICKY_PICKLE_THINKING_LEVEL: "low",
+  PICKY_PI_BINARY_PATH: "/launch/time/pi",
+  PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "1",
+  PI_CODING_AGENT_DIR: "/Users/me/.pi/agent",
+  PICKY_AGENTD_PRIMARY_URL: "ws://127.0.0.1:1",
+};
+
+const launch = { piCodingAgentDir: "/Users/me/.pi/agent", archivedPickleAutoDelete: false };
+
+describe("child environment", () => {
+  it("switches to child mode for one session and drops the primary-only values", () => {
+    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "session-1", cwd: "/work/a", launch });
+    expect(env.PICKY_AGENTD_MODE).toBe("child");
+    expect(env.PICKY_AGENTD_SESSION_ID).toBe("session-1");
+    expect(env.PICKY_AGENTD_SESSION_CWD).toBe("/work/a");
+    for (const key of [
+      "PICKY_AGENTD_PORT", "PICKY_AGENTD_PRIMARY_URL", "PICKY_DEFAULT_CWD", "PICKY_MAIN_AGENT_CWD",
+      "PICKY_MAIN_AGENT_THINKING_LEVEL", "PICKY_MAIN_AGENT_MODEL", "PICKY_MAIN_AGENT_DISPLAY_NAME",
+    ]) {
+      expect(env[key], key).toBeUndefined();
+    }
+  });
+
+  it("keeps everything else the app gave the Host, without touching the Host's own object", () => {
+    const before = { ...primaryEnvironment };
+    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch });
+    expect(env.PICKY_AGENTD_TOKEN).toBe("token");
+    expect(env.PICKY_AGENTD_PARENT_PID).toBe("4242");
+    expect(env.PICKY_AGENTD_RUNTIME).toBe("mock");
+    expect(env.PICKY_APP_SUPPORT_DIR).toBe("/tmp/support");
+    expect(env.HOME).toBe("/Users/me");
+    expect(primaryEnvironment).toEqual(before);
+  });
+
+  it("takes archived-Pickle deletion from the spawn command, never from the launch-time value", () => {
+    expect(primaryEnvironment.PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("1");
+    expect(buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, archivedPickleAutoDelete: false } }).PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("0");
+    expect(buildChildEnvironment({ ...primaryEnvironment, PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "0" }, { sessionId: "s", cwd: "/w", launch: { ...launch, archivedPickleAutoDelete: true } }).PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("1");
+  });
+
+  it("sets or removes the Pickle model and thinking level per spawn", () => {
+    const set = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, pickleModel: "  provider/fresh  ", pickleThinkingLevel: "high" } });
+    expect(set.PICKY_PICKLE_MODEL).toBe("provider/fresh");
+    expect(set.PICKY_PICKLE_THINKING_LEVEL).toBe("high");
+    const removed = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, pickleModel: "   " } });
+    expect(removed.PICKY_PICKLE_MODEL).toBeUndefined();
+    expect(removed.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
+  });
+
+  it("sets or removes the Pi binary path per spawn", () => {
+    expect(buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, piBinaryPath: "/fresh/pi" } }).PICKY_PI_BINARY_PATH).toBe("/fresh/pi");
+    expect(buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch }).PICKY_PI_BINARY_PATH).toBeUndefined();
+  });
+
+  it("puts the spawn's Pi agent directory first on PATH in place of the launch-time Pi bin", () => {
+    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, piCodingAgentDir: "/other/agent" } });
+    expect(env.PI_CODING_AGENT_DIR).toBe("/other/agent");
+    expect(env.PATH).toBe("/other/agent/bin:/usr/bin:/bin");
+  });
+
+  it("leaves PATH order alone when the agent directory did not change", () => {
+    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch });
+    expect(env.PATH).toBe("/Users/me/.pi/agent/bin:/usr/bin:/bin");
+  });
+
+  it("builds a PATH from nothing when the Host had none", () => {
+    const { PATH: _path, ...withoutPath } = primaryEnvironment;
+    const env = buildChildEnvironment(withoutPath, { sessionId: "s", cwd: "/w", launch });
+    expect(env.PATH).toBe("/Users/me/.pi/agent/bin");
+  });
+});

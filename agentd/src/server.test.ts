@@ -72,6 +72,20 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
+  it("tells a Host which process answered, so it can verify a daemon before adopting it", async () => {
+    const plain = await connectWithHello();
+    expect(plain.hello).not.toHaveProperty("instance");
+    plain.ws.close();
+
+    await server.stop();
+    const instance = { pid: 4242, mode: "child" as const, sessionId: "session-1" };
+    server = new AgentdServer({ port: 0, token: "test-token", supervisor, instance });
+    port = await server.start();
+    const identified = await connectWithHello();
+    expect(identified.hello).toMatchObject({ type: "hello", serverName: "picky-agentd", instance });
+    identified.ws.close();
+  });
+
   it("returns a structured unavailable result when Hub statistics are requested from a daemon without the primary service", async () => {
     const { ws } = await connectWithHello();
     ws.send(JSON.stringify({ id: "cmd-hub-unavailable", protocolVersion: PROTOCOL_VERSION, type: "getHubStatistics" }));

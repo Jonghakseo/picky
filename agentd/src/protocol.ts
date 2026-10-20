@@ -3,7 +3,7 @@ import { AgentCycleSchema, AsyncWorkSummarySchema, AsyncTaskSchema, CompletionTi
 import { ANNOTATION_TEXT_MAX_LENGTH } from "./domain/annotation-validation.js";
 import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
-import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
+import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
 import { coreSettingsCommandSchemas, coreSettingsEventSchemas } from "./features/core-settings/schema.js";
@@ -163,6 +163,7 @@ export const PickyMainAgentStateSchema = z.object({
 export type PickyMainAgentState = z.infer<typeof PickyMainAgentStateSchema>;
 
 export { ThinkingLevelSchema, type ThinkingLevel } from "./protocol-base.js";
+export { DaemonInstanceSchema, type DaemonInstance } from "./protocol-base.js";
 export const ModelCycleDirectionSchema = z.enum(["forward", "backward"]);
 export type ModelCycleDirection = z.infer<typeof ModelCycleDirectionSchema>;
 const PickySlashCommandSourceSchema = z.enum(["extension", "prompt", "skill", "builtin"]);
@@ -991,7 +992,7 @@ export const PickySessionProjectionBootstrapCompleteEventSchema = EventBaseSchem
 export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({ type: z.literal("asyncTaskCommandResult"), result: AsyncTaskCommandResultSchema }),
   EventBaseSchema.extend({ type: z.literal("asyncControlContext"), requiresArchiveChoice: z.boolean().optional(), noRuntimeOwner: z.boolean().optional(), archiveIntentId: z.string().optional(), releasePrepared: ReleaseApprovalSchema.optional(), requestId: z.string(), sessionId: z.string(), daemonInstanceId: z.string(), runtimeInstanceId: z.string().optional(), workRevision: z.number().int().nonnegative(), controlGeneration: z.number().int().nonnegative(), admissionState: z.enum(["open", "closing", "closed"]), tracking: z.enum(["ready", "reconciling", "unsupported"]), expectedProviders: z.array(z.string()), readyProviders: z.array(z.string()) }),
-  EventBaseSchema.extend({ type: z.literal("hello"), serverName: z.literal("picky-agentd"), supportedProtocolVersions: z.array(z.string()) }),
+  EventBaseSchema.extend({ type: z.literal("hello"), serverName: z.literal("picky-agentd"), supportedProtocolVersions: z.array(z.string()), instance: DaemonInstanceSchema.optional() }),
   EventBaseSchema.extend({
     type: z.literal("quickReply"),
     contextId: z.string(),

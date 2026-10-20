@@ -1,0 +1,127 @@
+import { dirname, extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseParentPid, startParentExitWatcher } from "../parent-watchdog.js";
+import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
+import { planAdoption } from "./adoption.js";
+import { probeDaemonInstance } from "./daemon-probe.js";
+import { logHost, writeHostStdout } from "./log.js";
+import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
+import { RegistryStore, registryPath } from "./registry.js";
+import { HostServer } from "./server.js";
+import { HostSupervisor } from "./supervisor.js";
+
+/**
+ * The Host: a small Node process that owns daemon lifecycle (docs/multi-platform-plan.md 6.3). It
+ * is launched with the environment the app builds for the primary, starts the primary with it
+ * unchanged, derives each Pickle child's environment from it, and records what it started so a
+ * restarted Host can adopt daemons that kept running.
+ *
+ * It never loads the Pi SDK. Daemons keep watching the app pid themselves, so a Host crash does not
+ * stop a running Pickle.
+ */
+const SHUTDOWN_DEADLINE_MS = 45_000;
+
+const env = process.env;
+const token = env.PICKY_AGENTD_TOKEN ?? "";
+if (!token) throw new Error("PICKY_AGENTD_TOKEN is required");
+const appSupportDir = env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ env });
+const parentPid = parseParentPid(env.PICKY_AGENTD_PARENT_PID);
+const hostPort = parseHostPort(env.PICKY_HOST_PORT);
+
+// Resolved next to this module: `src/index.ts` under tsx, `dist/index.js` when built.
+const daemonEntry = join(dirname(fileURLToPath(import.meta.url)), "..", `index${extname(fileURLToPath(import.meta.url))}`);
+const registry = new RegistryStore(registryPath(appSupportDir));
+const recorded = registry.read();
+
+let server: HostServer | undefined;
+const supervisor = new HostSupervisor({
+  launcher: new NodeDaemonLauncher(daemonEntry),
+  baseEnvironment: env,
+  persist: (state) => registry.write(state),
+  announcePrimaryReady: (port) => writeHostStdout(`picky-agentd listening on 127.0.0.1:${port}`),
+  log: logHost,
+  hostPid: process.pid,
+  parentPid,
+  initialGenerations: recorded?.generations,
+  onChildExited: (event) => server?.broadcastChildExit(event),
+  onPrimaryExited: (exit) => {
+    // Children stay up and stay registered. Exiting with the primary's own code lets the Swift
+    // launcher's restart, backoff, and failure classification apply as they do today.
+    const exitCode = exit.code ?? 1;
+    logHost("primary exited, host exiting", { exitCode });
+    void server?.stop().finally(() => process.exit(exitCode));
+  },
+});
+// Commands wait for this: until recorded daemons are adopted (or terminated), the Host does not know
+// which sessions already have a child.
+let finishAdoption!: () => void;
+const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; });
+server = new HostServer({ port: hostPort, token, supervisor, ready: adoptionDone });
+
+let shuttingDown = false;
+const parentWatcher = startParentExitWatcher({
+  parentPid,
+  onParentExit: () => void shutdown(),
+  log: logHost,
+});
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void shutdown());
+
+const boundPort = await server.start();
+logHost("startup", { port: boundPort, parentPid, appSupportDir });
+// The app reads this line to learn where to reach the Host; the primary's own listening line follows.
+writeHostStdout(`picky-host listening on 127.0.0.1:${boundPort}`);
+
+try {
+  await adoptRecordedDaemons();
+} finally {
+  finishAdoption();
+}
+// An adopted primary is already running from before a Host restart; otherwise start one. A primary
+// that never became ready has been terminated by now, so the port it held is free.
+if (!shuttingDown && !supervisor.hasPrimary()) supervisor.startPrimary();
+
+async function adoptRecordedDaemons(): Promise<void> {
+  if (!recorded) return;
+  const decisions = await planAdoption(recorded, { parentPid }, {
+    isPidAlive,
+    probeInstance: (entry) => probeDaemonInstance({ port: entry.port, token }),
+    isDaemonProcess: (pid) => isDaemonProcess(pid, daemonEntry),
+  });
+  const terminations: Promise<void>[] = [];
+  for (const decision of decisions) {
+    if (decision.action === "terminate") {
+      if (!shuttingDown) terminations.push(supervisor.terminateUnadopted(decision.entry));
+      continue;
+    }
+    if (decision.action === "drop") {
+      logHost("recorded daemon dropped", { role: decision.entry.role, pid: decision.entry.pid, reason: decision.reason });
+      continue;
+    }
+    if (shuttingDown) continue;
+    if (decision.entry.role === "primary") supervisor.adoptPrimary(decision.entry);
+    else supervisor.adoptChild(decision.entry);
+  }
+  // A session must not get a new child while its unready one is still exiting.
+  await Promise.all(terminations);
+}
+
+async function shutdown(): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  parentWatcher?.stop();
+  // The daemons see the app pid go away too and exit on their own; this only makes it orderly.
+  // Children get 10 s and the primary 15 s before SIGKILL; this is the last resort after that.
+  const forceExit = setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS);
+  forceExit.unref();
+  logHost("shutting down");
+  await supervisor.shutdown();
+  await server?.stop();
+  process.exit(0);
+}
+
+function parseHostPort(value: string | undefined): number {
+  const trimmed = value?.trim();
+  if (trimmed === undefined || trimmed === "") return 0;
+  if (!/^[0-9]+$/.test(trimmed) || Number(trimmed) > 65535) throw new Error(`Invalid PICKY_HOST_PORT: ${JSON.stringify(value)}`);
+  return Number(trimmed);
+}

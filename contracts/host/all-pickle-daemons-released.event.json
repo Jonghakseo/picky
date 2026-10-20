@@ -1,0 +1,11 @@
+{
+  "id": "host-event-released-all-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:00.000Z",
+  "type": "allPickleDaemonsReleased",
+  "commandId": "host-cmd-release-all-001",
+  "released": [
+    { "sessionId": "session-1", "generation": 2 },
+    { "sessionId": "session-2", "generation": 1 }
+  ]
+}

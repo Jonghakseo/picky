@@ -1,0 +1,10 @@
+{
+  "id": "host-event-spawned-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:00.000Z",
+  "type": "pickleDaemonSpawned",
+  "commandId": "host-cmd-spawn-001",
+  "sessionId": "session-1",
+  "generation": 2,
+  "port": 51234
+}

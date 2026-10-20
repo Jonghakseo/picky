@@ -1,0 +1,14 @@
+{
+  "id": "host-cmd-spawn-001",
+  "protocolVersion": "2026-08-25",
+  "type": "spawnPickleDaemon",
+  "sessionId": "session-1",
+  "cwd": "/Users/example/work/picky",
+  "launch": {
+    "piCodingAgentDir": "/Users/example/.pi/agent",
+    "piBinaryPath": "/usr/local/bin/pi",
+    "archivedPickleAutoDelete": false,
+    "pickleModel": "anthropic/claude-sonnet",
+    "pickleThinkingLevel": "high"
+  }
+}

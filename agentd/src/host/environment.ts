@@ -1,0 +1,74 @@
+import path from "node:path";
+
+/**
+ * Per-spawn values the Swift pool used to read fresh for every child
+ * (`PickyAgentDaemonPool.spawnChild` reading settings). They travel on the spawn command so the
+ * Host never falls back to its launch-time copy: `archivedPickleAutoDelete` in particular enables
+ * irreversible deletion, so a stale "1" must not survive a settings change.
+ */
+export interface PickleDaemonLaunch {
+  piCodingAgentDir: string;
+  piBinaryPath?: string | undefined;
+  archivedPickleAutoDelete: boolean;
+  pickleModel?: string | undefined;
+  pickleThinkingLevel?: string | undefined;
+}
+
+export interface ChildEnvironmentRequest {
+  sessionId: string;
+  cwd: string;
+  launch: PickleDaemonLaunch;
+}
+
+const CHILD_REMOVED_KEYS = [
+  "PICKY_AGENTD_PRIMARY_URL",
+  // Children always bind an OS-assigned port and never run main-agent code.
+  "PICKY_AGENTD_PORT",
+  "PICKY_DEFAULT_CWD",
+  "PICKY_MAIN_AGENT_CWD",
+  "PICKY_MAIN_AGENT_THINKING_LEVEL",
+  "PICKY_MAIN_AGENT_MODEL",
+  "PICKY_MAIN_AGENT_DISPLAY_NAME",
+] as const;
+
+/**
+ * The environment of one child daemon, derived from the environment the Host was launched with
+ * (the one the app builds for the primary). Mirrors `applyChildEnvironment`,
+ * `applyPickleAgentEnvironment`, and the per-child half of `baseLaunchEnvironment` in
+ * `Picky/PickyAgentDaemonLauncher.swift`.
+ */
+export function buildChildEnvironment(base: NodeJS.ProcessEnv, request: ChildEnvironmentRequest): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base };
+  env.PICKY_AGENTD_MODE = "child";
+  env.PICKY_AGENTD_SESSION_ID = request.sessionId;
+  env.PICKY_AGENTD_SESSION_CWD = request.cwd;
+  for (const key of CHILD_REMOVED_KEYS) delete env[key];
+
+  const { launch } = request;
+  const model = launch.pickleModel?.trim();
+  if (model) env.PICKY_PICKLE_MODEL = model;
+  else delete env.PICKY_PICKLE_MODEL;
+  const thinking = launch.pickleThinkingLevel?.trim();
+  if (thinking) env.PICKY_PICKLE_THINKING_LEVEL = thinking;
+  else delete env.PICKY_PICKLE_THINKING_LEVEL;
+
+  const piBinaryPath = launch.piBinaryPath?.trim();
+  if (piBinaryPath) env.PICKY_PI_BINARY_PATH = piBinaryPath;
+  else delete env.PICKY_PI_BINARY_PATH;
+
+  env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE = launch.archivedPickleAutoDelete ? "1" : "0";
+
+  const launchTimeAgentDir = base.PI_CODING_AGENT_DIR?.trim();
+  env.PI_CODING_AGENT_DIR = launch.piCodingAgentDir;
+  env.PATH = withPiBinFirst(base.PATH, launchTimeAgentDir, launch.piCodingAgentDir);
+  return env;
+}
+
+/** Puts `<agentDir>/bin` first on PATH, dropping the launch-time Pi `bin` entry it replaces. */
+export function withPiBinFirst(pathValue: string | undefined, launchTimeAgentDir: string | undefined, agentDir: string): string {
+  const next = path.join(agentDir, "bin");
+  const previous = launchTimeAgentDir ? path.join(launchTimeAgentDir, "bin") : undefined;
+  const rest = (pathValue ? pathValue.split(path.delimiter) : [])
+    .filter((entry) => entry !== next && entry !== previous);
+  return [next, ...rest].join(path.delimiter);
+}

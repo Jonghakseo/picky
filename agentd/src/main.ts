@@ -4,6 +4,7 @@ import { installExtensionCrashGuard } from "./extension-crash-guard.js";
 import { ConnectionInfoPublisher, removeConnectionInfo } from "./connection-info-store.js";
 import { PROTOCOL_VERSION } from "./protocol.js";
 import { logAgentd } from "./local-log.js";
+import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS } from "./domain/shutdown-policy.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
@@ -57,7 +58,7 @@ primeSessionIdFactoryForResume(services);
 const boundPort = await services.server.start();
 
 // Only the primary daemon owns the shared `agentd-connection.json`. Child daemons publish their
-// bound port via the `picky-agentd listening on …` stdout line, which the parent process captures.
+// bound port via the ready line (stdout, or the ready fd under the Host), which the parent captures.
 if (config.mode === "primary" && !shuttingDown) {
   const publisher = connectionInfoPublisher(boundPort);
   connectionInfo = publisher;
@@ -78,7 +79,13 @@ if (config.mode === "primary" && !shuttingDown) {
   }
 }
 
-console.log(`picky-agentd listening on 127.0.0.1:${boundPort}`);
+const listeningLine = `picky-agentd listening on 127.0.0.1:${boundPort}`;
+// A Host that spawned this daemon reads readiness from the ready fd. A child then stays quiet on
+// stdout, which belongs to the Host's launcher and must only ever show the primary's line.
+const readyFd = parseReadyFd(process.env[READY_FD_ENV]);
+delete process.env[READY_FD_ENV];
+if (readyFd !== undefined) reportReadyOnFd(readyFd, listeningLine);
+if (readyFd === undefined || config.mode === "primary") console.log(listeningLine);
 
 if (config.mode === "primary" && services.mainRuntime) {
   void services.supervisor.prewarmMainAgent(config.mainAgentCwd)

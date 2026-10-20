@@ -8,7 +8,7 @@ import type { WebSocket } from "ws";
 import { isAuthorized } from "./auth.js";
 import { validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
-import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
+import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
 import { deliverPickleCompletion, PickleBridgeRequestCoordinator, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult } from "./application/pickle-completion-bridge.js";
 export type { AppPickleBridgeRequest, AppPickleBridgeResult, AppPickleHandoffRequest, AppPickleHandoffResult } from "./application/pickle-completion-bridge.js";
 import { ProjectionRecoveryRequestGate } from "./application/session-projection-recovery.js";
@@ -57,6 +57,8 @@ export { APP_SETTINGS_CONTROL_UNAVAILABLE } from "./features/settings/settings-c
 export interface AgentdServerOptions {
   port: number;
   token: string;
+  /** Reported in `hello` so a Host can verify this process before adopting it. */
+  instance?: DaemonInstance;
   supervisor: SessionSupervisor;
   /** Creates a fresh user-scope Pi package manager for each package operation. */
   createPackageManager?: (options: PackageManagerFactoryOptions) => PackageManager;
@@ -396,7 +398,7 @@ export class AgentdServer {
       logAgentd("ws disconnected", { clients: this.clients.size, cancelledOAuthLogins });
     });
     ws.on("message", (data) => void this.handleMessage(ws, data.toString()));
-    this.send(ws, { type: "hello", serverName: "picky-agentd", supportedProtocolVersions: [PROTOCOL_VERSION] });
+    this.send(ws, { type: "hello", serverName: "picky-agentd", supportedProtocolVersions: [PROTOCOL_VERSION], ...(this.options.instance ? { instance: this.options.instance } : {}) });
     const initialMainInfo = this.options.supervisor.mainAgentSessionInfo();
     if (initialMainInfo.sessionFilePath || initialMainInfo.cwd) {
       this.send(ws, {

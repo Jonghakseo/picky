@@ -34,6 +34,24 @@ struct PickyMessagePresentationCopyTests {
         }
     }
 
+    // After the user continues a Pickle whose folder was deleted, the notice names the folder as
+    // code so a path with underscores is not read as markdown emphasis.
+    @Test func workingFolderNoticesNameTheFolderAsCode() throws {
+        let json = """
+        {"id":"m-folder","kind":"system","createdAt":"2026-05-05T00:00:00.000Z","text":"Working folder changed to /tmp/my_repo.","presentation":{"code":"workingDirectoryMoved","params":{"detail":"/tmp/my_repo"}}}
+        """
+        let moved = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionMessage.self, from: Data(json.utf8))
+        let recreated = systemMessage(
+            text: "Picky created an empty working folder at /tmp/b2b_frontend. Files from before are not in it.",
+            presentation: PickyMessagePresentation(code: .workingDirectoryRecreated, params: .init(detail: "/tmp/b2b_frontend"))
+        )
+
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            #expect(PickyAgentBubbleView(message: moved).displayedMarkdown == L10n.t("hud.message.workingFolderMoved", "`/tmp/my_repo`"))
+            #expect(PickyAgentBubbleView(message: recreated).displayedMarkdown == L10n.t("hud.message.workingFolderRecreated", "`/tmp/b2b_frontend`"))
+        }
+    }
+
     // Pi refused the prompt before delivery and its text asks for `/login`, which Picky does not
     // offer. The bubble says it in Picky's words, offers Connect account, and Retry resends the
     // original request because nothing reached the model.

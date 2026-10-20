@@ -699,6 +699,7 @@ export class AgentdServer {
       completePushToTalkControlRequest: (cmd) => this.completePendingPushToTalkControl(cmd),
       completeExternalEntryRequest: (cmd) => this.completePendingExternalEntry(cmd),
       duplicatePickleSession: (cmd) => this.options.supervisor.duplicatePickleSession(cmd.sessionId),
+      recoverWorkingDirectory: (cmd) => this.options.supervisor.recoverWorkingDirectory(cmd.sessionId, cmd.cwd),
       pinPickleSession: async (cmd) => {
         const session = await this.options.supervisor.pinPickleSession(cmd.context, cmd.title);
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });

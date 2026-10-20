@@ -40,6 +40,24 @@ export function buildSteerPrompt(text: string, context?: PickyContextPacket, opt
   return { text: lines.join("\n"), imagePaths: context.screenshots.map((s) => s.path) };
 }
 
+/**
+ * Puts a Picky notice in front of the user's words for the model. The notice gets its own
+ * section of the Picky envelope; the user bubble shows only the user section
+ * (`extractPickyPromptUserInstruction`), so the notice never appears as something the user wrote.
+ */
+export function withPickyNotice(prompt: BuiltPrompt, kind: "followUp" | "steer", notice: string): BuiltPrompt {
+  const envelope = kind === "steer"
+    ? { parent: "# Picky steering message", section: "## User steering instruction" }
+    : { parent: "# Picky follow-up", section: "## User follow-up" };
+  const noticeSection = `## Picky notice\n${notice}\n\n`;
+  const sectionIndex = prompt.text.indexOf(envelope.section);
+  if (prompt.text.startsWith(envelope.parent) && sectionIndex >= 0) {
+    return { ...prompt, text: `${prompt.text.slice(0, sectionIndex)}${noticeSection}${prompt.text.slice(sectionIndex)}` };
+  }
+  // An unwrapped prompt is exactly the user's text, so it becomes the user section as is.
+  return { ...prompt, text: `${envelope.parent}\n\n${noticeSection}${envelope.section}\n\n${prompt.text}` };
+}
+
 export function buildFollowUpPrompt(text: string, context?: PickyContextPacket, options: PickleTurnPromptOptions = {}): BuiltPrompt {
   if (!context || !hasGroundingContext(context)) return { text, imagePaths: [] };
   const lines = ["# Picky follow-up", "", neutralInstruction, "", "## User follow-up", `- Source: ${context.source}`, "", text];

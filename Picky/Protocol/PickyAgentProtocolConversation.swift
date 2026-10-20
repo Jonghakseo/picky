@@ -90,6 +90,10 @@ enum PickyMessagePresentationCode: String, Codable, Equatable {
     /// A daemon restart stopped the Pickle mid-work. `detail`, when present, quotes the
     /// queued input that was never sent.
     case sessionInterruptedByRestart
+    /// The user continued a Pickle whose folder was deleted by recreating it empty. `detail` is the path.
+    case workingDirectoryRecreated
+    /// The user moved a Pickle whose folder was deleted to another folder. `detail` is the new path.
+    case workingDirectoryMoved
 }
 
 /// Values a presentation code needs that only the daemon knows. `detail` is text produced
@@ -120,7 +124,7 @@ struct PickyMessagePresentation: Codable, Equatable {
     /// Mirrors the required `params` of `PickyMessagePresentationSchema` in agentd/src/protocol.ts.
     private static func requiresDetail(_ code: PickyMessagePresentationCode) -> Bool {
         switch code {
-        case .userBashFailed, .sessionCompactionFailed:
+        case .userBashFailed, .sessionCompactionFailed, .workingDirectoryRecreated, .workingDirectoryMoved:
             return true
         case .sessionCancelledByUser, .agentFailedWithoutDetail, .sessionCompacted,
              .sessionCompactedAfterOverflow, .sessionPinnedFromIdlePi, .providerAuthRequired,

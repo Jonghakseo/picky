@@ -8,6 +8,7 @@ import { KeyedSerialQueue } from "../domain/keyed-serial-queue.js";
 import { hasQuiescentReleasedAsyncOwner } from "../domain/session-supervisor-projection-policy.js";
 import { logAgentd } from "../local-log.js";
 import { SessionInputUnavailableError } from "../domain/session-input-errors.js";
+import { workingDirectoryMissingError } from "./working-directory-recovery.js";
 
 type StopCommand = Omit<Extract<AsyncTaskCommand, { type: "prepareSessionArchive" }>, "type" | "archiveIntentId" | "requireQuiescence"> & { type: "stopAsyncTasks" };
 type LifecycleCommand = Omit<StopCommand, "type"> & { type: "prepareAsyncReplacement" | "reconcileAsyncControl"; inputLease?: boolean };
@@ -26,6 +27,8 @@ interface Dependencies {
   resumeReleased(id: string): Promise<RuntimeSessionHandle | undefined>;
   resumeDetached(id: string): Promise<RuntimeSessionHandle | undefined>;
   pendingRuntimeHandle(id: string, action: string): Promise<RuntimeSessionHandle | undefined>;
+  /** The stored working folder when it no longer exists; no runtime can start there. */
+  missingWorkingDirectory(id: string): string | undefined;
 }
 function hasUnsettledAttachedAsyncWork(handle: RuntimeSessionHandle, session: PickyAgentSession): boolean {
   const unsettled = (task: NonNullable<PickyAgentSession["asyncTasks"]>[number]) =>
@@ -59,7 +62,7 @@ export class AsyncControlCoordinator {
   context(sessionId: string) {
     const session = this.deps.read(sessionId);
     const coverage = this.deps.handle(sessionId)?.asyncTasks?.coverage();
-    return { sessionId, requiresArchiveChoice: this.requiresArchiveChoice(sessionId), archiveIntentId: session.asyncArchiveIntentId, releasePrepared: session.asyncControl?.releasePrepared, daemonInstanceId: this.daemonInstanceId, runtimeInstanceId: coverage?.runtimeInstanceId,
+    return { sessionId, requiresArchiveChoice: this.requiresArchiveChoice(sessionId), noRuntimeOwner: this.ownerAbsent(sessionId), archiveIntentId: session.asyncArchiveIntentId, releasePrepared: session.asyncControl?.releasePrepared, daemonInstanceId: this.daemonInstanceId, runtimeInstanceId: coverage?.runtimeInstanceId,
       workRevision: session.asyncWorkSummary?.workRevision ?? 0, controlGeneration: session.asyncControl?.controlGeneration ?? 0,
       admissionState: session.asyncControl?.admissionState ?? "closed" as const,
       tracking: coverage?.tracking ?? "unsupported" as const, expectedProviders: coverage?.expectedProviders ?? [], readyProviders: coverage?.readyProviders ?? [] };
@@ -147,11 +150,17 @@ export class AsyncControlCoordinator {
     const session = this.deps.read(sessionId);
     if (this.deps.runtimeBlocked(sessionId)) throw new SessionInputUnavailableError("runtimeUnavailable", "Runtime teardown outcome unknown; input remains fenced");
     if (session.archived) throw new Error("Cannot send input to an archived session");
+    const missingFolder = this.deps.handle(sessionId) ? undefined : this.deps.missingWorkingDirectory(sessionId);
+    if (missingFolder) throw workingDirectoryMissingError(missingFolder);
     const control = session.asyncControl;
     if (isAsyncTracked(session) && !control) throw new Error("Async control state requires owner reconciliation");
     if (control?.releasePrepared || control?.operations.some((operation) => operation.outcome === "accepted")) throw new Error("Async input admission is fenced; await the operation result");
     let leased = false;
-    if (control && control.admissionState !== "open") leased = await this.reopenIfQuiescent(sessionId, true);
+    if (control && control.admissionState !== "open") {
+      // Reopening needs a live owner. Without one the resume failed; say so instead of an owner error.
+      if (!this.deps.handle(sessionId)) throw new SessionInputUnavailableError("runtimeUnavailable", "Pickle runtime could not be attached; input remains fenced");
+      leased = await this.reopenIfQuiescent(sessionId, true);
+    }
     if (!leased) this.inputLeases.set(sessionId, (this.inputLeases.get(sessionId) ?? 0) + 1);
     try { return await effect(); }
     finally {
@@ -220,8 +229,8 @@ export class AsyncControlCoordinator {
     }
     if (!archived) return this.unarchive(sessionId, requestId);
     await this.attachDetachedOwner(sessionId);
-    const prior = session.asyncControlJournal?.find((entry) => entry.result.requestId === `${requestId}:execute`);
-    if (prior) { const result = await this.execute(JSON.parse(prior.fingerprint) as AsyncTaskCommand); if (result.outcome !== "settled") throw new Error(result.reason ?? result.outcome); return this.deps.read(sessionId); }
+    if (await this.hasNoRuntimeOwner(sessionId)) return this.archiveWithoutOwner(sessionId);
+    if (await this.replayArchiveExecution(sessionId, requestId)) return this.deps.read(sessionId);
     if (!mode && this.requiresArchiveChoice(sessionId)) throw new ControlFailure("rejected", "Archive choice required: set archiveMode to continue or stopThenArchive");
     const preparedRecord = session.asyncControlJournal?.find((entry) => entry.result.requestId === `${requestId}:prepare`);
     const preparedCommand: Extract<AsyncTaskCommand, { type: "prepareSessionArchive" }> = preparedRecord ? JSON.parse(preparedRecord.fingerprint) : { ...this.commandContext(sessionId, `${requestId}:prepare`), type: "prepareSessionArchive", archiveIntentId: requestId, requireQuiescence: !mode };
@@ -229,6 +238,39 @@ export class AsyncControlCoordinator {
     if (prepared.outcome !== "settled") throw new Error(prepared.reason ?? prepared.outcome);
     const result = await this.execute({ ...this.commandContext(sessionId, `${requestId}:execute`), workRevision: prepared.workRevision, controlGeneration: prepared.controlGeneration, type: "executeSessionArchive", archiveIntentId: requestId, preparationId: prepared.preparationId!, mode: mode ?? "continue", requireQuiescence: preparedCommand.requireQuiescence });
     if (result.outcome !== "settled") throw new Error(result.reason ?? result.outcome);
+    return this.deps.read(sessionId);
+  }
+
+  /** Retrying an archive whose execute step was already journaled repeats exactly that command. */
+  private async replayArchiveExecution(sessionId: string, requestId: string): Promise<boolean> {
+    const prior = this.deps.read(sessionId).asyncControlJournal?.find((entry) => entry.result.requestId === `${requestId}:execute`);
+    if (!prior) return false;
+    const result = await this.execute(JSON.parse(prior.fingerprint) as AsyncTaskCommand);
+    if (result.outcome !== "settled") throw new Error(result.reason ?? result.outcome);
+    return true;
+  }
+
+  /**
+   * No runtime could be attached (for example its working folder was deleted), so nothing of this
+   * Pickle runs in this daemon and there is no continue/stop choice to make. A runtime whose
+   * teardown outcome is unknown, or a prepared release, keeps the owner-fenced path.
+   */
+  private async hasNoRuntimeOwner(sessionId: string): Promise<boolean> {
+    await this.deps.pendingRuntimeHandle(sessionId, "archive session");
+    return this.ownerAbsent(sessionId);
+  }
+
+  /** Published in the control context so the app archives and releases by the same rule. */
+  private ownerAbsent(sessionId: string): boolean {
+    return !this.deps.handle(sessionId) && !this.deps.runtimeBlocked(sessionId) && !this.deps.read(sessionId).asyncControl?.releasePrepared;
+  }
+
+  /** Archiving only hides the Pickle; unarchive restores it through the ordinary path. */
+  private async archiveWithoutOwner(sessionId: string): Promise<PickyAgentSession> {
+    await this.deps.commit(sessionId, (session) => session.archived === true ? session
+      : { ...session, archived: true, archivedAt: new Date().toISOString(), asyncArchiveIntentId: undefined });
+    this.deps.archived(sessionId, true);
+    logAgentd("async session archived without a runtime owner", { sessionId });
     return this.deps.read(sessionId);
   }
 

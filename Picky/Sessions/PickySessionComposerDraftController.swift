@@ -17,6 +17,14 @@ struct PickyComposerDraftRequest: Equatable, Identifiable {
     var attachmentPaths: [String]? = nil
     /// Shown under the composer once the request is applied.
     var notice: String? = nil
+    /// Replaces `notice` with a way to fix the refusal when the composer can offer one.
+    var recovery: PickyComposerRecovery? = nil
+}
+
+/// A refused send the composer can offer to fix in place.
+enum PickyComposerRecovery: Equatable {
+    /// The Pickle's working folder no longer exists, so its runtime cannot start.
+    case missingWorkingDirectory
 }
 
 enum PickyQueuedInputRestoreAvailability: Equatable {
@@ -332,7 +340,7 @@ final class PickySessionComposerDraftController {
     /// Puts a send that was cleared optimistically and then refused back into the
     /// session's draft, ahead of anything typed since. It goes through a draft
     /// request so whichever composer is mounted now (or the next one) shows it.
-    func restoreFailedSubmission(draft: String, attachmentPaths: [String], notice: String?, sessionID: String) {
+    func restoreFailedSubmission(draft: String, attachmentPaths: [String], notice: String?, recovery: PickyComposerRecovery? = nil, sessionID: String) {
         let restoredDraft = PickyComposerFailedSubmissionRestorePolicy.draft(
             restoring: draft, into: persistedDraft(for: sessionID))
         let restoredPaths = PickyComposerFailedSubmissionRestorePolicy.attachmentPaths(
@@ -341,7 +349,8 @@ final class PickySessionComposerDraftController {
             id: makeRequestID(.restore),
             text: restoredDraft,
             attachmentPaths: restoredPaths,
-            notice: notice
+            notice: notice,
+            recovery: recovery
         )
         writeDraftNow(restoredDraft, sessionID: sessionID)
         attachmentStore.setAttachmentPaths(restoredPaths, for: sessionID)

@@ -1,0 +1,7 @@
+{
+  "id": "cmd-recover-working-directory-001",
+  "protocolVersion": "2026-08-25",
+  "type": "recoverWorkingDirectory",
+  "sessionId": "session-missing-folder-001",
+  "cwd": "/Users/example/Documents/product"
+}

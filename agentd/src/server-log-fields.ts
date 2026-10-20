@@ -111,6 +111,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "duplicatePickleSession":
     case "markSessionRead":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId };
+    case "recoverWorkingDirectory":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId, relocate: command.cwd ? 1 : 0 };
     case "autocompleteQuery":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, generation: command.generation, lines: command.lines.length, draftRevision: command.draftRevision };
     case "autocompleteApply":

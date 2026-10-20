@@ -128,6 +128,10 @@ export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
   // A daemon restart stopped this Pickle mid-work. `detail` quotes the queued input it could not
   // deliver, verbatim; absent when nothing was queued.
   z.object({ code: z.literal("sessionInterruptedByRestart"), params: z.object({ detail: z.string() }).optional() }),
+  // The user continued a Pickle whose working folder was deleted. `detail` is the folder path:
+  // recreated empty at the same place, or the folder the Pickle moved to.
+  z.object({ code: z.literal("workingDirectoryRecreated"), params: z.object({ detail: z.string() }) }),
+  z.object({ code: z.literal("workingDirectoryMoved"), params: z.object({ detail: z.string() }) }),
 ]);
 export type PickyMessagePresentation = z.infer<typeof PickyMessagePresentationSchema>;
 
@@ -813,6 +817,9 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
     notifyMacOSOnCompletion: z.boolean().optional(),
   }),
   CommandBaseSchema.extend({ type: z.literal("duplicatePickleSession"), sessionId: z.string() }),
+  // Continues a Pickle whose working folder is gone. Without `cwd` the folder is recreated empty
+  // at its stored path; with `cwd` the Pickle moves to that existing folder.
+  CommandBaseSchema.extend({ type: z.literal("recoverWorkingDirectory"), sessionId: z.string().min(1), cwd: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("pinPickleSession"), context: PickyContextPacketSchema, title: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("whoami"), callerContext: PickyCliCallerContextSchema }),
   CommandBaseSchema.extend({ type: z.literal("validateCliCaller"), callerContext: PickyCliCallerContextSchema }),
@@ -983,7 +990,7 @@ export const PickySessionProjectionBootstrapCompleteEventSchema = EventBaseSchem
 
 export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({ type: z.literal("asyncTaskCommandResult"), result: AsyncTaskCommandResultSchema }),
-  EventBaseSchema.extend({ type: z.literal("asyncControlContext"), requiresArchiveChoice: z.boolean().optional(), archiveIntentId: z.string().optional(), releasePrepared: ReleaseApprovalSchema.optional(), requestId: z.string(), sessionId: z.string(), daemonInstanceId: z.string(), runtimeInstanceId: z.string().optional(), workRevision: z.number().int().nonnegative(), controlGeneration: z.number().int().nonnegative(), admissionState: z.enum(["open", "closing", "closed"]), tracking: z.enum(["ready", "reconciling", "unsupported"]), expectedProviders: z.array(z.string()), readyProviders: z.array(z.string()) }),
+  EventBaseSchema.extend({ type: z.literal("asyncControlContext"), requiresArchiveChoice: z.boolean().optional(), noRuntimeOwner: z.boolean().optional(), archiveIntentId: z.string().optional(), releasePrepared: ReleaseApprovalSchema.optional(), requestId: z.string(), sessionId: z.string(), daemonInstanceId: z.string(), runtimeInstanceId: z.string().optional(), workRevision: z.number().int().nonnegative(), controlGeneration: z.number().int().nonnegative(), admissionState: z.enum(["open", "closing", "closed"]), tracking: z.enum(["ready", "reconciling", "unsupported"]), expectedProviders: z.array(z.string()), readyProviders: z.array(z.string()) }),
   EventBaseSchema.extend({ type: z.literal("hello"), serverName: z.literal("picky-agentd"), supportedProtocolVersions: z.array(z.string()) }),
   EventBaseSchema.extend({
     type: z.literal("quickReply"),

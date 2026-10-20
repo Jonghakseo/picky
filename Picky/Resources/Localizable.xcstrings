@@ -44317,6 +44317,227 @@
           }
         }
       }
+    },
+    "hud.message.workingFolderMoved": {
+      "comment": "Conversation notice after moving a Pickle to another folder. %1$@ is the new folder path, formatted as inline code.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed the working folder. %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더를 바꿨어요. %1$@"
+          }
+        }
+      }
+    },
+    "hud.message.workingFolderRecreated": {
+      "comment": "Conversation notice after recreating a deleted working folder. %1$@ is the folder path, formatted as inline code.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created an empty working folder. Earlier files aren't in it. %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 작업 폴더를 새로 만들었어요. 이전 파일은 없어요. %1$@"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.chooseOther": {
+      "comment": "Primary button: opens the folder picker to continue the Pickle's conversation in an existing folder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in another folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 폴더에서 이어가기"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.missing.message": {
+      "comment": "Explains the two ways to continue a Pickle whose working folder was deleted. The unsent message stays in the composer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in another folder, or create an empty folder at this path and continue there. The empty folder won't have the earlier files."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 폴더에서 이어가거나, 이 경로에 빈 폴더를 만들어 이어갈 수 있어요. 빈 폴더에는 이전 파일이 없어요."
+          }
+        }
+      }
+    },
+    "hud.workingFolder.missing.title": {
+      "comment": "Title above the composer when a message was not sent because the Pickle's working folder no longer exists.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working folder not found"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더를 찾을 수 없어요"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.panel.message": {
+      "comment": "Open panel message when choosing a folder to continue a Pickle whose working folder was deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder for this Pickle to continue in."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Pickle이 이어서 작업할 폴더를 선택하세요."
+          }
+        }
+      }
+    },
+    "hud.workingFolder.panel.prompt": {
+      "comment": "Open panel confirm button when choosing a folder to continue a Pickle in.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어가기"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.picker.continueIn": {
+      "comment": "Accessibility label for a folder row in the recovery folder picker. Format: folder display name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 이어가기"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.picker.detail": {
+      "comment": "Folder picker caption: choosing a folder keeps the Pickle's conversation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation carries over"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화는 그대로 이어져요"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.picker.title": {
+      "comment": "Folder picker title when choosing a folder for a Pickle whose working folder was deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어갈 폴더"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.recoverFailed": {
+      "comment": "Shown under the folder recovery buttons when continuing failed. %1$@ is the reason from Picky's background service.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't continue: %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어가지 못했어요: %1$@"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.recreate": {
+      "comment": "Secondary button: recreates the deleted working folder empty at the same path and continues there.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create empty folder and continue"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 폴더 만들고 이어가기"
+          }
+        }
+      }
+    },
+    "hud.workingFolder.picker.empty": {
+      "comment": "Recovery folder picker with no recent folders. 'Choose Folder…' is the button below the list.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recent working folders. Use Choose Folder… to pick where this Pickle continues."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 작업 폴더가 없어요. 폴더 선택…에서 이어갈 폴더를 고르세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

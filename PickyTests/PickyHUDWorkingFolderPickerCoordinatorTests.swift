@@ -13,9 +13,13 @@ private final class WorkingFolderPanelPresenterProbe: PickyHUDWorkingFolderPanel
     private(set) var beginCount = 0
     private var completions: [(NSApplication.ModalResponse, URL?) -> Void] = []
 
-    func begin(completion: @escaping (NSApplication.ModalResponse, URL?) -> Void) {
+    func begin(copy: PickyHUDWorkingFolderPanelCopy, completion: @escaping (NSApplication.ModalResponse, URL?) -> Void) {
         beginCount += 1
         completions.append(completion)
+    }
+
+    func cancel() {
+        complete(at: completions.count - 1, response: .cancel)
     }
 
     func complete(at index: Int = 0, response: NSApplication.ModalResponse, url: URL? = nil) {

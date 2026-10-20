@@ -16,6 +16,7 @@ import { createPickyRuntimeContractExtension } from "./picky-runtime-contract-ex
 import { modelScopeRevision } from "./pi-model-resolution.js";
 import { PI_MODEL_SCOPE_CONFLICT_CODE, PI_MODEL_SCOPE_CONFLICT_PREFIX, PiModelScopeConflictError } from "./model-scope-errors.js";
 import type { RuntimeEvent } from "./types.js";
+import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 
 class FakeSession extends EventEmitter {
   sessionFile = "/tmp/fake-session.jsonl";
@@ -494,6 +495,25 @@ function makeRuntimeWithInputObserver(fakeSession: InputObserverSession): PiSdkR
 }
 
 describe("PiSdkRuntime", () => {
+  it("refuses to resume in a deleted working folder with a typed error naming the folder", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-pi-runtime-missing-cwd-"));
+    const missing = join(dir, "deleted-worktree");
+    const sessionFilePath = join(dir, "persisted.jsonl");
+    await writeFile(sessionFilePath, `${JSON.stringify({ type: "session", version: 3, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", timestamp: "2026-01-01T00:00:00.000Z", cwd: missing })}\n`);
+    // Pi's own session runtime performs the folder check; only service loading is faked.
+    const runtime = new PiSdkRuntime({
+      getAgentDir: () => join(dir, "agent"),
+      createServices: vi.fn(async () => ({ diagnostics: [] })) as never,
+      createSessionFromServices: vi.fn(async () => ({ session: new FakeSession(), extensionsResult: { extensions: [], errors: [], runtime: {} } })) as never,
+    });
+
+    const error = await runtime.resume(sessionFilePath, { cwd: missing, sessionId: "pickle-1" }).catch((caught: unknown) => caught);
+    await rm(dir, { recursive: true, force: true });
+
+    expect(error).toBeInstanceOf(RuntimeWorkingDirectoryMissingError);
+    expect(error).toMatchObject({ cwd: missing });
+  });
+
   it("keeps the external delivery barrier on a runtime-local extension bus across a state query", async () => {
     const fakeSession = new FakeSession();
     const observedPauseStates: boolean[] = [];

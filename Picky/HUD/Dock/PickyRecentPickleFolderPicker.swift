@@ -12,6 +12,41 @@ enum PickyRecentPickleFolderPickerSelection {
     }
 }
 
+/// What choosing a folder does. The dock starts a new Pickle; a Pickle whose folder was
+/// deleted continues its conversation in the chosen folder.
+enum PickyRecentPickleFolderPickerPurpose {
+    case newPickle
+    case continuePickle
+
+    var title: String {
+        switch self {
+        case .newPickle: L10n.t("dock.recentFolders.title")
+        case .continuePickle: L10n.t("hud.workingFolder.picker.title")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .newPickle: L10n.t("dock.startPickle")
+        case .continuePickle: L10n.t("hud.workingFolder.picker.detail")
+        }
+    }
+
+    var emptyMessage: String {
+        switch self {
+        case .newPickle: L10n.t("dock.recentFolders.empty")
+        case .continuePickle: L10n.t("hud.workingFolder.picker.empty")
+        }
+    }
+
+    func rowAccessibilityLabel(_ folderName: String) -> String {
+        switch self {
+        case .newPickle: L10n.t("dock.startPickleIn", folderName)
+        case .continuePickle: L10n.t("hud.workingFolder.picker.continueIn", folderName)
+        }
+    }
+}
+
 struct PickyRecentPickleFolderPolicy {
     static func visibleCwds(_ cwds: [String], exists: (String) -> Bool) -> [String] {
         visibleRecentCwds(cwds, pinned: [], exists: exists)
@@ -46,7 +81,8 @@ extension View {
         onReorderPinnedPickleFolders: @escaping ([String]) -> Void = { _ in },
         availableSessionsForGroupCreation: [PickyHUDDockSession] = [],
         suggestedGroupColor: PickyDockGroupColor = .teal,
-        onCreateGroup: ((_ name: String, _ memberIDs: [String]) -> Void)? = nil
+        onCreateGroup: ((_ name: String, _ memberIDs: [String]) -> Void)? = nil,
+        purpose: PickyRecentPickleFolderPickerPurpose = .newPickle
     ) -> some View {
         pickyInstantPopover(isPresented: isPresented, arrowEdge: arrowEdge) {
             let _ = PickyPerf.event("new_pickle_content_build")
@@ -62,7 +98,8 @@ extension View {
                 onReorderPinnedPickleFolders: onReorderPinnedPickleFolders,
                 availableSessionsForGroupCreation: availableSessionsForGroupCreation,
                 suggestedGroupColor: suggestedGroupColor,
-                onCreateGroup: onCreateGroup
+                onCreateGroup: onCreateGroup,
+                purpose: purpose
             )
             .onAppear {
                 PickyPerf.event("new_pickle_content_appear")
@@ -85,6 +122,7 @@ struct PickyRecentPickleFolderPickerView: View {
     let availableSessionsForGroupCreation: [PickyHUDDockSession]
     let suggestedGroupColor: PickyDockGroupColor
     let onCreateGroup: ((_ name: String, _ memberIDs: [String]) -> Void)?
+    var purpose: PickyRecentPickleFolderPickerPurpose = .newPickle
 
     /// Popover mode. Default flow shows the folder picker; tapping
     /// "New Group" swaps the same popover to the creator dialog so the
@@ -158,11 +196,11 @@ struct PickyRecentPickleFolderPickerView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(L10n.t("dock.recentFolders.title"))
+            Text(purpose.title)
                 .pickyFont(size: 14, weight: .medium)
                 .foregroundStyle(DS.Colors.textPrimary)
             Spacer()
-            Text(L10n.t("dock.startPickle"))
+            Text(purpose.detail)
                 .pickyFont(size: 11, weight: .medium)
                 .foregroundStyle(DS.Colors.textTertiary)
         }
@@ -177,6 +215,7 @@ struct PickyRecentPickleFolderPickerView: View {
                         ForEach(pinnedOrder, id: \.self) { cwd in
                             PickyRecentPickleFolderRow(
                                 cwd: cwd,
+                                purpose: purpose,
                                 isPinned: true,
                                 isReorderable: pinnedOrder.count > 1,
                                 isDragging: draggingPinnedCwd == cwd,
@@ -222,6 +261,7 @@ struct PickyRecentPickleFolderPickerView: View {
                         ForEach(recentPickleCwds, id: \.self) { cwd in
                             PickyRecentPickleFolderRow(
                                 cwd: cwd,
+                                purpose: purpose,
                                 isPinned: false,
                                 onCreate: {
                                     PickyRecentPickleFolderPickerSelection.perform(
@@ -259,7 +299,7 @@ struct PickyRecentPickleFolderPickerView: View {
     }
 
     private var emptyState: some View {
-        Text(L10n.t("dock.recentFolders.empty"))
+        Text(purpose.emptyMessage)
             .pickyFont(size: 12)
             .foregroundStyle(DS.Colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -269,6 +309,7 @@ struct PickyRecentPickleFolderPickerView: View {
 
 private struct PickyRecentPickleFolderRow: View {
     let cwd: String
+    let purpose: PickyRecentPickleFolderPickerPurpose
     let isPinned: Bool
     var isReorderable: Bool = false
     var isDragging: Bool = false
@@ -303,7 +344,7 @@ private struct PickyRecentPickleFolderRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.t("dock.startPickleIn", displayName))
+            .accessibilityLabel(purpose.rowAccessibilityLabel(displayName))
             .accessibilityHint(compactPath)
 
             if isPinned {

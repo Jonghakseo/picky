@@ -246,11 +246,20 @@ struct PickyAsyncControlContext: Codable, Equatable {
     var expectedProviders: [String]
     var readyProviders: [String]
     var requiresArchiveChoice: Bool?
+    /// Set by agentd when no runtime is attached, none is being torn down with an unknown
+    /// outcome, and no release is prepared. Absent from older daemons, which keeps the owner path.
+    var noRuntimeOwner: Bool? = nil
     var archiveIntentId: String? = nil
     var releasePrepared: PickyReleaseApproval? = nil
 
     var hasCompleteCoverage: Bool {
         tracking == .ready && Set(expectedProviders).isSubset(of: Set(readyProviders))
+    }
+
+    /// Nothing of this Pickle runs, so archiving and releasing it need no owner command
+    /// (agentd's `AsyncControlCoordinator.ownerAbsent` decides).
+    var hasNoRuntimeOwner: Bool {
+        noRuntimeOwner == true && runtimeInstanceId?.isEmpty != false && releasePrepared == nil
     }
 
     func command(_ kind: PickyAsyncTaskCommand.Kind, requestId: String = UUID().uuidString) throws -> PickyAsyncTaskCommand {

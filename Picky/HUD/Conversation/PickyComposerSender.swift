@@ -99,7 +99,13 @@ enum PickyComposerSendFailurePolicy {
         switch rejection.event.code {
         case "runtimeRestarting": return L10n.t("hud.composer.sendError.restarting")
         case "runtimeUnavailable": return L10n.t("hud.composer.sendError.unavailable")
+        case "workingDirectoryMissing": return L10n.t("hud.workingFolder.missing.title")
         default: return L10n.t("hud.composer.sendError.generic", rejection.event.message)
         }
+    }
+
+    /// A refusal the composer can fix in place instead of only explaining it.
+    static func recovery(for error: Error) -> PickyComposerRecovery? {
+        (error as? PickyCommandRejection)?.event.code == "workingDirectoryMissing" ? .missingWorkingDirectory : nil
     }
 }

@@ -3625,6 +3625,37 @@ extension PickyAgentClientRouterTests {
         #expect(execute.mode == .continue)
     }
 
+    /// Regression: a tracked Pickle whose runtime cannot be attached (its working folder was
+    /// deleted) has no owner to prepare an archive with. It archives directly, with no choice.
+    @Test func trackedPickleWithoutRuntimeOwnerArchivesWithoutOwnerChoice() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: FileManager.default.temporaryDirectory))
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool, clientFactory: StubClientFactory())
+        defer { router.disconnect() }
+        await router.connect()
+        let control = try #require(router.asyncTaskControl)
+        primary.onSendInject = { envelope in
+            if envelope.type == .getAsyncControlContext {
+                var context = asyncControlContext(requestID: envelope.id, ready: false)
+                context.runtimeInstanceId = nil
+                context.archiveIntentId = nil
+                context.requiresArchiveChoice = true
+                context.noRuntimeOwner = true
+                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
+            } else if envelope.type == .setSessionArchived {
+                primary.emit(.protocolEvent(makeAckEnvelope(commandId: envelope.id)))
+            }
+        }
+
+        try await control.archiveAsyncSession(sessionID: "tracked", mode: nil)
+
+        #expect(primary.sentCommands.contains { $0.type == .setSessionArchived && $0.sessionId == "tracked" && $0.archived == true })
+        #expect(!primary.sentCommands.contains { $0.type == .asyncTaskCommand })
+        // Nothing runs without a runtime, so the child is released without an owner approval.
+        #expect(try await control.releaseArchivedAsyncSession(sessionID: "tracked"))
+        #expect(!primary.sentCommands.contains { $0.command?.type == .prepareRuntimeRelease })
+    }
+
     @Test func incompleteAsyncCoverageOffersRetainedArchiveAndMovesDockOnlyAfterSettlement() async throws {
         let primary = StubAgentClient(id: "primary")
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: FileManager.default.temporaryDirectory))

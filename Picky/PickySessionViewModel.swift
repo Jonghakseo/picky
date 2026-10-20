@@ -562,6 +562,19 @@ final class PickySessionListViewModel: ObservableObject {
         }
     }
 
+    /// Resuming in another folder waits for Pi to load the session's extensions, which can take
+    /// a while in a large project; the daemon acknowledges only once the runtime is attached.
+    func recoverWorkingDirectory(sessionID: String, cwd: String?) async throws {
+        pickySessionLog("recover working folder session=\(sessionID) relocate=\(cwd != nil)")
+        if let rejection = try await client.sendAwaitingError(
+            PickyCommandEnvelope(type: .recoverWorkingDirectory, sessionId: sessionID, cwd: cwd),
+            timeout: 90,
+            requireAcknowledgement: true
+        ) {
+            throw PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)
+        }
+    }
+
     /// Forks the Pickle session at `sessionID` into a brand-new sibling that resumes from a
     /// snapshot of its Pi transcript. Daemon-side rejects when the source has no Pi session file
     /// or is not yet attached to a runtime; we surface that error via `lastError` like the rest
@@ -792,9 +805,9 @@ final class PickySessionListViewModel: ObservableObject {
         composerDraftController.optimisticMessagesPublisher(for: sessionID)
     }
 
-    func restoreFailedComposerSubmission(draft: String, attachmentPaths: [String], notice: String?, sessionID: String) {
+    func restoreFailedComposerSubmission(draft: String, attachmentPaths: [String], notice: String?, recovery: PickyComposerRecovery?, sessionID: String) {
         composerDraftController.restoreFailedSubmission(
-            draft: draft, attachmentPaths: attachmentPaths, notice: notice, sessionID: sessionID)
+            draft: draft, attachmentPaths: attachmentPaths, notice: notice, recovery: recovery, sessionID: sessionID)
     }
 
     func persistedComposerDraft(for sessionID: String) -> String {

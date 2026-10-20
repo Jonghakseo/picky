@@ -43,11 +43,12 @@ enum PickyVoiceSecrets {
     }
 
     /// App launch, before anything else writes settings.json: moves the keys
-    /// it holds to the Keychain, replacing the Keychain's (a key still in the
-    /// file was typed into an older build, so it is the newest), then rewrites
-    /// the file without them. A key the Keychain refuses is dropped too, and
-    /// the user types it again. When the rewrite fails, the next launch moves
-    /// the same keys again.
+    /// it holds to the Keychain, then rewrites the file without them. The
+    /// Keychain is the one source of truth, so a key in the file only fills an
+    /// account the Keychain has no key for. A stale file (a rewrite that failed,
+    /// a restored backup) therefore never replaces a key saved since. A key the
+    /// Keychain refuses is dropped too, and the user types it again. When the
+    /// rewrite fails, the next launch tries again.
     @MainActor
     static func moveKeysOutOfSettingsFile(
         settingsStore: PickySettingsStore,
@@ -57,15 +58,16 @@ enum PickyVoiceSecrets {
         guard let data = try? Data(contentsOf: settingsStore.url) else { return }
         let found = legacyKeys(inSettingsJSON: data)
         guard !found.isEmpty else { return }
-        let dropped = found.filter { !store.setSecret($0.value, for: $0.key) }.keys.map(\.rawValue).sorted()
+        let missing = found.filter { store.secret(for: $0.key) == nil }
+        let dropped = missing.filter { !store.setSecret($0.value, for: $0.key) }.keys.map(\.rawValue).sorted()
+        let counts = "moved=\(missing.count - dropped.count) superseded=\(found.count - missing.count) dropped=\(dropped)"
         // `PickySettings` encodes no voice keys, so writing it back removes them.
-        let moved = found.count - dropped.count
         persistence.enqueue(notification: .settingsDidSave, mutation: { _ in }) { result in
             switch result {
             case .success:
-                pickySessionLog("voice keys moved out of settings.json moved=\(moved) dropped=\(dropped)")
+                pickySessionLog("voice keys moved out of settings.json \(counts)")
             case .failure(let error):
-                pickySessionLog("settings.json was not rewritten and still holds the voice keys, the next launch moves them again moved=\(moved) dropped=\(dropped) error=\(error)")
+                pickySessionLog("settings.json was not rewritten and still holds the voice keys, the next launch moves them again \(counts) error=\(error)")
             }
         }
     }

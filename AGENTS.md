@@ -51,8 +51,9 @@ These defaults follow OpenAI's [GPT-6 Astra guidance](https://developers.openai.
 
 ```text
 Picky.app (SwiftUI/AppKit)
-  -> WebSocket local protocol
-picky-agentd (Node/TypeScript)
+  -> launches the Host (agentd/src/host, Node, no Pi SDK), which starts the daemons
+  -> WebSocket local protocol to each daemon
+picky-agentd (Node/TypeScript): primary + one child per manual Pickle
   -> Pi SDK runtime
 local ~/.pi/agent skills/extensions/MCP/tools
 ```
@@ -125,6 +126,7 @@ When the user asks about a feature, start here before broad searching:
 - Shared SwiftTerm plumbing / resume command / Pi session sync: `Picky/Sessions/PickyTerminalOverlay.swift`, `Picky/HUD/Conversation/PickySessionExtendedTerminalView.swift`, `Picky/PickySessionViewModel.swift`, search `copyTerminalResumeCommand` or `syncTerminalSessionOnce`
 - Interaction state/effects: `Picky/Interaction/`
 - Per-Pickle daemon topology and session ownership rules: `docs/per-pickle-daemon-topology.md`, `Picky/Sessions/Projection/PickyProjectionOwnershipLedger.swift`, `Picky/PickyAgentDaemonPool.swift`
+- Host process (step 2 of `docs/multi-platform-plan.md`: starts the primary and Pickle children, records and adopts them, Host protocol): `agentd/src/host/`, `contracts/host/`, `Picky/PickyHostClient.swift`, `Picky/PickyHostChildSpawner.swift`; scenario fixtures for session routing in `contracts/session-routing/`
 - Pointer overlay validation/resolution: `Picky/Overlay/Pointer/`, `agentd/src/application/pointer-overlay-request.ts`, `agentd/src/application/overlay-context-resolver.ts`, `agentd/src/domain/pointer-validation.ts`
 - Session fields / v2 metaPatch (adding a persisted `PickyAgentSession` field): `agentd/src/protocol-session-fields.ts` is the single field table. Run `pnpm --dir agentd run gen:contracts` to regenerate `contracts/projection/session-field-ownership.json` and `Picky/Protocol/Generated/PickySessionMetaPatch.generated.swift`; never edit those by hand. Add the field to the `meta-*-every-field` conformance scenarios, then the Swift `PickyAgentSession`, `PickySessionMetadata` (the generated apply fails to compile without it), and the card mapping.
 - App-daemon protocol/client: `Picky/Protocol/` (all Codable protocol models; `Picky/Protocol/PickyAgentProtocol.swift` holds the envelope and version), `Picky/PickyAgentClient.swift`, `Picky/PickyAgentClientRouter.swift`, `Picky/PickyAgentDaemonLauncher.swift`, `Picky/PickyAgentDaemonPool.swift`

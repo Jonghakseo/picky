@@ -297,7 +297,7 @@ flowchart LR
 
 ### 6.5 하위 단계
 
-1단계처럼 하나가 끝날 때마다 검증하고 커밋한 뒤 다음으로 간다. 2b부터는 앱과 함께 배포되는 프로토콜이 바뀌므로 Swift와 TS 계약 테스트를 같은 커밋에서 맞춘다.
+1단계처럼 하나가 끝날 때마다 검증하고 커밋한 뒤 다음으로 간다. 2b부터는 앱과 함께 배포되는 프로토콜이 바뀌므로 Swift와 TS 계약 테스트를 같은 커밋에서 맞춘다. 2c는 2d 다음에 한다(6.7의 순서 변경).
 
 | 하위 단계 | 내용 | 끝났다고 보는 기준 |
 |---|---|---|
@@ -324,6 +324,13 @@ flowchart LR
 ### 6.7 진행 기록
 
 - 2a (`b5516b234`): `contracts/session-routing/`에 시나리오 15개를 두었다. 화면에 보이는 세션, 카드가 보여 주는 데몬의 상태, follow-up이 도착하는 데몬을 사용자가 보는 결과로 적고, child 생성·해제·종료, 소켓 끊김, 재연결, 재시작을 섞었다. 원장 규칙 8개와 지난 실패 다섯 가지가 모두 들어 있다. Swift 실행기(`PickyTests/PickySessionRoutingScenarioTests.swift`)는 실제 라우터·풀·세션 목록 화면 모델로 이 파일들을 돌리고, 가짜는 소켓과 Node 프로세스뿐이다. 기대값 하나를 일부러 틀리게 바꾸면 그 시나리오만 실패하는 것도 확인했다. TS 테스트(`agentd/src/domain/session-routing-scenarios.test.ts`)는 형식만 고정하고, 2b 이후의 Host 실행기가 같은 파일을 읽는다. 돌려 보며 두 가지를 새로 알았다. 소켓이 끊긴 child로 가는 follow-up은 다른 데몬으로 가지 않고 그 소켓이 돌아올 때까지 보류된다(최대 10초). 그리고 앱을 다시 켜면 앱은 어느 child가 세션을 맡았는지 기억하지 못해서, 막힘 상태로 보이는 child Pickle의 follow-up이 primary로 가고 primary가 그 Pickle을 이어서 실행한다. 이 절의 2c 설명에 처음 적은 "자기 child에서 이어진다"는 지금 동작이 아니라 2c에서 바꿀 동작이라 고쳤다.
+
+- 2b (`9b5aa18c8`, `ed92aff48`): 새 Host 프로세스(`agentd/src/host/`, Pi SDK 없음)가 primary와 Pickle child를 띄우고 해제한다. 앱은 primary 대신 Host를 띄우고, child는 Host에 요청한다(`PickyHostClient`). 앱은 아직 각 데몬에 직접 붙는다. child의 환경 변수는 Swift 런처의 규칙대로 TS가 만든다. 풀이 child마다 설정에서 새로 읽던 값(Pi 경로, 보관 Pickle 자동 삭제, Pickle 모델과 사고 수준)은 생성 요청에 실어 보낸다. 자동 삭제는 되돌릴 수 없어서 Host가 시작할 때 받은 값으로 대신하면 안 되기 때문이다. 해제는 세션별 세대를 확인하고 같은 차례에 신호를 보낸 뒤, 프로세스가 실제로 끝나면 답한다. Host는 데몬을 띄우자마자 `Host/daemons.json`에 적고, 다시 뜨면 `hello.instance`(pid, 모드, 세션)가 맞는 데몬만 되찾는다. 준비 전이던 데몬은 끝내고, 확인하지 못한 프로세스는 건드리지 않는다. 되찾기가 끝나기 전에는 명령을 처리하지 않는다.
+
+  처음 구현은 Host가 데몬 출력을 받아 다시 썼다. 그러면 Host가 죽을 때마다 데몬 로그가 끊기는데, primary가 끝날 때도 Host가 끝나므로 드문 일이 아니었다. 그래서 데몬이 Host의 stdout·stderr를 물려받게 바꿨다. 그 파이프의 읽는 쪽은 앱이고, 준비 신호만 fd 3(`PICKY_AGENTD_READY_FD`)으로 Host에 간다. 앱은 Host가 바뀐 뒤에도 옛 파이프를 EOF까지 읽되, 옛 세대의 출력은 로그 파일에만 쓰고 준비 줄·주소 줄·오류 분류에는 넣지 않는다. primary가 끝나면 Host도 같은 종료 코드로 끝나서, 앱 런처의 재시작·백오프·실패 분류가 그대로 쓰인다. 앱 종료와 업데이트 재시작 때는 Host가 모든 데몬에 한꺼번에 신호를 보내고 1.5초 뒤 남은 것을 끝낸다. 앱이 Host에 주는 유예 2초 안이다. 같은 세션의 child를 다시 띄울 때는 이전 child가 끝나기를 기다린다. 전에는 끝나는 중인 child와 새 child가 잠깐 함께 떠 있을 수 있었다. child 상태 스냅샷 파일 대신 `Host/daemons.json`이 진단 번들에 들어간다.
+
+  검증: Host 단위·종단 테스트(실제 mock 데몬으로 생성, 해제, Host `kill -9` 뒤 되찾기, 로그 유지, 시작 중 종료), `test:ci`, `PickyTests` 전체, 2a 시나리오 15개, 실제 런처로 Host → primary → child를 거치는 옵트인 통합 테스트(`TEST_RUNNER_PICKY_HOST_INTEGRATION=1`). 독립 리뷰가 찾은 일곱 가지(세대 사이 출력 섞임, stderr 오분류, 종료 대기, 오류 문장 해석, 진단, EOF 테스트, 종료 API 이름)는 커밋 전에 고쳤다.
+- 순서 변경: 2c는 2d 다음에 한다. 2c의 "다시 켠 뒤 child Pickle의 follow-up을 자기 child에서 잇는다"는 Host가 그 follow-up을 받아야 할 수 있는데, 그건 클라이언트가 Host에 붙는 2d부터다. 2c를 먼저 하면 2d에서 지울 Swift 라우터에 같은 규칙을 한 번 더 구현해야 한다. 2b부터 Host가 child를 직접 띄우므로 세션의 주인은 Host의 목록으로 정해지고, 겹침이 2d의 이식을 어렵게 하지도 않는다.
 
 ### 6.8 2단계에서 하지 않는 것
 

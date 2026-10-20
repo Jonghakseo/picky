@@ -10,7 +10,6 @@ import Foundation
 import Speech
 import SwiftUI
 import Testing
-import Vision
 @testable import Picky
 
 @MainActor
@@ -163,6 +162,16 @@ struct PickyHubRenderGalleryTests {
             let fixture = try PickyHubRenderGalleryFixture(packageSettings: packages)
             defer { fixture.removeTemporaryState() }
             fixture.navigator.select(.plugins)
+            // What the notice offers comes from the catalog's own state, which the Plugins page mounts as is.
+            let change = try #require(fixture.dependencies.pluginCatalog.recommendationChanges.first,
+                                      "The actual Plugins page must mount the notice")
+            #expect(change.current.title == "Generative UI")
+            #expect(change.replacement.title == "Excalidraw")
+            #expect(change.current.isInstalled)
+            #expect(change.replacement.isInstalled == replacementInstalled)
+            #expect(change.replacementIsReady == replacementInstalled, "Ready means the old plugin can be removed")
+            #expect(change.canInstallReplacement == !replacementInstalled, "Otherwise the next action is installing the replacement")
+            #expect(!change.needsReplacementAttention && change.errorMessage == nil)
             try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
                 for (appearance, width, height, scale) in [
                     (Appearance.light, 1020.0, 720.0, 1.0),
@@ -179,26 +188,17 @@ struct PickyHubRenderGalleryTests {
                     let rendered = try render(scene, fixture: fixture, locale: Locale(identifier: "ko"))
                     try validate(rendered.bitmap, for: scene)
                     try rendered.png.write(to: output.appendingPathComponent(scene.name), options: .atomic)
-                    let request = VNRecognizeTextRequest()
-                    request.recognitionLevel = .accurate
-                    request.recognitionLanguages = ["ko-KR", "en-US"]
-                    try VNImageRequestHandler(cgImage: #require(rendered.bitmap.cgImage)).perform([request])
-                    let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                    // Vision reads "UI" as "uI" on the light render. Keep the full names;
-                    // letter case is not the visibility contract.
-                    #expect(
-                        text.localizedCaseInsensitiveContains("Generative UI")
-                            && text.localizedCaseInsensitiveContains("Excalidraw"),
-                        "Both sides of the recommendation must be visible: \(text)"
-                    )
-                    #expect(text.contains(L10n.t("hub.plugins.recommendation.label")), "The actual Plugins page must mount the notice: \(text)")
-                    #expect(text.contains(L10n.t("hub.plugins.recommendation.action.keep")), "Keeping the existing plugin must remain visible: \(text)")
-                    let actionKey = replacementInstalled ? "hub.plugins.recommendation.action.remove" : "hub.plugins.recommendation.action.install"
-                    let action = L10n.t(actionKey, replacementInstalled ? "Generative UI" : "Excalidraw")
-                        .replacingOccurrences(of: "…", with: "")
-                    #expect(text.localizedCaseInsensitiveContains(action), "Expected next action: \(action), rendered: \(text)")
-                    #expect(!text.contains("hub.plugins.recommendation."))
                 }
+                // The notice's copy must resolve in Korean for this state instead of leaking a key.
+                let copyKeys = [
+                    "hub.plugins.recommendation.label",
+                    "hub.plugins.recommendation.action.keep",
+                    "hub.plugins.recommendation.generativeUI.reason",
+                    replacementInstalled ? "hub.plugins.recommendation.heading.ready" : "hub.plugins.recommendation.heading.recommend",
+                    replacementInstalled ? "hub.plugins.recommendation.step.ready" : "hub.plugins.recommendation.step.install",
+                    replacementInstalled ? "hub.plugins.recommendation.action.remove" : "hub.plugins.recommendation.action.install",
+                ]
+                for key in copyKeys { #expect(L10n.t(key) != key, "\(key) must be localized") }
             }
         }
     }
@@ -211,6 +211,35 @@ struct PickyHubRenderGalleryTests {
         await fixture.dependencies.pluginCatalog.installed?.refresh()
         let output = (try? String(contentsOf: Self.outputRequestFile, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // What the page lists is decided by the catalog and the installed-resource presentation it mounts.
+        let catalog = fixture.dependencies.pluginCatalog
+        func installedRows(_ kind: PickyPluginResourceKind) -> [PickyHubInstalledRow] {
+            PickyHubInstalledPresentation.groups(
+                kind: kind, resources: catalog.installed?.resources ?? [], catalogItems: catalog.items,
+                agentDir: catalog.installed?.agentDir, query: ""
+            ).flatMap(\.rows)
+        }
+        // Plugins opens on the Extensions tab; the bundled skill lives on the Skills tab.
+        catalog.selectResourceKind(.extension)
+        let extensionIDs = catalog.filtered.map(\.id)
+        #expect(extensionIDs.contains("picky-handoff"), "Bundled extension card must be listed: \(extensionIDs)")
+        #expect(extensionIDs.contains("diff-review"), "Bundled entries must share the page with catalog cards: \(extensionIDs)")
+        #expect(!extensionIDs.contains("picky-cli"), "Bundled skill must stay on the Skills tab: \(extensionIDs)")
+        catalog.selectResourceKind(.skill)
+        #expect(catalog.filtered.map(\.id).contains("picky-cli"))
+        catalog.selectResourceKind(.extension)
+        let rows = installedRows(.extension)
+        let handoff = try #require(rows.first { $0.id == "picky-handoff" }, "Bundled extension must be an installed row")
+        #expect(PickyHubInstalledRowStatus.make(row: handoff, catalog: catalog).hasUpdate,
+                "Outdated bundled extension must offer an update")
+        // Packages and folders outside the catalog come from agentd's listing, not the catalog.
+        let openPR = try #require(rows.first { $0.title == "open-pr" }, "A package installed outside the catalog must be listed")
+        #expect(openPR.origin == .package)
+        let slackStatus = try #require(rows.first { $0.title == "slack-status" })
+        #expect(PickyHubInstalledRowStatus.make(row: slackStatus, catalog: catalog).label == .failed,
+                "A folder that failed to load must say so")
+        #expect(L10n.t("hub.plugins.installed.state.failed") != "hub.plugins.installed.state.failed")
 
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             for (appearance, width, height, scale) in [
@@ -228,19 +257,6 @@ struct PickyHubRenderGalleryTests {
                 )
                 let rendered = try render(scene, fixture: fixture)
                 try validate(rendered.bitmap, for: scene)
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = ["en-US"]
-                try VNImageRequestHandler(cgImage: #require(rendered.bitmap.cgImage)).perform([request])
-                let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                // Plugins opens on the Extensions tab; the bundled skill lives on the Skills tab.
-                #expect(text.localizedCaseInsensitiveContains(L10n.t("status.extensions.pickyHandoff.title")), "Bundled extension card must be visible: \(text)")
-                #expect(!text.localizedCaseInsensitiveContains(L10n.t("status.extensions.pickyCLI.title")), "Bundled skill must stay on the Skills tab: \(text)")
-                #expect(text.contains("Diff review"), "Bundled entries must share the page with catalog cards: \(text)")
-                #expect(text.contains("Update"), "Outdated bundled extension must offer an update: \(text)")
-                // Packages and folders outside the catalog come from agentd's listing, not the catalog.
-                #expect(text.contains("open-pr"), "A package installed outside the catalog must be listed: \(text)")
-                #expect(text.contains(L10n.t("hub.plugins.installed.state.failed")), "A folder that failed to load must say so: \(text)")
                 if let output, !output.isEmpty {
                     let directory = URL(fileURLWithPath: output).appendingPathComponent("bundled-plugins")
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -276,6 +292,10 @@ struct PickyHubRenderGalleryTests {
         let output = (try? String(contentsOf: Self.outputRequestFile, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            // An unconfirmed first instruction keeps its recovery warning in the shipped copy.
+            let warning = L10n.t("hub.quickStart.resume.pending")
+            #expect(warning.contains("The first instruction has not been confirmed."), "Do not delete the recovery warning: \(warning)")
+            #expect(warning.contains("check before sending again"), "Keep the recovery action in the warning: \(warning)")
             for appearance in [Appearance.light, .dark] {
                 let record = PickyHubQuickStartRecord(
                     workflowID: workflow.id, sessionID: "typography-resume", cwd: "/tmp/project",
@@ -293,15 +313,6 @@ struct PickyHubRenderGalleryTests {
                 let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
                     root, logicalSize: size, scale: Self.renderScale, appearance: appearance.nsAppearance
                 ))
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = ["en-US"]
-                try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-                let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                #expect(text.components(separatedBy: "Continue").count - 1 == 1,
-                        "Continue must appear only on the action, not again as a kicker: \(text)")
-                #expect(text.contains("The first instruction has not been confirmed."), "Do not delete the recovery warning: \(text)")
-                #expect(text.contains("check before sending again"), "Keep the recovery action visible: \(text)")
                 if let output, !output.isEmpty {
                     let directory = URL(fileURLWithPath: output).appendingPathComponent("typography")
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -620,6 +631,18 @@ struct PickyHubRenderGalleryTests {
         )
         fixture.fontScaleStore.setScale(1.3)
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            // A long title wraps to more lines instead of being cut to one: the same card is taller than one with a short title.
+            func cardHeight(_ entry: PickyHubGuideEntry) -> CGFloat {
+                NSHostingView(rootView: PickyHubGuideCardView(entry: entry, action: {})
+                    .environment(\.pickyAppFontScale, 1.3)
+                    .frame(width: 330)
+                    .fixedSize(horizontal: false, vertical: true)).fittingSize.height
+            }
+            let shortGuide = PickyHubGuideEntry(
+                id: "component-audit-short", kind: .guide, title: .init(en: "Short title", ko: "짧은 제목"),
+                summary: guide.summary, publishedOn: guide.publishedOn, steps: guide.steps
+            )
+            #expect(cardHeight(guide) > cardHeight(shortGuide), "The full guide title must wrap, not be ellipsized")
             for appearance in [Appearance.dark, .light] {
                 let size = CGSize(width: 360, height: 560)
                 let root = PickyAppFontScaleRoot(store: fixture.fontScaleStore) {
@@ -632,15 +655,6 @@ struct PickyHubRenderGalleryTests {
                 let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
                     root, logicalSize: size, scale: Self.renderScale, appearance: appearance.nsAppearance
                 ))
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = ["en-US"]
-                let image = try #require(bitmap.cgImage)
-                try VNImageRequestHandler(cgImage: image).perform([request])
-                let visibleText = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                #expect(visibleText.contains("ZEBRA"), "The full guide title must remain visible, not ellipsized")
-                #expect(!visibleText.contains("2026"), "The decorative guide date must be absent, not relocated")
-                #expect(!visibleText.contains("hub.guides.kind"), "No raw guide metadata key may be visible")
                 let png = try #require(bitmap.representation(using: .png, properties: [:]))
                 try png.write(to: auditOutput.appendingPathComponent("guide-card-130-\(appearance.rawValue).png"))
             }

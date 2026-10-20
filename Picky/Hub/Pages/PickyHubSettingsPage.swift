@@ -506,7 +506,7 @@ private struct PickyHubSettingsGroupBadge: View {
 }
 
 @MainActor
-private final class PickyHubSettingsScrollCoordinator {
+final class PickyHubSettingsScrollCoordinator {
     // Geometry is input to navigation, not rendered state. Keep each scroll
     // tick out of SwiftUI; only a changed active group invalidates the badges.
     var groupOffsets: [String: CGFloat] = [:]

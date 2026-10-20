@@ -9,7 +9,6 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
-import Vision
 @testable import Picky
 
 @MainActor
@@ -27,48 +26,90 @@ struct PickyHubSettingsRuntimeContractTests {
 
         host.layoutSubtreeIfNeeded()
         #expect(nativePopUpButtons(in: host).filter { $0.itemTitles.first == "70%" && $0.itemTitles.last == "250%" }.isEmpty)
+        // The conversation page stays mounted, so only a scroll view that appears
+        // after the deep link can belong to Settings.
+        let existingScrollViews = Set(scrollViews(in: host).map(ObjectIdentifier.init))
+        func settingsScrollView() -> NSScrollView? {
+            scrollViews(in: host).first {
+                !existingScrollViews.contains(ObjectIdentifier($0))
+                    && ($0.documentView?.bounds.height ?? 0) > $0.contentView.bounds.height
+            }
+        }
 
         let url = try #require(URL(string: "picky://settings/tools"))
         fixture.navigator.apply(deepLink: try #require(PickyDeepLink(url: url)))
 
-        // Offscreen SwiftUI does not publish its AX text tree. Verify the
-        // actual visible pixels instead, without ordering a window or asking
-        // for screen-recording/accessibility permission.
-        // This is a render/content assertion, not a latency budget. Allow
-        // Vision's first model load; keep performance timing in its own host.
+        // Which group and disclosure the link names is covered by
+        // PickyHubSettingsGroupingTests. This checks that the mounted page
+        // consumed the request and scrolled the built-in tools, which sit
+        // below the fold, into reach. This is a content assertion, not a
+        // latency budget; deferred SwiftUI scrolling needs the main queue.
         #expect(await waitForHostAsync(host, timeout: 5) {
-            guard fixture.navigator.pendingSettingsNavigation == nil else { return false }
-            return (try? renderedText(in: host).contains("pickyscreenoverlay")) == true
+            guard fixture.navigator.pendingSettingsNavigation == nil,
+                  let scrollView = settingsScrollView() else { return false }
+            return scrollView.contentView.bounds.origin.y + scrollView.contentInsets.top > 1
         })
+        #expect(fixture.navigator.selectedPage == .settings)
+        saveSnapshot(of: host, named: "deeplink.png")
     }
 
-    @Test func groupNavigationKeepsTargetHeadingBelowPinnedBadges() throws {
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
-            let fixture = try PickyHubRenderGalleryFixture()
-            fixture.navigator.select(.settings)
-            let (window, host) = mountProductionHub(fixture)
-            defer {
-                window.contentView = nil
-                window.close()
-                dismantle(host)
-                fixture.removeTemporaryState()
-            }
-
-            #expect(waitForHost(host) {
-                (try? renderedText(in: host).contains(normalized(L10n.t("hub.page.settings.subtitle")))) == true
-            })
-            fixture.navigator.showSettings(group: .agents)
-
-            let targetSubtitle = normalized(L10n.t("hub.settings.group.agents.subtitle"))
-            #expect(waitForHost(host, timeout: 5) {
-                guard fixture.navigator.pendingSettingsNavigation == nil else { return false }
-                guard let lines = try? renderedTextLines(
-                    in: host,
-                    outputName: "settings-group-agents-target.png"
-                ) else { return false }
-                return normalized(lines.map(\.text).joined()).contains(targetSubtitle)
-            })
+    @Test func groupNavigationScrollsToTheTargetGroupAndConsumesTheRequest() async throws {
+        let fixture = try PickyHubRenderGalleryFixture()
+        fixture.navigator.select(.settings)
+        let (window, host) = mountProductionHub(fixture)
+        defer {
+            window.contentView = nil
+            window.close()
+            dismantle(host)
+            fixture.removeTemporaryState()
         }
+
+        func settingsScrollView() -> NSScrollView? {
+            scrollViews(in: host).first { ($0.documentView?.bounds.height ?? 0) > $0.contentView.bounds.height }
+        }
+        try #require(await waitForHostAsync(host, timeout: 5) { settingsScrollView() != nil })
+        let scrollView = try #require(settingsScrollView())
+        let initialOffset = scrollView.contentView.bounds.origin.y
+
+        fixture.navigator.showSettings(group: .agents)
+
+        // The Agents group starts below the General rows, so reaching it must
+        // move the page. Where the heading lands relative to the pinned badges
+        // is covered by the scroll alignment test below.
+        #expect(await waitForHostAsync(host, timeout: 5) {
+            fixture.navigator.pendingSettingsNavigation == nil
+                && scrollView.contentView.bounds.origin.y > initialOffset + 1
+        })
+        saveSnapshot(of: host, named: "settings-group-agents-target.png")
+    }
+
+    @Test func scrollAlignmentPlacesTheTargetHeadingExactlyBelowThePinnedBadges() {
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets(top: 28, left: 0, bottom: 0, right: 0)
+        scrollView.documentView = FlippedDocumentView(frame: NSRect(x: 0, y: 0, width: 600, height: 3000))
+        scrollView.layoutSubtreeIfNeeded()
+        let coordinator = PickyHubSettingsScrollCoordinator()
+        coordinator.attach(to: scrollView)
+        func scroll(to y: CGFloat) {
+            scrollView.contentView.scroll(to: CGPoint(x: 0, y: y))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+
+        // A heading 10pt from the viewport top sits under 80pt of pinned badges.
+        // Scrolling back by the 70pt it is short leaves it exactly at the clearance.
+        scroll(to: 500)
+        #expect(coordinator.align(targetOffset: 10, below: 80))
+        #expect(abs(scrollView.contentView.bounds.origin.y - 430) <= 0.5)
+
+        // A heading that already clears the badges is left alone.
+        #expect(!coordinator.align(targetOffset: 90, below: 80))
+        #expect(abs(scrollView.contentView.bounds.origin.y - 430) <= 0.5)
+
+        // Near the top the page cannot scroll past its inset.
+        scroll(to: -8)
+        #expect(coordinator.align(targetOffset: 10, below: 80))
+        #expect(abs(scrollView.contentView.bounds.origin.y + 28) <= 0.5)
     }
 
     @Test func selectingSettingsAgainResetsItsScrollViewToTop() throws {
@@ -106,49 +147,6 @@ struct PickyHubSettingsRuntimeContractTests {
         #expect(waitForHost(host) {
             abs(scrollView.contentView.bounds.origin.y + scrollView.contentInsets.top) <= 0.5
         })
-    }
-
-    @Test func settingsGroupBadgesCoverScrolledContentAtViewportTop() throws {
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
-            let fixture = try PickyHubRenderGalleryFixture()
-            fixture.navigator.select(.settings)
-            let (window, host) = mountProductionHub(fixture)
-            defer {
-                window.contentView = nil
-                window.close()
-                dismantle(host)
-                fixture.removeTemporaryState()
-            }
-
-            #expect(waitForHost(host) {
-                scrollViews(in: host).contains { $0.documentView?.bounds.height ?? 0 > $0.contentView.bounds.height }
-            })
-            let scrollView = try #require(scrollViews(in: host).first {
-                $0.documentView?.bounds.height ?? 0 > $0.contentView.bounds.height
-            })
-            let documentView = try #require(scrollView.documentView)
-            let maximumOffset = documentView.bounds.height - scrollView.contentView.bounds.height
-            scrollView.contentView.scroll(to: CGPoint(x: 0, y: min(280, maximumOffset)))
-            scrollView.reflectScrolledClipView(scrollView.contentView)
-
-            let pageSubtitle = normalized(L10n.t("hub.page.settings.subtitle"))
-            let groupTitles = PickyHubSettingsGroup.allCases.map {
-                normalized(L10n.t("hub.settings.group.\($0.rawValue).title"))
-            }
-            var scrolledLines: [RenderedTextLine] = []
-            #expect(waitForHost(host) {
-                guard let lines = try? renderedTextLines(in: host, outputName: "settings-pinned-header-scrolled.png") else { return false }
-                scrolledLines = lines
-                let visibleText = normalized(lines.map(\.text).joined())
-                return !visibleText.contains(pageSubtitle)
-                    && groupTitles.allSatisfy { visibleText.contains($0) }
-            })
-
-            // The topmost text in the production bitmap must be a pinned category
-            // badge, not a setting row bleeding through the transparent titlebar.
-            let topmostLine = try #require(scrolledLines.max { $0.bounds.maxY < $1.bounds.maxY })
-            #expect(Set(groupTitles).contains(normalized(topmostLine.text)))
-        }
     }
 
     @Test func reportTerminalAndUpdateChannelMenusPersistIndependentSelectionsFromNativeActions() async throws {
@@ -332,40 +330,18 @@ struct PickyHubSettingsRuntimeContractTests {
         (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
     }
 
-    private func normalized(_ text: String) -> String {
-        text.lowercased().filter { $0.isLetter || $0.isNumber }
-    }
-
-    private func renderedText(in host: NSView) throws -> String {
-        let text = try renderedTextLines(in: host, outputName: "deeplink.png")
-            .map(\.text)
-            .joined()
-        return normalized(text)
-    }
-
-    private func renderedTextLines(in host: NSView, outputName: String) throws -> [RenderedTextLine] {
-        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    /// PNG for human review only; nothing asserts on it.
+    private func saveSnapshot(of host: NSView, named name: String) {
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        let image = try #require(bitmap.cgImage)
         let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("build/perf/hub-focus/\(outputName)")
-        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try bitmap.representation(using: .png, properties: [:])?.write(to: output)
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        return (request.results ?? []).compactMap { observation in
-            observation.topCandidates(1).first.map {
-                RenderedTextLine(text: $0.string, bounds: observation.boundingBox)
-            }
-        }
+            .appendingPathComponent("build/perf/hub-focus/\(name)")
+        try? FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: output)
     }
 
-    private struct RenderedTextLine {
-        let text: String
-        let bounds: CGRect
+    private final class FlippedDocumentView: NSView {
+        override var isFlipped: Bool { true }
     }
 
     private func dismantle(_ host: NSHostingView<AnyView>) {

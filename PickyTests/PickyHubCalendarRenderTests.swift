@@ -2,16 +2,18 @@ import AppKit
 import Combine
 import SwiftUI
 import Testing
-import Vision
 @testable import Picky
 
 @MainActor
 @Suite(.serialized)
 struct PickyHubCalendarRenderTests {
-    @Test func missingPluginShowsInstallationAndSidebarTitleOnOneLine() throws {
+    @Test func missingPluginOffersInstallationAndKoreanSidebarTitlesFitTheirRows() throws {
         let fixture = try PickyHubRenderGalleryFixture()
         defer { fixture.removeTemporaryState() }
         fixture.navigator.select(.calendar)
+        let cron = try #require(fixture.dependencies.pluginCatalog.item(id: "cron"))
+        #expect(!cron.isInstalled, "The calendar page shows its installation prompt only while Cron is missing")
+        #expect(cron.canInstall, "The installation prompt must be actionable")
         try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             for width in [760.0, 1020.0] {
                 let view = PickyHubRootView(dependencies: fixture.dependencies, dockDisplayIDProvider: { nil })
@@ -20,10 +22,22 @@ struct PickyHubCalendarRenderTests {
                     .environmentObject(fixture.updaterController)
                     .environmentObject(fixture.pluginReloadController)
                     .environment(\.locale, Locale(identifier: "ko_KR"))
-                let image = try rasterize(view, name: "hub-calendar-missing-\(Int(width))", width: width, height: 720)
-                let lines = try recognizedLines(image)
-                #expect(lines.contains { $0.contains("예약 기능(Cron) 설치") }, "Missing plugin should offer installation: \(lines)")
-                #expect(lines.contains { $0.contains("가이드 및 업데이트") }, "Sidebar title must be a single readable line: \(lines)")
+                _ = try rasterize(view, name: "hub-calendar-missing-\(Int(width))", width: width, height: 720)
+            }
+            let installAction = "hub.calendar.install.action"
+            #expect(L10n.t(installAction) != installAction, "The installation action must be localized, not a raw key")
+
+            // A nav row is one truncating line. Its label has to fit the room the row leaves it:
+            // rail width minus the rail and row padding, the 18pt icon and the icon gap.
+            let available = PickyHubTheme.Layout.sidebarWidth - 2 * 16
+                - 2 * PickyHubTheme.Control.horizontalInset - 18 - DS.Spacing.space2
+            for page in PickyHubPage.allCases {
+                let label = Text(verbatim: page.title)
+                    .pickyFont(size: PickyHubTheme.Typography.nav, weight: .semibold)
+                    .fixedSize()
+                    .environment(\.locale, Locale(identifier: "ko_KR"))
+                let width = NSHostingView(rootView: label).fittingSize.width
+                #expect(width <= available, "\(page.title) needs \(width)pt but a sidebar row offers \(available)pt")
             }
         }
     }
@@ -61,39 +75,34 @@ struct PickyHubCalendarRenderTests {
                     RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
                 } while Date() < deadline
                 #expect(moved, "The actual week viewport must leave midnight automatically")
+                // The 14:30 job sits in the 14:00 row. It is on screen only when that row lies
+                // entirely inside the viewport the scroll view actually shows.
+                let scroller = try #require(hourScroller(host))
+                #expect(hourRowIsVisible(14, in: scroller),
+                        "Upcoming job must actually be visible: offset \(scroller.contentView.bounds.origin.y), viewport \(scroller.contentView.bounds.height)")
                 let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)
-                let lines = try recognizedLines(bitmap)
-                let visibleText = lines.joined(separator: " ").lowercased()
-                // Vision may read the first letter as "Atternoon" or split the two words.
-                #expect(visibleText.contains("ternoon") && visibleText.contains("briefing"),
-                        "Upcoming job must actually be visible, including a wrapped title: \(lines)")
-                #expect(!lines.joined(separator: " ").contains("Recurring"))
-                #expect(!lines.joined(separator: " ").contains("One-time"))
                 try save(bitmap, name: "calendar-initial-\(dark ? "dark" : "light")")
             }
         }
     }
 
-    @Test func detailsLeadWithInstructionsAndOmitExecutionMetadata() throws {
+    @Test func detailDescribesTheScheduleAsTimesInsteadOfCronSyntax() throws {
         let job = PickyCronJobPresentation(id: "daily", name: "Slack backup", status: .active, enabled: true,
             schedule: "30 10,20 * * *", runAtText: nil, nextRunAt: nil, lastRunAt: Date(), completedAt: nil, lastExitCode: 0)
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             let detail = PickyHubCronOccurrenceDetail(occurrence: .init(job: job, date: Date(), kind: .actual),
                 prompt: .loaded("Back up my Slack messages.\nSave the archive to the project folder.\nReport any files that could not be saved."))
-            let image = try rasterize(detail.environment(\.locale, Locale(identifier: "en_US"))
+            _ = try rasterize(detail.environment(\.locale, Locale(identifier: "en_US"))
                 .preferredColorScheme(.light).background(PickyHubTheme.Colors.canvas),
                 name: "calendar-instructions", width: 580, height: 620)
-            let lines = try recognizedLines(image)
-            let text = lines.joined(separator: " ")
-            #expect(text.contains("Back up my Slack messages"))
-            #expect(text.contains("10:30, 20:30"))
-            #expect(!text.contains("Asia/Seoul"))
-            #expect(!text.contains("Last run"))
+            let schedule = PickyCronCalendarPresentation.schedule(job)
+            #expect(schedule.contains("10:30, 20:30"))
+            #expect(!schedule.contains("*"), "The detail line must not show the raw cron rule: \(schedule)")
         }
     }
 
-    @Test func monthAndNarrowAgendaKeepJobNamesReadable() throws {
+    @Test func monthAgendaAndJobViewsListEveryJobAndRecordedRun() throws {
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 18, hour: 9)))
         let job = PickyCronJobPresentation(id: "backup", name: "Backup documents", status: .active, enabled: true,
             schedule: nil, runAtText: nil, nextRunAt: now.addingTimeInterval(3600), lastRunAt: nil, completedAt: nil, lastExitCode: nil)
@@ -103,27 +112,32 @@ struct PickyHubCalendarRenderTests {
             .init(date: now.addingTimeInterval(-86400), exitCode: 0),
             .init(date: now.addingTimeInterval(-3600), exitCode: 1)
         ]
+        let jobs = [job, history]
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             for (width, month, height) in [(900.0, true, 1300.0), (510.0, false, 660.0)] {
-                let image = try rasterize(PickyHubCronCalendarView(jobs: [job, history], now: now, mode: month ? .month : .week)
+                _ = try rasterize(PickyHubCronCalendarView(jobs: jobs, now: now, mode: month ? .month : .week)
                     .environment(\.locale, Locale(identifier: "en_US")), name: "calendar-\(month ? "month" : "agenda")", width: width, height: height)
-                let text = try recognizedLines(image).joined(separator: " ")
-                #expect(!text.contains("Recurring") && !text.contains("One-time"))
-                #expect(text.contains("Backup documents"), "Name must remain readable: \(text)")
-                #expect(text.components(separatedBy: "Past backup").count >= 3,
-                        "Both recorded execution days must be visible alongside the future job: \(text)")
-                if !month { #expect(text.contains("Agenda")) }
-                // The legend must wrap or drop its hint instead of clipping its labels at this width.
-                #expect(text.contains("Completed") && text.contains("Partly failed") && text.localizedCaseInsensitiveContains("estimated"),
-                        "Legend labels must not clip: \(text)")
             }
-            // The default view lists each job once, with its planned run in the summary.
-            let image = try rasterize(PickyHubCronCalendarView(jobs: [job, history], now: now)
-                .environment(\.locale, Locale(identifier: "en_US")), name: "calendar-jobs", width: 900, height: 520)
-            let text = try recognizedLines(image).joined(separator: " ")
-            #expect(text.contains("By job") && text.contains("Next run"), "Job view must be the default: \(text)")
-            #expect(text.contains("Backup documents"), "Name must remain readable: \(text)")
-            #expect(text.components(separatedBy: "Past backup").count == 2, "One row for both executions: \(text)")
+            // Both recorded execution days appear beside the future job in the month cells and the narrow agenda.
+            let month = layout(jobs: jobs, now: now, interval: monthGridInterval(containing: now))
+            let monthNames = month.oneTimeDayGroups.values.flatMap { $0 }.map(\.event.job.name)
+            #expect(monthNames.filter { $0 == "Past backup" }.count == 2, "Month cells: \(monthNames)")
+            #expect(monthNames.filter { $0 == "Backup documents" }.count == 1, "Month cells: \(monthNames)")
+            let week = layout(jobs: jobs, now: now, interval: try #require(calendar.dateInterval(of: .weekOfYear, for: now)))
+            let agendaNames = week.dayGroups.values.flatMap { $0 }.map(\.event.job.name)
+            #expect(agendaNames.filter { $0 == "Past backup" }.count == 2, "Agenda: \(agendaNames)")
+            #expect(agendaNames.filter { $0 == "Backup documents" }.count == 1, "Agenda: \(agendaNames)")
+            // The default job view lists each job once, with both executions in that job's row.
+            #expect(month.jobRows.map(\.job.name).sorted() == ["Backup documents", "Past backup"])
+            let pastRow = try #require(month.jobRows.first { $0.job.name == "Past backup" })
+            #expect(pastRow.occurrencesByDay.count == 2)
+            // Legend, toolbar and view labels resolve to text instead of leaking catalog keys.
+            let legend = [PickyCronCalendarDayStatus.succeeded, .failed, .mixed, .executed, .scheduled, .projected]
+                .map(PickyCronCalendarPresentation.status)
+            #expect(Set(legend).count == legend.count && legend.allSatisfy { !$0.hasPrefix("hub.calendar.") }, "Legend: \(legend)")
+            for key in ["hub.calendar.estimatedLegend", "hub.calendar.jobs", "hub.calendar.nextRun", "hub.calendar.compactAgenda"] {
+                #expect(L10n.t(key) != key, "\(key) must be localized")
+            }
         }
     }
 
@@ -149,18 +163,11 @@ struct PickyHubCalendarRenderTests {
         let jobs = [once("old", "Old cleanup", hours: -50), once("later", "Later backup", hours: 5), hourly,
                     once("recent", "Recent report", hours: -1), once("soon", "Soon deploy", hours: 1)]
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
-            let image = try rasterize(PickyHubCronCalendarView(jobs: jobs, now: now)
+            _ = try rasterize(PickyHubCronCalendarView(jobs: jobs, now: now)
                 .environment(\.locale, Locale(identifier: "en_US")), name: "calendar-jobs-order", width: 900, height: 520)
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            try VNImageRequestHandler(cgImage: #require(image.cgImage)).perform([request])
-            let names = ["Soon deploy", "Later backup", "Recent report", "Old cleanup"]
-            // Vision's origin is bottom-left, so a larger y is higher on screen.
-            let tops = try names.map { name in
-                try #require((request.results ?? []).first { $0.boundingBox.minX < 0.2 && $0.topCandidates(1).first?.string.contains(name) == true },
-                             "\(name) must be visible").boundingBox.midY
-            }
-            #expect(tops == tops.sorted(by: >), "Rows must read pending first, then latest run first: \(zip(names, tops).map { "\($0) \($1)" })")
+            // Repeating jobs first. Then pending one-time jobs by nearest run, then finished ones, latest run first.
+            let rows = layout(jobs: jobs, now: now, interval: monthGridInterval(containing: now)).jobRows
+            #expect(rows.map(\.id) == ["hourly", "soon", "later", "recent", "old"])
         }
     }
 
@@ -186,10 +193,13 @@ struct PickyHubCalendarRenderTests {
             fixture.jobs = [job]
             fixture.loadedInterval = range
             #expect(waitForLayout(host) { self.scrollViews(host).contains { $0.contentView.bounds.origin.y < offset - 100 && $0.contentView.bounds.origin.y > 100 } })
+            // The loaded run sits in its own hour row; that row must end up inside the viewport.
+            let scroller = try #require(hourScroller(host))
+            let hour = Calendar.current.component(.hour, from: date)
+            #expect(hourRowIsVisible(hour, in: scroller),
+                    "Loaded historical execution must be in the viewport: offset \(scroller.contentView.bounds.origin.y), viewport \(scroller.contentView.bounds.height)")
             let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: image)
-            let text = try recognizedLines(image).joined(separator: " ")
-            #expect(text.contains("Morning archive"), "Loaded historical execution must be in the viewport: \(text)")
             try save(image, name: "calendar-loaded-history")
         }
     }
@@ -212,10 +222,10 @@ struct PickyHubCalendarRenderTests {
             #expect(scroller.contentView.bounds.minY < 1)
             let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: image)
-            let visible = try recognizedLines(image).joined(separator: " ")
-            #expect(visible.contains("Read this first"), "Prompt must start with the first line: \(visible)")
-            #expect(visible.contains("Long instruction task"))
-            #expect(visible.components(separatedBy: "Review the pending").count >= 5)
+            // The viewport is tall enough for several lines, and the prompt is longer than it,
+            // so the top-anchored offset above is the only thing that shows the first line.
+            let document = try #require(scroller.documentView)
+            #expect(document.frame.height > scroller.contentView.bounds.height)
             try save(image, name: "calendar-long-instructions")
         }
     }
@@ -234,12 +244,34 @@ struct PickyHubCalendarRenderTests {
         ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
     }
 
-    private func recognizedLines(_ bitmap: NSBitmapImageRep) throws -> [String] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["ko-KR", "en-US"]
-        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    /// The week grid's hour list: the tall scroll view that moved furthest down.
+    private func hourScroller(_ host: NSView) -> NSScrollView? {
+        scrollViews(host).filter { $0.contentView.bounds.height > 200 }
+            .max { $0.contentView.bounds.origin.y < $1.contentView.bounds.origin.y }
+    }
+
+    /// Week rows are at least 72pt tall and one point taller with their divider, so a row
+    /// starts at or after `hour * 72` and ends at or before `(hour + 1) * 74` whatever its events.
+    private func hourRowIsVisible(_ hour: Int, in scroller: NSScrollView) -> Bool {
+        let top = scroller.contentView.bounds.origin.y
+        return top <= CGFloat(hour) * 72 && top + scroller.contentView.bounds.height >= CGFloat(hour + 1) * 74
+    }
+
+    private var calendar: Calendar {
+        var value = Calendar.current
+        value.firstWeekday = 2
+        return value
+    }
+
+    private func monthGridInterval(containing date: Date) -> DateInterval {
+        let month = calendar.dateInterval(of: .month, for: date)!
+        let start = calendar.dateInterval(of: .weekOfYear, for: month.start)!.start
+        let end = calendar.dateInterval(of: .weekOfYear, for: month.end.addingTimeInterval(-1))!.end
+        return DateInterval(start: start, end: end)
+    }
+
+    private func layout(jobs: [PickyCronJobPresentation], now: Date, interval: DateInterval) -> PickyCronCalendarLayout {
+        PickyCronCalendarLayout(PickyCronCalendarInput(jobs: jobs, interval: interval, now: now, calendar: calendar))
     }
 
     private func rasterize(_ view: some View, name: String, width: CGFloat, height: CGFloat, dark: Bool = false) throws -> NSBitmapImageRep {

@@ -2,7 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 import Testing
-import Vision
 @testable import Picky
 
 @MainActor
@@ -243,24 +242,14 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
         let workHeights = heights()
         print("mounted real work full/compact heights: \(workHeights)")
         #expect(workHeights.allSatisfy { $0 >= 28 }, "Real work remains visible during negotiation")
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
-            for compact in [false, true] {
-                let view = PickyMountedAsyncTaskShelfView(store: store, commands: commands,
-                    maxListHeight: 160, compact: compact, bottomSpacing: DS.Spacing.space2)
-                    .environment(\.locale, Locale(identifier: "en_US"))
-                    .frame(width: 380)
-                let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(view,
-                    logicalSize: CGSize(width: 380, height: workHeights[compact ? 1 : 0]),
-                    scale: 2, appearance: .aqua))
-                let recognition = VNRecognizeTextRequest()
-                recognition.recognitionLevel = .accurate
-                recognition.recognitionLanguages = ["en-US"]
-                try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([recognition])
-                let lines = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                #expect(!lines.contains { $0.localizedCaseInsensitiveContains("Checking task status") }, "\(lines)")
-                if !compact { #expect(lines.contains { $0.contains("Run local checks") }, "\(lines)") }
-            }
+        // The work is itemized from the loaded detail, not replaced by a loading row.
+        guard case .loaded(let workDetail) = store.asyncTaskStore.detailState else {
+            Issue.record("Detail must be loaded while work is negotiated")
+            return
         }
+        let workSummary = PickyAsyncTaskShelfFixtures.summary(active: 1, tracking: .reconciling)
+        #expect(PickyAsyncTaskShelfPresentation.isVisible(summary: workSummary, detail: .loaded(workDetail)))
+        #expect(PickyAsyncTaskShelfPresentation.roots(in: workDetail).map(\.title) == ["Run local checks"])
         session.status = .blocked
         session.asyncTasks?[0].presence = .unknown
         session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: 0, unknown: 1, tracking: .reconciling)
@@ -285,6 +274,7 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
         let output = path.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
         if let output { try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true) }
         let title = "Run 100-second dummy task"
+        var heights: [String: CGFloat] = [:]
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             for light in [false, true] {
                 for state in ["simple", "long", "failure", "unknown", "attention"] {
@@ -312,25 +302,18 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
                     #expect(size.height > 0)
                     let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(view,
                         logicalSize: size, scale: 2, appearance: appearance))
-                    if state == "simple" || state == "failure" {
-                        let recognition = VNRecognizeTextRequest()
-                        recognition.recognitionLevel = .accurate
-                        recognition.recognitionLanguages = ["en-US"]
-                        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([recognition])
-                        let lines = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                        #expect(lines.filter { $0.contains(title) }.count == 1,
-                            "The expanded task has one visible title: \(lines)")
-                        if state == "failure" {
-                            #expect(lines.contains { $0.localizedCaseInsensitiveContains("Retry loading details") },
-                                "A failed fetch offers a labeled retry: \(lines)")
-                        }
-                    }
+                    if !light { heights[state] = size.height }
                     if let output {
                         try #require(bitmap.representation(using: .png, properties: [:]))
                             .write(to: output.appendingPathComponent("focused-\(state)-\(light ? "light" : "dark").png"))
                     }
                 }
             }
+            // A failed detail fetch adds its message and a labeled retry under the same task.
+            #expect(L10n.t("hud.asyncTasks.retryDetails") == "Retry loading details")
+            let simple = try #require(heights["simple"])
+            let failure = try #require(heights["failure"])
+            #expect(failure > simple, "A failed fetch must add its message and retry: \(failure) vs \(simple)")
         }
     }
 
@@ -417,6 +400,39 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
                     #expect(PickyAsyncTaskShelfPresentation.hasUnresolvedControl(summary: summary, detail: detail,
                         control: store.asyncTaskStore.controlState))
                 }
+                if case .loaded(let value) = detail {
+                    let runtime = metadata.agentCycle?.runtimeInstanceId
+                    let roots = PickyAsyncTaskShelfPresentation.roots(in: value)
+                    func stateLabel(_ root: PickyAsyncTask) -> String {
+                        L10n.t(PickyAsyncTaskShelfPresentation.primaryStateKey(root, tickets: [],
+                            summary: summary, runtimeInstanceId: runtime) + ".short")
+                    }
+                    switch state {
+                    case "registering":
+                        // A grant that can still register reads as queued, never as unknown or attention.
+                        #expect(roots.first(where: { $0.title == "New root" }).map(stateLabel) == "Queued")
+                        #expect(!roots.map(stateLabel).contains("Unknown"))
+                        #expect(!PickyAsyncTaskShelfPresentation.showsAttentionCount(summary: summary, detail: detail))
+                    case "reconciling-grant", "uncertain-grant", "older-owner-grant":
+                        #expect(roots.map(\.title) == ["New root"])
+                        #expect(roots.map(stateLabel) == ["Unknown"])
+                    case "stopping":
+                        #expect(roots.map(stateLabel) == ["Stopping", "Stopping"])
+                        #expect(!PickyAsyncTaskShelfPresentation.showsAttentionCount(summary: summary, detail: detail))
+                    default:
+                        // One clear status: the unresolved request, its reason, no empty-list or attention text.
+                        #expect(roots.isEmpty)
+                        #expect(PickyAsyncTaskShelfPresentation.isEmptyAttention(summary: summary, detail: detail))
+                        #expect(!PickyAsyncTaskShelfPresentation.showsAttentionCount(summary: summary, detail: detail))
+                        #expect(L10n.t(PickyAsyncTaskShelfPresentation.emptyAttentionKey(controlUnresolved: true))
+                            == "Could not complete the background work request.")
+                        #expect(PickyAsyncTaskShelfPresentation.unresolvedControlReason(summary: summary,
+                            detail: detail, control: store.asyncTaskStore.controlState)
+                            == "Cleanup confirmation timed out")
+                    }
+                } else {
+                    Issue.record("Mounted detail was not projected for \(state)")
+                }
                 for light in [false, true] {
                     let appearance: NSAppearance.Name = light ? .aqua : .darkAqua
                     for compact in [false, true] {
@@ -436,35 +452,15 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
                             try #require(bitmap.representation(using: .png, properties: [:])).write(to:
                                 output.appendingPathComponent("control-\(state)-\(compact ? "compact" : "full")-\(light ? "light" : "dark").png"))
                         }
-                        guard !compact else { continue } // Popover shares the full shelf component.
-                        let recognition = VNRecognizeTextRequest()
-                        recognition.recognitionLevel = .accurate
-                        recognition.recognitionLanguages = ["en-US"]
-                        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([recognition])
-                        let lines = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                        print("control \(state) \(light ? "light" : "dark") \(size): \(lines)")
-                        if state == "registering" {
-                            #expect(lines.contains { $0.contains("New root") })
-                            #expect(lines.contains { $0.contains("Queued") })
-                            #expect(!lines.contains { $0.contains("Unknown") || $0.contains("Needs attention") })
-                        } else if state.hasSuffix("grant") {
-                            #expect(lines.contains { $0.contains("New root") })
-                            #expect(lines.contains { $0.contains("Unknown") })
-                            #expect(!lines.contains { $0.contains("Queued") })
-                        } else if state == "stopping" {
-                            #expect(lines.filter { $0.contains("Stopping") }.count == 2)
-                            #expect(!lines.contains { $0.contains("Needs attention") })
-                        } else {
-                            #expect(lines.filter { $0.contains("Could not complete") }.count == 1)
-                            #expect(lines.contains { $0.contains("Cleanup confirmation timed out") })
-                            #expect(!lines.contains { $0.contains("No task rows") || $0.contains("Needs attention") })
-                        }
                     }
                 }
             }
         }
     }
 
+    /// The archived row is identity plus Restore and Delete. Work the daemon still
+    /// retains for an archived Pickle must not change what the list draws: each state
+    /// renders pixel-identical to the same Pickle with no work at all.
     @Test func archivedListShowsOnlyIdentityAndActionsDespiteRetainedWork() throws {
         let storage = PickyRegistrySessionProjectionStorage()
         let commands = PickySessionListViewModel(client: FakePickyAgentClient())
@@ -475,21 +471,29 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
         session.completionTickets = []
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
+        var baseline: Data?
 
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
-            for (index, state) in ["active", "unknown", "settled"].enumerated() {
+            #expect(L10n.t("hud.archivedList.restore") == "Restore")
+            #expect(L10n.t("hud.archivedList.delete") == "Delete")
+            for (index, state) in ["none", "active", "unknown", "settled"].enumerated() {
                 var summary = PickyAsyncTaskShelfFixtures.summary(active: state == "active" ? 1 : 0,
                     unknown: state == "unknown" ? 1 : 0)
                 summary.canReleaseRuntime = state == "settled"
                 session.asyncWorkSummary = summary
-                var task = PickyAsyncTaskShelfFixtures.task("root", title: "TECHNICAL TASK TITLE",
-                    execution: state == "settled" ? .cancelled : .running,
-                    presence: state == "settled" ? .settled : state == "unknown" ? .unknown : .active)
-                task.progress = "TECHNICAL PROGRESS"
-                session.asyncTasks = [task]
-                session.asyncControl = state == "settled" ? nil : .init(controlGeneration: 2, admissionState: .closed,
-                    operations: [.init(requestId: "stop", operationId: "stop", outcome: .blocked_cleanup,
-                        controlGeneration: 2, reason: "async_request_identity_conflict")], releasePrepared: nil)
+                if state == "none" {
+                    session.asyncTasks = []
+                    session.asyncControl = nil
+                } else {
+                    var task = PickyAsyncTaskShelfFixtures.task("root", title: "TECHNICAL TASK TITLE",
+                        execution: state == "settled" ? .cancelled : .running,
+                        presence: state == "settled" ? .settled : state == "unknown" ? .unknown : .active)
+                    task.progress = "TECHNICAL PROGRESS"
+                    session.asyncTasks = [task]
+                    session.asyncControl = state == "settled" ? nil : .init(controlGeneration: 2, admissionState: .closed,
+                        operations: [.init(requestId: "stop", operationId: "stop", outcome: .blocked_cleanup,
+                            controlGeneration: 2, reason: "async_request_identity_conflict")], releasePrepared: nil)
+                }
                 let projection = try JSONSerialization.jsonObject(with: encoder.encode(session))
                 let data = try JSONSerialization.data(withJSONObject: ["sessionId": "session", "epoch": "epoch",
                     "revision": index + 1, "complete": true, "omittedFields": [String](), "projection": projection])
@@ -497,26 +501,27 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
                     .decode(PickySessionProjectionSnapshot.self, from: data)
                 #expect(storage.applyProjectionSnapshot(snapshot, archived: true) != nil)
                 let store = try #require(storage.registry.existingSessionStore(sessionID: "session"))
-                guard case .loaded = store.metaStore.metadataState else {
+                guard case .loaded(let metadata) = store.metaStore.metadataState else {
                     Issue.record("Archived metadata was not projected for \(state)")
                     return
                 }
+                // The identity the row draws, and proof that the work really is retained.
+                #expect(metadata.title == "Archived Pickle" && metadata.cwd == "/tmp/project", "\(state)")
+                let retained = try #require(metadata.asyncWorkSummary)
+                #expect(PickyAsyncTaskShelfPresentation.isVisible(summary: retained,
+                    detail: store.asyncTaskStore.detailState) == (state == "active" || state == "unknown"), "\(state)")
                 let view = PickyHUDArchivedSessionsListView(archiveMembership: storage.registry, commands: commands)
                     .environment(\.locale, Locale(identifier: "en_US"))
                     .environment(\.colorScheme, .light).frame(width: 420, height: 230)
                     .background(DS.Colors.background)
                 let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(view,
                     logicalSize: CGSize(width: 420, height: 230), scale: 2, appearance: .aqua))
-                let recognition = VNRecognizeTextRequest()
-                recognition.recognitionLevel = .accurate
-                recognition.recognitionLanguages = ["en-US"]
-                try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([recognition])
-                let lines = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                let text = lines.joined(separator: " ")
-                #expect(text.contains("Archived Pickle") && text.contains("project"), "\(state): \(lines)")
-                #expect(text.contains("Restore") && text.contains("Delete"), "\(state): \(lines)")
-                #expect(!text.contains("TECHNICAL") && !text.contains("async_request_identity_conflict")
-                    && !text.contains("Stop") && !text.contains("Archived work"), "\(state): \(lines)")
+                let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                if let baseline {
+                    #expect(png == baseline, "\(state): retained work must not change the archived list")
+                } else {
+                    baseline = png
+                }
             }
         }
     }

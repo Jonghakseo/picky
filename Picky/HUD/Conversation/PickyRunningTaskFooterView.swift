@@ -21,23 +21,7 @@ struct PickyRunningTaskFooterView: View {
     }
 
     private var model: PickyBackgroundWorkFooterModel? {
-        guard case .loaded(let metadata) = store.metaStore.metadataState,
-              let summary = metadata.asyncWorkSummary else { return nil }
-        return PickyBackgroundWorkFooterPresentation.model(
-            summary: summary,
-            detail: store.asyncTaskStore.detailState,
-            // Read, and therefore observe, the run list only for a current subagent group.
-            runs: {
-                guard case .loaded(let value) = store.subagentStore.runsState else { return [] }
-                return value
-            },
-            runtimeInstanceId: metadata.agentCycle?.runtimeInstanceId,
-            sessionStatus: metadata.status,
-            // An unknown question state is treated as a question: the wait is not proven to be a resume wait.
-            extensionQuestionPending: {
-                guard case .loaded(nil) = store.extensionUiStore.requestState else { return true }
-                return false
-            }())
+        PickyBackgroundWorkFooterPresentation.model(for: store)
     }
 
     var body: some View {
@@ -122,7 +106,7 @@ struct PickyRunningTaskFooterView: View {
                 .foregroundStyle(DS.Colors.textPrimary)
                 .lineLimit(1)
                 .help(group.title)
-            Text(countsText(group))
+            Text(group.countsText)
                 .foregroundStyle(DS.Colors.textSecondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -140,12 +124,6 @@ struct PickyRunningTaskFooterView: View {
         .padding(.horizontal, DS.Spacing.space2)
         .frame(minHeight: 28)
         .accessibilityElement(children: .combine)
-    }
-
-    private func countsText(_ group: PickyBackgroundWorkGroup) -> String {
-        group.counts
-            .map { L10n.t("hud.backgroundWork.stateCount", L10n.t($0.state.labelKey), $0.count) }
-            .joined(separator: " · ")
     }
 
     private func workRow(_ row: PickyBackgroundWorkRow, indented: Bool) -> some View {

@@ -1,6 +1,6 @@
 # Picky 멀티 플랫폼 준비 계획
 
-_상태: 0단계 완료, 1단계 진행 중(1a·1b·1c 완료), 2~5단계는 계획 · 작성일: 2026-10-18 · 갱신: 2026-10-19_
+_상태: 0·1단계 완료, 2~5단계는 계획 · 작성일: 2026-10-18 · 갱신: 2026-10-20_
 
 나중에 Electron이나 Tauri로 Windows·Linux 클라이언트를 붙일 수 있도록, Picky.app이 쥐고 있는 제어와 제품 상태를 플랫폼 중립 코어로 옮기는 단계별 리팩터링 계획이다. 기준은 안정성이다. 단계마다 따로 끝내고, 각 단계가 끝난 시점에도 Mac 앱은 지금처럼 동작해야 한다.
 
@@ -136,7 +136,7 @@ pre-push에는 넣지 않았다. 모든 push에 Docker를 요구하게 되기 �
 
 처음 계획에는 "새 프로토콜 메시지부터 zod에서 Swift 코드를 생성"이 0단계에 있었다. 1단계로 옮겼다. 지금은 생성기를 써 볼 새 메시지가 없어서, 만들면 실제 메시지로 검증하지 못한 코드가 Swift 디코딩 경로에 들어간다. 1단계는 설정·독 그룹 동기화 메시지를 새로 만들어야 하므로, 생성기를 그 메시지와 테스트로 함께 검증한다. 기존 `gen:contracts`(`agentd/src/codegen/session-field-contracts.ts`)처럼 순수 렌더러, 쓰기 스크립트, 커밋된 생성물과의 차이를 잡는 vitest 구성을 따른다. 그때까지 메시지 집합이 어긋나는 문제는 기존 parity 가드가 막는다.
 
-## 5. 1단계: 제품 상태를 TS 코어로 (진행 중)
+## 5. 1단계: 제품 상태를 TS 코어로 (완료)
 
 조사해 보니 처음 계획의 1단계에는 2단계 없이는 안전하게 옮길 수 없는 것이 섞여 있었다. 그래서 하위 단계를 다시 나눴다. 하나가 끝날 때마다 검증하고 커밋한 뒤 다음으로 넘어간다.
 
@@ -145,14 +145,14 @@ pre-push에는 넣지 않았다. 모든 push에 Docker를 요구하게 되기 �
 | 1a | `settings.json` 키마다 주인을 정하고 가드로 강제한다 | 완료 |
 | 1b | 읽음 상태를 세션을 가진 데몬이 저장한다 | 완료 |
 | 1c | 코어 설정을 agentd가 저장한다. 새 메시지에 zod → Swift 생성을 처음 적용한다 | 완료 |
-| 1d | `settings.json`에 남은 API 키 6개를 Keychain으로 옮긴다 | 진행 중 |
+| 1d | `settings.json`에 남은 API 키 6개를 Keychain으로 옮긴다 | 완료 |
 
 ### 5.1 설정 소유권 분류 (1a, 완료)
 
-`settings.json` 최상위 키 87개마다 주인을 정했다. 표는 `scripts/architecture-rules/platform-coupling.js`의 `SETTINGS_KEY_OWNERS`에 있고, 가드가 다음을 강제한다.
+`settings.json` 최상위 키 87개마다 주인을 정했다(1d에서 API 키 6개가 빠져 지금은 81개다). 표는 `scripts/architecture-rules/platform-coupling.js`의 `SETTINGS_KEY_OWNERS`에 있고, 가드가 다음을 강제한다.
 
 - 모든 키에 알려진 주인이 있어야 한다.
-- 표는 87개보다 커질 수 없다(`SETTINGS_KEY_BASELINE_SIZE`). 새 키는 이유를 적어 `SWIFT_STATE_EXCEPTIONS`에 올린다. 키를 없애면 이 숫자도 낮춘다.
+- 표는 기준선(`SETTINGS_KEY_BASELINE_SIZE`, 지금 81개)보다 커질 수 없다. 새 키는 이유를 적어 `SWIFT_STATE_EXCEPTIONS`에 올린다. 키를 없애면 이 숫자도 낮춘다.
 - `unused`로 분류한 키를 설정 모델(`PickySettings.swift`)과 저장소(`PickySettingsStore.swift`) 밖에서 읽기 시작하면 실패한다. 분류가 사실과 어긋나지 않게 하는 장치다.
 
 | 주인 | 개수 | 옮기는 때 | 예 |
@@ -161,7 +161,7 @@ pre-push에는 넣지 않았다. 모든 push에 Docker를 요구하게 되기 �
 | `host` | 5 | 2단계 | 독 레이아웃과 그 펼침 이전 표시, 최근·고정 폴더, 원격 접속 |
 | `launcher` | 4 | 2단계 | Pi 실행 파일 경로, Pi 에이전트 폴더, 메인 cwd, 보관 Pickle 자동 삭제. 데몬을 띄울 때 읽고 실행 중에는 바꾸지 않는다 |
 | `voice` | 24 | 3단계 | 음성 인식·합성 provider와 그 모델·음성·주소·언어, 단어 힌트 |
-| `secret` | 6 | 1d | Azure·OpenAI·ElevenLabs API 키 |
+| `secret` | 6 | 1d (완료) | Azure·OpenAI·ElevenLabs API 키. Keychain으로 옮기면서 표와 분류에서 지웠다 |
 | `mac-app` | 33 | 옮기지 않음 | HUD 위치·크기·표시, 단축키, 화면 캡처 범위, 커서·말풍선, 글자 크기, 업데이트, 로그인 항목, 온보딩 |
 | `unused` | 5 | 정리 때 삭제 | `worktreeParent`(저장 때 검증만 함), `preferredToolVisibility`, `readOnlyInvestigationPreference`, `daemonPath`, `logPath` |
 
@@ -207,10 +207,10 @@ CLI에 노출된 설정 10개(`PickySettingsCLIExposure.swift`) 중 7개가 `cor
 
 먼저 옮기는 7개는 CLI에 노출된 코어 키다(메인 모델·사고 수준·빠른 모드, Pickle 모델·사고 수준, 새 Pickle 알림 기본값 2개). 값이 문자열·enum·불리언이라 이관이 단순하고, CLI가 Pickle을 만들 때 앱에 되묻는 값도 이것들이다. 앱의 `settings.json` 키는 지우지 않는다. 사본으로 계속 맞춰 두므로 이전 버전으로 돌아가도 값이 남는다.
 
-**1d API 키 (진행 중).** `checkSecretCodingKeys`가 경고하는 6개를 Keychain으로 옮긴다. 전에는 Groq 키만 Keychain(`PickySecretStore`)에 있었고, 다른 provider는 `settings.json` 값을 쓰다가 그 값이 비었을 때만 환경 변수와 예전 통합 Keychain 항목(`AzureOpenAIKeychainStore`)을 읽었다. 이 키들은 Mac 앱 밖(데몬, 게이트웨이, 폰, CLI)으로 나가지 않는다.
+**1d API 키 (완료).** `checkSecretCodingKeys`가 경고하는 6개를 Keychain으로 옮긴다. 전에는 Groq 키만 Keychain(`PickySecretStore`)에 있었고, 다른 provider는 `settings.json` 값을 쓰다가 그 값이 비었을 때만 환경 변수와 예전 통합 Keychain 항목(`AzureOpenAIKeychainStore`)을 읽었다. 이 키들은 Mac 앱 밖(데몬, 게이트웨이, 폰, CLI)으로 나가지 않는다.
 
-- 1d-i (`62b00a600`): 키마다 `PickySecretStore` 항목 하나(서비스 `com.jonghakseo.picky.secrets`)에 저장한다(`Picky/App/Settings/PickyVoiceSecrets.swift`). 항목 하나로 묶는 방식도 검토했다. 허용 창 수 차이는 서명이 빌드마다 바뀌는 ad-hoc 개발 빌드에서만 생기고, 실제로 쓰는 provider의 키만 읽으므로 키마다 항목을 택했다. 앱을 켜면 `settings.json`에 남은 키를 Keychain에 쓰고, Keychain이 그 값을 돌려줄 때만 파일에서 지운다. `setSecret`은 캐시를 거치지 않고 다시 읽어 확인한다. Keychain이 거부하면 키는 파일에 남아 계속 쓰이고, 다음 실행 때 다시 옮긴다. 설정 화면도 같은 규칙으로 저장한다. 키를 읽을 때는 파일에 남은 값을 먼저 본다. 아직 옮기지 못했거나 이전 버전에서 다시 입력한 값이라 가장 최근 값이기 때문이다. 음성 provider 팩토리와 `PickyVoiceProviderSettings`는 이렇게 고른 키를 쓴다. 그래서 TTS 키가 비면 STT 키를 쓰는 규칙이 그대로이고, Keychain에만 저장한 키도 음성 스택을 다시 만든다. `PickySettings` 필드는 이 릴리즈에 남겨 둔다. 옮기기 전의 파일이나 이전 버전이 쓴 파일을 그대로 읽기 위해서다. 이전 버전으로 돌아가면 그 버전에서는 키가 비어 보인다. 다시 입력하면 다음 업데이트 때 Keychain으로 옮겨진다.
-- 1d-ii (다음 릴리즈 이후): 필드를 지우고, `checkSecretCodingKeys`의 허용 목록과 `SETTINGS_KEY_OWNERS`(87 → 81)를 정리한다. 다만 옛 파일에서 키를 읽어 Keychain으로 옮기는 경로는 `PickySettings` 밖에 남긴다. 1d-i 버전을 실행하지 않고 바로 업데이트하는 사용자가 있고, 그 사용자의 키는 아직 파일에만 있기 때문이다.
+- 1d-i (`62b00a600`): 키마다 `PickySecretStore` 항목 하나(서비스 `com.jonghakseo.picky.secrets`)에 저장한다(`Picky/App/Settings/PickyVoiceSecrets.swift`). 항목 하나로 묶는 방식도 검토했다. 허용 창 수 차이는 서명이 빌드마다 바뀌는 ad-hoc 개발 빌드에서만 생기고, 실제로 쓰는 provider의 키만 읽으므로 키마다 항목을 택했다. 앱을 켜면 `settings.json`에 남은 키를 Keychain에 쓰고, Keychain이 그 값을 돌려줄 때만 파일에서 지운다. `setSecret`은 캐시를 거치지 않고 다시 읽어 확인한다. Keychain이 거부하면 키는 파일에 남아 계속 쓰이고, 다음 실행 때 다시 옮긴다(1d-ii부터는 거부된 키도 파일에서 빠진다). 설정 화면도 같은 규칙으로 저장한다. 키를 읽을 때는 파일에 남은 값을 먼저 본다. 아직 옮기지 못했거나 이전 버전에서 다시 입력한 값이라 가장 최근 값이기 때문이다. 음성 provider 팩토리와 `PickyVoiceProviderSettings`는 이렇게 고른 키를 쓴다. 그래서 TTS 키가 비면 STT 키를 쓰는 규칙이 그대로이고, Keychain에만 저장한 키도 음성 스택을 다시 만든다. `PickySettings` 필드는 이 릴리즈에 남겨 둔다. 옮기기 전의 파일이나 이전 버전이 쓴 파일을 그대로 읽기 위해서다. 이전 버전으로 돌아가면 그 버전에서는 키가 비어 보인다. 다시 입력하면 다음 업데이트 때 Keychain으로 옮겨진다.
+- 1d-ii (`dbe16cf0b`, 0.18.0 배포 뒤): 필드 6개를 `PickySettings`에서 지웠다. 음성 provider 팩토리, `PickyVoiceProviderSettings`, 설정 화면은 키를 Keychain에서만 읽고 쓴다. 0.17 이하가 쓴 파일과 이전 버전으로 돌아갔을 때 쓴 파일에는 키가 평문으로 남아 있다. 앱은 시작할 때 다른 설정 저장보다 먼저 원본 JSON에서 그 키를 읽어 Keychain에 쓰고 파일을 다시 쓴다(`PickyVoiceSecrets.moveKeysOutOfSettingsFile`). 필드가 없으니 다시 쓴 파일에는 키가 없다. 먼저 읽어야 하는 이유는 필드가 없어진 뒤에는 어떤 설정 저장이든 키를 지우기 때문이다. 파일의 키는 Keychain의 키를 덮는다. 이전 버전에서 다시 입력한 값이라 가장 최근 값이다. Keychain이 거부한 키도 파일에서 빠지고, 사용자가 다시 입력한다. 평문을 남겨 다음 실행에 다시 시도하려면 설정 저장소가 이 키만 살려 두는 경로를 계속 가져야 해서 택하지 않았다. 설정 화면에서 Keychain이 키 저장을 거부하면 입력한 값과 음성 섹션의 저장 버튼이 남는다. 전에는 평문으로 남아 키가 계속 동작했으니, 이제는 저장된 것처럼 보이면 안 된다. 가드는 `SETTINGS_KEY_OWNERS`에서 6개와 `secret` 분류를 지웠고(87 → 81), `PickySettings`에 비밀값처럼 보이는 CodingKey가 생기면 실패한다. 이 버전에서 0.18.0~0.18.2로 돌아가면 그 버전은 Keychain의 키를 읽는다. 0.17 이하로 돌아가면 키가 비어 보이고, 거기서 다시 입력한 키는 다음 업데이트 때 Keychain으로 옮겨진다.
 
 ## 6. 단계 전에 확인할 것
 

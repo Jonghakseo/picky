@@ -190,14 +190,19 @@ private func isPickyAgentdCommand(_ command: String) -> Bool {
     let compiledMarkers = [
         "/Contents/Resources/agentd/dist/index.js",
         "/agentd/dist/index.js",
+        // The app launches the Host, which starts the daemons.
+        "/Contents/Resources/agentd/dist/host/index.js",
+        "/agentd/dist/host/index.js",
     ]
     if compiledMarkers.contains(where: { command.contains($0) }) { return true }
 
     // Development/source mode launches as:
-    //   pnpm --dir <...>/agentd exec tsx src/index.ts
+    //   pnpm --dir <...>/agentd exec tsx src/host/index.ts
     // In `ps`, the agentd root and source entry point are separate argv
     // fragments, so there is no contiguous `/agentd/src/index.ts` substring.
-    let launchesSourceEntry = command.contains(" src/index.ts") || command.hasSuffix("src/index.ts")
+    let launchesSourceEntry = ["src/index.ts", "src/host/index.ts"].contains {
+        command.contains(" \($0)") || command.hasSuffix($0)
+    }
     let referencesAgentdRoot = command.contains("/agentd ") || command.contains("/agentd/")
     let usesSourceRunner = command.contains(" pnpm ")
         || command.hasPrefix("pnpm ")

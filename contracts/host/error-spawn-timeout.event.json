@@ -1,0 +1,10 @@
+{
+  "id": "host-event-error-003",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:00.000Z",
+  "type": "error",
+  "commandId": "host-cmd-spawn-001",
+  "code": "pickleDaemonSpawnTimeout",
+  "message": "Child daemon for session-1 was not ready within 30s.",
+  "timeoutSeconds": 30
+}

@@ -7,9 +7,23 @@ import type { HostErrorCode } from "./protocol.js";
 export const DEFAULT_SPAWN_TIMEOUT_MS = 30_000;
 export const DEFAULT_CHILD_KILL_GRACE_MS = 10_000;
 export const DEFAULT_PRIMARY_KILL_GRACE_MS = 15_000;
+/**
+ * Host shutdown (SIGTERM, SIGINT, or the app pid going away). Swift gives a terminated Host 2 s
+ * before SIGKILL and the Sparkle update must find no daemon left from the old bundle, so every
+ * daemon is signalled at once and whatever is still alive after this is killed.
+ */
+export const DEFAULT_SHUTDOWN_KILL_GRACE_MS = 1_500;
+
+/** Machine-readable details of a spawn failure, sent on the error event next to the message. */
+export interface HostErrorDetails {
+  /** The child exited before it was ready, with this exit code. */
+  exitCode?: number;
+  /** The Host gave up waiting for the child after this many seconds. */
+  timeoutSeconds?: number;
+}
 
 export class HostError extends Error {
-  constructor(readonly code: HostErrorCode, message: string) {
+  constructor(readonly code: HostErrorCode, message: string, readonly details: HostErrorDetails = {}) {
     super(message);
     this.name = "HostError";
   }
@@ -52,6 +66,7 @@ export interface HostSupervisorOptions {
   spawnTimeoutMs?: number;
   childKillGraceMs?: number;
   primaryKillGraceMs?: number;
+  shutdownKillGraceMs?: number;
   onChildExited: (event: ChildExitEvent) => void;
   /** The primary went away without the Host asking. Children are left running. */
   onPrimaryExited: (exit: ProcessExit) => void;
@@ -99,12 +114,16 @@ export class HostSupervisor {
   private readonly spawnTimeoutMs: number;
   private readonly childKillGraceMs: number;
   private readonly primaryKillGraceMs: number;
+  private readonly shutdownKillGraceMs: number;
+  /** Daemons of an earlier Host that `terminateUnadopted` is still stopping. */
+  private readonly unadopted = new Map<DaemonProcess, { exited: Promise<void>; killTimer: NodeJS.Timeout }>();
 
   constructor(private readonly options: HostSupervisorOptions) {
     this.generations = { ...options.initialGenerations };
     this.spawnTimeoutMs = options.spawnTimeoutMs ?? DEFAULT_SPAWN_TIMEOUT_MS;
     this.childKillGraceMs = options.childKillGraceMs ?? DEFAULT_CHILD_KILL_GRACE_MS;
     this.primaryKillGraceMs = options.primaryKillGraceMs ?? DEFAULT_PRIMARY_KILL_GRACE_MS;
+    this.shutdownKillGraceMs = options.shutdownKillGraceMs ?? DEFAULT_SHUTDOWN_KILL_GRACE_MS;
   }
 
   // MARK: Primary
@@ -181,11 +200,13 @@ export class HostSupervisor {
     const processHandle = this.options.launcher.attach(entry.pid);
     const exited = new Promise<void>((resolve) => processHandle.onExit(() => resolve()));
     processHandle.signal("SIGTERM");
-    const grace = entry.role === "primary" ? this.primaryKillGraceMs : this.childKillGraceMs;
+    const grace = this.shuttingDown ? this.shutdownKillGraceMs : entry.role === "primary" ? this.primaryKillGraceMs : this.childKillGraceMs;
     const killTimer = setTimeout(() => processHandle.signal("SIGKILL"), grace);
+    this.unadopted.set(processHandle, { exited, killTimer });
     this.options.log?.("unready daemon terminating", { role: entry.role, pid: entry.pid });
     await exited;
-    clearTimeout(killTimer);
+    clearTimeout(this.unadopted.get(processHandle)?.killTimer ?? killTimer);
+    this.unadopted.delete(processHandle);
     this.options.log?.("unready daemon terminated", { role: entry.role, pid: entry.pid });
   }
 
@@ -204,7 +225,7 @@ export class HostSupervisor {
 
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        record.failure = new HostError("pickleDaemonSpawnTimeout", `Child daemon for ${request.sessionId} was not ready within ${Math.round(this.spawnTimeoutMs / 1000)}s.`);
+        record.failure = new HostError("pickleDaemonSpawnTimeout", `Child daemon for ${request.sessionId} was not ready within ${Math.round(this.spawnTimeoutMs / 1000)}s.`, { timeoutSeconds: this.spawnTimeoutMs / 1000 });
         this.requestStop(record);
       }, this.spawnTimeoutMs);
       record.pendingSpawn = { resolve, reject, timer };
@@ -247,7 +268,12 @@ export class HostSupervisor {
     };
   }
 
-  /** Stops every child, then the primary, and leaves the registry empty. */
+  /**
+   * Signals every child and the primary at once and kills whatever is still alive after the
+   * shutdown grace, then waits until all of them are gone and leaves the registry empty. Unlike an
+   * explicit release it does not wait for the primary to see its children leave first: the app is
+   * already going away, and the daemons would exit on their own when they see its pid vanish.
+   */
   shutdown(): Promise<void> {
     this.shutdownPromise ??= this.runShutdown();
     return this.shutdownPromise;
@@ -255,14 +281,27 @@ export class HostSupervisor {
 
   private async runShutdown(): Promise<void> {
     this.shuttingDown = true;
-    await this.releaseAllPickleDaemons();
+    const pending: Promise<void>[] = [];
+    for (const record of [...this.children.values()]) {
+      this.requestStop(record, this.shutdownKillGraceMs);
+      pending.push(record.exited);
+    }
     const primary = this.primary;
     if (primary) {
       primary.stopping = true;
       primary.process.signal("SIGTERM");
-      primary.killTimer = setTimeout(() => primary.process.signal("SIGKILL"), this.primaryKillGraceMs);
-      await primary.exited;
+      if (primary.killTimer) clearTimeout(primary.killTimer);
+      primary.killTimer = setTimeout(() => primary.process.signal("SIGKILL"), this.shutdownKillGraceMs);
+      pending.push(primary.exited);
     }
+    // A daemon of an earlier Host that is still being stopped has its own, longer grace: the Host
+    // must neither exit before it is gone nor leave it that long.
+    for (const [processHandle, entry] of this.unadopted) {
+      clearTimeout(entry.killTimer);
+      entry.killTimer = setTimeout(() => processHandle.signal("SIGKILL"), this.shutdownKillGraceMs);
+      pending.push(entry.exited);
+    }
+    await Promise.all(pending);
     this.persist();
   }
 
@@ -293,14 +332,24 @@ export class HostSupervisor {
     pending?.resolve({ generation: record.generation, port });
   }
 
-  private requestStop(record: ChildRecord): void {
+  /**
+   * `graceMs` is how long the daemon has before SIGKILL. A child that is already stopping keeps its
+   * SIGTERM, but a shorter grace (shutdown) replaces the longer one.
+   */
+  private requestStop(record: ChildRecord, graceMs: number = this.childKillGraceMs): void {
     record.releaseRequested = true;
-    if (record.phase === "stopping") return;
+    if (record.phase === "stopping") {
+      if (graceMs < this.childKillGraceMs && record.killTimer) {
+        clearTimeout(record.killTimer);
+        record.killTimer = setTimeout(() => record.process.signal("SIGKILL"), graceMs);
+      }
+      return;
+    }
     const wasStarting = record.phase === "starting";
     record.phase = "stopping";
     if (wasStarting) record.failure ??= new HostError("pickleDaemonSpawnFailed", `Child daemon for ${record.sessionId} was released before it was ready.`);
     record.process.signal("SIGTERM");
-    record.killTimer = setTimeout(() => record.process.signal("SIGKILL"), this.childKillGraceMs);
+    record.killTimer = setTimeout(() => record.process.signal("SIGKILL"), graceMs);
   }
 
   private handleChildExit(record: ChildRecord, exit: ProcessExit): void {
@@ -311,7 +360,7 @@ export class HostSupervisor {
     record.pendingSpawn = undefined;
     if (pending) {
       clearTimeout(pending.timer);
-      pending.reject(record.failure ?? new HostError("pickleDaemonSpawnFailed", `Child daemon for ${record.sessionId} exited before it was ready${exit.code === null ? "" : ` (code ${exit.code})`}.`));
+      pending.reject(record.failure ?? new HostError("pickleDaemonSpawnFailed", `Child daemon for ${record.sessionId} exited before it was ready${exit.code === null ? "" : ` (code ${exit.code})`}.`, exit.code === null ? {} : { exitCode: exit.code }));
     }
     this.options.log?.("child exited", {
       sessionId: record.sessionId,

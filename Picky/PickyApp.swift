@@ -7,6 +7,7 @@
 //
 
 import AppKit
+import Combine
 import UserNotifications
 
 @main
@@ -136,9 +137,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             automaticChecksEnabled: settings.updatesAutomaticChecksEnabled
         )
         controller.willRelaunchApplication = { [weak self] in
-            // Sparkle is about to swap the .app bundle. Stop bundled/child
-            // picky-agentd processes first so their Node children don't crash on cwd.
-            self?.agentDaemonPool.terminateAllChildren(waitForExit: true)
+            // Sparkle is about to swap the .app bundle. Stopping the Host stops every daemon it
+            // started (it signals them all and kills what is left after 1.5 s, inside the 2 s the
+            // launcher gives it), so their Node processes don't crash on cwd. The pool only
+            // forgets its children here; it must not wait on a socket round trip.
+            self?.agentDaemonPool.forgetChildrenForHostShutdown()
             self?.daemonLauncher.stopAndWaitForExit()
             self?.lifecycleDiagnosticsStore.markCurrentRunClean(reason: .update)
         }
@@ -179,12 +182,19 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             token: daemonConfiguration.token
         )
     )
+    /// The launcher starts the Host, the Host starts the primary and every Pickle child, and this
+    /// client is how the app asks it for children. It follows the endpoint the launcher publishes.
+    private lazy var hostClient = PickyHostClient(
+        configuration: PickyHostClient.Configuration(token: daemonConfiguration.token)
+    )
+    private var hostEndpointObservation: AnyCancellable?
     private lazy var agentDaemonPool = PickyAgentDaemonPool(
         configuration: PickyAgentDaemonPool.Configuration(
             token: daemonConfiguration.token,
             appSupportRoot: daemonConfiguration.appSupportRoot,
             settingsProvider: { PickySettingsStore().load() }
-        )
+        ),
+        factory: PickyHostChildSpawner(client: hostClient)
     )
     private lazy var hudAgentClientRouter = PickyAgentClientRouter(
         primaryClient: hudPrimaryAgentClient,
@@ -357,6 +367,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             PickyWorkspaceSeeder.seedDefaultWorkspace()
             // Bundled pi-extensions install is opt-in via the Status tab so
             // Picky never modifies `~/.pi/agent` on launch without consent.
+            hostEndpointObservation = daemonLauncher.$hostEndpoint
+                .removeDuplicates()
+                .sink { [weak self] endpoint in self?.hostClient.setEndpoint(endpoint) }
             daemonLauncher.start()
             // GeneratedReports/ accumulates a markdown file per opened
             // session message and is never written back to disk after
@@ -891,7 +904,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         companionManager.stop()
         remoteAccessController?.stopForAppTermination()
         hudOverlayManager.stop()
-        agentDaemonPool.terminateAllChildren(waitForExit: true)
+        // Stopping the Host is what stops the children; see the update relaunch hook above.
+        agentDaemonPool.forgetChildrenForHostShutdown()
         daemonLauncher.stopAndWaitForExit()
         _ = lifecycleDiagnosticsStore.markCurrentRunClean(reason: .normal)
     }

@@ -133,8 +133,11 @@ describe("Host with real daemons", () => {
     const thirdChildPid = (await readDaemonInstance(thirdChildPort))?.pid ?? 0;
     trackedPids.add(thirdChildPid);
     adoptingClient.close();
+    const terminatedAt = Date.now();
     second.child.kill("SIGTERM");
     expect(await second.exited).toBe(0);
+    // Swift gives a terminated Host 2 s before SIGKILL (docs/multi-platform-plan.md 6.5, 2b-2).
+    expect(Date.now() - terminatedAt).toBeLessThan(2_000);
     expect(isPidAlive(primaryPid)).toBe(false);
     expect(isPidAlive(thirdChildPid)).toBe(false);
     const after = JSON.parse(readFileSync(file, "utf8")) as { primary?: unknown; children: unknown[]; generations: Record<string, number> };

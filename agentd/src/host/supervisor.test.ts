@@ -85,6 +85,7 @@ describe("spawning a Pickle daemon", () => {
     const error = await failure;
     expect(error).toBeInstanceOf(HostError);
     expect((error as HostError).code).toBe("pickleDaemonSpawnTimeout");
+    expect((error as HostError).details).toEqual({ timeoutSeconds: 30 });
     expect(h.supervisor.list().children).toEqual([]);
     // The session can be spawned again, with a new generation.
     const second = await spawnReady(h, "s1");
@@ -96,7 +97,7 @@ describe("spawning a Pickle daemon", () => {
     const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
     const failure = pending.catch((error: unknown) => error);
     (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 3, signal: null });
-    expect(await failure).toMatchObject({ code: "pickleDaemonSpawnFailed" });
+    expect(await failure).toMatchObject({ code: "pickleDaemonSpawnFailed", details: { exitCode: 3 } });
     expect(h.exits).toEqual([{ sessionId: "s1", generation: 1, exitCode: 3, requested: false }]);
   });
 
@@ -190,7 +191,10 @@ describe("releasing a Pickle daemon", () => {
     const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
     const failure = pending.catch((error: unknown) => error);
     await h.supervisor.releasePickleDaemon("s1", 1);
-    expect(await failure).toMatchObject({ code: "pickleDaemonSpawnFailed" });
+    // Released, not crashed: no exit code to report.
+    const released = await failure;
+    expect(released).toMatchObject({ code: "pickleDaemonSpawnFailed" });
+    expect((released as HostError).details).toEqual({});
   });
 
   it("releases every child and answers after all of them exited", async () => {
@@ -326,22 +330,44 @@ describe("terminating a daemon that never became ready", () => {
   });
 });
 
+describe("shutdown with a daemon of an earlier Host still being stopped", () => {
+  it("waits for it and kills it at the shutdown grace instead of its own longer one", async () => {
+    const h = harness();
+    h.launcher.exitOnTerm = undefined;
+    const termination = h.supervisor.terminateUnadopted({ role: "child", sessionId: "s1", cwd: "/w", pid: 888, generation: 2 });
+    const stale = h.launcher.attached[0] as FakeDaemonProcess;
+    expect(stale.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    let shutDown = false;
+    const done = h.supervisor.shutdown().then(() => { shutDown = true; });
+    // Nothing else runs, yet the Host is not done: that daemon is still alive.
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(stale.signals).toEqual(["SIGTERM"]);
+    expect(shutDown).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stale.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    await Promise.all([termination, done]);
+    expect(shutDown).toBe(true);
+  });
+});
+
 describe("shutdown", () => {
-  it("stops every child before the primary and leaves the registry empty", async () => {
+  it("signals every child and the primary at once and leaves the registry empty", async () => {
     const h = harness();
     h.supervisor.startPrimary();
     const primary = h.launcher.spawned[0] as FakeDaemonProcess;
     primary.ready(17631);
-    const child = await spawnReady(h, "s1", 5001);
-    child.process.exitOnTerm = undefined;
-    primary.exitOnTerm = undefined;
+    const first = await spawnReady(h, "s1", 5001);
+    const second = await spawnReady(h, "s2", 5002);
+    for (const daemon of [primary, first.process, second.process]) daemon.exitOnTerm = undefined;
 
     const done = h.supervisor.shutdown();
-    expect(child.process.signals).toEqual(["SIGTERM"]);
-    expect(primary.signals).toEqual([]);
-    child.process.exit();
-    await vi.advanceTimersByTimeAsync(0);
+    expect(first.process.signals).toEqual(["SIGTERM"]);
+    expect(second.process.signals).toEqual(["SIGTERM"]);
     expect(primary.signals).toEqual(["SIGTERM"]);
+    first.process.exit();
+    second.process.exit();
     primary.exit();
     await done;
     expect(lastSnapshot(h)).toMatchObject({ children: [] });
@@ -349,17 +375,36 @@ describe("shutdown", () => {
     expect(h.primaryExits).toEqual([]);
   });
 
-  it("kills a primary that ignores SIGTERM after 15 seconds", async () => {
+  it("kills a child or a primary that ignores SIGTERM after 1.5 seconds", async () => {
     const h = harness();
     h.supervisor.startPrimary();
     const primary = h.launcher.spawned[0] as FakeDaemonProcess;
+    primary.ready(17631);
+    const child = await spawnReady(h, "s1", 5001);
     primary.exitOnTerm = undefined;
+    child.process.exitOnTerm = undefined;
     const done = h.supervisor.shutdown();
-    await vi.advanceTimersByTimeAsync(14_999);
+    await vi.advanceTimersByTimeAsync(1_499);
     expect(primary.signals).toEqual(["SIGTERM"]);
+    expect(child.process.signals).toEqual(["SIGTERM"]);
     await vi.advanceTimersByTimeAsync(1);
     expect(primary.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    expect(child.process.signals).toEqual(["SIGTERM", "SIGKILL"]);
     await done;
+  });
+
+  it("shortens the grace of a child that an explicit release was already stopping", async () => {
+    const h = harness();
+    const child = await spawnReady(h, "s1", 5001);
+    child.process.exitOnTerm = undefined;
+    const release = h.supervisor.releasePickleDaemon("s1", child.generation);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const done = h.supervisor.shutdown();
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(child.process.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(child.process.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    await Promise.all([release, done]);
   });
 
   it("refuses new spawns once it has begun", async () => {

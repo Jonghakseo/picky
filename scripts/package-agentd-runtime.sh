@@ -122,9 +122,9 @@ for remote_file in dist/gateway/main.js dist/web/index.html dist/web/sw.js dist/
   fi
 done
 
-# The Host (docs/multi-platform-plan.md section 6, step 2b) is the process that will start the
-# daemons. The app still launches dist/index.js in step 2b-1, but a runtime without the Host would
-# only fail once the app switches to it, far from the build that dropped it.
+# The Host (docs/multi-platform-plan.md section 6, step 2b) is the process the app launches
+# (`node dist/host/index.js`); it starts the daemons. A runtime without it would only fail when the
+# app first starts, far from the build that dropped it.
 if [[ ! -f "${RUNTIME_DIR}/dist/host/index.js" ]]; then
   echo "❌ Packaged agentd runtime is missing dist/host/index.js: ${RUNTIME_DIR}" >&2
   exit 1

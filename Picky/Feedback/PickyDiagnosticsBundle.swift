@@ -435,6 +435,15 @@ enum PickyDiagnosticsBundleBuilder {
             to: stagingRoot,
             fileManager: fileManager
         )
+        // The Host's registry replaces the per-child status snapshots: it names every daemon the
+        // Host started (pids, ports, session ids, cwd) and the last generation per session. It goes
+        // through the same redaction as the status snapshots (home paths and token-looking values).
+        copyOrPlaceholder(
+            from: appSupportRoot.appendingPathComponent("Host/daemons.json"),
+            to: stagingRoot.appendingPathComponent("host.daemons.json"),
+            fileManager: fileManager,
+            absentNote: "(absent — the Host has not recorded any daemon in this Picky session)"
+        )
         copyOrPlaceholder(
             from: logsDir.appendingPathComponent("agentd.node-preflight.json"),
             to: stagingRoot.appendingPathComponent("agentd.node-preflight.json"),
@@ -891,10 +900,11 @@ truncated=\(truncated)
     private static func copyOrPlaceholder(
         from sourceURL: URL,
         to destinationURL: URL,
-        fileManager: FileManager
+        fileManager: FileManager,
+        absentNote: String? = nil
     ) {
         if !fileManager.fileExists(atPath: sourceURL.path) {
-            try? "(absent at \(sourceURL.path) — launcher has not written a status snapshot yet, suggesting agentd never reached a known lifecycle state in this Picky session)"
+            try? (absentNote ?? "(absent at \(sourceURL.path) — launcher has not written a status snapshot yet, suggesting agentd never reached a known lifecycle state in this Picky session)")
                 .write(to: destinationURL, atomically: true, encoding: .utf8)
             return
         }

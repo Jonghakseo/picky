@@ -45,6 +45,24 @@ setTimeout(() => process.exit(5), 100);
   });
 });
 
+describe("an adopted process", () => {
+  it("notices its exit quickly once it was told to stop, however slowly it is polled otherwise", async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+    const reaped = new Promise((resolve) => child.on("exit", resolve));
+    const handle = new NodeDaemonLauncher("unused", 60_000).attach(child.pid ?? 0);
+    const exited = new Promise<ProcessExit>((resolve) => handle.onExit(resolve));
+    try {
+      const startedAt = Date.now();
+      handle.signal("SIGTERM");
+      await exited;
+      expect(Date.now() - startedAt).toBeLessThan(2_000);
+    } finally {
+      child.kill("SIGKILL");
+      await reaped;
+    }
+  });
+});
+
 describe("isDaemonProcess", () => {
   it("recognises a live process by the daemon entry on its command line, and nothing else", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "picky-host-ps-"));

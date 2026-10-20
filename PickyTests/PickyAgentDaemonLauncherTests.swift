@@ -16,6 +16,8 @@ private final class FakeProcessRunner: PickyProcessRunning {
     private var stdout: ((Data) -> Void)?
     private var stderr: ((Data) -> Void)?
     private var launchTerminationHandlers: [((Int32) -> Void)?] = []
+    private var launchStdouts: [(Data) -> Void] = []
+    private var launchStderrs: [(Data) -> Void] = []
 
     func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws {
         if let launchError { throw launchError }
@@ -24,6 +26,8 @@ private final class FakeProcessRunner: PickyProcessRunning {
         launchTerminationHandlers.append(terminationHandler)
         self.stdout = stdout
         self.stderr = stderr
+        launchStdouts.append(stdout)
+        launchStderrs.append(stderr)
     }
 
     func terminate() { didTerminate = true }
@@ -31,6 +35,9 @@ private final class FakeProcessRunner: PickyProcessRunning {
     func emitStdoutBytes(_ data: Data) { stdout?(data) }
     func emitStderr(_ text: String) { stderr?(Data(text.utf8)) }
     func crash(code: Int32) { terminationHandler?(code) }
+    /// Output on the pipes of an earlier launch (a daemon the next Host adopted still writes there).
+    func emitStdout(_ text: String, launch index: Int) { launchStdouts[index](Data(text.utf8)) }
+    func emitStderr(_ text: String, launch index: Int) { launchStderrs[index](Data(text.utf8)) }
     func terminateLaunch(at index: Int, code: Int32) { launchTerminationHandlers[index]?(code) }
 }
 
@@ -610,7 +617,7 @@ struct PickyAgentDaemonLauncherTests {
         #expect(presentation.primaryAction == .retry)
     }
 
-    @Test func mainAgentNameUsesDurableSettingsOnEveryLaunchAndNeverLeaksToChildren() throws {
+    @Test func mainAgentNameUsesDurableSettingsOnEveryLaunch() throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-name-launcher-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         var configuration = PickyAgentDaemonConfiguration(
@@ -629,9 +636,6 @@ struct PickyAgentDaemonLauncherTests {
         settings.mainAgentDisplayName = "Café"
         try store.save(settings)
         #expect(configuration.environment["PICKY_MAIN_AGENT_DISPLAY_NAME"] == "Café")
-
-        configuration.role = .child(sessionId: "child-test", sessionCwd: temp.path, primaryUrl: nil)
-        #expect(configuration.environment["PICKY_MAIN_AGENT_DISPLAY_NAME"] == nil)
     }
 
     @Test func archivedPickleAutoDeleteEnvironmentFollowsTheCurrentSettingOnEveryLaunch() throws {
@@ -824,10 +828,11 @@ struct PickyAgentDaemonLauncherTests {
         )
 
         #expect(configuration.workingDirectory == agentd)
-        #expect(configuration.arguments == ["pnpm", "--dir", agentd.path, "exec", "tsx", "src/index.ts"])
+        #expect(configuration.arguments == ["pnpm", "--dir", agentd.path, "exec", "tsx", "src/host/index.ts"])
         #expect(configuration.nodeSource == .absent)
         #expect(configuration.requiredExecutableName == "pnpm")
         #expect(configuration.requiredAgentdEntryPoint == "src/index.ts")
+        #expect(configuration.requiredHostEntryPoint == "src/host/index.ts")
     }
 
     @Test func externalCompiledOverrideUsesNodeRuntime() throws {
@@ -842,9 +847,10 @@ struct PickyAgentDaemonLauncherTests {
         )
 
         #expect(configuration.workingDirectory == agentd)
-        #expect(configuration.arguments == ["node", agentd.appendingPathComponent("dist/index.js").path])
+        #expect(configuration.arguments == ["node", agentd.appendingPathComponent("dist/host/index.js").path])
         #expect(configuration.requiredExecutableName == "node")
         #expect(configuration.requiredAgentdEntryPoint == "dist/index.js")
+        #expect(configuration.requiredHostEntryPoint == "dist/host/index.js")
     }
 
     @Test func resolveNodeExecutableWithPickyNodePathOverrideReturnsAbsolute() throws {
@@ -958,7 +964,7 @@ struct PickyAgentDaemonLauncherTests {
         )
 
         #expect(configuration.executableURL == bundledNode)
-        #expect(configuration.arguments == [agentd.appendingPathComponent("dist/index.js").path])
+        #expect(configuration.arguments == [agentd.appendingPathComponent("dist/host/index.js").path])
         #expect(configuration.requiredExecutableName == nil)
     }
 
@@ -1010,7 +1016,7 @@ struct PickyAgentDaemonLauncherTests {
         )
 
         #expect(configuration.executableURL == URL(fileURLWithPath: "/usr/bin/env"))
-        #expect(configuration.arguments == ["node", agentd.appendingPathComponent("dist/index.js").path])
+        #expect(configuration.arguments == ["node", agentd.appendingPathComponent("dist/host/index.js").path])
         #expect(configuration.nodeSource == .external)
         #expect(configuration.requiredExecutableName == "node")
     }
@@ -1028,9 +1034,10 @@ struct PickyAgentDaemonLauncherTests {
         )
 
         #expect(configuration.workingDirectory == bundled)
-        #expect(configuration.arguments == ["node", bundled.appendingPathComponent("dist/index.js").path])
+        #expect(configuration.arguments == ["node", bundled.appendingPathComponent("dist/host/index.js").path])
         #expect(configuration.requiredExecutableName == "node")
         #expect(configuration.requiredAgentdEntryPoint == "dist/index.js")
+        #expect(configuration.requiredHostEntryPoint == "dist/host/index.js")
     }
 
     @Test func invalidOverrideDoesNotFallbackToBundledAgentd() throws {
@@ -1121,6 +1128,256 @@ struct PickyAgentDaemonLauncherTests {
             Issue.record("Expected friendly failedToStart state")
         }
         #expect(runner.launchedConfiguration == nil)
+    }
+
+    @Test func packagedLauncherRunsTheHostEntryAndDevelopmentRunsItThroughTsx() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let packaged = temp.appendingPathComponent("packaged", isDirectory: true)
+        let source = temp.appendingPathComponent("source", isDirectory: true)
+        try makeAgentdPackage(at: packaged, compiled: true)
+        try makeAgentdPackage(at: source, source: true)
+
+        for (root, expectedArguments) in [
+            (packaged, ["node", packaged.appendingPathComponent("dist/host/index.js").path]),
+            (source, ["pnpm", "--dir", source.path, "exec", "tsx", "src/host/index.ts"]),
+        ] {
+            let runner = FakeProcessRunner()
+            let configuration = PickyAgentDaemonConfiguration.development(
+                appSupportRoot: temp,
+                environment: ["PICKY_AGENTD_ROOT": root.path],
+                bundleResourceURL: nil
+            )
+            let launcher = PickyAgentDaemonLauncher(
+                configuration: configuration, runner: runner,
+                logDirectory: temp.appendingPathComponent("Logs"),
+                executableChecker: FakeExecutableChecker(exists: true, version: "v22.19.0")
+            )
+            launcher.start()
+            #expect(launcher.state == .running)
+            #expect(runner.launchedConfiguration?.arguments.suffix(expectedArguments.count) == expectedArguments[...])
+            // The Host gets the primary's environment unchanged, the way the app builds it.
+            #expect(runner.launchedConfiguration?.environment["PICKY_AGENTD_MODE"] == "primary")
+            launcher.stop()
+        }
+    }
+
+    @Test func preflightRequiresTheHostEntryEvenWhenTheDaemonEntryExists() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let agentd = temp.appendingPathComponent("agentd", isDirectory: true)
+        try makeAgentdPackage(at: agentd, compiled: true, hostEntry: false)
+        let runner = FakeProcessRunner()
+        let configuration = PickyAgentDaemonConfiguration.development(
+            appSupportRoot: temp,
+            environment: ["PICKY_AGENTD_ROOT": agentd.path],
+            bundleResourceURL: nil
+        )
+        let launcher = PickyAgentDaemonLauncher(
+            configuration: configuration, runner: runner,
+            logDirectory: temp.appendingPathComponent("Logs"),
+            executableChecker: FakeExecutableChecker(exists: true, version: "v22.19.0")
+        )
+
+        launcher.start()
+
+        guard case .failedToStart(let message) = launcher.state else {
+            Issue.record("Expected a failed start, got \(launcher.state)")
+            return
+        }
+        #expect(message.contains(agentd.appendingPathComponent("dist/host/index.js").path))
+        #expect(runner.launchedConfiguration == nil)
+    }
+
+    @Test func hostReadyLineParsesOnlyTheHostsOwnLine() {
+        #expect(PickyHostEndpoint.parse(line: "picky-host listening on 127.0.0.1:51234") == PickyHostEndpoint(port: 51234))
+        #expect(PickyHostEndpoint.parse(line: "  picky-host listening on 127.0.0.1:1\r\n") == PickyHostEndpoint(port: 1))
+        // The primary's readiness line is a different line and a different port.
+        #expect(PickyHostEndpoint.parse(line: "picky-agentd listening on 127.0.0.1:17631") == nil)
+        #expect(PickyHostEndpoint.parse(line: "picky-host listening on 127.0.0.1:abc") == nil)
+        #expect(PickyHostEndpoint.parse(line: "picky-host listening on 127.0.0.1:0") == nil)
+        #expect(PickyHostEndpoint.parse(line: "picky-host listening on 127.0.0.1:70000") == nil)
+        #expect(PickyHostEndpoint.parse(line: "picky-host listening on 127.0.0.1") == nil)
+    }
+
+    @Test func publishesTheHostEndpointAndResetsItOnEveryLaunchAndExit() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let agentd = temp.appendingPathComponent("agentd", isDirectory: true)
+        try makeAgentdPackage(at: agentd)
+        let runner = FakeProcessRunner()
+        let scheduler = ManualRestartDelayScheduler()
+        var observedLines: [String] = []
+        let configuration = PickyAgentDaemonConfiguration(
+            port: 19300, token: "tok", appSupportRoot: temp, defaultCwd: "/tmp", runtime: nil,
+            workingDirectory: agentd, executableURL: URL(fileURLWithPath: "/usr/bin/env"), arguments: ["node", "dist/host/index.js"]
+        )
+        let launcher = PickyAgentDaemonLauncher(
+            configuration: configuration, runner: runner,
+            logDirectory: temp.appendingPathComponent("Logs"),
+            stdoutLineObserver: { observedLines.append($0) },
+            restartSleep: { await scheduler.sleep(for: $0) }
+        )
+
+        launcher.start()
+        #expect(launcher.hostEndpoint == nil)
+        // The primary being ready says nothing about where the Host listens.
+        runner.emitStdout("picky-agentd listening on 127.0.0.1:19300\n")
+        #expect(launcher.hostEndpoint == nil)
+        runner.emitStdout("picky-host listening on 127.0.0.1:51234\n")
+        #expect(launcher.hostEndpoint == PickyHostEndpoint(port: 51234))
+        // Lines still reach the observer: the same line also tells the integration test the Host is up.
+        #expect(observedLines == ["picky-agentd listening on 127.0.0.1:19300", "picky-host listening on 127.0.0.1:51234"])
+
+        // The Host dies: nobody should connect to its port any more, and the next one reports its own.
+        runner.crash(code: 1)
+        try await waitForState(of: launcher, matching: isRestarting)
+        #expect(launcher.hostEndpoint == nil)
+        scheduler.resumeNext()
+        try await waitForState(of: launcher) { $0 == .running }
+        #expect(runner.launchCount == 2)
+        #expect(launcher.hostEndpoint == nil)
+        runner.emitStdout("picky-host listening on 127.0.0.1:51300\n")
+        #expect(launcher.hostEndpoint == PickyHostEndpoint(port: 51300))
+
+        launcher.stop()
+        #expect(launcher.hostEndpoint == nil)
+    }
+
+    @Test func hostEndpointWorksWithoutALineObserver() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let agentd = temp.appendingPathComponent("agentd", isDirectory: true)
+        try makeAgentdPackage(at: agentd)
+        let runner = FakeProcessRunner()
+        let configuration = PickyAgentDaemonConfiguration(
+            port: 19301, token: "tok", appSupportRoot: temp, defaultCwd: "/tmp", runtime: nil,
+            workingDirectory: agentd, executableURL: URL(fileURLWithPath: "/usr/bin/env"), arguments: ["node", "dist/host/index.js"]
+        )
+        let launcher = PickyAgentDaemonLauncher(configuration: configuration, runner: runner, logDirectory: temp.appendingPathComponent("Logs"))
+
+        launcher.start()
+        // A line split across chunks still parses once its newline arrives.
+        runner.emitStdout("picky-host listening ")
+        #expect(launcher.hostEndpoint == nil)
+        runner.emitStdout("on 127.0.0.1:51400\n")
+        #expect(launcher.hostEndpoint == PickyHostEndpoint(port: 51400))
+    }
+
+    /// Launches twice (the first Host crashed and the launcher restarted it), leaving the first
+    /// launch's pipes open the way an adopted daemon keeps them.
+    private func relaunchedLauncher(
+        observed: @escaping (String) -> Void = { _ in },
+        clipboard: PickyClipboardWriting = FakeDaemonClipboardWriter()
+    ) async throws -> (launcher: PickyAgentDaemonLauncher, runner: FakeProcessRunner, logs: URL, cleanup: () -> Void) {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        let agentd = temp.appendingPathComponent("agentd", isDirectory: true)
+        try makeAgentdPackage(at: agentd)
+        let runner = FakeProcessRunner()
+        let scheduler = ManualRestartDelayScheduler()
+        let configuration = PickyAgentDaemonConfiguration(
+            port: 19310, token: "tok", appSupportRoot: temp, defaultCwd: "/tmp", runtime: nil,
+            workingDirectory: agentd, executableURL: URL(fileURLWithPath: "/usr/bin/env"), arguments: ["node", "dist/host/index.js"]
+        )
+        let logs = temp.appendingPathComponent("Logs")
+        let launcher = PickyAgentDaemonLauncher(
+            configuration: configuration, runner: runner, logDirectory: logs,
+            clipboardWriter: clipboard,
+            stdoutLineObserver: observed,
+            restartSleep: { await scheduler.sleep(for: $0) }
+        )
+        launcher.start()
+        runner.crash(code: 1)
+        try await waitForState(of: launcher, matching: isRestarting)
+        scheduler.resumeNext()
+        try await waitForState(of: launcher) { $0 == .running }
+        #expect(runner.launchCount == 2)
+        return (launcher, runner, logs, { launcher.stop(); scheduler.resumeAll(); try? FileManager.default.removeItem(at: temp) })
+    }
+
+    @Test func anEarlierLaunchsPartialLineCannotCorruptTheCurrentHostEndpointLine() async throws {
+        var observed: [String] = []
+        let (launcher, runner, logs, cleanup) = try await relaunchedLauncher(observed: { observed.append($0) })
+        defer { cleanup() }
+
+        // An adopted daemon from the first launch writes half a line, no newline yet.
+        runner.emitStdout("2026-10-21 old daemon is writing a long li", launch: 0)
+        runner.emitStdout("picky-host listening on 127.0.0.1:51500\n", launch: 1)
+
+        #expect(launcher.hostEndpoint == PickyHostEndpoint(port: 51500))
+        #expect(observed == ["picky-host listening on 127.0.0.1:51500"])
+        // The old output is not lost: it is in the log, ahead of the current line.
+        let log = try String(contentsOf: logs.appendingPathComponent("agentd.stdout.log"))
+        #expect(log.contains("old daemon is writing a long li"))
+        #expect(log.contains("picky-host listening on 127.0.0.1:51500\n"))
+    }
+
+    @Test func anEarlierLaunchsCompleteLinesAreLoggedButNeverObservedOrPublished() async throws {
+        var observed: [String] = []
+        let clipboard = FakeDaemonClipboardWriter()
+        let (launcher, runner, logs, cleanup) = try await relaunchedLauncher(observed: { observed.append($0) }, clipboard: clipboard)
+        defer { cleanup() }
+
+        let payload = Data("stale".utf8).base64EncodedString()
+        runner.emitStdout("picky-host listening on 127.0.0.1:51400\nplain old line\n\u{001B}]52;c;\(payload)\u{0007}\n", launch: 0)
+
+        #expect(launcher.hostEndpoint == nil)
+        #expect(observed.isEmpty)
+        #expect(clipboard.copiedTexts.isEmpty)
+        let log = try String(contentsOf: logs.appendingPathComponent("agentd.stdout.log"))
+        #expect(log.contains("plain old line"))
+        #expect(!log.contains(payload))
+    }
+
+    @Test func anEarlierLaunchsStderrIsLoggedButNeverClassifiesTheCurrentLaunch() async throws {
+        let (launcher, runner, logs, cleanup) = try await relaunchedLauncher()
+        defer { cleanup() }
+
+        runner.emitStderr("Error: listen EADDRINUSE: address already in use 127.0.0.1:17631\nPICKY_UNSUPPORTED_NODE:v18.0.0:required=22.19.0\n", launch: 0)
+
+        #expect(launcher.state == .running)
+        #expect(launcher.terminalFailure == nil)
+        let status = try JSONDecoder().decode(PickyDaemonStatusSnapshot.self, from: Data(contentsOf: logs.appendingPathComponent("agentd.status.json")))
+        #expect(status.lastFailureKind == nil)
+        let log = try String(contentsOf: logs.appendingPathComponent("agentd.stderr.log"))
+        #expect(log.contains("EADDRINUSE"))
+
+        // The current launch's own stderr still classifies.
+        runner.emitStderr("PICKY_UNSUPPORTED_NODE:v18.0.0:required=22.19.0\n", launch: 1)
+        guard case .failedToStart = launcher.state else {
+            Issue.record("Expected the current launch's unsupported Node to fail the start, got \(launcher.state)")
+            return
+        }
+        #expect(launcher.terminalFailure?.cause == .nodeUnsupported)
+    }
+
+    @Test func primaryConfigurationScrubsLeakedChildEnv() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let agentd = temp.appendingPathComponent("agentd", isDirectory: true)
+        try makeAgentdPackage(at: agentd, compiled: true)
+        // development() leaves baseEnvironment nil so production launchers re-read the process
+        // environment on every launch; inject the same dictionary to prove the scrub independently.
+        let injectedEnv: [String: String] = [
+            "PICKY_AGENTD_MODE": "child",
+            "PICKY_AGENTD_SESSION_ID": "leaked",
+            "PICKY_AGENTD_SESSION_CWD": "/leaked",
+            "PICKY_AGENTD_PRIMARY_URL": "ws://leaked",
+            "PICKY_AGENTD_ROOT": agentd.path,
+            "PATH": "/usr/bin",
+        ]
+        var config = PickyAgentDaemonConfiguration.development(
+            port: 17631, token: "tok", appSupportRoot: temp, defaultCwd: "/Users/test",
+            environment: injectedEnv, bundleResourceURL: nil
+        )
+        config.baseEnvironment = injectedEnv
+        let env = config.environment
+        // The Host passes this environment to the primary unchanged and derives every child's from it.
+        #expect(env["PICKY_AGENTD_MODE"] == "primary")
+        #expect(env["PICKY_AGENTD_SESSION_ID"] == nil)
+        #expect(env["PICKY_AGENTD_SESSION_CWD"] == nil)
+        #expect(env["PICKY_AGENTD_PRIMARY_URL"] == nil)
+        #expect(env["PICKY_AGENTD_PORT"] == "17631")
     }
 
     @Test func daemonEnvironmentAugmentsFinderStylePathForNodeAndPnpm() throws {
@@ -1824,7 +2081,9 @@ private func makeExecutableFile(at url: URL) throws {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
 }
 
-private func makeAgentdPackage(at url: URL, source: Bool = false, compiled: Bool = false) throws {
+/// `hostEntry: false` leaves out the Host entry (`src/host/index.ts`, `dist/host/index.js`) the app
+/// launches, to model a package built before the Host existed.
+private func makeAgentdPackage(at url: URL, source: Bool = false, compiled: Bool = false, hostEntry: Bool = true) throws {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     try "{}".write(to: url.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
 
@@ -1832,12 +2091,20 @@ private func makeAgentdPackage(at url: URL, source: Bool = false, compiled: Bool
         let src = url.appendingPathComponent("src", isDirectory: true)
         try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
         try "console.log('source');\n".write(to: src.appendingPathComponent("index.ts"), atomically: true, encoding: .utf8)
+        if hostEntry {
+            try FileManager.default.createDirectory(at: src.appendingPathComponent("host", isDirectory: true), withIntermediateDirectories: true)
+            try "console.log('host');\n".write(to: src.appendingPathComponent("host/index.ts"), atomically: true, encoding: .utf8)
+        }
     }
 
     if compiled {
         let dist = url.appendingPathComponent("dist", isDirectory: true)
         try FileManager.default.createDirectory(at: dist, withIntermediateDirectories: true)
         try "console.log('compiled');\n".write(to: dist.appendingPathComponent("index.js"), atomically: true, encoding: .utf8)
+        if hostEntry {
+            try FileManager.default.createDirectory(at: dist.appendingPathComponent("host", isDirectory: true), withIntermediateDirectories: true)
+            try "console.log('host');\n".write(to: dist.appendingPathComponent("host/index.js"), atomically: true, encoding: .utf8)
+        }
     }
 }
 
@@ -1885,5 +2152,108 @@ struct PickyProcessRunnerTerminationTests {
         runner.terminateAndWaitForExit()
 
         #expect(!isAlive(pid))
+    }
+}
+
+/// Real-process contract for pipe handling. The Host's daemons keep writing to the pipes of the
+/// process that launched them, and a Host that is restarted adopts them, so output that arrives
+/// after the launching process exited (and after a relaunch replaced its pipes) must still be read.
+struct PickyProcessRunnerPipeTests {
+    private final class Collector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        private var emptyDeliveries = 0
+
+        func receive(_ chunk: Data) {
+            lock.lock(); defer { lock.unlock() }
+            if chunk.isEmpty { emptyDeliveries += 1 } else { data.append(chunk) }
+        }
+
+        var text: String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
+        var emptyChunkCount: Int { lock.lock(); defer { lock.unlock() }; return emptyDeliveries }
+    }
+
+    private final class ExitBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var code: Int32?
+        func record(_ value: Int32) { lock.lock(); code = value; lock.unlock() }
+        var value: Int32? { lock.lock(); defer { lock.unlock() }; return code }
+    }
+
+    private func configuration(script: String) -> PickyAgentDaemonConfiguration {
+        let temp = FileManager.default.temporaryDirectory
+        return PickyAgentDaemonConfiguration(
+            port: 0, token: "token", appSupportRoot: temp, defaultCwd: temp.path, workingDirectory: temp,
+            executableURL: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script]
+        )
+    }
+
+    private func wait(timeout: TimeInterval = 5, until predicate: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !predicate() && Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    @Test func outputAfterTheProcessExitedAndAfterARelaunchIsStillRead() async throws {
+        // The shell exits at once with 3; a background subshell it started keeps both pipes open and
+        // writes a line 0.4 s later, the way a daemon the Host started outlives it.
+        let runner = FoundationPickyProcessRunner()
+        let exit = ExitBox()
+        runner.terminationHandler = { exit.record($0) }
+        let firstOut = Collector(), firstErr = Collector()
+        try runner.launch(
+            configuration: configuration(script: "(sleep 0.4; echo late; echo late-err >&2) & echo first; exit 3"),
+            stdout: firstOut.receive, stderr: firstErr.receive
+        )
+        try await wait { exit.value != nil }
+        #expect(exit.value == 3)
+
+        // A relaunch replaces the runner's pipes while the first process's output is still pending.
+        runner.terminationHandler = { _ in }
+        let secondOut = Collector(), secondErr = Collector()
+        try runner.launch(configuration: configuration(script: "echo second"), stdout: secondOut.receive, stderr: secondErr.receive)
+
+        try await wait { firstOut.text.contains("late") && firstErr.text.contains("late-err") && secondOut.text.contains("second") }
+        #expect(firstOut.text == "first\nlate\n")
+        #expect(firstErr.text == "late-err\n")
+        #expect(secondOut.text == "second\n")
+    }
+
+    private final class RunCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func increment() { lock.lock(); count += 1; lock.unlock() }
+        var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+    }
+
+    @Test func aDrainedPipeRemovesItsHandlerAtEndOfFileInsteadOfSpinning() async throws {
+        let pipe = Pipe()
+        let out = Collector()
+        let runs = RunCounter()
+        FoundationPickyProcessRunner.drain(pipe, handlerDidRun: { runs.increment() }, into: out.receive)
+
+        pipe.fileHandleForWriting.write(Data("hello\n".utf8))
+        try await wait { out.text == "hello\n" }
+        // End of file: the write end closes. The handler sees empty data once, then must be gone.
+        try pipe.fileHandleForWriting.close()
+        try await wait { pipe.fileHandleForReading.readabilityHandler == nil }
+        #expect(pipe.fileHandleForReading.readabilityHandler == nil)
+
+        // A handler left in place would keep firing on the closed pipe; the count must stand still.
+        let runsAtEndOfFile = runs.value
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(runs.value == runsAtEndOfFile)
+        #expect(runsAtEndOfFile >= 2, "one run for the data and one for end of file")
+        #expect(out.text == "hello\n")
+        #expect(out.emptyChunkCount == 0, "end of file is not delivered as data")
+    }
+
+    @Test func anExplicitTerminateStillDetachesImmediately() async throws {
+        let runner = FoundationPickyProcessRunner()
+        let out = Collector(), err = Collector()
+        try runner.launch(configuration: configuration(script: "trap '' TERM; echo up; sleep 0.6; echo after-terminate"), stdout: out.receive, stderr: err.receive)
+        try await wait { out.text == "up\n" }
+        runner.terminateAndWaitForExit()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(!out.text.contains("after-terminate"))
     }
 }

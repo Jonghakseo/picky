@@ -138,11 +138,13 @@ describe("session link extraction", () => {
       "Slack [thread](https://example.slack.com/archives/C0000000000/p1700000000000000)",
       "Sentry [issue](https://example.sentry.io/issues/1234567890/)",
       "Notion [page](https://www.notion.so/foo(bar))",
+      "Prose 근거(https://github.com/acme/repo/pull/5546)에서 설명",
     ].join("\n"))).toEqual([
       { kind: "github", title: "#123", url: "https://github.com/orbitlab/picky/pull/123" },
       { kind: "slack", title: "Slack", url: "https://example.slack.com/archives/C0000000000/p1700000000000000" },
       { kind: "sentry", title: "Sentry", url: "https://example.sentry.io/issues/1234567890/" },
       { kind: "notion", title: "Notion", url: "https://www.notion.so/foo(bar)" },
+      { kind: "github", title: "#5546", url: "https://github.com/acme/repo/pull/5546" },
     ]);
   });
 
@@ -176,13 +178,46 @@ describe("session link extraction", () => {
     expect(extractSessionLinks([
       "기형 쿼리 `f=webp 750w, https://...` 가 존재",
       "`f=webp16w,https://...?d=32` 형태",
-      "Local http://localhost:3000/health and http://127.0.0.1:8080/status",
       "Real https://cdn.example.com/original/blog/1491/b0e.jpg",
     ].join("\n"))).toEqual([
-      { kind: "link", title: "localhost", url: "http://localhost:3000/health" },
-      { kind: "link", title: "127.0.0.1", url: "http://127.0.0.1:8080/status" },
       { kind: "link", title: "cdn.example.com", url: "https://cdn.example.com/original/blog/1491/b0e.jpg" },
     ]);
+  });
+
+  it("ignores local and private network addresses", () => {
+    expect(extractSessionLinks([
+      "http://localhost:3000/health http://app.localhost:5173/ http://printer.local/",
+      "http://127.0.0.1:8080/status http://0.0.0.0:4000/ http://[::1]:3000/",
+      "http://10.0.0.5/ http://172.30.1.84:3000/en http://192.168.0.10/ http://169.254.169.254/latest/meta-data/",
+      "Public http://172.32.0.1/ok",
+    ].join("\n"))).toEqual([
+      { kind: "link", title: "172.32.0.1", url: "http://172.32.0.1/ok" },
+    ]);
+  });
+
+  // Cases observed in real Pickle transcripts, anonymized.
+  it.each([
+    ["paren wrapper before a particle", "임시로 Vercel(https://guides.example.app/business/)에 있습니다", ["https://guides.example.app/business/"]],
+    ["double closing paren", "원인(공식 설명(https://docs.example.com/circular-dependency))을 읽음", ["https://docs.example.com/circular-dependency"]],
+    ["English possessive after a paren", "See (https://github.com/acme/repo/pull/5745)'s diff", ["https://github.com/acme/repo/pull/5745"]],
+    ["closing backtick of a longer code span", "`npm config set registry https://registry.example.org/`로 설정", ["https://registry.example.org/"]],
+    ["particle glued to a repo path", "https://github.com/acme/oh-my-pi에 있습니다", ["https://github.com/acme/oh-my-pi"]],
+    ["particle glued to a PR number", "https://github.com/acme/repo/pull/5805는 머지됨", ["https://github.com/acme/repo/pull/5805"]],
+    ["particle glued to a host", "운영에서는 https://ai.example.com으로 요청", ["https://ai.example.com/"]],
+    ["particle-only path segment", "https://example.com/docs/에서 안내합니다", ["https://example.com/docs/"]],
+    ["word glued to a Slack channel", "https://acme.slack.com/archives/C0510GQHE0G여기로", ["https://acme.slack.com/archives/C0510GQHE0G"]],
+    ["Chinese prose and full-width comma", "https://shop.example.com/spot/15692名額有限，有興趣", ["https://shop.example.com/spot/15692"]],
+    ["unpaired quote closing a string literal", "const input = 'app2022://https://example.com/redirect?token=abc';", ["https://example.com/redirect?token=abc"]],
+    ["truncated with an ellipsis", "https://docs.example.com/en/managing-access-to-you… 자세히", []],
+    ["elided path", "예: https://example.com/... 구조", []],
+    ["elided query", "`https://example.com/blog/14520?...` 재스크랩", []],
+    ["Korean article slug", "https://medium.com/acme/사내-ai-챗봇-8daa533f9577", ["https://medium.com/acme/사내-ai-챗봇-8daa533f9577"]],
+    ["Korean query value", "https://dict.example.kr/search?keyword=절차탁마", ["https://dict.example.kr/search?keyword=절차탁마"]],
+    ["Korean path segment", "https://blog.example.com/entry/다이소-보조배터리", ["https://blog.example.com/entry/다이소-보조배터리"]],
+    ["Korean after a digit in a Korean token", "https://admin.example.com/reservation?spots=13940_성수1호점", ["https://admin.example.com/reservation?spots=13940_성수1호점"]],
+    ["compare range", "https://github.com/acme/repo/compare/0.10.0-beta.2...0.10.0-beta.3", ["https://github.com/acme/repo/compare/0.10.0-beta.2...0.10.0-beta.3"]],
+  ])("bounds links in prose: %s", (_label, text, expected) => {
+    expect(extractSessionLinks(text).map((link) => decodeURI(link.url))).toEqual(expected);
   });
 
   it("keeps URL-safe punctuation that can appear inside link paths", () => {

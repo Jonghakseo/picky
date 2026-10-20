@@ -68,6 +68,7 @@ function extractRawLinkCandidates(text: string): string[] {
   const regex = /https?:(?:\/\/|\\\/\\\/)/gi;
   for (const match of text.matchAll(regex)) {
     let rawUrl = "";
+    let openParens = 0;
     for (let index = match.index; index < text.length; index += 1) {
       const char = text[index]!;
       const next = text[index + 1];
@@ -78,27 +79,59 @@ function extractRawLinkCandidates(text: string): string[] {
       }
       if (char === "\\" && next === "n") break;
       if (isLinkDelimiter(char, next, match.index, text)) break;
+      // An unbalanced closing paren belongs to the surrounding prose, as in
+      // `가이드(https://example.com/a)에서`, wherever it appears. Balanced pairs such
+      // as https://en.wikipedia.org/wiki/Foo_(bar) stay inside the URL.
+      if (char === "(") openParens += 1;
+      if (char === ")") {
+        if (openParens === 0) break;
+        openParens -= 1;
+      }
       rawUrl += char;
     }
-    candidates.push(rawUrl);
+    candidates.push(trimAttachedCjkSuffix(rawUrl));
   }
   return candidates;
 }
 
 function isLinkDelimiter(char: string, next: string | undefined, urlStart: number, text: string): boolean {
-  if (/[\s<>"{}|\\^[\]]/.test(char)) return true;
+  // Full-width and ideographic punctuation (、。「」，！) never appears unencoded in a URL.
+  if (/[\s<>"{}|\\^[\]\u3000-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/.test(char)) return true;
 
-  // A closing backtick always ends a URL when an opening backtick immediately
-  // precedes it, including before a suffix such as `https://example.com`를.
-  // Backticks in unwrapped paths such as foo`bar remain part of the URL.
-  if (char === "`" && text[urlStart - 1] === char) return true;
+  // A backtick ends a URL when it closes a code span opened right before the
+  // URL, or when prose follows it, as in `npm i https://example.com/`로. A
+  // backtick between ASCII path characters, such as foo`bar, stays in the URL.
+  if (char === "`") return text[urlStart - 1] === char || next === undefined || !/[A-Za-z0-9]/.test(next);
 
   // A closing quote ends a URL only when it pairs with a wrapper immediately
-  // before the URL and is followed by a prose delimiter.
+  // before the URL and is not followed by more path characters.
   if (char === "'" && text[urlStart - 1] === char) {
-    return next === undefined || /[\s<>"'`{}|\\^[\],.;:!?)]/.test(next);
+    return next === undefined || !/[A-Za-z0-9/]/.test(next);
   }
   return false;
+}
+
+const CJK_RUN = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+$/u;
+const KOREAN_PARTICLES = new Set([
+  "가", "이", "은", "는", "을", "를", "에", "의", "도", "만", "로", "와", "과", "랑", "상",
+  "으로", "에서", "에는", "에도", "까지", "부터", "처럼", "보다", "이랑", "이고", "이며", "이나", "대로",
+  "에서도", "에서는", "으로는", "입니다",
+]);
+
+// Korean and Japanese prose attaches particles directly to a word, so a URL
+// followed by `에서` or `는` without a space swallows them. Legitimate CJK path
+// text, as in /entry/다이소-보조배터리 or ?q=명동+맛집, keeps its characters.
+function trimAttachedCjkSuffix(rawUrl: string): string {
+  const suffix = rawUrl.match(CJK_RUN)?.[0];
+  if (!suffix) return rawUrl;
+  const head = rawUrl.slice(0, -suffix.length);
+  // A CJK run glued to a pure-ASCII token, as in /oh-my-pi에 or /pull/5805는,
+  // is prose. Tokens split at URL separators so 성수1호점 (CJK before the digit) stays.
+  const token = head.split(/[/?#=&+_.~:;,!$@-]/).pop() ?? "";
+  if (/[A-Za-z0-9]$/.test(head) && /^[\x21-\x7e]+$/.test(token)) return head;
+  // A whole path segment that is only a particle, as in /docs/에서, is prose too.
+  if (head.endsWith("/") && KOREAN_PARTICLES.has(suffix)) return head;
+  return rawUrl;
 }
 
 export function extractSessionLinkArtifacts(text: string, updatedAt = new Date().toISOString()): PickyArtifact[] {
@@ -148,12 +181,35 @@ function linearIssueKey(url: string): string | undefined {
 function normalizeLinkUrl(rawUrl: string): string | undefined {
   // Trailing punctuation follows GFM autolink rules, so markdown emphasis
   // wrappers such as `**https://example.com**` do not leak into the URL.
-  let trimmed = rawUrl.replace(/(?:&quot;|&#34;|&apos;|&#39;)+$/g, "").replace(/[.,;:!?*~_]+$/g, "");
-  while (trimmed.endsWith(")") && countCharacter(trimmed, ")") > countCharacter(trimmed, "(")) trimmed = trimmed.slice(0, -1);
+  // A trailing quote without a partner inside the URL closes a string literal,
+  // as in 'app://https://example.com/cb?token=abc';. Paired quotes stay.
+  let trimmed = rawUrl;
+  for (let previous = ""; previous !== trimmed;) {
+    previous = trimmed;
+    trimmed = trimmed.replace(/(?:&quot;|&#34;|&apos;|&#39;)+$/g, "");
+    // Truncated or placeholder URLs, as in https://example.com/docs/managing-acc…
+    // or https://example.com/... and ?id=...&, do not point at the page the text
+    // meant. Range syntax such as /compare/v1.0...v1.1 is a real path.
+    if (trimmed.includes("\u2026") || /[/?&=#]\.\.\.|\.\.\.[/?&=#]/.test(trimmed)) return undefined;
+    trimmed = trimmed.replace(/[.,;:!?*~_]+$/g, "");
+    if (trimmed.endsWith("'") && countCharacter(trimmed, "'") % 2 === 1) trimmed = trimmed.slice(0, -1);
+  }
   const parsed = safeUrl(trimmed);
   if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) return undefined;
-  if (!hasPlausibleHost(parsed)) return undefined;
+  if (!hasPlausibleHost(parsed) || isLocalAddress(parsed)) return undefined;
   return parsed.toString();
+}
+
+// Local dev servers and LAN addresses are only reachable from the machine or
+// network where the session ran, so they are not durable session links.
+function isLocalAddress(parsed: URL): boolean {
+  const host = parsed.hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+  if (host.startsWith("[")) return /^\[(?:::1?|f[cd][0-9a-f]*:|fe[89ab][0-9a-f]*:)/.test(host);
+  const octets = host.split(".").map(Number);
+  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet))) return false;
+  const [a, b] = octets as [number, number, number, number];
+  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
 // Prose placeholders such as `https://...?d=32` parse as valid URLs whose host

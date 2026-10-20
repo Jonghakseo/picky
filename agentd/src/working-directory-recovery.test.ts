@@ -78,7 +78,7 @@ describe("continuing a Pickle whose working folder was deleted", () => {
   it("recreates the folder empty, resumes there, and tells the model once without showing it to the user", async () => {
     const f = await pickleWithDeletedFolder();
 
-    await f.supervisor.recoverWorkingDirectory("session-1");
+    await f.supervisor.workingDirectoryRecovery.recover("session-1");
 
     expect((await stat(f.workDir)).isDirectory()).toBe(true);
     expect(f.resumes).toEqual([{ cwd: f.workDir }]);
@@ -102,7 +102,7 @@ describe("continuing a Pickle whose working folder was deleted", () => {
   it("moves the Pickle to an existing folder and resumes it there", async () => {
     const f = await pickleWithDeletedFolder();
 
-    await f.supervisor.recoverWorkingDirectory("session-1", f.otherDir);
+    await f.supervisor.workingDirectoryRecovery.recover("session-1", f.otherDir);
 
     expect(f.session().cwd).toBe(f.otherDir);
     expect((await f.store.loadReadOnly("session-1"))?.cwd).toBe(f.otherDir);
@@ -115,8 +115,8 @@ describe("continuing a Pickle whose working folder was deleted", () => {
     const f = await pickleWithDeletedFolder();
 
     const [recreate, move] = await Promise.allSettled([
-      f.supervisor.recoverWorkingDirectory("session-1"),
-      f.supervisor.recoverWorkingDirectory("session-1", f.otherDir),
+      f.supervisor.workingDirectoryRecovery.recover("session-1"),
+      f.supervisor.workingDirectoryRecovery.recover("session-1", f.otherDir),
     ]);
 
     expect(recreate.status).toBe("fulfilled");
@@ -132,7 +132,7 @@ describe("continuing a Pickle whose working folder was deleted", () => {
   it("refuses a folder that does not exist and keeps the stored folder", async () => {
     const f = await pickleWithDeletedFolder();
 
-    await expect(f.supervisor.recoverWorkingDirectory("session-1", join(f.otherDir, "gone"))).rejects.toThrow("Folder does not exist");
+    await expect(f.supervisor.workingDirectoryRecovery.recover("session-1", join(f.otherDir, "gone"))).rejects.toThrow("Folder does not exist");
 
     expect(f.session().cwd).toBe(f.workDir);
     expect(f.resumes).toEqual([]);

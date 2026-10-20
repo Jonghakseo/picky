@@ -21,6 +21,8 @@ export function workingDirectoryMissingError(cwd: string): SessionInputUnavailab
 
 interface Dependencies {
   session(sessionId: string): PickyAgentSession;
+  isPickle(sessionId: string): boolean;
+  appendLog(sessionId: string, line: string): Promise<void>;
   attachedHandle(sessionId: string): RuntimeSessionHandle | undefined;
   patch(sessionId: string, patch: Partial<PickyAgentSession>): Promise<void>;
   /** Attaches the session's runtime through its normal resume path. */
@@ -65,11 +67,20 @@ export class WorkingDirectoryRecovery {
     return refused;
   }
 
+  /** Rejects input to a Pickle whose runtime was refused for a missing folder, with its own code. */
+  async rejectInput(sessionId: string, action: string): Promise<void> {
+    const missing = this.missingFolder(this.deps.session(sessionId));
+    if (!missing) return;
+    await this.deps.appendLog(sessionId, `${action} rejected: working folder does not exist: ${missing}`);
+    throw workingDirectoryMissingError(missing);
+  }
+
   /**
    * `targetCwd` absent: recreate the stored folder empty. Present: continue in that existing folder.
    * Either way the runtime is attached before this returns, so the next message can go out.
    */
   async recover(sessionId: string, targetCwd?: string): Promise<void> {
+    if (!this.deps.isPickle(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
     await this.recoveries.run(sessionId, () => this.recoverNow(sessionId, targetCwd));
   }
 

@@ -38,6 +38,20 @@ struct PickyComposerSender {
         if let rejection { throw PickyCommandRejection(event: rejection) }
         onAccepted(sessionID, trimmed)
     }
+
+    /// Continues a Pickle whose working folder is gone so the refused message can be sent:
+    /// `cwd` nil recreates the folder empty, otherwise the Pickle moves to that existing folder.
+    /// The daemon acknowledges once Pi has loaded the session there, which can take a while.
+    func recoverWorkingDirectory(sessionID: String, cwd: String?) async throws {
+        pickySessionLog("recover working folder session=\(sessionID) relocate=\(cwd != nil)")
+        if let rejection = try await client.sendAwaitingError(
+            PickyCommandEnvelope(type: .recoverWorkingDirectory, sessionId: sessionID, cwd: cwd),
+            timeout: 90,
+            requireAcknowledgement: true
+        ) {
+            throw PickyCommandRejection(event: rejection)
+        }
+    }
 }
 
 /// agentd sends a command's ack after the command handler returns. Ordinary text

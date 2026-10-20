@@ -12,7 +12,8 @@ import { FollowUpLifecycleDiagnostics } from "./application/follow-up-lifecycle-
 import { disposeRuntimeHandle } from "./application/runtime-handle-disposal.js";
 import { RuntimeDisposalGate } from "./application/runtime-disposal-gate.js";
 import { RuntimeTeardownRecovery } from "./application/runtime-teardown-recovery.js";
-import { workingDirectoryMissingError, WorkingDirectoryRecovery } from "./application/working-directory-recovery.js";
+import { WorkingDirectoryRecovery } from "./application/working-directory-recovery.js";
+import { SessionCommandCatalog } from "./application/session-command-catalog.js";
 import { parkUnrestorableSession } from "./application/session-restore-failure.js";
 import type { ExternalPickleCompletionRequest } from "./application/pickle-completion-coordinator.js";
 import type { ReloadPluginsSummary, SessionSupervisorOptions } from "./application/session-supervisor-options.js";
@@ -64,7 +65,7 @@ import { settleActiveTools } from "./domain/tool-activity.js";
 import { titleFromContext, withExplicitSessionName } from "./domain/session-title.js";
 import { normalizeOptionalString } from "./domain/strings.js";
 import { appendLiveBashOutput, formatUserBashFailureSystemMessage, formatUserBashRunningSystemMessage, formatUserBashSystemMessage, parseUserBashInput, userBashSummary, type UserBashInput } from "./domain/user-bash-format.js";
-import { isNonSkillSlashCommand, isNoTurnStateRestoringSlashCommand, isReloadSlashCommand, normalizeSlashCommands } from "./domain/slash-commands.js";
+import { isNonSkillSlashCommand, isNoTurnStateRestoringSlashCommand, isReloadSlashCommand } from "./domain/slash-commands.js";
 import { hasPickleSessionMarkerLog, piSessionFilePathForSession, piSessionFilePathFromLogLine, withPiSessionFileFromLogs } from "./domain/pi-session-files.js";
 import { buildPinnedPickleSessionLogs, piSessionFilePathFromHandoffTranscript, titleForEmptyPickleSession } from "./domain/pickle-handoff-context.js";
 import { quickReplyOriginFromContextSource, type QuickReplyMetadata } from "./domain/main-agent-policy.js";
@@ -78,11 +79,13 @@ export class SessionSupervisor extends EventEmitter {
     drain: (id) => this.waitForRuntimeEvents(id), archived: (id, archived) => this.emit("sessionArchivedAuthoritative", id, archived), resumeReleased: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), resumeDetached: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), pendingRuntimeHandle: (id, action) => this.pendingRuntimeHandle(id, action), missingWorkingDirectory: (id) => this.workingDirectoryRecovery.missingFolder(this.mustGet(id)),
   });
   executeAsyncTaskCommand(command: AsyncTaskCommand) { return this.asyncControls.execute(command); }
-  private readonly workingDirectoryRecovery = new WorkingDirectoryRecovery({
-    session: (id) => this.mustGet(id), attachedHandle: (id) => this.runtimeHandles.get(id), patch: (id, patch) => this.patch(id, patch),
-    attachRuntime: (id) => this.attachRuntimeForWorkingDirectoryRecovery(id),
+  readonly workingDirectoryRecovery = new WorkingDirectoryRecovery({
+    session: (id) => this.mustGet(id), isPickle: (id) => this.isPickleSession(id), attachedHandle: (id) => this.runtimeHandles.get(id), patch: (id, patch) => this.patch(id, patch), appendLog: (id, line) => this.appendLog(id, line),
+    attachRuntime: async (id) => { if (isAsyncTracked(this.mustGet(id))) await this.asyncControls.attachDetachedOwner(id); return this.runtimeHandles.get(id) ?? await this.pendingRuntimeHandle(id, "recover working folder") ?? await this.tryResumeRuntimeHandle(this.mustGet(id)); },
     recordSystemMessage: (id, text, presentation) => this.messageBuilder.recordSystemMessage(id, text, { presentation }),
   });
+  private readonly commandCatalog = new SessionCommandCatalog({ session: (id) => this.mustGet(id), attachedHandle: (id) => this.runtimeHandles.get(id), pendingHandle: (id, action) => this.pendingRuntimeHandle(id, action), resumeHandle: (session) => this.tryResumeRuntimeHandle(session),
+    mainHandle: async (cwd) => !this.options.mainRuntime ? undefined : this.mainAgent.currentHandle ?? await this.mainAgent.pendingHandlePromise ?? await this.mainAgent.ensurePrewarmedMainHandle(cwd) });
   private sessions = new Map<string, PickyAgentSession>();
   private runtimeHandles = new Map<string, RuntimeSessionHandle>();
   private runtimeHandleUnsubscribes = new Map<string, () => void>();
@@ -373,64 +376,10 @@ export class SessionSupervisor extends EventEmitter {
   deliverMainAgentPickleCompletion(requestOrSessionId: ExternalPickleCompletionRequest | string, legacyPrompt?: string, legacyCwd?: string): Promise<void> {
     return this.mainAgent.deliverMainAgentPickleCompletion(requestOrSessionId, legacyPrompt, legacyCwd);
   }
-  async listSlashCommands(sessionId: string): Promise<RuntimeSlashCommand[]> {
-    const session = this.mustGet(sessionId);
-    const attachedCommands = await this.listSlashCommandsFromHandle(sessionId, this.runtimeHandles.get(sessionId), "attached");
-    if (attachedCommands) return attachedCommands;
-
-    const pendingHandle = await this.pendingRuntimeHandle(sessionId);
-    const pendingCommands = await this.listSlashCommandsFromHandle(sessionId, pendingHandle, "pending");
-    if (pendingCommands) return pendingCommands;
-
-    const resumedHandle = await this.tryResumeRuntimeHandle(session);
-    const resumedCommands = await this.listSlashCommandsFromHandle(sessionId, resumedHandle, "resumed");
-    if (resumedCommands) return resumedCommands;
-
-    const fallbackHandle = await this.slashCommandFallbackHandle(session);
-    const fallbackCommands = await this.listSlashCommandsFromHandle(sessionId, fallbackHandle, "main");
-    return fallbackCommands ?? [];
-  }
-
-  async getAutocompleteCapabilities(sessionId: string): Promise<RuntimeAutocompleteCapabilities> {
-    const handle = await this.autocompleteRuntimeHandle(sessionId);
-    return handle?.getAutocompleteCapabilities?.() ?? { generation: 0, triggerCharacters: [] };
-  }
-
-  async queryAutocomplete(sessionId: string, query: RuntimeAutocompleteQuery): Promise<RuntimeAutocompleteSuggestions> {
-    const handle = await this.autocompleteRuntimeHandle(sessionId);
-    if (!handle?.queryAutocomplete) throw new Error(`Autocomplete is unavailable for session: ${sessionId}`);
-    return handle.queryAutocomplete(query);
-  }
-
-  async applyAutocomplete(sessionId: string, request: RuntimeAutocompleteApplyRequest): Promise<RuntimeAutocompleteCompletion> {
-    const handle = await this.autocompleteRuntimeHandle(sessionId);
-    if (!handle?.applyAutocomplete) throw new Error(`Autocomplete is unavailable for session: ${sessionId}`);
-    return handle.applyAutocomplete(request);
-  }
-
-  private async autocompleteRuntimeHandle(sessionId: string): Promise<RuntimeSessionHandle | undefined> {
-    const session = this.mustGet(sessionId);
-    const attached = this.runtimeHandles.get(sessionId);
-    if (attached) return attached;
-    const pending = await this.pendingRuntimeHandle(sessionId, "autocomplete");
-    if (pending) return pending;
-    const resumed = await this.tryResumeRuntimeHandle(session);
-    if (resumed) return resumed;
-    return this.slashCommandFallbackHandle(session);
-  }
-
-  private async listSlashCommandsFromHandle(sessionId: string, handle: RuntimeSessionHandle | undefined, source: "attached" | "pending" | "resumed" | "main"): Promise<RuntimeSlashCommand[] | undefined> {
-    if (!handle?.listSlashCommands) {
-      logAgentd("slash commands unavailable", { sessionId, source, reason: handle ? "runtime handle unsupported" : "runtime handle missing" });
-      return undefined;
-    }
-    try {
-      return normalizeSlashCommands(await handle.listSlashCommands());
-    } catch (error) {
-      logAgentd("slash commands failed", { sessionId, source, error: error instanceof Error ? error.message : String(error) });
-      return undefined;
-    }
-  }
+  listSlashCommands(sessionId: string): Promise<RuntimeSlashCommand[]> { return this.commandCatalog.listSlashCommands(sessionId); }
+  getAutocompleteCapabilities(sessionId: string): Promise<RuntimeAutocompleteCapabilities> { return this.commandCatalog.getAutocompleteCapabilities(sessionId); }
+  queryAutocomplete(sessionId: string, query: RuntimeAutocompleteQuery): Promise<RuntimeAutocompleteSuggestions> { return this.commandCatalog.queryAutocomplete(sessionId, query); }
+  applyAutocomplete(sessionId: string, request: RuntimeAutocompleteApplyRequest): Promise<RuntimeAutocompleteCompletion> { return this.commandCatalog.applyAutocomplete(sessionId, request); }
 
   private beginPendingRuntimeHandle(sessionId: string) { return registerPendingRuntimeHandle(this.pendingRuntimeHandles, this.pendingRuntimeAbortControllers, sessionId); }
 
@@ -450,28 +399,6 @@ export class SessionSupervisor extends EventEmitter {
     }
   }
 
-  /** The working folder is gone: reject with its own code so the composer offers recovery. */
-  private async rejectInputForMissingWorkingDirectory(sessionId: string, action: string): Promise<void> {
-    const missing = this.workingDirectoryRecovery.missingFolder(this.mustGet(sessionId));
-    if (!missing) return;
-    await this.appendLog(sessionId, `${action} rejected: working folder does not exist: ${missing}`);
-    throw workingDirectoryMissingError(missing);
-  }
-
-  /** Continues a Pickle whose working folder was deleted: recreate it empty, or move to `cwd`. */
-  async recoverWorkingDirectory(sessionId: string, cwd?: string): Promise<PickyAgentSession> {
-    if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
-    await this.workingDirectoryRecovery.recover(sessionId, cwd);
-    return this.mustGet(sessionId);
-  }
-
-  private async attachRuntimeForWorkingDirectoryRecovery(sessionId: string): Promise<RuntimeSessionHandle | undefined> {
-    if (isAsyncTracked(this.mustGet(sessionId))) await this.asyncControls.attachDetachedOwner(sessionId);
-    return this.runtimeHandles.get(sessionId)
-      ?? await this.pendingRuntimeHandle(sessionId, "recover working folder")
-      ?? await this.tryResumeRuntimeHandle(this.mustGet(sessionId));
-  }
-
   private async runtimeHandleForUserInput(session: PickyAgentSession, action: string): Promise<RuntimeSessionHandle | undefined> {
     const attached = this.runtimeHandles.get(session.id);
     if (attached) return attached;
@@ -487,18 +414,6 @@ export class SessionSupervisor extends EventEmitter {
     if (!["cancelled", "failed"].includes(current.status)) return undefined;
     await this.appendLog(sessionId, `${action} ignored: session is ${current.status}`);
     return current;
-  }
-
-  private async slashCommandFallbackHandle(session: PickyAgentSession): Promise<RuntimeSessionHandle | undefined> {
-    if (!this.options.mainRuntime) return undefined;
-    try {
-      if (this.mainAgent.currentHandle) return this.mainAgent.currentHandle;
-      if (this.mainAgent.pendingHandlePromise) return await this.mainAgent.pendingHandlePromise;
-      return await this.mainAgent.ensurePrewarmedMainHandle(session.cwd?.trim() || process.cwd());
-    } catch (error) {
-      logAgentd("slash commands fallback failed", { sessionId: session.id, error: error instanceof Error ? error.message : String(error) });
-      return undefined;
-    }
   }
 
   async requestPointerOverlay(request: PickyShowPointerRequest): Promise<PickyShowPointerResult> {
@@ -1083,7 +998,7 @@ export class SessionSupervisor extends EventEmitter {
     if (terminalAfterHandle) return terminalAfterHandle;
     const terminalAfterMissingHandle = !handle ? await this.assertNotTerminalForUserInput(sessionId, "follow-up") : undefined;
     if (terminalAfterMissingHandle) return terminalAfterMissingHandle;
-    if (!handle) await this.rejectInputForMissingWorkingDirectory(sessionId, "follow-up");
+    if (!handle) await this.workingDirectoryRecovery.rejectInput(sessionId, "follow-up");
     if (!handle) {
       const hasPiSessionFile = Boolean(piSessionFilePathForSession(session));
       const reason = this.runtime.resume
@@ -1576,8 +1491,7 @@ export class SessionSupervisor extends EventEmitter {
     if (!this.runtime.resume) return undefined;
     const sessionFilePath = piSessionFilePathForSession(session);
     if (!sessionFilePath) return undefined;
-    // The runtime already refused this missing folder; the user chooses how to continue (`recoverWorkingDirectory`).
-    if (this.workingDirectoryRecovery.missingFolder(this.mustGet(session.id))) return undefined;
+    if (this.workingDirectoryRecovery.missingFolder(this.mustGet(session.id))) return undefined; // Refused already; the user recovers it.
 
     const pendingHandle = this.beginPendingRuntimeHandle(session.id);
 
@@ -1651,7 +1565,7 @@ export class SessionSupervisor extends EventEmitter {
     if (terminalAfterHandle) return terminalAfterHandle;
     const terminalAfterMissingHandle = !handle ? await this.assertNotTerminalForUserInput(sessionId, "steer") : undefined;
     if (terminalAfterMissingHandle) return terminalAfterMissingHandle;
-    if (!handle) await this.rejectInputForMissingWorkingDirectory(sessionId, "steer");
+    if (!handle) await this.workingDirectoryRecovery.rejectInput(sessionId, "steer");
     if (!handle) {
       const reason = "Runtime session is not attached";
       await this.appendLog(sessionId, `steer rejected: ${reason}`);

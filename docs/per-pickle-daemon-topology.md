@@ -1,6 +1,6 @@
 # Per-Pickle daemon topology
 
-_Last updated: 2026-09-06_
+_Last updated: 2026-10-20_
 
 Picky.app talks to more than one `picky-agentd` process. This document is the
 reference for who hosts what, how connections are keyed, and which rules decide
@@ -26,7 +26,7 @@ Picky.app
 | `PICKY_AGENTD_PARENT_PID` | app pid, daemon exits with the app | same |
 | `PICKY_AGENTD_SESSION_ID` | – | required; the only session id the child may create |
 | `PICKY_AGENTD_SESSION_CWD` | – | required; initial default cwd |
-| `PICKY_AGENTD_PRIMARY_URL` | – | primary websocket URL for completion forwarding |
+| `PICKY_AGENTD_PRIMARY_URL` | – | parsed and logged only; nothing connects to it (reserved in `PickyAgentDaemonLauncher.swift`) |
 | `PICKY_APP_SUPPORT_DIR` | app support root | same root; sessions share one store |
 
 `agentd/src/bootstrap.ts` validates the mode. In child mode the session id
@@ -51,10 +51,13 @@ second create throws, so a child can never grow a second session.
    id (same cwd) after a HUD restart; ownership returns to the child only once
    the pool has actually recreated it.
 
-Pickle completion notifications never originate in the app. A child daemon
-forwards its completion to the primary (`forwardPickleCompletionToPrimary`),
-and the primary delivers it to the main agent through the app-owned coordinator
-so the user's Main Picky / macOS destination is honored.
+Pickle completion notifications never originate in the app, but the app routes
+them. Every daemon (the primary for CLI and handoff Pickles, each child for its
+own Pickle) asks the app over its own socket with the `notifyMainOfPickleCompletion`
+bridge operation (`forwardPickleCompletionToPrimary` in `agentd/src/bootstrap.ts`,
+which despite its name does not contact the primary). The app-owned coordinator
+honors the user's Main Picky / macOS destination: it posts the macOS notification
+itself and sends the main agent delivery to the primary.
 
 ## 3. Session projection ownership
 

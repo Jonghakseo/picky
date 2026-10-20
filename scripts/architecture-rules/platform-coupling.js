@@ -187,8 +187,8 @@ const SETTINGS_FILE = "Picky/App/Settings/PickySettings.swift";
 // Top-level `PickySettings` CodingKeys (`settings.json`) at step 0, each with
 // the owner it moves to (docs/multi-platform-plan.md section 5.1). Fields
 // nested inside a value (for example `notifications`) are not pinned one by one.
-// Step 1d moved the six API keys to the Keychain; checkSecretCodingKeys keeps
-// credentials out of settings.json.
+// Step 1d moved the six API keys to the Keychain; checkSecretCodingKeys rejects
+// secret-like CodingKeys in PickySettings.
 const SETTINGS_KEY_OWNER_KINDS = new Map([
   ["core", "agentd owns it from step 1c: the daemon consumes it, or the CLI and other clients need it"],
   ["host", "moves with the Host in step 2: dock layout, recent folders, remote access"],

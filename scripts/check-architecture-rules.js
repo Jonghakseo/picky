@@ -673,8 +673,9 @@ function checkInteractionReducerMutationBoundary() {
   }
 }
 
-// settings.json holds no credentials: every API key lives in PickySecretStore
-// (Keychain). Step 1d of docs/multi-platform-plan.md moved the last six there.
+// Rejects secret-like names among the `case` lines of PickySettings.swift, so new
+// credentials go to PickySecretStore (Keychain) instead of settings.json. Settings
+// types declared in other files are not scanned and are left to review.
 function checkSecretCodingKeys() {
   const file = "Picky/App/Settings/PickySettings.swift";
   const text = read(file);

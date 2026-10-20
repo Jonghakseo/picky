@@ -85,6 +85,9 @@ final class PickyKeychainSecretStore: PickySecretStoring {
         // of the key only on success, so success must mean the Keychain has it.
         let stored = wrote ? Self.read(account) : nil
         let succeeded = wrote && stored == (trimmed.isEmpty ? nil : trimmed)
+        if wrote && !succeeded {
+            Self.logFailure(account, "read-back did not return the stored value")
+        }
         lock.lock()
         if succeeded {
             cache[account] = .some(stored)
@@ -121,16 +124,36 @@ final class PickyKeychainSecretStore: PickySecretStoring {
         let data = Data(value.utf8)
         let update = SecItemUpdate(baseQuery(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if update == errSecSuccess { return true }
-        guard update == errSecItemNotFound else { return false }
+        guard update == errSecItemNotFound else {
+            logFailure(account, "write failed in SecItemUpdate, OSStatus=\(update)")
+            return false
+        }
         var attributes = baseQuery(account)
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         attributes[kSecAttrLabel as String] = "Picky \(account.rawValue)"
-        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+        let add = SecItemAdd(attributes as CFDictionary, nil)
+        if add != errSecSuccess {
+            logFailure(account, "write failed in SecItemAdd, OSStatus=\(add)")
+        }
+        return add == errSecSuccess
     }
 
     private static func delete(_ account: PickySecretAccount) -> Bool {
         let status = SecItemDelete(baseQuery(account) as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
+        let deleted = status == errSecSuccess || status == errSecItemNotFound
+        if !deleted {
+            logFailure(account, "delete failed in SecItemDelete, OSStatus=\(status)")
+        }
+        return deleted
+    }
+
+    /// Logs the account name and what failed, never the value.
+    private static func logFailure(_ account: PickySecretAccount, _ detail: String) {
+        PickyLog.notice(
+            .sessionUI,
+            prefix: "⚠️ Picky Keychain secret store",
+            message: "account=\(account.rawValue) \(detail)"
+        )
     }
 }

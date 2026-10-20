@@ -384,8 +384,8 @@ struct PickyHubMemoryTierBadge: View {
         Text(verbatim: tier.title)
             .pickyFont(size: 11, weight: .semibold)
             .foregroundColor(isCore ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.badgeText)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
+            .padding(.horizontal, DS.Spacing.space2)
+            .padding(.vertical, DS.Spacing.space1 / 2)
             .background(Capsule().fill(isCore ? PickyHubTheme.Colors.actionTint : PickyHubTheme.Colors.navHighlight))
             .overlay(Capsule().strokeBorder(isCore ? PickyHubTheme.Colors.action.opacity(0.3) : PickyHubTheme.Colors.border, lineWidth: 1))
             .clipShape(Capsule())
@@ -491,7 +491,7 @@ struct PickyHubMemoryEditorDialog: View {
                         Text("hub.memory.editor.content.placeholder")
                             .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                             .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, 5) // design-token-exception: TextEditor's NSTextView line fragment padding, so the placeholder sits where typed text starts
                             .allowsHitTesting(false)
                     }
                     TextEditor(text: $draft.content)

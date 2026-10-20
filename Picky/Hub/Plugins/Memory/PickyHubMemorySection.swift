@@ -38,7 +38,9 @@ struct PickyHubMemorySection: View {
 
     @ObservedObject var model: PickyHubMemoryViewModel
     @ObservedObject var catalog: PickyHubPluginCatalogViewModel
-    @EnvironmentObject private var modalHost: PickyHubModalHost
+    /// Held, not observed: observing the host re-rendered every memory row each time a dialog
+    /// opened or closed, which made the dialogs lag with a long list.
+    let modalHost: PickyHubModalHost
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -297,7 +299,8 @@ private struct PickyHubMemoryGroupView: View {
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .monospacedDigit()
             }
-            VStack(spacing: 0) {
+            // Lazy so a long list only builds the rows near the viewport.
+            LazyVStack(spacing: 0) {
                 ForEach(Array(group.entries.enumerated()), id: \.offset) { index, entry in
                     if index > 0 {
                         Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)

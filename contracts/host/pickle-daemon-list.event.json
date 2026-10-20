@@ -1,0 +1,12 @@
+{
+  "id": "host-event-list-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:00.000Z",
+  "type": "pickleDaemonList",
+  "commandId": "host-cmd-list-001",
+  "primary": { "pid": 4100, "port": 17631 },
+  "children": [
+    { "sessionId": "session-1", "generation": 2, "port": 51234, "adopted": false },
+    { "sessionId": "session-2", "generation": 1, "port": 51240, "adopted": true }
+  ]
+}

@@ -23,3 +23,15 @@ export const CommandBaseSchema = z.object({
 });
 
 export const EventBaseSchema = z.object({ id: z.string(), protocolVersion: z.literal(PROTOCOL_VERSION), timestamp: isoTimestamp });
+
+/**
+ * Which process answered. The Host (`agentd/src/host/`) reads it from `hello` to confirm that a
+ * daemon it finds still running is the one it recorded before adopting it. Additive: older
+ * clients ignore it, and a daemon built without it simply cannot be adopted.
+ */
+export const DaemonInstanceSchema = z.object({
+  pid: z.number().int().positive(),
+  mode: z.enum(["primary", "child"]),
+  sessionId: z.string().optional(),
+});
+export type DaemonInstance = z.infer<typeof DaemonInstanceSchema>;

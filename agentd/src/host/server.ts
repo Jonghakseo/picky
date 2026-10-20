@@ -1,0 +1,154 @@
+import { randomUUID } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import { WebSocketServer, type WebSocket } from "ws";
+import { isAuthorized } from "../auth.js";
+import { logHost } from "./log.js";
+import {
+  HostCommandEnvelopeSchema,
+  HostEventEnvelopeSchema,
+  PROTOCOL_VERSION,
+  type HostCommandEnvelope,
+  type HostEventBody,
+} from "./protocol.js";
+import { HostError, type ChildExitEvent, type HostSupervisor } from "./supervisor.js";
+
+export interface HostServerOptions {
+  /** 0 picks a free port. */
+  port: number;
+  token: string;
+  supervisor: Pick<HostSupervisor, "spawnPickleDaemon" | "releasePickleDaemon" | "releaseAllPickleDaemons" | "list">;
+  /**
+   * Settles once the Host knows which daemons are still running. Every command waits for it: a
+   * spawn that ran while recorded children were still being probed could start a second daemon for
+   * a session whose child is about to be adopted.
+   */
+  ready?: Promise<void>;
+}
+
+/**
+ * The Host's control socket: 127.0.0.1 only, authorized with the same token as the daemons. It
+ * answers the four Host commands and broadcasts `pickleDaemonExited` to every client.
+ */
+export class HostServer {
+  private httpServer?: Server;
+  private wsServer?: WebSocketServer;
+  private readonly clients = new Set<WebSocket>();
+
+  constructor(private readonly options: HostServerOptions) {}
+
+  async start(): Promise<number> {
+    const httpServer = createServer((_request, response) => {
+      response.writeHead(426, { "content-type": "text/plain" });
+      response.end("Upgrade Required\n");
+    });
+    const wsServer = new WebSocketServer({ noServer: true });
+    httpServer.on("upgrade", (request, socket, head) => {
+      if (!isAuthorized(request, this.options.token)) {
+        logHost("ws unauthorized", { remoteAddress: request.socket.remoteAddress });
+        socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      wsServer.handleUpgrade(request, socket, head, (ws) => this.accept(ws));
+    });
+    this.httpServer = httpServer;
+    this.wsServer = wsServer;
+    await new Promise<void>((resolve, reject) => {
+      httpServer.once("error", reject);
+      httpServer.listen(this.options.port, "127.0.0.1", () => {
+        httpServer.off("error", reject);
+        resolve();
+      });
+    });
+    const address = httpServer.address();
+    return typeof address === "object" && address ? address.port : this.options.port;
+  }
+
+  async stop(): Promise<void> {
+    for (const client of this.clients) client.terminate();
+    this.clients.clear();
+    this.wsServer?.close();
+    const httpServer = this.httpServer;
+    if (!httpServer) return;
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+  }
+
+  /** Sent to every connected client when a child exits. */
+  broadcastChildExit(event: ChildExitEvent): void {
+    this.broadcast({ type: "pickleDaemonExited", ...event });
+  }
+
+  private accept(ws: WebSocket): void {
+    this.clients.add(ws);
+    ws.on("close", () => this.clients.delete(ws));
+    ws.on("error", () => this.clients.delete(ws));
+    ws.on("message", (data) => void this.handleMessage(ws, data.toString()));
+    this.send(ws, { type: "hello", serverName: "picky-host", supportedProtocolVersions: [PROTOCOL_VERSION] });
+  }
+
+  private async handleMessage(ws: WebSocket, raw: string): Promise<void> {
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      this.send(ws, { type: "error", code: "invalidCommand", message: "Message is not valid JSON." });
+      return;
+    }
+    const parsed = HostCommandEnvelopeSchema.safeParse(json);
+    if (!parsed.success) {
+      const id = typeof (json as { id?: unknown } | null)?.id === "string" ? (json as { id: string }).id : undefined;
+      this.send(ws, { type: "error", code: "invalidCommand", message: "Unrecognised or malformed Host command.", ...(id ? { commandId: id } : {}) });
+      return;
+    }
+    const command = parsed.data;
+    try {
+      await this.options.ready;
+      await this.execute(ws, command);
+    } catch (error) {
+      if (error instanceof HostError) {
+        this.send(ws, { type: "error", code: error.code, message: error.message, commandId: command.id });
+        return;
+      }
+      logHost("command failed", { type: command.type, error: error instanceof Error ? error.message : String(error) });
+      this.send(ws, { type: "error", code: "pickleDaemonSpawnFailed", message: error instanceof Error ? error.message : "Command failed.", commandId: command.id });
+    }
+  }
+
+  private async execute(ws: WebSocket, command: HostCommandEnvelope): Promise<void> {
+    const { supervisor } = this.options;
+    switch (command.type) {
+      case "spawnPickleDaemon": {
+        const { generation, port } = await supervisor.spawnPickleDaemon({ sessionId: command.sessionId, cwd: command.cwd, launch: command.launch });
+        this.send(ws, { type: "pickleDaemonSpawned", commandId: command.id, sessionId: command.sessionId, generation, port });
+        return;
+      }
+      case "releasePickleDaemon": {
+        // No await between parsing and this call: the supervisor checks the generation and signals
+        // in the same synchronous turn.
+        await supervisor.releasePickleDaemon(command.sessionId, command.generation);
+        this.send(ws, { type: "pickleDaemonReleased", commandId: command.id, sessionId: command.sessionId, generation: command.generation });
+        return;
+      }
+      case "releaseAllPickleDaemons": {
+        const released = await supervisor.releaseAllPickleDaemons();
+        this.send(ws, { type: "allPickleDaemonsReleased", commandId: command.id, released });
+        return;
+      }
+      case "listPickleDaemons": {
+        const { primary, children } = supervisor.list();
+        this.send(ws, { type: "pickleDaemonList", commandId: command.id, ...(primary ? { primary } : {}), children });
+        return;
+      }
+    }
+  }
+
+  private broadcast(body: HostEventBody): void {
+    for (const client of this.clients) this.send(client, body);
+  }
+
+  private send(ws: WebSocket, body: HostEventBody): void {
+    if (ws.readyState !== ws.OPEN) return;
+    const envelope = HostEventEnvelopeSchema.parse({ id: `host-event-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, timestamp: new Date().toISOString(), ...body });
+    ws.send(JSON.stringify(envelope));
+  }
+}

@@ -34,7 +34,7 @@ import { MainTaskService } from "./application/main-task-service.js";
 import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
-import type { PickyContextPacket } from "./protocol.js";
+import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 
 /** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
 function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
@@ -287,6 +287,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const server = new AgentdServer({
     port: config.port,
     token: config.token,
+    instance: daemonInstance(config),
     supervisor,
     setDefaultCwd,
     coreSettingsTargets,
@@ -529,4 +530,9 @@ function buildPrimaryMainRuntime(
       disabledMainBuiltinTools = disabled;
     },
   };
+}
+
+/** What `hello` tells a Host about this process, so it can verify the daemon before adopting it. */
+function daemonInstance(config: AgentdConfig): DaemonInstance {
+  return { pid: process.pid, mode: config.mode, ...(config.sessionId ? { sessionId: config.sessionId } : {}) };
 }

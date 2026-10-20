@@ -1,0 +1,67 @@
+import { mkdtemp, rm, stat, readdir } from "node:fs/promises";
+import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { RegistryStore, isAdoptable, registryEntries, registryPath, type RegistryState } from "./registry.js";
+
+let root: string;
+beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), "picky-host-registry-")); });
+afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+
+const state: RegistryState = {
+  hostPid: 100,
+  parentPid: 200,
+  primary: { pid: 101, port: 17631, ready: false },
+  // The second child was still starting: it has a pid and no port yet.
+  children: [{ sessionId: "s1", cwd: "/work", pid: 102, port: 5000, generation: 3 }, { sessionId: "s2", cwd: "/work", pid: 103, generation: 1 }],
+  generations: { s1: 3, s2: 1, gone: 7 },
+};
+
+describe("daemon registry", () => {
+  it("round-trips a snapshot through <appSupport>/Host/daemons.json with private permissions", async () => {
+    const file = registryPath(root);
+    expect(file).toBe(path.join(root, "Host", "daemons.json"));
+    const store = new RegistryStore(file);
+    store.write(state);
+    expect(store.read()).toEqual(state);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+  });
+
+  it("replaces the file atomically and leaves no temporary file behind", async () => {
+    const file = registryPath(root);
+    const store = new RegistryStore(file);
+    store.write(state);
+    store.write({ ...state, children: [] });
+    expect(store.read()?.children).toEqual([]);
+    expect(await readdir(path.dirname(file))).toEqual(["daemons.json"]);
+  });
+
+  it("holds no secrets", () => {
+    const file = registryPath(root);
+    new RegistryStore(file).write(state);
+    expect(readFileSync(file, "utf8")).not.toMatch(/token/i);
+  });
+
+  it("reads a missing file as nothing to adopt", () => {
+    expect(new RegistryStore(registryPath(root)).read()).toBeUndefined();
+  });
+
+  it("reads a corrupt or malformed file as nothing to adopt", () => {
+    const file = registryPath(root);
+    mkdirSync(path.dirname(file), { recursive: true });
+    const store = new RegistryStore(file);
+    writeFileSync(file, "{ not json");
+    expect(store.read()).toBeUndefined();
+    writeFileSync(file, JSON.stringify({ version: 1, hostPid: 1, children: [{ sessionId: "s", pid: "x" }], generations: {} }));
+    expect(store.read()).toBeUndefined();
+    writeFileSync(file, JSON.stringify({ version: 2, hostPid: 1, children: [], generations: {} }));
+    expect(store.read()).toBeUndefined();
+  });
+
+  it("lists the primary first, then each child, including one that has no port yet", () => {
+    expect(registryEntries(state).map((entry) => entry.role)).toEqual(["primary", "child", "child"]);
+    expect(registryEntries(state).filter(isAdoptable)).toHaveLength(2);
+  });
+});

@@ -1,0 +1,370 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeDaemonLauncher, type FakeDaemonProcess } from "./__tests__/fake-process.js";
+import type { RegistryState } from "./registry.js";
+import { HostError, HostSupervisor, type ChildExitEvent } from "./supervisor.js";
+
+const launch = { piCodingAgentDir: "/pi", archivedPickleAutoDelete: false };
+const baseEnvironment = { PICKY_AGENTD_TOKEN: "token", PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "17631" };
+
+interface Harness {
+  launcher: FakeDaemonLauncher;
+  supervisor: HostSupervisor;
+  announced: number[];
+  exits: ChildExitEvent[];
+  primaryExits: Array<{ code: number | null }>;
+  snapshots: RegistryState[];
+}
+
+function harness(overrides: { initialGenerations?: Record<string, number> } = {}): Harness {
+  const launcher = new FakeDaemonLauncher();
+  launcher.exitOnTerm = { code: 0, signal: null };
+  const h: Harness = { launcher, announced: [], exits: [], primaryExits: [], snapshots: [], supervisor: undefined as never };
+  h.supervisor = new HostSupervisor({
+    launcher,
+    baseEnvironment,
+    persist: (state) => { h.snapshots.push(state); },
+    announcePrimaryReady: (port) => h.announced.push(port),
+    hostPid: 1,
+    parentPid: 2,
+    onChildExited: (event) => h.exits.push(event),
+    onPrimaryExited: (exit) => h.primaryExits.push(exit),
+    ...overrides,
+  });
+  return h;
+}
+
+const lastSnapshot = (h: Harness): RegistryState => h.snapshots[h.snapshots.length - 1] as RegistryState;
+
+async function spawnReady(h: Harness, sessionId: string, port = 5000): Promise<{ generation: number; port: number; process: FakeDaemonProcess }> {
+  const pending = h.supervisor.spawnPickleDaemon({ sessionId, cwd: `/work/${sessionId}`, launch });
+  const process = h.launcher.spawned[h.launcher.spawned.length - 1] as FakeDaemonProcess;
+  process.ready(port);
+  return { ...(await pending), process };
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe("spawning a Pickle daemon", () => {
+  it("records the child as soon as its process exists, with no port, and resolves when it reports ready", async () => {
+    const h = harness();
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/work/s1", launch });
+    const child = h.launcher.spawned[0] as FakeDaemonProcess;
+    expect(child.env.PICKY_AGENTD_MODE).toBe("child");
+    expect(child.env.PICKY_AGENTD_SESSION_ID).toBe("s1");
+    expect(child.env.PICKY_AGENTD_READY_FD).toBe("3");
+    expect(lastSnapshot(h).children).toEqual([{ sessionId: "s1", cwd: "/work/s1", pid: child.pid, generation: 1 }]);
+    expect(h.supervisor.list().children).toEqual([]);
+    child.ready(5123);
+    await expect(pending).resolves.toEqual({ generation: 1, port: 5123 });
+    expect(lastSnapshot(h)).toMatchObject({ children: [{ sessionId: "s1", cwd: "/work/s1", pid: child.pid, port: 5123, generation: 1 }], generations: { s1: 1 } });
+    expect(h.supervisor.list().children).toEqual([{ sessionId: "s1", generation: 1, port: 5123, adopted: false }]);
+  });
+
+  it("keeps a child that fails to start out of the registry once it is gone", async () => {
+    const h = harness();
+    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 1, signal: null });
+    await failure;
+    expect(lastSnapshot(h).children).toEqual([]);
+  });
+
+  it("kills a child that is not ready in 30 seconds and fails with a timeout, once it is really gone", async () => {
+    const h = harness();
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const failure = pending.then(() => undefined, (error: unknown) => error);
+    const child = h.launcher.spawned[0] as FakeDaemonProcess;
+    child.exitOnTerm = undefined;
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(child.signals).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(child.signals).toEqual(["SIGTERM"]);
+    // Still no answer: the process is alive until it exits.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(child.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    const error = await failure;
+    expect(error).toBeInstanceOf(HostError);
+    expect((error as HostError).code).toBe("pickleDaemonSpawnTimeout");
+    expect(h.supervisor.list().children).toEqual([]);
+    // The session can be spawned again, with a new generation.
+    const second = await spawnReady(h, "s1");
+    expect(second.generation).toBe(2);
+  });
+
+  it("fails when the child exits before it is ready", async () => {
+    const h = harness();
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const failure = pending.catch((error: unknown) => error);
+    (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 3, signal: null });
+    expect(await failure).toMatchObject({ code: "pickleDaemonSpawnFailed" });
+    expect(h.exits).toEqual([{ sessionId: "s1", generation: 1, exitCode: 3, requested: false }]);
+  });
+
+  it("allows one live child per session id, while it starts and after it is ready", async () => {
+    const h = harness();
+    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
+    (h.launcher.spawned[0] as FakeDaemonProcess).ready(5000);
+    await first;
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
+    expect(h.launcher.spawned).toHaveLength(1);
+    // A different session is independent.
+    await expect(spawnReady(h, "s2", 5001)).resolves.toMatchObject({ generation: 1 });
+  });
+
+  it("does not start a second child for a session that is still being released", async () => {
+    const h = harness();
+    const { generation, process } = await spawnReady(h, "s1");
+    process.exitOnTerm = undefined;
+    const release = h.supervisor.releasePickleDaemon("s1", generation);
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
+    process.exit();
+    await release;
+  });
+
+  it("continues numbering from the generations recorded before a Host restart", async () => {
+    const h = harness({ initialGenerations: { s1: 4 } });
+    expect((await spawnReady(h, "s1")).generation).toBe(5);
+  });
+});
+
+describe("releasing a Pickle daemon", () => {
+  it("signals in the same synchronous turn and answers only after the process has exited", async () => {
+    const h = harness();
+    const { generation, process } = await spawnReady(h, "s1");
+    process.exitOnTerm = undefined;
+    let answered = false;
+    const release = h.supervisor.releasePickleDaemon("s1", generation).then(() => { answered = true; });
+    expect(process.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(answered).toBe(false);
+    process.exit({ code: 0, signal: null });
+    await release;
+    expect(answered).toBe(true);
+    expect(h.exits).toEqual([{ sessionId: "s1", generation: 1, exitCode: 0, requested: true }]);
+    expect(lastSnapshot(h).children).toEqual([]);
+  });
+
+  it("escalates to SIGKILL after 10 seconds and still waits for the exit", async () => {
+    const h = harness();
+    const { generation, process } = await spawnReady(h, "s1");
+    process.exitOnTerm = undefined;
+    const release = h.supervisor.releasePickleDaemon("s1", generation);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(process.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(process.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    await release;
+    expect(h.exits[0]).toMatchObject({ signal: "SIGKILL", requested: true });
+  });
+
+  it("refuses a stale generation without signalling anything", async () => {
+    const h = harness();
+    const first = await spawnReady(h, "s1");
+    await h.supervisor.releasePickleDaemon("s1", first.generation);
+    const second = await spawnReady(h, "s1", 5001);
+    expect(second.generation).toBe(2);
+    await expect(h.supervisor.releasePickleDaemon("s1", first.generation)).rejects.toMatchObject({ code: "pickleDaemonGenerationMismatch" });
+    expect(second.process.signals).toEqual([]);
+    expect(h.supervisor.list().children).toHaveLength(1);
+  });
+
+  it("reports a session with no child as not running", async () => {
+    const h = harness();
+    await expect(h.supervisor.releasePickleDaemon("nope", 1)).rejects.toMatchObject({ code: "pickleDaemonNotRunning" });
+  });
+
+  it("answers a second release of the same generation once the same exit happens", async () => {
+    const h = harness();
+    const { generation, process } = await spawnReady(h, "s1");
+    process.exitOnTerm = undefined;
+    const a = h.supervisor.releasePickleDaemon("s1", generation);
+    const b = h.supervisor.releasePickleDaemon("s1", generation);
+    expect(process.signals).toEqual(["SIGTERM"]);
+    process.exit();
+    await Promise.all([a, b]);
+  });
+
+  it("fails a spawn that is released before it is ready", async () => {
+    const h = harness();
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const failure = pending.catch((error: unknown) => error);
+    await h.supervisor.releasePickleDaemon("s1", 1);
+    expect(await failure).toMatchObject({ code: "pickleDaemonSpawnFailed" });
+  });
+
+  it("releases every child and answers after all of them exited", async () => {
+    const h = harness();
+    const a = await spawnReady(h, "a", 5001);
+    const b = await spawnReady(h, "b", 5002);
+    a.process.exitOnTerm = undefined;
+    b.process.exitOnTerm = undefined;
+    let answered: unknown;
+    const all = h.supervisor.releaseAllPickleDaemons().then((value) => { answered = value; });
+    expect([a.process.signals, b.process.signals]).toEqual([["SIGTERM"], ["SIGTERM"]]);
+    a.process.exit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toBeUndefined();
+    b.process.exit();
+    await all;
+    expect(answered).toEqual([{ sessionId: "a", generation: 1 }, { sessionId: "b", generation: 1 }]);
+  });
+});
+
+describe("unexpected child exits", () => {
+  it("broadcasts an unrequested exit with its status and forgets the child", async () => {
+    const h = harness();
+    const { process } = await spawnReady(h, "s1");
+    process.exit({ code: 1, signal: null });
+    expect(h.exits).toEqual([{ sessionId: "s1", generation: 1, exitCode: 1, requested: false }]);
+    expect(h.supervisor.list().children).toEqual([]);
+    expect(lastSnapshot(h).children).toEqual([]);
+    expect(lastSnapshot(h).generations).toEqual({ s1: 1 });
+    expect((await spawnReady(h, "s1", 5001)).generation).toBe(2);
+  });
+
+  it("reports the signal when the child was killed", async () => {
+    const h = harness();
+    const { process } = await spawnReady(h, "s1");
+    process.exit({ code: null, signal: "SIGKILL" });
+    expect(h.exits).toEqual([{ sessionId: "s1", generation: 1, signal: "SIGKILL", requested: false }]);
+  });
+});
+
+describe("the primary", () => {
+  it("runs with the Host's environment plus the ready fd, and is recorded at once with the port it was told", () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const primary = h.launcher.spawned[0] as FakeDaemonProcess;
+    expect(primary.env).toEqual({ ...baseEnvironment, PICKY_AGENTD_READY_FD: "3" });
+    expect(lastSnapshot(h).primary).toEqual({ pid: primary.pid, port: 17631, ready: false });
+    expect(lastSnapshot(h).parentPid).toBe(2);
+    // Not listed as running until it says so.
+    expect(h.supervisor.list().primary).toBeUndefined();
+    primary.ready(17631);
+    expect(h.supervisor.list().primary).toEqual({ pid: primary.pid, port: 17631 });
+    expect(lastSnapshot(h).primary).toEqual({ pid: primary.pid, port: 17631, ready: true });
+    // It prints its own ready line to the Host's stdout, so the Host announces nothing.
+    expect(h.announced).toEqual([]);
+  });
+
+  it("leaves the children running and registered when the primary exits, and reports its exit code", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const primary = h.launcher.spawned[0] as FakeDaemonProcess;
+    primary.ready(17631);
+    const child = await spawnReady(h, "s1", 5001);
+    primary.exit({ code: 7, signal: null });
+    expect(h.primaryExits).toEqual([{ code: 7, signal: null }]);
+    expect(child.process.signals).toEqual([]);
+    expect(child.process.exited).toBe(false);
+    expect(lastSnapshot(h)).toMatchObject({ children: [{ sessionId: "s1", port: 5001 }] });
+    expect(lastSnapshot(h).primary).toBeUndefined();
+  });
+});
+
+describe("adopted daemons", () => {
+  it("lists an adopted child as adopted and releases it by signalling its pid", async () => {
+    const h = harness();
+    h.supervisor.adoptChild({ sessionId: "s1", cwd: "/w", pid: 777, port: 5555, generation: 3 });
+    expect(h.supervisor.list().children).toEqual([{ sessionId: "s1", generation: 3, port: 5555, adopted: true }]);
+    const adopted = h.launcher.attached[0] as FakeDaemonProcess;
+    expect(adopted.pid).toBe(777);
+    adopted.exitOnTerm = undefined;
+    const release = h.supervisor.releasePickleDaemon("s1", 3);
+    expect(adopted.signals).toEqual(["SIGTERM"]);
+    adopted.exit({ code: null, signal: null });
+    await release;
+    expect(h.exits).toEqual([{ sessionId: "s1", generation: 3, requested: true }]);
+    // The next spawn continues after the adopted generation.
+    expect((await spawnReady(h, "s1")).generation).toBe(4);
+  });
+
+  it("announces an adopted primary with the ready line a fresh one prints", () => {
+    const h = harness();
+    h.supervisor.adoptPrimary({ pid: 555, port: 17640 });
+    expect(h.announced).toEqual([17640]);
+    expect(h.supervisor.hasPrimary()).toBe(true);
+    expect(h.supervisor.list().primary).toEqual({ pid: 555, port: 17640 });
+    (h.launcher.attached[0] as FakeDaemonProcess).exit({ code: null, signal: null });
+    expect(h.primaryExits).toEqual([{ code: null, signal: null }]);
+  });
+});
+
+describe("terminating a daemon that never became ready", () => {
+  it("sends SIGTERM, then SIGKILL after the child grace, and answers once it is gone", async () => {
+    const h = harness();
+    h.launcher.exitOnTerm = undefined;
+    let done = false;
+    const termination = h.supervisor.terminateUnadopted({ role: "child", sessionId: "s1", cwd: "/w", pid: 888, generation: 2 }).then(() => { done = true; });
+    const stale = h.launcher.attached[0] as FakeDaemonProcess;
+    expect(stale.pid).toBe(888);
+    expect(stale.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(stale.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stale.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    await termination;
+    expect(done).toBe(true);
+  });
+
+  it("gives a primary the longer grace, and never lists or adopts what it stopped", async () => {
+    const h = harness();
+    h.launcher.exitOnTerm = undefined;
+    const termination = h.supervisor.terminateUnadopted({ role: "primary", pid: 889, port: 17631, ready: false });
+    const stale = h.launcher.attached[0] as FakeDaemonProcess;
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(stale.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1);
+    await termination;
+    expect(stale.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    expect(h.supervisor.hasPrimary()).toBe(false);
+    expect(h.supervisor.list()).toEqual({ children: [] });
+    // Nothing was announced: no client knows that process.
+    expect(h.exits).toEqual([]);
+    expect(h.announced).toEqual([]);
+  });
+});
+
+describe("shutdown", () => {
+  it("stops every child before the primary and leaves the registry empty", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const primary = h.launcher.spawned[0] as FakeDaemonProcess;
+    primary.ready(17631);
+    const child = await spawnReady(h, "s1", 5001);
+    child.process.exitOnTerm = undefined;
+    primary.exitOnTerm = undefined;
+
+    const done = h.supervisor.shutdown();
+    expect(child.process.signals).toEqual(["SIGTERM"]);
+    expect(primary.signals).toEqual([]);
+    child.process.exit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(primary.signals).toEqual(["SIGTERM"]);
+    primary.exit();
+    await done;
+    expect(lastSnapshot(h)).toMatchObject({ children: [] });
+    expect(lastSnapshot(h).primary).toBeUndefined();
+    expect(h.primaryExits).toEqual([]);
+  });
+
+  it("kills a primary that ignores SIGTERM after 15 seconds", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const primary = h.launcher.spawned[0] as FakeDaemonProcess;
+    primary.exitOnTerm = undefined;
+    const done = h.supervisor.shutdown();
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(primary.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(primary.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    await done;
+  });
+
+  it("refuses new spawns once it has begun", async () => {
+    const h = harness();
+    void h.supervisor.shutdown();
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "hostShuttingDown" });
+  });
+});

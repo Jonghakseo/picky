@@ -1,35 +1,14 @@
-const minimumSupportedNodeVersion = "22.19.0";
-const unsupportedNodeToken = "PICKY_UNSUPPORTED_NODE";
+import { assertSupportedNodeVersion } from "./node-version-guard.js";
 
-function parseNodeVersion(version: string): number[] {
-  return version
-    .trim()
-    .replace(/^[vV]/, "")
-    .split(".")
-    .map((part) => {
-      const digits = part.match(/^\d+/)?.[0];
-      return digits ? Number.parseInt(digits, 10) : 0;
-    });
-}
+assertSupportedNodeVersion();
 
-function isNodeVersionAtLeast(candidate: string, required: string): boolean {
-  const candidateParts = parseNodeVersion(candidate);
-  const requiredParts = parseNodeVersion(required);
-  const length = Math.max(candidateParts.length, requiredParts.length);
-  for (let index = 0; index < length; index += 1) {
-    const lhs = candidateParts[index] ?? 0;
-    const rhs = requiredParts[index] ?? 0;
-    if (lhs !== rhs) return lhs > rhs;
-  }
-  return true;
-}
-
-const currentNodeVersion = process.versions.node;
-if (!isNodeVersionAtLeast(currentNodeVersion, minimumSupportedNodeVersion)) {
-  process.stderr.write(
-    `${unsupportedNodeToken}:${currentNodeVersion}:required=${minimumSupportedNodeVersion}\n`,
-  );
-  process.exit(2);
+// Under the Host, stdout and stderr are the Host's own, which the app reads, so they outlive a Host
+// restart. If the reader is gone anyway (the app quit and this daemon has not exited yet), writing
+// raises EPIPE, which must not take a live Pickle down with it. This is a safety net, not a path.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
 }
 
 // npm lifecycle scripts inherit this PATH, so they use the daemon's bundled Node.

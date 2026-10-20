@@ -4,5 +4,6 @@
   "timestamp": "2026-05-01T00:00:00.000Z",
   "type": "hello",
   "serverName": "picky-agentd",
-  "supportedProtocolVersions": ["2026-08-25"]
+  "supportedProtocolVersions": ["2026-08-25"],
+  "instance": { "pid": 4242, "mode": "child", "sessionId": "session-1" }
 }

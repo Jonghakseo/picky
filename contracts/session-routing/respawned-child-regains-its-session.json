@@ -1,0 +1,79 @@
+{
+  "name": "respawned-child-regains-its-session",
+  "description": "Spawning a child again for a released session gives the session back to that child: a primary restart that omits it removes nothing, and follow-ups reach the new child.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "First"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "releaseChild",
+      "session": "c1"
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Again",
+      "revision": 2
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "restart",
+      "daemon": "primary",
+      "epoch": "primary-e2"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "expect": "title",
+      "session": "c1",
+      "title": "Again"
+    },
+    {
+      "expect": "route",
+      "session": "c1",
+      "to": "child:c1"
+    }
+  ]
+}

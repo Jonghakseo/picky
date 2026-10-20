@@ -1,0 +1,80 @@
+{
+  "name": "child-hosted-session-survives-primary-bootstrap",
+  "description": "A primary bootstrap never removes a session a live child hosts, and each session's follow-ups reach the daemon that hosts it.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "Primary"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1"
+      ]
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Child"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1",
+        "c1"
+      ]
+    },
+    {
+      "do": "reconnect",
+      "daemon": "primary"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "Primary"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1"
+      ]
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1",
+        "c1"
+      ]
+    },
+    {
+      "expect": "route",
+      "session": "c1",
+      "to": "child:c1"
+    },
+    {
+      "expect": "route",
+      "session": "s1",
+      "to": "primary"
+    }
+  ]
+}

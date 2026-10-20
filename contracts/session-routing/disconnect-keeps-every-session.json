@@ -1,0 +1,74 @@
+{
+  "name": "disconnect-keeps-every-session",
+  "description": "Dropping every socket keeps every card. A completion that arrives before a new bootstrap removes nothing, and the next bootstrap prunes normally.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s2",
+      "title": "Two"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "do": "disconnectAll"
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "do": "completeStale",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "do": "reconnect",
+      "daemon": "primary"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1"
+      ]
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1"
+      ]
+    }
+  ]
+}

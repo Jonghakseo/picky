@@ -1,0 +1,43 @@
+{
+  "name": "child-index-prunes-only-its-own-session",
+  "description": "A child bootstrap that omits its own session removes that session and never a session the primary hosts (a child's empty index once wiped other cards).",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "Primary"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1"
+      ]
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "Child"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": []
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1"
+      ]
+    }
+  ]
+}

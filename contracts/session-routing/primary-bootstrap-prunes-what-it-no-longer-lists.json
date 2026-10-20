@@ -1,0 +1,59 @@
+{
+  "name": "primary-bootstrap-prunes-what-it-no-longer-lists",
+  "description": "A new primary bootstrap is authoritative for the primary's own sessions: a session it no longer lists leaves the list.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s2",
+      "title": "Two"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "do": "reconnect",
+      "daemon": "primary"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1"
+      ]
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1"
+      ]
+    }
+  ]
+}

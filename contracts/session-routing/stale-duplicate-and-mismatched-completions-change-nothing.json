@@ -1,0 +1,52 @@
+{
+  "name": "stale-duplicate-and-mismatched-completions-change-nothing",
+  "description": "Only the current bootstrap's first completion at the snapshots' epoch may remove sessions. A late completion, a repeat, and one at another epoch remove nothing.",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s1",
+      "title": "One"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "s2",
+      "title": "Two"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "do": "completeStale",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [],
+      "epoch": "primary-other"
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "s1",
+        "s2"
+      ]
+    }
+  ]
+}

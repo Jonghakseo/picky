@@ -1,0 +1,66 @@
+{
+  "name": "child-reconnect-keeps-live-updates-flowing",
+  "description": "After a child's socket reconnects, its new bootstrap and later updates still reach the card (a retired event stream once swallowed the current one).",
+  "steps": [
+    {
+      "do": "start"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": []
+    },
+    {
+      "do": "spawnChild",
+      "session": "c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "v1"
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "reconnect",
+      "daemon": "child:c1"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "v1",
+      "revision": 3
+    },
+    {
+      "do": "complete",
+      "daemon": "child:c1",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "do": "update",
+      "daemon": "child:c1",
+      "session": "c1",
+      "title": "v2",
+      "revision": 4
+    },
+    {
+      "expect": "title",
+      "session": "c1",
+      "title": "v2"
+    },
+    {
+      "expect": "route",
+      "session": "c1",
+      "to": "child:c1"
+    }
+  ]
+}

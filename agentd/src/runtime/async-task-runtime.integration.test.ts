@@ -6,7 +6,7 @@ import WebSocket from "ws";
 import { AgentdServer } from "../server.js";
 import { awaitPickleSessionTerminal } from "../application/pickle-terminal-waiter.js";
 import { createAssistantMessageEventStream, type AssistantMessage } from "@earendil-works/pi-ai";
-import { createAgentSessionFromServices, createAgentSessionServices, SettingsManager, type AgentSession, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createAgentSessionFromServices, createAgentSessionServices, SessionManager, SettingsManager, type AgentSession, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { afterEach, expect, it, vi } from "vitest";
 import { ASYNC_TASK_CONTRACT, AsyncTaskHostMessageSchema, type AsyncTaskHostMessage, type AsyncCompletionDelivery } from "../domain/async-task-contract.js";
@@ -230,7 +230,13 @@ it("correlates real PiSdkRuntime context with persisted model consumption, not p
   expect(f.frames.filter((frame) => frame.type === "completion-observed")).toHaveLength(1);
 }, 15_000);
 
-it("restores a quiescent released archive with a fresh provider owner and admits a new turn without replaying old work", async () => {
+// Most Pickles carry a name Pi chose. A restarted daemon reads it while loading and saves the title
+// before any runtime owns the archive (pickle-session-title-refresher.ts); that save must not cost
+// the archive its release evidence.
+it.each([
+  ["as loaded", undefined],
+  ["after the restarted daemon applies a Pi session name", "Named by Pi"],
+] as const)("restores a quiescent released archive %s with a fresh provider owner and admits a new turn without replaying old work", async (_case, piSessionName) => {
   const f = await fixture({ readyOnDiscovery: true });
   const result = await f.completion("released");
   await f.session.sendCustomMessage(result, { triggerTurn: true });
@@ -248,9 +254,11 @@ it("restores a quiescent released archive with a fresh provider owner and admits
   const releasedDisk = await f.store.loadReadOnly("session-sdk");
   expect(releasedDisk).toMatchObject({ archived: true, asyncControl: { admissionState: "closed", releasePrepared: approval.releaseApproval }, asyncWorkSummary: { canReleaseRuntime: true } });
   await f.handle.dispose?.();
+  if (piSessionName) SessionManager.open(releasedDisk!.piSessionFilePath!).appendSessionInfo(piSessionName);
 
   const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
   await restarted.load();
+  if (piSessionName) await vi.waitFor(() => expect(restarted.get("session-sdk")?.title).toBe(piSessionName));
   expect(restarted.get("session-sdk")).toMatchObject({ archived: true, asyncControl: { releasePrepared: approval.releaseApproval } });
   expect(restarted.asyncControls.context("session-sdk").runtimeInstanceId).toBeUndefined();
   await expect(restarted.executeAsyncTaskCommand(oldCommand)).rejects.toThrow("owner changed");

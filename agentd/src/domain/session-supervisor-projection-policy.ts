@@ -1,4 +1,4 @@
-import { hasAsyncExecutionObligations, isAsyncTracked } from "./async-work-aggregate.js";
+import { changesReleaseSafety, hasAsyncExecutionObligations, isAsyncTracked } from "./async-work-aggregate.js";
 import { summaryFromFinalAnswer } from "./session-summary.js";
 import type { PickyActivitySummary, PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState, PickyMessagePresentation } from "../protocol.js";
 import { zeroActivitySummary } from "./activity-summary.js";
@@ -390,6 +390,19 @@ export function hasQuiescentReleasedAsyncOwner(session: PickyAgentSession): bool
     && session.asyncWorkSummary.tracking === "ready" && !hasAsyncExecutionObligations(session.asyncTasks ?? [])
     && (session.completionTickets ?? []).every((ticket) => ticket.state === "handled" || ticket.state === "suppressed")
     && !control.operations.some((operation) => operation.outcome === "accepted" || operation.outcome === "blocked_cleanup" || operation.outcome === "blocked_delivery");
+}
+
+/**
+ * A released archive has no runtime until a fresh owner resumes it, so a daemon that saves it in that
+ * state (a title read from Pi while loading, a rename) cannot observe async work. When the save leaves
+ * every release fact as it was, the summary the release was approved against still holds. Recomputing
+ * it without a runtime would read "reconciling" and move the work revision past the approval, and
+ * `unarchive` would then refuse the archive.
+ */
+export function keepsReleasedArchiveSummary(before: PickyAgentSession, proposed: PickyAgentSession): boolean {
+  if (!hasQuiescentReleasedAsyncOwner(before)) return false;
+  const kept = { ...proposed, asyncWorkSummary: before.asyncWorkSummary };
+  return hasQuiescentReleasedAsyncOwner(kept) && !changesReleaseSafety(before, kept);
 }
 
 function releaseEvidenceMatches(session: PickyAgentSession, approval: NonNullable<NonNullable<PickyAgentSession["asyncControl"]>["releasePrepared"]>, result: NonNullable<PickyAgentSession["asyncControlJournal"]>[number]["result"]): boolean {

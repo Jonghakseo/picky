@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseParentPid, startParentExitWatcher } from "../parent-watchdog.js";
 import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 import { planAdoption } from "./adoption.js";
+import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
@@ -30,7 +31,7 @@ const token = env.PICKY_AGENTD_TOKEN ?? "";
 if (!token) throw new Error("PICKY_AGENTD_TOKEN is required");
 const appSupportDir = env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ env });
 const parentPid = parseParentPid(env.PICKY_AGENTD_PARENT_PID);
-const hostPort = parseHostPort(env.PICKY_HOST_PORT);
+const hostPort = resolveHostPort(env);
 
 // Resolved next to this module: `src/index.ts` under tsx, `dist/index.js` when built.
 const daemonEntry = join(dirname(fileURLToPath(import.meta.url)), "..", `index${extname(fileURLToPath(import.meta.url))}`);
@@ -90,7 +91,7 @@ try {
   finishAdoption();
 }
 // An adopted primary is already running from before a Host restart; otherwise start one. A primary
-// that never became ready has been terminated by now, so the port it held is free.
+// that never became ready has been terminated by now, so two primaries never share the store.
 if (!shuttingDown && !supervisor.hasPrimary()) supervisor.startPrimary();
 
 async function adoptRecordedDaemons(): Promise<void> {
@@ -131,11 +132,4 @@ async function shutdown(): Promise<void> {
   await supervisor.shutdown();
   await server?.stop();
   process.exit(0);
-}
-
-function parseHostPort(value: string | undefined): number {
-  const trimmed = value?.trim();
-  if (trimmed === undefined || trimmed === "") return 0;
-  if (!/^[0-9]+$/.test(trimmed) || Number(trimmed) > 65535) throw new Error(`Invalid PICKY_HOST_PORT: ${JSON.stringify(value)}`);
-  return Number(trimmed);
 }

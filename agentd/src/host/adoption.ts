@@ -39,8 +39,9 @@ export interface AdoptionContext {
  *
  * - adopt: it answered `hello` with an `instance` that matches the entry's pid, mode, and session id.
  * - terminate: it was still starting when the previous Host died (a child with no port, or a primary
- *   that never reported ready and does not answer on its port) and its process is verifiably one of
- *   our daemons. Nobody knows it, and a primary like that would hold the port the new one needs.
+ *   with no port or one that never reported ready and does not answer on it) and its process is
+ *   verifiably one of our daemons. Nobody knows it, and a second primary must not run on the same
+ *   store next to the one this Host starts.
  * - drop: everything else. The process is left alone: a pid we cannot verify may belong to
  *   something unrelated by now.
  */

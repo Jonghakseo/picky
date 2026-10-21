@@ -107,7 +107,7 @@ struct PickySessionViewModelDockGroupCLITests {
         }
         // A v2 bootstrap is a per-session snapshot wave closed by a membership
         // completion. Dock ordering is reconciled there, not per snapshot.
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
     }
 
     @MainActor @Test func dockLayoutStoreSeedsInitialPublishedLayout() {

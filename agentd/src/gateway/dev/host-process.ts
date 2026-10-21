@@ -19,8 +19,8 @@ export interface DevHostOptions {
   token: string;
   /** Becomes the Host's app support folder, so the primary and every child share one session store. */
   supportDir: string;
-  /** The primary daemon's port; 0 picks a free one. */
-  primaryPort: number;
+  /** The port the Host listens on, where clients connect (the app's configured daemon port); 0 picks a free one. */
+  hostPort: number;
   /** The default cwd of the primary and of the main agent. */
   cwd?: string;
   print?: (line: string) => void;
@@ -30,6 +30,7 @@ export interface DevHost {
   /** The Host's session endpoint, `ws://127.0.0.1:<hostPort>`. */
   url: string;
   hostPort: number;
+  /** The free port the primary bound behind the Host, from its ready line. */
   primaryPort: number;
   /** Where a Pickle daemon's Pi session files live; part of every `spawnPickleDaemon`. */
   piCodingAgentDir: string;
@@ -37,12 +38,13 @@ export interface DevHost {
 }
 
 const HOST_LINE = /^picky-host listening on 127\.0\.0\.1:(\d+)$/;
+const PRIMARY_LINE = /^picky-agentd listening on 127\.0\.0\.1:(\d+)$/;
 const START_TIMEOUT_MS = 120_000;
 
 /** Starts a Host and resolves once it and its primary daemon are listening. */
 export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
   const print = options.print ?? (() => {});
-  const primaryPort = options.primaryPort === 0 ? await freePort() : options.primaryPort;
+  const configuredPort = options.hostPort === 0 ? await freePort() : options.hostPort;
   const cwd = options.cwd ?? options.supportDir;
   const piCodingAgentDir = join(options.supportDir, "pi-agent");
   const child = spawn("node", ["--import", "tsx", join(options.packageRoot, "src", "host", "index.ts")], {
@@ -52,21 +54,20 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
       // Vitest sets NODE_ENV=test, which silences the lifecycle log lines the harness prints.
       NODE_ENV: "development",
       PICKY_AGENTD_RUNTIME: "mock",
-      PICKY_AGENTD_PORT: String(primaryPort),
+      PICKY_AGENTD_PORT: String(configuredPort),
       PICKY_AGENTD_TOKEN: options.token,
       PICKY_APP_SUPPORT_DIR: options.supportDir,
       PICKY_DEFAULT_CWD: cwd,
       PICKY_MAIN_AGENT_CWD: cwd,
       PI_CODING_AGENT_DIR: piCodingAgentDir,
       PICKY_AGENTD_PARENT_PID: String(process.pid),
-      PICKY_HOST_PORT: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
 
   const lines: string[] = [];
   let hostPort: number | undefined;
-  let primaryReady = false;
+  let primaryPort: number | undefined;
   let buffer = "";
   const check = (): void => {
     for (let index = buffer.indexOf("\n"); index !== -1; index = buffer.indexOf("\n")) {
@@ -76,7 +77,8 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
       print(`[host] ${line}`);
       const match = HOST_LINE.exec(line);
       if (match) hostPort = Number(match[1]);
-      if (line === `picky-agentd listening on 127.0.0.1:${primaryPort}`) primaryReady = true;
+      const primaryMatch = PRIMARY_LINE.exec(line);
+      if (primaryMatch) primaryPort = Number(primaryMatch[1]);
     }
   };
   child.stdout?.setEncoding("utf8");
@@ -88,11 +90,11 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
   child.stderr?.on("data", (chunk: string) => print(`[host!] ${chunk.trimEnd()}`));
 
   const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline && !(hostPort !== undefined && primaryReady)) {
+  while (Date.now() < deadline && !(hostPort !== undefined && primaryPort !== undefined)) {
     if (child.exitCode !== null) throw new Error(`the Host exited with code ${String(child.exitCode)} before it was ready`);
     await new Promise((done) => setTimeout(done, 50));
   }
-  if (hostPort === undefined || !primaryReady) {
+  if (hostPort === undefined || primaryPort === undefined) {
     child.kill("SIGKILL");
     throw new Error(`the Host did not become ready in time (saw ${lines.slice(-5).join(" | ")})`);
   }

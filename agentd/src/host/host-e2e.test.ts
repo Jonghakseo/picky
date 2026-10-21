@@ -25,14 +25,15 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const token = randomBytes(24).toString("base64url");
 
 let supportDir: string;
-let primaryPort: number;
+/** What the app configures for the daemon: the Host listens here, the primary binds a free port of its own. */
+let configuredPort: number;
 const hosts: HostProcess[] = [];
 const clients: HostClient[] = [];
 const trackedPids = new Set<number>();
 
 beforeEach(async () => {
   supportDir = await mkdtemp(join(tmpdir(), "picky-host-e2e-"));
-  primaryPort = await freePort();
+  configuredPort = await freePort();
 });
 
 afterEach(async () => {
@@ -50,7 +51,10 @@ describe("Host with real daemons", () => {
     // 1. Start: the Host announces itself before the primary's ready line.
     const first = startHost();
     const firstHostPort = await first.hostPort;
-    const primaryReady = await first.waitForLine(`picky-agentd listening on 127.0.0.1:${primaryPort}`);
+    expect(firstHostPort).toBe(configuredPort);
+    const primaryPort = await first.primaryPort();
+    expect(primaryPort).not.toBe(configuredPort);
+    const primaryReady = first.lines.indexOf(`picky-agentd listening on 127.0.0.1:${primaryPort}`);
     expect(first.lines.indexOf(`picky-host listening on 127.0.0.1:${firstHostPort}`)).toBeLessThan(primaryReady);
     const client = await connectHost(firstHostPort);
     expect(client.hello).toMatchObject({ type: "hello", serverName: "picky-host" });
@@ -149,7 +153,7 @@ describe("Host with real daemons", () => {
   it("terminates a child that was still starting when the Host died, and never adopts it", async () => {
     const first = startHost();
     const firstHostPort = await first.hostPort;
-    await first.waitForLine(`picky-agentd listening on 127.0.0.1:${primaryPort}`);
+    const primaryPort = await first.primaryPort();
     const client = await connectHost(firstHostPort);
     // Not awaited: the Host is killed while this child is still starting.
     client.send({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
@@ -184,7 +188,7 @@ describe("Host with real daemons", () => {
   it("exits with the primary's exit code and leaves its children registered when the primary dies", async () => {
     const host = startHost();
     const hostPort = await host.hostPort;
-    await host.waitForLine(`picky-agentd listening on 127.0.0.1:${primaryPort}`);
+    await host.primaryPort();
     const client = await connectHost(hostPort);
     const spawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
     const childPort = spawned.type === "pickleDaemonSpawned" ? spawned.port : 0;
@@ -248,6 +252,8 @@ interface HostProcess {
   child: ChildProcess;
   lines: string[];
   hostPort: Promise<number>;
+  /** The port the primary bound, from its ready line (it is never the configured one). */
+  primaryPort: () => Promise<number>;
   exited: Promise<number | null>;
   waitForLine: (line: string, timeoutMs?: number) => Promise<number>;
   /** Waits for a line after index `from`, which may arrive after the Host itself is gone. */
@@ -262,14 +268,13 @@ function startHost(): HostProcess {
       // Not "test": the daemons should log, so a dead Host's stdout pipe gets written to.
       NODE_ENV: "development",
       PICKY_AGENTD_RUNTIME: "mock",
-      PICKY_AGENTD_PORT: String(primaryPort),
+      PICKY_AGENTD_PORT: String(configuredPort),
       PICKY_AGENTD_TOKEN: token,
       PICKY_APP_SUPPORT_DIR: supportDir,
       PICKY_DEFAULT_CWD: supportDir,
       PICKY_MAIN_AGENT_CWD: supportDir,
       PI_CODING_AGENT_DIR: join(supportDir, "pi-agent"),
       PICKY_AGENTD_PARENT_PID: String(process.pid),
-      PICKY_HOST_PORT: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -309,6 +314,16 @@ function startHost(): HostProcess {
     }
     throw new Error("the Host did not start in time");
   })();
+  const primaryPort = async (): Promise<number> => {
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      const match = lines.map((line) => /^picky-agentd listening on 127\.0\.0\.1:(\d+)$/.exec(line)).find(Boolean);
+      if (match) return Number(match[1]);
+      if (child.exitCode !== null) throw new Error(`the Host exited (${child.exitCode}) before the primary was ready\n${stderr.join("")}`);
+      await delay(50);
+    }
+    throw new Error("the primary did not become ready in time");
+  };
   // Keeps reading after the Host is killed: daemons it started still hold the other end of these
   // pipes and write their logs there until they exit, and an undrained pipe would fill up.
   const waitForLineMatching = async (predicate: (line: string) => boolean, from: number, timeoutMs = 30_000): Promise<string> => {
@@ -320,7 +335,7 @@ function startHost(): HostProcess {
     }
     throw new Error(`no matching line arrived after index ${from} (saw ${lines.slice(from).slice(-5).join(" | ")})`);
   };
-  const host: HostProcess = { child, lines, hostPort, exited, waitForLine, waitForLineMatching };
+  const host: HostProcess = { child, lines, hostPort, primaryPort, exited, waitForLine, waitForLineMatching };
   hosts.push(host);
   return host;
 }

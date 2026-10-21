@@ -39,7 +39,7 @@ extension CompanionManager {
     /// The router has already correlated the v2 bootstrap completion, so the
     /// removed IDs are authoritative and safe to use for voice invalidation.
     func applyAgentClientEvent(_ event: PickyClientEvent) {
-        guard case .sessionProjectionBootstrapCompletion(let removedSessionIDs, _) = event else { return }
+        guard case .sessionProjectionBootstrapCompletion(let removedSessionIDs) = event else { return }
         invalidateVoiceTargets(removedSessionIDs: removedSessionIDs)
     }
 

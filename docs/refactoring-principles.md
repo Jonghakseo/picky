@@ -309,7 +309,7 @@ headroom, lower-only:
 | `PickySessionViewModel` | 8 | 3667 |
 | `PickyHUDOverlayManager` | 2 | 2449 |
 | `PickyHUDDockRailView` | 2 | 1771 |
-| `PickyAgentClientRouter` | 2 | 1471 (re-pinned after ownership ledger extraction) |
+| `PickyAgentClientRouter` | 1 | 1219 (re-pinned after step 2d-2b-2 moved session ownership into the Host) |
 
 Per-file pins remain. A group pin may only drop; the intended way to satisfy it is
 2.4 (move a state cluster to its own owner), not another extension file. See
@@ -442,6 +442,11 @@ fact the rules need (`childIsLive`) and applies the returned decision.
 `PickyAgentClientRouterTests` (2.6k lines) passed unchanged, which is the
 characterization gate 2.3 asks for. The topology itself is now documented in
 `docs/per-pickle-daemon-topology.md`.
+
+Step 2d-2b-2 of `docs/multi-platform-plan.md` (2026-10-21) deleted the ledger: the
+app now has one connection, to the Host, and the Host's
+`agentd/src/host/session-directory.ts` applies these rules for every client. The
+historical races are played against the Host by `contracts/session-routing/`.
 
 #### 2026-10-02 session field table and generated meta patch
 

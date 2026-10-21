@@ -52,7 +52,7 @@ These defaults follow OpenAI's [GPT-6 Astra guidance](https://developers.openai.
 ```text
 Picky.app (SwiftUI/AppKit)
   -> launches the Host (agentd/src/host, Node, no Pi SDK), which starts the daemons
-  -> WebSocket local protocol to each daemon
+  -> one WebSocket connection to the Host's session endpoint, which relays every daemon
 picky-agentd (Node/TypeScript): primary + one child per manual Pickle
   -> Pi SDK runtime
 local ~/.pi/agent skills/extensions/MCP/tools
@@ -60,7 +60,7 @@ local ~/.pi/agent skills/extensions/MCP/tools
 
 The optional remote path is `phone PWA -> user-managed Tailscale/Cloudflare -> local gateway`. The gateway connects to the Host's session endpoint, which relays to the session-owning daemons, for session state and commands, and to the app's remote hub for app-owned actions. It does not host Pi sessions. Remote actions must not implicitly capture the Mac screen, change its selected conversation, or trigger desktop voice, cursor presentation, or permission prompts. Mac and phone share session semantics while adapting input and presentation to their platform.
 
-Default daemon port is `127.0.0.1:17631`. Mock runtime is available via `PICKY_AGENTD_RUNTIME=mock`.
+The Host listens on `127.0.0.1:17631`, the port the app has always used. The primary and the Pickle children bind random ports; the primary publishes its own in `agentd-connection.json`, which the CLI, `picky-debug`, and the Pi handoff extension read. Mock runtime is available via `PICKY_AGENTD_RUNTIME=mock`.
 
 Packaged Picky.app bundles an arm64 Node runtime under `Contents/Resources/agentd-runtime/bin/node` and its npm CLI under `Contents/Resources/agentd-runtime/lib/node_modules/npm`; only Node is signed separately with `Picky/NodeRuntime.entitlements` for V8 JIT. The exact bundled version is pinned by `agentd/package.json#engines.node`. The launcher (`Picky/PickyAgentDaemonLauncher.swift`) resolves Node in this order:
 
@@ -125,7 +125,7 @@ When the user asks about a feature, start here before broad searching:
 - Session selection/archive state: `Picky/Sessions/PickySessionSelectionStore.swift`, `Picky/Sessions/`
 - Shared SwiftTerm plumbing / resume command / Pi session sync: `Picky/Sessions/PickyTerminalOverlay.swift`, `Picky/HUD/Conversation/PickySessionExtendedTerminalView.swift`, `Picky/PickySessionViewModel.swift`, search `copyTerminalResumeCommand` or `syncTerminalSessionOnce`
 - Interaction state/effects: `Picky/Interaction/`
-- Per-Pickle daemon topology and session ownership rules: `docs/per-pickle-daemon-topology.md`, `Picky/Sessions/Projection/PickyProjectionOwnershipLedger.swift`, `Picky/PickyAgentDaemonPool.swift`
+- Per-Pickle daemon topology and session ownership rules: `docs/per-pickle-daemon-topology.md`, `agentd/src/host/session-directory.ts` and `agentd/src/host/command-routing.ts` (ownership and routing live in the Host), `Picky/PickyAgentDaemonPool.swift`
 - Host process (step 2 of `docs/multi-platform-plan.md`: starts the primary and Pickle children, records and adopts them, Host protocol): `agentd/src/host/`, `contracts/host/`, `Picky/PickyHostClient.swift`, `Picky/PickyHostChildSpawner.swift`; scenario fixtures for session routing in `contracts/session-routing/`
 - Pointer overlay validation/resolution: `Picky/Overlay/Pointer/`, `agentd/src/application/pointer-overlay-request.ts`, `agentd/src/application/overlay-context-resolver.ts`, `agentd/src/domain/pointer-validation.ts`
 - Session fields / v2 metaPatch (adding a persisted `PickyAgentSession` field): `agentd/src/protocol-session-fields.ts` is the single field table. Run `pnpm --dir agentd run gen:contracts` to regenerate `contracts/projection/session-field-ownership.json` and `Picky/Protocol/Generated/PickySessionMetaPatch.generated.swift`; never edit those by hand. Add the field to the `meta-*-every-field` conformance scenarios, then the Swift `PickyAgentSession`, `PickySessionMetadata` (the generated apply fails to compile without it), and the card mapping.
@@ -240,7 +240,7 @@ Runtime smoke for packaged app:
 PICKY_AGENTD_RUNTIME=mock PICKY_AGENTD_ROOT="$PWD/agentd" build/package/export/Picky.app/Contents/MacOS/Picky
 ```
 
-Expected: `picky-agentd listening on 127.0.0.1:17631`; quitting the app closes the daemon/port.
+Expected: `picky-host listening on 127.0.0.1:17631`, then the primary's `picky-agentd listening on 127.0.0.1:<random port>`; quitting the app closes the Host, its daemons, and the port.
 
 ## Implementation guidance
 

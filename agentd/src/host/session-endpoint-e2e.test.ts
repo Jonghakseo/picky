@@ -24,13 +24,15 @@ const token = randomBytes(24).toString("base64url");
 type Frame = Record<string, unknown> & { type: string };
 
 let supportDir: string;
+/** What the app configures for the daemon: the Host listens here. The primary binds a free port, read from its ready line. */
+let configuredPort: number;
 let primaryPort: number;
 let host: ChildProcess | undefined;
 const peers: Peer[] = [];
 
 beforeEach(async () => {
   supportDir = await mkdtemp(join(tmpdir(), "picky-session-endpoint-e2e-"));
-  primaryPort = await freePort();
+  configuredPort = await freePort();
 });
 
 afterEach(async () => {
@@ -184,14 +186,13 @@ async function startHost(options: { whileStarting?: (hostPort: number) => Promis
       ...process.env,
       NODE_ENV: "development",
       PICKY_AGENTD_RUNTIME: "mock",
-      PICKY_AGENTD_PORT: String(primaryPort),
+      PICKY_AGENTD_PORT: String(configuredPort),
       PICKY_AGENTD_TOKEN: token,
       PICKY_APP_SUPPORT_DIR: supportDir,
       PICKY_DEFAULT_CWD: supportDir,
       PICKY_MAIN_AGENT_CWD: supportDir,
       PI_CODING_AGENT_DIR: join(supportDir, "pi-agent"),
       PICKY_AGENTD_PARENT_PID: String(process.pid),
-      PICKY_HOST_PORT: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -217,18 +218,28 @@ async function startHost(options: { whileStarting?: (hostPort: number) => Promis
   let primaryReady = false;
   let probed = false;
   while (Date.now() < deadline && !(hostPort !== undefined && primaryReady)) {
-    hostPort ??= lines.map((line) => /^picky-host listening on 127\.0\.0\.1:(\d+)$/.exec(line)).find(Boolean)?.map(Number)[1];
+    hostPort ??= portFromLines(lines, /^picky-host listening on 127\.0\.0\.1:(\d+)$/);
     if (hostPort !== undefined && !probed && options.whileStarting) {
       // The Host prints its own address before the primary is up: this is the window to probe.
       probed = true;
       await options.whileStarting(hostPort);
     }
-    primaryReady = lines.includes(`picky-agentd listening on 127.0.0.1:${primaryPort}`);
+    const seenPrimary = portFromLines(lines, /^picky-agentd listening on 127\.0\.0\.1:(\d+)$/);
+    primaryReady = seenPrimary !== undefined;
+    primaryPort = seenPrimary ?? primaryPort;
     if (child.exitCode !== null) throw new Error(`the Host exited (${child.exitCode}) before it was ready\n${stderr.join("")}`);
     await delay(50);
   }
   if (hostPort === undefined || !primaryReady) throw new Error(`the Host did not become ready (saw ${lines.slice(-5).join(" | ")})\n${stderr.join("")}`);
+  // Clients keep connecting where they always did, and the primary is somewhere else.
+  expect(hostPort).toBe(configuredPort);
+  expect(primaryPort).not.toBe(configuredPort);
   return hostPort;
+}
+
+function portFromLines(lines: readonly string[], pattern: RegExp): number | undefined {
+  const match = lines.map((line) => pattern.exec(line)).find(Boolean);
+  return match ? Number(match[1]) : undefined;
 }
 
 /** The HTTP status a WebSocket upgrade on the Host gets: 101 when it is accepted. */

@@ -1114,9 +1114,7 @@ struct PickyCompanionManagerTests {
         manager.handleShortcutTransition(.pressed)
         let inputID = try #require(manager.interactionVoiceInputID)
         client.emit(.sessionProjectionBootstrapCompletion(
-            removedSessionIDs: ["removed-pickle"],
-            isPrimary: true
-        ))
+            removedSessionIDs: ["removed-pickle"]))
         try await waitUntil { manager.invalidatedVoiceInputIDs.contains(inputID) }
         manager.submitTranscriptToPickyAgent(transcript: "이 대상은 이미 삭제됨")
 
@@ -1146,9 +1144,7 @@ struct PickyCompanionManagerTests {
         manager.submitTranscriptToPickyAgent(transcript: "늦은 캡처")
         try await captureGate.waitUntilEntered()
         manager.applyAgentClientEvent(.sessionProjectionBootstrapCompletion(
-            removedSessionIDs: ["removed-pickle"],
-            isPrimary: true
-        ))
+            removedSessionIDs: ["removed-pickle"]))
         await captureGate.release()
 
         try await waitUntil { manager.interactionVoiceInputID == nil }
@@ -1173,13 +1169,9 @@ struct PickyCompanionManagerTests {
         manager.handleShortcutTransition(.pressed)
         let inputID = try #require(manager.interactionVoiceInputID)
         manager.applyAgentClientEvent(.sessionProjectionBootstrapCompletion(
-            removedSessionIDs: ["unrelated-pickle"],
-            isPrimary: true
-        ))
+            removedSessionIDs: ["unrelated-pickle"]))
         manager.applyAgentClientEvent(.sessionProjectionBootstrapCompletion(
-            removedSessionIDs: ["unrelated-pickle"],
-            isPrimary: true
-        ))
+            removedSessionIDs: ["unrelated-pickle"]))
         manager.submitTranscriptToPickyAgent(transcript: "계속 진행해줘")
 
         try await waitUntil { client.commands.contains { $0.sessionId == "kept-pickle" } }

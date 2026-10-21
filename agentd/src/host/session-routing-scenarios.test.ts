@@ -37,9 +37,11 @@ interface Scenario {
 }
 
 /**
- * Until the Host respawns children (step 2d-2), a follow-up for a session whose child is gone
- * cannot start one. These two scenarios expect exactly that, and only their `spawnsChild` route
- * expectations are skipped.
+ * The app, not the Host, decides to start a child again before it sends a follow-up (the Host
+ * only holds the command while that child starts, until step 2c moves the decision). These two
+ * scenarios expect exactly that, and only their `spawnsChild` route expectations are skipped here;
+ * `PickyAgentClientRouterTests` covers them (`sendRespawnsRetiredChildSessionFromCacheBeforeForwardingInput`
+ * for the released child, `sendRespawnsExitedChildSessionBeforeForwardingInput` for the exited one).
  */
 const SKIPPED_SPAWNING_ROUTES = new Set([
   "released-child-respawns-on-follow-up",

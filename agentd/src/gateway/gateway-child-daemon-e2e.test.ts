@@ -48,7 +48,7 @@ beforeAll(async () => {
     packageRoot,
     token: daemonToken,
     supportDir: daemonSupportDir,
-    primaryPort: 0,
+    hostPort: 0,
     cwd: daemonSupportDir,
   });
 

@@ -5,10 +5,9 @@ import { PickyAgentSessionSchema } from "../protocol.js";
 
 /**
  * Format of `contracts/session-routing/*.json` (see that directory's README).
- * The Swift runner (`PickyTests/PickySessionRoutingScenarioTests.swift`) plays
- * these files against the current Mac app router; the Host runner joins it in
- * step 2 of docs/multi-platform-plan.md. This test pins only the format, so a
- * typo in a scenario cannot silently turn a step into a no-op in either runner.
+ * The Host runner (`src/host/session-routing-scenarios.test.ts`) plays these files
+ * against the routing that ships. This test pins only the format, so a typo in a
+ * scenario cannot silently turn a step into a no-op.
  */
 const daemon = z.string().regex(/^(primary|child:[^\s:]+)$/, "daemon must be `primary` or `child:<sessionId>`");
 const sessionId = z.string().min(1);

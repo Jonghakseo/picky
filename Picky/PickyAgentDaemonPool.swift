@@ -2,10 +2,10 @@
 //  PickyAgentDaemonPool.swift
 //  Picky
 //
-//  Phase 2 of the per-Pickle agentd plan: the primary daemon stays at a fixed
-//  endpoint while individual Pickle sessions can spawn their own child daemon
-//  bound to the session's workspace cwd. This file owns the app's view of those
-//  child daemons (not their websocket clients, see PickyAgentClientRouter). The
+//  Phase 2 of the per-Pickle agentd plan: individual Pickle sessions can spawn
+//  their own child daemon bound to the session's workspace cwd. This file owns
+//  the app's view of those child daemons (the app has one connection, to the Host,
+//  see PickyAgentClientRouter). The
 //  processes themselves belong to the Host: the pool asks it, through
 //  `PickyChildDaemonSpawning`, to spawn and release them, and learns of exits
 //  from it.
@@ -345,6 +345,11 @@ final class PickyAgentDaemonPool: ObservableObject {
     /// to know whether a child exists before forwarding a command.
     func endpoint(for sessionId: String) -> PickyChildDaemonEndpoint? {
         children[sessionId]?.endpoint
+    }
+
+    /// How many children the Host has reported ready for this pool (spawns still in flight do not count).
+    var liveChildCount: Int {
+        children.values.filter { $0.endpoint != nil }.count
     }
 
     /// True while any daemon for this session may still be alive: the current child, and a child

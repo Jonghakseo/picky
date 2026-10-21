@@ -1,19 +1,21 @@
 # Per-Pickle daemon topology
 
-_Last updated: 2026-10-20_
+_Last updated: 2026-10-21_
 
-Picky.app talks to more than one `picky-agentd` process. This document is the
-reference for who hosts what, how connections are keyed, and which rules decide
-session ownership when several daemons report the same session id. The rules
-themselves live in `Picky/Sessions/Projection/PickyProjectionOwnershipLedger.swift`
-and are unit-tested in `PickyTests/PickyProjectionOwnershipLedgerTests.swift`.
+Picky runs more than one `picky-agentd` process, and Picky.app reaches all of
+them through one Host connection. This document is the reference for who hosts
+what, how commands find their daemon, and which rules decide session ownership
+when several daemons report the same session id. Since step 2d-2b-2 of
+`docs/multi-platform-plan.md` the rules live only in the Host
+(`agentd/src/host/session-directory.ts`, `session-relay.ts`, `command-routing.ts`),
+and the scenarios in `contracts/session-routing/` play them against it.
 
 ## 1. Processes
 
 ```text
 Picky.app
-  └─ Host             random port       agentd/src/host (dist/host/index.js); no Pi SDK
-        ├─ primary daemon   127.0.0.1:17631   PICKY_AGENTD_MODE=primary (default)
+  └─ Host             127.0.0.1:17631   agentd/src/host (dist/host/index.js); no Pi SDK
+        ├─ primary daemon   random port       PICKY_AGENTD_MODE=primary (default)
         │     hosts: main Picky agent, CLI/external Pickles, handoff/pinned Pickles,
         │            settings/dock-group/push-to-talk bridges, Pi OAuth, package ops
         └─ child daemon ×N  random port       PICKY_AGENTD_MODE=child
@@ -21,14 +23,19 @@ Picky.app
 ```
 
 The app launches the Host with the environment it builds for the primary. The Host
-starts the primary with that environment unchanged and builds each child's from it
-(`agentd/src/host/environment.ts`). Since step 2b of `docs/multi-platform-plan.md` the
-app no longer launches daemons itself, but it still connects to each of them directly.
+listens on that environment's `PICKY_AGENTD_PORT` (`PICKY_HOST_PORT` overrides it in
+tests), starts the primary with the same environment except `PICKY_AGENTD_PORT=0`, and
+builds each child's from it (`agentd/src/host/environment.ts`). The app does not launch
+daemons itself (since step 2b) and does not connect to them (since step 2d-2b-2): its
+one daemon client reaches the Host's session endpoint on 17631, and `PickyHostClient`
+reaches the Host's lifecycle protocol at `/host`. The primary still publishes its own
+port in `agentd-connection.json`, so the CLI, `picky-debug`, the Pi handoff extension,
+and the app's Edge TTS requests reach the primary directly until step 2f.
 
 | Env var | Primary | Child |
 |---|---|---|
 | `PICKY_AGENTD_TOKEN` | shared bearer token | same token |
-| `PICKY_AGENTD_PORT` | fixed (17631) | omitted; child binds a random port |
+| `PICKY_AGENTD_PORT` | 0, a random port (the Host listens on the app's 17631) | omitted; child binds a random port |
 | `PICKY_AGENTD_PARENT_PID` | app pid, daemon exits with the app | same; daemons watch the app, not the Host, so a Host crash leaves them running |
 | `PICKY_AGENTD_READY_FD` | set by the Host: the ready line also goes to fd 3 | set by the Host: the ready line goes only to fd 3, nothing on stdout |
 | `PICKY_AGENTD_SESSION_ID` | – | required; the only session id the child may create |
@@ -51,22 +58,27 @@ second create throws, so a child can never grow a second session.
    answers with the port and a per-session generation. It allows one live daemon per
    session, so the pool waits for an earlier released child of the same session to
    exit first. The pool does not retry.
-3. `PickyAgentClientRouter.spawnChildClient` builds a websocket client for the
-   endpoint, registers app capabilities (including `sessionProjectionV2`), and
-   starts forwarding events under the owner key `child:<sessionId>`.
-4. Commands addressed to that session id are routed to the child; everything
-   else goes to the primary (`connectedClient(for:)`).
-5. `releaseChild` tears the websocket down, asks the Host to release that
-   generation (`releasePickleDaemon`: the Host checks the generation and signals in
-   one turn, then answers after the real exit), and marks the id retired. A retired id can be respawned with the same
-   id (same cwd) after a HUD restart; ownership returns to the child only once
-   the pool has actually recreated it.
+3. `PickyAgentClientRouter.spawnChildClient` returns the app's one Host client; no
+   socket is opened per child. The Host links to the new child and relays its
+   sessions to every client.
+4. Every command goes through that client. The Host sends a command with a session
+   id to the session's owner and everything else to the primary
+   (`agentd/src/host/command-routing.ts`). A command for a child that is starting or
+   between sockets is held for it (35 s and 10 s), never sent elsewhere.
+5. `releaseChild` asks the Host to release that generation (`releasePickleDaemon`:
+   the Host checks the generation and signals in one turn, then answers after the
+   real exit) and marks the id retired. A follow-up to a retired or exited child,
+   when the caller allows it (`connectedClient(for:allowRespawn:)`), first respawns
+   the child with the same id (same cwd); ownership returns to the child only once
+   it is ready. Until step 2c this respawn decision and the release approval stay in
+   the router and `PickyAgentDaemonPool`.
 
 Pickle completion notifications never originate in the app, but the app routes
 them. Every daemon (the primary for CLI and handoff Pickles, each child for its
 own Pickle) asks the app over its own socket with the `notifyMainOfPickleCompletion`
 bridge operation (`forwardPickleCompletionToPrimary` in `agentd/src/bootstrap.ts`,
-which despite its name does not contact the primary). The app-owned coordinator
+which despite its name does not contact the primary). The request reaches the app
+through the Host, which returns the app's answer to the asking daemon by request id. The app-owned coordinator
 honors the user's Main Picky / macOS destination: it posts the macOS notification
 itself and sends the main agent delivery to the primary.
 
@@ -76,52 +88,56 @@ after a Host restart; the app keeps draining a replaced pipe until EOF. The Host
 records every daemon in `<app support>/Host/daemons.json` as soon as it exists.
 When the primary exits, the Host exits with the same code and leaves children
 running, so the app's launcher restart and failure handling apply as before. A
-restarted Host adopts a recorded daemon only when its `hello.instance` matches the
-recorded pid, mode, and session, terminates one that never became ready, and leaves
-anything it cannot verify alone. On SIGTERM (app quit, update relaunch) it signals
+restarted Host binds its port first, then adopts a recorded daemon only when its
+`hello.instance` matches the recorded pid, mode, and session, terminates one that never
+became ready, and leaves anything it cannot verify alone. If the port is taken, the Host
+exits before adopting anything and the launcher's restart backoff retries; a daemon left
+by an earlier app exits on its own once that app's pid is gone. On SIGTERM (app quit, update relaunch) it signals
 every daemon at once and kills what is left after 1.5 s.
 
 ## 3. Session projection ownership
 
-Every connection (primary or child) delivers its own v2 projection stream:
+Every daemon delivers its own v2 projection stream to the Host:
 `sessionProjectionSnapshot` per session during bootstrap,
 `sessionProjectionBootstrapComplete` with the full membership it observed, then
 live `sessionProjectionTransaction` frames. Because all daemons share one
-session store, the primary can also list sessions a child currently hosts.
-The ledger decides how those overlapping views combine:
+session store, the primary can also list sessions a child currently hosts. The
+Host's `SessionDirectory` turns those views into what one daemon would send:
 
-- **Owner assignment.** A session id is owned by the first connection whose
-  current bootstrap snapshot reports it. A later snapshot from a different
-  connection is forwarded for rendering but never transfers ownership.
-- **Generation and correlation.** `registerAppCapabilities` starts a bootstrap
-  generation per owner key. A completion is accepted only if it matches the
-  current generation and bootstrap id, was not already accepted, and its epoch
-  equals the epoch the snapshots of that bootstrap carried. A bootstrap that
-  observes two epochs is poisoned until the next registration.
-- **Pruning scope.** An accepted completion removes only records owned by that
-  connection that the completed index no longer lists. Primary cannot prune a
-  live child's record and a child cannot prune primary records.
-- **Booting children.** A child completion becomes destructive only after that
-  connection generation has produced the snapshot for its own session and the
-  router still holds a live, non-retired client for it. An empty index that
-  arrives before the first scoped snapshot is consumed for correlation only.
-- **Released children.** `releaseChild` transfers ownership to primary but
-  remembers the primary epoch at release time. A primary completion that omits
-  the released id is not authoritative until its epoch differs from the release
-  epoch, which proves a daemon restart rehydrated the shared store rather than a
-  same-process socket reconnect.
-- **Disconnect.** Dropping all sockets clears per-connection correlation and the
-  known primary epoch but keeps session ownership, so a reconnect cannot
-  reassign records to the wrong owner.
+- **Owner.** The Host's supervisor is the only source of ownership: a session
+  belongs to the ready or adopted child the supervisor holds for it, otherwise
+  to the primary. Frames from any other daemon are dropped but remembered, so
+  that daemon's later completion can still prove a session gone.
+- **One epoch, one revision numbering.** Clients see the Host's epoch. Each
+  (daemon, daemon epoch) segment gets an offset above every revision forwarded so
+  far, so revisions never move backwards when a session moves from the primary to
+  a child and back.
+- **Pruning.** A completion counts only for the bootstrap id and the epoch its
+  snapshots carried. It removes only sessions that the completing daemon owns,
+  reported earlier at the same epoch, and no longer lists. A primary that never
+  saw a child's session therefore cannot remove it.
+- **Bootstrap to clients.** The Host lists what it holds when every daemon has
+  completed, or after 30 s with `partial: true`. A partial completion removes
+  nothing on the client.
+- **Membership shrinking.** When a daemon acknowledges `deleteSession`, or a
+  completion removes sessions that other clients know, the Host closes those
+  connections with 4000 (`membership-changed`) so they bootstrap again.
 
-The five failed approaches that led to these rules are recorded in
+The Mac app keeps only the checks that still mean something on one connection
+(`Picky/Sessions/Projection/PickyProjectionBootstrapTracker.swift`): a completion
+counts once, for the current registration's bootstrap id, at the epoch its
+snapshots carried; a bootstrap that saw two epochs removes nothing; a partial
+completion removes nothing; a dropped connection, including the 4000 close, keeps
+every card until the next completion. The rules the app used to apply across
+several connections (`PickyProjectionOwnershipLedger`, deleted in step 2d-2b-2)
+and the five failed approaches behind them are in
 `docs/archive/cross-daemon-session-ownership.md`.
 
 ### Remote access uses the same execution owners
 
-The optional phone PWA reaches these daemons through a local gateway. Since step 2d-1 of `docs/multi-platform-plan.md` the gateway connects only to the Host's session endpoint (the Host's root path; the Mac app's remote hub reports its URL as `hub.host`). That endpoint behaves like one daemon: per client it opens one socket to each daemon, drops frames from daemons that do not own the session (the primary also lists child sessions), shows one epoch, and sends commands to the session's owner (`agentd/src/host/session-relay.ts`, `session-directory.ts`, scenarios in `contracts/session-routing/`). It refuses connections with HTTP 503 until the primary is ready. A few commands name a Pickle but belong to the primary, such as `notifyMainOfPickleCompletion` for the main agent and the CLI-entry commands; `agentd/src/host/command-routing.ts` lists every command with a `sessionId` and where it goes, and a test fails when one is missing. `createEmptyPickleSession` carries the new Pickle's `sessionId` so it reaches that child (the child checks the id; the primary refuses one). `reloadPlugins` and `reloadPiAuthentication` go to every daemon after a `commandFanout { commandId, daemonCount }` event tells the client how many answers to expect. When a daemon acknowledges `deleteSession`, the Host drops the session and closes its other client connections with 4000 so they bootstrap without it. The gateway and browser do not host another Pi runtime or create an independent copy of a Pickle.
+The optional phone PWA reaches these daemons through a local gateway. Since step 2d-1 of `docs/multi-platform-plan.md` the gateway connects only to the Host's session endpoint (the Host's root path; the Mac app's remote hub reports its URL as `hub.host`), the same endpoint the Mac app uses since step 2d-2b-2. That endpoint behaves like one daemon: per client it opens one socket to each daemon, drops frames from daemons that do not own the session (the primary also lists child sessions), shows one epoch, and sends commands to the session's owner (`agentd/src/host/session-relay.ts`, `session-directory.ts`, scenarios in `contracts/session-routing/`). It refuses connections with HTTP 503 until the primary is ready. A few commands name a Pickle but belong to the primary, such as `notifyMainOfPickleCompletion` for the main agent and the CLI-entry commands; `agentd/src/host/command-routing.ts` lists every command with a `sessionId` and where it goes, and a test fails when one is missing. `createEmptyPickleSession` carries the new Pickle's `sessionId` so it reaches that child (the child checks the id; the primary refuses one), and so does `createPickleFromHandoff` when the app names the Pickle; without an id it goes to the primary. `asyncTaskCommand` goes by the session id inside the command it wraps. `reloadPlugins` and `reloadPiAuthentication` go to every daemon after a `commandFanout { commandId, daemonCount }` event tells the client how many answers to expect. When a daemon acknowledges `deleteSession`, the Host drops the session and closes its other client connections with 4000 so they bootstrap without it. The gateway and browser do not host another Pi runtime or create an independent copy of a Pickle.
 
-App-owned actions, including creating and archiving Pickles, still go through the Mac hub and its existing lifecycle. The Mac app itself still connects to each daemon and uses the ownership ledger above until step 2d-2 moves it onto the Host endpoint too. The gateway's link rules are in the [remote implementation guide](remote-pwa-implementation.md#25-host-link).
+App-owned actions, including creating and archiving Pickles, still go through the Mac hub and its existing lifecycle. The phone and the Mac now see the same ownership rules because both use this endpoint. The gateway's link rules are in the [remote implementation guide](remote-pwa-implementation.md#25-host-link).
 
 ## 4. Where to look
 
@@ -129,8 +145,10 @@ App-owned actions, including creating and archiving Pickles, still go through th
 |---|---|
 | Daemon processes, registry, adoption | `agentd/src/host/` (`supervisor.ts`, `adoption.ts`, `registry.ts`), `contracts/host/` |
 | Child lifecycle as the app sees it | `Picky/PickyAgentDaemonPool.swift`, `Picky/PickyHostClient.swift`, `Picky/PickyHostChildSpawner.swift` |
-| Command routing, child client cache, retirement | `Picky/PickyAgentClientRouter.swift` |
-| Ownership and completion rules (pure) | `Picky/Sessions/Projection/PickyProjectionOwnershipLedger.swift` |
+| Ownership, revision mapping, completion pruning | `agentd/src/host/session-directory.ts`, `session-relay.ts`; scenarios in `contracts/session-routing/` |
+| Which daemon each command goes to | `agentd/src/host/command-routing.ts` |
+| Respawn before a follow-up, retirement, broadcast (one Host client) | `Picky/PickyAgentClientRouter.swift` |
+| Completion checks on the app's one connection | `Picky/Sessions/Projection/PickyProjectionBootstrapTracker.swift` |
 | Mode/env validation, single-use session id | `agentd/src/bootstrap.ts` |
 | Projection bootstrap on the daemon | `agentd/src/application/session-projection-v2-broadcaster.ts` |
 | Completion forwarding | `agentd/src/application/pickle-completion-coordinator.ts` |

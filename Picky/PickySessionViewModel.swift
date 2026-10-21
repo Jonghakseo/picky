@@ -1646,8 +1646,8 @@ final class PickySessionListViewModel: ObservableObject {
 
     /// Applies a router-validated v2 membership cutover. This is intentionally
     /// not fed through the source-free client event reducer: the router owns
-    /// source, generation, epoch, and bootstrap-ID validation.
-    func applySessionProjectionBootstrapCompletion(removedSessionIDs: Set<String>, isPrimary: Bool) {
+    /// registration, epoch, bootstrap-ID, and partial-completion validation.
+    func applySessionProjectionBootstrapCompletion(removedSessionIDs: Set<String>) {
         beginDockStateMutation()
         defer { endDockStateMutation() }
 
@@ -1672,14 +1672,12 @@ final class PickySessionListViewModel: ObservableObject {
         applyManualOrder()
         syncSelectionAfterSessionListChange()
         syncScreenContextTargetAfterSessionListChange()
-        if isPrimary {
-            // Membership is authoritative only here, so this is the first and
-            // only point where the pre-group drag order can be replayed onto
-            // a layout that holds every session the daemon knows.
-            migrateLegacyManualOrderIfNeeded()
-            disarmInitialSnapshotWatchdog()
-            isLoadingInitialSessionSnapshot = false
-        }
+        // Membership is authoritative only here, so this is the first and
+        // only point where the pre-group drag order can be replayed onto
+        // a layout that holds every session the Host knows.
+        migrateLegacyManualOrderIfNeeded()
+        disarmInitialSnapshotWatchdog()
+        isLoadingInitialSessionSnapshot = false
     }
 
     private func clearAuthoritativelyRemovedSessionState(sessionID: String) {
@@ -1753,11 +1751,8 @@ final class PickySessionListViewModel: ObservableObject {
             lastError = message
         case .protocolEvent(let envelope):
             apply(envelope.event)
-        case .sessionProjectionBootstrapCompletion(let removedSessionIDs, let isPrimary):
-            applySessionProjectionBootstrapCompletion(
-                removedSessionIDs: removedSessionIDs,
-                isPrimary: isPrimary
-            )
+        case .sessionProjectionBootstrapCompletion(let removedSessionIDs):
+            applySessionProjectionBootstrapCompletion(removedSessionIDs: removedSessionIDs)
         }
     }
 

@@ -57,7 +57,7 @@ struct PickySessionBootstrapReplayBudgetTests {
         for envelope in wave.drop(while: { $0.id != selectedEnvelopeID }) {
             PickyProjectionReplayFixtures.apply(envelope, to: harness.viewModel)
         }
-        harness.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        harness.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(harness.viewModel.selectedSessionID == "bootstrap-001")
         #expect(harness.selectionStore.selectedSessionID == "bootstrap-001")
@@ -71,7 +71,7 @@ struct PickySessionBootstrapReplayBudgetTests {
         }
         #expect(harness.selectionStore.selectedSessionID == "deleted-elsewhere")
 
-        harness.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        harness.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(harness.viewModel.selectedSessionID == "bootstrap-093")
         #expect(harness.selectionStore.selectedSessionID == nil)
@@ -134,7 +134,7 @@ struct PickySessionBootstrapReplayBudgetTests {
         for envelope in PickyProjectionReplayFixtures.bootstrapSnapshotEvents(using: builder) {
             PickyProjectionReplayFixtures.apply(envelope, to: viewModel)
         }
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
         for session in PickyProjectionReplayFixtures.hydratedBootstrapSessions() {
             PickyProjectionReplayFixtures.apply(
                 builder.snapshotEnvelope(id: "hydration-\(session.id)", session: session),

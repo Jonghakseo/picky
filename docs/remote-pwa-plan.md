@@ -53,7 +53,7 @@ flowchart TB
 - **agentd 데몬:** 바꾸지 않는다.
 
 허브를 앱 안에 두는 이유는 두 가지다.
-- child 세션의 실시간 상태와 소유권 판정(`Picky/Sessions/Projection/PickyProjectionOwnershipLedger.swift`)이 앱에만 있다.
+- child 세션의 실시간 상태와 소유권 판정(`Picky/Sessions/Projection/PickyProjectionOwnershipLedger.swift`)이 앱에만 있다. 지금은 해당하지 않는다. 멀티 플랫폼 계획에 따라 폰 경로는 2d-1부터, Mac 앱은 2d-2b-2부터 Host(`agentd/src/host/session-directory.ts`)의 소유권 판정을 쓰고, 이 원장은 2d-2b-2에서 지웠다.
 - 데몬은 앱이 꺼지면 같이 꺼진다(`agentd/src/main.ts`의 parent watchdog). 그래서 원격 접속 중에도 앱은 어차피 켜져 있어야 한다.
 
 맥이 잠들거나 앱이 꺼지면 폰에서 접속할 수 없다.

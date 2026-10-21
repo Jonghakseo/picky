@@ -9,8 +9,8 @@ flowchart LR
   P[iPhone PWA] -->|https: Tailscale Serve or Cloudflare Tunnel| G
   G[gateway<br/>agentd/dist/gateway/main.js<br/>127.0.0.1:17640]
   H[remote hub<br/>Picky.app, Swift] -->|ws /hub, bearer token| G
-  G -->|core client + sessionProjectionV2| HO[Host session endpoint<br/>agentd/dist/host/index.js]
-  HO --> PR[primary agentd :17631]
+  G -->|core client + sessionProjectionV2| HO[Host session endpoint<br/>agentd/dist/host/index.js<br/>127.0.0.1:17631]
+  HO --> PR[primary agentd<br/>random port]
   HO --> CH[child agentd ×N]
   H -. launches .-> G
   G -.->|Web Push| PS[Apple/Google push services]

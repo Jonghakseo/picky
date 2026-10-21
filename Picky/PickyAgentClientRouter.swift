@@ -2,31 +2,15 @@
 //  PickyAgentClientRouter.swift
 //  Picky
 //
-//  Phase 2 of the per-Pickle agentd plan: routes commands to either the primary
-//  websocket client or a per-child websocket client keyed by sessionId.
+//  The Mac app's one daemon connection. Since step 2d-2b-2 it reaches the Host's
+//  session endpoint, which behaves like a single daemon: it relays to the primary
+//  and every Pickle child, decides which daemon owns a session, and routes every
+//  command with a session id itself. The router keeps the app-side policy around
+//  that connection (capability registration, queued input for a booting child,
+//  respawn before a follow-up, release approval, bridge requests).
 //
 
 import Foundation
-
-/// Factory abstraction so tests can substitute a stub client. In production the router uses
-/// `WebSocketPickyAgentClient`, which connects to the URL exposed by the daemon pool entry.
-protocol PickyAgentClientFactoryProtocol {
-    @MainActor func makeClient(endpoint: URL, token: String) -> PickyAgentClient
-}
-
-struct DefaultPickyAgentClientFactory: PickyAgentClientFactoryProtocol {
-    func makeClient(endpoint: URL, token: String) -> PickyAgentClient {
-        let port = endpoint.port ?? 17631
-        let host = endpoint.host ?? "127.0.0.1"
-        return WebSocketPickyAgentClient(
-            configuration: WebSocketPickyAgentClient.Configuration(
-                host: host,
-                port: port,
-                token: token
-            )
-        )
-    }
-}
 
 @MainActor
 protocol PickyManualPickleChildSpawning: AnyObject {
@@ -47,31 +31,39 @@ protocol PickyProjectionOwnerReconnecting: AnyObject {
     func reconnectProjectionOwner(sessionID: String)
 }
 
-/// Routes Picky commands to the right websocket client. Phase 2 vertical-slice intentionally
-/// keeps a single primary connection alive at all times; child connections are created on
-/// demand and torn down when the Pickle ends or the pool releases the child.
+/// Routes Picky commands through the app's one connection to the Host. The Host owns ownership and
+/// routing; this class keeps the policy the app still owns: which Pickle child the pool should
+/// have running, input queued for a child that is booting, and what a retired child needs before
+/// a follow-up reaches it.
 @MainActor
 final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpawning, PickyChildSessionReleasing, PickyProjectionOwnerReconnecting, PickyPickleTitleRenaming, PickyCliSessionHost {
+    /// The app's one client. It connects to the Host's session endpoint (the port the app has always
+    /// configured for the daemon), so every command, event, and ask-back request travels over it.
+    /// The name predates the Host: nothing here is the primary daemon any more.
     let primaryClient: PickyAgentClient
     let pool: PickyAgentDaemonPool
-    private let clientFactory: PickyAgentClientFactoryProtocol
     private let handoffPickleSessionIdFactory: () -> String
     let permanentDeletionAcknowledgementTimeout: TimeInterval
     private let notificationPreferencesProvider: PickyNotificationPreferencesProviding
     /// The router may advertise the v2 socket dialect only when its consumer
     /// is wired to the registry-backed projection storage.
     private let supportsSessionProjectionV2: Bool
-    private var childClients: [String: PickyAgentClient] = [:]
-    private var eventTasks: [String: Task<Void, Never>] = [:]
+    /// How long `broadcast` waits for the Host to say how many daemons it delivered to.
+    private let broadcastFanoutTimeout: TimeInterval
     /// Owns registration state and retry policy so Router only maps socket
     /// lifecycle events and commands to the appropriate transport.
     private let capabilityRegistration: PickyCapabilityRegistrationCoordinator
-    private var lastProjectionOwnerReconnects: [String: Date] = [:]
+    private var lastProjectionOwnerReconnect: Date?
     private static let projectionOwnerReconnectDebounce: TimeInterval = 30
+    /// Owner key of the one connection in the capability registration coordinator.
+    private static let connectionKey = "host"
     /// Owns `picky whoami`, Pickle renames, and the rest of the CLI bridge
     /// contract. The router only lends it transport and ownership facts.
     let cliSessions = PickyCliSessionCoordinator()
-    private var clientEventKeys: [ObjectIdentifier: String] = [:]
+    /// The loop that forwards the client's events. A new loop gets a new generation, so a superseded
+    /// loop (`AsyncStream` ignores cancellation until its next event) can tell it is stale.
+    private var eventTask: Task<Void, Never>?
+    private var eventLoopGeneration = 0
     private var primaryConnectStarted = false
     private var knownChildSessionIds = Set<String>()
     private var bootingChildSessionIds = Set<String>()
@@ -82,10 +74,11 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     /// rather than the mutable session-level retired set.
     private var childGenerations: [String: Int] = [:]
     private var retiredChildGenerations = Set<ChildGeneration>()
-    /// Owner-scoped bootstrap reconciliation rules for v2 projection frames.
-    /// The ledger is pure; this router feeds it connection facts and applies
-    /// its decisions to transport state.
-    private var projectionOwnership = PickyProjectionOwnershipLedger()
+    /// Bootstrap correlation for the one connection. Pure; this router feeds it
+    /// connection facts and applies its decisions.
+    private var projectionBootstrap = PickyProjectionBootstrapTracker()
+    /// `broadcast` callers waiting for the Host's `commandFanout`, keyed by command id.
+    private var pendingFanoutHandlers: [String: (Int) -> Void] = [:]
     /// Keeps a child spawn, a delete, and a rename write from overlapping on
     /// one session id.
     let sessionOperationGate = PickySessionExclusiveOperationGate()
@@ -231,21 +224,21 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
 
     /// Test-only observation hook for router acceptance. Production completion
     /// application must use the ordered `events` stream below, never this hook.
-    var onSessionProjectionBootstrapCompletion: ((_ removedSessionIDs: Set<String>, _ ownerKey: String, _ isPrimary: Bool) -> Void)?
-    /// Source-aware v2 snapshot observation for the primary loading watchdog.
-    /// Projection application still flows through the public event stream.
-    var onSessionProjectionSnapshotReceived: ((_ isPrimary: Bool) -> Void)?
+    var onSessionProjectionBootstrapCompletion: ((_ removedSessionIDs: Set<String>) -> Void)?
+    /// Observation of a v2 snapshot that belongs to the current bootstrap, for the
+    /// initial-loading watchdog. Projection application still flows through the public event stream.
+    var onSessionProjectionSnapshotReceived: (() -> Void)?
 
     init(
         primaryClient: PickyAgentClient,
         pool: PickyAgentDaemonPool,
-        clientFactory: PickyAgentClientFactoryProtocol = DefaultPickyAgentClientFactory(),
         handoffPickleSessionIdFactory: @escaping () -> String = { "session-\(UUID().uuidString)" },
         permanentDeletionAcknowledgementTimeout: TimeInterval = 30,
         notificationPreferencesProvider: PickyNotificationPreferencesProviding = PickyNotificationPreferencesStore(),
         supportsSessionProjectionV2: Bool = false,
         capabilityRegistrationTimeoutNanoseconds: UInt64 = 10_000_000_000,
-        capabilityRegistrationRetryBackoffNanoseconds: UInt64 = 1_000_000_000
+        capabilityRegistrationRetryBackoffNanoseconds: UInt64 = 1_000_000_000,
+        broadcastFanoutTimeout: TimeInterval = 10
     ) {
         self.capabilityRegistration = PickyCapabilityRegistrationCoordinator(
             timeoutNanoseconds: capabilityRegistrationTimeoutNanoseconds,
@@ -253,23 +246,17 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         )
         self.primaryClient = primaryClient
         self.pool = pool
-        self.clientFactory = clientFactory
+        self.broadcastFanoutTimeout = broadcastFanoutTimeout
         self.handoffPickleSessionIdFactory = handoffPickleSessionIdFactory
         self.permanentDeletionAcknowledgementTimeout = permanentDeletionAcknowledgementTimeout
         self.notificationPreferencesProvider = notificationPreferencesProvider
         self.supportsSessionProjectionV2 = supportsSessionProjectionV2
         cliSessions.host = self
-        // Drop the cached websocket client (and stop its reconnect loop) the moment the pool
-        // notices the underlying child daemon has exited. Without this, the legacy receiveLoop
-        // in WebSocketPickyAgentClient would keep reconnecting forever to a dead random port.
+        // When the pool learns that a child daemon exited, fail the input that was queued for it and
+        // remember the Pickle as retired, so the next follow-up respawns it. The connection stays:
+        // the Host keeps the card and routes to the primary until the child is back.
         pool.onChildExitAfterReady = { [weak self] sessionId, exitCode in
             guard let self else { return }
-            let ownerKey = self.childEventKey(sessionId)
-            self.stopForwardingEvents(for: ownerKey)
-            self.invalidateProjectionBootstrapExpectation(ownerKey: ownerKey)
-            if let client = self.childClients.removeValue(forKey: sessionId) {
-                client.disconnect()
-            }
             let generation = self.currentChildGeneration(for: sessionId)
             self.failPendingChildCommands(sessionId: sessionId, generation: generation)
             self.bootingChildSessionIds.remove(sessionId)
@@ -279,7 +266,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     }
 
     func connect() async {
-        startForwardingEvents(from: primaryClient, key: "primary", forwardsLifecycleEvents: true)
+        startForwardingEvents()
         guard !primaryConnectStarted else { return }
         primaryConnectStarted = true
         await primaryClient.connect()
@@ -293,8 +280,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         _ command: PickyCommandEnvelope,
         on client: PickyAgentClient
     ) async throws {
-        if let ownerKey = clientEventKeys[ObjectIdentifier(client)] {
-            try await capabilityRegistration.waitUntilRegistered(ownerKey: ownerKey)
+        // Only the connection the router forwards events for registers; any other client is the caller's own.
+        if eventTask != nil, client === primaryClient {
+            try await capabilityRegistration.waitUntilRegistered(ownerKey: Self.connectionKey)
         }
         try await client.send(command)
     }
@@ -358,58 +346,50 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Primary + every currently cached child client. Children booting in the
-    /// queued-command path are intentionally excluded because they don't have
-    /// a live websocket yet; once they connect they'll receive a fresh
-    /// broadcast on the next Reload click.
+    /// The Host plus every child the pool holds ready. This is an upper bound: the Host's own
+    /// `commandFanout` says how many daemons actually received a broadcast, and callers tighten to it.
     var broadcastTargetCount: Int {
-        1 + childClients.count
+        1 + pool.liveChildCount
     }
 
-    /// Fan a sessionless command out to the primary daemon and every active
-    /// child daemon in parallel. Returns the count of clients that accepted
-    /// `send` without throwing. Throws only when every target failed so the
-    /// caller surfaces a real "could not deliver to any daemon" error instead
-    /// of a silent success.
+    /// Sends a sessionless command once and lets the Host deliver it to every live daemon. Returns
+    /// the daemon count of the matching `commandFanout`, which the Host sends before any daemon can
+    /// answer, so a caller never waits for a reply that was not requested. Throws when the command
+    /// could not be sent, or when the Host did not say how many daemons it reached within the bound.
     func broadcast(_ command: PickyCommandEnvelope) async throws -> Int {
-        var targets: [PickyAgentClient] = [primaryClient]
-        targets.append(contentsOf: childClients.values)
-        guard !targets.isEmpty else { return 0 }
-        let results = await withTaskGroup(of: Result<Void, Error>.self, returning: [Result<Void, Error>].self) { group in
-            for client in targets {
-                group.addTask {
-                    do {
-                        try await self.sendAfterCapabilityRegistration(command, on: client)
-                        return .success(())
-                    } catch {
-                        return .failure(error)
-                    }
+        let commandId = command.id
+        let timeout = broadcastFanoutTimeout
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, Error>) in
+            var resolved = false
+            var pending: Task<Void, Never>?
+            let resolve: (Result<Int, Error>) -> Void = { result in
+                guard !resolved else { return }
+                resolved = true
+                pending?.cancel()
+                self.pendingFanoutHandlers[commandId] = nil
+                continuation.resume(with: result)
+            }
+            // Installed before the send: the Host answers on this same socket, possibly in the same turn.
+            pendingFanoutHandlers[commandId] = { resolve(.success($0)) }
+            pending = Task { @MainActor in
+                do {
+                    try await self.sendAfterCapabilityRegistration(command, on: self.primaryClient)
+                } catch {
+                    resolve(.failure(error))
+                    return
                 }
-            }
-            var collected: [Result<Void, Error>] = []
-            for await result in group { collected.append(result) }
-            return collected
-        }
-        var successCount = 0
-        var firstError: Error?
-        for result in results {
-            switch result {
-            case .success: successCount += 1
-            case .failure(let error): firstError = firstError ?? error
+                try? await Task.sleep(nanoseconds: UInt64(max(0, timeout) * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                resolve(.failure(PickyAgentClientRouterError.commandAcknowledgementTimedOut(commandId: commandId)))
             }
         }
-        if successCount == 0, let firstError {
-            throw firstError
-        }
-        return successCount
     }
 
-    /// Sends `command` through the right (primary or child) client and races
-    /// the daemon's per-command `type="ack"` / `type="error"` events
-    /// referencing `command.id` against a `timeout` fallback. agentd unicasts
-    /// both to the sender connection, so we intercept them inside
-    /// `startForwardingEvents` and dispatch to the per-command handler set
-    /// up here.
+    /// Sends `command` and races the daemon's per-command `type="ack"` /
+    /// `type="error"` events referencing `command.id` against a `timeout`
+    /// fallback. The Host relays both to the sender connection, so we intercept
+    /// them inside `startForwardingEvents` and dispatch to the per-command
+    /// handler set up here.
     ///
     /// Four possible outcomes:
     ///   * Daemon emits a matching `type="ack"` event → returns `nil`
@@ -503,17 +483,15 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     }
 
     func disconnect() {
-        projectionOwnership.disconnectAll()
-        for task in eventTasks.values { task.cancel() }
-        for key in eventTasks.keys { capabilityRegistration.discard(ownerKey: key) }
-        eventTasks.removeAll()
-        clientEventKeys.removeAll()
+        projectionBootstrap.invalidateBootstrap()
+        eventTask?.cancel()
+        eventTask = nil
+        eventLoopGeneration += 1
+        capabilityRegistration.discard(ownerKey: Self.connectionKey)
         primaryConnectStarted = false
         bootingChildSessionIds.removeAll()
         pendingChildCommands.removeAll()
         activeDrainingChildCommands.removeAll()
-        for client in childClients.values { client.disconnect() }
-        childClients.removeAll()
         primaryClient.disconnect()
         // Terminate every active subscriber stream so for-await loops
         // exit cleanly. AsyncStream does not honor task cancellation, so
@@ -522,38 +500,40 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         subscriberContinuations.removeAll()
     }
 
-    /// Returns the client responsible for a session id. If no child has been spawned for the
-    /// id (or the id is nil — e.g. main-agent chat), traffic falls back to the primary client
-    /// so the Phase 2 vertical slice can ship alongside the legacy single-daemon path.
+    /// Returns the client responsible for a session id. There is one connection and the Host routes
+    /// every command to the daemon that owns its session, so this is always the Host client.
     func client(for sessionId: String?) -> PickyAgentClient {
-        guard let sessionId, let endpoint = pool.endpoint(for: sessionId) else {
-            return primaryClient
-        }
-        if let cached = childClients[sessionId] { return cached }
-        let client = clientFactory.makeClient(endpoint: endpoint.url, token: endpoint.token)
-        childClients[sessionId] = client
-        return client
+        primaryClient
     }
 
-    /// Connects existing endpoints; read-only history falls back to primary rather than respawning.
+    /// Who runs a session right now, for callers that must notice the owner changing under an
+    /// operation: the router's child generation moves on every spawn, and the live flag moves when
+    /// the pool drops or gains the child. With one connection the client no longer tells owners apart.
+    struct SessionOwnerIdentity: Equatable {
+        fileprivate let childGeneration: Int
+        fileprivate let hasLiveChild: Bool
+    }
+
+    func ownerIdentity(for sessionId: String) -> SessionOwnerIdentity {
+        SessionOwnerIdentity(
+            childGeneration: childGenerationValue(for: sessionId),
+            hasLiveChild: pool.endpoint(for: sessionId) != nil && !retiredChildSessionIds.contains(sessionId)
+        )
+    }
+
+    /// The Host client, after making sure a retired child can receive the command. With
+    /// `allowRespawn`, a Pickle whose child was released or exited is respawned first through the
+    /// pool (which asks the Host); the Host holds the command while that child starts. Without it,
+    /// nothing spawns and read-only history stays with whoever owns it now.
     func connectedClient(for sessionId: String?, allowRespawn: Bool = true) async throws -> PickyAgentClient {
-        guard let sessionId else { return primaryClient }
-        guard let endpoint = pool.endpoint(for: sessionId) else {
-            guard allowRespawn else { return primaryClient }
-            if retiredChildSessionIds.contains(sessionId), let cwd = cachedCwdForRetiredChild(sessionId) {
-                return try await spawnChildClient(sessionId: sessionId, cwd: cwd)
-            }
-            if knownChildSessionIds.contains(sessionId) || retiredChildSessionIds.contains(sessionId) {
-                throw PickyAgentClientRouterError.missingChildEndpoint(sessionId: sessionId)
-            }
-            return primaryClient
+        guard let sessionId, allowRespawn, pool.endpoint(for: sessionId) == nil else { return primaryClient }
+        if retiredChildSessionIds.contains(sessionId), let cwd = cachedCwdForRetiredChild(sessionId) {
+            return try await spawnChildClient(sessionId: sessionId, cwd: cwd)
         }
-        if let cached = childClients[sessionId] { return cached }
-        let client = clientFactory.makeClient(endpoint: endpoint.url, token: endpoint.token)
-        childClients[sessionId] = client
-        startForwardingEvents(from: client, key: childEventKey(sessionId), forwardsLifecycleEvents: false)
-        await client.connect()
-        return client
+        if knownChildSessionIds.contains(sessionId) || retiredChildSessionIds.contains(sessionId) {
+            throw PickyAgentClientRouterError.missingChildEndpoint(sessionId: sessionId)
+        }
+        return primaryClient
     }
 
     private func cachedCwdForRetiredChild(_ sessionId: String) -> String? {
@@ -585,7 +565,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     }
 
     private func isChildEndpointReadyOrNotBooting(sessionId: String) -> Bool {
-        !bootingChildSessionIds.contains(sessionId) || pool.endpoint(for: sessionId) != nil || childClients[sessionId] != nil
+        !bootingChildSessionIds.contains(sessionId) || pool.endpoint(for: sessionId) != nil
     }
 
     private func drainPendingChildCommands(sessionId: String) async {
@@ -637,12 +617,13 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Spawn a child daemon for `sessionId` rooted at `cwd`, then return the per-child client.
-    /// Subsequent calls for the same session id return the cached client without re-spawning.
+    /// Asks the pool (and so the Host) for a child daemon for `sessionId` rooted at `cwd`, then
+    /// returns the Host client, which reaches that child through the Host's routing. A child that is
+    /// already running is not spawned again.
     func spawnChildClient(sessionId: String, cwd: String) async throws -> PickyAgentClient {
-        if let existing = childClients[sessionId] {
+        if pool.endpoint(for: sessionId) != nil {
             knownChildSessionIds.insert(sessionId)
-            return existing
+            return primaryClient
         }
         // A spawn must not start while the primary is writing this session's
         // stored metadata: the new child would hydrate the pre-rename record.
@@ -652,19 +633,13 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         advanceChildGeneration(for: sessionId)
         retiredChildSessionIds.remove(sessionId)
         bootingChildSessionIds.insert(sessionId)
-        let endpoint: PickyChildDaemonEndpoint
         do {
-            endpoint = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
+            _ = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
         } catch {
             bootingChildSessionIds.remove(sessionId)
             throw error
         }
-        projectionOwnership.assignChildOwnership(sessionID: sessionId, childOwnerKey: childEventKey(sessionId))
-        let client = clientFactory.makeClient(endpoint: endpoint.url, token: endpoint.token)
-        childClients[sessionId] = client
-        startForwardingEvents(from: client, key: childEventKey(sessionId), forwardsLifecycleEvents: false)
-        await client.connect()
-        return client
+        return primaryClient
     }
 
     func spawnManualPickleChildClient(sessionId: String, cwd: String) async throws -> any PickyAgentClient {
@@ -681,13 +656,13 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
                 notifyMainOnCompletion: preferences.notifyMainOnCompletionForNewPickles,
                 notifyMacOSOnCompletion: preferences.notifyMacOSOnCompletionForNewPickles
             )
-            let childClient = try await spawnChildClient(sessionId: sessionId, cwd: request.cwd)
+            let hostClient = try await spawnChildClient(sessionId: sessionId, cwd: request.cwd)
             let sessionCreated = Task { @MainActor [weak self] in
                 guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
                 try await self.waitForSessionUpdated(sessionId: sessionId, timeoutNanoseconds: 5_000_000_000)
             }
             do {
-                try await sendAfterCapabilityRegistration(command, on: childClient)
+                try await sendAfterCapabilityRegistration(command, on: hostClient)
                 try await sessionCreated.value
                 await completePickleHandoff(request, sessionId: sessionId)
             } catch {
@@ -733,15 +708,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Tear down the per-child client and ask the pool to kill the child daemon. Idempotent.
+    /// Marks the Pickle's child retired and asks the pool (and so the Host) to stop it. Idempotent.
     func releaseChild(sessionId: String) {
-        let wasChildSession = knownChildSessionIds.contains(sessionId) || childClients[sessionId] != nil || pool.endpoint(for: sessionId) != nil
-        let ownerKey = childEventKey(sessionId)
-        stopForwardingEvents(for: ownerKey)
-        invalidateProjectionBootstrapExpectation(ownerKey: ownerKey)
-        if let client = childClients.removeValue(forKey: sessionId) {
-            client.disconnect()
-        }
+        let wasChildSession = knownChildSessionIds.contains(sessionId) || pool.endpoint(for: sessionId) != nil
         let generation = currentChildGeneration(for: sessionId)
         failPendingChildCommands(sessionId: sessionId, generation: generation)
         bootingChildSessionIds.remove(sessionId)
@@ -776,7 +745,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         knownChildSessionIds.remove(sessionId)
         retiredChildSessionIds.insert(sessionId)
         retiredChildGenerations.insert(generation)
-        projectionOwnership.releaseChildToPrimary(sessionID: sessionId, childOwnerKey: childEventKey(sessionId))
     }
 
     private func failPendingChildCommands(sessionId: String, generation: ChildGeneration) {
@@ -816,23 +784,20 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     /// child is still running. The primary may only write such a session's
     /// metadata through the explicit stored-rename command.
     func isChildOwnedSession(_ sessionId: String) -> Bool {
-        knownChildSessionIds.contains(sessionId)
-            || retiredChildSessionIds.contains(sessionId)
-            || projectionOwnership.ownerKey(for: sessionId) == childEventKey(sessionId)
+        knownChildSessionIds.contains(sessionId) || retiredChildSessionIds.contains(sessionId)
     }
 
-    /// The live child websocket for a session, or nil when no child daemon is
+    /// The client that reaches a session's child, or nil when no child daemon is
     /// currently running it. Never spawns.
     func liveChildClient(for sessionId: String) -> PickyAgentClient? {
         guard pool.endpoint(for: sessionId) != nil, !retiredChildSessionIds.contains(sessionId) else { return nil }
-        return childClients[sessionId]
+        return primaryClient
     }
 
     /// Fails unless this session currently has no child daemon in any state:
     /// booting, ready, or terminating.
     func requireNoChildRuntime(sessionId: String) throws {
-        guard childClients[sessionId] == nil,
-              pool.endpoint(for: sessionId) == nil,
+        guard pool.endpoint(for: sessionId) == nil,
               !pool.activeChildSessionIds.contains(sessionId),
               !bootingChildSessionIds.contains(sessionId),
               !asyncOwnerControl.blocksInput(sessionID: sessionId) else {
@@ -925,18 +890,18 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Tear down every child. The primary client survives.
+    /// Release every child the pool holds. The connection survives.
     func releaseAllChildren() {
-        for sessionId in Array(childClients.keys) { releaseChild(sessionId: sessionId) }
+        for sessionId in Array(pool.activeChildSessionIds) { releaseChild(sessionId: sessionId) }
     }
 
-    private func childEventKey(_ sessionId: String) -> String { "child:\(sessionId)" }
-
-    private func startForwardingEvents(from client: PickyAgentClient, key: String, forwardsLifecycleEvents: Bool) {
-        guard eventTasks[key] == nil else { return }
-        clientEventKeys[ObjectIdentifier(client)] = key
-        capabilityRegistration.beginTrackingConnection(ownerKey: key)
-        eventTasks[key] = Task { [weak self] in
+    private func startForwardingEvents() {
+        guard eventTask == nil else { return }
+        eventLoopGeneration += 1
+        let generation = eventLoopGeneration
+        let client = primaryClient
+        capabilityRegistration.beginTrackingConnection(ownerKey: Self.connectionKey)
+        eventTask = Task { [weak self] in
             for await event in client.events {
                 guard let self else { return }
                 // `AsyncStream` ignores task cancellation, so a superseded
@@ -944,31 +909,23 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
                 // wakes up later. Without this it would register capabilities
                 // on a dead client and mark the shared owner key `.registered`,
                 // letting the live connection skip its own registration.
-                guard !Task.isCancelled, self.clientEventKeys[ObjectIdentifier(client)] == key else { return }
+                guard !Task.isCancelled, self.eventLoopGeneration == generation else { return }
                 switch event {
                 case .connected:
-                    await self.registerAppCapabilities(on: client, ownerKey: key)
+                    await self.registerAppCapabilities(on: client)
                 case .disconnected:
-                    self.invalidateProjectionBootstrapExpectation(ownerKey: key)
-                    self.capabilityRegistration.connectionDidDisconnect(ownerKey: key)
+                    self.projectionBootstrap.invalidateBootstrap()
+                    self.capabilityRegistration.connectionDidDisconnect(ownerKey: Self.connectionKey)
                 case .protocolEvent, .sessionProjectionBootstrapCompletion, .recoverableError:
                     break
                 }
-                if !forwardsLifecycleEvents {
-                    switch event {
-                    case .connected, .disconnected:
-                        continue
-                    default:
-                        break
-                    }
-                }
                 if case .protocolEvent(let envelope) = event {
-                    switch self.handleSessionProjectionBootstrapEvent(envelope.event, ownerKey: key) {
+                    switch self.handleSessionProjectionBootstrapEvent(envelope.event) {
                     case .consume:
                         continue
                     case .forwardAcceptedCompletion(let completion):
-                        if case .sessionProjectionBootstrapCompletion(let removedSessionIDs, let isPrimary) = completion {
-                            self.onSessionProjectionBootstrapCompletion?(removedSessionIDs, key, isPrimary)
+                        if case .sessionProjectionBootstrapCompletion(let removedSessionIDs) = completion {
+                            self.onSessionProjectionBootstrapCompletion?(removedSessionIDs)
                         }
                         self.broadcast(completion)
                         continue
@@ -982,7 +939,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
                     // regular fanout so subscribers (HUD viewModel) can also
                     // react if they want to.
                     if case .error(let errorEvent) = envelope.event {
-                        if let message = self.capabilityRegistration.handleRegistrationFailure(errorEvent, on: client, ownerKey: key) {
+                        if let message = self.capabilityRegistration.handleRegistrationFailure(errorEvent, on: client, ownerKey: Self.connectionKey) {
                             self.broadcast(.recoverableError(message))
                         }
                         self.dispatchPendingErrorHandler(errorEvent)
@@ -990,48 +947,48 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
                     if case .ack(let ackEvent) = envelope.event {
                         self.dispatchPendingAckHandler(ackEvent)
                     }
+                    if case .commandFanout(let fanout) = envelope.event {
+                        self.pendingFanoutHandlers[fanout.commandId]?(fanout.daemonCount)
+                    }
                     // Correlated owner replies for CLI-owned commands, including
                     // a rename the owner committed.
                     self.cliSessions.observe(envelope.event)
-                    if key == "primary" {
-                        switch envelope.event {
-                        case .pickleHandoffRequested(let request):
-                            Task { @MainActor [weak self] in
-                                await self?.handlePickleHandoffRequest(request)
-                            }
-                            continue
-                        case .externalEntryRequested(let request):
-                            Task { @MainActor [weak self] in
-                                await self?.handleExternalEntryRequest(request)
-                            }
-                            continue
-                        case .pushToTalkControlRequested(let request):
-                            Task { @MainActor [weak self] in
-                                await self?.handlePushToTalkControlRequest(request)
-                            }
-                            continue
-                        case .pickySettingsRequested(let request):
-                            Task { @MainActor [weak self] in
-                                await self?.handlePickySettingsRequest(request)
-                            }
-                            continue
-                        case .debugAppRequested(let request):
-                            Task { @MainActor [weak self] in await self?.debugChannel.handle(request) }
-                            continue
-                        case .dockGroupsRequested(let requestId):
-                            Task { @MainActor [weak self] in
-                                await self?.handleDockGroupsRequest(requestId: requestId)
-                            }
-                            continue
-                        default:
-                            break
+                    switch envelope.event {
+                    case .pickleHandoffRequested(let request):
+                        Task { @MainActor [weak self] in
+                            await self?.handlePickleHandoffRequest(request)
                         }
-                    }
-                    if case .pickleBridgeRequested(let request) = envelope.event {
+                        continue
+                    case .externalEntryRequested(let request):
+                        Task { @MainActor [weak self] in
+                            await self?.handleExternalEntryRequest(request)
+                        }
+                        continue
+                    case .pushToTalkControlRequested(let request):
+                        Task { @MainActor [weak self] in
+                            await self?.handlePushToTalkControlRequest(request)
+                        }
+                        continue
+                    case .pickySettingsRequested(let request):
+                        Task { @MainActor [weak self] in
+                            await self?.handlePickySettingsRequest(request)
+                        }
+                        continue
+                    case .debugAppRequested(let request):
+                        Task { @MainActor [weak self] in await self?.debugChannel.handle(request) }
+                        continue
+                    case .dockGroupsRequested(let requestId):
+                        Task { @MainActor [weak self] in
+                            await self?.handleDockGroupsRequest(requestId: requestId)
+                        }
+                        continue
+                    case .pickleBridgeRequested(let request):
                         Task { @MainActor [weak self, client] in
                             await self?.cliSessions.handleBridgeRequest(request, responseClient: client)
                         }
                         continue
+                    default:
+                        break
                     }
                 }
                 self.broadcast(event)
@@ -1053,7 +1010,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         handler(nil)
     }
 
-    func registerAppCapabilities(on client: PickyAgentClient, ownerKey: String) async {
+    func registerAppCapabilities(on client: PickyAgentClient) async {
+        let ownerKey = Self.connectionKey
         // `debugControl` carries `picky-debug` app actions and trace publication.
         var capabilities = ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
         if supportsSessionProjectionV2 {
@@ -1068,7 +1026,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
             profile: .desktop
         )
         if supportsSessionProjectionV2 {
-            projectionOwnership.beginBootstrap(ownerKey: ownerKey, bootstrapID: command.id)
+            projectionBootstrap.beginBootstrap(bootstrapID: command.id)
         }
         capabilityRegistration.beginRegistration(ownerKey: ownerKey, commandID: command.id)
         do {
@@ -1162,92 +1120,66 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         case forwardAcceptedCompletion(PickyClientEvent)
     }
 
-    /// Validates source/correlation synchronously, then forwards an accepted
+    /// Validates correlation synchronously, then forwards an accepted
     /// completion through the same subscriber stream that carries snapshots.
     /// This preserves daemon frame order at the ViewModel application seam.
-    private func handleSessionProjectionBootstrapEvent(
-        _ event: PickyEvent,
-        ownerKey: String
-    ) -> ProjectionBootstrapEventDisposition {
+    private func handleSessionProjectionBootstrapEvent(_ event: PickyEvent) -> ProjectionBootstrapEventDisposition {
         switch event {
         case .sessionProjectionSnapshot(let snapshot):
-            let isOwnChildSession = ownerKey.hasPrefix("child:") && ownerKey == childEventKey(snapshot.sessionId)
-            switch projectionOwnership.recordSnapshot(sessionID: snapshot.sessionId, epoch: snapshot.epoch, ownerKey: ownerKey, isOwnChildSession: isOwnChildSession) {
+            switch projectionBootstrap.recordSnapshot(sessionID: snapshot.sessionId, epoch: snapshot.epoch) {
             case .accepted:
-                if isOwnChildSession { bootingChildSessionIds.remove(snapshot.sessionId) }
-                onSessionProjectionSnapshotReceived?(ownerKey == PickyProjectionOwnershipLedger.primaryOwnerKey)
+                if pool.endpoint(for: snapshot.sessionId) != nil { bootingChildSessionIds.remove(snapshot.sessionId) }
+                onSessionProjectionSnapshotReceived?()
             case .epochMismatch:
-                logDiscardedProjectionBootstrapCompletion(ownerKey: ownerKey, reason: "snapshot epoch mismatch")
-            case .noCurrentBootstrap, .ownedElsewhere:
+                logDiscardedProjectionBootstrapCompletion(reason: "snapshot epoch mismatch")
+            case .noCurrentBootstrap:
                 break
             }
             return .forwardOriginal
         case .sessionProjectionBootstrapComplete(let completion):
-            let isPrimary = ownerKey == PickyProjectionOwnershipLedger.primaryOwnerKey
-            let outcome = projectionOwnership.acceptCompletion(
-                ownerKey: ownerKey,
+            switch projectionBootstrap.acceptCompletion(
                 bootstrapID: completion.bootstrapId,
                 epoch: completion.epoch,
                 membership: Set(completion.sessionIds),
-                childIsLive: isPrimary || childConnectionIsLive(ownerKey: ownerKey)
-            )
-            switch outcome {
+                partial: completion.partial
+            ) {
             case .discard(let reason):
-                logDiscardedProjectionBootstrapCompletion(ownerKey: ownerKey, reason: reason)
+                logDiscardedProjectionBootstrapCompletion(reason: reason)
                 return .consume
-            case .acceptedWithoutReconcile:
+            case .partial:
+                // The Host could not hear from every daemon, so its list may omit live sessions.
+                pickyAgentRouterLog("projection bootstrap completion is partial: nothing is pruned")
                 return .consume
             case .reconcile(let removedSessionIDs):
-                return .forwardAcceptedCompletion(.sessionProjectionBootstrapCompletion(
-                    removedSessionIDs: removedSessionIDs,
-                    isPrimary: isPrimary
-                ))
+                return .forwardAcceptedCompletion(.sessionProjectionBootstrapCompletion(removedSessionIDs: removedSessionIDs))
             }
         default:
             return .forwardOriginal
         }
     }
 
-    private func childConnectionIsLive(ownerKey: String) -> Bool {
-        guard let sessionID = ownerKey.split(separator: ":", maxSplits: 1).last.map(String.init) else { return false }
-        return childClients[sessionID] != nil && !retiredChildSessionIds.contains(sessionID)
+    private func logDiscardedProjectionBootstrapCompletion(reason: String) {
+        PickyLog.notice(.agentClient, prefix: "🔌 Picky agent client —", message: "discarded projection bootstrap completion reason=\(reason)")
     }
 
-    private func invalidateProjectionBootstrapExpectation(ownerKey: String) {
-        projectionOwnership.invalidateBootstrap(ownerKey: ownerKey)
-    }
-
-    private func logDiscardedProjectionBootstrapCompletion(ownerKey: String, reason: String) {
-        PickyLog.notice(.agentClient, prefix: "🔌 Picky agent client —", message: "discarded projection bootstrap completion owner=\(ownerKey) reason=\(reason)")
-    }
-
-    /// Drops and re-establishes the connection that owns `sessionID`'s
-    /// projection. Its bootstrap snapshots re-seed every cursor on that
-    /// connection, which is the only repair that does not depend on the daemon
-    /// answering a per-session recovery request.
+    /// Drops and re-establishes the app's connection to the Host. Its bootstrap snapshots re-seed
+    /// every cursor, which is the only repair that does not depend on the daemon answering a
+    /// per-session recovery request. A session's owner is the Host's to decide, so the whole
+    /// connection is the smallest unit that can be repaired.
     ///
-    /// Debounced per connection: one stalled session must not let a burst of
-    /// sibling stalls tear the same socket down repeatedly.
+    /// Debounced: one stalled session must not let a burst of sibling stalls tear the same socket
+    /// down repeatedly.
     func reconnectProjectionOwner(sessionID: String) {
-        let ownerKey = projectionOwnership.ownerKey(for: sessionID)
-        let client: PickyAgentClient? = ownerKey == PickyProjectionOwnershipLedger.primaryOwnerKey ? primaryClient : childClients[sessionID]
-        guard let client else { return }
         let now = Date()
-        if let last = lastProjectionOwnerReconnects[ownerKey], now.timeIntervalSince(last) < Self.projectionOwnerReconnectDebounce {
-            pickyAgentRouterLog("projection owner reconnect debounced owner=\(ownerKey) session=\(sessionID)")
+        if let last = lastProjectionOwnerReconnect, now.timeIntervalSince(last) < Self.projectionOwnerReconnectDebounce {
+            pickyAgentRouterLog("projection reconnect debounced session=\(sessionID)")
             return
         }
-        lastProjectionOwnerReconnects[ownerKey] = now
-        pickyAgentRouterLog("projection owner reconnect owner=\(ownerKey) session=\(sessionID)")
+        lastProjectionOwnerReconnect = now
+        pickyAgentRouterLog("projection reconnect session=\(sessionID)")
+        let client = primaryClient
         client.disconnect()
         Task { @MainActor in await client.connect() }
-    }
-
-    private func stopForwardingEvents(for key: String) {
-        eventTasks[key]?.cancel()
-        eventTasks[key] = nil
-        clientEventKeys = clientEventKeys.filter { $0.value != key }
-        capabilityRegistration.discard(ownerKey: key)
     }
 }
 

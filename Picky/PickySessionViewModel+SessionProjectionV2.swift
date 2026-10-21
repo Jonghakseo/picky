@@ -130,12 +130,10 @@ extension PickySessionListViewModel {
         sessionProjectionTransitions.publish(snapshot: snapshot, applied: card)
     }
 
-    /// Source identity is retained only at the router boundary. This hook is
-    /// deliberately invoked from its primary-only callback rather than from
-    /// source-free projection application, so child snapshots cannot mask a
-    /// stalled primary bootstrap.
-    func handleSessionProjectionSnapshotReceived(isPrimary: Bool) {
-        guard isPrimary else { return }
+    /// Invoked from the router's snapshot callback rather than from
+    /// source-free projection application, so only a snapshot that belongs to
+    /// the current bootstrap ends the initial loading state.
+    func handleSessionProjectionSnapshotReceived() {
         disarmInitialSnapshotWatchdog()
         isLoadingInitialSessionSnapshot = false
     }

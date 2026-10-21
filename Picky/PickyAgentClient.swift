@@ -209,9 +209,10 @@ enum PickyClientEvent: Equatable {
     case disconnected
     case protocolEvent(PickyEventEnvelope)
     /// Router-validated v2 membership cutover. This is an app-internal event,
-    /// deliberately distinct from the daemon protocol event whose source and
-    /// bootstrap correlation have already been consumed by the router.
-    case sessionProjectionBootstrapCompletion(removedSessionIDs: Set<String>, isPrimary: Bool)
+    /// deliberately distinct from the daemon protocol event whose bootstrap
+    /// correlation has already been consumed by the router. The Host's
+    /// completion is authoritative for the whole session list.
+    case sessionProjectionBootstrapCompletion(removedSessionIDs: Set<String>)
     case recoverableError(String)
 }
 

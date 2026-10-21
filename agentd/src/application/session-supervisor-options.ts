@@ -43,6 +43,11 @@ export interface SessionSupervisorOptions {
   // whatever its status or background work, through the explicit delete path.
   // Defaults to true; the app passes false when the user turns the setting off.
   purgeStaleArchivedSessions?: boolean;
+  /**
+   * Primary only: sessions whose Pickle child was alive when the Host started this primary. They belong to that
+   * child, so `load()` neither consolidates, loads, nor writes them, and the primary does not know them.
+   */
+  liveChildSessionIds?: ReadonlySet<string>;
   // Defaults to 1s; tests may lower it to avoid waiting on real-time intervals.
   userBashLiveUpdateIntervalMs?: number;
   // Idle window before a threshold-triggered in-place main compaction runs. Defaults to

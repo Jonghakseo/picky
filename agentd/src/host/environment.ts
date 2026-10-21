@@ -20,6 +20,15 @@ export interface ChildEnvironmentRequest {
   launch: PickleDaemonLaunch;
 }
 
+/**
+ * Set by the Host on the primary it starts, never read by a child: the ids of every Pickle child that is alive
+ * when the primary starts (spawned or adopted, including one still starting), as a JSON array of strings, for
+ * example `["pickle-a","pickle-b"]`; `[]` when there is none. The primary does not load, consolidate, or write
+ * those sessions (their child owns the files), so it does not know them, like a session a child creates after
+ * the primary started. A value that is not a JSON array of strings stops the primary at startup.
+ */
+export const LIVE_CHILD_SESSION_IDS_ENV = "PICKY_AGENTD_LIVE_CHILD_SESSION_IDS";
+
 const CHILD_REMOVED_KEYS = [
   "PICKY_AGENTD_PRIMARY_URL",
   // Children always bind an OS-assigned port and never run main-agent code.

@@ -1,4 +1,4 @@
-import { buildChildEnvironment, type PickleDaemonLaunch } from "./environment.js";
+import { buildChildEnvironment, LIVE_CHILD_SESSION_IDS_ENV, type PickleDaemonLaunch } from "./environment.js";
 import type { LogField } from "../local-log.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
 import type { RegistryEntry, RegistryState } from "./registry.js";
@@ -129,6 +129,9 @@ interface PrimaryRecord {
   killTimer?: NodeJS.Timeout;
   exited: Promise<void>;
   markExited: () => void;
+  /** Settles when the primary reports ready (its sessions are loaded by then) or exits, whichever comes first. */
+  settled: Promise<void>;
+  markSettled: () => void;
 }
 
 /**
@@ -169,14 +172,22 @@ export class HostSupervisor {
    * free port: the port the app configured belongs to the Host, which is what clients connect to.
    * It is recorded at once, without a port until it reports ready, and prints its own ready line to
    * the Host's stdout.
+   *
+   * It is told which children are alive (`LIVE_CHILD_SESSION_IDS_ENV`) and leaves their sessions alone. A child
+   * spawned after this call is not in that list, so `spawnPickleDaemon` holds its requests until the primary
+   * has loaded its sessions: no child starts between computing the list and the primary's load.
    */
   startPrimary(): void {
     if (this.primary) return;
-    const processHandle = this.options.launcher.spawn({ env: this.daemonEnvironment({ ...this.options.baseEnvironment, PICKY_AGENTD_PORT: "0" }) });
+    const liveChildSessionIds = JSON.stringify([...this.children.keys()]);
+    const processHandle = this.options.launcher.spawn({
+      env: this.daemonEnvironment({ ...this.options.baseEnvironment, PICKY_AGENTD_PORT: "0", [LIVE_CHILD_SESSION_IDS_ENV]: liveChildSessionIds }),
+    });
     const record = this.trackPrimary(processHandle);
     processHandle.onReady((port) => {
       record.port = port;
       record.ready = true;
+      record.markSettled();
       this.persist();
       this.options.log?.("primary ready", { pid: processHandle.pid, port });
       this.options.onPrimaryReady?.(port);
@@ -203,9 +214,12 @@ export class HostSupervisor {
   private trackPrimary(processHandle: DaemonProcess): PrimaryRecord {
     let markExited!: () => void;
     const exited = new Promise<void>((resolve) => { markExited = resolve; });
-    const record: PrimaryRecord = { process: processHandle, ready: false, stopping: false, exited, markExited };
+    let markSettled!: () => void;
+    const settled = new Promise<void>((resolve) => { markSettled = resolve; });
+    const record: PrimaryRecord = { process: processHandle, ready: false, stopping: false, exited, markExited, settled, markSettled };
     this.primary = record;
     processHandle.onExit((exit) => {
+      record.markSettled();
       if (record.killTimer) clearTimeout(record.killTimer);
       if (this.primary === record) this.primary = undefined;
       this.persist();
@@ -250,8 +264,38 @@ export class HostSupervisor {
     this.options.log?.("unready daemon terminated", { role: entry.role, pid: entry.pid });
   }
 
-  /** Resolves when the child reports ready. At most one live child per session id. */
+  /**
+   * Resolves when the child reports ready. At most one live child per session id. While a primary the Host started
+   * has not reported ready it is still loading sessions without knowing this child, so the request is held and then
+   * served, not failed. An adopted primary, or none, holds nothing.
+   *
+   * A request has one deadline, `spawnTimeoutMs` from its arrival, shared by the wait for that primary and the
+   * child's own start. It therefore always ends before the app's spawn timeout (40 s,
+   * `PickyHostClient.Configuration.spawnTimeout`), so a child is never started after the app has stopped waiting for
+   * it, and a request made while the primary loads at launch (about 12 to 15 s) still leaves the child time to start.
+   */
   spawnPickleDaemon(request: SpawnPickleDaemonRequest): Promise<{ generation: number; port: number }> {
+    const deadline = Date.now() + this.spawnTimeoutMs;
+    const primary = this.primary;
+    if (!this.shuttingDown && primary && !primary.ready) {
+      return this.holdForPrimaryLoad(primary, deadline).then(() => this.startChild(request, deadline));
+    }
+    return this.startChild(request, deadline);
+  }
+
+  private async holdForPrimaryLoad(primary: PrimaryRecord, deadline: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<"expired">((resolve) => { timer = setTimeout(() => resolve("expired"), Math.max(0, deadline - Date.now())); });
+    const outcome = await Promise.race([primary.settled.then(() => "settled" as const), expired]);
+    clearTimeout(timer);
+    if (outcome === "expired") {
+      const seconds = this.spawnTimeoutMs / 1000;
+      throw new HostError("pickleDaemonSpawnTimeout", `The primary daemon was not ready within ${Math.round(seconds)}s, so no child daemon was started.`, { timeoutSeconds: seconds });
+    }
+    if (!primary.ready && !this.shuttingDown) throw new HostError("pickleDaemonSpawnFailed", "The primary daemon exited before it was ready, so no child daemon was started.");
+  }
+
+  private startChild(request: SpawnPickleDaemonRequest, deadline: number): Promise<{ generation: number; port: number }> {
     if (this.shuttingDown) return Promise.reject(new HostError("hostShuttingDown", "The Host is shutting down."));
     if (this.children.has(request.sessionId)) {
       return Promise.reject(new HostError("pickleDaemonAlreadyRunning", `Child daemon for ${request.sessionId} is already running.`));
@@ -268,7 +312,7 @@ export class HostSupervisor {
       const timer = setTimeout(() => {
         record.failure = new HostError("pickleDaemonSpawnTimeout", `Child daemon for ${request.sessionId} was not ready within ${Math.round(this.spawnTimeoutMs / 1000)}s.`, { timeoutSeconds: this.spawnTimeoutMs / 1000 });
         this.requestStop(record);
-      }, this.spawnTimeoutMs);
+      }, Math.max(0, deadline - Date.now()));
       record.pendingSpawn = { resolve, reject, timer };
       record.process.onReady((port) => {
         if (record.phase === "starting") this.markReady(record, port);

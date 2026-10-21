@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { prefixedUserInputFromLogLine } from "./domain/log-prefixes.js";
+import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
 import { isTerminalStatus } from "./domain/session-status.js";
 import { buildToolResultPreview } from "./domain/tool-result-preview.js";
 import { PickyAgentSessionSchema, PickyMainAgentStateSchema, type PickyAgentSession, type PickyMainAgentState, type PickyToolActivity } from "./protocol.js";
 import { KeyedSerialQueue } from "./domain/keyed-serial-queue.js";
+import { logAgentd } from "./local-log.js";
 
 export const ORPHANED_CHILD_SESSION_RECOVERY_LOG = "orphaned child Pickle session recovered from scoped metadata";
 export const ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY = "Child Pickle daemon is not attached after Picky restart; send a follow-up or steer message to continue.";
@@ -28,9 +30,36 @@ interface SessionStoreOptions {
   // When set, the store reads/writes session JSON under `sessions/<scopeSessionId>/` instead
   // of the shared `sessions/` directory. Phase 1 of the per-Pickle agentd plan uses this to
   // isolate each child daemon's metadata so concurrent processes do not race on writes in
-  // the shared root. Primary daemons leave it unset and retain the legacy flat layout.
+  // the shared root. Primary daemons leave it unset: they write a session in place, which is the
+  // scoped file when the session has one and the legacy flat file otherwise.
   scopeSessionId?: string;
 }
+
+/** What `consolidateFlatCopies` did for one session that had a flat copy next to a scoped home. */
+export interface FlatCopyConsolidation {
+  readonly sessionId: string;
+  readonly outcome: "kept-scoped" | "promoted-flat" | "moved-flat-into-scoped" | "left-in-place" | "skipped-running";
+  readonly reason: string;
+  /** Where the flat copy was moved, when it was. */
+  readonly backupPath?: string;
+  /** The errno code of a failed step. Kept apart from `reason` so the log line stays free of paths and messages. */
+  readonly errorCode?: string;
+}
+
+export interface FlatCopyConsolidationOptions {
+  /**
+   * Sessions whose child daemon is running; their files are not touched. The primary gets the Host's
+   * list of live children (`PICKY_AGENTD_LIVE_CHILD_SESSION_IDS`) when the Host starts it: a primary that
+   * restarts inside an app run finds children still alive, and a child owns its session's files.
+   */
+  readonly skipSessionIds?: ReadonlySet<string>;
+  readonly now?: Date;
+  /** One call per session. Defaults to one scalar-only line in the daemon log. */
+  readonly log?: (result: FlatCopyConsolidation) => void;
+}
+
+/** Folder under the app support root (never inside `sessions/`) that receives retired flat copies. */
+export const FLAT_COPY_BACKUP_PREFIX = "sessions-pre-2c-";
 
 export class SessionStore {
   private readonly sessionsDir: string;
@@ -65,14 +94,32 @@ export class SessionStore {
       throw new Error(`SessionStore scoped to ${this.scopeSessionId} cannot save session ${sessionId}`);
     }
     if (this.adoptedScopedSessions.has(sessionId)) throw new Error(`Session ${sessionId} requires its owning child daemon for further writes`);
-    await this.persistValueAtPath(join(this.sessionsDir, `${safeName(sessionId)}.json`), value);
+    await this.persistValueAtPath(await this.homePath(sessionId), value);
+  }
+
+  /**
+   * One home per session. A scoped store always writes its own `sessions/<id>/<id>.json`. The primary
+   * writes there too when that folder exists, so a Pickle that has a child home never grows a second,
+   * flat copy next to it; a session without a scoped home keeps the flat file. This choice is also the
+   * guard: the primary cannot reach `sessions/<id>.json` while `sessions/<id>/` exists.
+   */
+  private async homePath(sessionId: string): Promise<string> {
+    const safe = safeName(sessionId);
+    const flatPath = join(this.sessionsDir, `${safe}.json`);
+    if (this.scopeSessionId || !safe || safe === "." || safe === "..") return flatPath;
+    const scopedDirectory = join(this.sessionsDir, safe);
+    return (await stat(scopedDirectory).then((info) => info.isDirectory(), () => false)) ? join(scopedDirectory, `${safe}.json`) : flatPath;
   }
 
   private async persistValueAtPath(targetPath: string, value: unknown): Promise<void> {
+    await this.persistTextAtPath(targetPath, JSON.stringify(value, null, 2));
+  }
+
+  private async persistTextAtPath(targetPath: string, text: string): Promise<void> {
     const directory = dirname(targetPath);
     await mkdir(directory, { recursive: true });
     const tempPath = join(directory, `.${safeName(basename(targetPath))}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`);
-    await writeFileAtomically(tempPath, targetPath, JSON.stringify(value, null, 2));
+    await writeFileAtomically(tempPath, targetPath, text);
   }
 
   async deleteSession(sessionId: string): Promise<void> {
@@ -91,7 +138,59 @@ export class SessionStore {
     const nestedDir = join(this.sessionsDir, safe);
     await rm(jsonPath, { force: true });
     await rm(nestedDir, { recursive: true, force: true });
+    await this.removeFromBackups(safe);
     this.adoptedScopedSessions.delete(sessionId);
+  }
+
+  /**
+   * A permanently deleted session must leave no copy behind, so the retired flat copies in
+   * `backups/sessions-pre-2c-*` go with it (a name taken in a backup folder gets a suffix, which goes too).
+   */
+  private async removeFromBackups(safe: string): Promise<void> {
+    for (const folder of await this.flatCopyBackupFolders()) {
+      let names: string[];
+      try {
+        names = await readdir(folder);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        if (name === `${safe}.json` || name.startsWith(`${safe}.json.`)) await rm(join(folder, name), { force: true });
+      }
+    }
+  }
+
+  private async flatCopyBackupFolders(): Promise<string[]> {
+    const root = join(this.appSupportDir, "backups");
+    try {
+      return (await readdir(root, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() && backupFolderDate(entry.name) !== undefined)
+        .map((entry) => join(root, entry.name));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Removes whole `sessions-pre-2c-<date>` backup folders older than `CORRUPT_COPY_RETENTION_DAYS` (counted from the
+   * end of the date in the name). The backups exist only to undo a bad consolidation; after that window they are copies of
+   * Pickles the user may have deleted since. Scoped (child) stores skip this.
+   */
+  async pruneFlatCopyBackups(now: number = Date.now()): Promise<string[]> {
+    if (this.scopeSessionId) return [];
+    const removed: string[] = [];
+    for (const folder of await this.flatCopyBackupFolders()) {
+      const date = backupFolderDate(basename(folder));
+      // The folder holds copies made at any time of its UTC day, so the window counts from the day's end.
+      if (date === undefined || now - (date + 24 * 60 * 60 * 1000) < CORRUPT_COPY_RETENTION_MS) continue;
+      try {
+        await rm(folder, { recursive: true, force: true });
+        removed.push(folder);
+      } catch (error) {
+        console.warn(`Could not remove old session backup ${folder}: ${messageOf(error)}`);
+      }
+    }
+    return removed;
   }
 
   async saveMainAgentState(state: PickyMainAgentState): Promise<void> {
@@ -210,7 +309,97 @@ export class SessionStore {
     return removed;
   }
 
-  async loadAll(): Promise<PickyAgentSession[]> {
+  /**
+   * One-time cleanup of sessions that have a flat copy next to a scoped home, the pairs older primaries
+   * left behind. Run by the primary before `loadAll`; idempotent, and safe to interrupt: the winner is
+   * written to the scoped path first (atomically) and only then is the flat copy moved out, so a crash
+   * in between leaves two identical copies that the next run finishes without losing either.
+   *
+   * The copy to keep is the one whose release evidence is intact (`hasQuiescentReleasedAsyncOwner`),
+   * otherwise the newer `updatedAt`, and on a tie the scoped file. The flat copy goes to
+   * `<appSupport>/backups/sessions-pre-2c-<UTC date>/`, outside `sessions/`, so neither this nor an
+   * older Picky reads it as a session. A file that cannot be read leaves both copies where they are.
+   * It first prunes the backup folders past their retention (`pruneFlatCopyBackups`), so one startup call covers both.
+   */
+  async consolidateFlatCopies(options: FlatCopyConsolidationOptions = {}): Promise<FlatCopyConsolidation[]> {
+    if (this.scopeSessionId) return [];
+    await this.pruneFlatCopyBackups((options.now ?? new Date()).getTime()).catch(() => []);
+    let entries: Dirent[];
+    try {
+      entries = await readdir(this.sessionsDir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    const directories = new Set(entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name));
+    const backupDirectory = join(this.appSupportDir, "backups", `${FLAT_COPY_BACKUP_PREFIX}${(options.now ?? new Date()).toISOString().slice(0, 10)}`);
+    const skipped = skippedNames(options.skipSessionIds);
+    const results: FlatCopyConsolidation[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || entry.name.startsWith(".") || !entry.name.endsWith(".json")) continue;
+      const name = entry.name.slice(0, -".json".length);
+      if (!directories.has(name)) continue;
+      const result = await this.consolidateOne(name, backupDirectory, skipped.has(name)).catch((error: unknown): FlatCopyConsolidation => ({
+        sessionId: name,
+        outcome: "left-in-place",
+        reason: "cleanup failed unexpectedly; nothing is known to have moved",
+        errorCode: errorCodeOf(error),
+      }));
+      results.push(result);
+      (options.log ?? logConsolidation)(result);
+    }
+    return results;
+  }
+
+  private async consolidateOne(name: string, backupDirectory: string, skip: boolean): Promise<FlatCopyConsolidation> {
+    if (skip) return { sessionId: name, outcome: "skipped-running", reason: "its child daemon is running" };
+    const flatPath = join(this.sessionsDir, `${name}.json`);
+    const scopedPath = join(this.sessionsDir, name, `${name}.json`);
+    const flat = await readSessionCopy(flatPath, name);
+    const scoped = await readSessionCopy(scopedPath, name);
+    if (flat === "missing") return { sessionId: name, outcome: "left-in-place", reason: "flat copy disappeared while reading, nothing to do" };
+    if (flat === "unreadable" || scoped === "unreadable") {
+      return { sessionId: name, outcome: "left-in-place", reason: `${flat === "unreadable" ? "flat" : "scoped"} copy is unreadable, both copies left in place` };
+    }
+    if (scoped === "missing") {
+      try {
+        await rename(flatPath, scopedPath);
+      } catch (error) {
+        return { sessionId: name, outcome: "left-in-place", reason: "could not move the flat copy into the scoped folder, it stays where it was", errorCode: errorCodeOf(error) };
+      }
+      return { sessionId: name, outcome: "moved-flat-into-scoped", reason: "scoped folder had no session file" };
+    }
+    const flatIntact = hasQuiescentReleasedAsyncOwner(flat.session);
+    const scopedIntact = hasQuiescentReleasedAsyncOwner(scoped.session);
+    const order = flat.session.updatedAt.localeCompare(scoped.session.updatedAt);
+    const flatWins = flatIntact !== scopedIntact ? flatIntact : order > 0;
+    const reason = flatIntact !== scopedIntact
+      ? `${flatWins ? "flat" : "scoped"} copy has intact release evidence`
+      : order === 0 ? "same updatedAt, scoped copy kept" : `${flatWins ? "flat" : "scoped"} copy is newer`;
+    if (flatWins) {
+      try {
+        await this.persistTextAtPath(scopedPath, flat.text);
+      } catch (error) {
+        return { sessionId: name, outcome: "left-in-place", reason: `${reason}, but writing it to the scoped file failed; both copies are unchanged`, errorCode: errorCodeOf(error) };
+      }
+    }
+    let backupPath: string;
+    try {
+      backupPath = await moveAside(flatPath, backupDirectory);
+    } catch (error) {
+      // The winner is in place; only the flat copy could not be moved out, and the next start retries (same updatedAt, scoped kept).
+      return {
+        sessionId: name,
+        outcome: "left-in-place",
+        reason: `${reason}${flatWins ? ", written to the scoped file" : ""}, but moving the flat copy to backups failed; the flat copy is still in sessions/ and the next start retries`,
+        errorCode: errorCodeOf(error),
+      };
+    }
+    return { sessionId: name, outcome: flatWins ? "promoted-flat" : "kept-scoped", reason, backupPath };
+  }
+
+  /** `skipSessionIds`: sessions a running child owns; neither their flat file nor their folder is read, migrated, or quarantined. */
+  async loadAll(options: { skipSessionIds?: ReadonlySet<string> } = {}): Promise<PickyAgentSession[]> {
+    const skipped = skippedNames(options.skipSessionIds);
     let entries: Dirent[];
     try {
       entries = await readdir(this.sessionsDir, { withFileTypes: true });
@@ -221,14 +410,14 @@ export class SessionStore {
 
     const flatSessions = await Promise.all(
       entries
-        .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".json") && !skipped.has(entry.name.slice(0, -".json".length)))
         .map(async (entry) => this.loadOne(join(this.sessionsDir, entry.name))),
     );
     const nestedSessions = this.scopeSessionId
       ? []
       : await Promise.all(
           entries
-            .filter((entry) => entry.isDirectory())
+            .filter((entry) => entry.isDirectory() && !skipped.has(entry.name))
             .map(async (entry) => this.loadNestedSession(entry.name)),
         );
     return dedupeLatestSessions([...flatSessions, ...nestedSessions])
@@ -330,6 +519,51 @@ async function quarantineCorruptFile(filePath: string): Promise<void> {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     console.warn(`Could not preserve unreadable Picky file ${filePath}: ${messageOf(error)}`);
   }
+}
+
+/** The on-disk names (`safeName`) of the sessions to leave alone. */
+function skippedNames(ids: ReadonlySet<string> | undefined): ReadonlySet<string> {
+  return new Set([...(ids ?? [])].map(safeName));
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException).code;
+}
+
+/** The UTC date (ms) in a `sessions-pre-2c-<yyyy-mm-dd>` folder name, or undefined for any other name. */
+function backupFolderDate(name: string): number | undefined {
+  const match = new RegExp(`^${FLAT_COPY_BACKUP_PREFIX}(\\d{4}-\\d{2}-\\d{2})$`).exec(name);
+  const time = match ? Date.parse(`${match[1]}T00:00:00.000Z`) : Number.NaN;
+  return Number.isNaN(time) ? undefined : time;
+}
+
+function logConsolidation(result: FlatCopyConsolidation): void {
+  logAgentd("session copy consolidated", { sessionId: result.sessionId, outcome: result.outcome, reason: result.reason, errorCode: result.errorCode });
+}
+
+/** One readable session file: its parsed session and the exact text, which is what gets copied. */
+async function readSessionCopy(path: string, name: string): Promise<{ session: PickyAgentSession; text: string } | "missing" | "unreadable"> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable";
+  }
+  try {
+    const parsed = PickyAgentSessionSchema.safeParse(migrateLegacySession(JSON.parse(text)).value);
+    return parsed.success && safeName(parsed.data.id) === name ? { session: parsed.data, text } : "unreadable";
+  } catch {
+    return "unreadable";
+  }
+}
+
+/** Moves a file into `directory` under its own name, or a unique one when that name is taken. */
+async function moveAside(path: string, directory: string): Promise<string> {
+  await mkdir(directory, { recursive: true });
+  let target = join(directory, basename(path));
+  if (await stat(target).then(() => true, () => false)) target = `${target}.${Date.now()}-${randomUUID().slice(0, 8)}`;
+  await rename(path, target);
+  return target;
 }
 
 function dedupeLatestSessions(sessions: Array<PickyAgentSession | undefined>): PickyAgentSession[] {

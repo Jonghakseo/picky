@@ -373,19 +373,10 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
                 commit = try await commitRenameThroughPrimary(rename, sessionId: sessionId)
             }
         } else if host.isChildOwnedSession(sessionId) {
-            do {
-                commit = try await commitRenameThroughPrimary(
-                    PickyCommandEnvelope(type: .renameStoredPickle, sessionId: sessionId, title: normalized),
-                    sessionId: sessionId
-                )
-            } catch is StoredRenameRefused {
-                // The Host started the Pickle's child again since the app released it (it does for any command),
-                // and a child that runs writes its own session: the rename goes through its owner.
-                commit = try await commitRenameThroughOwner(
-                    PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized),
-                    on: host.primaryClient
-                )
-            }
+            commit = try await commitRenameThroughPrimary(
+                PickyCommandEnvelope(type: .renameStoredPickle, sessionId: sessionId, title: normalized),
+                sessionId: sessionId
+            )
         } else {
             commit = try await commitRenameThroughPrimary(
                 PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized),
@@ -498,7 +489,6 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// A rejection the owner sent for this exact command is the only definitive
     /// "nothing was written" after dispatch.
     private static func isDefinitiveRejection(_ error: Error) -> Bool {
-        if error is StoredRenameRefused { return true }
         if case .bridgeCommandRejected = error as? PickyAgentClientRouterError { return true }
         return false
     }
@@ -544,17 +534,9 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     ) async throws {
         guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
         if let rejection = try await host.sendAwaitingError(command, timeout: timeout, requireAcknowledgement: true, on: client) {
-            if rejection.code == Self.sessionRuntimeActiveCode { throw StoredRenameRefused() }
             throw PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)
         }
     }
-
-    /// The Host's error code for a stored rename it refused because a child daemon is starting, running, or
-    /// exiting for the session (agentd/src/host/session-relay.ts).
-    static let sessionRuntimeActiveCode = "sessionRuntimeActive"
-
-    /// That refusal. Nothing was written, so the rename gate is released and the caller renames through the owner.
-    private struct StoredRenameRefused: Error {}
 
     /// Blocks until the app's projection reaches the revision the owner
     /// committed. A commit the app cannot observe is reported as unconfirmed:

@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
+import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
+import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { FANOUT_COMMAND_TYPES, commandSessionId, routesToPrimary } from "./command-routing.js";
 import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
@@ -15,7 +18,12 @@ export interface RelayClient {
 export interface RelayTiming {
   /** The upstream a command needs is between sockets while its daemon lives. */
   linkDownHoldMs: number;
-  /** A child for the command's session is still starting. */
+  /**
+   * A child for the command's session is still starting. It covers the whole handover: the primary's lend (bounded by
+   * `DEFAULT_LEND_TIMEOUT_MS`) and the child's start (bounded by the supervisor's spawn deadline), plus a margin for the
+   * child to report the session. The app's follow-up confirmation window is 45 s (30 s rejection window plus 15 s delivery
+   * allowance, `PickyComposerSender`), so the hold ends before the app gives up on the message.
+   */
   childStartingHoldMs: number;
   /** An upstream that has not completed a client's bootstrap by now no longer holds it up. */
   bootstrapTimeoutMs: number;
@@ -32,7 +40,7 @@ export interface RelayTiming {
 
 export const DEFAULT_RELAY_TIMING: RelayTiming = {
   linkDownHoldMs: 10_000,
-  childStartingHoldMs: 35_000,
+  childStartingHoldMs: DEFAULT_LEND_TIMEOUT_MS + DEFAULT_SPAWN_TIMEOUT_MS + 5_000,
   bootstrapTimeoutMs: 30_000,
   releaseExitGraceMs: 3_000,
   releaseKillGraceMs: 1_500,
@@ -46,9 +54,10 @@ const BACKPRESSURE_CLOSE_CODE = 1013;
 const MAX_REMEMBERED_REQUESTS = 1_024;
 const SESSION_DELETE_COMMAND = "deleteSession";
 const RELEASE_COMMIT_COMMAND = "commitRuntimeRelease";
-const STORED_RENAME_COMMAND = "renameStoredPickle";
-/** The error code of a stored rename refused because a child daemon is running the session (the sender renames through the owner). */
-export const SESSION_RUNTIME_ACTIVE_CODE = "sessionRuntimeActive";
+const WAIT_COMMAND = "awaitPickleSessionTerminal";
+const WAIT_ANSWER_EVENT = "pickleSessionUpdated";
+/** The error code of a lease command a client sent: only the Host moves a session's write lease. */
+export const HOST_ONLY_COMMAND_CODE = "hostOnlyCommand";
 
 export type MembershipRemovalOrigin = "fanout" | "rebootstrap";
 
@@ -134,6 +143,21 @@ interface PendingDeletion {
 }
 
 /**
+ * A client's `awaitPickleSessionTerminal`: the daemon that holds the session's lease answers once the session reaches a
+ * final status. When the lease moves the relay sends the same command to the new holder and forwards only the first answer.
+ */
+interface PendingWait {
+  frame: Frame;
+  text: string;
+  sessionId: string;
+  /** The daemon the command was last sent to. */
+  daemon: DaemonId;
+  /** Acks seen for this command id: the first one is the client's, the re-sent copies' are swallowed. */
+  acks: number;
+  answered: boolean;
+}
+
+/**
  * A client's `commitRuntimeRelease` for a session whose owner is a child, waiting for that child. Its ack
  * is held until the child's process has exited, so the client learns of the release only once nothing of
  * the child can still write its session file.
@@ -178,6 +202,7 @@ export class SessionRelay {
   private readonly requestOrigins = new Map<string, DaemonId>();
   private readonly pendingDeletions = new Map<string, PendingDeletion>();
   private readonly pendingCommits = new Map<string, PendingCommit>();
+  private readonly waits = new Map<string, PendingWait>();
   private held: HeldCommand[] = [];
   private stopped = false;
 
@@ -201,6 +226,7 @@ export class SessionRelay {
     this.pendingAcks.clear();
     this.pendingDeletions.clear();
     this.pendingCommits.clear();
+    this.waits.clear();
   }
 
   /** Closes the client's connection with the membership-changed code, so it bootstraps again. */
@@ -250,6 +276,11 @@ export class SessionRelay {
   }
 
   private dispatch(frame: Frame, text: string): void {
+    if (HOST_ONLY_COMMAND_TYPES.has(frame.type as string)) {
+      // Lease commands are the Host's own. A client that could send them could make the primary stop writing a session.
+      this.sendError(typeof frame.id === "string" ? frame.id : undefined, HOST_ONLY_COMMAND_CODE, `${String(frame.type)} is sent by the Host only.`);
+      return;
+    }
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
   }
 
@@ -280,6 +311,7 @@ export class SessionRelay {
     }
     this.rememberDeletion(frame, route.entry);
     this.rememberCommit(frame, route.entry);
+    this.rememberWait(frame, text, route.entry);
     route.entry.link.send(text);
   }
 
@@ -301,12 +333,7 @@ export class SessionRelay {
     }
     if (FANOUT_COMMAND_TYPES.has(type)) return this.fanoutRoute();
     const sessionId = commandSessionId(frame);
-    if (sessionId !== undefined && !routesToPrimary(type)) return this.sessionRoute(sessionId, type, fresh);
-    // The primary writes a child's stored session only while no child runs; a child that is starting, running, or
-    // exiting writes it itself, so the offline rename is refused and the sender uses the owner route instead.
-    if (type === STORED_RENAME_COMMAND && sessionId !== undefined && this.options.topology.hasChildRuntime(sessionId)) {
-      return { kind: "fail", code: SESSION_RUNTIME_ACTIVE_CODE, message: "A child daemon is running this session; rename it through its owner." };
-    }
+    if (sessionId !== undefined && !routesToPrimary(type)) return this.sessionRoute(sessionId, type, fresh, frame);
     return this.primaryRoute(false);
   }
 
@@ -319,8 +346,8 @@ export class SessionRelay {
     return { kind: "fanout", entries: [...this.links.values()] };
   }
 
-  private sessionRoute(sessionId: string, type: string, fresh: boolean): Route {
-    const placement = this.options.topology.placeCommand({ sessionId, type, fresh });
+  private sessionRoute(sessionId: string, type: string, fresh: boolean, command?: Frame): Route {
+    const placement = this.options.topology.placeCommand({ sessionId, type, fresh, ...(command ? { command } : {}) });
     switch (placement.kind) {
       case "child": {
         const entry = this.links.get(childDaemonId(placement.child.sessionId, placement.child.generation));
@@ -416,6 +443,7 @@ export class SessionRelay {
     for (const [daemon, resolvePort] of wanted) {
       if (!this.links.has(daemon)) this.openLink(daemon, resolvePort);
     }
+    this.moveWaits();
     if (drain) this.drainHeld();
   }
 
@@ -438,6 +466,7 @@ export class SessionRelay {
 
   private linkReady(entry: LinkEntry): void {
     if (this.registration && !entry.link.registeredOnSocket) this.registerOn(entry);
+    this.moveWaits();
     this.drainHeld();
   }
 
@@ -569,6 +598,10 @@ export class SessionRelay {
       case "error":
         if (this.handleCommitReply(entry, parsed, text)) return;
         if (this.handleReply(entry, parsed, text)) return;
+        if (this.handleWaitReply(entry, parsed)) return;
+        break;
+      case WAIT_ANSWER_EVENT:
+        if (this.handleWaitAnswer(parsed)) return;
         break;
     }
     this.rememberRequestOrigin(entry, parsed);
@@ -598,8 +631,9 @@ export class SessionRelay {
     frame.revision = admitted.revision;
     if (admitted.baseRevision !== undefined) frame.baseRevision = admitted.baseRevision;
     this.sendToClient(JSON.stringify(frame));
-    // After the client has the frame: a command held until the child has the session goes out behind it.
-    if (entry.link.daemon !== PRIMARY_DAEMON) topology.noteProjectionFrame(entry.link.daemon, sessionId);
+    // After the client has the frame: a command held until the child has the session goes out behind it, and a
+    // session whose lease moved is no longer pinned once its new holder (the child, or the primary again) reports it.
+    topology.noteProjectionFrame(entry.link.daemon, sessionId);
   }
 
   /**
@@ -656,6 +690,59 @@ export class SessionRelay {
       const oldest = this.requestOrigins.keys().next().value;
       if (oldest !== undefined) this.requestOrigins.delete(oldest);
     }
+  }
+
+  // MARK: Waits across a handover
+
+  private rememberWait(frame: Frame, text: string, entry: LinkEntry): void {
+    if (frame.type !== WAIT_COMMAND || typeof frame.id !== "string" || typeof frame.sessionId !== "string") return;
+    // An answered wait stays (until evicted) so a copy of the answer from another daemon is recognised and dropped.
+    this.waits.set(frame.id, { frame, text, sessionId: frame.sessionId, daemon: entry.link.daemon, acks: 0, answered: false });
+    if (this.waits.size > MAX_REMEMBERED_REQUESTS) {
+      const oldest = this.waits.keys().next().value;
+      if (oldest !== undefined) this.waits.delete(oldest);
+    }
+  }
+
+  /**
+   * The lease moved (a child started, or exited and the primary took the session back): every wait that has not been
+   * answered goes to the daemon that holds the session now, by the same placement a record command gets. A wait whose
+   * session is mid-handover stays where it is until the handover settles.
+   */
+  private moveWaits(): void {
+    for (const wait of this.waits.values()) {
+      if (wait.answered) continue;
+      const route = this.resolveRoute(wait.frame, false);
+      if (route.kind !== "send" || route.entry.link.daemon === wait.daemon) continue;
+      wait.daemon = route.entry.link.daemon;
+      route.entry.link.send(wait.text);
+    }
+  }
+
+  /** The ack and error of a wait: the first ack and the first answer reach the client, and nothing after an answer does. Returns true when consumed. */
+  private handleWaitReply(entry: LinkEntry, frame: Frame): boolean {
+    const commandId = frame.commandId;
+    if (typeof commandId !== "string") return false;
+    const wait = this.waits.get(commandId);
+    if (!wait) return false;
+    if (frame.type === "ack") {
+      wait.acks += 1;
+      return wait.acks > 1 || wait.answered;
+    }
+    // An error ends the wait, but one from a daemon that was left behind says nothing about the daemon that holds the session now.
+    if (wait.answered || wait.daemon !== entry.link.daemon) return true;
+    wait.answered = true;
+    return false;
+  }
+
+  private handleWaitAnswer(frame: Frame): boolean {
+    const commandId = frame.commandId;
+    if (typeof commandId !== "string") return false;
+    const wait = this.waits.get(commandId);
+    if (!wait) return false;
+    if (wait.answered) return true;
+    wait.answered = true;
+    return false;
   }
 
   // MARK: Release commits
@@ -747,6 +834,7 @@ export class SessionRelay {
     if (!deletion || deletion.daemon !== entry.link.daemon) return;
     this.pendingDeletions.delete(frame.commandId);
     if (frame.type !== "ack" || this.stopped) return;
+    for (const [commandId, wait] of this.waits) if (wait.sessionId === deletion.sessionId) this.waits.delete(commandId);
     this.options.topology.noteSessionDeleted(deletion.sessionId);
     if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this);
   }

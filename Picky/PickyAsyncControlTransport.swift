@@ -31,7 +31,8 @@ protocol PickyAsyncTaskControlling: AnyObject {
     func endDeletion(sessionID: String)
     func asyncControlContext(sessionID: String) async throws -> PickyAsyncControlContext
     func executeAsyncControl(_ command: PickyAsyncTaskCommand) async throws -> PickyAsyncTaskCommandResult
-    func stopAsyncWork(sessionID: String) async throws -> PickyAsyncTaskCommandResult
+    /// `nil` when nothing runs for the session, so there was nothing to stop and no stop was sent.
+    @discardableResult func stopAsyncWork(sessionID: String) async throws -> PickyAsyncTaskCommandResult?
     func archiveAsyncSession(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?) async throws
     func restoreAsyncSession(sessionID: String) async throws
     func invalidateAsyncArchiveIntent(sessionID: String)

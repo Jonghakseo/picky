@@ -33,8 +33,8 @@ export class FakeTopology implements SessionTopology {
     return this.children.get(sessionId)?.phase === "starting";
   }
 
-  /** A ready child serves its session at once; the report wait and the respawn belong to `ChildLifecycle`. */
-  placeCommand(request: { sessionId: string; type: string; fresh: boolean }): CommandPlacement {
+  /** A ready child serves its session at once; the report wait and the handover belong to `ChildLifecycle`. */
+  placeCommand(request: { sessionId: string; type: string; fresh: boolean; command?: Record<string, unknown> }): CommandPlacement {
     const child = this.childFor(request.sessionId);
     if (child) return { kind: "child", child };
     return this.isChildStarting(request.sessionId) ? { kind: "wait" } : { kind: "primary" };
@@ -55,10 +55,6 @@ export class FakeTopology implements SessionTopology {
 
   noteSessionDeleted(sessionId: string): void {
     this.deletedSessions.push(sessionId);
-  }
-
-  hasChildRuntime(sessionId: string): boolean {
-    return this.children.has(sessionId);
   }
 
   /** Per child generation: resolves when the test says its process exited. */
@@ -303,6 +299,8 @@ export class FakeSupervisor implements LifecycleSupervisor {
   onSpawn?: (request: SpawnPickleDaemonRequest, generation: number) => number | Promise<number>;
   /** Called when a child became ready or exited, as the real supervisor's callbacks are. */
   onChanged?: () => void;
+  /** Called first when a child's process is gone (before `onChanged`), as the Host's `onChildExited` is. */
+  onExited?: (sessionId: string, generation: number) => void;
 
   setPrimary(port: number | undefined): void {
     this.primary = port;
@@ -326,9 +324,12 @@ export class FakeSupervisor implements LifecycleSupervisor {
     return child ? { generation: child.generation, phase: child.phase, ...(child.port !== undefined ? { port: child.port } : {}) } : undefined;
   }
 
-  respawnRequest(sessionId: string): SpawnPickleDaemonRequest | undefined {
-    const entry = this.spawned.get(sessionId);
-    return entry && this.latestLaunch ? { sessionId, cwd: entry.cwd, launch: this.latestLaunch } : undefined;
+  launchValues(): PickleDaemonLaunch {
+    return this.latestLaunch ?? { piCodingAgentDir: "/host/pi-agent", archivedPickleAutoDelete: false };
+  }
+
+  recordedFolder(sessionId: string): string | undefined {
+    return this.spawned.get(sessionId)?.cwd;
   }
 
   forgetChildSession(sessionId: string): void {
@@ -358,6 +359,7 @@ export class FakeSupervisor implements LifecycleSupervisor {
     } catch (error) {
       this.children.delete(request.sessionId);
       this.exit(request.sessionId, generation).resolve();
+      this.onExited?.(request.sessionId, generation);
       this.onChanged?.();
       throw error;
     }
@@ -380,6 +382,7 @@ export class FakeSupervisor implements LifecycleSupervisor {
     if (!child) return;
     this.children.delete(sessionId);
     this.exit(sessionId, child.generation).resolve();
+    this.onExited?.(sessionId, child.generation);
     this.onChanged?.();
   }
 

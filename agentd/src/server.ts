@@ -1,6 +1,7 @@
 import { ControlFailure, RuntimeReleaseCommitFailure } from "./application/async-control-coordinator.js";
 import { SessionQueueCommandError } from "./domain/session-queue-commands.js";
-import { SessionInputUnavailableError } from "./domain/session-input-errors.js";
+import { ChildSessionRuntimeRefused, ExtensionUiQuestionExpired, NothingToStopError, SessionInputUnavailableError } from "./domain/session-input-errors.js";
+import { SessionLeaseLentError } from "./session-store.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { WebSocketServer } from "ws";
@@ -108,6 +109,14 @@ const PUSH_TO_TALK_CONTROL_TIMEOUT_MS = 2_000;
 export const APP_DOCK_GROUPS_UNAVAILABLE = "Picky app dock groups unavailable";
 const APP_DOCK_GROUPS_TIMEOUT = "Picky app dock groups request timed out";
 const DOCK_GROUPS_TIMEOUT_MS = 4_000;
+/** The error code a failed command reaches the client with: the error's own for the typed failures, `bad_message` for anything else. */
+function protocolErrorCode(error: unknown): string {
+  const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof PiModelScopeConflictError
+    || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError
+    || error instanceof ChildSessionRuntimeRefused || error instanceof ExtensionUiQuestionExpired || error instanceof NothingToStopError || error instanceof SessionLeaseLentError;
+  return coded ? error.code : "bad_message";
+}
+
 export class AgentdServer {
   private httpServer?: HttpServer;
   private wsServer?: WebSocketServer;
@@ -445,7 +454,7 @@ export class AgentdServer {
       logAgentd("command failed", { commandId, error: error instanceof Error ? error.message : String(error) });
       this.send(ws, {
         type: "error",
-        code: error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof PiModelScopeConflictError || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError ? error.code : "bad_message",
+        code: protocolErrorCode(error),
         message: error instanceof Error ? error.message : String(error),
         commandId,
       }, commandId === undefined ? undefined : this.takeAfterReply(commandId));
@@ -465,6 +474,10 @@ export class AgentdServer {
         await this.options.supervisor.asyncControls.attachDetachedOwner(cmd.sessionId);
         this.send(ws, { type: "asyncControlContext", requestId: cmd.id, ...this.options.supervisor.asyncControls.context(cmd.sessionId) });
       },
+      // Host-only: the Host moves a child session's write lease. Anything but the Host's own connection is rejected by its session endpoint.
+      lendSessionLease: (cmd) => this.options.supervisor.lendSessionLease(cmd.sessionId),
+      returnSessionLease: (cmd) => this.options.supervisor.returnSessionLease(cmd.sessionId),
+      listLentSessionLeases: (cmd) => this.send(ws, { type: "lentSessionLeases", requestId: cmd.id, sessionIds: this.options.supervisor.lentSessionLeases() }),
       commitRuntimeRelease: async (cmd) => {
         try {
           await this.options.supervisor.commitRuntimeRelease(cmd);
@@ -705,7 +718,7 @@ export class AgentdServer {
         const result = await this.requestPickleBridgeFromApp({ operation: "delete", sessionId: cmd.sessionId });
         this.send(ws, { type: "pickleSessionsSnapshot", commandId: cmd.id, sessions: (result.sessions ?? []).map(protocolSession) });
       },
-      awaitPickleSessionTerminal: (cmd) => awaitPickleSessionTerminal(this.options.supervisor, ws, cmd.sessionId, (session) => { this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) }); }),
+      awaitPickleSessionTerminal: (cmd) => awaitPickleSessionTerminal(this.options.supervisor, ws, cmd.sessionId, (session) => { this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) }); }, cmd.id),
       listDockGroups: async () => {
         const groups = await this.requestDockGroups();
         this.send(ws, { type: "dockGroupsSnapshot", groups });
@@ -729,7 +742,7 @@ export class AgentdServer {
       completePushToTalkControlRequest: (cmd) => this.completePendingPushToTalkControl(cmd),
       completeExternalEntryRequest: (cmd) => this.completePendingExternalEntry(cmd),
       duplicatePickleSession: (cmd) => this.options.supervisor.duplicatePickleSession(cmd.sessionId),
-      recoverWorkingDirectory: (cmd) => this.options.supervisor.workingDirectoryRecovery.recover(cmd.sessionId, cmd.cwd),
+      recoverWorkingDirectory: (cmd) => this.options.supervisor.recoverWorkingDirectory(cmd.sessionId, cmd.cwd),
       pinPickleSession: async (cmd) => {
         const session = await this.options.supervisor.pinPickleSession(cmd.context, cmd.title);
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });
@@ -767,6 +780,13 @@ export class AgentdServer {
         return this.options.supervisor.steer(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true);
       },
       abort: async (cmd) => {
+        // A Pickle that runs in its child daemon has nothing running here: with no child, there is nothing to stop. The app
+        // stops a tracked Pickle by waiting for an owner result (`PickyAsyncControlTransport`), which this daemon has no owner to
+        // give, so that stop is answered with an error at once; a plain abort and a response-only abort are just acknowledged.
+        if (this.options.supervisor.runsInChild(cmd.sessionId)) {
+          if (cmd.scope !== "response" && this.options.supervisor.get(cmd.sessionId)?.asyncControl) throw new NothingToStopError(cmd.sessionId);
+          return;
+        }
         if (cmd.scope === "response") await this.options.supervisor.abortResponse(cmd.sessionId);
         else if (this.options.supervisor.get(cmd.sessionId)?.asyncControl) {
           this.send(ws, { type: "asyncTaskCommandResult", result: await this.options.supervisor.asyncControls.stop(cmd.sessionId, cmd.id) });

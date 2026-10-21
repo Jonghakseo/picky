@@ -1,20 +1,50 @@
+import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+/** The child's store names the file after the id with every character outside this set replaced. */
+function addressable(sessionId: string): boolean {
+  return /^[a-zA-Z0-9._-]+$/.test(sessionId) && sessionId !== "." && sessionId !== "..";
+}
+
 /**
- * The working folder stored in a Pickle's own session file (`sessions/<id>/<id>.json` under the app support folder,
- * the file its child writes), or nothing when the file is missing, unreadable, or names no folder. Read when a child
- * is started again, after the previous one has exited, so the file is final and a folder change made by
- * `recoverWorkingDirectory` is seen.
+ * True when `sessions/<id>/` exists under the app support folder: the session has a child home, which is what makes it a
+ * child session (docs/multi-platform-plan.md 6.5, step 2c-2b-2). A synchronous stat of one path, because a command is
+ * placed in the same turn it arrives.
  */
-export async function readStoredSessionCwd(appSupportDir: string, sessionId: string): Promise<string | undefined> {
-  // The child's store names the file after the id with every character outside this set replaced.
-  if (!/^[a-zA-Z0-9._-]+$/.test(sessionId) || sessionId === "." || sessionId === "..") return undefined;
+export function hasChildHome(appSupportDir: string, sessionId: string): boolean {
+  if (!addressable(sessionId)) return false;
+  try {
+    return statSync(path.join(appSupportDir, "sessions", sessionId)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** What the Host reads from a child session's own file. */
+export interface StoredSessionFile {
+  /** The working folder the file names, if it names one. */
+  cwd?: string;
+}
+
+/**
+ * The session's own file (`sessions/<id>/<id>.json`, the file its child writes), or nothing when it is missing,
+ * unreadable, or not a session of that id. Read right before a child is started, after the primary stopped writing it,
+ * so the file is final and a folder change made by `recoverWorkingDirectory` is seen.
+ */
+export async function readStoredSessionFile(appSupportDir: string, sessionId: string): Promise<StoredSessionFile | undefined> {
+  if (!addressable(sessionId)) return undefined;
   try {
     const parsed: unknown = JSON.parse(await readFile(path.join(appSupportDir, "sessions", sessionId, `${sessionId}.json`), "utf8"));
-    const cwd = typeof parsed === "object" && parsed !== null ? (parsed as { cwd?: unknown }).cwd : undefined;
-    return typeof cwd === "string" && cwd.trim() !== "" ? cwd : undefined;
+    if (typeof parsed !== "object" || parsed === null || (parsed as { id?: unknown }).id !== sessionId) return undefined;
+    const cwd = (parsed as { cwd?: unknown }).cwd;
+    return typeof cwd === "string" && cwd.trim() !== "" ? { cwd } : {};
   } catch {
     return undefined;
   }
+}
+
+/** The working folder stored in a Pickle's own session file, or nothing when the file is missing, unreadable, or names none. */
+export async function readStoredSessionCwd(appSupportDir: string, sessionId: string): Promise<string | undefined> {
+  return (await readStoredSessionFile(appSupportDir, sessionId))?.cwd;
 }

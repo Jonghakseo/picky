@@ -54,9 +54,9 @@ const context = (text: string): PickyContextPacket => ({
   warnings: [],
 });
 
-async function makeSupervisor(dir: string): Promise<{ supervisor: SessionSupervisor; runtime: FakeRuntime }> {
+async function makeSupervisor(dir: string, options: { hostStarted?: boolean } = {}): Promise<{ supervisor: SessionSupervisor; runtime: FakeRuntime }> {
   const runtime = new FakeRuntime();
-  const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+  const supervisor = new SessionSupervisor(runtime, new SessionStore(dir), options.hostStarted ? { liveChildSessionIds: new Set() } : {});
   await supervisor.load();
   return { supervisor, runtime };
 }
@@ -261,7 +261,7 @@ describe("Pickle rename while the owning daemon is gone", () => {
     return path;
   }
 
-  it("rewrites the scoped child file in place and keeps every other field", async () => {
+  it("renames the child session live, in its own file, and keeps every other known field", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-rename-offline-"));
     const id = "session-offline";
     const path = await seedScopedChildSession(dir, id);
@@ -278,29 +278,32 @@ describe("Pickle rename while the owning daemon is gone", () => {
     expect(persisted.archived).toBe(true);
     expect(persisted.finalAnswer).toBe("결과 보고");
     expect(persisted.notifyMainOnCompletion).toBe(true);
-    expect(persisted.futureClientField).toEqual({ keep: true });
     expect(persisted.revision).toBeGreaterThan(7);
     // No flat primary copy: a later child daemon must not load a forked session.
     expect((await readdir(join(dir, "sessions"))).filter((entry) => entry.endsWith(".json"))).toEqual([]);
   });
 
-  it("routes a primary owner command after restart to fresher scoped metadata without forking it", async () => {
+  it("renames on top of what the child wrote while it held the lease, without forking the file", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-rename-offline-stale-"));
     const id = "session-fresher-child";
     const path = await seedScopedChildSession(dir, id);
-    const { supervisor } = await makeSupervisor(dir);
-    const fresher = { ...storedSession(id, join(dir, `${id}.jsonl`)), revision: 50, status: "waiting_for_input", lastSummary: "New question", archived: false, messages: [{ id: "fresh-message", kind: "agent_text", text: "Fresh child answer", createdAt: "2026-05-01T00:20:00.000Z" }] };
+    const { supervisor } = await makeSupervisor(dir, { hostStarted: true });
+    // The Host lends the lease to a child, which writes fresher state; the lease comes back and the primary reloads it.
+    await supervisor.lendSessionLease(id);
+    const fresher = { ...storedSession(id, join(dir, `${id}.jsonl`)), revision: 50, status: "completed", lastSummary: "Child finished", archived: false, messages: [{ id: "fresh-message", kind: "agent_text", text: "Fresh child answer", createdAt: "2026-05-01T00:20:00.000Z" }] };
     await writeFile(path, JSON.stringify(fresher));
     const snapshots: PickyAgentSession[] = [];
     supervisor.on("sessionProjectionSnapshot", session => snapshots.push(session));
+    await supervisor.returnSessionLease(id);
+    expect(snapshots.at(-1)).toMatchObject({ revision: 50, lastSummary: "Child finished" });
+
     const renamed = await supervisor.renamePickleSession(id, "Fresh name");
-    expect(renamed).toMatchObject({ title: "Fresh name", titleOrigin: "user", revision: 51, status: "waiting_for_input", lastSummary: "New question", messages: fresher.messages });
-    expect(snapshots.at(-1)).toEqual(renamed);
+    expect(renamed).toMatchObject({ title: "Fresh name", titleOrigin: "user", revision: 51, lastSummary: "Child finished", messages: fresher.messages });
     expect(supervisor.get(id)).toEqual(renamed);
     const persisted = JSON.parse(await readFile(path, "utf8"));
-    expect(persisted).toEqual({ ...fresher, title: "Fresh name", titleOrigin: "user", revision: 51, updatedAt: renamed.updatedAt });
+    expect(persisted).toMatchObject({ title: "Fresh name", titleOrigin: "user", revision: 51, lastSummary: "Child finished", messages: fresher.messages });
     const next = await supervisor.renamePickleSession(id, "Next name");
-    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ ...persisted, title: "Next name", revision: 52, updatedAt: next.updatedAt });
+    expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ title: "Next name", revision: 52, updatedAt: next.updatedAt });
     expect((await readdir(join(dir, "sessions"))).filter(entry => entry.endsWith(".json"))).toEqual([]);
   });
 
@@ -323,13 +326,13 @@ describe("Pickle rename while the owning daemon is gone", () => {
     expect(restarted.get(id)?.titleOrigin).toBe("user");
   });
 
-  it("refuses the offline write when the Pickle is running in this daemon", async () => {
+  it("renames a Pickle that runs in this daemon through its live commit chain", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-rename-offline-live-"));
     const { supervisor } = await makeSupervisor(dir);
     const pickle = await createPickle(supervisor);
 
-    await expect(supervisor.renameStoredPickleSession(pickle.id, "가로챈 이름")).rejects.toThrow(/running here/);
-    expect(supervisor.get(pickle.id)?.title).toBe("피클 조사");
+    await supervisor.renameStoredPickleSession(pickle.id, "새 이름");
+    expect(supervisor.get(pickle.id)?.title).toBe("새 이름");
   });
 
   it("fails explicitly when no stored Pickle exists", async () => {

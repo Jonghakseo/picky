@@ -1,14 +1,16 @@
 /**
- * The Host decides when a Pickle's child is started again (step 2c-2a): through the session endpoint, with the real
- * `ChildLifecycle`, fake daemons, and a fake supervisor that records the spawns it is asked for.
+ * The Host moves a Pickle's write lease between the primary and its child (step 2c-2b-2): through the session endpoint, with
+ * the real `ChildLifecycle` and `SessionDirectory`, fake daemons, a fake supervisor that records the spawns it is asked for,
+ * and a fake primary lease that records the order of lend, spawn, exit, and return.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, FakeNetwork, FakeSupervisor, registrationCommand, snapshotFrame, completionFrame, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
-import { COMMANDS_THAT_NEVER_SPAWN_A_CHILD, CREATION_COMMANDS, ChildLifecycle } from "./child-lifecycle.js";
-import { SESSION_COMMAND_ROUTES } from "./command-routing.js";
+import { SESSION_NOT_FOUND_MESSAGE, ChildLifecycle } from "./child-lifecycle.js";
+import { DEFAULT_LEND_TIMEOUT_MS, type LeaseClient } from "./lease-client.js";
+import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
-import type { RelayTiming } from "./session-relay.js";
+import { DEFAULT_RELAY_TIMING, type RelayTiming } from "./session-relay.js";
 
 const LAUNCH = { piCodingAgentDir: "/tmp/pi-agent", archivedPickleAutoDelete: true, pickleModel: "model-a" };
 
@@ -19,21 +21,61 @@ interface ChildProcess {
   arrivals: string[];
 }
 
+/** The primary's side of the lease, as the Host sees it. Every step goes into the world's event log. */
+class FakeLease implements LeaseClient {
+  readonly calls: Array<{ op: "lend" | "giveBack"; sessionId: string }> = [];
+  /** While set, the answer to a lend does not come. */
+  lendGate?: Promise<void>;
+  giveBackGate?: Promise<void>;
+  failLend?: Error;
+  /** How many of the next `giveBack` calls fail. */
+  failGiveBacks = 0;
+  /** What the primary answers when asked which sessions it has lent. */
+  lent: string[] = [];
+  /** How many of the next `lentSessions` calls fail. */
+  failLists = 0;
+  listCalls = 0;
+
+  constructor(private readonly log: (event: string) => void) {}
+
+  async lend(sessionId: string): Promise<void> {
+    this.calls.push({ op: "lend", sessionId });
+    this.log(`lend:${sessionId}`);
+    await this.lendGate;
+    if (this.failLend) throw this.failLend;
+    this.log(`lent:${sessionId}`);
+  }
+
+  async lentSessions(): Promise<string[]> {
+    this.listCalls += 1;
+    if (this.failLists > 0) {
+      this.failLists -= 1;
+      throw new Error("primary busy");
+    }
+    return [...this.lent];
+  }
+
+  async giveBack(sessionId: string): Promise<void> {
+    this.calls.push({ op: "giveBack", sessionId });
+    this.log(`giveBack:${sessionId}`);
+    await this.giveBackGate;
+    if (this.failGiveBacks > 0) {
+      this.failGiveBacks -= 1;
+      throw new Error("primary busy");
+    }
+    this.log(`returned:${sessionId}`);
+  }
+}
+
 class World {
+  readonly events: string[] = [];
   readonly supervisor = new FakeSupervisor();
-  /** The folder each session's own file names now (what the Host reads before a respawn). A session without an entry has none. */
-  readonly storedCwd = new Map<string, string>();
-  /** While set, the read of a session's file does not finish. */
-  cwdReadGate?: Promise<void>;
-  /** Makes the read of a session's file fail. */
-  cwdReadFails = false;
-  readonly lifecycle = new ChildLifecycle(this.supervisor, {
-    sessionCwd: async (sessionId) => {
-      await this.cwdReadGate;
-      if (this.cwdReadFails) throw new Error("unreadable");
-      return this.storedCwd.get(sessionId);
-    },
-  });
+  /** Sessions with a child home (`sessions/<id>/`) and, for those, the file the Host reads before it starts a child. */
+  readonly homes = new Set<string>();
+  readonly files = new Map<string, { cwd?: string }>();
+  readonly lease = new FakeLease((event) => this.events.push(event));
+  readonly directory = new SessionDirectory("host-test");
+  readonly lifecycle: ChildLifecycle;
   readonly network = new FakeNetwork();
   readonly primary: FakeDaemon;
   readonly endpoint: SessionEndpoint;
@@ -42,11 +84,19 @@ class World {
   readonly primaryArrivals: string[] = [];
   /** False: a child that starts does not report its session until `report` is called. */
   reportOnRegistration = true;
-  /** What the next respawn does instead of starting a child. */
+  /** What the next start does instead of starting a child. */
   failNextSpawn?: Error;
   private nextPort = 2000;
 
-  constructor(timing: Partial<RelayTiming> = {}) {
+  constructor(timing: Partial<RelayTiming> = {}, returnRetryDelaysMs: readonly number[] = [1, 1, 1]) {
+    this.lifecycle = new ChildLifecycle(this.supervisor, {
+      lease: this.lease,
+      isChildSession: (sessionId) => this.homes.has(sessionId),
+      readSession: async (sessionId) => this.files.get(sessionId),
+      pins: this.directory,
+      returnRetryDelaysMs,
+      log: () => {},
+    });
     this.primary = this.network.addDaemon(1000);
     this.primary.onReceive = (_connection, frame) => {
       if (typeof frame.id === "string" && frame.type !== "registerAppCapabilities") this.primaryArrivals.push(frame.id);
@@ -55,13 +105,18 @@ class World {
     this.endpoint = new SessionEndpoint({
       topology: this.lifecycle,
       connector: this.network.connector,
-      directory: new SessionDirectory("host-test"),
+      directory: this.directory,
       timing: { backoff: { initialMs: 1, maxMs: 4 }, ...timing },
     });
+    this.supervisor.onExited = (sessionId, generation) => {
+      this.events.push(`exit:${sessionId}`);
+      this.lifecycle.noteChildExited({ sessionId, generation });
+    };
     this.supervisor.onChanged = () => this.endpoint.topologyChanged();
     this.lifecycle.onChange(() => this.endpoint.topologyChanged());
     this.supervisor.onSpawn = async (request, generation) => {
-      // The child takes a moment, as a process does: the command that caused the spawn is held by then.
+      this.events.push(`spawn:${request.sessionId}`);
+      // The child takes a moment, as a process does: the command that caused the start is held by then.
       await Promise.resolve();
       if (this.failNextSpawn) {
         const error = this.failNextSpawn;
@@ -72,14 +127,22 @@ class World {
     };
   }
 
-  /** The app's `spawnPickleDaemon`: a ready child, and the session may be started again later. */
+  /** A session with a child home and a file, whose child is not running: an earlier run's child Pickle, or one that was released. */
+  seed(sessionId: string, cwd: string | undefined = "/work/project"): void {
+    this.homes.add(sessionId);
+    this.files.set(sessionId, cwd === undefined ? {} : { cwd });
+  }
+
+  /** The app's `spawnPickleDaemon`: a ready child, and the session has a home from then on. */
   appSpawns(sessionId: string, cwd = "/work/project"): ChildProcess {
+    this.homes.add(sessionId);
+    this.files.set(sessionId, { cwd });
     const daemon = this.nextDaemon();
     const generation = this.supervisor.startReady({ sessionId, cwd, launch: LAUNCH }, daemon.port);
     return this.attach(sessionId, generation, daemon);
   }
 
-  /** The daemon process of a spawn the Host asked for. */
+  /** The daemon process of a start the Host asked for. */
   makeChild(sessionId: string, generation: number): ChildProcess {
     return this.attach(sessionId, generation, this.nextDaemon());
   }
@@ -105,6 +168,20 @@ class World {
     const epoch = `child-${process.generation}`;
     connection.emit(snapshotFrame(sessionId, { epoch, revision: 1 }));
     if (bootstrapId) connection.emit(completionFrame(bootstrapId, epoch, [sessionId]));
+  }
+
+  /** Adds a reaction to the frames a daemon receives, keeping what it already does (registering, recording arrivals). */
+  tap(daemon: FakeDaemon, react: (connection: FakeConnection, frame: Record<string, unknown>) => void): void {
+    const previous = daemon.onReceive;
+    daemon.onReceive = (connection, frame, text) => {
+      previous?.(connection, frame, text);
+      react(connection, frame);
+    };
+  }
+
+  /** The primary reports the session, as it does after taking the lease back. */
+  primaryReports(sessionId: string, revision = 1): void {
+    this.primary.current.emit(snapshotFrame(sessionId, { epoch: "primary-1", revision }));
   }
 
   connect(registered = true): { client: FakeClient; send: (frame: object) => void } {
@@ -134,82 +211,139 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("a session whose child ended gets a child again from the Host", () => {
-  it("starts one child for two clients sending at once, in the folder the first child used, and delivers both in the order they reached the Host", async () => {
+describe("a runtime command for a child session whose child is not running", () => {
+  it("lends the lease, then starts the child in the folder the session file names, then delivers the command to it", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    await world.quiesce();
+    world.seed("c1", "/work/moved");
+    send(command("wake", "followUp", { sessionId: "c1", text: "continue" }));
+    await world.quiesce();
+
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/moved", launch: { piCodingAgentDir: "/host/pi-agent", archivedPickleAutoDelete: false } }]);
+    expect(world.latest().arrivals).toEqual(["wake"]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("starts nothing until the primary has answered the lend", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    let release!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { release = resolve; });
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    expect(world.events).toEqual(["lend:c1"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+
+    release();
+    await world.quiesce();
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
+    expect(world.latest().arrivals).toEqual(["wake"]);
+  });
+
+  it("uses the launch values of the latest spawn request when the app run has sent one", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.appSpawns("other", "/work/other");
+    world.seed("c1", "/work/c1");
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH }]);
+  });
+
+  it("starts one child for two clients sending at once and delivers both in the order they reached the Host", async () => {
     const world = new World();
     const app = world.connect();
     const phone = world.connect();
-    world.appSpawns("c1", "/work/c1");
-    await world.quiesce();
-    world.supervisor.exitChild("c1");
+    world.seed("c1");
     await world.quiesce();
 
     // The phone's command reaches the Host first although the app's connection is older.
     phone.send(command("from-phone", "followUp", { sessionId: "c1", text: "one" }));
-    app.send(command("from-app", "followUp", { sessionId: "c1", text: "two" }));
+    app.send(command("from-app", "steer", { sessionId: "c1", text: "two" }));
     await world.quiesce();
 
-    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH }]);
-    expect(world.latest().generation).toBe(2);
+    expect(world.events.filter((event) => event.startsWith("lend:") || event.startsWith("spawn:"))).toEqual(["lend:c1", "spawn:c1"]);
     expect(world.latest().arrivals).toEqual(["from-phone", "from-app"]);
     expect(world.primaryArrivals).toEqual([]);
   });
 
-  it("starts the respawned child in the folder the session's file names now, not the one the first child started in", async () => {
+  it("leaves a session without a child home with the primary, which runs it itself", async () => {
     const world = new World();
     const { send } = world.connect();
-    world.appSpawns("c1", "/work/deleted");
     await world.quiesce();
-    world.supervisor.exitChild("c1");
-    // The Pickle was moved to another folder by the owner after the spawn.
-    world.storedCwd.set("c1", "/work/moved");
-    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    send(command("old", "followUp", { sessionId: "flat-pickle", text: "x" }));
     await world.quiesce();
-
-    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/moved", launch: LAUNCH }]);
-    expect(world.latest().arrivals).toEqual(["wake"]);
+    expect(world.lease.calls).toEqual([]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+    expect(world.primaryArrivals).toEqual(["old"]);
   });
 
-  it("falls back to the folder of the spawn when the session's file cannot be read or names none", async () => {
+  it("answers 'session not found' when the session file is gone, forgets the session, and lends nothing", async () => {
     const world = new World();
-    const { send } = world.connect();
-    world.appSpawns("c1", "/work/first");
+    const { client, send } = world.connect();
+    world.homes.add("gone");
     await world.quiesce();
-    world.supervisor.exitChild("c1");
-    world.cwdReadFails = true;
+    send(command("wake", "followUp", { sessionId: "gone", text: "x" }));
+    await world.quiesce();
+
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "wake", message: SESSION_NOT_FOUND_MESSAGE }]);
+    expect(world.supervisor.forgotten).toEqual(["gone"]);
+    expect(world.lease.calls).toEqual([]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+
+  it("gives the lease back and fails the command when the file disappears while the primary finishes its writes", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    world.seed("c1");
+    let release!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { release = resolve; });
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    world.files.delete("c1");
+    release();
+    await world.quiesce();
+
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "wake", message: SESSION_NOT_FOUND_MESSAGE }]);
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "giveBack:c1", "returned:c1"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+
+  it("gives the lease back when the child cannot be started, fails the command once, and does not start it in a loop", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    world.seed("c1");
+    world.failNextSpawn = new Error("exited before it was ready (code 1)");
     send(command("a", "followUp", { sessionId: "c1", text: "x" }));
     await world.quiesce();
-    expect(world.supervisor.spawnRequests.map((request) => request.cwd)).toEqual(["/work/first"]);
 
-    world.supervisor.exitChild("c1");
-    world.cwdReadFails = false;
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "a", code: "sessionOwnerUnavailable", message: expect.stringContaining("exited before it was ready") }]);
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1", "exit:c1", "giveBack:c1", "returned:c1"]);
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+    expect(world.primaryArrivals).toEqual([]);
+
+    // The next command is a new attempt.
     send(command("b", "followUp", { sessionId: "c1", text: "y" }));
     await world.quiesce();
-    expect(world.supervisor.spawnRequests.map((request) => request.cwd)).toEqual(["/work/first", "/work/first"]);
+    expect(world.supervisor.spawnRequests).toHaveLength(2);
     expect(world.latest().arrivals).toEqual(["b"]);
   });
 
-  it("sends a release commit and a delete that arrive while a respawn is under way to the primary, never holding them for the new child", async () => {
+  it("fails the command and starts no child when the lend itself fails, and still gives the lease back", async () => {
     const world = new World();
     const { client, send } = world.connect();
-    world.appSpawns("c1");
+    world.seed("c1");
+    world.lease.failLend = new Error("lendSessionLease for c1 was not answered in time.");
+    send(command("a", "followUp", { sessionId: "c1", text: "x" }));
     await world.quiesce();
-    world.supervisor.exitChild("c1");
-    let finishRead!: () => void;
-    world.cwdReadGate = new Promise<void>((resolve) => { finishRead = resolve; });
-    world.failNextSpawn = new Error("exited before it was ready (code 1)");
 
-    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
-    send(command("commit", "commitRuntimeRelease", { sessionId: "c1" }));
-    send(command("delete", "deleteSession", { sessionId: "c1" }));
-    await world.quiesce();
-    expect(world.primaryArrivals).toEqual(["commit", "delete"]);
-
-    // The respawn then fails: that is the follow-up's error alone, not the delete's.
-    finishRead();
-    await world.quiesce();
-    expect(client.framesOfType("error")).toMatchObject([{ commandId: "wake", code: "sessionOwnerUnavailable" }]);
-    expect(world.processes.at(-1)?.arrivals ?? []).not.toContain("commit");
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "a", message: expect.stringContaining("not answered in time") }]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+    // A lend whose answer was lost may have happened: the primary is told to take the lease back.
+    expect(world.lease.calls.map((call) => call.op)).toEqual(["lend", "giveBack"]);
   });
 
   it("holds a session's commands until its child has reported the session, and sends a creation command at once", async () => {
@@ -234,9 +368,7 @@ describe("a session whose child ended gets a child again from the Host", () => {
     const world = new World({ childStartingHoldMs: 35_000 });
     world.reportOnRegistration = false;
     const { client, send } = world.connect();
-    world.appSpawns("c1");
-    await vi.advanceTimersByTimeAsync(10);
-    world.supervisor.exitChild("c1");
+    world.seed("c1");
     await vi.advanceTimersByTimeAsync(10);
 
     send(command("a", "followUp", { sessionId: "c1", text: "x" }));
@@ -247,14 +379,15 @@ describe("a session whose child ended gets a child again from the Host", () => {
 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(client.framesOfType("error")).toMatchObject([{ commandId: "a", code: "sessionOwnerUnavailable" }]);
-    expect(world.supervisor.stops).toEqual([{ sessionId: "c1", generation: 2, killGraceMs: 10_000 }]);
+    expect(world.supervisor.stops).toEqual([{ sessionId: "c1", generation: 1, killGraceMs: 10_000 }]);
     expect(world.latest().arrivals).toEqual([]);
 
-    // The process goes, and the command still held fails with it instead of starting a child again in a loop.
+    // The process goes, the lease goes back, and the command still held fails with it instead of starting a child in a loop.
     world.supervisor.exitChild("c1");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(client.framesOfType("error")).toMatchObject([{ commandId: "a" }, { commandId: "b", code: "sessionOwnerUnavailable" }]);
     expect(world.supervisor.spawnRequests).toHaveLength(1);
+    expect(world.events.at(-1)).toBe("returned:c1");
     // The next command is a new attempt.
     world.reportOnRegistration = true;
     send(command("c", "followUp", { sessionId: "c1", text: "z" }));
@@ -262,127 +395,404 @@ describe("a session whose child ended gets a child again from the Host", () => {
     expect(world.supervisor.spawnRequests).toHaveLength(2);
     expect(world.latest().arrivals).toEqual(["c"]);
   });
+});
 
-  it("fails the command when the child cannot be started, once, and does not start it in a loop", async () => {
-    const world = new World();
-    const { client, send } = world.connect();
-    world.appSpawns("c1");
-    await world.quiesce();
-    world.supervisor.exitChild("c1");
-    world.failNextSpawn = new Error("exited before it was ready (code 1)");
-    send(command("a", "followUp", { sessionId: "c1", text: "x" }));
-    await world.quiesce();
-
-    expect(client.framesOfType("error")).toMatchObject([{ commandId: "a", code: "sessionOwnerUnavailable", message: expect.stringContaining("exited before it was ready") }]);
-    expect(world.supervisor.spawnRequests).toHaveLength(1);
-    expect(world.primaryArrivals).toEqual([]);
-
-    send(command("b", "followUp", { sessionId: "c1", text: "y" }));
-    await world.quiesce();
-    expect(world.supervisor.spawnRequests).toHaveLength(2);
-    expect(world.latest().arrivals).toEqual(["b"]);
-  });
-
-  it("leaves a session from an earlier app run with the primary", async () => {
+describe("the lease goes back when a child's process is gone", () => {
+  it("gives the lease back after the exit, for a crash as well as a release, and delivers what was held after that", async () => {
     const world = new World();
     const { send } = world.connect();
+    const first = world.appSpawns("c1", "/work/c1");
     await world.quiesce();
-    send(command("old", "followUp", { sessionId: "from-earlier-run", text: "x" }));
-    await world.quiesce();
-    expect(world.supervisor.spawnRequests).toEqual([]);
-    expect(world.primaryArrivals).toEqual(["old"]);
-  });
-
-  it.each([...COMMANDS_THAT_NEVER_SPAWN_A_CHILD])("does not start a child for %s", async (type) => {
-    const world = new World();
-    const { send } = world.connect();
-    world.appSpawns("c1");
-    await world.quiesce();
+    world.events.length = 0;
     world.supervisor.exitChild("c1");
-    await world.quiesce();
-    send(command("k1", type, { sessionId: "c1" }));
-    await world.quiesce();
-    expect(world.supervisor.spawnRequests).toEqual([]);
-    expect(world.primaryArrivals).toEqual(["k1"]);
-  });
-
-  it("names only commands the routing table knows", () => {
-    for (const type of [...COMMANDS_THAT_NEVER_SPAWN_A_CHILD, ...CREATION_COMMANDS]) expect(SESSION_COMMAND_ROUTES).toHaveProperty(type);
-  });
-
-  it("starts a child again for a command that arrives while the child exits, and never sends it to the primary", async () => {
-    const world = new World();
-    const { client, send } = world.connect();
-    const first = world.appSpawns("c1");
+    // A runtime command that arrives right after the crash must not go to the primary, and must wait for the return.
+    send(command("after", "followUp", { sessionId: "c1", text: "after the crash" }));
     await world.quiesce();
 
-    // The child acknowledges its release and is on its way out.
-    first.daemon.onReceive = (connection, frame) => {
-      if (frame.type === "commitRuntimeRelease") connection.emit({ type: "ack", commandId: frame.id });
-    };
-    send(command("release", "commitRuntimeRelease", { sessionId: "c1" }));
-    await world.quiesce();
-    send(command("late", "followUp", { sessionId: "c1", text: "while it exits" }));
-    await world.quiesce();
-    expect(world.supervisor.spawnRequests).toEqual([]);
-    expect(client.framesOfType("ack").map((frame) => frame.commandId)).not.toContain("release");
-
-    world.supervisor.exitChild("c1");
-    await world.quiesce();
-    expect(world.supervisor.spawnRequests).toHaveLength(1);
-    expect(world.latest().arrivals).toEqual(["late"]);
-    expect(world.primaryArrivals).toEqual([]);
-    // The release is answered once the process is gone, as before.
-    expect(client.framesOfType("ack").map((frame) => frame.commandId)).toContain("release");
-  });
-
-  it("starts a child again for a command that arrives while the child is stopping, after its exit", async () => {
-    const world = new World();
-    const { send } = world.connect();
-    const first = world.appSpawns("c1");
-    await world.quiesce();
-    world.supervisor.stopChild("c1", 1, 10_000);
-    send(command("late", "followUp", { sessionId: "c1", text: "x" }));
-    await world.quiesce();
+    expect(world.events).toEqual(["exit:c1", "giveBack:c1", "returned:c1", "lend:c1", "lent:c1", "spawn:c1"]);
     expect(first.arrivals).toEqual([]);
-    expect(world.supervisor.spawnRequests).toEqual([]);
-
-    world.supervisor.exitChild("c1");
-    await world.quiesce();
-    expect(world.latest().arrivals).toEqual(["late"]);
+    expect(world.latest().generation).toBe(2);
+    expect(world.latest().arrivals).toEqual(["after"]);
     expect(world.primaryArrivals).toEqual([]);
   });
 
-  it("does not start a child again for a session deleted for good", async () => {
+  it("holds a record command that arrives during the return, then sends it to the primary, which has the lease again", async () => {
     const world = new World();
     const { send } = world.connect();
-    const child = world.appSpawns("c1");
+    world.appSpawns("c1");
     await world.quiesce();
-    child.daemon.onReceive = (connection, frame) => {
-      if (frame.type === "deleteSession") connection.emit({ type: "ack", commandId: frame.id });
-    };
-    send(command("delete", "deleteSession", { sessionId: "c1" }));
+    let finish!: () => void;
+    world.lease.giveBackGate = new Promise<void>((resolve) => { finish = resolve; });
+    world.supervisor.exitChild("c1");
+    send(command("rename", "renameSession", { sessionId: "c1", title: "x" }));
+    send(command("read", "markSessionRead", { sessionId: "c1" }));
     await world.quiesce();
-    expect(world.supervisor.forgotten).toEqual(["c1"]);
+    expect(world.primaryArrivals).toEqual([]);
+
+    finish();
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["rename", "read"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+
+  it("keeps retrying a return the primary cannot take, with a wait that stops growing, until it does", async () => {
+    vi.useFakeTimers();
+    const world = new World({}, [10, 20, 40]);
+    world.appSpawns("c1");
+    await vi.advanceTimersByTimeAsync(10);
+    world.lease.failGiveBacks = 12;
+    world.supervisor.exitChild("c1");
+
+    // Ten attempts in, far past any fixed number of retries: still trying, at the cap (40 ms) rather than slower.
+    await vi.advanceTimersByTimeAsync(10 + 20 + 40 * 9 + 5);
+    const attempts = world.lease.calls.filter((call) => call.op === "giveBack").length;
+    expect(attempts).toBeGreaterThanOrEqual(10);
+    expect(world.events).not.toContain("returned:c1");
+
+    await vi.advanceTimersByTimeAsync(40 * 5);
+    expect(world.events.at(-1)).toBe("returned:c1");
+    expect(world.lease.calls.filter((call) => call.op === "giveBack")).toHaveLength(13);
+    // Done: nothing is tried again.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(world.lease.calls.filter((call) => call.op === "giveBack")).toHaveLength(13);
+  });
+
+  it("makes a command for the session wait for a return that is still being retried, then sends it to the primary", async () => {
+    vi.useFakeTimers();
+    const world = new World({}, [10]);
+    const { client, send } = world.connect();
+    world.appSpawns("c1");
+    await vi.advanceTimersByTimeAsync(10);
+    world.lease.failGiveBacks = 5;
+    world.supervisor.exitChild("c1");
+    await vi.advanceTimersByTimeAsync(5);
+
+    send(command("mark", "markSessionRead", { sessionId: "c1" }));
+    await vi.advanceTimersByTimeAsync(30);
+    expect(world.primaryArrivals).toEqual([]);
+    expect(client.framesOfType("error")).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(world.events.at(-1)).toBe("returned:c1");
+    expect(world.primaryArrivals).toEqual(["mark"]);
+  });
+
+  it("stops retrying a return when the Host shuts down", async () => {
+    vi.useFakeTimers();
+    const world = new World({}, [10]);
+    world.appSpawns("c1");
+    await vi.advanceTimersByTimeAsync(10);
+    world.lease.failGiveBacks = 1_000;
+    world.supervisor.exitChild("c1");
+    await vi.advanceTimersByTimeAsync(55);
+    world.lifecycle.beginShutdown();
+    await vi.advanceTimersByTimeAsync(20);
+    const attempts = world.lease.calls.length;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(world.lease.calls).toHaveLength(attempts);
+  });
+
+  it("returns the leases of the sessions a child ran for whose child is not alive after a Host restart, and leaves a live child's", async () => {
+    const world = new World();
+    world.appSpawns("alive");
+    world.supervisor.exitChild("dead-never-started");
+    world.events.length = 0;
+    await world.lifecycle.reconcileAfterRestart(["alive", "dead"]);
+    await world.quiesce();
+    expect(world.events).toEqual(["giveBack:dead", "returned:dead"]);
+  });
+
+  it("also returns what the primary reports as lent when no child runs for it: a child that died before it was ready is not in the registry", async () => {
+    const world = new World();
+    world.appSpawns("alive");
+    world.lease.lent = ["alive", "never-ready", "dead"];
+    world.events.length = 0;
+    await world.lifecycle.reconcileAfterRestart(["dead"]);
+    await world.quiesce();
+    // `dead` is in both lists and is returned once; the session a live child runs keeps its lease.
+    expect(world.events).toEqual(["giveBack:dead", "returned:dead", "giveBack:never-ready", "returned:never-ready"]);
+  });
+
+  it("asks the primary for its lent sessions again until it answers, and a command waits for none of it", async () => {
+    vi.useFakeTimers();
+    const world = new World({}, [10]);
+    world.lease.lent = ["stuck"];
+    world.lease.failLists = 3;
+    const done = world.lifecycle.reconcileAfterRestart([]);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(world.lease.listCalls).toBe(1);
+    expect(world.events).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    await done;
+    expect(world.lease.listCalls).toBe(4);
+    expect(world.events).toEqual(["giveBack:stuck", "returned:stuck"]);
+  });
+
+  it("answers a command for a session whose return is still pending from the start of a restart's reconciliation: it waits, it does not reach the primary", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    world.lease.giveBackGate = new Promise<void>(() => {});
+    void world.lifecycle.reconcileAfterRestart(["c1"]);
+    send(command("mark", "markSessionRead", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("sends nothing to the primary once the Host is shutting down", async () => {
+    const world = new World();
+    world.appSpawns("c1");
+    await world.quiesce();
+    world.lifecycle.beginShutdown();
     world.supervisor.exitChild("c1");
     await world.quiesce();
+    expect(world.lease.calls).toEqual([]);
+  });
 
-    send(command("after", "followUp", { sessionId: "c1", text: "x" }));
+  it("lends before it starts the child the app asks for when the session already has a child home", async () => {
+    const world = new World();
+    world.seed("c1", "/work/c1");
+    world.supervisor.onSpawn = (request, generation) => {
+      world.events.push(`spawn:${request.sessionId}`);
+      return world.makeChild(request.sessionId, generation).daemon.port;
+    };
+    await world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH });
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
+
+    // A brand-new session has no home: nothing to lend.
+    world.events.length = 0;
+    await world.lifecycle.spawnForApp({ sessionId: "fresh", cwd: "/work/fresh", launch: LAUNCH });
+    expect(world.events).toEqual(["spawn:fresh"]);
+  });
+
+  it("gives the lease back when the app's start of a child fails", async () => {
+    const world = new World();
+    world.seed("c1");
+    world.failNextSpawn = new Error("exited before it was ready (code 1)");
+    await expect(world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH })).rejects.toThrow("exited before it was ready");
     await world.quiesce();
-    expect(world.supervisor.spawnRequests).toEqual([]);
-    expect(world.primaryArrivals).toEqual(["after"]);
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1", "exit:c1", "giveBack:c1", "returned:c1"]);
   });
 });
 
-describe("the stored rename route while a child runs the session", () => {
-  it("refuses renameStoredPickle while a child starts, and again while it runs", async () => {
+describe("the app starts a child while a handover is in flight", () => {
+  it("waits for a return in flight, then lends and starts the child, so the return cannot write over the new child's file", async () => {
+    const world = new World();
+    world.seed("c1", "/work/c1");
+    let finishReturn!: () => void;
+    world.lease.giveBackGate = new Promise<void>((resolve) => { finishReturn = resolve; });
+    void world.lifecycle.reconcileAfterRestart(["c1"]);
+    await world.quiesce();
+
+    const started = world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH });
+    await world.quiesce();
+    // Nothing is lent and nothing starts while the primary is still reloading the session.
+    expect(world.events).toEqual(["giveBack:c1"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+
+    finishReturn();
+    await started;
+    expect(world.events).toEqual(["giveBack:c1", "returned:c1", "lend:c1", "lent:c1", "spawn:c1"]);
+  });
+
+  it("waits for a handover a runtime command started, and then refuses the second child like the supervisor does", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    let finishLend!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { finishLend = resolve; });
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+
+    const request = world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project", launch: LAUNCH });
+    const outcome = request.then(() => "started", (error: Error) => error.message);
+    await world.quiesce();
+    expect(world.supervisor.spawnRequests).toEqual([]);
+
+    finishLend();
+    expect(await outcome).toContain("already running");
+    // One lend, one child: the command's.
+    expect(world.lease.calls.filter((call) => call.op === "lend")).toHaveLength(1);
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+    expect(world.latest().arrivals).toEqual(["wake"]);
+  });
+
+  it("lends once for two app starts of the same session that arrive together", async () => {
+    const world = new World();
+    world.seed("c1");
+    const outcomes = await Promise.allSettled([
+      world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project", launch: LAUNCH }),
+      world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project", launch: LAUNCH }),
+    ]);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "rejected"]);
+    expect(world.lease.calls.filter((call) => call.op === "lend")).toHaveLength(1);
+  });
+});
+
+describe("a command's hold covers the whole handover", () => {
+  it("does not stop anything when it expires while the primary is still lending", async () => {
+    vi.useFakeTimers();
+    const world = new World({ childStartingHoldMs: 100 });
+    const { client, send } = world.connect();
+    world.seed("c1");
+    await vi.advanceTimersByTimeAsync(10);
+    let finishLend!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { finishLend = resolve; });
+    send(command("a", "followUp", { sessionId: "c1", text: "x" }));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "a", code: "sessionOwnerUnavailable" }]);
+    expect(world.supervisor.stops).toEqual([]);
+
+    // The handover goes on and a later command finds the child.
+    finishLend();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+    send(command("b", "followUp", { sessionId: "c1", text: "y" }));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(world.supervisor.stops).toEqual([]);
+    expect(world.latest().arrivals).toEqual(["b"]);
+  });
+
+  it("does not stop the child while its own start is still within the supervisor's deadline", async () => {
+    vi.useFakeTimers();
+    const world = new World({ childStartingHoldMs: 100 });
+    const { client, send } = world.connect();
+    world.seed("c1");
+    await vi.advanceTimersByTimeAsync(10);
+    let finishStart!: () => void;
+    const startGate = new Promise<void>((resolve) => { finishStart = resolve; });
+    world.supervisor.onSpawn = async (request, generation) => {
+      world.events.push(`spawn:${request.sessionId}`);
+      await startGate;
+      return world.makeChild(request.sessionId, generation).daemon.port;
+    };
+    send(command("a", "followUp", { sessionId: "c1", text: "x" }));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "a" }]);
+    expect(world.supervisor.stops).toEqual([]);
+
+    finishStart();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(world.supervisor.stops).toEqual([]);
+    expect(world.supervisor.childState("c1")?.phase).toBe("ready");
+  });
+
+  it("is longer than a lend plus a child start and shorter than the 45 s the app waits for a follow-up", () => {
+    expect(DEFAULT_RELAY_TIMING.childStartingHoldMs).toBeGreaterThan(DEFAULT_LEND_TIMEOUT_MS + DEFAULT_SPAWN_TIMEOUT_MS);
+    // PickyComposerSender: 30 s rejection window plus 15 s delivery allowance.
+    expect(DEFAULT_RELAY_TIMING.childStartingHoldMs).toBeLessThan(30_000 + 15_000);
+  });
+});
+
+describe("every way a handover can fail ends with the lease back or the session forgotten", () => {
+  it("returns the lease when the child does not become ready in time (the supervisor's deadline kills it)", async () => {
     const world = new World();
     const { client, send } = world.connect();
-    world.appSpawns("c1");
+    world.seed("c1");
+    // The supervisor's spawn deadline: the process is stopped, its start fails with the timeout, its exit is reported.
+    world.failNextSpawn = new Error("Child daemon for c1 was not ready within 30s.");
+    send(command("a", "followUp", { sessionId: "c1", text: "x" }));
     await world.quiesce();
-    world.supervisor.exitChild("c1");
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "a", message: expect.stringContaining("not ready within 30s") }]);
+    expect(world.events.at(-1)).toBe("returned:c1");
+    expect(world.events.filter((event) => event.startsWith("giveBack"))).toHaveLength(1);
+  });
+
+  it("gives the lease back while a failed return is still being retried, without starting a second return", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    world.lease.failGiveBacks = 3;
+    world.failNextSpawn = new Error("exited before it was ready (code 1)");
+    send(command("a", "followUp", { sessionId: "c1", text: "x" }));
     await world.quiesce();
-    // Held spawn: the child record exists and has no port yet.
+    // Three failures and the fourth attempt: the exit's return and the failure path's share one retry loop.
+    expect(world.lease.calls.filter((call) => call.op === "giveBack")).toHaveLength(4);
+    expect(world.events.at(-1)).toBe("returned:c1");
+  });
+
+  it("forgets a session deleted during the lend, gives the lease back, and the primary is told to clean up", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    world.seed("c1");
+    let finishLend!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { finishLend = resolve; });
+    send(command("a", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    // Another process deletes the session's files while the primary finishes its writes.
+    world.files.delete("c1");
+    world.homes.delete("c1");
+    finishLend();
+    await world.quiesce();
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "a", message: SESSION_NOT_FOUND_MESSAGE }]);
+    expect(world.supervisor.forgotten).toEqual(["c1"]);
+    expect(world.events.at(-1)).toBe("returned:c1");
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+
+  it("a deletion that arrives during the lend is held, then goes to the child, whose acknowledgement stops it and returns the lease", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    let finishLend!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { finishLend = resolve; });
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    send(command("delete", "deleteSession", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual([]);
+
+    world.supervisor.onSpawn = async (request, generation) => {
+      world.events.push(`spawn:${request.sessionId}`);
+      const child = world.makeChild(request.sessionId, generation);
+      world.tap(child.daemon, (connection, frame) => {
+        if (frame.type === "deleteSession") connection.emit({ type: "ack", commandId: frame.id });
+      });
+      return child.daemon.port;
+    };
+    finishLend();
+    await world.quiesce();
+    expect(world.latest().arrivals).toEqual(["wake", "delete"]);
+    expect(world.supervisor.stops).toMatchObject([{ sessionId: "c1" }]);
+    expect(world.supervisor.forgotten).toContain("c1");
+    expect(world.primaryArrivals).toEqual([]);
+  });
+});
+
+describe("a record command", () => {
+  it.each(["markSessionRead", "renameSession", "renameStoredPickle", "setNotifyMainOnCompletion", "getSessionGitSummary", "getSessionDiff", "getAsyncControlContext", "awaitPickleSessionTerminal", "getSessionProjectionSnapshot", "abort", "answerExtensionUi"])("%s goes to the primary while it holds the lease and starts no child", async (type) => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    await world.quiesce();
+    send(command("r1", type, { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["r1"]);
+    expect(world.lease.calls).toEqual([]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+
+  it("waits while the lease is being lent, and then goes to the child, not to the primary that gave the lease up", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    let release!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { release = resolve; });
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    send(command("rename", "renameSession", { sessionId: "c1", title: "x" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual([]);
+
+    release();
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual([]);
+    expect(world.latest().arrivals).toEqual(["wake", "rename"]);
+  });
+
+  it("waits while the child starts, even for a command that arrives after the lend answered", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
     let finishSpawn!: () => void;
     world.supervisor.onSpawn = (request, generation) => new Promise<number>((resolve) => {
       finishSpawn = () => resolve(world.makeChild(request.sessionId, generation).daemon.port);
@@ -390,16 +800,355 @@ describe("the stored rename route while a child runs the session", () => {
     send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
     await world.quiesce();
     expect(world.supervisor.childState("c1")?.phase).toBe("starting");
-
-    send(command("while-starting", "renameStoredPickle", { sessionId: "c1", title: "A" }));
+    send(command("rename", "renameStoredPickle", { sessionId: "c1", title: "A" }));
     await world.quiesce();
-    expect(client.framesOfType("error")).toMatchObject([{ commandId: "while-starting", code: "sessionRuntimeActive" }]);
+    expect(world.primaryArrivals).toEqual([]);
 
     finishSpawn();
     await world.quiesce();
-    send(command("while-running", "renameStoredPickle", { sessionId: "c1", title: "B" }));
+    expect(world.latest().arrivals).toEqual(["wake", "rename"]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("never reaches a child that is exiting: it waits for the exit and the return, then goes to the primary", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    const first = world.appSpawns("c1");
     await world.quiesce();
-    expect(client.framesOfType("error").map((frame) => frame.code)).toEqual(["sessionRuntimeActive", "sessionRuntimeActive"]);
+    world.supervisor.stopChild("c1", 1, 10_000);
+    send(command("read", "markSessionRead", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(first.arrivals).toEqual([]);
+    expect(world.primaryArrivals).toEqual([]);
+
+    world.supervisor.exitChild("c1");
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["read"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+
+  it("restores through the runtime path: setSessionArchived with archived false starts a child, archived true does not", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    await world.quiesce();
+    send(command("archive", "setSessionArchived", { sessionId: "c1", archived: true }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["archive"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+
+    send(command("restore", "setSessionArchived", { sessionId: "c1", archived: false }));
+    await world.quiesce();
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+    expect(world.latest().arrivals).toEqual(["restore"]);
+  });
+
+  it("answers the app's restore flow in order: the first context from the primary, the second from the new child", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    await world.quiesce();
+    send(command("context-1", "getAsyncControlContext", { sessionId: "c1" }));
+    await world.quiesce();
+    send(command("restore", "setSessionArchived", { sessionId: "c1", archived: false }));
+    send(command("context-2", "getAsyncControlContext", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["context-1"]);
+    expect(world.latest().arrivals).toEqual(["restore", "context-2"]);
+  });
+
+  it.each([
+    ["asyncTaskDetail"], ["cancelAsyncTask"], ["prepareSessionArchive"], ["executeSessionArchive"], ["prepareRuntimeRelease"], ["cancelRuntimeRelease"],
+  ])("asyncTaskCommand %s is bound to a live runtime: it goes to the lease holder and never starts a child", async (kind) => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    await world.quiesce();
+    send(command("a1", "asyncTaskCommand", { command: { type: kind, sessionId: "c1" } }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["a1"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+
+  it("setTerminalSessionTailEnabled starts a child to turn tailing on, not to turn it off", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    await world.quiesce();
+    send(command("off", "setTerminalSessionTailEnabled", { sessionId: "c1", enabled: false }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["off"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+
+    send(command("on", "setTerminalSessionTailEnabled", { sessionId: "c1", enabled: true }));
+    await world.quiesce();
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+    expect(world.latest().arrivals).toEqual(["on"]);
+  });
+
+  it.each(["getToolHistoryDetail", "commitRuntimeRelease"])("%s is never held: it goes to the primary at once, even during a handover, and starts no child", async (type) => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    world.lease.lendGate = new Promise<void>(() => {});
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    send(command("k1", type, { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["k1"]);
+    expect(world.lease.calls).toEqual([{ op: "lend", sessionId: "c1" }]);
+  });
+
+  it("sends duplicatePickleSession to the primary whoever holds the lease, also while a child runs the session", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.appSpawns("c1");
+    await world.quiesce();
+    send(command("dup", "duplicatePickleSession", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["dup"]);
+    expect(world.latest().arrivals).toEqual([]);
+  });
+});
+
+describe("a session deleted for good", () => {
+  it("is stopped when its child acknowledges the deletion, and the lease goes back so the primary forgets it", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    const child = world.appSpawns("c1");
+    await world.quiesce();
+    world.tap(child.daemon, (connection, frame) => {
+      if (frame.type === "deleteSession") connection.emit({ type: "ack", commandId: frame.id });
+    });
+    world.events.length = 0;
+    send(command("delete", "deleteSession", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.supervisor.forgotten).toEqual(["c1"]);
+    expect(world.supervisor.stops).toEqual([{ sessionId: "c1", generation: 1, killGraceMs: 10_000 }]);
+
+    world.supervisor.exitChild("c1");
+    await world.quiesce();
+    expect(world.events).toEqual(["exit:c1", "giveBack:c1", "returned:c1"]);
+    // No handover starts for it again: nothing is held and no child is started.
+    send(command("after", "markSessionRead", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.supervisor.spawnRequests).toEqual([]);
+    expect(world.primaryArrivals).toEqual(["after"]);
+  });
+
+  it("is deleted by the primary when no child runs, and leaves no handover behind", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    world.tap(world.primary, (connection, frame) => {
+      if (frame.type === "deleteSession") connection.emit({ type: "ack", commandId: frame.id });
+    });
+    send(command("delete", "deleteSession", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.supervisor.forgotten).toEqual(["c1"]);
+    expect(world.lease.calls).toEqual([]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+  });
+});
+
+describe("the card stays on screen while the lease moves", () => {
+  it("pins the session while the lease is moving, so another client's bootstrap neither removes the card nor closes a client", async () => {
+    const world = new World();
+    const app = world.connect();
+    world.seed("c1");
+    // The app already shows the card: the primary reported it.
+    await world.quiesce();
+    world.primaryReports("c1");
+    await world.quiesce();
+    expect(world.directory.presentSessionIds()).toEqual(["c1"]);
+
+    // The lend is under way: the primary still owns the session in the Host's table, and a bootstrap now omits it.
+    world.lease.lendGate = new Promise<void>(() => {});
+    app.send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    expect(world.directory.isPinned("c1")).toBe(true);
+
+    const other = world.connect();
+    await world.quiesce();
+    const registration = world.primary.connections.at(-1)!.frames.find((frame) => frame.type === "registerAppCapabilities");
+    world.primary.connections.at(-1)!.emit(snapshotFrame("filler", { epoch: "primary-1", revision: 1 }));
+    world.primary.connections.at(-1)!.emit(completionFrame(String(registration?.id), "primary-1", ["filler"]));
+    await world.quiesce();
+    expect(world.directory.presentSessionIds()).toContain("c1");
+    expect(app.client.closedWith).toBeUndefined();
+    expect(other.client.closedWith).toBeUndefined();
+  });
+
+  it("lifts the pin when the child reports the session", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    world.reportOnRegistration = false;
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    expect(world.directory.isPinned("c1")).toBe(true);
+    world.report(world.latest(), "c1");
+    await world.quiesce();
+    expect(world.directory.isPinned("c1")).toBe(false);
+  });
+
+  it("keeps the pin through the return and lifts it at the primary's first frame, whether it came before or after the return finished", async () => {
+    const world = new World();
+    world.connect();
+    world.appSpawns("a");
+    world.appSpawns("b");
+    await world.quiesce();
+    let finish!: () => void;
+    world.lease.giveBackGate = new Promise<void>((resolve) => { finish = resolve; });
+    world.supervisor.exitChild("a");
+    await world.quiesce();
+    expect(world.directory.isPinned("a")).toBe(true);
+    // The primary's snapshot arrives before its ack.
+    world.primaryReports("a", 2);
+    await world.quiesce();
+    finish();
+    await world.quiesce();
+    expect(world.directory.isPinned("a")).toBe(false);
+
+    world.lease.giveBackGate = undefined;
+    world.supervisor.exitChild("b");
+    await world.quiesce();
+    expect(world.directory.isPinned("b")).toBe(true);
+    world.primaryReports("b", 2);
+    await world.quiesce();
+    expect(world.directory.isPinned("b")).toBe(false);
+  });
+
+  it("lifts the pin after a safety bound when the primary reports nothing", async () => {
+    vi.useFakeTimers();
+    const world = new World();
+    world.appSpawns("a");
+    await vi.advanceTimersByTimeAsync(10);
+    world.supervisor.exitChild("a");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(world.directory.isPinned("a")).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(world.directory.isPinned("a")).toBe(false);
+  });
+});
+
+describe("a wait for a session's final status across a handover", () => {
+  /** What the client was told for the wait: acks and answers carrying its command id. */
+  function told(client: FakeClient): Array<{ type: unknown; status?: unknown }> {
+    return client.frames
+      .filter((frame) => frame.commandId === "wait")
+      .map((frame) => ({ type: frame.type, ...((frame.session as { status?: unknown } | undefined)?.status ? { status: (frame.session as { status: unknown }).status } : {}) }));
+  }
+
+  function answersWaits(world: World, daemon: FakeDaemon): void {
+    world.tap(daemon, (connection, frame) => {
+      if (frame.type === "awaitPickleSessionTerminal") connection.emit({ type: "ack", commandId: frame.id });
+    });
+  }
+
+  it("is sent again to the child that takes the lease, and the client sees one ack", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    world.seed("c1");
+    answersWaits(world, world.primary);
+    send(command("wait", "awaitPickleSessionTerminal", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["wait"]);
+
+    // A follow-up starts the child; the wait goes to it once it has the session.
+    const started = world.supervisor.onSpawn!;
+    world.supervisor.onSpawn = async (request, generation) => {
+      const port = await started(request, generation);
+      answersWaits(world, world.processes.at(-1)!.daemon);
+      return port;
+    };
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    await world.quiesce();
+    // The wait reached the Host first, so it goes out first.
+    expect(world.latest().arrivals).toEqual(["wait", "wake"]);
+    expect(told(client)).toEqual([{ type: "ack" }]);
+
+    // The child finishes the session: that answer reaches the client, and a later one from the old daemon does not.
+    world.latest().daemon.current.emit({ type: "pickleSessionUpdated", commandId: "wait", session: { id: "c1", status: "completed" } });
+    world.primary.current.emit({ type: "pickleSessionUpdated", commandId: "wait", session: { id: "c1", status: "failed" } });
+    await world.quiesce();
+    expect(told(client)).toEqual([{ type: "ack" }, { type: "pickleSessionUpdated", status: "completed" }]);
+  });
+
+  it("survives the child's crash: the primary holds the wait while the session is blocked, and answers once", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    const first = world.appSpawns("c1");
+    answersWaits(world, first.daemon);
+    await world.quiesce();
+    send(command("wait", "awaitPickleSessionTerminal", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(first.arrivals).toEqual(["wait"]);
+    expect(told(client)).toEqual([{ type: "ack" }]);
+
+    // The child crashes. The primary takes the lease back and gets the wait; a blocked session is not final, so it answers nothing yet.
+    answersWaits(world, world.primary);
+    world.supervisor.exitChild("c1");
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual(["wait"]);
+    expect(told(client)).toEqual([{ type: "ack" }]);
+
+    // The session finishes after a restore, in the primary or in a child: one answer reaches the client.
+    world.primary.current.emit({ type: "pickleSessionUpdated", commandId: "wait", session: { id: "c1", status: "completed" } });
+    world.primary.current.emit({ type: "pickleSessionUpdated", commandId: "wait", session: { id: "c1", status: "completed" } });
+    await world.quiesce();
+    expect(told(client)).toEqual([{ type: "ack" }, { type: "pickleSessionUpdated", status: "completed" }]);
+  });
+
+  it("forwards only the first answer when the daemon that was left behind answers too", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    const first = world.appSpawns("c1");
+    answersWaits(world, first.daemon);
+    await world.quiesce();
+    send(command("wait", "awaitPickleSessionTerminal", { sessionId: "c1" }));
+    await world.quiesce();
+    const stale = first.daemon.current;
+    world.tap(world.primary, (connection, frame) => {
+      if (frame.type === "awaitPickleSessionTerminal") {
+        connection.emit({ type: "ack", commandId: frame.id });
+        connection.emit({ type: "pickleSessionUpdated", commandId: frame.id, session: { id: "c1", status: "failed" } });
+      }
+    });
+    world.supervisor.exitChild("c1");
+    await world.quiesce();
+    stale.emit({ type: "pickleSessionUpdated", commandId: "wait", session: { id: "c1", status: "completed" } });
+    await world.quiesce();
+    expect(told(client)).toEqual([{ type: "ack" }, { type: "pickleSessionUpdated", status: "failed" }]);
+  });
+
+  it("is not sent again once the session is deleted", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    const first = world.appSpawns("c1");
+    world.tap(first.daemon, (connection, frame) => {
+      if (frame.type === "awaitPickleSessionTerminal" || frame.type === "deleteSession") connection.emit({ type: "ack", commandId: frame.id });
+    });
+    await world.quiesce();
+    send(command("wait", "awaitPickleSessionTerminal", { sessionId: "c1" }));
+    send(command("delete", "deleteSession", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(first.arrivals).toEqual(["wait", "delete"]);
+    world.supervisor.exitChild("c1");
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual([]);
+  });
+});
+
+describe("lease commands", () => {
+  it.each(["lendSessionLease", "returnSessionLease", "listLentSessionLeases"])("rejects %s from a client and never reaches a daemon", async (type) => {
+    const world = new World();
+    const { client, send } = world.connect();
+    world.seed("c1");
+    await world.quiesce();
+    send(command("sneaky", type, { sessionId: "c1" }));
+    await world.quiesce();
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "sneaky", code: "hostOnlyCommand" }]);
     expect(world.primaryArrivals).toEqual([]);
   });
 });

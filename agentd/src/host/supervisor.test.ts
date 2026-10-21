@@ -15,7 +15,7 @@ interface Harness {
   snapshots: RegistryState[];
 }
 
-function harness(overrides: { initialGenerations?: Record<string, number>; initialChildSessions?: Record<string, { cwd: string }>; initialLaunch?: typeof launch; appRunId?: string | undefined } = {}): Harness {
+function harness(overrides: { initialGenerations?: Record<string, number>; initialChildSessions?: Record<string, { cwd: string }>; initialLaunch?: typeof launch; appRunId?: string | undefined; baseEnvironment?: NodeJS.ProcessEnv } = {}): Harness {
   const launcher = new FakeDaemonLauncher();
   launcher.exitOnTerm = { code: 0, signal: null };
   const h: Harness = { launcher, announced: [], exits: [], primaryExits: [], snapshots: [], supervisor: undefined as never };
@@ -576,38 +576,33 @@ describe("waiting for and stopping one child generation", () => {
   });
 });
 
-describe("which sessions may get a child again", () => {
+describe("the sessions a child ran for and the launch values for a child the Host starts", () => {
   it("knows a session once its child was ready, with the folder and the latest launch values, and remembers it across a restart in the same app run", async () => {
     const h = harness();
-    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
+    expect(h.supervisor.recordedFolder("s1")).toBeUndefined();
+    expect(h.supervisor.childSessionIds()).toEqual([]);
     await spawnReady(h, "s1");
-    expect(h.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch });
+    expect(h.supervisor.recordedFolder("s1")).toBe("/work/s1");
+    expect(h.supervisor.childSessionIds()).toEqual(["s1"]);
+    expect(h.supervisor.launchValues()).toEqual(launch);
     expect(lastSnapshot(h)).toMatchObject({ childSessions: { s1: { cwd: "/work/s1" } }, launch });
 
     // A Host that restarts in the same app run reads them back.
     const restarted = harness({ initialChildSessions: lastSnapshot(h).childSessions, initialLaunch: lastSnapshot(h).launch });
-    expect(restarted.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch });
-    // With nothing recorded (a registry from another app run), the session is not offered.
-    expect(harness().supervisor.respawnRequest("s1")).toBeUndefined();
+    expect(restarted.supervisor.recordedFolder("s1")).toBe("/work/s1");
+    expect(restarted.supervisor.launchValues()).toEqual(launch);
+    // With nothing recorded (a registry from another app run), the session is not known.
+    expect(harness().supervisor.childSessionIds()).toEqual([]);
   });
 
-  it("offers nothing without an app run id, because runs cannot be told apart", async () => {
-    const h = harness({ appRunId: undefined });
-    await spawnReady(h, "s1");
-    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
-    const adopting = harness({ appRunId: undefined, initialLaunch: launch });
-    adopting.supervisor.adoptChild({ sessionId: "s1", cwd: "/work/s1", pid: 4242, port: 5999, generation: 4 });
-    expect(adopting.supervisor.respawnRequest("s1")).toBeUndefined();
-  });
-
-  it("records the app run id with the sessions, and a clean shutdown leaves no session or launch values to qualify", async () => {
+  it("records the app run id with the sessions, and a clean shutdown leaves no session or launch values behind", async () => {
     const h = harness();
     await spawnReady(h, "s1");
     expect(lastSnapshot(h)).toMatchObject({ appRunId: "run-1", childSessions: { s1: { cwd: "/work/s1" } }, launch });
     const down = h.supervisor.shutdown();
     await vi.advanceTimersByTimeAsync(2_000);
     await down;
-    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
+    expect(h.supervisor.childSessionIds()).toEqual([]);
     expect(lastSnapshot(h).childSessions).toEqual({});
     expect(lastSnapshot(h).launch).toBeUndefined();
   });
@@ -620,21 +615,24 @@ describe("which sessions may get a child again", () => {
     const failure = pending.catch((error: unknown) => error);
     (h.launcher.spawned[1] as FakeDaemonProcess).exit({ code: 1, signal: null });
     await failure;
-    expect(h.supervisor.respawnRequest("never-ready")).toBeUndefined();
-    expect(h.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch: newer });
+    expect(h.supervisor.childSessionIds()).toEqual(["s1"]);
+    expect(h.supervisor.launchValues()).toEqual(newer);
+  });
+
+  it("takes the launch values from its own environment when this app run has sent none", () => {
+    const withEnvironment = harness({ baseEnvironment: { PI_CODING_AGENT_DIR: "/host/agent", PICKY_PI_BINARY_PATH: "/host/bin/pi", PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "1", PICKY_PICKLE_MODEL: "ignored" } });
+    // The Pi folder and binary come from the Host's environment; a child resumes the Pi session's own model, and never deletes archives on its own authority.
+    expect(withEnvironment.supervisor.launchValues()).toEqual({ piCodingAgentDir: "/host/agent", piBinaryPath: "/host/bin/pi", archivedPickleAutoDelete: false });
+    expect(harness({ baseEnvironment: {} }).supervisor.launchValues()).toEqual({ piCodingAgentDir: expect.stringMatching(/\.pi[\\/]agent$/), archivedPickleAutoDelete: false });
   });
 
   it("knows an adopted child's session, and forgets a session on request", () => {
     const h = harness();
     h.supervisor.adoptChild({ sessionId: "s1", cwd: "/work/s1", pid: 4242, port: 5999, generation: 4 });
     expect(h.supervisor.childState("s1")).toEqual({ generation: 4, phase: "ready", port: 5999 });
-    // No launch values yet: nothing to start a child with.
-    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
-    const withLaunch = harness({ initialLaunch: launch });
-    withLaunch.supervisor.adoptChild({ sessionId: "s1", cwd: "/work/s1", pid: 4242, port: 5999, generation: 4 });
-    expect(withLaunch.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch });
-    withLaunch.supervisor.forgetChildSession("s1");
-    expect(withLaunch.supervisor.respawnRequest("s1")).toBeUndefined();
-    expect(lastSnapshot(withLaunch).childSessions).toEqual({});
+    expect(h.supervisor.childSessionIds()).toEqual(["s1"]);
+    h.supervisor.forgetChildSession("s1");
+    expect(h.supervisor.childSessionIds()).toEqual([]);
+    expect(lastSnapshot(h).childSessions).toEqual({});
   });
 });

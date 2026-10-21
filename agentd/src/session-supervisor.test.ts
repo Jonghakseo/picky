@@ -4527,7 +4527,7 @@ describe("SessionSupervisor", () => {
     expect((await store.loadAll()).find((session) => session.id === "reattach-todo-clear")?.todoState).toBeUndefined();
   });
 
-  it("recovers orphaned scoped child non-terminal sessions as blocked without startup resume", async () => {
+  it("recovers orphaned scoped child non-terminal sessions as blocked without startup resume, and never resumes them for a follow-up", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const scopedStore = new SessionStore(dir, { scopeSessionId: "orphan-child" });
     await scopedStore.save({
@@ -4567,11 +4567,10 @@ describe("SessionSupervisor", () => {
     expect(scoped.status).toBe("blocked");
     expect(await readdir(join(dir, "sessions"))).toEqual(["orphan-child"]);
 
-    const followedUp = await supervisor.followUp("orphan-child", "continue after recovery");
-
-    expect(runtime.resumeCalls).toEqual([{ sessionFilePath: "/tmp/orphan-child.jsonl", cwd: "/tmp/project", sessionId: "orphan-child" }]);
-    expect(runtime.handle?.followUps[0].text).toContain("continue after recovery");
-    expect(followedUp.status).toBe("running");
+    // The primary only remembers and reports the Pickle: a follow-up needs the child the Host starts for it.
+    await expect(supervisor.followUp("orphan-child", "continue after recovery")).rejects.toMatchObject({ code: "session_runs_in_child" });
+    expect(runtime.resumeCalls).toEqual([]);
+    expect(supervisor.get("orphan-child")?.status).toBe("blocked");
   });
 
   it("strips the orphaned recovery marker on the first restart so it never re-triggers", async () => {
@@ -4609,7 +4608,7 @@ describe("SessionSupervisor", () => {
     expect(await readdir(join(dir, "sessions"))).toEqual(["orphan-once"]);
   });
 
-  it("runs an earlier-run child session in place: follow-up and archive update only its scoped file", async () => {
+  it("keeps an earlier-run child session in place: archive and restore update only its scoped file, and a follow-up is left to its child", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const earlierRun = (overrides: Partial<PickyAgentSession>): PickyAgentSession => ({
       id: "earlier-child",
@@ -4639,15 +4638,15 @@ describe("SessionSupervisor", () => {
 
     await supervisor.setSessionArchived("earlier-child", true);
     await supervisor.setSessionArchived("earlier-child", false);
-    const followedUp = await supervisor.followUp("earlier-child", "continue where the last run stopped");
+    // A follow-up needs a runtime, which only a child runs: the primary refuses and writes nothing.
+    await expect(supervisor.followUp("earlier-child", "continue where the last run stopped")).rejects.toMatchObject({ code: "session_runs_in_child" });
 
-    expect(runtime.resumeCalls).toEqual([{ sessionFilePath: "/tmp/earlier-child.jsonl", cwd: "/tmp/project", sessionId: "earlier-child" }]);
-    expect(followedUp.status).toBe("running");
+    expect(runtime.resumeCalls).toEqual([]);
     expect(await readdir(join(dir, "sessions"))).toEqual(["earlier-child"]);
     const scoped = JSON.parse(await readFile(join(dir, "sessions", "earlier-child", "earlier-child.json"), "utf8"));
-    expect(scoped).toMatchObject({ status: "running", archived: false });
+    expect(scoped).toMatchObject({ status: "completed", archived: false });
     const all = await store.loadAll();
-    expect(all.map((session) => [session.id, session.status])).toEqual([["earlier-child", "blocked"]]);
+    expect(all.map((session) => [session.id, session.status])).toEqual([["earlier-child", "completed"]]);
   });
 
   it("leaves the sessions of live children alone: no load, no consolidation, no purge, no write", async () => {
@@ -4681,10 +4680,9 @@ describe("SessionSupervisor", () => {
     expect(existsSync(join(dir, "backups"))).toBe(false);
   });
 
-  it("auto-reattaches a previously orphaned session on the next restart when the Pi session file is still around", async () => {
-    // Regression: the orphaned marker used to be sticky, so even after a fresh restart with the
-    // Pi session file intact, the supervisor would refuse to reattach the runtime and the user
-    // saw the dock icon stuck in the blocked state forever.
+  it("keeps a previously orphaned child session blocked on the next restart too: only its child runs it, never a restarted primary", async () => {
+    // The orphaned marker is stripped on the first restart, so the second one must not re-enter the orphan branch, and
+    // since step 2c-2b-2 it must not auto-reattach the runtime in the primary either.
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const scopedStore = new SessionStore(dir, { scopeSessionId: "orphan-then-reattach" });
     await scopedStore.save({
@@ -4701,18 +4699,16 @@ describe("SessionSupervisor", () => {
       changedFiles: [],
     });
     const runtime = new ResumableRuntime();
-    const flatStore = new SessionStore(dir);
 
-    const firstSupervisor = new SessionSupervisor(runtime, flatStore);
+    const firstSupervisor = new SessionSupervisor(runtime, new SessionStore(dir));
     await firstSupervisor.load();
     expect(runtime.resumeCalls).toEqual([]);
 
     const secondSupervisor = new SessionSupervisor(runtime, new SessionStore(dir));
     await secondSupervisor.load();
 
-    expect(runtime.resumeCalls).toEqual([{ sessionFilePath: "/tmp/orphan-then-reattach.jsonl", cwd: "/tmp/project", sessionId: "orphan-then-reattach" }]);
-    const reattached = secondSupervisor.get("orphan-then-reattach");
-    expect(reattached?.logs).toContain("runtime reattached from pi session: /tmp/orphan-then-reattach.jsonl");
+    expect(runtime.resumeCalls).toEqual([]);
+    expect(secondSupervisor.get("orphan-then-reattach")).toMatchObject({ status: "blocked", lastSummary: ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY });
   });
 
   it("reattaches blocked sessions from Pi session files during startup", async () => {

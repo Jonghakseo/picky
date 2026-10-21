@@ -764,6 +764,12 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   // (`prepareRuntimeRelease`) against itself, finishes its session writes, acknowledges, and exits. The ids
   // are the approval's, so a child respawned for a restore, which has the same stored token, rejects a replay.
   CommandBaseSchema.extend({ type: z.literal("commitRuntimeRelease"), sessionId: z.string().min(1), releaseToken: z.string().min(1), daemonInstanceId: z.string().min(1), runtimeInstanceId: z.string().min(1) }),
+  // Host-only (the Host's session endpoint rejects them from clients). The Host lends a child session's write lease to the
+  // child it is about to start, and hands it back once that child's process is gone (docs/multi-platform-plan.md 6.5, 2c-2b-2).
+  CommandBaseSchema.extend({ type: z.literal("lendSessionLease"), sessionId: z.string().min(1) }),
+  CommandBaseSchema.extend({ type: z.literal("returnSessionLease"), sessionId: z.string().min(1) }),
+  // Host-only: answered with `lentSessionLeases`. A Host that restarted asks which sessions this primary still has lent.
+  CommandBaseSchema.extend({ type: z.literal("listLentSessionLeases") }),
   CommandBaseSchema.extend({ type: z.literal("routeTask"), context: PickyContextPacketSchema }),
   CommandBaseSchema.extend({ type: z.literal("createTask"), context: PickyContextPacketSchema }),
   // `sessionId` names the Pickle being created, so a Host can route the command to its child daemon.
@@ -1272,6 +1278,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     activeLastMessageId: z.string().optional(),
     baselinePiMessageId: z.string().optional(),
   }),
+  // Host-only reply to `listLentSessionLeases`: the sessions whose write lease the primary has lent out.
+  EventBaseSchema.extend({ type: z.literal("lentSessionLeases"), requestId: z.string(), sessionIds: z.array(z.string()) }),
   EventBaseSchema.extend({ type: z.literal("error"), code: z.string(), message: z.string(), commandId: z.string().optional() }),
   // Positive per-command acknowledgement, unicast after a command handler
   // resolves. Lets clients race ack/error deterministically instead of

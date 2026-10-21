@@ -71,6 +71,12 @@ export class AsyncControlCoordinator {
   readonly daemonInstanceId = randomUUID();
   private readonly queue = new KeyedSerialQueue();
   private readonly inputLeases = new Map<string, number>();
+  /**
+   * This daemon's own reconcile-and-reopen runs, per session: the idle reopen after a restart or a plugin reload, and an
+   * input's reopen. Each leaves its reconcile record accepted until it settles, and no client holds that operation to
+   * await, so `input()` waits for these runs instead of failing on the record.
+   */
+  private readonly reopening = new Map<string, Set<Promise<boolean>>>();
   /** Sessions whose runtime release was committed in this process: it admits no more work for them and is about to exit. */
   private readonly committedReleases = new Set<string>();
   constructor(private readonly deps: Dependencies) {}
@@ -193,7 +199,19 @@ export class AsyncControlCoordinator {
   }
 
   /** Runs the journaled reconcile, then reopens admission only if the owner is still quiescent. */
-  private async reopenIfQuiescent(sessionId: string, lease: boolean, deferReopen?: () => boolean): Promise<boolean> {
+  private reopenIfQuiescent(sessionId: string, lease: boolean, deferReopen?: () => boolean): Promise<boolean> {
+    const run = this.reconcileThenReopen(sessionId, lease, deferReopen);
+    const runs = this.reopening.get(sessionId) ?? new Set<Promise<boolean>>();
+    this.reopening.set(sessionId, runs.add(run));
+    const forget = () => {
+      runs.delete(run);
+      if (runs.size === 0 && this.reopening.get(sessionId) === runs) this.reopening.delete(sessionId);
+    };
+    run.then(forget, forget);
+    return run;
+  }
+
+  private async reconcileThenReopen(sessionId: string, lease: boolean, deferReopen?: () => boolean): Promise<boolean> {
     // A user input lease accepts that work lost with a previous runtime stays unknown.
     const recovered = await this.execute(this.internalCommand(sessionId, "reconcileAsyncControl", lease));
     if (recovered.outcome !== "settled") throw new Error(recovered.reason ?? recovered.outcome);
@@ -219,14 +237,11 @@ export class AsyncControlCoordinator {
     this.assertReleaseNotCommitted(sessionId);
     if (!isAsyncTracked(this.deps.read(sessionId))) return effect();
     await this.attachDetachedOwner(sessionId);
-    const session = this.deps.read(sessionId);
-    if (this.deps.runtimeBlocked(sessionId)) throw new SessionInputUnavailableError("runtimeUnavailable", "Runtime teardown outcome unknown; input remains fenced");
-    if (session.archived) throw new Error("Cannot send input to an archived session");
-    const missingFolder = this.deps.handle(sessionId) ? undefined : this.deps.missingWorkingDirectory(sessionId);
-    if (missingFolder) throw workingDirectoryMissingError(missingFolder);
-    const control = session.asyncControl;
-    if (isAsyncTracked(session) && !control) throw new Error("Async control state requires owner reconciliation");
-    if (control?.releasePrepared || control?.operations.some((operation) => operation.outcome === "accepted")) throw new Error("Async input admission is fenced; await the operation result");
+    // A reopen this daemon runs itself (after a restart or a plugin reload, or for another input) keeps an accepted record
+    // that no client can await, and a child the Host starts for this input reports ready before its startup reopen
+    // settles. Wait for those runs. The checks run in the turn the wait ends, so they see the outcome and nothing between.
+    for (let runs = this.reopening.get(sessionId); runs; runs = this.reopening.get(sessionId)) await Promise.allSettled([...runs]);
+    const control = this.admittedControl(sessionId);
     let leased = false;
     if (control && control.admissionState !== "open") {
       // Reopening needs a live owner. Without one the resume failed; say so instead of an owner error.
@@ -239,6 +254,19 @@ export class AsyncControlCoordinator {
       const remaining = this.inputLeases.get(sessionId)! - 1;
       if (remaining) this.inputLeases.set(sessionId, remaining); else this.inputLeases.delete(sessionId);
     }
+  }
+
+  /** The checks an input passes once no reopen of this daemon's own is running. Returns the session's async control. */
+  private admittedControl(sessionId: string): PickyAgentSession["asyncControl"] {
+    const session = this.deps.read(sessionId);
+    if (this.deps.runtimeBlocked(sessionId)) throw new SessionInputUnavailableError("runtimeUnavailable", "Runtime teardown outcome unknown; input remains fenced");
+    if (session.archived) throw new Error("Cannot send input to an archived session");
+    const missingFolder = this.deps.handle(sessionId) ? undefined : this.deps.missingWorkingDirectory(sessionId);
+    if (missingFolder) throw workingDirectoryMissingError(missingFolder);
+    const control = session.asyncControl;
+    if (isAsyncTracked(session) && !control) throw new Error("Async control state requires owner reconciliation");
+    if (control?.releasePrepared || control?.operations.some((operation) => operation.outcome === "accepted")) throw new Error("Async input admission is fenced; await the operation result");
+    return control;
   }
 
   private internalCommand(sessionId: string, type: LifecycleCommand["type"], inputLease = false): LifecycleCommand {

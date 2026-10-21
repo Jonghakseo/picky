@@ -433,6 +433,29 @@ it.each(["waiting_for_input", "completed"] as const)("reopens admission for an i
   expect((await f.store.loadReadOnly("session-sdk"))?.asyncControl?.admissionState).toBe("open");
 }, 20_000);
 
+it("delivers a follow-up that arrives while the restarted daemon is still reopening an idle Pickle's admission", async () => {
+  // A child daemon the Host starts for a follow-up reports ready before this reopen settles, and the Host forwards the
+  // follow-up at once. The reopen's reconcile is the daemon's own: no client holds its operation to await, so the
+  // follow-up must not fail as "Async input admission is fenced".
+  const f = await fixture({ readyOnDiscovery: true, holdCloseAck: true });
+  await f.drainEvents();
+  await f.handle.dispose?.();
+  const original = (await f.store.loadReadOnly("session-sdk"))!;
+  await f.store.save({ ...original, status: "completed", lastSummary: "Earlier answer", finalAnswer: "Earlier answer" });
+  const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
+  await restarted.load();
+  // The provider has not answered the reopen's closeAdmission, so its reconcile record stays accepted.
+  await vi.waitFor(() => expect(restarted.get("session-sdk")?.asyncControl?.operations.some((operation) => operation.outcome === "accepted")).toBe(true), { timeout: 5_000 });
+  await restarted.runtimeControls.setModel("session-sdk", "w3-offline", "finite");
+  const delivered = restarted.followUp("session-sdk", "Sent while the restart reopen reconciles").then(() => "delivered", (error: unknown) => String(error));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  f.acknowledgeClose();
+  expect(await delivered).toBe("delivered");
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
+  expect(JSON.stringify(f.requests.at(-1))).toContain("Sent while the restart reopen reconciles");
+  expect((await f.store.loadReadOnly("session-sdk"))?.asyncControl?.admissionState).toBe("open");
+}, 20_000);
+
 it("reopens admission for an idle Pickle after a plugin reload so an extension-injected prompt reaches the model", async () => {
   const f = await fixture({ readyOnDiscovery: true });
   await f.drainEvents();

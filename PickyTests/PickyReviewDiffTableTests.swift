@@ -28,12 +28,14 @@ struct PickyReviewDiffTableTests {
 
         let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
         let scrollView = try #require(table.enclosingScrollView)
-        #expect(table.bounds.width > scrollView.contentSize.width, "the fixture must overflow sideways")
+        #expect(try #require(table.codeScroll).maximum > 0, "the fixture must overflow sideways")
 
         // Read the code to the right, a little way into the file, so the
         // file's header is the one stuck to the top.
-        scrollView.contentView.scroll(to: NSPoint(x: 150, y: 120))
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 120))
         scrollView.reflectScrolledClipView(scrollView.contentView)
+        try Self.scrollSideways(table, by: 150)
+        #expect(table.codeScroll?.offset == 150)
         let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
 
@@ -46,7 +48,122 @@ struct PickyReviewDiffTableTests {
                 let onScreen = header.convert(region.rect, to: scrollView)
                 #expect(onScreen.minX >= 0 && onScreen.maxX <= scrollView.contentSize.width, "\(region.id) at \(onScreen) is off screen")
             }
+            // The sticky copy floats outside the table; it must not reach past the viewer.
+            let frame = header.convert(header.bounds, to: scrollView)
+            #expect(frame.minX >= 0 && frame.maxX <= scrollView.bounds.width + 0.5, "the header at \(frame) leaves the viewer")
         }
+    }
+
+    /// The recording that started this: scrolling sideways moved line numbers
+    /// out of view, let the sticky header paint over the sidebar, and showed
+    /// headers sliding before they snapped back. Renders the window's layers
+    /// the moment the scroll lands, before AppKit redraws anything, and again
+    /// after it has.
+    @Test(arguments: PickyReviewDiffLayout.allCases)
+    func scrollingSidewaysMovesOnlyTheCode(layout: PickyReviewDiffLayout) async throws {
+        let store = Self.wideCodeStore(layout: layout)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let scrollView = try #require(table.enclosingScrollView)
+        // One line down: the file header floats over the rows, the long lines still show.
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: PickyReviewMetrics.lineHeight))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        try await Self.settle(host)
+        window.displayIfNeeded()
+        let before = try ViewerPixels(window)
+
+        try Self.scrollSideways(table, by: 150)
+        let landing = try ViewerPixels(window)
+        window.displayIfNeeded()
+        let after = try ViewerPixels(window)
+
+        #expect(table.codeScroll?.offset == 150)
+        let viewer = scrollView.convert(scrollView.bounds, to: nil)
+        // The code scroller fades in over the bottom; leave it out.
+        let rows = NSRect(x: viewer.minX, y: viewer.minY + 20, width: viewer.width - 20, height: viewer.height - 20)
+        #expect(landing.region(rows) == after.region(rows), "the frame that lands already is the final one")
+        let sidebar = NSRect(x: 0, y: viewer.minY, width: viewer.minX, height: viewer.height)
+        #expect(before.region(sidebar) == after.region(sidebar), "nothing painted over the sidebar")
+        let textX = layout == .split ? PickyReviewSplitGutter.textX : PickyReviewDiffGutter.textX
+        var gutters = [NSRect(x: viewer.minX, y: rows.minY, width: textX - 2, height: rows.height)]
+        if layout == .split {
+            let half = PickyReviewRowView.halfRects(visible: table.bounds, height: 0).right.minX
+            gutters.append(NSRect(x: viewer.minX + half + 1, y: rows.minY, width: textX - 3, height: rows.height))
+        }
+        for gutter in gutters {
+            #expect(after.hasInk(gutter), "line numbers show at \(gutter)")
+            #expect(before.region(gutter) == after.region(gutter), "line numbers and headers at \(gutter) stayed put")
+        }
+
+        // The long first line moved left by exactly the offset.
+        let lineRow = try #require(Self.lineRows(store).first ?? store.diffRows.firstIndex { if case .splitLine = $0 { return true } else { return false } })
+        let line = table.convert(table.rect(ofRow: lineRow), to: nil).insetBy(dx: 0, dy: 2)
+        let codeWidth = (layout == .split ? PickyReviewRowView.halfRects(visible: table.bounds, height: 0).left.width : viewer.width) - textX - 170
+        let movedCode = NSRect(x: viewer.minX + textX, y: line.minY, width: codeWidth, height: line.height)
+        #expect(after.hasInk(movedCode), "the long line's code is on screen")
+        #expect(after.region(movedCode) == before.region(movedCode.offsetBy(dx: 150, dy: 0)), "the code shifted by 150pt and nothing else changed in it")
+    }
+
+    @Test func aSidewaysScrollStopsAtTheEndsAndLeavesUpAndDownToTheScrollView() async throws {
+        let store = Self.wideCodeStore(layout: .unified)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let codeScroll = try #require(table.codeScroll)
+        let clip = try #require(table.enclosingScrollView).contentView
+
+        try Self.scrollSideways(table, by: 100_000)
+        #expect(codeScroll.offset == codeScroll.maximum, "no overscroll past the longest line")
+        try Self.scrollSideways(table, by: -100_000)
+        #expect(codeScroll.offset == 0, "no overscroll before the first character")
+        #expect(clip.bounds.minX == 0, "the table itself never scrolls sideways")
+
+        try Self.scrollSideways(table, by: 40)
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: -60, wheel2: 0, wheel3: 0))
+        try Self.codeRow(in: table).scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        #expect(clip.bounds.minY > 0, "scrolling down over code still scrolls the diff")
+        #expect(codeScroll.offset == 40, "and leaves the code where it was")
+    }
+
+    @Test func aDoubleClickAfterScrollingSidewaysSelectsTheWordUnderThePointer() async throws {
+        let store = Self.wideCodeStore(layout: .unified)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        table.pasteboard = board
+        try Self.scrollSideways(table, by: 150)
+
+        // The second "total" on the first line, where it shows after the scroll.
+        let row = try #require(Self.lineRows(store).first)
+        let text = store.diffFiles[0].hunks[0].lines[0].text
+        let x = PickyReviewDiffGutter.textX - 150 + PickyReviewLineGlyphs.caretX(in: text, at: 43) + 1
+        #expect(x > PickyReviewDiffGutter.textX, "the word is on screen")
+        let point = NSPoint(x: x, y: table.rect(ofRow: row).midY)
+        Self.drag(in: table, from: point, to: point, clickCount: 2)
+        table.copy(nil)
+
+        #expect(board.string(forType: .string) == "total")
+        #expect(store.draft == nil, "a click on code is not the gutter")
+    }
+
+    /// Scrolls sideways by `points` the way a trackpad does, over a line of code.
+    private static func scrollSideways(_ table: PickyReviewLineTableView, by points: Int32) throws {
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -points, wheel3: 0))
+        try codeRow(in: table).scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+    }
+
+    /// A row on screen that shows code, where the pointer would be.
+    private static func codeRow(in table: PickyReviewLineTableView) throws -> NSView {
+        try #require(descendants(of: table, as: NSView.self).first { $0 is PickyReviewCodeHosting && !$0.visibleRect.isEmpty })
     }
 
     /// Dragging the sidebar changes the viewer's width while code longer than
@@ -73,7 +190,7 @@ struct PickyReviewDiffTableTests {
             window.displayIfNeeded()
 
             let edge = scrollView.contentSize.width
-            #expect(table.bounds.width > edge, "the code still overflows at sidebar \(sidebar)")
+            #expect(try #require(table.codeScroll).maximum > 0, "the code still overflows at sidebar \(sidebar)")
             let sticky = try #require(Self.descendants(of: scrollView, as: PickyReviewFileHeaderCell.self)
                 .first { !$0.isDescendant(of: table) && !$0.regions.isEmpty }, "a sticky header is showing")
             let viewed = try #require(sticky.regions.first { $0.id == "viewed" })
@@ -109,7 +226,7 @@ struct PickyReviewDiffTableTests {
         window.displayIfNeeded()
 
         let edge = scrollView.contentSize.width
-        #expect(table.bounds.width > edge, "the code still overflows")
+        #expect(try #require(table.codeScroll).maximum > 0, "the code still overflows")
         #expect(edge < PickyReviewMetrics.commentCardMaxWidth, "the viewer is narrower than a full-width card")
         let editor = try #require(Self.descendants(of: table, as: PickyReviewDraftCell.self).first)
         let buttons = Self.descendants(of: editor, as: PickyReviewActionButton.self)
@@ -672,6 +789,59 @@ struct PickyReviewDiffTableTests {
             stack.append(contentsOf: view.subviews)
         }
         return found
+    }
+}
+
+/// The window's layers composited as they are, without a display pass: what
+/// the screen shows at that moment. Regions are in window coordinates.
+@MainActor
+private struct ViewerPixels {
+    let width: Int
+    let height: Int
+    let scale: CGFloat
+    let windowHeight: CGFloat
+    let bytes: [UInt8]
+
+    init(_ window: NSWindow) throws {
+        let layer = try #require(window.contentView?.layer)
+        let size = window.frame.size
+        let scale: CGFloat = 2
+        let width = Int(size.width * scale)
+        let height = Int(size.height * scale)
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        try buffer.withUnsafeMutableBytes { raw in
+            let context = try #require(CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.scaleBy(x: scale, y: scale)
+            layer.render(in: context)
+        }
+        self.scale = scale
+        self.width = width
+        self.height = height
+        windowHeight = size.height
+        bytes = buffer
+    }
+
+    /// Whether a region shows anything but one flat color, so a comparison of it proves something.
+    func hasInk(_ rect: NSRect) -> Bool {
+        let pixels = region(rect)
+        guard pixels.count >= 4 else { return false }
+        let first = pixels[0..<4]
+        return stride(from: 4, to: pixels.count, by: 4).contains { pixels[$0..<$0 + 4] != first }
+    }
+
+    func region(_ rect: NSRect) -> [UInt8] {
+        let x0 = max(0, Int((rect.minX * scale).rounded())), x1 = min(width, Int((rect.maxX * scale).rounded()))
+        // The layer tree renders bottom-up like window coordinates: memory row 0 is the bottom.
+        let y0 = max(0, Int((rect.minY * scale).rounded())), y1 = min(height, Int((rect.maxY * scale).rounded()))
+        guard x1 > x0, y1 > y0 else { return [] }
+        var out: [UInt8] = []
+        out.reserveCapacity((x1 - x0) * (y1 - y0) * 4)
+        for y in y0..<y1 { out.append(contentsOf: bytes[(y * width + x0) * 4..<(y * width + x1) * 4]) }
+        return out
     }
 }
 

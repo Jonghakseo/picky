@@ -28,6 +28,8 @@ struct PickyReviewSelectableLine {
     /// Where this line's code area starts, in row coordinates. Left of it is
     /// the gutter: line numbers and the comment button.
     let codeMinX: CGFloat
+    /// Where this line's code area ends, in row coordinates.
+    let codeMaxX: CGFloat
 }
 
 /// A caret position: before the UTF-16 offset `offset` of the line at `row`.
@@ -118,8 +120,8 @@ struct PickyReviewLineHighlights: Equatable {
 }
 
 /// Where to scroll sideways so a find match shows inside the code area.
-/// Offsets are measured from the start of the line's text; the code scrolls
-/// by the same amount as the table in every layout.
+/// Offsets are measured from the start of the line's text, like the viewer's
+/// code offset (`PickyReviewCodeScroll`), which every layout shares.
 enum PickyReviewFindReveal {
     static func horizontalOffset(current: CGFloat, matchStart: CGFloat, matchEnd: CGFloat, codeWidth: CGFloat, maximum: CGFloat) -> CGFloat {
         let margin = PickyReviewMetrics.codeCharacterWidth * 4

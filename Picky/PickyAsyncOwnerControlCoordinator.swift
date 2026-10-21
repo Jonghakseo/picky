@@ -232,7 +232,8 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         _ = try await restoreSession(sessionID: sessionID)
     }
 
-    private func restoreSession(sessionID: String) async throws -> (PickyAsyncControlContext, String) {
+    /// Returns the restore command's id. The context read here describes the archive before the restore.
+    private func restoreSession(sessionID: String) async throws -> String {
         guard let router else { throw PickyAgentClientRouterError.routerUnavailable }
         // A lost prepare reply may have committed. Resolve that exact operation
         // before querying/cancelling its token; never reopen on transport success.
@@ -267,7 +268,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         }
         asyncControlState.restores[sessionID] = nil
         asyncControlState.restoring.remove(sessionID)
-        return (context, envelope.id)
+        return envelope.id
     }
 
     func releaseArchivedAsyncSession(sessionID: String) async throws -> Bool {
@@ -338,8 +339,12 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
                 owner = (archivedBy.daemonInstanceId, archivedBy.runtimeInstanceId, archivedBy.requestId)
             } else {
                 invalidateAsyncArchiveIntent(sessionID: sessionID)
-                let (context, requestID) = try await restoreSession(sessionID: sessionID)
-                owner = (context.daemonInstanceId, context.runtimeInstanceId, requestID)
+                let requestID = try await restoreSession(sessionID: sessionID)
+                // Restoring attaches a runtime to an archive that had none: unarchive resumes a released owner,
+                // and the first context request after it reattaches a detached one. That owner, not the one read
+                // before restoring, is the one this restore must still find once the projection settles.
+                let restoredBy = try await context(sessionID: sessionID, on: source)
+                owner = (restoredBy.daemonInstanceId, restoredBy.runtimeInstanceId, requestID)
             }
             try await waitForArchiveProjection(sessionID: sessionID, archived: archived, ownerIdentity: ownerIdentity, requestID: owner.request)
             let current = try await context(sessionID: sessionID, on: source)

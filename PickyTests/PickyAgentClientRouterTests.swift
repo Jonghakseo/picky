@@ -4453,6 +4453,63 @@ extension PickyAgentClientRouterTests {
         #expect(viewModel.archivedSessions.map(\.id) == (ownerChanged ? ["tracked"] : []))
         #expect(viewModel.sessions.map(\.id) == (ownerChanged ? [] : ["tracked"]))
     }
+
+    /// A tracked archive with no runtime (released at archive time, or not resumed since a relaunch) gets
+    /// a fresh one when it is restored: unarchive resumes a released owner, and the next context request
+    /// reattaches a detached one. The CLI must report that restore as done, and still report a runtime that
+    /// changes after it.
+    @Test(arguments: [false, true])
+    func restoreBridgeAcceptsTheFreshRuntimeTheRestoreAttaches(replacedAfterRestore: Bool) async throws {
+        let primary = StubAgentClient(id: "primary")
+        let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: FileManager.default.temporaryDirectory))
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool,
+            supportsSessionProjectionV2: true)
+        let storage = PickyRegistrySessionProjectionStorage()
+        let viewModel = PickySessionListViewModel(client: router, notificationCenter: PickyNoopNotificationCenter(),
+            archiveStore: RouterArchiveStore(), archiveCommitDelayNanoseconds: 60_000_000_000,
+            sessionProjectionStorage: storage)
+        router.pickleSessionSummariesProvider = { storage.sessionSummariesForCLI() }
+        viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
+        defer { viewModel.stop(); router.disconnect() }
+        let unarchived = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionTransaction.self,
+            from: Data(#"{"sessionId":"tracked","epoch":"epoch","baseRevision":1,"revision":2,"mutations":[{"type":"metaPatch","patch":{"archived":false}}]}"#.utf8))
+        var restored = false
+        var contextsAfterRestore = 0
+        primary.onSendInject = { envelope in
+            if envelope.type == .getAsyncControlContext {
+                var context = asyncControlContext(requestID: envelope.id)
+                context.requiresArchiveChoice = false
+                context.runtimeInstanceId = nil
+                if restored {
+                    contextsAfterRestore += 1
+                    context.runtimeInstanceId = replacedAfterRestore && contextsAfterRestore > 1 ? "replacement-runtime" : "fresh-runtime"
+                }
+                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
+            } else if envelope.type == .setSessionArchived, envelope.archived == false {
+                restored = true
+                primary.emit(.protocolEvent(makeAckEnvelope(commandId: envelope.id)))
+                primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(unarchived))))
+            }
+        }
+        viewModel.start()
+        try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let projection = try JSONSerialization.jsonObject(with: encoder.encode(trackedSession(archived: true)))
+        let data = try JSONSerialization.data(withJSONObject: ["sessionId": "tracked", "epoch": "epoch",
+            "revision": 1, "complete": true, "omittedFields": [String](), "projection": projection])
+        let snapshot = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionSnapshot.self, from: data)
+        primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionSnapshot(snapshot))))
+        try await waitUntil { storage.sessionSummariesForCLI().first?.archived == true }
+        router.asyncControlTransport.timeoutNanoseconds = 1_000_000_000
+        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
+            operation: "setArchived", sessionId: "tracked", archived: false)))
+        try await waitUntil { primary.sentCommands.contains { $0.type == .completePickleBridgeRequest } }
+        let response = try #require(primary.sentCommands.last { $0.type == .completePickleBridgeRequest })
+        #expect(response.errorMessage == (replacedAfterRestore ? "archive_projection_owner_changed" : nil))
+        #expect((response.delivered == true) == !replacedAfterRestore)
+        #expect(storage.sessionSummariesForCLI().first?.archived == false)
+    }
 }
 
 extension PickyAgentClientRouterTests {

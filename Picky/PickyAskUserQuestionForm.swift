@@ -325,3 +325,23 @@ struct PickyAskUserQuestionStepper: Equatable {
         index = step
     }
 }
+
+/// Keyboard shortcuts shared by every askUserQuestion surface (Pickle bubble
+/// and main question panel). A focused text field owns every keystroke it can
+/// take: digits are typed, and Return commits IME composition or runs the
+/// field's own submit.
+enum PickyQuestionKeyPolicy {
+    /// Bare 1-9 picks an option. Command, Control or Option leave the key alone.
+    static func optionNumber(characters: String?, hasShortcutModifier: Bool, isEditingText: Bool) -> Int? {
+        guard !isEditingText, !hasShortcutModifier,
+              let characters, characters.count == 1,
+              let number = Int(characters), (1...9).contains(number)
+        else { return nil }
+        return number
+    }
+
+    /// Bare Return advances a step or submits. Any modifier, Shift included, leaves it alone.
+    static func handlesReturn(hasModifier: Bool, isEditingText: Bool) -> Bool {
+        !isEditingText && !hasModifier
+    }
+}

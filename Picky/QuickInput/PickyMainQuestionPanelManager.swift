@@ -31,16 +31,6 @@ enum PickyMainQuestionPanelPolicy {
     static func shouldCancelOnEscape(firstResponderHasMarkedText: Bool) -> Bool {
         !firstResponderHasMarkedText
     }
-
-    /// Bare 1-9 picks an option unless a text field is taking the keystroke.
-    static func optionNumber(characters: String?, modifiers: NSEvent.ModifierFlags, firstResponderIsEditingText: Bool) -> Int? {
-        guard !firstResponderIsEditingText,
-              modifiers.intersection([.command, .control, .option]).isEmpty,
-              let characters, characters.count == 1,
-              let number = Int(characters), (1...9).contains(number)
-        else { return nil }
-        return number
-    }
 }
 
 struct PickyMainQuestionPanelAnswerError: LocalizedError {
@@ -67,18 +57,20 @@ private final class PickyMainQuestionKeyablePanel: PickySecureSurfacePanel, Pick
             return
         }
         if event.type == .keyDown {
-            // A focused text field owns its own digits and Return (its onSubmit advances).
             let editingText = firstResponder is NSTextView
-            if let number = PickyMainQuestionPanelPolicy.optionNumber(
+            if let number = PickyQuestionKeyPolicy.optionNumber(
                 characters: event.charactersIgnoringModifiers,
-                modifiers: event.modifierFlags,
-                firstResponderIsEditingText: editingText
+                hasShortcutModifier: !event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                isEditingText: editingText
             ), let onOptionNumber {
                 onOptionNumber(number)
                 return
             }
-            if !editingText, event.keyCode == 36 || event.keyCode == 76,
-               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+            if event.keyCode == 36 || event.keyCode == 76,
+               PickyQuestionKeyPolicy.handlesReturn(
+                   hasModifier: !event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+                   isEditingText: editingText
+               ),
                let onReturn {
                 onReturn()
                 return

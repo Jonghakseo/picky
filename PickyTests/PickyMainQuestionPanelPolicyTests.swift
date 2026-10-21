@@ -176,10 +176,18 @@ struct PickyMainQuestionPanelPolicyTests {
 
     @Test
     func bareDigitsPickOptionsUnlessATextFieldOrModifierTakesThem() {
-        #expect(PickyMainQuestionPanelPolicy.optionNumber(characters: "3", modifiers: [], firstResponderIsEditingText: false) == 3)
-        #expect(PickyMainQuestionPanelPolicy.optionNumber(characters: "3", modifiers: [], firstResponderIsEditingText: true) == nil)
-        #expect(PickyMainQuestionPanelPolicy.optionNumber(characters: "3", modifiers: [.command], firstResponderIsEditingText: false) == nil)
-        #expect(PickyMainQuestionPanelPolicy.optionNumber(characters: "0", modifiers: [], firstResponderIsEditingText: false) == nil)
-        #expect(PickyMainQuestionPanelPolicy.optionNumber(characters: "a", modifiers: [], firstResponderIsEditingText: false) == nil)
+        #expect(PickyQuestionKeyPolicy.optionNumber(characters: "3", hasShortcutModifier: false, isEditingText: false) == 3)
+        #expect(PickyQuestionKeyPolicy.optionNumber(characters: "3", hasShortcutModifier: false, isEditingText: true) == nil)
+        #expect(PickyQuestionKeyPolicy.optionNumber(characters: "3", hasShortcutModifier: true, isEditingText: false) == nil)
+        #expect(PickyQuestionKeyPolicy.optionNumber(characters: "0", hasShortcutModifier: false, isEditingText: false) == nil)
+        #expect(PickyQuestionKeyPolicy.optionNumber(characters: "a", hasShortcutModifier: false, isEditingText: false) == nil)
+    }
+
+    @Test
+    func returnSubmitsOnlyWhenNoTextFieldOrModifierTakesIt() {
+        #expect(PickyQuestionKeyPolicy.handlesReturn(hasModifier: false, isEditingText: false))
+        // A focused field keeps Return for IME commit and its own submit.
+        #expect(!PickyQuestionKeyPolicy.handlesReturn(hasModifier: false, isEditingText: true))
+        #expect(!PickyQuestionKeyPolicy.handlesReturn(hasModifier: true, isEditingText: false))
     }
 }

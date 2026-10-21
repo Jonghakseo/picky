@@ -1,0 +1,19 @@
+{
+  "id": "cmd-create-pickle-from-handoff-001",
+  "protocolVersion": "2026-08-25",
+  "type": "createPickleFromHandoff",
+  "sessionId": "session-handoff-pickle-001",
+  "title": "Handoff investigation",
+  "instructions": "Continue the investigation and write a report.",
+  "cwd": "/tmp/project",
+  "notifyMainOnCompletion": true,
+  "notifyMacOSOnCompletion": false,
+  "context": {
+    "id": "context-handoff-001",
+    "source": "system",
+    "capturedAt": "2026-05-05T00:00:00.000Z",
+    "cwd": "/tmp/project",
+    "screenshots": [],
+    "warnings": []
+  }
+}

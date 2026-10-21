@@ -11,7 +11,7 @@ enum PickyPickleHandoffPolicy {
     ) throws -> PickyCommandEnvelope {
         let context = request.context
         if request.isEmpty {
-            // The command names the Pickle it creates, so a Host can route it to that Pickle's daemon.
+            // Both commands name the Pickle they create, so a Host can route them to that Pickle's daemon.
             return PickyCommandEnvelope(
                 type: .createEmptyPickleSession,
                 context: context,
@@ -27,6 +27,7 @@ enum PickyPickleHandoffPolicy {
         return PickyCommandEnvelope(
             type: .createPickleFromHandoff,
             context: context,
+            sessionId: sessionId,
             title: title,
             instructions: instructions,
             cwd: request.cwd,

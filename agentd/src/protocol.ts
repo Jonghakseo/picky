@@ -765,7 +765,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   // `sessionId` names the Pickle being created, so a Host can route the command to its child daemon.
   // A child accepts only its own configured id; the primary never creates a Pickle under a client-chosen id.
   CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
-  CommandBaseSchema.extend({ type: z.literal("createPickleFromHandoff"), context: PickyContextPacketSchema, title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
+  // `sessionId` names the Pickle being created, as on createEmptyPickleSession; the Pi handoff extension sends none to the primary.
+  CommandBaseSchema.extend({ type: z.literal("createPickleFromHandoff"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   CommandBaseSchema.extend({ type: z.literal("completePickleHandoff"), requestId: z.string().min(1), sessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("registerAppCapabilities"), capabilities: z.array(PickyAppCapabilitySchema).min(1), profile: PickyClientProfileSchema.optional() }),
   ...settingsCommandSchemas,

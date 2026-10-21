@@ -28,6 +28,8 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   // The owning daemon hosts the session and holds its runtime, queue, drafts, and stored state.
   getAsyncControlContext: owner,
   createEmptyPickleSession: owner,
+  // Without a `sessionId` (the Pi handoff extension) the primary creates the Pickle; named, the Pickle's child does.
+  createPickleFromHandoff: owner,
   duplicatePickleSession: owner,
   recoverWorkingDirectory: owner,
   renameSession: owner,
@@ -80,10 +82,41 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   renameStoredPickle: primary("offline rename: the primary writes the stored session while no child runs, and the app sends it there today"),
 };
 
+/**
+ * Commands whose session id is not a top-level field. `path` walks the command to the id. Only a
+ * field that decides which daemon acts belongs here. `command-routing.test.ts` walks the zod schema
+ * and fails on a nested `sessionId` or `piSessionId` that is neither listed here nor reviewed as
+ * not routing in `NESTED_SESSION_IDS_NOT_ROUTING` (in the test), so a new one cannot be missed.
+ */
+export const NESTED_SESSION_COMMAND_ROUTES = {
+  // The wrapped command acts on one session's async control state, which its owner holds, like getAsyncControlContext.
+  asyncTaskCommand: { path: ["command", "sessionId"], route: owner },
+} as const satisfies Partial<Record<Command["type"], { path: readonly string[]; route: CommandRoute }>>;
+
+type NestedSessionCommandType = keyof typeof NESTED_SESSION_COMMAND_ROUTES;
+
 /** Every live daemon must receive these: each applies them to its own runtimes and answers once. */
 export const FANOUT_COMMAND_TYPES: ReadonlySet<string> = new Set(["reloadPlugins", "reloadPiAuthentication"]);
 
-/** A command with a `sessionId` that is not in the table (an unvalidated client) keeps the owner rule. */
-export function routesToPrimary(type: string): boolean {
-  return (SESSION_COMMAND_ROUTES as Record<string, CommandRoute | undefined>)[type]?.to === "primary";
+function nestedEntry(type: string): { path: readonly string[]; route: CommandRoute } | undefined {
+  return (NESTED_SESSION_COMMAND_ROUTES as Record<string, { path: readonly string[]; route: CommandRoute } | undefined>)[type];
 }
+
+/** A command with a session id that is not in either table (an unvalidated client) keeps the owner rule. */
+export function routesToPrimary(type: string): boolean {
+  const route = (SESSION_COMMAND_ROUTES as Record<string, CommandRoute | undefined>)[type] ?? nestedEntry(type)?.route;
+  return route?.to === "primary";
+}
+
+/** The session a command acts on: its top-level `sessionId`, or the nested one its type is listed with. */
+export function commandSessionId(frame: Record<string, unknown>): string | undefined {
+  const nested = typeof frame.type === "string" ? nestedEntry(frame.type) : undefined;
+  let value: unknown = frame;
+  for (const key of nested?.path ?? ["sessionId"]) {
+    if (typeof value !== "object" || value === null) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return typeof value === "string" ? value : undefined;
+}
+
+export type { NestedSessionCommandType };

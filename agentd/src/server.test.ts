@@ -1817,6 +1817,37 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
+  it("lets a child create its own named handoff Pickle, and rejects a name that is not the session it hosts", async () => {
+    await server.stop();
+    server = new AgentdServer({ port: 0, token: "test-token", supervisor, instance: { pid: 4242, mode: "child", sessionId: "session-child" } });
+    port = await server.start();
+    const createPickleFromHandoff = vi.spyOn(supervisor, "createPickleFromHandoff").mockResolvedValue(makeSession({ id: "session-child" }));
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    const handoff = { protocolVersion: PROTOCOL_VERSION, type: "createPickleFromHandoff", context: context("handoff pickle"), title: "Handoff", instructions: "Continue" };
+
+    ws.send(JSON.stringify({ id: "cmd-other", ...handoff, sessionId: "session-other" }));
+    await waitUntil(() => eventBuffers.get(ws)?.some((event) => (event as { commandId?: string }).commandId === "cmd-other") === true);
+    expect(eventBuffers.get(ws)?.find((event) => (event as { commandId?: string }).commandId === "cmd-other")).toMatchObject({ type: "error", message: expect.stringContaining("session-child") });
+    expect(createPickleFromHandoff).not.toHaveBeenCalled();
+
+    ws.send(JSON.stringify({ id: "cmd-own", ...handoff, sessionId: "session-child" }));
+    ws.send(JSON.stringify({ id: "cmd-unnamed", ...handoff }));
+    await waitUntil(() => createPickleFromHandoff.mock.calls.length === 2);
+    ws.close();
+  });
+
+  it("rejects a session id on createPickleFromHandoff at the primary, which creates Pickles under ids it generates", async () => {
+    const createPickleFromHandoff = vi.spyOn(supervisor, "createPickleFromHandoff");
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    ws.send(JSON.stringify({ id: "cmd-named", protocolVersion: PROTOCOL_VERSION, type: "createPickleFromHandoff", sessionId: "session-chosen", context: context("handoff pickle"), title: "Handoff", instructions: "Continue" }));
+    await waitUntil(() => eventBuffers.get(ws)?.some((event) => (event as { commandId?: string }).commandId === "cmd-named") === true);
+    expect(eventBuffers.get(ws)?.find((event) => (event as { commandId?: string }).commandId === "cmd-named")).toMatchObject({ type: "error", message: expect.stringContaining("client-chosen") });
+    expect(createPickleFromHandoff).not.toHaveBeenCalled();
+    ws.close();
+  });
+
   it("rejects an app-owned Pickle handoff when no app client is connected", async () => {
     await expect(server.requestPickleHandoffFromApp({ context: context("app handoff"), title: "App Handoff", instructions: "Do it", cwd: "/tmp/product" })).rejects.toThrow(/handoff unavailable/);
   });

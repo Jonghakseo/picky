@@ -451,6 +451,14 @@ describe("protocol contract fixtures", () => {
     expect(CommandEnvelopeSchema.parse(unnamed)).not.toHaveProperty("sessionId");
   });
 
+  it("lets createPickleFromHandoff name its session, and rejects an empty name", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "create-pickle-from-handoff-named.request.json"), "utf8"));
+    expect(CommandEnvelopeSchema.parse(fixture)).toMatchObject({ type: "createPickleFromHandoff", sessionId: "session-handoff-pickle-001" });
+    expect(() => CommandEnvelopeSchema.parse({ ...fixture, sessionId: "" })).toThrow();
+    const { sessionId: _named, ...unnamed } = fixture;
+    expect(CommandEnvelopeSchema.parse(unnamed)).not.toHaveProperty("sessionId");
+  });
+
   it("parses the Host-only commandFanout event with a positive daemon count", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "command-fanout.event.json"), "utf8"));
     expect(EventEnvelopeSchema.parse(fixture)).toMatchObject({ type: "commandFanout", commandId: "cmd-reload-plugins", daemonCount: 3 });

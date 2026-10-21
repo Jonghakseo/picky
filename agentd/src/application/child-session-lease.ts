@@ -1,6 +1,6 @@
 import { logAgentd } from "../local-log.js";
 import { hasPickleSessionMarkerLog, piSessionFilePathForSession, withPiSessionFileFromLogs } from "../domain/pi-session-files.js";
-import { hasQuiescentReleasedAsyncOwner, recoverAsyncSession, restoredSessionNeedsCommit, shouldRestoreInterruptedRuntime, buildArchivedSessionRestartCancellation, buildOrphanedChildRecoverySession, buildUnattachedRuntimeBlock, shouldResumeIdleAsyncSession } from "../domain/session-supervisor-projection-policy.js";
+import { hasQuiescentReleasedAsyncOwner, recoverAsyncSession, recoverHeldChildSession, restoredSessionNeedsCommit, wasInterruptedMidTurn, shouldRestoreInterruptedRuntime, buildArchivedSessionRestartCancellation, buildOrphanedChildRecoverySession, buildUnattachedRuntimeBlock, shouldResumeIdleAsyncSession } from "../domain/session-supervisor-projection-policy.js";
 import { shouldReattachBlockedSessionOnStartup } from "../domain/session-state-policy.js";
 import { KeyedSerialQueue } from "../domain/keyed-serial-queue.js";
 import type { PickyAgentSession } from "../protocol.js";
@@ -139,7 +139,10 @@ export class ChildSessionLease {
     const childSession = deps.isPrimary && await deps.store.hasChildHome(persistedSession.id);
     if (childSession) deps.childSessionIds.add(persistedSession.id);
     try {
-      const migratedSession = recoverAsyncSession(withPiSessionFileFromLogs(persistedSession)); const releasedOwner = hasQuiescentReleasedAsyncOwner(migratedSession);
+      // The primary never runs a child session, so the owner's restart recovery would leave an idle one blocked for good.
+      const withPiFile = withPiSessionFileFromLogs(persistedSession);
+      const migratedSession = childSession ? recoverHeldChildSession(withPiFile) : recoverAsyncSession(withPiFile);
+      const releasedOwner = hasQuiescentReleasedAsyncOwner(migratedSession);
       const isPickleSession = hasPickleSessionMarkerLog(migratedSession);
       if (isPickleSession) deps.pickleSessionIds.add(migratedSession.id);
       const session = isPickleSession
@@ -157,22 +160,8 @@ export class ChildSessionLease {
         await this.recover(session.id, (current, interrupted, now) => buildOrphanedChildRecoverySession(current, interrupted, now, ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY));
         return false;
       }
-      if (shouldRestoreInterruptedRuntime(session, releasedOwner)) {
-        if (session.archived === true) {
-          await this.recover(session.id, buildArchivedSessionRestartCancellation);
-          return false;
-        }
-        if (childSession) {
-          // Mid-run without the orphan marker (a session read some other way): the same guidance, and no runtime here.
-          await this.recover(session.id, (current, interrupted, now) => buildOrphanedChildRecoverySession(current, interrupted, now, ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY));
-          return false;
-        }
-        const resumedHandle = await deps.resume(session, { afterDaemonRestart: true });
-        if (!resumedHandle) {
-          await this.recover(session.id, (current, interrupted, now) => buildUnattachedRuntimeBlock(current, interrupted, now, "Runtime not attached after daemon restart; start a new task or resume support is required"));
-        }
-        return true; // reopening idle admission is a no-op without an attached owner
-      } else if (!childSession && (shouldReattachBlockedSessionOnStartup(session, Boolean(piSessionFilePathForSession(session)))
+      if (shouldRestoreInterruptedRuntime(session, releasedOwner)) return await this.restoreInterruptedRuntime(session, childSession);
+      if (!childSession && (shouldReattachBlockedSessionOnStartup(session, Boolean(piSessionFilePathForSession(session)))
         || shouldResumeIdleAsyncSession(session, releasedOwner, Boolean(piSessionFilePathForSession(session))))) {
         await deps.resume(session);
         return true;
@@ -181,6 +170,26 @@ export class ChildSessionLease {
       await deps.parkUnrestorable(persistedSession, error);
     }
     return false;
+  }
+
+  /** A session whose runtime was live when the daemon stopped. True when this daemon attached an owner again. */
+  private async restoreInterruptedRuntime(session: PickyAgentSession, childSession: boolean): Promise<boolean> {
+    if (session.archived === true) {
+      await this.recover(session.id, buildArchivedSessionRestartCancellation);
+      return false;
+    }
+    if (childSession) {
+      // An idle child Pickle (waiting for input) stays as it is: the next follow-up starts its child.
+      if (!wasInterruptedMidTurn(session)) return false;
+      // Mid-run without the orphan marker (a session read some other way): the same guidance, and no runtime here.
+      await this.recover(session.id, (current, interrupted, now) => buildOrphanedChildRecoverySession(current, interrupted, now, ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY));
+      return false;
+    }
+    const resumedHandle = await this.deps.resume(session, { afterDaemonRestart: true });
+    if (!resumedHandle) {
+      await this.recover(session.id, (current, interrupted, now) => buildUnattachedRuntimeBlock(current, interrupted, now, "Runtime not attached after daemon restart; start a new task or resume support is required"));
+    }
+    return true; // reopening idle admission is a no-op without an attached owner
   }
 
   private current(sessionId: string): PickyAgentSession {

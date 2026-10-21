@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import WebSocket from "ws";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
+import { ASYNC_RESTART_SUMMARY, hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
 import { PROTOCOL_VERSION, type PickyAgentSession } from "./protocol.js";
 import { AgentdServer } from "./server.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
@@ -207,6 +207,61 @@ describe("the primary never runs a child session", () => {
     // Written in place; no flat copy.
     expect((await readChildFile(root, "running-1")).status).toBe("blocked");
     expect((await readdir(join(root, "sessions"))).sort()).toEqual(["blocked-1", "idle-tracked", "running-1"]);
+  });
+
+  // What a finished tracked child Pickle looks like after one app start without a runtime: its cycle and episode stay
+  // settled, and the primary's saves recorded tracking as reconciling. The owner's restart recovery turned exactly this
+  // into "Async owner restarted" and relied on reattaching a runtime to undo it; the primary no longer reattaches.
+  function idleTrackedAfterAStart(id: string, overrides: Partial<PickyAgentSession> = {}): PickyAgentSession {
+    return makeSession({
+      id, finalAnswer: "The answer", lastSummary: "The answer",
+      agentCycle: { cycleId: "cycle-1", runtimeInstanceId: "runtime-1", phase: "settled", controlGeneration: 1, outcome: "completed" },
+      asyncControl: { controlGeneration: 1, admissionState: "closed", operations: [] },
+      asyncWorkSummary: { tracking: "reconciling", activeRootCount: 0, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0,
+        workRevision: 4, canReleaseRuntime: false, episode: { id: "cycle-1", settled: true, finalizedCycleId: "cycle-1", outcome: "completed" } },
+      ...overrides,
+    });
+  }
+
+  it("keeps a finished tracked child Pickle completed at startup, and a waiting one waiting, even after a start without a runtime", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, idleTrackedAfterAStart("finished"));
+    await childWrites(root, makeSession({ id: "waiting", status: "waiting_for_input", lastSummary: "Ready for instructions" }));
+    const { supervisor, runtime } = await startPrimary(root);
+    await supervisor.drainWrites(2_000);
+
+    expect(supervisor.get("finished")).toMatchObject({ status: "completed", lastSummary: "The answer" });
+    expect(supervisor.get("waiting")).toMatchObject({ status: "waiting_for_input", lastSummary: "Ready for instructions" });
+    expect((await readChildFile(root, "finished")).status).toBe("completed");
+    expect((await readChildFile(root, "waiting")).status).toBe("waiting_for_input");
+    expect(runtime.resumeCalls).toEqual([]);
+  });
+
+  it("returns a child Pickle an earlier start left on the restart placeholder to completed when nothing is owed", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, idleTrackedAfterAStart("placeholder", { status: "blocked", lastSummary: ASYNC_RESTART_SUMMARY }));
+    const { supervisor } = await startPrimary(root);
+    await supervisor.drainWrites(2_000);
+
+    expect(supervisor.get("placeholder")).toMatchObject({ status: "completed" });
+    expect(supervisor.get("placeholder")?.lastSummary).not.toBe(ASYNC_RESTART_SUMMARY);
+    expect((await readChildFile(root, "placeholder")).status).toBe("completed");
+  });
+
+  it("still shows blocked with guidance a child Pickle whose last child left work in flight", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, idleTrackedAfterAStart("owes-delivery", {
+      completionTickets: [{ sessionId: "owes-delivery", piSessionId: "pi-1", runtimeInstanceId: "runtime-1", providerId: "bash-async", providerInstanceId: "p-1",
+        completionId: "c-1", rootTaskId: "t-1", target: "model", state: "pending", controlGeneration: 1, cycleId: "cycle-1" }],
+    }));
+    await childWrites(root, makeSession({ id: "asked", status: "waiting_for_input",
+      pendingExtensionUiRequest: { id: "question-1", sessionId: "asked", method: "select", title: "Pick one", options: ["a", "b"], createdAt: "2026-05-01T00:00:09.000Z" } }));
+    const { supervisor, runtime } = await startPrimary(root);
+    await supervisor.drainWrites(2_000);
+
+    expect(supervisor.get("owes-delivery")).toMatchObject({ status: "blocked", lastSummary: ASYNC_RESTART_SUMMARY });
+    expect(supervisor.get("asked")).toMatchObject({ status: "blocked", lastSummary: ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY });
+    expect(runtime.resumeCalls).toEqual([]);
   });
 
   it("still runs a session that has no child home itself", async () => {

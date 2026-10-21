@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, SessionStore } from "./session-store.js";
+import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
+import { FLAT_COPY_BACKUP_PREFIX, ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, SessionStore } from "./session-store.js";
 import type { PickyAgentSession } from "./protocol.js";
 
 function tmpRoot(): string {
@@ -410,15 +411,17 @@ describe("SessionStore metadata-only rewrites", () => {
     expect(JSON.parse(readFileSync(join(root, "sessions", "owned.json"), "utf8"))).toMatchObject({ id: "owned", title: "Original" });
   });
 
-  it("does not turn a primary read into ownership of the child file", async () => {
+  it("does not turn a primary read into a write of the child file", async () => {
     const root = tmpRoot(); const store = new SessionStore(root);
     const child = new SessionStore(root, { scopeSessionId: "child" });
     await child.save(makeSession({ id: "child", status: "completed", title: "Child" }));
+    const childPath = join(root, "sessions", "child", "child.json");
+    const before = readFileSync(childPath, "utf8");
     await store.readStoredSession("child");
+    await store.loadReadOnly("child");
     await store.loadAll();
-    await child.save(makeSession({ id: "child", status: "completed", title: "Fresh child state", revision: 50 }));
-    await store.save(makeSession({ id: "child", status: "completed", title: "Stale primary state" }));
-    expect(await child.loadReadOnly("child")).toMatchObject({ title: "Fresh child state", revision: 50 });
+    expect(readFileSync(childPath, "utf8")).toBe(before);
+    expect(existsSync(join(root, "sessions", "child.json"))).toBe(false);
   });
 
   it("blocks full primary saves after offline adoption without preventing the child from writing", async () => {
@@ -432,6 +435,298 @@ describe("SessionStore metadata-only rewrites", () => {
     await expect(store.save(makeSession({ id: "child", title: "Stale primary state" }))).rejects.toThrow("owning child daemon");
     expect(await child.loadReadOnly("child")).toMatchObject({ title: "Fresh child state", revision: 50 });
     expect(existsSync(join(root, "sessions", "child.json"))).toBe(false);
+  });
+});
+
+describe("SessionStore primary writes each session in place", () => {
+  it("saves a loaded child session to its scoped file and creates no flat copy", async () => {
+    const root = tmpRoot();
+    await new SessionStore(root, { scopeSessionId: "child" }).save(makeSession({ id: "child", status: "completed", title: "Before" }));
+    const primary = new SessionStore(root);
+    const [loaded] = await primary.loadAll();
+
+    await primary.save({ ...loaded!, title: "After the primary ran it", revision: 7 });
+
+    expect(readdirSync(join(root, "sessions"))).toEqual(["child"]);
+    expect(JSON.parse(readFileSync(join(root, "sessions", "child", "child.json"), "utf8"))).toMatchObject({ title: "After the primary ran it", revision: 7 });
+    expect((await primary.loadAll()).map((session) => session.title)).toEqual(["After the primary ran it"]);
+  });
+
+  it("writes into a scoped folder that exists without its session file, never beside it", async () => {
+    const root = tmpRoot();
+    mkdirSync(join(root, "sessions", "child"), { recursive: true });
+    await new SessionStore(root).save(makeSession({ id: "child", status: "completed" }));
+    expect(readdirSync(join(root, "sessions")).sort()).toEqual(["child"]);
+    expect(existsSync(join(root, "sessions", "child", "child.json"))).toBe(true);
+  });
+
+  it("keeps writing a session without a scoped home flat", async () => {
+    const root = tmpRoot();
+    const primary = new SessionStore(root);
+    await primary.save(makeSession({ id: "mine", title: "One" }));
+    await primary.save(makeSession({ id: "mine", title: "Two" }));
+    expect(readdirSync(join(root, "sessions"))).toEqual(["mine.json"]);
+    expect(JSON.parse(readFileSync(join(root, "sessions", "mine.json"), "utf8")).title).toBe("Two");
+  });
+
+  it("deleting a child session through the primary removes its one home", async () => {
+    const root = tmpRoot();
+    await new SessionStore(root, { scopeSessionId: "child" }).save(makeSession({ id: "child", status: "completed" }));
+    const primary = new SessionStore(root);
+    await primary.save(makeSession({ id: "child", status: "completed", title: "Saved in place" }));
+    await primary.deleteSession("child");
+    expect(readdirSync(join(root, "sessions"))).toEqual([]);
+  });
+});
+
+describe("SessionStore.consolidateFlatCopies", () => {
+  const NOW = new Date("2026-10-22T03:00:00.000Z");
+  const backupDirectory = (root: string) => join(root, "backups", `${FLAT_COPY_BACKUP_PREFIX}2026-10-22`);
+
+  /** A scoped child file and a flat copy of the same session, the pair older primaries left. */
+  async function pair(root: string, id: string, flat: Partial<PickyAgentSession>, scoped: Partial<PickyAgentSession>): Promise<void> {
+    await new SessionStore(root).save(makeSession({ id, status: "completed", ...flat }));
+    await new SessionStore(root, { scopeSessionId: id }).save(makeSession({ id, status: "completed", ...scoped }));
+  }
+
+  /** Release evidence that `hasQuiescentReleasedAsyncOwner` accepts; `intact: false` removes the approval. */
+  function released(id: string, overrides: Partial<PickyAgentSession> = {}, intact = true): PickyAgentSession {
+    const approval = { operationId: "op-1", releaseToken: "token-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", childGeneration: 1, archiveIntentId: "intent-1", workRevision: 3, controlGeneration: 2 };
+    const session = makeSession({
+      id, status: "completed", archived: true, asyncArchiveIntentId: "intent-1",
+      asyncWorkSummary: { tracking: "ready", activeRootCount: 0, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 3, canReleaseRuntime: true },
+      asyncControl: { controlGeneration: 2, admissionState: "closed", operations: [], ...(intact ? { releasePrepared: approval } : {}) },
+      asyncControlJournal: [{ fingerprint: "fp", result: { type: "asyncTaskCommandResult", requestId: "request-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", workRevision: 3, controlGeneration: 2, operationId: "op-1", outcome: "settled", releaseApproval: approval } }],
+      ...overrides,
+    });
+    expect(hasQuiescentReleasedAsyncOwner(session)).toBe(intact);
+    return session;
+  }
+
+  const scopedFile = (root: string, id: string) => join(root, "sessions", id, `${id}.json`);
+  const titleOf = (root: string, id: string) => JSON.parse(readFileSync(scopedFile(root, id), "utf8")).title;
+
+  it("keeps the copy whose release evidence is intact even when the other one is newer", async () => {
+    const root = tmpRoot();
+    await new SessionStore(root).save(released("a", { title: "flat, intact", updatedAt: "2026-05-01T00:00:00.000Z" }));
+    await new SessionStore(root, { scopeSessionId: "a" }).save(released("a", { title: "scoped, newer but evidence gone", updatedAt: "2026-06-01T00:00:00.000Z" }, false));
+    await new SessionStore(root).save(released("b", { title: "flat, newer but evidence gone", updatedAt: "2026-06-01T00:00:00.000Z" }, false));
+    await new SessionStore(root, { scopeSessionId: "b" }).save(released("b", { title: "scoped, intact", updatedAt: "2026-05-01T00:00:00.000Z" }));
+
+    const results = await new SessionStore(root).consolidateFlatCopies({ now: NOW });
+
+    expect(results.map((result) => [result.sessionId, result.outcome]).sort()).toEqual([["a", "promoted-flat"], ["b", "kept-scoped"]]);
+    expect(titleOf(root, "a")).toBe("flat, intact");
+    expect(titleOf(root, "b")).toBe("scoped, intact");
+  });
+
+  it("keeps the newer copy, and the scoped file on a tie", async () => {
+    const root = tmpRoot();
+    await pair(root, "flat-newer", { title: "flat", updatedAt: "2026-06-02T00:00:00.000Z" }, { title: "scoped", updatedAt: "2026-06-01T00:00:00.000Z" });
+    await pair(root, "scoped-newer", { title: "flat", updatedAt: "2026-06-01T00:00:00.000Z" }, { title: "scoped", updatedAt: "2026-06-02T00:00:00.000Z" });
+    await pair(root, "tie", { title: "flat", updatedAt: "2026-06-01T00:00:00.000Z" }, { title: "scoped", updatedAt: "2026-06-01T00:00:00.000Z" });
+
+    const logged: string[] = [];
+    await new SessionStore(root).consolidateFlatCopies({ now: NOW, log: (result) => logged.push(`${result.sessionId}: ${result.outcome} (${result.reason})`) });
+
+    expect([titleOf(root, "flat-newer"), titleOf(root, "scoped-newer"), titleOf(root, "tie")]).toEqual(["flat", "scoped", "scoped"]);
+    expect(logged.sort()).toEqual([
+      "flat-newer: promoted-flat (flat copy is newer)",
+      "scoped-newer: kept-scoped (scoped copy is newer)",
+      "tie: kept-scoped (same updatedAt, scoped copy kept)",
+    ]);
+  });
+
+  it("moves a flat copy into a scoped folder that has no session file", async () => {
+    const root = tmpRoot();
+    await new SessionStore(root).save(makeSession({ id: "hollow", status: "completed", title: "Only copy" }));
+    mkdirSync(join(root, "sessions", "hollow"));
+
+    const [result] = await new SessionStore(root).consolidateFlatCopies({ now: NOW });
+
+    expect(result).toMatchObject({ sessionId: "hollow", outcome: "moved-flat-into-scoped" });
+    expect(readdirSync(join(root, "sessions")).sort()).toEqual(["hollow"]);
+    expect(titleOf(root, "hollow")).toBe("Only copy");
+    expect(existsSync(join(root, "backups"))).toBe(false);
+  });
+
+  it("moves the flat copy out of sessions/ into a dated backup folder and leaves one copy for loadAll", async () => {
+    const root = tmpRoot();
+    await pair(root, "kept", { title: "flat", updatedAt: "2026-06-02T00:00:00.000Z" }, { title: "scoped", updatedAt: "2026-06-01T00:00:00.000Z" });
+    const flatText = readFileSync(join(root, "sessions", "kept.json"), "utf8");
+    const store = new SessionStore(root);
+
+    const [result] = await store.consolidateFlatCopies({ now: NOW });
+
+    expect(readdirSync(join(root, "sessions"))).toEqual(["kept"]);
+    expect(readdirSync(backupDirectory(root))).toEqual(["kept.json"]);
+    expect(result!.backupPath).toBe(join(backupDirectory(root), "kept.json"));
+    expect(readFileSync(join(backupDirectory(root), "kept.json"), "utf8")).toBe(flatText);
+    expect((await store.loadAll()).map((session) => session.title)).toEqual(["flat"]);
+    // The backup folder is not under sessions/, so a primary that predates this cleanup never reads it as a session.
+    expect(existsSync(join(root, "sessions", "backups"))).toBe(false);
+  });
+
+  it("does nothing on a second start", async () => {
+    const root = tmpRoot();
+    await pair(root, "again", { title: "flat", updatedAt: "2026-06-02T00:00:00.000Z" }, { title: "scoped", updatedAt: "2026-06-01T00:00:00.000Z" });
+    await new SessionStore(root).consolidateFlatCopies({ now: NOW });
+    const before = [readFileSync(scopedFile(root, "again"), "utf8"), readdirSync(backupDirectory(root)).join()];
+
+    expect(await new SessionStore(root).consolidateFlatCopies({ now: NOW })).toEqual([]);
+
+    expect([readFileSync(scopedFile(root, "again"), "utf8"), readdirSync(backupDirectory(root)).join()]).toEqual(before);
+  });
+
+  it("finishes after a crash between writing the winner and moving the flat copy, losing neither copy", async () => {
+    const root = tmpRoot();
+    await pair(root, "crash", { title: "flat winner", updatedAt: "2026-06-02T00:00:00.000Z" }, { title: "scoped loser", updatedAt: "2026-06-01T00:00:00.000Z" });
+    // A regular file where the backup folder belongs: the winner is written, then the move fails.
+    writeFileSync(join(root, "backups"), "in the way");
+
+    const [first] = await new SessionStore(root).consolidateFlatCopies({ now: NOW });
+
+    expect(first).toMatchObject({ sessionId: "crash", outcome: "left-in-place" });
+    // The log says what happened: the winner is written, the flat copy is still there. Never "both copies left in place".
+    expect(first!.reason).toContain("written to the scoped file");
+    expect(first!.reason).toContain("flat copy is still in sessions/");
+    expect(first!.reason).not.toMatch(/both copies/);
+    expect(titleOf(root, "crash")).toBe("flat winner");
+    expect(existsSync(join(root, "sessions", "crash.json"))).toBe(true);
+
+    rmSync(join(root, "backups"));
+    const [second] = await new SessionStore(root).consolidateFlatCopies({ now: NOW });
+
+    expect(second).toMatchObject({ sessionId: "crash", outcome: "kept-scoped" });
+    expect(titleOf(root, "crash")).toBe("flat winner");
+    expect(JSON.parse(readFileSync(join(backupDirectory(root), "crash.json"), "utf8")).title).toBe("flat winner");
+    expect(readdirSync(join(root, "sessions"))).toEqual(["crash"]);
+  });
+
+  it("leaves both copies in place when either file is unreadable", async () => {
+    const root = tmpRoot();
+    await pair(root, "bad-flat", { title: "flat" }, { title: "scoped" });
+    await pair(root, "bad-scoped", { title: "flat" }, { title: "scoped" });
+    writeFileSync(join(root, "sessions", "bad-flat.json"), "{ not json");
+    writeFileSync(scopedFile(root, "bad-scoped"), "{ not json");
+
+    const results = await new SessionStore(root).consolidateFlatCopies({ now: NOW });
+
+    expect(results.map((result) => [result.sessionId, result.outcome]).sort()).toEqual([["bad-flat", "left-in-place"], ["bad-scoped", "left-in-place"]]);
+    expect(readdirSync(join(root, "sessions")).sort()).toEqual(["bad-flat", "bad-flat.json", "bad-scoped", "bad-scoped.json"]);
+    expect(readFileSync(join(root, "sessions", "bad-flat.json"), "utf8")).toBe("{ not json");
+    expect(existsSync(join(root, "backups"))).toBe(false);
+  });
+
+  it("leaves a session whose child is running untouched, and ignores sessions without a pair", async () => {
+    const root = tmpRoot();
+    await pair(root, "running", { title: "flat", updatedAt: "2026-06-02T00:00:00.000Z" }, { title: "scoped", updatedAt: "2026-06-01T00:00:00.000Z" });
+    await new SessionStore(root).save(makeSession({ id: "flat-only" }));
+    await new SessionStore(root, { scopeSessionId: "scoped-only" }).save(makeSession({ id: "scoped-only", status: "completed" }));
+
+    const results = await new SessionStore(root).consolidateFlatCopies({ now: NOW, skipSessionIds: new Set(["running"]) });
+
+    expect(results.map((result) => [result.sessionId, result.outcome])).toEqual([["running", "skipped-running"]]);
+    expect(readdirSync(join(root, "sessions")).sort()).toEqual(["flat-only.json", "running", "running.json", "scoped-only"]);
+    expect(titleOf(root, "running")).toBe("scoped");
+  });
+
+  it("is a no-op for a child's scoped store and when there is no sessions folder", async () => {
+    const root = tmpRoot();
+    expect(await new SessionStore(root).consolidateFlatCopies()).toEqual([]);
+    await pair(root, "child", { title: "flat" }, { title: "scoped" });
+    expect(await new SessionStore(root, { scopeSessionId: "child" }).consolidateFlatCopies()).toEqual([]);
+    expect(existsSync(join(root, "sessions", "child.json"))).toBe(true);
+  });
+});
+
+describe("loading while a child owns a session", () => {
+  it("does not read, migrate, or quarantine the files of a skipped session, and loads the others", async () => {
+    const root = tmpRoot();
+    // The flat leftover comes first: once the child's folder exists the primary writes in place, not flat.
+    await new SessionStore(root).save(makeSession({ id: "child-owned", title: "flat leftover" }));
+    await new SessionStore(root, { scopeSessionId: "child-owned" }).save(makeSession({ id: "child-owned", title: "child's" }));
+    await new SessionStore(root).save(makeSession({ id: "flat-corrupt" }));
+    writeFileSync(join(root, "sessions", "flat-corrupt.json"), "{ not json");
+    await new SessionStore(root).save(makeSession({ id: "other", title: "other" }));
+    const before = [readFileSync(join(root, "sessions", "child-owned", "child-owned.json"), "utf8"), readFileSync(join(root, "sessions", "child-owned.json"), "utf8")];
+
+    const skipped = await new SessionStore(root).loadAll({ skipSessionIds: new Set(["child-owned", "flat-corrupt"]) });
+
+    expect(skipped.map((session) => session.id)).toEqual(["other"]);
+    expect([readFileSync(join(root, "sessions", "child-owned", "child-owned.json"), "utf8"), readFileSync(join(root, "sessions", "child-owned.json"), "utf8")]).toEqual(before);
+    // A corrupt file of a skipped session is not quarantined (renamed) either.
+    expect(readdirSync(join(root, "sessions")).sort()).toEqual(["child-owned", "child-owned.json", "flat-corrupt.json", "other.json"]);
+  });
+});
+
+describe("flat copy backups", () => {
+  const NOW = new Date("2026-10-22T03:00:00.000Z");
+  const backupDirectory = (root: string, date: string) => join(root, "backups", `${FLAT_COPY_BACKUP_PREFIX}${date}`);
+
+  async function retire(root: string, id: string): Promise<void> {
+    await new SessionStore(root).save(makeSession({ id, status: "completed", title: `${id} flat`, updatedAt: "2026-06-02T00:00:00.000Z" }));
+    await new SessionStore(root, { scopeSessionId: id }).save(makeSession({ id, status: "completed", title: `${id} scoped`, updatedAt: "2026-06-01T00:00:00.000Z" }));
+  }
+
+  it("deleting a session also removes its retired copies from every backup folder, and leaves other sessions' copies", async () => {
+    const root = tmpRoot();
+    await retire(root, "doomed");
+    await retire(root, "kept");
+    const store = new SessionStore(root);
+    await store.consolidateFlatCopies({ now: NOW });
+    // An earlier backup folder, and a copy whose name was taken (moved aside under a suffix).
+    mkdirSync(backupDirectory(root, "2026-09-01"), { recursive: true });
+    writeFileSync(join(backupDirectory(root, "2026-09-01"), "doomed.json"), "{}");
+    writeFileSync(join(backupDirectory(root, "2026-10-22"), "doomed.json.1761102000000-ab12cd34"), "{}");
+    writeFileSync(join(backupDirectory(root, "2026-09-01"), "doomed-twin.json"), "{}");
+
+    await store.deleteSession("doomed");
+
+    expect(readdirSync(backupDirectory(root, "2026-10-22"))).toEqual(["kept.json"]);
+    expect(readdirSync(backupDirectory(root, "2026-09-01"))).toEqual(["doomed-twin.json"]);
+    expect(existsSync(join(root, "sessions", "doomed"))).toBe(false);
+  });
+
+  it("deleting a session without any backups folder succeeds", async () => {
+    const root = tmpRoot();
+    await new SessionStore(root).save(makeSession({ id: "plain" }));
+    await new SessionStore(root).deleteSession("plain");
+    expect(existsSync(join(root, "sessions", "plain.json"))).toBe(false);
+  });
+
+  it("prunes whole backup folders older than 30 days at startup, and nothing else under backups/", async () => {
+    const root = tmpRoot();
+    for (const date of ["2026-09-01", "2026-09-21", "2026-09-22", "2026-10-22"]) {
+      mkdirSync(backupDirectory(root, date), { recursive: true });
+      writeFileSync(join(backupDirectory(root, date), "s.json"), "{}");
+    }
+    mkdirSync(join(root, "backups", "something-else"), { recursive: true });
+    writeFileSync(join(root, "backups", "note.txt"), "keep");
+
+    const removed = await new SessionStore(root).pruneFlatCopyBackups(NOW.getTime());
+
+    // 2026-09-21 ended 30 days and 3 hours before NOW; 2026-09-22 ended 29 days and 3 hours before it.
+    expect(removed.map((path) => path.split("/").pop()).sort()).toEqual([`${FLAT_COPY_BACKUP_PREFIX}2026-09-01`, `${FLAT_COPY_BACKUP_PREFIX}2026-09-21`]);
+    expect(readdirSync(join(root, "backups")).sort()).toEqual(["note.txt", `${FLAT_COPY_BACKUP_PREFIX}2026-09-22`, `${FLAT_COPY_BACKUP_PREFIX}2026-10-22`, "something-else"]);
+  });
+
+  it("the startup call (consolidateFlatCopies) prunes old backup folders even when there is no pair to consolidate", async () => {
+    const root = tmpRoot();
+    mkdirSync(join(root, "sessions"), { recursive: true });
+    mkdirSync(backupDirectory(root, "2026-08-01"), { recursive: true });
+    mkdirSync(backupDirectory(root, "2026-10-01"), { recursive: true });
+
+    await new SessionStore(root).consolidateFlatCopies({ now: NOW });
+
+    expect(readdirSync(join(root, "backups"))).toEqual([`${FLAT_COPY_BACKUP_PREFIX}2026-10-01`]);
+  });
+
+  it("a child's scoped store prunes nothing", async () => {
+    const root = tmpRoot();
+    mkdirSync(backupDirectory(root, "2026-01-01"), { recursive: true });
+    expect(await new SessionStore(root, { scopeSessionId: "child" }).pruneFlatCopyBackups(NOW.getTime())).toEqual([]);
+    expect(existsSync(backupDirectory(root, "2026-01-01"))).toBe(true);
   });
 });
 

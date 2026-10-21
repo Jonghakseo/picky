@@ -1,4 +1,5 @@
-import { appendFile, mkdir, mkdtemp, readFile, truncate, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { appendFile, mkdir, mkdtemp, readFile, readdir, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -4561,8 +4562,10 @@ describe("SessionSupervisor", () => {
     expect(restored?.queuedFollowUps).toEqual([]);
     expect(restored?.activitySummary).toEqual({ read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 });
 
-    const flat = JSON.parse(await readFile(join(dir, "sessions", "orphan-child.json"), "utf8"));
-    expect(flat.status).toBe("blocked");
+    // The recovered state lands in the child's own file; the primary forks no flat copy beside it.
+    const scoped = JSON.parse(await readFile(join(dir, "sessions", "orphan-child", "orphan-child.json"), "utf8"));
+    expect(scoped.status).toBe("blocked");
+    expect(await readdir(join(dir, "sessions"))).toEqual(["orphan-child"]);
 
     const followedUp = await supervisor.followUp("orphan-child", "continue after recovery");
 
@@ -4600,9 +4603,82 @@ describe("SessionSupervisor", () => {
     expect(restored?.lastSummary).toBe(ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY);
     expect(restored?.logs).not.toContain(ORPHANED_CHILD_SESSION_RECOVERY_LOG);
 
-    const flat = JSON.parse(await readFile(join(dir, "sessions", "orphan-once.json"), "utf8"));
-    expect(flat.status).toBe("blocked");
-    expect(flat.logs).not.toContain(ORPHANED_CHILD_SESSION_RECOVERY_LOG);
+    const scoped = JSON.parse(await readFile(join(dir, "sessions", "orphan-once", "orphan-once.json"), "utf8"));
+    expect(scoped.status).toBe("blocked");
+    expect(scoped.logs).not.toContain(ORPHANED_CHILD_SESSION_RECOVERY_LOG);
+    expect(await readdir(join(dir, "sessions"))).toEqual(["orphan-once"]);
+  });
+
+  it("runs an earlier-run child session in place: follow-up and archive update only its scoped file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
+    const earlierRun = (overrides: Partial<PickyAgentSession>): PickyAgentSession => ({
+      id: "earlier-child",
+      title: "Earlier run",
+      status: "completed",
+      cwd: "/tmp/project",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:10.000Z",
+      logs: ["Picky handoff: investigate", "pi session: /tmp/earlier-child.jsonl"],
+      tools: [],
+      artifacts: [],
+      changedFiles: [],
+      ...overrides,
+    });
+    // The pair an older primary left: the child's file and a stale flat copy.
+    await new SessionStore(dir).save(earlierRun({ title: "Stale flat copy", updatedAt: "2026-04-30T00:00:00.000Z" }));
+    await new SessionStore(dir, { scopeSessionId: "earlier-child" }).save(earlierRun({}));
+    const runtime = new ResumableRuntime();
+    const store = new SessionStore(dir);
+    const supervisor = new SessionSupervisor(runtime, store);
+
+    await supervisor.load();
+
+    expect(supervisor.get("earlier-child")?.title).toBe("Earlier run");
+    expect(await readdir(join(dir, "sessions"))).toEqual(["earlier-child"]);
+    expect(await readdir(join(dir, "backups"))).toHaveLength(1);
+
+    await supervisor.setSessionArchived("earlier-child", true);
+    await supervisor.setSessionArchived("earlier-child", false);
+    const followedUp = await supervisor.followUp("earlier-child", "continue where the last run stopped");
+
+    expect(runtime.resumeCalls).toEqual([{ sessionFilePath: "/tmp/earlier-child.jsonl", cwd: "/tmp/project", sessionId: "earlier-child" }]);
+    expect(followedUp.status).toBe("running");
+    expect(await readdir(join(dir, "sessions"))).toEqual(["earlier-child"]);
+    const scoped = JSON.parse(await readFile(join(dir, "sessions", "earlier-child", "earlier-child.json"), "utf8"));
+    expect(scoped).toMatchObject({ status: "running", archived: false });
+    const all = await store.loadAll();
+    expect(all.map((session) => [session.id, session.status])).toEqual([["earlier-child", "blocked"]]);
+  });
+
+  it("leaves the sessions of live children alone: no load, no consolidation, no purge, no write", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
+    const running = (id: string, overrides: Partial<PickyAgentSession> = {}): PickyAgentSession => ({
+      id, title: id, status: "running", cwd: "/tmp/project",
+      createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-01T00:00:10.000Z",
+      logs: ["Picky handoff: investigate", "pi session: /tmp/live.jsonl"], tools: [], artifacts: [], changedFiles: [], ...overrides,
+    });
+    // `live`: a child is running and owns its file (non-terminal, so a restarted primary would mark it blocked).
+    // `live-archived`: long past the archive retention, which the startup purge would delete.
+    // `live-pair`: a leftover flat copy beside the child's file, which the consolidation would move out.
+    await new SessionStore(dir).save(running("live-pair", { title: "stale flat", updatedAt: "2026-04-30T00:00:00.000Z", status: "completed" }));
+    for (const [id, overrides] of [["live", {}], ["live-archived", { archived: true, archivedAt: "2026-01-01T00:00:00.000Z", status: "completed" }], ["live-pair", { status: "completed" }]] as const) {
+      await new SessionStore(dir, { scopeSessionId: id }).save(running(id, overrides as Partial<PickyAgentSession>));
+    }
+    await new SessionStore(dir).save(running("earlier-run", { status: "completed" }));
+    const files = ["live", "live-archived", "live-pair"].map((id) => join(dir, "sessions", id, `${id}.json`));
+    const flatLeftover = join(dir, "sessions", "live-pair.json");
+    const before = await Promise.all([...files, flatLeftover].map((path) => readFile(path, "utf8")));
+    const supervisor = new SessionSupervisor(new ResumableRuntime(), new SessionStore(dir), { liveChildSessionIds: new Set(["live", "live-archived", "live-pair"]) });
+
+    await supervisor.load();
+    await supervisor.drainWrites(1_000);
+
+    // The primary does not know them, exactly like a session a child created after the primary started.
+    expect(supervisor.list().map((session) => session.id)).toEqual(["earlier-run"]);
+    expect(supervisor.get("live")).toBeUndefined();
+    expect(await Promise.all([...files, flatLeftover].map((path) => readFile(path, "utf8")))).toEqual(before);
+    expect((await readdir(join(dir, "sessions"))).sort()).toEqual(["earlier-run.json", "live", "live-archived", "live-pair", "live-pair.json"]);
+    expect(existsSync(join(dir, "backups"))).toBe(false);
   });
 
   it("auto-reattaches a previously orphaned session on the next restart when the Pi session file is still around", async () => {

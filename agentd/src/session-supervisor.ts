@@ -311,8 +311,8 @@ export class SessionSupervisor extends EventEmitter {
     });
   }
   async load(): Promise<void> {
-    await this.mainAgent.load();
-    const persisted = await this.store.loadAll();
+    await this.mainAgent.load(); await this.store.consolidateFlatCopies({ skipSessionIds: this.options.liveChildSessionIds }); // before loadAll, so one copy per session is read; a live child owns its files (the Host restarted this primary and kept it), so neither step touches them
+    const persisted = await this.store.loadAll({ skipSessionIds: this.options.liveChildSessionIds });
     // Load first: it may quarantine a new bad file, which this then leaves alone for 30 days.
     const prunedCorruptCopies = await this.store.pruneCorruptCopies().catch(() => []);
     if (prunedCorruptCopies.length > 0) logAgentd("old corrupt session copies removed", { count: prunedCorruptCopies.length });

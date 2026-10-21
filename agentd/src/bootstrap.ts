@@ -35,6 +35,7 @@ import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
+import { LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
 
 /** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
 function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
@@ -70,6 +71,8 @@ export interface AgentdConfig {
   sessionId?: string;
   sessionCwd?: string;
   primaryUrl?: string;
+  /** Primary only (`PICKY_AGENTD_LIVE_CHILD_SESSION_IDS`, see host/environment.ts): sessions a live child owns, left alone at load. */
+  liveChildSessionIds?: ReadonlySet<string>;
 }
 
 interface ComposeOverrides {
@@ -139,7 +142,23 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     sessionId,
     sessionCwd,
     primaryUrl: env.PICKY_AGENTD_PRIMARY_URL?.trim() || undefined,
+    liveChildSessionIds: mode === "primary" ? parseLiveChildSessionIds(env[LIVE_CHILD_SESSION_IDS_ENV]) : undefined,
   };
+}
+
+function parseLiveChildSessionIds(value: string | undefined): ReadonlySet<string> | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    parsed = undefined;
+  }
+  // Starting without the list would let this primary overwrite a live child's files, so a bad value stops startup.
+  if (!Array.isArray(parsed) || !parsed.every((id) => typeof id === "string")) {
+    throw new Error(`Invalid ${LIVE_CHILD_SESSION_IDS_ENV}: expected a JSON array of session ids`);
+  }
+  return new Set(parsed);
 }
 
 function parseAsyncTaskRollout(value: string | undefined): "on" | "drain" {
@@ -275,6 +294,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     sessionIdFactory,
     childSessionId: ownChildSessionId(config),
     purgeStaleArchivedSessions: purgesArchivedSessionsAtStartup(config),
+    liveChildSessionIds: config.liveChildSessionIds,
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
     forwardPickleCompletionToPrimary,
     mainCustomToolsBuilder,

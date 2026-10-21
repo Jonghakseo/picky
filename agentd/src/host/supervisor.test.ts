@@ -254,7 +254,7 @@ describe("the primary", () => {
     h.supervisor.startPrimary();
     const primary = h.launcher.spawned[0] as FakeDaemonProcess;
     // The configured port (17631) belongs to the Host, which clients connect to.
-    expect(primary.env).toEqual({ ...baseEnvironment, PICKY_AGENTD_PORT: "0", PICKY_AGENTD_READY_FD: "3" });
+    expect(primary.env).toEqual({ ...baseEnvironment, PICKY_AGENTD_PORT: "0", PICKY_AGENTD_READY_FD: "3", PICKY_AGENTD_LIVE_CHILD_SESSION_IDS: "[]" });
     expect(lastSnapshot(h).primary).toEqual({ pid: primary.pid, ready: false });
     expect(lastSnapshot(h).parentPid).toBe(2);
     // Not listed as running until it says so.
@@ -278,6 +278,122 @@ describe("the primary", () => {
     expect(child.process.exited).toBe(false);
     expect(lastSnapshot(h)).toMatchObject({ children: [{ sessionId: "s1", port: 5001 }] });
     expect(lastSnapshot(h).primary).toBeUndefined();
+  });
+});
+
+describe("a primary started while children are alive", () => {
+  it("is told every live child: adopted, ready, still starting, and one that is stopping", async () => {
+    const h = harness();
+    h.supervisor.adoptChild({ sessionId: "adopted", cwd: "/w/a", pid: 4001, port: 5001, generation: 1 });
+    await spawnReady(h, "ready", 5002);
+    const stopping = await spawnReady(h, "stopping", 5003);
+    stopping.process.exitOnTerm = undefined;
+    void h.supervisor.releasePickleDaemon("stopping", 1);
+    void h.supervisor.spawnPickleDaemon({ sessionId: "starting", cwd: "/w/s", launch }).catch(() => undefined);
+
+    h.supervisor.startPrimary();
+
+    const primary = h.launcher.spawned[h.launcher.spawned.length - 1] as FakeDaemonProcess;
+    expect(JSON.parse(primary.env.PICKY_AGENTD_LIVE_CHILD_SESSION_IDS as string).sort()).toEqual(["adopted", "ready", "starting", "stopping"]);
+  });
+
+  it("holds a spawn request while the primary loads at launch, then serves it within the same 30 s", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const primary = h.launcher.spawned[0] as FakeDaemonProcess;
+
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    // A primary takes about 12 to 15 s to load sessions at launch.
+    await vi.advanceTimersByTimeAsync(14_000);
+    // No child process yet, no generation used, nothing recorded: the primary is still loading sessions.
+    expect(h.launcher.spawned).toHaveLength(1);
+    expect(lastSnapshot(h).children).toEqual([]);
+
+    primary.ready(53011);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.launcher.spawned).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    (h.launcher.spawned[1] as FakeDaemonProcess).ready(5123);
+    await expect(pending).resolves.toEqual({ generation: 1, port: 5123 });
+  });
+
+  it("counts the hold against the request's 30 s, so a child that starts late still fails before the app's 40 s", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(20_000);
+    (h.launcher.spawned[0] as FakeDaemonProcess).ready(53011);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.launcher.spawned).toHaveLength(2);
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(await Promise.race([failure, Promise.resolve("pending")])).toBe("pending");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await failure).toMatchObject({ code: "pickleDaemonSpawnTimeout", details: { timeoutSeconds: 30 } });
+  });
+
+  it("holds requests in the order they arrived, and refuses a second request for the same session after the first started", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const second = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    const other = h.supervisor.spawnPickleDaemon({ sessionId: "s2", cwd: "/w", launch });
+
+    (h.launcher.spawned[0] as FakeDaemonProcess).ready(53011);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(h.launcher.spawned.map((process) => process.env.PICKY_AGENTD_SESSION_ID).slice(1)).toEqual(["s1", "s2"]);
+    expect(await second).toMatchObject({ code: "pickleDaemonAlreadyRunning" });
+    (h.launcher.spawned[1] as FakeDaemonProcess).ready(5001);
+    (h.launcher.spawned[2] as FakeDaemonProcess).ready(5002);
+    await expect(Promise.all([first, other])).resolves.toEqual([{ generation: 1, port: 5001 }, { generation: 1, port: 5002 }]);
+  });
+
+  it("gives up when the primary is not ready within the request's 30 s, without starting a child", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(h.launcher.spawned).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const error = await failure;
+    expect(error).toBeInstanceOf(HostError);
+    expect(error).toMatchObject({ code: "pickleDaemonSpawnTimeout", details: { timeoutSeconds: 30 } });
+    expect(h.launcher.spawned).toHaveLength(1);
+    // A late ready does not resurrect the abandoned request.
+    (h.launcher.spawned[0] as FakeDaemonProcess).ready(53011);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.launcher.spawned).toHaveLength(1);
+  });
+
+  it("fails a held request when the primary exits before it is ready, and when the Host shuts down", async () => {
+    const h = harness();
+    h.supervisor.startPrimary();
+    const exited = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 1, signal: null });
+    expect(await exited).toMatchObject({ code: "pickleDaemonSpawnFailed" });
+
+    const other = harness();
+    other.supervisor.startPrimary();
+    const held = other.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    void other.supervisor.shutdown();
+    expect(await held).toMatchObject({ code: "hostShuttingDown" });
+    expect(other.launcher.spawned).toHaveLength(1);
+  });
+
+  it("holds nothing for an adopted primary or a Host without one", async () => {
+    const adopted = harness();
+    adopted.supervisor.adoptPrimary({ pid: 3001, port: 17632 });
+    const first = adopted.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    expect(adopted.launcher.spawned).toHaveLength(1);
+    (adopted.launcher.spawned[0] as FakeDaemonProcess).ready(5001);
+    await first;
+
+    const none = harness();
+    void none.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch(() => undefined);
+    expect(none.launcher.spawned).toHaveLength(1);
   });
 });
 

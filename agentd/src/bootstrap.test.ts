@@ -141,6 +141,19 @@ describe("parseAgentdConfig", () => {
     expect(() => parseAgentdConfig(envFor({ PICKY_AGENTD_PORT: "999999" }))).toThrow(/Invalid PICKY_AGENTD_PORT/);
   });
 
+  it("reads the Host's list of live child sessions for a primary, and stops on a value it cannot read", () => {
+    expect(parseAgentdConfig(envFor()).liveChildSessionIds).toBeUndefined();
+    expect([...parseAgentdConfig(envFor({ PICKY_AGENTD_LIVE_CHILD_SESSION_IDS: "[]" })).liveChildSessionIds!]).toEqual([]);
+    expect([...parseAgentdConfig(envFor({ PICKY_AGENTD_LIVE_CHILD_SESSION_IDS: '["pickle-a","pickle-b"]' })).liveChildSessionIds!]).toEqual(["pickle-a", "pickle-b"]);
+    // Starting without the list would let the primary overwrite a live child's files.
+    for (const bad of ["pickle-a", "{}", '["a",1]', "[", '"a"']) {
+      expect(() => parseAgentdConfig(envFor({ PICKY_AGENTD_LIVE_CHILD_SESSION_IDS: bad }))).toThrow(/Invalid PICKY_AGENTD_LIVE_CHILD_SESSION_IDS/);
+    }
+    // A child never looks at it.
+    const child = parseAgentdConfig(envFor({ PICKY_AGENTD_MODE: "child", PICKY_AGENTD_SESSION_ID: "abc", PICKY_AGENTD_SESSION_CWD: "/tmp", PICKY_AGENTD_LIVE_CHILD_SESSION_IDS: "not json" }));
+    expect(child.liveChildSessionIds).toBeUndefined();
+  });
+
   it("parses optional Pickle model and thinking overrides", () => {
     const config = parseAgentdConfig(envFor({
       PICKY_PICKLE_MODEL: " anthropic/claude-sonnet-4-5 ",

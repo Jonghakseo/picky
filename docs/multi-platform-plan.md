@@ -335,7 +335,15 @@ flowchart LR
 
   게이트웨이는 `hub.host { token, url? }`로 Host 주소만 받는다(허브 프로토콜 버전 2). 소유권 판단은 하지 않는다. 연결이 끊기거나 Host가 다시 뜨거나 앱이 사라져도 방의 내용을 지우지 않고, 폰에는 Mac 연결 안 됨이 보인다. 전에는 primary 연결이 끊기면 모든 세션을 지웠다. 지울 세션은 Host의 bootstrap 완료가 정한다. 소켓이 잠시 끊긴 child의 세션으로 가는 폰의 follow-up은 이제 primary에서 오류로 끝나지 않고 그 child에 닿는다. Host가 끝내 전달하지 못한 명령은 전처럼 폰에 Mac 연결 안 됨으로 보인다. 커밋 전 독립 리뷰가 찾은 두 가지, 일부 데몬만 답한 bootstrap이 살아 있는 세션을 지울 수 있던 문제와 Host 전달 오류가 폰에 "거부됨"으로 보이던 문제를 고쳤다. 알려진 한계도 하나 있다. primary가 모르는 해제된 child 세션은 새 게이트웨이나 다시 뜬 Host에 붙은 게이트웨이에서 앱을 다시 켤 때까지 보이지 않는다(2c에서 없앤다).
 
-  2d-2에서 풀 것: `createEmptyPickleSession`에는 세션 id가 없어서(child가 자기 세션 id로 만든다) Host를 거치면 primary로 간다. 지금 앱과 개발용 대역 허브는 child에 직접 붙어 만든다. 앱이 Host에만 붙기 전에 Host가 보낼 곳을 알 수 있게 해야 한다. 플러그인과 OAuth 인증 재로드는 앱이 모든 데몬에 한꺼번에 보내고 응답 수를 센다. Host가 나눠 보내고 기다릴 응답 수를 알려 줘야 한다. 삭제한 세션은 Host 표에서 바로 빠져야 한다. 그러지 않으면 다음 bootstrap이 다른 클라이언트까지 4000으로 닫는다.
+  2d-2에서 풀 것: `createEmptyPickleSession`에는 세션 id가 없어서(child가 자기 세션 id로 만든다) Host를 거치면 primary로 간다. 지금 앱과 개발용 대역 허브는 child에 직접 붙어 만든다. 앱이 Host에만 붙기 전에 Host가 보낼 곳을 알 수 있게 해야 한다. 플러그인과 OAuth 인증 재로드는 앱이 모든 데몬에 한꺼번에 보내고 응답 수를 센다. Host가 나눠 보내고 기다릴 응답 수를 알려 줘야 한다. 삭제한 세션은 Host 표에서 바로 빠져야 한다. 그러지 않으면 다음 bootstrap이 다른 클라이언트까지 4000으로 닫는다. 이 세 가지는 2d-2a에서 풀었다.
+
+- 2d-2a (`16e252a7c`): Mac 앱을 Host에 붙이기 전에 Host 세션 연결 지점에 필요한 것을 채웠다. 앱은 아직 데몬에 직접 붙는다.
+  - 2d-1 뒤 실사용 확인에서, 게이트웨이가 primary가 준비되기 전에 Host에 붙었다. Host는 등록을 14초 붙잡아 두었고, 게이트웨이는 10초 만에 명령 시간 초과로 다시 접속했다. 이제 Host는 primary가 준비될 때까지 접속을 HTTP 503으로 거절한다. 데몬이 준비 전에는 아예 듣지 않는 것과 같고, 두 클라이언트 모두 실패한 접속을 원래 하던 대로 다시 시도한다.
+  - 세션 id를 싣지만 primary로 가야 하는 명령이 있다. `notifyMainOfPickleCompletion`은 child Pickle의 id를 싣고 메인 에이전트로 가고, CLI 진입 명령은 primary의 브리지가 처리한다. 세션 id가 있는 명령 모두를 주인 데몬과 primary 중 어디로 보낼지 `agentd/src/host/command-routing.ts`에 적었다. 표에 없는 명령은 타입 검사와 zod 스키마를 훑는 테스트에서 걸린다.
+  - `createEmptyPickleSession`에 세션 id를 실을 수 있게 해서, Host가 그 child로 보낸다. child는 자기 id와 같은지 확인하고, primary는 클라이언트가 정한 id를 거절한다.
+  - `reloadPlugins`와 `reloadPiAuthentication`은 모든 데몬에 보내고, Host가 `commandFanout { commandId, daemonCount }`로 답할 데몬 수를 먼저 알린다. 앱이 데몬마다 오는 답을 세기 때문이다.
+  - 데몬이 `deleteSession`에 ack하면 Host는 그 세션을 표에서 지우고, 다른 클라이언트 연결을 4000으로 닫아 다시 bootstrap하게 한다.
+  - 남은 빈틈 두 가지는 2d-2b에서 메운다. `asyncTaskCommand`는 세션 id를 명령 안쪽에 싣고, `createPickleFromHandoff`는 세션 id가 없다.
 
 ### 6.8 2단계에서 하지 않는 것
 

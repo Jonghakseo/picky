@@ -112,16 +112,21 @@ func pickyReviewSymbol(_ name: String, pointSize: CGFloat, weight: NSFont.Weight
 class PickyReviewFlippedView: NSView {
     override var isFlipped: Bool { true }
 
-    /// The part of this row the user can see, in this view's coordinates, for
-    /// content pinned to the visible edges. AppKit hosts sticky (floating) rows
-    /// outside the clip view, where `visibleRect` ignores horizontal scrolling
-    /// and `enclosingScrollView` is nil, so measure against the clip area.
-    var pinnedRect: NSRect {
+    /// A sideways scroll moves the viewer's code, never the table (see
+    /// `PickyReviewCodeScroll`). Rows take it here rather than the table, so
+    /// the scroll view, clip view, and table keep responsive scrolling. Up and
+    /// down go on to the scroll view.
+    override func scrollWheel(with event: NSEvent) {
+        if viewerCodeScroll?.handle(event) == true { return }
+        super.scrollWheel(with: event)
+    }
+
+    /// AppKit hosts the sticky file header outside the clip view, where
+    /// `enclosingScrollView` is nil, so walk up to the scroll view instead.
+    private var viewerCodeScroll: PickyReviewCodeScroll? {
         var ancestor = superview
         while let view = ancestor, !(view is NSScrollView) { ancestor = view.superview }
-        guard let clip = (ancestor as? NSScrollView)?.contentView else { return visibleRect }
-        let visible = convert(clip.bounds, from: clip)
-        return NSRect(x: visible.minX, y: bounds.minY, width: visible.width, height: bounds.height)
+        return ((ancestor as? NSScrollView)?.documentView as? PickyReviewLineTableView)?.codeScroll
     }
 }
 
@@ -210,8 +215,8 @@ final class PickyReviewRowView: NSTableRowView {
     /// The half that holds the open comment editor's range in a side-by-side row.
     var draftHalf: PickyReviewLineSide? { didSet { if oldValue != draftHalf { needsDisplay = true } } }
 
-    /// The two halves of the visible width. Side-by-side content is pinned to
-    /// the visible area, so these move with horizontal scrolling.
+    /// The two halves of a side-by-side row. Rows are as wide as the viewer,
+    /// so the halves never move; only the code inside them scrolls sideways.
     static func halfRects(visible: NSRect, height: CGFloat) -> (left: NSRect, right: NSRect) {
         let middle = (visible.minX + visible.width / 2).rounded(.down)
         return (
@@ -224,7 +229,7 @@ final class PickyReviewRowView: NSTableRowView {
         PickyReviewPalette.surface.setFill()
         dirtyRect.fill()
         if let halves {
-            let rects = Self.halfRects(visible: visibleRect, height: bounds.height)
+            let rects = Self.halfRects(visible: bounds, height: bounds.height)
             fill(rects.left, with: halves.left)
             fill(rects.right, with: halves.right)
             if let draftHalf { drawRangeHighlight(in: draftHalf == .old ? rects.left : rects.right) }
@@ -250,16 +255,16 @@ final class PickyReviewRowView: NSTableRowView {
             NSRect(x: dirtyRect.minX, y: 0, width: dirtyRect.width, height: 1).fill()
             NSRect(x: dirtyRect.minX, y: bounds.maxY - 1, width: dirtyRect.width, height: 1).fill()
         }
-        if isInDraftRange { drawRangeHighlight(in: NSRect(x: visibleRect.minX, y: 0, width: visibleRect.width, height: bounds.height)) }
+        if isInDraftRange { drawRangeHighlight(in: bounds) }
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
         if halves != nil, let side = (superview as? PickyReviewLineTableView)?.selectionSide {
-            let rects = Self.halfRects(visible: visibleRect, height: bounds.height)
+            let rects = Self.halfRects(visible: bounds, height: bounds.height)
             drawRangeHighlight(in: side == .old ? rects.left : rects.right)
             return
         }
-        drawRangeHighlight(in: NSRect(x: visibleRect.minX, y: 0, width: visibleRect.width, height: bounds.height))
+        drawRangeHighlight(in: bounds)
     }
 
     private func fill(_ rect: NSRect, with style: HalfStyle) {
@@ -286,6 +291,16 @@ final class PickyReviewRowView: NSTableRowView {
     override var isEmphasized: Bool {
         get { false }
         set {}
+    }
+
+    /// The review tables have one column, so a row's cell is always as wide as
+    /// the row. AppKit resizes the sticky copy of a file header without its
+    /// cell when the viewer changes width; keep them together.
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        for case let cell as PickyReviewFlippedView in subviews where cell.frame.width != bounds.width {
+            cell.frame.size.width = bounds.width
+        }
     }
 }
 
@@ -314,6 +329,8 @@ final class PickyReviewLineTableView: NSTableView {
     var onTextSelectionChange: (() -> Void)?
     /// Where Copy writes. Tests pass their own so they never touch the user's clipboard.
     var pasteboard: NSPasteboard = .general
+    /// The sideways position of the code. The table itself never scrolls sideways.
+    var codeScroll: PickyReviewCodeScroll?
     private(set) var hoveredRow: Int?
     private(set) var hoveredSide: PickyReviewLineSide?
     /// The side of the current line selection in the side-by-side layout.
@@ -445,11 +462,24 @@ final class PickyReviewLineTableView: NSTableView {
         while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             if next.type == .leftMouseUp { break }
             autoscroll(with: next)
-            guard let (position, text) = textPosition(near: convert(next.locationInWindow, from: nil), side: side) else { continue }
+            let location = convert(next.locationInWindow, from: nil)
+            autoscrollCode(toward: location.x, within: line)
+            guard let (position, text) = textPosition(near: location, side: side) else { continue }
             extendTextSelection(anchor: anchor, to: position, text: text, granularity: granularity, side: side)
         }
         // Read-only code has no caret: a plain click only clears the selection.
         if textSelection?.isEmpty == true { clearTextSelection() }
+    }
+
+    /// A drag past either end of the code area brings more of the line into
+    /// view, like a text view. `line` gives the code area's edges.
+    private func autoscrollCode(toward x: CGFloat, within line: PickyReviewSelectableLine) {
+        guard let codeScroll else { return }
+        if x > line.codeMaxX {
+            codeScroll.setOffset(codeScroll.offset + x - line.codeMaxX)
+        } else if x < line.codeMinX {
+            codeScroll.setOffset(codeScroll.offset - (line.codeMinX - x))
+        }
     }
 
     private func extendTextSelection(
@@ -636,11 +666,10 @@ final class PickyReviewLineTableView: NSTableView {
 enum PickyReviewCardPlacement: Equatable {
     /// At a fixed x in the row: the single-column diff and the file viewer.
     case fixed(leading: CGFloat)
-    /// Under the code of one half, pinned to the visible width like the
-    /// side-by-side rows themselves.
+    /// Under the code of one half of a side-by-side row.
     case half(PickyReviewLineSide, inset: CGFloat)
 
-    /// Card origin x (row coordinates) and width for a row's visible rect.
+    /// Card origin x (row coordinates) and width for a row's bounds.
     func frame(in visible: NSRect) -> (x: CGFloat, width: CGFloat) {
         switch self {
         case .fixed(let leading):
@@ -696,7 +725,7 @@ final class PickyReviewCommentCell: PickyReviewInteractiveCell {
     override func draw(_ dirtyRect: NSRect) {
         resetRegions()
         guard let comment else { return }
-        let frame = placement.frame(in: visibleRect)
+        let frame = placement.frame(in: bounds)
         let width = frame.width
         let card = NSRect(x: frame.x, y: DS.Spacing.space1, width: width, height: bounds.height - DS.Spacing.space2)
         let path = NSBezierPath(roundedRect: card, xRadius: DS.CornerRadius.surface, yRadius: DS.CornerRadius.surface)
@@ -928,8 +957,7 @@ final class PickyReviewDraftCell: PickyReviewFlippedView, NSTextViewDelegate {
     }
 
     private var cardRect: NSRect {
-        let visible = visibleRect.width > 0 ? visibleRect : bounds
-        let frame = placement.frame(in: visible)
+        let frame = placement.frame(in: bounds)
         return NSRect(x: frame.x, y: DS.Spacing.space2, width: frame.width, height: bounds.height - DS.Spacing.space3)
     }
 
@@ -1056,19 +1084,15 @@ extension NSScrollView {
 // MARK: - Reuse
 
 extension NSTableView {
-    /// Redraws and relays out the rows `isPinned` selects. Their content sits
-    /// against the visible edges (`pinnedRect`, `visibleRect`), which move on
-    /// horizontal scrolls and whenever the clip view changes width, even when
-    /// the row itself keeps its frame. Covers the floating sticky row too.
-    func pickyReviewRedrawPinnedRows(where isPinned: (Int) -> Bool) {
-        enumerateAvailableRowViews { rowView, row in
-            guard isPinned(row) else { return }
-            rowView.needsDisplay = true
-            rowView.subviews.forEach {
-                $0.needsDisplay = true
-                $0.needsLayout = true
-            }
+    /// Moves the code of every row on screen to `offset`. Only layers move:
+    /// nothing is redrawn and no row lays out again.
+    func pickyReviewApplyCodeOffset(_ offset: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        enumerateAvailableRowViews { rowView, _ in
+            (rowView.view(atColumn: 0) as? PickyReviewCodeHosting)?.setCodeOffset(offset)
         }
+        CATransaction.commit()
     }
 
     func pickyReviewReuse<Cell: NSView>(_ identifier: String, make: () -> Cell) -> Cell {

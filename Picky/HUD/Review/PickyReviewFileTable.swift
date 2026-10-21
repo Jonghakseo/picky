@@ -17,27 +17,46 @@ enum PickyReviewFileGutter {
     static var textX: CGFloat { affordanceX + PickyReviewMetrics.markerWidth }
 }
 
-final class PickyReviewFileLineCell: PickyReviewFlippedView {
+/// A line of the open file: the gutter stays put, the code scrolls sideways.
+final class PickyReviewFileLineCell: PickyReviewFlippedView, PickyReviewCodeHosting {
     private var number = 0
-    private var text = ""
     private var mark: PickyReviewChangeMarks.Mark?
     private var removedBefore = 0
-    private var spans: [PickyReviewSyntaxSpan]?
+    private let code = PickyReviewCodeView()
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
-    var highlights = PickyReviewLineHighlights() { didSet { if oldValue != highlights { needsDisplay = true } } }
+    var highlights: PickyReviewLineHighlights {
+        get { code.content.highlights }
+        set { code.content.highlights = newValue }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        addSubview(code)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, highlights: PickyReviewLineHighlights) {
         self.number = number
-        self.spans = spans
-        self.highlights = highlights
-        self.text = text
+        code.content = PickyReviewCodeView.Content(text: text, spans: spans, highlights: highlights)
         self.mark = mark
         self.removedBefore = removedBefore
         isHovered = hovered
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(PickyReviewFileLineAccessibility.label(number: number, text: text, mark: mark, removedBefore: removedBefore))
+        needsLayout = true
         needsDisplay = true
+    }
+
+    func setCodeOffset(_ offset: CGFloat) { code.setOffset(offset) }
+
+    override func layout() {
+        super.layout()
+        let textX = PickyReviewFileGutter.textX
+        code.frame = NSRect(x: textX, y: 0, width: max(0, bounds.width - textX), height: bounds.height)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -69,14 +88,10 @@ final class PickyReviewFileLineCell: PickyReviewFlippedView {
         if isHovered {
             PickyReviewLineGlyphs.drawCommentAffordance(at: NSPoint(x: PickyReviewFileGutter.affordanceX, y: bounds.midY))
         }
-        let baseline = (bounds.height - PickyReviewMetrics.lineBoxHeight(PickyReviewFonts.code)) / 2
-        PickyReviewLineGlyphs.drawCode(text, spans: spans, highlights: highlights, at: NSPoint(x: PickyReviewFileGutter.textX, y: baseline), rowHeight: bounds.height)
     }
 
     func setSpans(_ spans: [PickyReviewSyntaxSpan]?) {
-        guard spans != self.spans else { return }
-        self.spans = spans
-        needsDisplay = true
+        code.content.spans = spans
     }
 }
 
@@ -98,6 +113,8 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     let store: PickyReviewStore
     let scrollView = NSScrollView()
     let tableView = PickyReviewLineTableView()
+    let codeScroll = PickyReviewCodeScroll()
+    private(set) lazy var viewport = PickyReviewCodeViewport(scrollView: scrollView, codeScroll: codeScroll)
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("file"))
     private var renderedVersion = -1
     private var renderedFontScale: CGFloat = 0
@@ -131,6 +148,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         tableView.dataSource = self
         tableView.delegate = self
         tableView.setAccessibilityLabel(L10n.t("hud.review.files.accessibilityLabel"))
+        tableView.codeScroll = codeScroll
         tableView.isLineRow = { [weak self] row, _ in
             guard let self, row >= 0, row < self.snapshot.rows.count, case .line = self.snapshot.rows[row] else { return false }
             return true
@@ -157,7 +175,6 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         store.syntax.onFileReady = { [weak self] key in self?.applySyntax(fileKey: key) }
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
         scrollView.backgroundColor = PickyReviewPalette.surface
@@ -165,6 +182,10 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         scrollView.contentView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(clipBoundsChanged), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         NotificationCenter.default.addObserver(self, selector: #selector(clipFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView.contentView)
+        codeScroll.observe { [weak self] _ in
+            guard let self else { return }
+            self.tableView.pickyReviewApplyCodeOffset(self.codeScroll.offset)
+        }
     }
 
     func sync(fontScale: CGFloat, locale: String) {
@@ -235,10 +256,15 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         }
     }
 
+    /// The table is exactly as wide as the viewer; only the code scrolls sideways.
     private func updateColumnWidth() {
+        let visible = scrollView.contentSize.width
+        column.width = visible
         let longest = lines.reduce(80) { max($0, min($1.utf16.count, PickyReviewDiffRowBuilder.maxDrawnCharacters)) }
-        let content = PickyReviewFileGutter.textX + CGFloat(longest + 4) * PickyReviewMetrics.codeCharacterWidth + PickyReviewMetrics.trailingInset
-        column.width = max(scrollView.contentSize.width, content)
+        codeScroll.setExtent(
+            contentWidth: CGFloat(longest + 4) * PickyReviewMetrics.codeCharacterWidth + PickyReviewMetrics.trailingInset,
+            visibleWidth: max(0, visible - PickyReviewFileGutter.textX)
+        )
     }
 
     private func scroll(toLine line: Int, contextLines: Int = 3) {
@@ -247,6 +273,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         let y = max(0, tableView.rect(ofRow: row).minY - PickyReviewMetrics.lineHeight * CGFloat(contextLines))
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(scrollView.contentView)
+        codeScroll.setOffset(0)
         updateTopLine()
     }
 
@@ -285,13 +312,6 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             return false
         })
         if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
-        // Comment cards and the inline editor size to the visible width, which
-        // changes with the pane even when the column keeps its width.
-        tableView.pickyReviewRedrawPinnedRows { row in
-            guard row < self.snapshot.rows.count else { return false }
-            if case .line = self.snapshot.rows[row] { return false }
-            return true
-        }
     }
 
     @objc private func clipBoundsChanged() {
@@ -315,7 +335,13 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 
     private func selectableLine(row: Int) -> PickyReviewSelectableLine? {
         guard row >= 0, row < snapshot.rows.count, case .line(let number) = snapshot.rows[row], lines.indices.contains(number - 1) else { return nil }
-        return PickyReviewSelectableLine(key: .file(line: number), text: lines[number - 1], textX: PickyReviewFileGutter.textX, codeMinX: PickyReviewFileGutter.textX)
+        return PickyReviewSelectableLine(
+            key: .file(line: number),
+            text: lines[number - 1],
+            textX: PickyReviewFileGutter.textX - codeScroll.offset,
+            codeMinX: PickyReviewFileGutter.textX,
+            codeMaxX: tableView.bounds.maxX
+        )
     }
 
     private func highlights(row: Int, number: Int) -> PickyReviewLineHighlights {
@@ -349,15 +375,15 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         if rowRect.minY < visible.minY || rowRect.maxY > visible.maxY {
             origin.y = max(0, rowRect.midY - visible.height / 2)
         }
-        origin.x = PickyReviewFindReveal.horizontalOffset(
-            current: visible.minX,
-            matchStart: PickyReviewLineGlyphs.caretX(in: line.text, at: match.range.location),
-            matchEnd: PickyReviewLineGlyphs.caretX(in: line.text, at: NSMaxRange(match.range)),
-            codeWidth: visible.width - PickyReviewFileGutter.textX - PickyReviewMetrics.trailingInset,
-            maximum: max(0, tableView.bounds.width - visible.width)
-        )
         clip.scroll(to: origin)
         scrollView.reflectScrolledClipView(clip)
+        codeScroll.setOffset(PickyReviewFindReveal.horizontalOffset(
+            current: codeScroll.offset,
+            matchStart: PickyReviewLineGlyphs.caretX(in: line.text, at: match.range.location),
+            matchEnd: PickyReviewLineGlyphs.caretX(in: line.text, at: NSMaxRange(match.range)),
+            codeWidth: codeScroll.visibleWidth - PickyReviewMetrics.trailingInset,
+            maximum: codeScroll.maximum
+        ))
         updateTopLine()
     }
 
@@ -438,6 +464,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 spans: syntaxSpans(line: number),
                 highlights: highlights(row: row, number: number)
             )
+            cell.setCodeOffset(codeScroll.offset)
             return cell
         case .comment(let index):
             let comment = snapshot.comments[index]
@@ -480,8 +507,8 @@ struct PickyReviewFileTableRepresentable: NSViewRepresentable {
     @Environment(\.locale) private var locale
 
     func makeCoordinator() -> PickyReviewFileTableController { PickyReviewFileTableController(store: store) }
-    func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
-    func updateNSView(_ nsView: NSScrollView, context: Context) {
+    func makeNSView(context: Context) -> PickyReviewCodeViewport { context.coordinator.viewport }
+    func updateNSView(_ nsView: PickyReviewCodeViewport, context: Context) {
         context.coordinator.sync(fontScale: fontScale, locale: locale.identifier)
     }
 }

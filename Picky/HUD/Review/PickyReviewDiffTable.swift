@@ -25,23 +25,47 @@ enum PickyReviewSplitGutter {
 
 // MARK: - Cells
 
-final class PickyReviewDiffLineCell: PickyReviewFlippedView {
+/// A single-column row: the gutter stays put, the code scrolls sideways.
+final class PickyReviewDiffLineCell: PickyReviewFlippedView, PickyReviewCodeHosting {
     private var line: PickyReviewDiffLine?
-    private var spans: [PickyReviewSyntaxSpan]?
-    private var emphasis: [NSRange] = []
+    private let code = PickyReviewCodeView()
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
-    var highlights = PickyReviewLineHighlights() { didSet { if oldValue != highlights { needsDisplay = true } } }
+    var highlights: PickyReviewLineHighlights {
+        get { code.content.highlights }
+        set { code.content.highlights = newValue }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        addSubview(code)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     func configure(_ line: PickyReviewDiffLine, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, emphasis: [NSRange], highlights: PickyReviewLineHighlights) {
         self.line = line
-        self.spans = spans
-        self.emphasis = emphasis
-        self.highlights = highlights
+        code.content = PickyReviewCodeView.Content(
+            text: line.text,
+            spans: spans,
+            emphasis: PickyReviewLineGlyphs.emphasis(emphasis, kind: line.kind),
+            highlights: highlights
+        )
         isHovered = hovered
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(PickyReviewLineAccessibility.label(for: line))
+        needsLayout = true
         needsDisplay = true
+    }
+
+    func setCodeOffset(_ offset: CGFloat) { code.setOffset(offset) }
+
+    override func layout() {
+        super.layout()
+        let textX = PickyReviewDiffGutter.textX
+        code.frame = NSRect(x: textX, y: 0, width: max(0, bounds.width - textX), height: bounds.height)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -58,20 +82,10 @@ final class PickyReviewDiffLineCell: PickyReviewFlippedView {
             let color = line.kind == .addition ? PickyReviewPalette.successText : PickyReviewPalette.destructiveText
             (marker as NSString).draw(at: NSPoint(x: PickyReviewDiffGutter.markerX, y: baseline), withAttributes: [.font: codeFont, .foregroundColor: color])
         }
-        PickyReviewLineGlyphs.drawCode(
-            line.text,
-            spans: spans,
-            emphasis: PickyReviewLineGlyphs.emphasis(emphasis, kind: line.kind),
-            highlights: highlights,
-            at: NSPoint(x: PickyReviewDiffGutter.textX, y: baseline),
-            rowHeight: bounds.height
-        )
     }
 
     func setSpans(_ spans: [PickyReviewSyntaxSpan]?) {
-        guard spans != self.spans else { return }
-        self.spans = spans
-        needsDisplay = true
+        code.content.spans = spans
     }
 
     private func drawNumber(_ value: Int, maxX: CGFloat, attributes: [NSAttributedString.Key: Any]) {
@@ -93,7 +107,7 @@ enum PickyReviewLineGlyphs {
             .draw(in: circle.insetBy(dx: side * 0.22, dy: side * 0.22))
     }
 
-    struct Emphasis {
+    struct Emphasis: Equatable {
         let ranges: [NSRange]
         let color: NSColor
     }
@@ -157,6 +171,12 @@ enum PickyReviewLineGlyphs {
             }
         }
         string.draw(at: origin)
+    }
+
+    /// How wide `drawCode` draws `text`, the ellipsis of a cut line included.
+    static func drawnWidth(_ text: String) -> CGFloat {
+        let line = CTLineCreateWithAttributedString(codeString(text, spans: nil))
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
     }
 
     /// How many characters of `text` are drawn before a very long line is cut.
@@ -225,8 +245,8 @@ enum PickyReviewLineAccessibility {
 }
 
 /// A side-by-side row: the old line on the left, the new line on the right.
-/// Gutters stay pinned to the visible halves; code scrolls sideways together.
-final class PickyReviewSplitLineCell: PickyReviewFlippedView {
+/// Gutters stay put; the code of both halves scrolls sideways together.
+final class PickyReviewSplitLineCell: PickyReviewFlippedView, PickyReviewCodeHosting {
     struct Side {
         let line: PickyReviewDiffLine
         let spans: [PickyReviewSyntaxSpan]?
@@ -235,39 +255,82 @@ final class PickyReviewSplitLineCell: PickyReviewFlippedView {
 
     private var left: Side?
     private var right: Side?
+    private let leftCode = PickyReviewCodeView()
+    private let rightCode = PickyReviewCodeView()
     var hoveredSide: PickyReviewLineSide? { didSet { if oldValue != hoveredSide { needsDisplay = true } } }
-    var leftHighlights = PickyReviewLineHighlights() { didSet { if oldValue != leftHighlights { needsDisplay = true } } }
-    var rightHighlights = PickyReviewLineHighlights() { didSet { if oldValue != rightHighlights { needsDisplay = true } } }
+    var leftHighlights: PickyReviewLineHighlights {
+        get { leftCode.content.highlights }
+        set { leftCode.content.highlights = newValue }
+    }
+    var rightHighlights: PickyReviewLineHighlights {
+        get { rightCode.content.highlights }
+        set { rightCode.content.highlights = newValue }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        addSubview(leftCode)
+        addSubview(rightCode)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     func configure(left: Side?, right: Side?, hoveredSide: PickyReviewLineSide?, highlights: (left: PickyReviewLineHighlights, right: PickyReviewLineHighlights)) {
         self.left = left
         self.right = right
         self.hoveredSide = hoveredSide
-        leftHighlights = highlights.left
-        rightHighlights = highlights.right
+        leftCode.content = Self.content(left, highlights: highlights.left)
+        rightCode.content = Self.content(right, highlights: highlights.right)
+        leftCode.isHidden = left == nil
+        rightCode.isHidden = right == nil
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         let labels = [left.map { PickyReviewLineAccessibility.label(for: $0.line, side: .old) },
                       right.map { PickyReviewLineAccessibility.label(for: $0.line, side: .new) }]
         setAccessibilityLabel(labels.compactMap { $0 }.joined(separator: "; "))
+        needsLayout = true
         needsDisplay = true
+    }
+
+    private static func content(_ side: Side?, highlights: PickyReviewLineHighlights) -> PickyReviewCodeView.Content {
+        guard let side else { return PickyReviewCodeView.Content() }
+        return PickyReviewCodeView.Content(
+            text: side.line.text,
+            spans: side.spans,
+            emphasis: PickyReviewLineGlyphs.emphasis(side.emphasis, kind: side.line.kind),
+            highlights: highlights
+        )
     }
 
     func setSpans(left leftSpans: [PickyReviewSyntaxSpan]?, right rightSpans: [PickyReviewSyntaxSpan]?) {
         if let current = left { left = Side(line: current.line, spans: leftSpans, emphasis: current.emphasis) }
         if let current = right { right = Side(line: current.line, spans: rightSpans, emphasis: current.emphasis) }
-        needsDisplay = true
+        if left != nil { leftCode.content.spans = leftSpans }
+        if right != nil { rightCode.content.spans = rightSpans }
+    }
+
+    func setCodeOffset(_ offset: CGFloat) {
+        leftCode.setOffset(offset)
+        rightCode.setOffset(offset)
+    }
+
+    override func layout() {
+        super.layout()
+        let halves = PickyReviewRowView.halfRects(visible: bounds, height: bounds.height)
+        let textX = PickyReviewSplitGutter.textX
+        leftCode.frame = NSRect(x: halves.left.minX + textX, y: 0, width: max(0, halves.left.width - textX), height: bounds.height)
+        rightCode.frame = NSRect(x: halves.right.minX + textX, y: 0, width: max(0, halves.right.width - textX), height: bounds.height)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let halves = PickyReviewRowView.halfRects(visible: visibleRect, height: bounds.height)
-        // Code keeps a fixed x in row coordinates so it scrolls with the table;
-        // everything else is drawn relative to the visible half.
-        if let left { draw(left, side: .old, pinned: halves.left, codeX: PickyReviewSplitGutter.textX) }
-        if let right { draw(right, side: .new, pinned: halves.right, codeX: halves.left.width + PickyReviewSplitGutter.textX) }
+        let halves = PickyReviewRowView.halfRects(visible: bounds, height: bounds.height)
+        if let left { drawGutter(left, side: .old, in: halves.left) }
+        if let right { drawGutter(right, side: .new, in: halves.right) }
     }
 
-    private func draw(_ content: Side, side: PickyReviewLineSide, pinned half: NSRect, codeX: CGFloat) {
+    private func drawGutter(_ content: Side, side: PickyReviewLineSide, in half: NSRect) {
         let line = content.line
         let codeFont = PickyReviewFonts.code
         let baseline = (bounds.height - PickyReviewMetrics.lineBoxHeight(codeFont)) / 2
@@ -282,18 +345,6 @@ final class PickyReviewSplitLineCell: PickyReviewFlippedView {
             let color = line.kind == .addition ? PickyReviewPalette.successText : PickyReviewPalette.destructiveText
             (marker as NSString).draw(at: NSPoint(x: half.minX + PickyReviewSplitGutter.markerX, y: baseline), withAttributes: [.font: codeFont, .foregroundColor: color])
         }
-        let codeArea = NSRect(x: half.minX + PickyReviewSplitGutter.textX, y: 0, width: max(0, half.width - PickyReviewSplitGutter.textX), height: bounds.height)
-        NSGraphicsContext.saveGraphicsState()
-        codeArea.clip()
-        PickyReviewLineGlyphs.drawCode(
-            line.text,
-            spans: content.spans,
-            emphasis: PickyReviewLineGlyphs.emphasis(content.emphasis, kind: line.kind),
-            highlights: side == .old ? leftHighlights : rightHighlights,
-            at: NSPoint(x: codeX, y: baseline),
-            rowHeight: bounds.height
-        )
-        NSGraphicsContext.restoreGraphicsState()
     }
 }
 
@@ -309,8 +360,8 @@ final class PickyReviewHunkCell: PickyReviewFlippedView {
         let font = PickyReviewFonts.code
         let y = (bounds.height - PickyReviewMetrics.lineBoxHeight(font)) / 2
         pickyReviewSymbol("ellipsis", pointSize: PickyHUDTypography.Size.meta, color: PickyReviewPalette.textTertiary)?
-            .draw(in: NSRect(x: visibleRect.minX + PickyReviewDiffGutter.numberWidth - DS.Spacing.space2, y: bounds.midY - 3, width: DS.Spacing.space4, height: 6))
-        (header as NSString).draw(at: NSPoint(x: visibleRect.minX + PickyReviewDiffGutter.textX, y: y), withAttributes: [.font: font, .foregroundColor: PickyReviewPalette.textTertiary])
+            .draw(in: NSRect(x: PickyReviewDiffGutter.numberWidth - DS.Spacing.space2, y: bounds.midY - 3, width: DS.Spacing.space4, height: 6))
+        (header as NSString).draw(at: NSPoint(x: PickyReviewDiffGutter.textX, y: y), withAttributes: [.font: font, .foregroundColor: PickyReviewPalette.textTertiary])
     }
 }
 
@@ -341,10 +392,8 @@ final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
         resetRegions()
         guard let file else { return }
         let midY = bounds.midY
-        // The sticky copy of this header floats outside the clip view.
-        let pinned = pinnedRect
-        let left = pinned.minX + DS.Spacing.space3
-        var right = pinned.maxX - DS.Spacing.space3
+        let left = bounds.minX + DS.Spacing.space3
+        var right = bounds.maxX - DS.Spacing.space3
 
         pickyReviewSymbol(isCollapsed ? "chevron.right" : "chevron.down", pointSize: PickyHUDTypography.Size.meta, weight: .semibold, color: PickyReviewPalette.textSecondary)?
             .draw(in: NSRect(x: left, y: midY - 5, width: 10, height: 10))
@@ -474,17 +523,17 @@ final class PickyReviewNoticeCell: PickyReviewInteractiveCell {
         resetRegions()
         let midY = bounds.midY
         pickyReviewSymbol(isExpandable ? "arrow.up.and.down.text.horizontal" : "doc.badge.ellipsis", pointSize: PickyHUDTypography.Size.supporting, color: PickyReviewPalette.textTertiary)?
-            .draw(in: NSRect(x: visibleRect.minX + PickyReviewDiffGutter.numberWidth - DS.Spacing.space2, y: midY - 7, width: 16, height: 14))
+            .draw(in: NSRect(x: PickyReviewDiffGutter.numberWidth - DS.Spacing.space2, y: midY - 7, width: 16, height: 14))
         let text = NSMutableAttributedString(string: message, attributes: [.font: PickyReviewFonts.label, .foregroundColor: PickyReviewPalette.textSecondary])
         if !detail.isEmpty {
             text.append(NSAttributedString(string: "  \u{00B7}  \(detail)", attributes: [.font: PickyReviewFonts.meta, .foregroundColor: PickyReviewPalette.textTertiary]))
         }
-        text.draw(at: NSPoint(x: visibleRect.minX + PickyReviewDiffGutter.textX, y: midY - text.size().height / 2))
+        text.draw(at: NSPoint(x: PickyReviewDiffGutter.textX, y: midY - text.size().height / 2))
 
         if isExpandable {
             let title = NSAttributedString(string: L10n.t("hud.review.expand"), attributes: [.font: PickyReviewFonts.label, .foregroundColor: PickyReviewPalette.textPrimary])
             let width = title.size().width + DS.Spacing.space8
-            let button = NSRect(x: visibleRect.maxX - DS.Spacing.space3 - width, y: midY - 11, width: width, height: 22)
+            let button = NSRect(x: bounds.maxX - DS.Spacing.space3 - width, y: midY - 11, width: width, height: 22)
             let path = NSBezierPath(roundedRect: button, xRadius: DS.CornerRadius.compact, yRadius: DS.CornerRadius.compact)
             (hoveredRegionID == "expand" ? PickyReviewPalette.surfaceHover : PickyReviewPalette.surface).setFill()
             path.fill()
@@ -512,12 +561,13 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     let store: PickyReviewStore
     let scrollView = NSScrollView()
     let tableView = PickyReviewLineTableView()
+    let codeScroll = PickyReviewCodeScroll()
+    private(set) lazy var viewport = PickyReviewCodeViewport(scrollView: scrollView, codeScroll: codeScroll)
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("diff"))
     private var renderedVersion = -1
     private var renderedFontScale: CGFloat = 0
     private var renderedLocale = ""
     private var handledScrollToken = 0
-    private var lastClipX: CGFloat = 0
     private var languageByFile: [Int: PickyReviewSyntaxLanguage?] = [:]
     private var partnersByHunk: [PickyReviewHunkRef: [Int: Int]] = [:]
     private var emphasisByLine: [PickyReviewLineRef: [NSRange]] = [:]
@@ -563,9 +613,10 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         tableView.selectionHighlightStyle = .regular
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.codeScroll = codeScroll
         tableView.sideAtPoint = { [weak self] point in
             guard let self, self.isSplit else { return nil }
-            let halves = PickyReviewRowView.halfRects(visible: self.tableView.visibleRect, height: 0)
+            let halves = PickyReviewRowView.halfRects(visible: self.tableView.bounds, height: 0)
             return point.x < halves.right.minX ? .old : .new
         }
         tableView.isLineRow = { [weak self] row, side in
@@ -613,7 +664,6 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
         scrollView.backgroundColor = PickyReviewPalette.surface
@@ -621,6 +671,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         scrollView.contentView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(clipBoundsChanged), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         NotificationCenter.default.addObserver(self, selector: #selector(clipFrameChanged), name: NSView.frameDidChangeNotification, object: scrollView.contentView)
+        codeScroll.observe { [weak self] _ in self?.codeOffsetChanged() }
     }
 
     func sync(fontScale: CGFloat, locale: String) {
@@ -667,6 +718,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
                     self.hasRestoredScroll = true
                     self.scrollView.contentView.scroll(to: .zero)
                     self.scrollView.reflectScrolledClipView(self.scrollView.contentView)
+                    self.codeScroll.setOffset(0)
                 } else if self.store.diffScrollRequest == nil {
                     self.restoreScrollOnce()
                 }
@@ -699,25 +751,32 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     /// The Changes view is rebuilt when the user comes back from Files; put the
-    /// diff back where it was instead of jumping to the top.
+    /// diff back where it was instead of jumping to the top. `x` is the code's
+    /// sideways offset, `y` the scroll view's.
     private func restoreScrollOnce() {
         guard !hasRestoredScroll else { return }
         hasRestoredScroll = true
         guard let offset = store.diffScrollOffset else { return }
-        scrollView.contentView.scroll(to: offset)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: offset.y))
         scrollView.reflectScrolledClipView(scrollView.contentView)
+        codeScroll.setOffset(offset.x)
     }
 
+    /// The table is exactly as wide as the viewer; only the code scrolls sideways.
     private func updateColumnWidth() {
         let visible = scrollView.contentSize.width
+        column.width = visible
         let codeWidth = CGFloat(snapshot.maxLineLength + 4) * PickyReviewMetrics.codeCharacterWidth
-        if isSplit {
-            // Both halves stay on screen; the extra width only scrolls the code.
-            let codeArea = (visible / 2).rounded(.down) - PickyReviewSplitGutter.textX - PickyReviewMetrics.trailingInset
-            column.width = visible + max(0, codeWidth - codeArea)
-        } else {
-            column.width = max(visible, PickyReviewDiffGutter.textX + codeWidth + PickyReviewMetrics.trailingInset)
-        }
+        // Side by side, the left half is the narrower one: its code sets how far to scroll.
+        let codeArea = isSplit
+            ? PickyReviewRowView.halfRects(visible: NSRect(x: 0, y: 0, width: visible, height: 0), height: 0).left.width - PickyReviewSplitGutter.textX
+            : visible - PickyReviewDiffGutter.textX
+        codeScroll.setExtent(contentWidth: codeWidth + PickyReviewMetrics.trailingInset, visibleWidth: max(0, codeArea))
+    }
+
+    private func codeOffsetChanged() {
+        tableView.pickyReviewApplyCodeOffset(codeScroll.offset)
+        if hasRestoredScroll { store.diffScrollOffset = CGPoint(x: codeScroll.offset, y: scrollView.contentView.bounds.minY) }
     }
 
     private func scroll(to request: PickyReviewStore.ScrollRequest) {
@@ -747,6 +806,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         let y = max(0, tableView.rect(ofRow: target).minY - offset)
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(scrollView.contentView)
+        codeScroll.setOffset(0)
         store.currentDiffPath = request.path
     }
 
@@ -794,35 +854,12 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             return false
         })
         if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
-        // A wider or narrower clip moves the visible edges even when the column
-        // keeps its width (code longer than the view), so pinned content such as
-        // the header's Viewed checkbox must be redrawn at the new edge.
-        // Observing the clip view's frame also catches legacy scrollers that
-        // appear or hide without the scroll view changing size.
-        redrawPinnedContent(includingLines: isSplit)
     }
 
     @objc private func clipBoundsChanged() {
         let clip = scrollView.contentView.bounds
-        if hasRestoredScroll { store.diffScrollOffset = clip.origin }
-        if clip.minX != lastClipX {
-            lastClipX = clip.minX
-            // Headers, notices, and comments pin content to the visible edges;
-            // side-by-side rows pin everything except their code.
-            redrawPinnedContent(includingLines: isSplit)
-        }
+        if hasRestoredScroll { store.diffScrollOffset = CGPoint(x: codeScroll.offset, y: clip.minY) }
         if !isApplyingUpdate { updateCurrentPath() }
-    }
-
-    private func redrawPinnedContent(includingLines: Bool) {
-        tableView.pickyReviewRedrawPinnedRows { row in
-            guard row < self.snapshot.rows.count else { return false }
-            switch self.snapshot.rows[row] {
-            case .line: return false
-            case .splitLine: return includingLines
-            default: return true
-            }
-        }
     }
 
     private func updateCurrentPath() {
@@ -889,8 +926,8 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
 
     // MARK: Text selection and find
 
-    /// The code a row shows on a side, and where it is drawn. Side-by-side code
-    /// areas are pinned to the visible halves while the code scrolls inside them.
+    /// The code a row shows on a side, and where it is drawn: its code area
+    /// stays put while the text moves left by the code offset.
     private func selectableLine(row: Int, side: PickyReviewLineSide?) -> PickyReviewSelectableLine? {
         guard row >= 0, row < snapshot.rows.count else { return nil }
         switch snapshot.rows[row] {
@@ -898,18 +935,20 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             return PickyReviewSelectableLine(
                 key: .diff(file: ref.file, hunk: ref.hunk, line: ref.line, side: nil),
                 text: snapshot.files[ref.file].hunks[ref.hunk].lines[ref.line].text,
-                textX: PickyReviewDiffGutter.textX,
-                codeMinX: PickyReviewDiffGutter.textX
+                textX: PickyReviewDiffGutter.textX - codeScroll.offset,
+                codeMinX: PickyReviewDiffGutter.textX,
+                codeMaxX: tableView.bounds.maxX
             )
         case .splitLine(let ref):
             guard let side, let index = side == .old ? ref.left : ref.right else { return nil }
-            let halves = PickyReviewRowView.halfRects(visible: tableView.visibleRect, height: 0)
+            let halves = PickyReviewRowView.halfRects(visible: tableView.bounds, height: 0)
             let half = side == .old ? halves.left : halves.right
             return PickyReviewSelectableLine(
                 key: .diff(file: ref.file, hunk: ref.hunk, line: index, side: side),
                 text: snapshot.files[ref.file].hunks[ref.hunk].lines[index].text,
-                textX: side == .old ? PickyReviewSplitGutter.textX : halves.left.width + PickyReviewSplitGutter.textX,
-                codeMinX: half.minX + PickyReviewSplitGutter.textX
+                textX: half.minX + PickyReviewSplitGutter.textX - codeScroll.offset,
+                codeMinX: half.minX + PickyReviewSplitGutter.textX,
+                codeMaxX: half.maxX
             )
         default:
             return nil
@@ -1006,22 +1045,15 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         if rowRect.minY < visible.minY + PickyReviewMetrics.fileHeaderHeight || rowRect.maxY > visible.maxY {
             origin.y = max(0, rowRect.midY - visible.height / 2)
         }
-        let codeWidth: CGFloat
-        if isSplit {
-            let halves = PickyReviewRowView.halfRects(visible: visible, height: 0)
-            codeWidth = halves.left.width - PickyReviewSplitGutter.textX - PickyReviewMetrics.trailingInset
-        } else {
-            codeWidth = visible.width - PickyReviewDiffGutter.textX - PickyReviewMetrics.trailingInset
-        }
-        origin.x = PickyReviewFindReveal.horizontalOffset(
-            current: visible.minX,
-            matchStart: PickyReviewLineGlyphs.caretX(in: line.text, at: range.location),
-            matchEnd: PickyReviewLineGlyphs.caretX(in: line.text, at: NSMaxRange(range)),
-            codeWidth: codeWidth,
-            maximum: max(0, tableView.bounds.width - visible.width)
-        )
         clip.scroll(to: origin)
         scrollView.reflectScrolledClipView(clip)
+        codeScroll.setOffset(PickyReviewFindReveal.horizontalOffset(
+            current: codeScroll.offset,
+            matchStart: PickyReviewLineGlyphs.caretX(in: line.text, at: range.location),
+            matchEnd: PickyReviewLineGlyphs.caretX(in: line.text, at: NSMaxRange(range)),
+            codeWidth: codeScroll.visibleWidth - PickyReviewMetrics.trailingInset,
+            maximum: codeScroll.maximum
+        ))
     }
 
     // MARK: Syntax and changed words
@@ -1197,6 +1229,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
                 emphasis: emphasis(file: ref.file, hunk: ref.hunk, line: ref.line),
                 highlights: highlights(row: row, key: .diff(file: ref.file, hunk: ref.hunk, line: ref.line, side: nil), side: nil, text: line.text)
             )
+            cell.setCodeOffset(codeScroll.offset)
             return cell
         case .splitLine(let ref):
             let cell = tableView.pickyReviewReuse("diff-split") { PickyReviewSplitLineCell() }
@@ -1206,6 +1239,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
                 hoveredSide: self.tableView.hoveredRow == row ? self.tableView.hoveredSide : nil,
                 highlights: splitHighlights(row: row, ref: ref)
             )
+            cell.setCodeOffset(codeScroll.offset)
             return cell
         case .hunkHeader(let file, let hunk):
             let cell = tableView.pickyReviewReuse("diff-hunk") { PickyReviewHunkCell() }
@@ -1329,8 +1363,8 @@ struct PickyReviewDiffTableRepresentable: NSViewRepresentable {
     @Environment(\.locale) private var locale
 
     func makeCoordinator() -> PickyReviewDiffTableController { PickyReviewDiffTableController(store: store) }
-    func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
-    func updateNSView(_ nsView: NSScrollView, context: Context) {
+    func makeNSView(context: Context) -> PickyReviewCodeViewport { context.coordinator.viewport }
+    func updateNSView(_ nsView: PickyReviewCodeViewport, context: Context) {
         context.coordinator.sync(fontScale: fontScale, locale: locale.identifier)
     }
 }

@@ -3,7 +3,7 @@ import type { Dirent } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { prefixedUserInputFromLogLine } from "./domain/log-prefixes.js";
-import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
+import { hasQuiescentReleasedAsyncOwner, wasInterruptedMidTurn } from "./domain/session-supervisor-projection-policy.js";
 import { isTerminalStatus } from "./domain/session-status.js";
 import { buildToolResultPreview } from "./domain/tool-result-preview.js";
 import { PickyAgentSessionSchema, PickyMainAgentStateSchema, type PickyAgentSession, type PickyMainAgentState, type PickyToolActivity } from "./protocol.js";
@@ -551,7 +551,9 @@ export class SessionStore {
       if (outcome) outcome.unreadable = true;
       return undefined;
     }
-    if (isTerminalStatus(session.status) || session.archived === true) return session;
+    // Only a turn the last child left in flight shows the guidance. A child Pickle waiting for input is idle: no child runs
+    // it until the next follow-up, which starts one.
+    if (isTerminalStatus(session.status) || session.archived === true || !wasInterruptedMidTurn(session)) return session;
     return {
       ...session,
       status: "blocked",

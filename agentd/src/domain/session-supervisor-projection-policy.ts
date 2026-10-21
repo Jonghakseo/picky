@@ -476,6 +476,42 @@ function endInterruptedCycle(session: PickyAgentSession): PickyAgentSession {
     asyncWorkSummary: summary ? { ...summary, episode: undefined } : summary };
 }
 
+/**
+ * Whether the last runtime of a session left a turn in flight: a running or queued status, a response or compaction cycle
+ * that never finished, a question or queued input, or a tool or subagent still running. A child Pickle's session in this
+ * state shows blocked with guidance while no child runs it; an idle one (finished, or waiting for input) does not.
+ */
+export function wasInterruptedMidTurn(session: PickyAgentSession): boolean {
+  const phase = session.agentCycle?.phase;
+  return session.status === "running" || session.status === "queued" || phase === "responding" || phase === "compacting"
+    || !hasNoInterruptedSessionActivity(session);
+}
+
+/**
+ * Async work, a delivery, or a control operation the last runtime still owed. No runtime survives a restart, so its
+ * outcome is unknown until a runtime reconciles it.
+ */
+function owesAsyncWork(session: PickyAgentSession): boolean {
+  return hasAsyncExecutionObligations(session.asyncTasks ?? [])
+    || !(session.completionTickets ?? []).every((ticket) => ticket.state === "handled" || ticket.state === "suppressed")
+    || (session.asyncControl?.operations ?? []).some((operation) => ["accepted", "blocked_cleanup", "blocked_delivery"].includes(operation.outcome));
+}
+
+/**
+ * A child Pickle's session as the primary holds it (design item 2 of docs/multi-platform-plan.md 2c). The primary never
+ * runs it, so the restart recovery `recoverAsyncSession` applies, which assumes the owner reattaches a runtime next and
+ * turns every tracked Pickle with a past cycle blocked, applies only when work was cut off. An idle session keeps what it
+ * showed, and one an earlier start left on the restart placeholder with nothing owed returns to idle. The child runs the
+ * full recovery, and reattaches, when it next starts.
+ */
+export function recoverHeldChildSession(persisted: PickyAgentSession): PickyAgentSession {
+  if (!isAsyncTracked(persisted) || hasQuiescentReleasedAsyncOwner(persisted)) return persisted;
+  if (wasInterruptedMidTurn(persisted) || owesAsyncWork(persisted)) return recoverAsyncSession(persisted);
+  if (!isAsyncRestartPlaceholder(persisted)) return persisted;
+  return { ...persisted, status: persisted.finalAnswer ? "completed" : "waiting_for_input",
+    lastSummary: persisted.finalAnswer ? summaryFromFinalAnswer(persisted.finalAnswer) : "Ready for instructions" };
+}
+
 export function recoverAsyncSession(persisted: PickyAgentSession): PickyAgentSession {
   if (!isAsyncTracked(persisted) || hasQuiescentReleasedAsyncOwner(persisted)) return persisted;
   const session = endInterruptedCycle(persisted);

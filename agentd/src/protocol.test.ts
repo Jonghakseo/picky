@@ -443,6 +443,20 @@ describe("protocol contract fixtures", () => {
     ).not.toThrow();
   });
 
+  it("lets createEmptyPickleSession name its session, and rejects an empty name", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "create-empty-pickle-session-named.request.json"), "utf8"));
+    expect(CommandEnvelopeSchema.parse(fixture)).toMatchObject({ type: "createEmptyPickleSession", sessionId: "session-manual-pickle-001" });
+    expect(() => CommandEnvelopeSchema.parse({ ...fixture, sessionId: "" })).toThrow();
+    const unnamed = JSON.parse(readFileSync(join(contractsRoot, "create-empty-pickle-session.request.json"), "utf8"));
+    expect(CommandEnvelopeSchema.parse(unnamed)).not.toHaveProperty("sessionId");
+  });
+
+  it("parses the Host-only commandFanout event with a positive daemon count", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "command-fanout.event.json"), "utf8"));
+    expect(EventEnvelopeSchema.parse(fixture)).toMatchObject({ type: "commandFanout", commandId: "cmd-reload-plugins", daemonCount: 3 });
+    expect(() => EventEnvelopeSchema.parse({ ...fixture, daemonCount: 0 })).toThrow();
+  });
+
   it("preserves independent completion channels in session metadata", () => {
     const parsed = PickyAgentSessionSchema.parse({
       id: "session-dual-notification",

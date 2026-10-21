@@ -231,9 +231,8 @@ export class StandInHub {
 
   /**
    * The app's order: pick the id, spawn the child on the Host's lifecycle socket, then create the
-   * empty Pickle inside it. The app still sends that one command straight to the child (it has no
-   * `sessionId`, so the Host's session endpoint would hand it to the primary); everything after it,
-   * the gateway's included, reaches the child through the Host.
+   * empty Pickle inside it. The command names its session, so the Host's session endpoint hands it
+   * to that child (waiting for it if it is still starting) like every command after it.
    */
   private async createPickle(cwd: string): Promise<string> {
     const control = this.control;
@@ -249,19 +248,8 @@ export class StandInHub {
     const port = spawned.port as number;
     this.generations.set(sessionId, generation);
 
-    const child = new DaemonLink(`ws://127.0.0.1:${port}`, this.options.daemonToken, {
-      onSnapshot: () => {},
-      onTransaction: () => {},
-      onEvent: () => {},
-      onConnectionChange: () => {},
-    }, `dev-child-${sessionId.slice(8, 16)}`);
-    child.start();
-    try {
-      await this.waitForLink(child);
-      await child.send({ type: "createEmptyPickleSession", context: this.context(undefined, cwd) });
-    } finally {
-      child.stop();
-    }
+    await this.waitForDaemonLink();
+    await this.daemon.send({ type: "createEmptyPickleSession", sessionId, context: this.context(undefined, cwd) });
     this.sessionIds.add(sessionId);
     this.sendOverlay();
     this.options.print(`stand-in hub: ${sessionId} runs in a child daemon on port ${port}`);
@@ -281,13 +269,13 @@ export class StandInHub {
     this.send({ type: "hub.host", token: this.options.daemonToken, url: this.options.gatewayHostUrl ?? this.options.host.url });
   }
 
-  private async waitForLink(link: DaemonLink): Promise<void> {
+  private async waitForDaemonLink(): Promise<void> {
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
-      if (link.connected) return;
+      if (this.daemon.connected) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    throw new Error("the child daemon never accepted the hub's socket");
+    throw new Error("the Host's session endpoint never accepted the hub's socket");
   }
 
   private context(transcript: string | undefined, cwd = this.options.cwd): Record<string, unknown> {

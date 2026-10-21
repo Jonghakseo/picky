@@ -5,14 +5,17 @@ import Foundation
 enum PickyPickleHandoffPolicy {
     static func creationCommand(
         for request: PickyPickleHandoffRequest,
+        sessionId: String,
         notifyMainOnCompletion: Bool,
         notifyMacOSOnCompletion: Bool
     ) throws -> PickyCommandEnvelope {
         let context = request.context
         if request.isEmpty {
+            // The command names the Pickle it creates, so a Host can route it to that Pickle's daemon.
             return PickyCommandEnvelope(
                 type: .createEmptyPickleSession,
                 context: context,
+                sessionId: sessionId,
                 notifyMainOnCompletion: notifyMainOnCompletion,
                 notifyMacOSOnCompletion: notifyMacOSOnCompletion
             )

@@ -310,6 +310,6 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, code: event.code };
     case "cliIdentity":
       return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.identity.kind };
-    case "pickySettingsAck": case "ack": return { eventId: event.id, type: event.type, commandId: event.commandId };
+    case "pickySettingsAck": case "ack": case "commandFanout": return { eventId: event.id, type: event.type, commandId: event.commandId, daemonCount: event.type === "commandFanout" ? event.daemonCount : undefined };
   }
 }

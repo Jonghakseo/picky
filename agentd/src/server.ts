@@ -555,11 +555,14 @@ export class AgentdServer {
       },
       routeTask: (cmd) => this.options.supervisor.route(cmd.context),
       createTask: (cmd) => this.options.supervisor.create(cmd.context),
-      createEmptyPickleSession: (cmd) => this.options.supervisor.createEmptyPickleSession(
-        cmd.context,
-        cmd.notifyMainOnCompletion ?? false,
-        cmd.notifyMacOSOnCompletion ?? false,
-      ),
+      createEmptyPickleSession: (cmd) => {
+        this.requireOwnEmptyPickleSessionId(cmd.sessionId);
+        return this.options.supervisor.createEmptyPickleSession(
+          cmd.context,
+          cmd.notifyMainOnCompletion ?? false,
+          cmd.notifyMacOSOnCompletion ?? false,
+        );
+      },
       createPickleFromHandoff: async (cmd) => {
         const session = await this.options.supervisor.createPickleFromHandoff(cmd.context, {
           title: cmd.title,
@@ -785,6 +788,17 @@ export class AgentdServer {
 
     const handler = handlers[command.type] as (command: ParsedCommand) => unknown;
     await handler(command);
+  }
+  /**
+   * A client may name the Pickle it asks a child to create, so a Host can route the command there.
+   * The child already has its one session id from its configuration; the name must be that id. The
+   * primary generates its own ids and never creates a Pickle under one a client chose.
+   */
+  private requireOwnEmptyPickleSessionId(requested: string | undefined): void {
+    if (requested === undefined) return;
+    const instance = this.options.instance;
+    if (instance?.mode !== "child") throw new Error("The primary daemon does not create a Pickle under a client-chosen session id");
+    if (instance.sessionId !== requested) throw new Error(`This daemon hosts session ${instance.sessionId ?? "(none)"}, not ${requested}`);
   }
   private requirePiOAuth(): PiOAuthHandling {
     if (!this.options.piOAuth) throw new Error("Pi OAuth is available only on the primary daemon");

@@ -44,17 +44,31 @@ afterEach(async () => {
 
 describe("Host session endpoint with real daemons", () => {
   it("merges a primary and a child behind one connection, routes commands, and keeps a released child's session", async () => {
-    const hostPort = await startHost();
+    const statusWhileStarting: Record<string, number> = {};
+    const hostPort = await startHost({
+      whileStarting: async (port) => {
+        statusWhileStarting.session = await upgradeStatus(port, "/");
+        statusWhileStarting.control = await upgradeStatus(port, "/host");
+      },
+    });
+    // Until the primary is ready the session endpoint answers 503, as a daemon that is not listening yet would; the lifecycle path is open.
+    expect(statusWhileStarting).toEqual({ session: 503, control: 101 });
+    expect(await upgradeStatus(hostPort, "/")).toBe(101);
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
     const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: { piCodingAgentDir: join(supportDir, "pi-agent"), archivedPickleAutoDelete: false } }, 120_000);
     expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", sessionId: "pickle-1", generation: 1 });
     const childPort = spawned.port as number;
 
-    // One Pickle on the child (its only session) and one on the primary, created on the daemons directly.
+    // A child hosts exactly the session id it was spawned for, and rejects any other name.
     const child = await Peer.open(`ws://127.0.0.1:${childPort}`);
-    // A child hosts exactly the session id it was spawned for.
     const childSessionId = "pickle-1";
-    expect((await child.request({ type: "createEmptyPickleSession", context: context("child-context") })).type).toBe("ack");
+    await expect(child.request({ type: "createEmptyPickleSession", sessionId: "pickle-other", context: context("child-context") })).rejects.toThrow(/pickle-1/);
+
+    // The child's Pickle is created through the Host: the command names its session, so the Host routes it to that child.
+    const creator = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    expect((await creator.request({ type: "createEmptyPickleSession", sessionId: childSessionId, context: context("child-context") })).type).toBe("ack");
+    // The primary never creates a Pickle under an id a client chose: a name no child owns reaches it and is refused.
+    await expect(creator.request({ type: "createEmptyPickleSession", sessionId: "pickle-nobody", context: context("nobody-context") })).rejects.toThrow(/client-chosen/);
     const primary = await Peer.open(`ws://127.0.0.1:${primaryPort}`);
     expect((await primary.request({ type: "createEmptyPickleSession", context: context("primary-context") })).type).toBe("ack");
 
@@ -98,6 +112,18 @@ describe("Host session endpoint with real daemons", () => {
     expect(laterCompletion.sessionIds as string[]).toContain(childSessionId);
     expect(laterCompletion.sessionIds as string[]).toContain(primarySessionId);
     expect(laterCompletion.epoch).toBe(completion.epoch);
+
+    // Deleting a session for good removes it from the Host's table at the daemon's ack: the deleting client keeps its
+    // connection, the others are told to bootstrap again (4000), and the next bootstrap no longer lists it.
+    expect((await client.request({ type: "setSessionArchived", sessionId: primarySessionId, archived: true })).type).toBe("ack");
+    expect((await client.request({ type: "deleteSession", sessionId: primarySessionId })).type).toBe("ack");
+    for (let attempt = 0; attempt < 200 && later.closeCode === undefined; attempt += 1) await delay(50);
+    expect(later.closeCode).toBe(4000);
+    expect(client.closeCode).toBeUndefined();
+    const afterDelete = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    await afterDelete.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
+    const afterCompletion = afterDelete.frames.find((frame) => frame.type === "sessionProjectionBootstrapComplete") as Frame;
+    expect(afterCompletion.sessionIds).toEqual([childSessionId]);
   }, 300_000);
 });
 
@@ -111,6 +137,7 @@ function context(id: string): Record<string, unknown> {
 class Peer {
   readonly frames: Frame[] = [];
   hello!: Frame;
+  closeCode?: number;
 
   private constructor(private readonly socket: WebSocket) {}
 
@@ -119,6 +146,7 @@ class Peer {
     const peer = new Peer(socket);
     peers.push(peer);
     socket.on("message", (data) => peer.frames.push(JSON.parse(data.toString()) as Frame));
+    socket.on("close", (code) => { peer.closeCode = code; });
     await new Promise<void>((done, fail) => { socket.once("open", () => done()); socket.once("error", fail); });
     peer.hello = await peer.waitFor((frame) => frame.type === "hello", 0, 60_000);
     return peer;
@@ -149,7 +177,7 @@ class Peer {
   }
 }
 
-async function startHost(): Promise<number> {
+async function startHost(options: { whileStarting?: (hostPort: number) => Promise<void> } = {}): Promise<number> {
   const child = spawn("node", ["--import", "tsx", join(packageRoot, "src", "host", "index.ts")], {
     cwd: packageRoot,
     env: {
@@ -187,14 +215,30 @@ async function startHost(): Promise<number> {
   const deadline = Date.now() + 120_000;
   let hostPort: number | undefined;
   let primaryReady = false;
+  let probed = false;
   while (Date.now() < deadline && !(hostPort !== undefined && primaryReady)) {
     hostPort ??= lines.map((line) => /^picky-host listening on 127\.0\.0\.1:(\d+)$/.exec(line)).find(Boolean)?.map(Number)[1];
+    if (hostPort !== undefined && !probed && options.whileStarting) {
+      // The Host prints its own address before the primary is up: this is the window to probe.
+      probed = true;
+      await options.whileStarting(hostPort);
+    }
     primaryReady = lines.includes(`picky-agentd listening on 127.0.0.1:${primaryPort}`);
     if (child.exitCode !== null) throw new Error(`the Host exited (${child.exitCode}) before it was ready\n${stderr.join("")}`);
     await delay(50);
   }
   if (hostPort === undefined || !primaryReady) throw new Error(`the Host did not become ready (saw ${lines.slice(-5).join(" | ")})\n${stderr.join("")}`);
   return hostPort;
+}
+
+/** The HTTP status a WebSocket upgrade on the Host gets: 101 when it is accepted. */
+function upgradeStatus(hostPort: number, path: string): Promise<number> {
+  return new Promise((resolveStatus) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${hostPort}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    socket.once("open", () => { socket.terminate(); resolveStatus(101); });
+    socket.once("unexpected-response", (_request, response) => { socket.terminate(); resolveStatus(response.statusCode ?? 0); });
+    socket.once("error", () => resolveStatus(-1));
+  });
 }
 
 function registryPids(): number[] {

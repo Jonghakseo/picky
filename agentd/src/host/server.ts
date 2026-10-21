@@ -25,14 +25,14 @@ export interface HostServerOptions {
    */
   ready?: Promise<void>;
   /** Serves the session connections on the root path; without it that path is refused. */
-  sessions?: Pick<SessionEndpoint, "connect" | "stop">;
+  sessions?: Pick<SessionEndpoint, "connect" | "stop" | "accepting">;
 }
 
 /**
  * The Host's control socket: 127.0.0.1 only, authorized with the same token as the daemons. It
  * answers the four Host commands on `/host` and broadcasts `pickleDaemonExited` to every client
  * there. WebSocket upgrades on the root path are session connections and speak the agentd protocol
- * (see `SessionEndpoint`); any other path is refused.
+ * (see `SessionEndpoint`) and are refused with 503 until the primary is ready; any other path is refused.
  */
 export class HostServer {
   private httpServer?: Server;
@@ -60,6 +60,14 @@ export class HostServer {
       const isSessionConnection = pathname === SESSION_ENDPOINT_PATH;
       if ((!isSessionConnection && pathname !== HOST_CONTROL_PATH) || (isSessionConnection && !this.options.sessions)) {
         socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      // A daemon does not listen until it is ready. The Host says the same with 503 until its primary is ready
+      // (and once it is shutting down), and a client retries a refused connection as it would a daemon's.
+      if (isSessionConnection && !this.options.sessions?.accepting()) {
+        logHost("session connection refused", { reason: "primary not ready or host stopping" });
+        socket.write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\n\r\n");
         socket.destroy();
         return;
       }

@@ -432,6 +432,8 @@ struct PickySessionViewModelTests {
         #expect(childSpawner.childClient.sentCommands.count == 1)
         let command = try #require(childSpawner.childClient.sentCommands.first)
         #expect(command.type == .createEmptyPickleSession)
+        // The command names the Pickle, so a Host can route it to that Pickle's daemon.
+        #expect(command.sessionId == "manual-pickle-1")
         #expect(command.context?.source == "system")
         #expect(command.context?.cwd == "/tmp/manual-project")
         #expect(command.context?.transcript == nil)

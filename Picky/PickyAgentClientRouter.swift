@@ -677,6 +677,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
             let preferences = notificationPreferencesProvider.notificationPreferences
             let command = try PickyPickleHandoffPolicy.creationCommand(
                 for: request,
+                sessionId: sessionId,
                 notifyMainOnCompletion: preferences.notifyMainOnCompletionForNewPickles,
                 notifyMacOSOnCompletion: preferences.notifyMacOSOnCompletionForNewPickles
             )

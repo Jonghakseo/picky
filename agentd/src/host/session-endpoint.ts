@@ -40,9 +40,29 @@ export interface SessionConnection {
 export class SessionEndpoint {
   readonly directory: SessionDirectory;
   private readonly relays = new Set<SessionRelay>();
+  /** The Host knows which daemons are running (adoption is over, or there is nothing to adopt). */
+  private adopted: boolean;
+  private refusing = false;
 
   constructor(private readonly options: SessionEndpointOptions) {
     this.directory = options.directory ?? new SessionDirectory();
+    this.adopted = options.ready === undefined;
+    if (options.ready) void options.ready.then(() => { this.adopted = true; }, () => { this.adopted = true; });
+  }
+
+  /**
+   * Whether a new session connection is served. Before the primary is ready a connection would only
+   * wait, and a client's own command timeout fires first; a daemon does not listen until it is
+   * ready and its clients already retry a refused connection, so the Host refuses the same way.
+   * It also refuses once shutdown has begun.
+   */
+  accepting(): boolean {
+    return this.adopted && !this.refusing && this.options.topology.primaryPort() !== undefined;
+  }
+
+  /** Shutdown began: no new connection is served, and the ones open stay until `stop`. */
+  refuseConnections(): void {
+    this.refusing = true;
   }
 
   /** Accepts a client: it gets the daemon `hello` at once, and its relay opens once the Host is ready. */
@@ -87,6 +107,7 @@ export class SessionEndpoint {
   }
 
   stop(): void {
+    this.refusing = true;
     for (const relay of [...this.relays]) relay.close(HOST_STOPPING_CLOSE_CODE, "host-stopping");
     this.relays.clear();
   }
@@ -106,6 +127,10 @@ export class SessionEndpoint {
           for (const relay of [...this.relays]) {
             if (origin === "rebootstrap" || relay !== source) relay.closeForMembershipChange();
           }
+        },
+        // A deleted session left the table at the daemon's ack: the other connections bootstrap without it.
+        onSessionDeleted: (source) => {
+          for (const relay of [...this.relays]) if (relay !== source) relay.closeForMembershipChange();
         },
       },
     });

@@ -762,7 +762,9 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("asyncTaskCommand"), command: AsyncTaskCommandSchema }),
   CommandBaseSchema.extend({ type: z.literal("routeTask"), context: PickyContextPacketSchema }),
   CommandBaseSchema.extend({ type: z.literal("createTask"), context: PickyContextPacketSchema }),
-  CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), context: PickyContextPacketSchema, notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
+  // `sessionId` names the Pickle being created, so a Host can route the command to its child daemon.
+  // A child accepts only its own configured id; the primary never creates a Pickle under a client-chosen id.
+  CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   CommandBaseSchema.extend({ type: z.literal("createPickleFromHandoff"), context: PickyContextPacketSchema, title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   CommandBaseSchema.extend({ type: z.literal("completePickleHandoff"), requestId: z.string().min(1), sessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("registerAppCapabilities"), capabilities: z.array(PickyAppCapabilitySchema).min(1), profile: PickyClientProfileSchema.optional() }),
@@ -1270,6 +1272,11 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   // resolves. Lets clients race ack/error deterministically instead of
   // treating "no error within a timeout" as success.
   EventBaseSchema.extend({ type: z.literal("ack"), commandId: z.string() }),
+  /**
+   * Sent only by a Host, before the replies to a command it delivers to every live daemon
+   * (`reloadPlugins`, `reloadPiAuthentication`): how many daemons will answer it. A daemon never sends it.
+   */
+  EventBaseSchema.extend({ type: z.literal("commandFanout"), commandId: z.string().min(1), daemonCount: z.number().int().positive() }),
 ]);
 
 export const EventEnvelopeSchema = EventEnvelopeVariantSchema.superRefine((event, context) => {

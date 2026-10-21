@@ -703,6 +703,8 @@ private extension PickyEventEnvelope {
             return "type=error id=\(id) command=\(error.commandId ?? "none") code=\(error.code)"
         case .ack(let ack):
             return "type=ack id=\(id) command=\(ack.commandId)"
+        case .commandFanout(let fanout):
+            return "type=commandFanout id=\(id) command=\(fanout.commandId) daemons=\(fanout.daemonCount)"
         case .unknown(let type):
             return "type=unknown(\(type)) id=\(id)"
         }

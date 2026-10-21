@@ -644,15 +644,194 @@ describe("session endpoint command routing", () => {
     expect(client.framesOfType("error")).toEqual([]);
   });
 
-  it("answers primaryUnavailable when the primary is not ready within 120 s", async () => {
+  it("answers primaryUnavailable when the primary stays unreachable for 10 s", async () => {
     vi.useFakeTimers();
     const h = new Harness({ primaryReady: false });
     const { client, send } = h.connect();
     send({ id: "l1", protocolVersion: "x", type: "listMainMessages" });
-    await vi.advanceTimersByTimeAsync(119_999);
+    await vi.advanceTimersByTimeAsync(9_999);
     expect(client.framesOfType("error")).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(client.framesOfType("error")).toMatchObject([{ code: "primaryUnavailable", commandId: "l1" }]);
+  });
+});
+
+function command(id: string, type: string, fields: object = {}): object {
+  return { id, protocolVersion: "x", type, ...fields };
+}
+
+describe("session endpoint commands that name a session but belong to the primary", () => {
+  it.each([
+    ["notifyMainOfPickleCompletion", { sessionId: "c1", prompt: "done" }],
+    ["controlPickle", { sessionId: "c1", pickleAction: "abort" }],
+    ["setPickleArchived", { sessionId: "c1", archived: true }],
+    ["deletePickle", { sessionId: "c1" }],
+    ["renameStoredPickle", { sessionId: "c1", title: "New name" }],
+  ])("sends %s to the primary even though a child owns the session", async (type, fields) => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { send } = h.connect();
+    await h.quiesce();
+    send(command("k1", type, fields));
+    await h.quiesce();
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["k1"]);
+    expect(child.current.received).toEqual([]);
+  });
+
+  it("sends a command the table lists for the owner to the owner, and one it does not list there too", async () => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { send } = h.connect();
+    await h.quiesce();
+    send(command("o1", "renameSession", { sessionId: "c1", title: "New name" }));
+    send(command("o2", "awaitPickleSessionTerminal", { sessionId: "c1" }));
+    send(command("o3", "aCommandAddedLater", { sessionId: "c1" }));
+    await h.quiesce();
+    expect(child.current.frames.map((frame) => frame.id)).toEqual(["o1", "o2", "o3"]);
+    expect(h.primary.current.received).toEqual([]);
+  });
+
+  it("holds createEmptyPickleSession for a child that is still starting and delivers it there, never to the primary", async () => {
+    const h = new Harness();
+    const { send } = h.connect();
+    await h.quiesce();
+    h.topology.startChild("c1", 1, 2000);
+    send(command("e1", "createEmptyPickleSession", { sessionId: "c1", context: { id: "ctx" } }));
+    await h.quiesce();
+    expect(h.primary.current.received).toEqual([]);
+    const child = h.network.addDaemon(2000);
+    h.topology.readyChild("c1", 1, 2000);
+    h.endpoint.topologyChanged();
+    await h.quiesce();
+    expect(child.current.frames.map((frame) => frame.id)).toEqual(["e1"]);
+    expect(h.primary.current.received).toEqual([]);
+  });
+});
+
+describe("session endpoint commands every daemon receives", () => {
+  it.each(["reloadPlugins", "reloadPiAuthentication"])("sends %s to every live daemon once, after telling the client how many will answer", async (type) => {
+    const h = new Harness();
+    const childA = h.readyChild("a");
+    const childB = h.readyChild("b");
+    const { client, send } = h.connect();
+    await h.quiesce();
+    send(command("r1", type));
+    await h.quiesce();
+
+    for (const daemon of [h.primary, childA, childB]) expect(daemon.current.frames.filter((frame) => frame.id === "r1")).toHaveLength(1);
+    expect(client.framesOfType("commandFanout")).toMatchObject([{ commandId: "r1", daemonCount: 3 }]);
+
+    // Every daemon's own reply reaches the client, behind the count.
+    for (const daemon of [h.primary, childA, childB]) {
+      daemon.current.emit({ type: "pluginsReloaded", requestId: "r1", pickyReloaded: true, pickleReloadedCount: 0, pickleAbortedCount: 0, pickleDeferredCount: 0 });
+      daemon.current.emit({ type: "ack", commandId: "r1" });
+    }
+    await h.quiesce();
+    expect(client.framesOfType("pluginsReloaded")).toHaveLength(3);
+    expect(client.framesOfType("ack").map((frame) => frame.commandId)).toEqual(["r1", "r1", "r1"]);
+    const order = client.frames.map((frame) => frame.type);
+    expect(order.indexOf("commandFanout")).toBeLessThan(order.indexOf("pluginsReloaded"));
+  });
+
+  it("counts only the daemons that are live now", async () => {
+    const h = new Harness();
+    h.readyChild("a");
+    h.readyChild("b");
+    const { client, send } = h.connect();
+    await h.quiesce();
+    h.childExits("b");
+    await h.quiesce();
+    send(command("r1", "reloadPlugins"));
+    await h.quiesce();
+    expect(client.framesOfType("commandFanout")).toMatchObject([{ commandId: "r1", daemonCount: 2 }]);
+  });
+
+  it("holds the command for a daemon that is between sockets, and counts it once it is back", async () => {
+    const h = new Harness();
+    const child = h.readyChild("a");
+    const { client, send } = h.connect();
+    await h.quiesce();
+    child.accepting = false;
+    child.current.drop();
+    await h.network.elapse(20);
+    send(command("r1", "reloadPlugins"));
+    await h.network.elapse(20);
+    expect(client.framesOfType("commandFanout")).toEqual([]);
+    expect(h.primary.current.received).toEqual([]);
+
+    child.accepting = true;
+    await h.network.elapse(20);
+    expect(client.framesOfType("commandFanout")).toMatchObject([{ commandId: "r1", daemonCount: 2 }]);
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["r1"]);
+    expect(child.current.frames.map((frame) => frame.id)).toEqual(["r1"]);
+  });
+});
+
+describe("session endpoint deleted sessions", () => {
+  async function twoClientsWithSession(h: Harness): Promise<{ deleting: ReturnType<Harness["connect"]>; other: ReturnType<Harness["connect"]> }> {
+    const child = h.readyChild("c1");
+    const deleting = h.connect();
+    deleting.send(registrationCommand("X"));
+    await h.quiesce();
+    child.current.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
+    child.current.emit(completionFrame("X", "c-e1", ["c1"]));
+    h.primary.current.emit(completionFrame("X", "p-e1", []));
+    await h.quiesce();
+    const other = h.connect();
+    other.send(registrationCommand("Y"));
+    await h.quiesce();
+    return { deleting, other };
+  }
+
+  it("drops the session from the table when the daemon acks its deletion, and tells the other connections to bootstrap again", async () => {
+    const h = new Harness();
+    const { deleting, other } = await twoClientsWithSession(h);
+    const childUpstream = h.network.daemons.get(2000)?.open[0];
+    deleting.send(command("d1", "deleteSession", { sessionId: "c1" }));
+    await h.quiesce();
+    expect(childUpstream?.frames.some((frame) => frame.id === "d1")).toBe(true);
+    expect(other.client.closedWith).toBeUndefined();
+
+    childUpstream?.emit({ type: "ack", commandId: "d1" });
+    await h.quiesce();
+    expect(h.endpoint.directory.presentSessionIds()).toEqual([]);
+    expect(other.client.closedWith).toEqual({ code: 4000, reason: "membership-changed" });
+    // The client that deleted it keeps its connection and gets the ack.
+    expect(deleting.client.closedWith).toBeUndefined();
+    expect(deleting.client.framesOfType("ack").map((frame) => frame.commandId)).toContain("d1");
+
+    // A connection that bootstraps afterwards is not told about the session.
+    const again = h.connect();
+    again.send(registrationCommand("Z"));
+    await h.quiesce();
+    h.primary.current.emit(completionFrame("Z", "p-e1", []));
+    h.network.daemons.get(2000)?.current.emit(completionFrame("Z", "c-e1", []));
+    await h.quiesce();
+    expect(again.client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ bootstrapId: "Z", sessionIds: [] }]);
+  });
+
+  it("keeps the session when the daemon rejects the deletion", async () => {
+    const h = new Harness();
+    const { deleting, other } = await twoClientsWithSession(h);
+    const childUpstream = h.network.daemons.get(2000)?.open[0];
+    deleting.send(command("d1", "deleteSession", { sessionId: "c1" }));
+    await h.quiesce();
+    childUpstream?.emit({ type: "error", code: "bad_message", message: "no", commandId: "d1" });
+    await h.quiesce();
+    expect(h.endpoint.directory.presentSessionIds()).toEqual(["c1"]);
+    expect(other.client.closedWith).toBeUndefined();
+    expect(deleting.client.framesOfType("error")).toMatchObject([{ commandId: "d1" }]);
+  });
+
+  it("ignores an ack for the same command id from a daemon the deletion did not go to", async () => {
+    const h = new Harness();
+    const { deleting, other } = await twoClientsWithSession(h);
+    deleting.send(command("d1", "deleteSession", { sessionId: "c1" }));
+    await h.quiesce();
+    h.primary.current.emit({ type: "ack", commandId: "d1" });
+    await h.quiesce();
+    expect(h.endpoint.directory.presentSessionIds()).toEqual(["c1"]);
+    expect(other.client.closedWith).toBeUndefined();
   });
 });
 

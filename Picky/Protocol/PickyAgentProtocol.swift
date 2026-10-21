@@ -530,6 +530,9 @@ enum PickyEvent: Equatable {
     case pickleSessionUpdated(commandId: String, session: PickyAgentSession, revision: Int?)
     case error(PickyErrorEvent)
     case ack(PickyAckEvent)
+    /// Sent only by a Host, before the replies to a command it delivers to every live daemon
+    /// (`reloadPlugins`, `reloadPiAuthentication`): how many daemons will answer. A daemon never sends it.
+    case commandFanout(PickyCommandFanoutEvent)
     case unknown(type: String)
 
     init(type: String, decoder: Decoder) throws {
@@ -591,6 +594,7 @@ enum PickyEvent: Equatable {
         case "piAuthenticationReloaded": return .piAuthenticationReloaded(try PickyPiAuthenticationReloadedEvent(from: decoder))
         case "error": return .error(try PickyErrorEvent(from: decoder))
         case "ack": return .ack(try PickyAckEvent(from: decoder))
+        case "commandFanout": return .commandFanout(try PickyCommandFanoutEvent(from: decoder))
         default: return nil
         }
     }
@@ -862,6 +866,12 @@ struct PickyErrorEvent: Decodable, Equatable {
 /// settle as soon as the daemon confirms instead of waiting out the timeout.
 struct PickyAckEvent: Decodable, Equatable {
     let commandId: String
+}
+
+/// How many daemons a Host delivered `commandId` to, and so how many replies to expect.
+struct PickyCommandFanoutEvent: Decodable, Equatable {
+    let commandId: String
+    let daemonCount: Int
 }
 
 struct PickyPickleHandoffRequest: Decodable, Equatable {

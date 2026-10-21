@@ -466,18 +466,20 @@ final class PickySessionListViewModel: ObservableObject {
         )
         pickySessionLog("create empty Pickle session context=\(context.id) cwd=\(context.cwd ?? "none")")
         do {
-            let command = PickyCommandEnvelope(
-                type: .createEmptyPickleSession,
-                context: context,
-                notifyMainOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMainOnCompletionForNewPickles,
-                notifyMacOSOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMacOSOnCompletionForNewPickles
-            )
             guard let manualPickleChildSpawner else {
                 lastError = PickySessionListViewModelError.pickleRuntimeUnavailable.localizedDescription
                 throw PickySessionListViewModelError.pickleRuntimeUnavailable
             }
             let childCwd = context.cwd ?? FileManager.default.homeDirectoryForCurrentUser.path
             let sessionID = manualPickleSessionIdFactory()
+            // The command names the Pickle it creates, so a Host can route it to that Pickle's daemon.
+            let command = PickyCommandEnvelope(
+                type: .createEmptyPickleSession,
+                context: context,
+                sessionId: sessionID,
+                notifyMainOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMainOnCompletionForNewPickles,
+                notifyMacOSOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMacOSOnCompletionForNewPickles
+            )
             let childClient = try await manualPickleChildSpawner.spawnManualPickleChildClient(
                 sessionId: sessionID,
                 cwd: childCwd
@@ -1820,7 +1822,7 @@ final class PickySessionListViewModel: ObservableObject {
              .pointerOverlayRequested, .annotationOverlayRequested, .pickleHandoffRequested, .pickleBridgeRequested, .externalEntryRequested,
              .dockGroupsRequested, .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .hello,
              .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServerOperationCompleted, .memoryList, .memoryOperationCompleted,
-             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .unknown,
+             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown,
              // Rename replies are consumed at the router; the card updates from the projection.
              .pickleSessionUpdated:
             break

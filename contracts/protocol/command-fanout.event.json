@@ -1,0 +1,8 @@
+{
+  "id": "event-command-fanout",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-07-19T00:00:00.000Z",
+  "type": "commandFanout",
+  "commandId": "cmd-reload-plugins",
+  "daemonCount": 3
+}

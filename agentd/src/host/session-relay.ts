@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { FANOUT_COMMAND_TYPES, routesToPrimary } from "./command-routing.js";
 import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
 
@@ -12,8 +13,6 @@ export interface RelayClient {
 }
 
 export interface RelayTiming {
-  /** The primary has not reported ready: commands queue this long, then `primaryUnavailable`. */
-  primaryStartingHoldMs: number;
   /** The upstream a command needs is between sockets while its daemon lives. */
   linkDownHoldMs: number;
   /** A child for the command's session is still starting. */
@@ -24,7 +23,6 @@ export interface RelayTiming {
 }
 
 export const DEFAULT_RELAY_TIMING: RelayTiming = {
-  primaryStartingHoldMs: 120_000,
   linkDownHoldMs: 10_000,
   childStartingHoldMs: 35_000,
   bootstrapTimeoutMs: 30_000,
@@ -36,6 +34,7 @@ export const MEMBERSHIP_CHANGED_CLOSE_CODE = 4000;
 export const MEMBERSHIP_CHANGED_REASON = "membership-changed";
 const BACKPRESSURE_CLOSE_CODE = 1013;
 const MAX_REMEMBERED_REQUESTS = 1_024;
+const SESSION_DELETE_COMMAND = "deleteSession";
 
 export type MembershipRemovalOrigin = "fanout" | "rebootstrap";
 
@@ -46,6 +45,11 @@ export interface RelayHooks {
    * client must reconnect and bootstrap again.
    */
   onMembershipRemoved(origin: MembershipRemovalOrigin, relay: SessionRelay): void;
+  /**
+   * A daemon acknowledged this relay's client's command that deletes a session for good, and the
+   * table dropped it. The client removes it itself; every other connection must bootstrap again.
+   */
+  onSessionDeleted(relay: SessionRelay): void;
 }
 
 export interface SessionRelayOptions {
@@ -59,7 +63,7 @@ export interface SessionRelayOptions {
 }
 
 type Frame = Record<string, unknown>;
-type HoldKind = "primaryStarting" | "primaryLinkDown" | "ownerLinkDown" | "childStarting";
+type HoldKind = "primaryLinkDown" | "ownerLinkDown" | "childStarting";
 
 interface Bootstrap {
   /** The registration id this bootstrap answers; only a completion with this id counts. */
@@ -93,10 +97,15 @@ interface HeldCommand {
   timer?: NodeJS.Timeout;
 }
 
-type Route = { kind: "send"; entry: LinkEntry } | { kind: "wait"; hold: HoldKind };
+type Route = { kind: "send"; entry: LinkEntry } | { kind: "fanout"; entries: LinkEntry[] } | { kind: "wait"; hold: HoldKind };
+
+/** A command that deletes a session for good, waiting for the ack of the daemon it went to. */
+interface PendingDeletion {
+  sessionId: string;
+  daemon: DaemonId;
+}
 
 const HOLD_ERRORS: Record<HoldKind, { code: string; message: string }> = {
-  primaryStarting: { code: "primaryUnavailable", message: "The primary daemon is not ready." },
   primaryLinkDown: { code: "primaryUnavailable", message: "The primary daemon is not reachable." },
   ownerLinkDown: { code: "sessionOwnerUnavailable", message: "The daemon that owns this session is not reachable." },
   childStarting: { code: "sessionOwnerUnavailable", message: "The daemon for this session did not become ready in time." },
@@ -126,6 +135,7 @@ export class SessionRelay {
   private readonly pendingAcks = new Set<string>();
   private fanout?: Fanout;
   private readonly requestOrigins = new Map<string, DaemonId>();
+  private readonly pendingDeletions = new Map<string, PendingDeletion>();
   private held: HeldCommand[] = [];
   private stopped = false;
 
@@ -147,6 +157,7 @@ export class SessionRelay {
     this.held = [];
     if (this.fanout?.timer) clearTimeout(this.fanout.timer);
     this.pendingAcks.clear();
+    this.pendingDeletions.clear();
   }
 
   /** Closes the client's connection with the membership-changed code, so it bootstraps again. */
@@ -195,18 +206,30 @@ export class SessionRelay {
       this.hold({ frame, text, startedAt: Date.now(), kind: route.hold });
       return;
     }
-    this.deliver(frame, text, route.entry);
+    this.deliver(frame, text, route);
   }
 
-  private deliver(frame: Frame, text: string, entry: LinkEntry): void {
-    if (frame.type === "registerAppCapabilities") this.register(frame as Frame & { id: string }, text);
-    else entry.link.send(text);
+  private deliver(frame: Frame, text: string, route: Exclude<Route, { kind: "wait" }>): void {
+    if (route.kind === "fanout") {
+      // The client counts the replies: tell it how many daemons it is about to hear from before the first one can answer.
+      if (typeof frame.id === "string") this.sendToClient(hostEvent({ type: "commandFanout", commandId: frame.id, daemonCount: route.entries.length }));
+      for (const entry of route.entries) entry.link.send(text);
+      return;
+    }
+    if (frame.type === "registerAppCapabilities") {
+      this.register(frame as Frame & { id: string }, text);
+      return;
+    }
+    this.rememberDeletion(frame, route.entry);
+    route.entry.link.send(text);
   }
 
   /**
    * 1. `registerAppCapabilities` fans out. 2. A `complete*` command with a `requestId` goes to the
    * upstream that delivered that request, before the `sessionId` rule because `completePickleHandoff`
-   * carries the new session's id. 3. A `sessionId` goes to `owner(S)`. 4. Everything else, the primary.
+   * carries the new session's id. 3. `reloadPlugins` and `reloadPiAuthentication` go to every live
+   * daemon. 4. A `sessionId` goes to `owner(S)`, unless `SESSION_COMMAND_ROUTES` sends that command
+   * type to the primary. 5. Everything else, the primary.
    */
   private resolveRoute(frame: Frame): Route {
     const type = frame.type as string;
@@ -216,8 +239,18 @@ export class SessionRelay {
       if (entry) return entry.link.ready ? { kind: "send", entry } : { kind: "wait", hold: "ownerLinkDown" };
       return this.primaryRoute(false);
     }
-    if (typeof frame.sessionId === "string") return this.sessionRoute(frame.sessionId);
+    if (FANOUT_COMMAND_TYPES.has(type)) return this.fanoutRoute();
+    if (typeof frame.sessionId === "string" && !routesToPrimary(type)) return this.sessionRoute(frame.sessionId);
     return this.primaryRoute(false);
+  }
+
+  /** Every live daemon, once each of them has a socket. A daemon that is between sockets is waited for like any owner. */
+  private fanoutRoute(): Route {
+    if (!this.links.has(PRIMARY_DAEMON)) return { kind: "wait", hold: "primaryLinkDown" };
+    for (const entry of this.links.values()) {
+      if (!entry.link.ready) return { kind: "wait", hold: entry.link.daemon === PRIMARY_DAEMON ? "primaryLinkDown" : "ownerLinkDown" };
+    }
+    return { kind: "fanout", entries: [...this.links.values()] };
   }
 
   private sessionRoute(sessionId: string): Route {
@@ -232,7 +265,6 @@ export class SessionRelay {
   }
 
   private primaryRoute(sessionScoped: boolean): Route {
-    if (this.options.topology.primaryPort() === undefined) return { kind: "wait", hold: "primaryStarting" };
     const entry = this.links.get(PRIMARY_DAEMON);
     if (entry?.link.ready) return { kind: "send", entry };
     return { kind: "wait", hold: sessionScoped ? "ownerLinkDown" : "primaryLinkDown" };
@@ -242,7 +274,6 @@ export class SessionRelay {
 
   private holdLimit(kind: HoldKind): number {
     switch (kind) {
-      case "primaryStarting": return this.timing.primaryStartingHoldMs;
       case "childStarting": return this.timing.childStartingHoldMs;
       case "primaryLinkDown":
       case "ownerLinkDown": return this.timing.linkDownHoldMs;
@@ -277,7 +308,7 @@ export class SessionRelay {
       if (this.stopped) return;
       const route = this.resolveRoute(item.frame);
       if (route.kind === "wait") this.hold({ ...item, kind: route.hold, timer: undefined });
-      else this.deliver(item.frame, item.text, route.entry);
+      else this.deliver(item.frame, item.text, route);
     }
   }
 
@@ -334,6 +365,8 @@ export class SessionRelay {
    */
   private linkDown(entry: LinkEntry): void {
     entry.bootstrap = undefined;
+    // An ack for a command sent on the socket that just closed can never come: the deletion is unconfirmed.
+    for (const [commandId, deletion] of this.pendingDeletions) if (deletion.daemon === entry.link.daemon) this.pendingDeletions.delete(commandId);
     // A registration the primary never answered on this socket is settled; its re-registration is acked under a derived id, which nobody awaits.
     if (entry.link.daemon === PRIMARY_DAEMON) this.ackPending();
   }
@@ -450,6 +483,7 @@ export class SessionRelay {
     }
     this.rememberRequestOrigin(entry, parsed);
     this.sendToClient(text);
+    this.settleDeletion(entry, parsed);
   }
 
   private forwardProjection(entry: LinkEntry, frame: Frame): void {
@@ -529,6 +563,32 @@ export class SessionRelay {
     if (this.requestOrigins.size > MAX_REMEMBERED_REQUESTS) {
       const oldest = this.requestOrigins.keys().next().value;
       if (oldest !== undefined) this.requestOrigins.delete(oldest);
+    }
+  }
+
+  // MARK: Deleted sessions
+
+  private rememberDeletion(frame: Frame, entry: LinkEntry): void {
+    if (frame.type !== SESSION_DELETE_COMMAND || typeof frame.id !== "string" || typeof frame.sessionId !== "string") return;
+    this.pendingDeletions.set(frame.id, { sessionId: frame.sessionId, daemon: entry.link.daemon });
+    if (this.pendingDeletions.size > MAX_REMEMBERED_REQUESTS) {
+      const oldest = this.pendingDeletions.keys().next().value;
+      if (oldest !== undefined) this.pendingDeletions.delete(oldest);
+    }
+  }
+
+  /**
+   * The daemon the deletion went to answered it. An ack means the session is gone for good: the
+   * table forgets it now rather than at some later bootstrap, which would close every other client
+   * after the fact. Those clients are told to bootstrap again, without it.
+   */
+  private settleDeletion(entry: LinkEntry, frame: Frame): void {
+    if ((frame.type !== "ack" && frame.type !== "error") || typeof frame.commandId !== "string") return;
+    const deletion = this.pendingDeletions.get(frame.commandId);
+    if (!deletion || deletion.daemon !== entry.link.daemon) return;
+    this.pendingDeletions.delete(frame.commandId);
+    if (frame.type === "ack" && !this.stopped && this.options.directory.removeSession(deletion.sessionId)) {
+      this.options.hooks.onSessionDeleted(this);
     }
   }
 

@@ -153,11 +153,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Hook the user (or PickySessionViewModel in the wiring follow-up) can subscribe to so it
-    /// can mark the session as failed when its child daemon disappears. The router itself
-    /// releases the cached websocket client; this closure is for additional UI signalling.
-    var onChildClientReleased: ((_ sessionId: String, _ exitCode: Int32?) -> Void)?
-
     /// Async closure invoked when the daemon forwards an `externalEntryRequested`
     /// event from the CLI. The closure must return a fully-assembled
     /// `PickyContextPacket` (or throw). The router then ships it back to the daemon
@@ -228,10 +223,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         cliSessions.host = self
         // When the pool learns that a child daemon exited, remember the Pickle as retired. The connection
         // stays: the Host keeps the card and starts a child again for the next command that needs one.
-        pool.onChildExitAfterReady = { [weak self] sessionId, exitCode in
+        pool.onChildExitAfterReady = { [weak self] sessionId, _ in
             guard let self else { return }
             self.markChildSessionRetired(sessionId)
-            self.onChildClientReleased?(sessionId, exitCode)
         }
     }
 
@@ -275,7 +269,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         // Await persistence for live, retired, and primary-hosted Pickles.
         if command.type == .setNotifyMainOnCompletion || command.type == .setNotifyMacOSOnCompletion {
             guard let sessionID = command.sessionId else {
-                throw PickyAgentClientRouterError.unknownChildSession(sessionId: "")
+                throw PickyAgentClientRouterError.commandWithoutSession
             }
             if let rejection = try await sendAwaitingError(
                 command,
@@ -673,11 +667,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Release every child the pool holds. The connection survives.
-    func releaseAllChildren() {
-        for sessionId in Array(pool.activeChildSessionIds) { releaseChild(sessionId: sessionId) }
-    }
-
     private func startForwardingEvents() {
         guard eventTask == nil else { return }
         eventLoopGeneration += 1
@@ -970,7 +959,7 @@ enum PickyAgentClientRouterError: LocalizedError, Equatable {
     case invalidBridgeRequest
     case bridgeCommandRejected(String)
     case commandAcknowledgementTimedOut(commandId: String)
-    case unknownChildSession(sessionId: String)
+    case commandWithoutSession
     case routerUnavailable
     case externalEntryProviderUnavailable
     case pushToTalkControlHandlerUnavailable
@@ -983,7 +972,7 @@ enum PickyAgentClientRouterError: LocalizedError, Equatable {
         case .invalidBridgeRequest: "Invalid Pickle bridge request."
         case .bridgeCommandRejected(let message): message
         case .commandAcknowledgementTimedOut(let commandId): "Timed out waiting for child Pickle command acknowledgement: \(commandId)."
-        case .unknownChildSession(let sessionId): "Unknown child Pickle session: \(sessionId)."
+        case .commandWithoutSession: "The command does not name a session."
         case .routerUnavailable: "Picky router is unavailable."
         case .externalEntryProviderUnavailable: "Picky context provider is not ready for external CLI entry."
         case .pushToTalkControlHandlerUnavailable: "Picky push-to-talk control handler is not ready for external CLI input."

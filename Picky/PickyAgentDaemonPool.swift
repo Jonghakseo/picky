@@ -14,23 +14,11 @@
 import Combine
 import Foundation
 
-/// Endpoint returned by `spawnChild` once the Host reports the child daemon ready on a bound
-/// port. The websocket client is constructed by the caller (router) using this endpoint plus the
-/// shared token.
+/// Returned by `spawnChild` once the Host reports the child daemon ready on a bound port. The app
+/// never connects to that port: commands reach the child through the Host.
 struct PickyChildDaemonEndpoint: Equatable {
     let sessionId: String
-    let host: String
     let port: Int
-    let token: String
-
-    var url: URL {
-        var components = URLComponents()
-        components.scheme = "ws"
-        components.host = host
-        components.port = port
-        components.path = "/"
-        return components.url!
-    }
 }
 
 /// Errors returned by the pool. All errors are surfaced to the caller so the HUD can decide
@@ -395,12 +383,7 @@ final class PickyAgentDaemonPool: ObservableObject {
         switch outcome {
         case .success(let result):
             child.hostGeneration = result.generation
-            let endpoint = PickyChildDaemonEndpoint(
-                sessionId: sessionId,
-                host: "127.0.0.1",
-                port: result.port,
-                token: configuration.token
-            )
+            let endpoint = PickyChildDaemonEndpoint(sessionId: sessionId, port: result.port)
             spawnTimeoutTasks[sessionId]?.cancel()
             spawnTimeoutTasks.removeValue(forKey: sessionId)
             child.resolve(.success(endpoint))

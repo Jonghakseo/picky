@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import path from "node:path";
-import { buildChildEnvironment, LIVE_CHILD_SESSION_IDS_ENV, type PickleDaemonLaunch } from "./environment.js";
+import { buildChildEnvironment, buildPrimaryEnvironment, type PickleDaemonLaunch } from "./environment.js";
 import type { LogField } from "../local-log.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
 import type { RegistryEntry, RegistryState } from "./registry.js";
@@ -181,9 +181,8 @@ export class HostSupervisor {
    */
   startPrimary(): void {
     if (this.primary) return;
-    const liveChildSessionIds = JSON.stringify([...this.children.keys()]);
     const processHandle = this.options.launcher.spawn({
-      env: this.daemonEnvironment({ ...this.options.baseEnvironment, PICKY_AGENTD_PORT: "0", [LIVE_CHILD_SESSION_IDS_ENV]: liveChildSessionIds }),
+      env: this.daemonEnvironment(buildPrimaryEnvironment(this.options.baseEnvironment, [...this.children.keys()])),
     });
     const record = this.trackPrimary(processHandle);
     processHandle.onReady((port) => {

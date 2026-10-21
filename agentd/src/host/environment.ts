@@ -29,6 +29,21 @@ export interface ChildEnvironmentRequest {
  */
 export const LIVE_CHILD_SESSION_IDS_ENV = "PICKY_AGENTD_LIVE_CHILD_SESSION_IDS";
 
+/** Child-only identity. A Host launched from a Pickle's shell inherits that child's values. */
+const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", "PICKY_AGENTD_PRIMARY_URL"] as const;
+
+/**
+ * The environment of the primary daemon. The Host sets the primary's role itself instead of trusting the
+ * environment it was launched with: the Mac app scrubs that environment, but a Host started from a Pickle's
+ * shell (an e2e test, a client other than the Mac app) carries the child's `PICKY_AGENTD_MODE=child`. Mirrors
+ * `applyPrimaryEnvironment` in `Picky/PickyAgentDaemonLauncher.swift`. The primary binds a free port behind the Host.
+ */
+export function buildPrimaryEnvironment(base: NodeJS.ProcessEnv, liveChildSessionIds: readonly string[]): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "0", [LIVE_CHILD_SESSION_IDS_ENV]: JSON.stringify(liveChildSessionIds) };
+  for (const key of PRIMARY_REMOVED_KEYS) delete env[key];
+  return env;
+}
+
 const CHILD_REMOVED_KEYS = [
   "PICKY_AGENTD_PRIMARY_URL",
   // Children always bind an OS-assigned port and never run main-agent code.

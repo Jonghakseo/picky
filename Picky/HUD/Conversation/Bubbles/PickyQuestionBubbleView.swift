@@ -32,6 +32,8 @@ struct PickyQuestionBubbleView: View {
     @State private var failedSubmission: Submission?
     @State private var submittedRequestID: String?
     @FocusState private var isQuestionFocused: Bool
+    /// A text field inside the form has focus, so it owns digits and Return.
+    @State private var isEditingQuestionText = false
     @AccessibilityFocusState private var isQuestionAccessibilityFocused: Bool
 
     private var isCancelled: Bool { cancelledAt != nil }
@@ -98,11 +100,22 @@ struct PickyQuestionBubbleView: View {
         .focused($isQuestionFocused)
         .focusEffectDisabled()
         .accessibilityFocused($isQuestionAccessibilityFocused)
+        // Key presses bubble up here from a focused text field too; the shared
+        // policy hands them back to the field while it is being edited.
         .onKeyPress(characters: .decimalDigits, phases: .down) { press in
-            handleNumberKey(press.characters) ? .handled : .ignored
+            guard let number = PickyQuestionKeyPolicy.optionNumber(
+                characters: press.characters,
+                hasShortcutModifier: !press.modifiers.isDisjoint(with: [.command, .control, .option]),
+                isEditingText: isEditingQuestionText
+            ) else { return .ignored }
+            return handleNumberKey(number) ? .handled : .ignored
         }
-        .onKeyPress(.return) {
-            performPrimary() ? .handled : .ignored
+        .onKeyPress(.return, phases: [.down, .repeat]) { press in
+            guard PickyQuestionKeyPolicy.handlesReturn(
+                hasModifier: !press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+                isEditingText: isEditingQuestionText
+            ) else { return .ignored }
+            return performPrimary() ? .handled : .ignored
         }
         .onChange(of: focusRequestID) { _, _ in
             requestQuestionFocusIfNeeded()
@@ -330,7 +343,8 @@ struct PickyQuestionBubbleView: View {
                 showsKeyHints: isQuestionFocused,
                 rowFill: DS.Colors.surface1,
                 hidesSinglePrompt: request.title == nil,
-                onSubmitText: { _ = performPrimary() }
+                onSubmitText: { _ = performPrimary() },
+                onEditingTextChange: { isEditingQuestionText = $0 }
             )
             askUserQuestionFooter
         default:
@@ -442,8 +456,8 @@ struct PickyQuestionBubbleView: View {
 
     // MARK: Keyboard
 
-    private func handleNumberKey(_ characters: String) -> Bool {
-        guard !isLocked, let number = Int(characters), (1...9).contains(number) else { return false }
+    private func handleNumberKey(_ number: Int) -> Bool {
+        guard !isLocked else { return false }
         switch request.method {
         case "askUserQuestion":
             guard let current = stepper.current(questions) else { return false }

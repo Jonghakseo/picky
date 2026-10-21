@@ -318,6 +318,9 @@ struct PickyAskUserQuestionFormBody: View {
     /// A single question whose prompt already serves as the card title.
     var hidesSinglePrompt = false
     var onSubmitText: () -> Void = {}
+    /// Reports whether one of the form's text fields has focus, so the host's
+    /// keyboard shortcuts leave typing alone.
+    var onEditingTextChange: (Bool) -> Void = { _ in }
     @FocusState private var focusedFieldKey: String?
 
     private var usesSteps: Bool { PickyAskUserQuestionStepper.usesSteps(questions) }
@@ -337,6 +340,7 @@ struct PickyAskUserQuestionFormBody: View {
                     .foregroundColor(DS.Colors.textSecondary)
             }
         }
+        .onChange(of: focusedFieldKey != nil) { _, isEditing in onEditingTextChange(isEditing) }
     }
 
     private var previousAnswers: some View {

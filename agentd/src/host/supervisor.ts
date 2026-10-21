@@ -56,6 +56,14 @@ export interface PickleDaemonList {
   children: Array<{ sessionId: string; generation: number; port: number; adopted: boolean }>;
 }
 
+/** What the supervisor knows of the child it holds for a session. */
+export interface ChildState {
+  generation: number;
+  phase: "starting" | "ready" | "stopping";
+  /** Unset until the child reports ready. */
+  port?: number;
+}
+
 export interface HostSupervisorOptions {
   launcher: DaemonProcessLauncher;
   /** The environment the Host was launched with: the primary's as is, every child's by derivation. */
@@ -69,7 +77,18 @@ export interface HostSupervisorOptions {
   log?: (event: string, fields?: Record<string, LogField>) => void;
   hostPid: number;
   parentPid?: number | undefined;
+  /**
+   * The id the app made once for this launch. Only with it does a session qualify for a respawn, and it is recorded
+   * with `childSessions` so a restarted Host of the same run can tell them from an earlier run's.
+   */
+  appRunId?: string | undefined;
   initialGenerations?: Record<string, number>;
+  /**
+   * What an earlier Host of this same app run recorded (`RegistryState.childSessions`, `launch`). The caller passes
+   * them only when the registry was written for this app run id: a session from an earlier app run never qualifies.
+   */
+  initialChildSessions?: Record<string, { cwd: string }> | undefined;
+  initialLaunch?: PickleDaemonLaunch | undefined;
   spawnTimeoutMs?: number;
   childKillGraceMs?: number;
   primaryKillGraceMs?: number;
@@ -120,6 +139,10 @@ export class HostSupervisor {
   private readonly children = new Map<string, ChildRecord>();
   private primary?: PrimaryRecord;
   private readonly generations: Record<string, number>;
+  /** Sessions a child was spawned or adopted for in this app run, with the folder it started in. */
+  private readonly childSessions = new Map<string, { cwd: string }>();
+  /** The launch values of the latest spawn request. */
+  private latestLaunch?: PickleDaemonLaunch;
   private shuttingDown = false;
   private shutdownPromise?: Promise<void>;
   private readonly spawnTimeoutMs: number;
@@ -131,6 +154,8 @@ export class HostSupervisor {
 
   constructor(private readonly options: HostSupervisorOptions) {
     this.generations = { ...options.initialGenerations };
+    for (const [sessionId, entry] of Object.entries(options.initialChildSessions ?? {})) this.childSessions.set(sessionId, { ...entry });
+    this.latestLaunch = options.initialLaunch;
     this.spawnTimeoutMs = options.spawnTimeoutMs ?? DEFAULT_SPAWN_TIMEOUT_MS;
     this.childKillGraceMs = options.childKillGraceMs ?? DEFAULT_CHILD_KILL_GRACE_MS;
     this.primaryKillGraceMs = options.primaryKillGraceMs ?? DEFAULT_PRIMARY_KILL_GRACE_MS;
@@ -200,6 +225,7 @@ export class HostSupervisor {
     record.phase = "ready";
     record.port = entry.port;
     this.generations[entry.sessionId] = Math.max(this.generations[entry.sessionId] ?? 0, entry.generation);
+    this.childSessions.set(entry.sessionId, { cwd: entry.cwd });
     this.persist();
     this.options.log?.("child adopted", { sessionId: entry.sessionId, generation: entry.generation, pid: entry.pid, port: entry.port });
     this.options.onChildReady?.({ sessionId: entry.sessionId, generation: entry.generation, port: entry.port, adopted: true });
@@ -232,6 +258,7 @@ export class HostSupervisor {
     }
     const generation = (this.generations[request.sessionId] ?? 0) + 1;
     this.generations[request.sessionId] = generation;
+    this.latestLaunch = request.launch;
     const env = this.daemonEnvironment(buildChildEnvironment(this.options.baseEnvironment, request));
     const record = this.makeChild(request.sessionId, request.cwd, generation, this.options.launcher.spawn({ env }));
     this.persist();
@@ -322,9 +349,27 @@ export class HostSupervisor {
     return [...this.children.values()].flatMap((record) => (record.port !== undefined ? [{ sessionId: record.sessionId, generation: record.generation, port: record.port }] : []));
   }
 
-  /** A child for this session exists but has not reported ready (or failed) yet. */
-  isChildStarting(sessionId: string): boolean {
-    return this.children.get(sessionId)?.phase === "starting";
+  /** The child held for this session in any phase (it stays held until its process has exited), if there is one. */
+  childState(sessionId: string): ChildState | undefined {
+    const record = this.children.get(sessionId);
+    return record ? { generation: record.generation, phase: record.phase, ...(record.port !== undefined ? { port: record.port } : {}) } : undefined;
+  }
+
+  /**
+   * What a respawn of this session's child would start: only for a session a child was spawned or adopted for
+   * in this app run, in the folder that child started in (the caller prefers the folder in the session's file), with
+   * the latest launch values the app sent. A session from an earlier app run has no entry (the primary keeps running
+   * it, as before), a Host without an app run id has no way to tell runs apart and starts nothing, and without
+   * launch values there is nothing to start a child with.
+   */
+  respawnRequest(sessionId: string): SpawnPickleDaemonRequest | undefined {
+    const entry = this.options.appRunId === undefined ? undefined : this.childSessions.get(sessionId);
+    return entry && this.latestLaunch ? { sessionId, cwd: entry.cwd, launch: this.latestLaunch } : undefined;
+  }
+
+  /** The session was deleted for good: no child is started for it again. */
+  forgetChildSession(sessionId: string): void {
+    if (this.childSessions.delete(sessionId)) this.persist();
   }
 
   /**
@@ -361,6 +406,9 @@ export class HostSupervisor {
       pending.push(entry.exited);
     }
     await Promise.all(pending);
+    // A clean shutdown ends the app run these records were valid for: nothing that survives it may qualify again.
+    this.childSessions.clear();
+    this.latestLaunch = undefined;
     this.persist();
   }
 
@@ -383,6 +431,7 @@ export class HostSupervisor {
   private markReady(record: ChildRecord, port: number): void {
     record.phase = "ready";
     record.port = port;
+    this.childSessions.set(record.sessionId, { cwd: record.cwd });
     const pending = record.pendingSpawn;
     record.pendingSpawn = undefined;
     if (pending) clearTimeout(pending.timer);
@@ -443,6 +492,7 @@ export class HostSupervisor {
     const state: RegistryState = {
       hostPid: this.options.hostPid,
       parentPid: this.options.parentPid,
+      ...(this.options.appRunId !== undefined ? { appRunId: this.options.appRunId } : {}),
       ...(this.primary ? { primary: { pid: this.primary.process.pid, ...(this.primary.port !== undefined ? { port: this.primary.port } : {}), ready: this.primary.ready } } : {}),
       // A child is recorded from the moment its process exists, and stays recorded while it is being
       // stopped, until it is really gone: if the Host dies meanwhile, the next one can still find it.
@@ -454,6 +504,8 @@ export class HostSupervisor {
         ...(record.port !== undefined ? { port: record.port } : {}),
       })),
       generations: { ...this.generations },
+      childSessions: Object.fromEntries(this.childSessions),
+      ...(this.latestLaunch ? { launch: this.latestLaunch } : {}),
     };
     try {
       this.options.persist(state);

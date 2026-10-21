@@ -132,9 +132,6 @@ final class PickyAgentDaemonPool: ObservableObject {
         var environment: [String: String] = ProcessInfo.processInfo.environment
         var bundleResourceURL: URL? = Bundle.main.resourceURL
         var settingsProvider: () -> PickySettings = { PickySettings.defaults() }
-        /// How long a spawn waits for an earlier child of the same session to finish exiting. The
-        /// Host allows one live daemon per session, so a respawn right after a release has to wait.
-        var retiringExitWait: TimeInterval = 15
     }
 
     private final class Child {
@@ -224,14 +221,6 @@ final class PickyAgentDaemonPool: ObservableObject {
                     self.activeChildSessionIds.insert(sessionId)
                     Task { @MainActor [weak self] in
                         guard let self else { return }
-                        await self.waitForRetiringChildren(of: sessionId, whileCurrent: child)
-                        guard self.children[sessionId] === child else {
-                            // Abandoned while waiting: nothing was started.
-                            child.retiring?.isGone = true
-                            return
-                        }
-                        // The spawn's own bound starts when the request goes out, not while an earlier
-                        // child of this session is still exiting.
                         self.scheduleSpawnTimeout(sessionId: sessionId, timeout: self.configuration.spawnTimeout)
                         let outcome: Result<PickyChildDaemonSpawnResult, PickyChildDaemonSpawnFailure>
                         do {
@@ -255,8 +244,23 @@ final class PickyAgentDaemonPool: ObservableObject {
     /// currently spawning, running, or already exited; subsequent calls are no-ops. The child
     /// leaves the pool at once; the Host is asked to stop the process.
     func terminateChild(sessionId: String) {
-        guard let child = children[sessionId] else { return }
+        guard let child = children[sessionId] else {
+            releaseChildTheHostStarted(sessionId: sessionId)
+            return
+        }
         retire(sessionId: sessionId, child: child, releaseFromHost: true)
+    }
+
+    /// The Host starts a Pickle's child again when a command needs one, so a child can run that this pool never
+    /// spawned. Asking the Host what runs and releasing that generation ends it the way a release of a pooled
+    /// child does, and does nothing when no child runs (the generation is checked, so a newer one is not touched).
+    private func releaseChildTheHostStarted(sessionId: String) {
+        Task { @MainActor [spawner] in
+            guard let listing = try? await spawner.listChildren() else { return }
+            for child in listing where child.sessionId == sessionId {
+                try? await spawner.releaseChild(sessionId: sessionId, generation: child.generation)
+            }
+        }
     }
 
     /// Look up a previously resolved endpoint without spawning. Useful for routers that need
@@ -370,13 +374,6 @@ final class PickyAgentDaemonPool: ObservableObject {
         let stillRunning = retiring.filter { !$0.isGone }
         retiringChildren[sessionId] = stillRunning.isEmpty ? nil : stillRunning
         return !stillRunning.isEmpty
-    }
-
-    private func waitForRetiringChildren(of sessionId: String, whileCurrent child: Child) async {
-        let deadline = Date().addingTimeInterval(max(configuration.retiringExitWait, 0))
-        while children[sessionId] === child, hasLiveRetiringChild(sessionId: sessionId), Date() < deadline {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
     }
 
     private func finishSpawn(

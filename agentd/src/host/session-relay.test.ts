@@ -668,7 +668,6 @@ describe("session endpoint commands that name a session but belong to the primar
     ["controlPickle", { sessionId: "c1", pickleAction: "abort" }],
     ["setPickleArchived", { sessionId: "c1", archived: true }],
     ["deletePickle", { sessionId: "c1" }],
-    ["renameStoredPickle", { sessionId: "c1", title: "New name" }],
   ])("sends %s to the primary even though a child owns the session", async (type, fields) => {
     const h = new Harness();
     const child = h.readyChild("c1");
@@ -677,6 +676,23 @@ describe("session endpoint commands that name a session but belong to the primar
     send(command("k1", type, fields));
     await h.quiesce();
     expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["k1"]);
+    expect(child.current.received).toEqual([]);
+  });
+
+  it("sends renameStoredPickle to the primary while no child runs the session, and refuses it while one does", async () => {
+    const h = new Harness();
+    const { client, send } = h.connect();
+    await h.quiesce();
+    send(command("r1", "renameStoredPickle", { sessionId: "c1", title: "New name" }));
+    await h.quiesce();
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["r1"]);
+
+    const child = h.readyChild("c1");
+    await h.quiesce();
+    send(command("r2", "renameStoredPickle", { sessionId: "c1", title: "Newer name" }));
+    await h.quiesce();
+    expect(client.framesOfType("error")).toMatchObject([{ code: "sessionRuntimeActive", commandId: "r2" }]);
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["r1"]);
     expect(child.current.received).toEqual([]);
   });
 

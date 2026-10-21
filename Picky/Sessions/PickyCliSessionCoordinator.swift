@@ -336,7 +336,10 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// hosts commits through the primary, and a Pickle whose child is gone is
     /// rewritten as stored metadata. Everything the primary writes runs under the per-session gate,
     /// because a child spawn or a delete would otherwise overlap that commit.
-    /// No route ever starts a runtime.
+    /// The stored-metadata route never starts a runtime. The owner route (`renameSession`) starts nothing itself, but to
+    /// the Host it is a command like any other: for a Pickle whose child ended in this app run, the Host starts the
+    /// child again before delivering it. The app takes that route only for a live owner, a `--self` caller, or after
+    /// the Host refused the stored rename because a child was already starting or running.
     ///
     /// There is deliberately no "same name" shortcut. Confirming the current
     /// name is what records it as user-chosen, and only the owner can decide
@@ -360,21 +363,32 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
                 on: liveChild
             )
         } else if callerContext != nil {
-            // `--self` always comes from a live runtime. The primary daemon
-            // hosts every Pickle that never got its own child (CLI, handoff,
-            // pinned), so only a child-scoped session with no live child is
-            // genuinely ownerless here.
-            guard !host.isChildOwnedSession(sessionId) else {
-                throw PickyCliSessionError.renameOwnerUnavailable(sessionId: sessionId)
+            // `--self` always comes from a live runtime. The primary daemon hosts every Pickle that never got its
+            // own child (CLI, handoff, pinned). A child-scoped session's runtime is its child, which the Host may
+            // have started again without the app's pool seeing it: the Host routes the rename to whoever runs it.
+            let rename = PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized, callerContext: callerContext)
+            if host.isChildOwnedSession(sessionId) {
+                commit = try await commitRenameThroughOwner(rename, on: host.primaryClient)
+            } else {
+                commit = try await commitRenameThroughPrimary(rename, sessionId: sessionId)
             }
-            commit = try await commitRenameThroughPrimary(
-                PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized, callerContext: callerContext),
-                sessionId: sessionId
-            )
+        } else if host.isChildOwnedSession(sessionId) {
+            do {
+                commit = try await commitRenameThroughPrimary(
+                    PickyCommandEnvelope(type: .renameStoredPickle, sessionId: sessionId, title: normalized),
+                    sessionId: sessionId
+                )
+            } catch is StoredRenameRefused {
+                // The Host started the Pickle's child again since the app released it (it does for any command),
+                // and a child that runs writes its own session: the rename goes through its owner.
+                commit = try await commitRenameThroughOwner(
+                    PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized),
+                    on: host.primaryClient
+                )
+            }
         } else {
-            let type: PickyCommandType = host.isChildOwnedSession(sessionId) ? .renameStoredPickle : .renameSession
             commit = try await commitRenameThroughPrimary(
-                PickyCommandEnvelope(type: type, sessionId: sessionId, title: normalized),
+                PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized),
                 sessionId: sessionId
             )
         }
@@ -384,9 +398,12 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     }
 
     /// `/name` typed into a Pickle conversation. It is Picky metadata, so it is
-    /// turned into a rename here instead of being routed as input: a steer or
-    /// follow-up would respawn a stopped Pickle's daemon just to change a
-    /// label. Returns false for anything that must follow the normal path.
+    /// turned into a rename here instead of being routed as input: the Host
+    /// answers a steer or follow-up for a stopped Pickle by starting its child
+    /// again, just to change a label. The rename itself writes stored metadata
+    /// and starts nothing, unless the Host reports that a child already runs the
+    /// session (see `renamePickleTitle`). Returns false for anything that must
+    /// follow the normal path.
     @discardableResult
     func applyTypedRenameIfNeeded(_ command: PickyCommandEnvelope) async throws -> Bool {
         guard let sessionId = command.sessionId,
@@ -481,6 +498,7 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// A rejection the owner sent for this exact command is the only definitive
     /// "nothing was written" after dispatch.
     private static func isDefinitiveRejection(_ error: Error) -> Bool {
+        if error is StoredRenameRefused { return true }
         if case .bridgeCommandRejected = error as? PickyAgentClientRouterError { return true }
         return false
     }
@@ -526,9 +544,17 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     ) async throws {
         guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
         if let rejection = try await host.sendAwaitingError(command, timeout: timeout, requireAcknowledgement: true, on: client) {
+            if rejection.code == Self.sessionRuntimeActiveCode { throw StoredRenameRefused() }
             throw PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)
         }
     }
+
+    /// The Host's error code for a stored rename it refused because a child daemon is starting, running, or
+    /// exiting for the session (agentd/src/host/session-relay.ts).
+    static let sessionRuntimeActiveCode = "sessionRuntimeActive"
+
+    /// That refusal. Nothing was written, so the rename gate is released and the caller renames through the owner.
+    private struct StoredRenameRefused: Error {}
 
     /// Blocks until the app's projection reaches the revision the owner
     /// committed. A commit the app cannot observe is reported as unconfirmed:

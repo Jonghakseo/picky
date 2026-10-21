@@ -218,6 +218,14 @@ function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | unde
     : undefined;
 }
 
+/**
+ * Only the primary purges, at its own startup. A child's launch values come from the latest spawn request, so a
+ * respawned child could still carry "on" after the app turned auto-delete off; it never deletes anything itself.
+ */
+function purgesArchivedSessionsAtStartup(config: AgentdConfig): boolean | undefined {
+  return config.mode === "primary" ? config.purgeStaleArchivedSessions : false;
+}
+
 export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOverrides = {}): ComposeResult {
   const cwdStabilization = stabilizeChildCwd(config, overrides.stabilizeCwd);
 
@@ -266,7 +274,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     mainAgentDisplayName: config.mainAgentDisplayName,
     sessionIdFactory,
     childSessionId: ownChildSessionId(config),
-    purgeStaleArchivedSessions: config.purgeStaleArchivedSessions,
+    purgeStaleArchivedSessions: purgesArchivedSessionsAtStartup(config),
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
     forwardPickleCompletionToPrimary,
     mainCustomToolsBuilder,

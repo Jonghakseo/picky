@@ -7,7 +7,9 @@ import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
-import { RegistryStore, registryPath } from "./registry.js";
+import { ChildLifecycle } from "./child-lifecycle.js";
+import { readStoredSessionCwd } from "./session-cwd.js";
+import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { HostServer } from "./server.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 import { HostSupervisor } from "./supervisor.js";
@@ -32,11 +34,14 @@ if (!token) throw new Error("PICKY_AGENTD_TOKEN is required");
 const appSupportDir = env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ env });
 const parentPid = parseParentPid(env.PICKY_AGENTD_PARENT_PID);
 const hostPort = resolveHostPort(env);
+// Made once per app launch (not per Host launch), so a Host restarted inside the same app run still recognizes its sessions.
+const appRunId = env.PICKY_APP_RUN_ID?.trim() || undefined;
 
 // Resolved next to this module: `src/index.ts` under tsx, `dist/index.js` when built.
 const daemonEntry = join(dirname(fileURLToPath(import.meta.url)), "..", `index${extname(fileURLToPath(import.meta.url))}`);
 const registry = new RegistryStore(registryPath(appSupportDir));
 const recorded = registry.read();
+const recordedForThisApp = respawnRecordsFor(recorded, appRunId);
 
 let server: HostServer | undefined;
 let sessions: SessionEndpoint | undefined;
@@ -48,7 +53,11 @@ const supervisor = new HostSupervisor({
   log: logHost,
   hostPid: process.pid,
   parentPid,
+  appRunId,
   initialGenerations: recorded?.generations,
+  // The sessions a child was spawned for, and the launch values, are valid for the app run they were recorded in.
+  initialChildSessions: recordedForThisApp.childSessions,
+  initialLaunch: recordedForThisApp.launch,
   onChildExited: (event) => {
     server?.broadcastChildExit(event);
     sessions?.topologyChanged();
@@ -69,7 +78,9 @@ let finishAdoption!: () => void;
 const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; });
 // The session endpoint (the root path) is the one place clients see sessions: it relays to every daemon
 // and takes ownership from the supervisor alone.
-sessions = new SessionEndpoint({ topology: supervisor, connector: createWsUpstreamConnector(token), ready: adoptionDone, log: logHost });
+const lifecycle = new ChildLifecycle(supervisor, { log: logHost, sessionCwd: (sessionId) => readStoredSessionCwd(appSupportDir, sessionId) });
+lifecycle.onChange(() => sessions?.topologyChanged());
+sessions = new SessionEndpoint({ topology: lifecycle, connector: createWsUpstreamConnector(token), ready: adoptionDone, log: logHost });
 server = new HostServer({ port: hostPort, token, supervisor, ready: adoptionDone, sessions });
 
 let shuttingDown = false;

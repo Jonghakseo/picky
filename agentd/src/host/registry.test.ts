@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { RegistryStore, isAdoptable, registryEntries, registryPath, type RegistryState } from "./registry.js";
+import { RegistryStore, isAdoptable, registryEntries, registryPath, respawnRecordsFor, type RegistryState } from "./registry.js";
 
 let root: string;
 beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), "picky-host-registry-")); });
@@ -63,5 +63,33 @@ describe("daemon registry", () => {
   it("lists the primary first, then each child, including one that has no port yet", () => {
     expect(registryEntries(state).map((entry) => entry.role)).toEqual(["primary", "child", "child"]);
     expect(registryEntries(state).filter(isAdoptable)).toHaveLength(2);
+  });
+
+  it("keeps the sessions a child was spawned for and the latest launch values, and reads a file written without them", () => {
+    const file = registryPath(root);
+    const store = new RegistryStore(file);
+    const withRecords: RegistryState = { ...state, childSessions: { s1: { cwd: "/work" } }, launch: { piCodingAgentDir: "/pi", archivedPickleAutoDelete: true, pickleThinkingLevel: "high" } };
+    store.write(withRecords);
+    expect(store.read()).toEqual(withRecords);
+    writeFileSync(file, JSON.stringify({ version: 1, hostPid: 1, children: [], generations: {} }));
+    expect(store.read()).toEqual({ hostPid: 1, children: [], generations: {} });
+  });
+
+  it("offers a restarted Host the spawn records of its own app run only, and none for another run's id, a missing id, or a pid match alone", () => {
+    const withRecords: RegistryState = { ...state, appRunId: "run-a", childSessions: { s1: { cwd: "/work" } }, launch: { piCodingAgentDir: "/pi", archivedPickleAutoDelete: false } };
+    expect(respawnRecordsFor(withRecords, "run-a")).toEqual({ childSessions: withRecords.childSessions, launch: withRecords.launch });
+    expect(respawnRecordsFor(withRecords, "run-b")).toEqual({});
+    expect(respawnRecordsFor(withRecords, undefined)).toEqual({});
+    expect(respawnRecordsFor(undefined, "run-a")).toEqual({});
+    // A registry written without a run id (an older Host, or a Host that was given none) never matches, not even another Host without one.
+    const withoutRunId: RegistryState = { ...withRecords, appRunId: undefined };
+    expect(respawnRecordsFor(withoutRunId, "run-a")).toEqual({});
+    expect(respawnRecordsFor(withoutRunId, undefined)).toEqual({});
+  });
+
+  it("keeps the app run id in the file", () => {
+    const store = new RegistryStore(registryPath(root));
+    store.write({ ...state, appRunId: "run-a" });
+    expect(store.read()?.appRunId).toBe("run-a");
   });
 });

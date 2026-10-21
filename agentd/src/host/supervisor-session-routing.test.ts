@@ -44,13 +44,13 @@ describe("the supervisor's session routing input", () => {
   it("owns nothing for a child that is still starting, owns it once ready, and tells the hook", async () => {
     const h = harness();
     const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
-    expect(h.supervisor.isChildStarting("s1")).toBe(true);
+    expect(h.supervisor.childState("s1")).toEqual({ generation: 1, phase: "starting" });
     expect(h.supervisor.childFor("s1")).toBeUndefined();
     expect(h.supervisor.liveChildren()).toEqual([]);
 
     (h.launcher.spawned[0] as FakeDaemonProcess).ready(5001);
     await pending;
-    expect(h.supervisor.isChildStarting("s1")).toBe(false);
+    expect(h.supervisor.childState("s1")).toEqual({ generation: 1, phase: "ready", port: 5001 });
     expect(h.supervisor.childFor("s1")).toEqual({ sessionId: "s1", generation: 1, port: 5001 });
     expect(h.supervisor.liveChildren()).toEqual([{ sessionId: "s1", generation: 1, port: 5001 }]);
     expect(h.childReady).toEqual([{ sessionId: "s1", generation: 1, port: 5001, adopted: false }]);
@@ -81,7 +81,7 @@ describe("the supervisor's session routing input", () => {
     (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 1, signal: null });
     await failure;
     expect(h.childReady).toEqual([]);
-    expect(h.supervisor.isChildStarting("s1")).toBe(false);
+    expect(h.supervisor.childState("s1")).toBeUndefined();
 
     h.supervisor.adoptChild({ sessionId: "s2", cwd: "/w", pid: 99, port: 6000, generation: 4 });
     expect(h.childReady).toEqual([{ sessionId: "s2", generation: 4, port: 6000, adopted: true }]);

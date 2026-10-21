@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 import { applySessionProjectionSnapshot, applySessionProjectionTransaction, materializeSessionProjection, type SessionProjectionState } from "../domain/session-projection-reducer.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import type { PickySessionProjectionMutation } from "../protocol.js";
-import { FakeNetwork, FakeTopology, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
+import { FakeNetwork, FakeSupervisor, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
+import { ChildLifecycle } from "./child-lifecycle.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint, type SessionConnection } from "./session-endpoint.js";
 import type { RelayClient } from "./session-relay.js";
@@ -28,6 +29,7 @@ interface Step {
   excludes?: string[];
   to?: string;
   spawnsChild?: boolean;
+  cwd?: string;
 }
 
 interface Scenario {
@@ -36,24 +38,21 @@ interface Scenario {
   steps: Step[];
 }
 
-/**
- * The app, not the Host, decides to start a child again before it sends a follow-up (the Host
- * only holds the command while that child starts, until step 2c moves the decision). These two
- * scenarios expect exactly that, and only their `spawnsChild` route expectations are skipped here;
- * `PickyAgentClientRouterTests` covers them (`sendRespawnsRetiredChildSessionFromCacheBeforeForwardingInput`
- * for the released child, `sendRespawnsExitedChildSessionBeforeForwardingInput` for the exited one).
- */
-const SKIPPED_SPAWNING_ROUTES = new Set([
+/** The Host starts a child again before it delivers a follow-up for a session whose child ended; these two scenarios expect that. */
+const RESPAWNING_SCENARIOS = [
   "released-child-respawns-on-follow-up",
   "exited-child-keeps-the-card-and-respawns-on-follow-up",
-]);
+];
+
+/** The launch values the app sent with its latest spawn request. */
+const LAUNCH = { piCodingAgentDir: "/tmp/pi-agent", archivedPickleAutoDelete: false };
 
 const root = new URL("../../../contracts/session-routing/", import.meta.url);
 const files = readdirSync(root).filter((name) => name.endsWith(".json")).sort();
 const scenarios: Scenario[] = files.map((file) => JSON.parse(readFileSync(new URL(file, root), "utf8")) as Scenario);
 
-const skipped: Array<{ scenario: string; step: number }> = [];
 const executedExpectations = new Map<string, number>();
+const spawningRoutes = new Map<string, number>();
 
 // MARK: Fake client
 
@@ -209,14 +208,16 @@ class Failure extends Error {}
 // MARK: World
 
 class World {
-  readonly topology = new FakeTopology();
+  readonly supervisor = new FakeSupervisor();
+  private lifecycle = new ChildLifecycle(this.supervisor);
   readonly network = new FakeNetwork();
   private endpoint?: SessionEndpoint;
   private endpointCount = 0;
   readonly client = new ScenarioClient(() => this.endpointOrThrow());
   private readonly daemons = new Map<string, ScenarioDaemon>();
   private readonly connectionStates = new WeakMap<FakeConnection, ConnectionState>();
-  private readonly generations = new Map<string, number>();
+  /** The folder each `spawnChild` step gave its session: where a respawn must start it again. */
+  private readonly cwds = new Map<string, string>();
   private nextPort = 1000;
   private commandCount = 0;
   private index = 0;
@@ -224,7 +225,14 @@ class World {
 
   constructor(private readonly scenario: Scenario) {
     this.addDaemon("primary");
-    this.topology.setPrimary(this.daemon("primary").process.port);
+    this.supervisor.setPrimary(this.daemon("primary").process.port);
+    this.supervisor.onChanged = () => this.endpoint?.topologyChanged();
+    // A spawn the Host asks for makes the fake process of that child, which still holds the session it held before.
+    this.supervisor.onSpawn = (request) => {
+      const daemon = this.addDaemon(`child:${request.sessionId}`, { keepSessions: true });
+      daemon.epoch = `${daemon.name}-e1`;
+      return daemon.process.port;
+    };
   }
 
   async run(): Promise<void> {
@@ -245,23 +253,28 @@ class World {
 
   private newEndpoint(): void {
     this.endpointCount += 1;
+    // A restarted Host starts with no memory of which children have reported their sessions.
+    this.lifecycle = new ChildLifecycle(this.supervisor);
+    this.lifecycle.onChange(() => this.endpoint?.topologyChanged());
     this.endpoint = new SessionEndpoint({
-      topology: this.topology,
+      topology: this.lifecycle,
       connector: this.network.connector,
       directory: new SessionDirectory(`host-epoch-${this.endpointCount}`),
       timing: { backoff: { initialMs: 0, maxMs: 0 } },
     });
   }
 
-  private addDaemon(name: string): ScenarioDaemon {
+  private addDaemon(name: string, options: { keepSessions?: boolean } = {}): ScenarioDaemon {
     const process = this.network.addDaemon(this.nextPort++);
     const existing = this.daemons.get(name);
     const daemon = existing ?? new ScenarioDaemon(name, process);
     if (existing) {
       existing.retired.push(existing.process);
       existing.process = process;
-      existing.sessions.clear();
-      existing.listed = undefined;
+      if (!options.keepSessions) {
+        existing.sessions.clear();
+        existing.listed = undefined;
+      }
       existing.registrations.length = 0;
     }
     this.daemons.set(name, daemon);
@@ -349,7 +362,7 @@ class World {
       case "update": this.updateStep(step); break;
       case "complete": this.completeStep(step); break;
       case "completeStale": this.completeStaleStep(step); break;
-      case "spawnChild": this.spawnChild(step.session as string); break;
+      case "spawnChild": this.spawnChild(step); break;
       case "releaseChild":
       case "childExits": this.childGone(step.session as string); break;
       case "reconnect": this.reconnect(step.daemon as string); break;
@@ -416,19 +429,19 @@ class World {
     connection.emit(this.completion(daemon, staleId, daemon.epoch, step.sessions ?? []));
   }
 
-  private spawnChild(sessionId: string): void {
+  /** The app spawns a child through the Host's `spawnPickleDaemon` command: it starts ready, and its session may be started again. */
+  private spawnChild(step: Step): void {
+    const sessionId = step.session as string;
     const name = `child:${sessionId}`;
-    const generation = (this.generations.get(sessionId) ?? 0) + 1;
-    this.generations.set(sessionId, generation);
     const daemon = this.addDaemon(name);
     daemon.epoch = `${name}-e1`;
-    this.topology.readyChild(sessionId, generation, daemon.process.port);
-    this.endpointOrThrow().topologyChanged();
+    const cwd = step.cwd ?? `/tmp/${sessionId}`;
+    this.cwds.set(sessionId, cwd);
+    this.supervisor.startReady({ sessionId, cwd, launch: LAUNCH }, daemon.process.port);
   }
 
   private childGone(sessionId: string): void {
-    this.topology.removeChild(sessionId);
-    this.endpointOrThrow().topologyChanged();
+    this.supervisor.exitChild(sessionId);
   }
 
   private reconnect(name: string): void {
@@ -457,10 +470,6 @@ class World {
   // MARK: Expectations
 
   private async expectation(step: Step): Promise<void> {
-    if (step.expect === "route" && step.spawnsChild && SKIPPED_SPAWNING_ROUTES.has(this.scenario.name)) {
-      skipped.push({ scenario: this.scenario.name, step: this.index + 1 });
-      return;
-    }
     executedExpectations.set(this.scenario.name, (executedExpectations.get(this.scenario.name) ?? 0) + 1);
     const visible = [...this.client.sessions.keys()].sort();
     switch (step.expect ?? "") {
@@ -486,8 +495,20 @@ class World {
   /** Sends a follow-up for the session and checks that only the expected daemon's current process received it. */
   private async expectRoute(step: Step): Promise<void> {
     const commandId = `scenario-follow-up-${(this.commandCount += 1)}`;
+    const spawnsBefore = this.supervisor.spawnRequests.length;
     this.client.send({ id: commandId, type: "followUp", sessionId: step.session, text: "scenario follow-up" });
     await this.network.quiesce({ timers: true });
+    // `spawnsChild` is part of the route: the Host started exactly one child for the follow-up, in the folder the session had, and no step without it starts one.
+    const spawned = this.supervisor.spawnRequests.slice(spawnsBefore);
+    if (step.spawnsChild) {
+      spawningRoutes.set(this.scenario.name, (spawningRoutes.get(this.scenario.name) ?? 0) + 1);
+      const expected = [{ sessionId: step.session, cwd: this.cwds.get(step.session as string) }];
+      if (JSON.stringify(spawned.map(({ sessionId, cwd }) => ({ sessionId, cwd }))) !== JSON.stringify(expected)) {
+        throw new Failure(`${this.context}: the Host started [${JSON.stringify(spawned)}], expected exactly ${JSON.stringify(expected)}`);
+      }
+    } else if (spawned.length > 0) {
+      throw new Failure(`${this.context}: the Host started a child ${JSON.stringify(spawned)} for a route that spawns none`);
+    }
     const recipients: string[] = [];
     for (const daemon of this.daemons.values()) {
       for (const process of daemon.allProcesses()) {
@@ -505,7 +526,7 @@ class World {
 describe("Host session routing scenarios", () => {
   it("finds the pinned scenarios and the two spawn-on-follow-up names", () => {
     expect(scenarios.length).toBeGreaterThanOrEqual(14);
-    for (const name of SKIPPED_SPAWNING_ROUTES) {
+    for (const name of RESPAWNING_SCENARIOS) {
       const scenario = scenarios.find((candidate) => candidate.name === name);
       expect(scenario, `scenario ${name} must still exist`).toBeDefined();
       expect(scenario?.steps.some((step) => step.expect === "route" && step.spawnsChild === true)).toBe(true);
@@ -518,13 +539,11 @@ describe("Host session routing scenarios", () => {
     });
   }
 
-  it("skipped only the spawning route expectations of the two named scenarios", () => {
-    expect(new Set(skipped.map((entry) => entry.scenario))).toEqual(SKIPPED_SPAWNING_ROUTES);
-    for (const entry of skipped) {
-      const step = scenarios.find((scenario) => scenario.name === entry.scenario)?.steps[entry.step - 1];
-      expect(step?.expect).toBe("route");
-      expect(step?.spawnsChild).toBe(true);
+  it("ran every route expectation, including the two that start a child", () => {
+    expect(new Set(spawningRoutes.keys())).toEqual(new Set(RESPAWNING_SCENARIOS));
+    for (const scenario of scenarios) {
+      const expectations = scenario.steps.filter((step) => step.expect !== undefined).length;
+      expect(executedExpectations.get(scenario.name) ?? 0, scenario.name).toBe(expectations);
     }
-    console.info(`Host runner skipped: ${JSON.stringify(skipped)}; expectations run per scenario: ${JSON.stringify(Object.fromEntries(executedExpectations))}`);
   });
 });

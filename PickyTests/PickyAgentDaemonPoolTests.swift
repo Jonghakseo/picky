@@ -20,7 +20,6 @@ private func makePool(
     root: URL,
     spawner: StubChildDaemonSpawner,
     spawnTimeout: TimeInterval = 5,
-    retiringExitWait: TimeInterval = 15,
     environment: [String: String] = ["PATH": "/usr/bin"],
     settingsProvider: @escaping () -> PickySettings = { PickySettings.defaults() }
 ) -> PickyAgentDaemonPool {
@@ -31,8 +30,7 @@ private func makePool(
             spawnTimeout: spawnTimeout,
             environment: environment,
             bundleResourceURL: nil,
-            settingsProvider: settingsProvider,
-            retiringExitWait: retiringExitWait
+            settingsProvider: settingsProvider
         ),
         factory: spawner
     )
@@ -278,28 +276,23 @@ struct PickyAgentDaemonPoolTests {
         #expect(await pool.awaitChildProcessExit(sessionId: "answered", timeout: 2))
     }
 
-    @Test func respawnWaitsForTheReleasedChildOfTheSameSessionToExit() async throws {
+    @Test func releasingAChildTheHostStartedAgainEndsIt() async throws {
+        // The Host starts a Pickle's child again when a command needs it, so a child can run that the pool never spawned.
         let spawner = StubChildDaemonSpawner()
         let pool = makePool(root: tempRoot(), spawner: spawner)
         let first = Task { try await pool.spawnChild(sessionId: "again", cwd: "/tmp") }
         let firstRunner = try await spawner.waitForRunner(sessionId: "again")
         firstRunner.emitReady()
         _ = try await first.value
+        // The first child exits and the Host starts generation 2 on its own.
+        spawner.reconnectHost(replaced: ["again"])
+        let hostStarted = try #require(spawner.allRunners.last)
+        #expect(hostStarted !== firstRunner)
+        try await waitUntil { pool.endpoint(for: "again") == nil }
+
         pool.terminateChild(sessionId: "again")
-        try await waitUntil { firstRunner.terminationCount == 1 }
-
-        let second = Task { try await pool.spawnChild(sessionId: "again", cwd: "/tmp") }
-        // The Host allows one live daemon per session, so the second spawn is not sent yet.
-        try await Task.sleep(nanoseconds: 100_000_000)
-        #expect(spawner.allRunners.count == 1)
-
-        firstRunner.emitTermination(exitCode: 0)
-        try await waitUntil { spawner.allRunners.count == 2 }
-        let secondRunner = try #require(spawner.allRunners.last)
-        #expect(secondRunner !== firstRunner)
-        secondRunner.emitReady()
-        _ = try await second.value
-        #expect(pool.endpoint(for: "again") != nil)
+        try await waitUntil { hostStarted.terminationCount == 1 }
+        #expect(firstRunner.terminationCount == 0)
     }
 
     @Test func terminateAllChildrenAsksTheHostToReleaseEachOne() async throws {

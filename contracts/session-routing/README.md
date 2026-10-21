@@ -1,15 +1,16 @@
 # Session routing scenarios
 
-Step 2 of `docs/multi-platform-plan.md` moves daemon lifecycle, session ownership, and projection
-fan-in from the Mac app (`PickyAgentClientRouter`, `PickyProjectionOwnershipLedger`,
-`PickyAgentDaemonPool`) into the TypeScript Host. These scenarios pin what a user sees while that
-happens: which sessions the session list shows, which daemon's state a card shows, and which daemon a
-follow-up reaches. They describe outcomes, not ledger internals, so the Swift router passes them today
-and the Host must pass the same files later.
+Step 2 of `docs/multi-platform-plan.md` moved daemon lifecycle, session ownership, and projection
+fan-in from the Mac app into the TypeScript Host. These scenarios pin what a user sees through that
+move: which sessions the session list shows, which daemon's state a card shows, and which daemon a
+follow-up reaches. They describe outcomes, not routing internals, so they outlive the code that
+implements them.
 
-Runners: `PickyTests/PickySessionRoutingScenarioTests.swift` (the current Swift router) and
-`agentd/src/domain/session-routing-scenarios.test.ts` (the file format; the Host runner joins it in
-step 2).
+Runners: `agentd/src/host/session-routing-scenarios.test.ts` plays them against the Host's session
+endpoint, the routing the Mac app and the gateway use. `agentd/src/domain/session-routing-scenarios.test.ts`
+pins the file format. The Swift runner that played them against the app's old multi-connection
+router (`PickySessionRoutingScenarioTests`) is retired: since step 2d-2b-2 the app has one connection
+to the Host, so its router has no ownership rules of its own left to run them against.
 
 ## Daemons
 
@@ -56,4 +57,4 @@ Each step is an object with `do` or `expect`.
 - A fake daemon holds the sessions it listed in its latest accepted `complete` step (before any, the sessions it sent snapshots for), each at its latest title, status, and revision. It answers a recovery request with a snapshot of that session. It answers a registration itself (snapshots of what it holds, then a completion) unless the scenario's next step that is not an `expect` is a `snapshot`, `complete`, or `completeStale` for that daemon. That one rule covers registrations after `start`, `reconnect`, `spawnChild`, and `restart`, and the ones the Host causes itself (an upstream reconnect, or the 4000 close). After `disconnect D`, the fake D accepts the Host's reconnect as soon as it is attempted.
 - `expect visible` and `expect title` read the client's folded state. `expect route`: the client sends `followUp` and the runner checks which fake daemon received it, and that no other did.
 
-Until the Host respawns children (step 2d-2), the runner skips `route` expectations with `spawnsChild: true` in exactly two scenarios, named in the runner: `released-child-respawns-on-follow-up` and `exited-child-keeps-the-card-and-respawns-on-follow-up`. Every other expectation in every scenario runs.
+The runner skips `route` expectations with `spawnsChild: true` in exactly two scenarios, named in the runner: `released-child-respawns-on-follow-up` and `exited-child-keeps-the-card-and-respawns-on-follow-up`. The app decides to start a child again before it sends a follow-up (the Host holds the command while that child starts), until step 2c moves the decision into the Host. `PickyTests/PickyAgentClientRouterTests.swift` covers both routes: `sendRespawnsRetiredChildSessionFromCacheBeforeForwardingInput` (released child) and `sendRespawnsExitedChildSessionBeforeForwardingInput` (exited child). Every other expectation in every scenario runs.

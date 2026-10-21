@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChildEnvironment } from "./environment.js";
+import { buildChildEnvironment, resolveHostPort } from "./environment.js";
 
 /** What the app builds for the primary (`applyPrimaryEnvironment` + `baseLaunchEnvironment`). */
 const primaryEnvironment: NodeJS.ProcessEnv = {
@@ -86,5 +86,24 @@ describe("child environment", () => {
     const { PATH: _path, ...withoutPath } = primaryEnvironment;
     const env = buildChildEnvironment(withoutPath, { sessionId: "s", cwd: "/w", launch });
     expect(env.PATH).toBe("/Users/me/.pi/agent/bin");
+  });
+});
+
+describe("resolveHostPort", () => {
+  it("listens where clients always connected: the configured daemon port, unless a Host port is set", () => {
+    expect(resolveHostPort({ PICKY_AGENTD_PORT: "17631" })).toBe(17631);
+    expect(resolveHostPort({ PICKY_AGENTD_PORT: "17631", PICKY_HOST_PORT: "0" })).toBe(0);
+    expect(resolveHostPort({ PICKY_AGENTD_PORT: "17631", PICKY_HOST_PORT: "18000" })).toBe(18000);
+  });
+
+  it("takes a free port when neither is set or the Host one is blank", () => {
+    expect(resolveHostPort({})).toBe(0);
+    expect(resolveHostPort({ PICKY_HOST_PORT: "  ", PICKY_AGENTD_PORT: " " })).toBe(0);
+    expect(resolveHostPort({ PICKY_HOST_PORT: " ", PICKY_AGENTD_PORT: "17631" })).toBe(17631);
+  });
+
+  it("names the variable that is malformed", () => {
+    expect(() => resolveHostPort({ PICKY_AGENTD_PORT: "abc" })).toThrow(/Invalid PICKY_AGENTD_PORT/);
+    expect(() => resolveHostPort({ PICKY_HOST_PORT: "70000", PICKY_AGENTD_PORT: "17631" })).toThrow(/Invalid PICKY_HOST_PORT/);
   });
 });

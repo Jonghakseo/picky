@@ -830,8 +830,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         hudSessionViewModel.onSessionProjectionStorageChanged = { [weak router] in
             router?.sessionProjectionStorageDidChange()
         }
-        router.onSessionProjectionSnapshotReceived = { [weak self] isPrimary in
-            self?.hudSessionViewModel.handleSessionProjectionSnapshotReceived(isPrimary: isPrimary)
+        router.onSessionProjectionSnapshotReceived = { [weak self] in
+            self?.hudSessionViewModel.handleSessionProjectionSnapshotReceived()
         }
         router.dockGroupsProvider = { [weak self] in
             guard let self else { return [] }

@@ -1,8 +1,8 @@
 /**
  * `pnpm --dir agentd run dev:remote` (docs/remote-pwa-implementation.md 5).
  *
- * Starts a throwaway stack: a Host (mock runtime, its primary on its own port and
- * temp app support dir), the gateway on 17741 with its own temp data dir, and a
+ * Starts a throwaway stack: a Host (mock runtime, listening on the daemon port with its
+ * primary on a free port behind it, and a temp app support dir), the gateway on 17741 with its own temp data dir, and a
  * stand-in hub. It never reads or writes `~/Library/Application Support/Picky` and never
  * connects to 17631 or 17640, so the user's running Picky is untouched.
  *
@@ -81,7 +81,7 @@ const host = await startDevHost({
   packageRoot,
   token: daemonToken,
   supportDir: daemonSupportDir,
-  primaryPort: daemonPort,
+  hostPort: daemonPort,
   cwd: packageRoot,
   print,
 });
@@ -127,7 +127,7 @@ print("");
 print("  ready");
 print(`    open:         ${publicUrl}`);
 print(`    pairing code: ${gateway.core.pairing.current()?.display ?? "(none; the stand-in hub will print a new one)"}`);
-print(`    host:         ${host.url} (primary on 127.0.0.1:${host.primaryPort}, mock runtime)`);
+print(`    host:         ${host.url} (primary on 127.0.0.1:${host.primaryPort} behind it, mock runtime)`);
 if (!(await exists(gatewayConfig.webRoot))) {
   // The gateway answers 503 for `/` until the PWA is built, which looks like a
   // broken harness unless it says what to run.

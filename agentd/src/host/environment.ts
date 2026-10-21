@@ -72,3 +72,17 @@ export function withPiBinFirst(pathValue: string | undefined, launchTimeAgentDir
     .filter((entry) => entry !== next && entry !== previous);
   return [next, ...rest].join(path.delimiter);
 }
+
+/**
+ * The port the Host listens on: `PICKY_HOST_PORT` when set (tests), otherwise the port the app has
+ * always configured for the daemon (`PICKY_AGENTD_PORT`, 17631), otherwise a free one. Clients keep
+ * connecting where they always did; the primary binds its own free port behind the Host.
+ */
+export function resolveHostPort(env: NodeJS.ProcessEnv): number {
+  const named = (["PICKY_HOST_PORT", "PICKY_AGENTD_PORT"] as const)
+    .map((name) => ({ name, value: env[name]?.trim() }))
+    .find((candidate) => candidate.value);
+  if (!named?.value) return 0;
+  if (!/^[0-9]+$/.test(named.value) || Number(named.value) > 65535) throw new Error(`Invalid ${named.name}: ${JSON.stringify(env[named.name])}`);
+  return Number(named.value);
+}

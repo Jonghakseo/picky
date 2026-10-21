@@ -236,18 +236,19 @@ describe("unexpected child exits", () => {
 });
 
 describe("the primary", () => {
-  it("runs with the Host's environment plus the ready fd, and is recorded at once with the port it was told", () => {
+  it("runs with the Host's environment plus the ready fd but binds a free port, and is recorded at once without one", () => {
     const h = harness();
     h.supervisor.startPrimary();
     const primary = h.launcher.spawned[0] as FakeDaemonProcess;
-    expect(primary.env).toEqual({ ...baseEnvironment, PICKY_AGENTD_READY_FD: "3" });
-    expect(lastSnapshot(h).primary).toEqual({ pid: primary.pid, port: 17631, ready: false });
+    // The configured port (17631) belongs to the Host, which clients connect to.
+    expect(primary.env).toEqual({ ...baseEnvironment, PICKY_AGENTD_PORT: "0", PICKY_AGENTD_READY_FD: "3" });
+    expect(lastSnapshot(h).primary).toEqual({ pid: primary.pid, ready: false });
     expect(lastSnapshot(h).parentPid).toBe(2);
     // Not listed as running until it says so.
     expect(h.supervisor.list().primary).toBeUndefined();
-    primary.ready(17631);
-    expect(h.supervisor.list().primary).toEqual({ pid: primary.pid, port: 17631 });
-    expect(lastSnapshot(h).primary).toEqual({ pid: primary.pid, port: 17631, ready: true });
+    primary.ready(53011);
+    expect(h.supervisor.list().primary).toEqual({ pid: primary.pid, port: 53011 });
+    expect(lastSnapshot(h).primary).toEqual({ pid: primary.pid, port: 53011, ready: true });
     // It prints its own ready line to the Host's stdout, so the Host announces nothing.
     expect(h.announced).toEqual([]);
   });

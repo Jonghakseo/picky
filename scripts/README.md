@@ -129,10 +129,11 @@ After packaging, run the signed app against the bundled daemon in mock mode:
 env PICKY_AGENTD_RUNTIME=mock build/package/export/Picky.app/Contents/MacOS/Picky
 ```
 
-Expected daemon log:
+Expected daemon log (the Host holds 17631; the primary binds a random port):
 
 ```text
-picky-agentd listening on 127.0.0.1:17631
+picky-host listening on 127.0.0.1:17631
+picky-agentd listening on 127.0.0.1:<random port>
 ```
 
 ## `dmg/` — styled installer DMG

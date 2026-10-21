@@ -31,11 +31,16 @@ Pi interprets intent and chooses skills, extensions, MCPs, and tools.
 ```text
 Picky.app (SwiftUI/AppKit)
   - menu bar app, push-to-talk, context capture, HUD, settings
-  - WebSocket client + child-process daemon launcher
+  - WebSocket client + Host launcher
         |
         | local WebSocket protocol, default 127.0.0.1:17631
         v
-picky-agentd (Node/TypeScript)
+Host (agentd/src/host, Node/TypeScript, no Pi SDK)
+  - starts, records, and adopts the daemons; relays them as one daemon
+        |
+        | one WebSocket link per daemon, random ports
+        v
+picky-agentd (Node/TypeScript): the primary and one child per manual Pickle
   - command/event transport, session supervision, Pi SDK runtime adapter
   - main-agent Tasks with Picky-owned RPC workers
   - metadata, artifacts, reports, extension UI bridge
@@ -46,7 +51,7 @@ local Pi environment
   - ~/.pi/agent settings, skills, extensions, MCP bridge, tools, memory
 ```
 
-`picky-agentd` runs as a child process of `Picky.app`. The primary daemon owns the fixed port, the main agent, and its Task service. Each Task runs in a Picky-owned RPC worker using the bundled Pi CLI; it is not a Pickle or a separate daemon. Each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. Ownership of session projections across those connections is decided by `PickyProjectionOwnershipLedger`; see `docs/per-pickle-daemon-topology.md`. The primary writes connection info under Picky app support so Pi extensions can discover it.
+`picky-agentd` runs under the Host, which `Picky.app` launches. The Host owns the fixed port. The primary daemon owns the main agent and its Task service. Each Task runs in a Picky-owned RPC worker using the bundled Pi CLI; it is not a Pickle or a separate daemon. Each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. The Host decides which daemon owns each session and sends every command to it (`agentd/src/host/session-directory.ts`, `command-routing.ts`); see `docs/per-pickle-daemon-topology.md`. The primary writes connection info with its own port under Picky app support so Pi extensions and the CLI can discover it.
 
 ### Optional remote control surface
 
@@ -54,7 +59,7 @@ local Pi environment
 Phone PWA
   -> user's Tailscale Serve or Cloudflare Tunnel
   -> local gateway
-       -> primary / child agentd: session projections and session commands
+       -> Host session endpoint: session projections and session commands, relayed to the primary and child agentd
        -> Picky.app remote hub: app-owned actions and desktop metadata
 ```
 
@@ -200,7 +205,7 @@ Picky/
     PickySessionArchive.swift            archive helpers
     PickyTerminalOverlay.swift           shared SwiftTerm view/process adapters and resume command builder
     Dock/PickyDockLayout.swift           persisted dock layout model (groups, entries, colors)
-    Projection/                          v2 session projection stores and ownership ledger
+    Projection/                          v2 session projection stores and bootstrap tracker
 ```
 
 ## 6. picky-agentd responsibility map
@@ -365,7 +370,7 @@ Runtime smoke for a packaged app requires explicit user permission to launch or 
 PICKY_AGENTD_RUNTIME=mock PICKY_AGENTD_ROOT="$PWD/agentd" build/package/export/Picky.app/Contents/MacOS/Picky
 ```
 
-Expected: `picky-agentd listening on 127.0.0.1:17631`; quitting the app closes the daemon/port.
+Expected: `picky-host listening on 127.0.0.1:17631`, then the primary's `picky-agentd listening on 127.0.0.1:<random port>`; quitting the app closes the Host, its daemons, and the port.
 
 ## 11. Maintenance and refactoring rules
 

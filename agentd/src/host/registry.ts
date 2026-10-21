@@ -11,10 +11,10 @@ const PositiveInt = z.number().int().positive();
 
 /**
  * Every daemon is recorded as soon as its process exists, so a Host that dies mid-start leaves a
- * trace the next Host can act on. A primary records the port it was told to bind and whether it
- * ever reported ready; a child has no port until it did.
+ * trace the next Host can act on. A primary and a child have no port until they reported ready (each
+ * binds a free one: the Host owns the port clients know), and a primary records whether it did.
  */
-export const PrimaryEntrySchema = z.object({ role: z.literal("primary"), pid: PositiveInt, port: PositiveInt, ready: z.boolean() });
+export const PrimaryEntrySchema = z.object({ role: z.literal("primary"), pid: PositiveInt, port: PositiveInt.optional(), ready: z.boolean() });
 export const ChildEntrySchema = z.object({
   role: z.literal("child"),
   sessionId: z.string().min(1),
@@ -26,11 +26,11 @@ export const ChildEntrySchema = z.object({
 export type PrimaryEntry = z.infer<typeof PrimaryEntrySchema>;
 export type ChildEntry = z.infer<typeof ChildEntrySchema>;
 export type RegistryEntry = PrimaryEntry | ChildEntry;
-/** An entry that can be probed and adopted: a primary, or a child that reported its port. */
-export type AdoptableEntry = PrimaryEntry | (ChildEntry & { port: number });
+/** An entry that can be probed and adopted: a daemon that reported its port. */
+export type AdoptableEntry = (PrimaryEntry & { port: number }) | (ChildEntry & { port: number });
 
 export function isAdoptable(entry: RegistryEntry): entry is AdoptableEntry {
-  return entry.role === "primary" || entry.port !== undefined;
+  return entry.port !== undefined;
 }
 
 const RegistryFileSchema = z.object({

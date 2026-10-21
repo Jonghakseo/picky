@@ -59,6 +59,12 @@ describe("adoption decision", () => {
       expect(decideAdoption(unreadyPrimary, { pidAlive: true, isDaemonProcess: true }, context)).toMatchObject({ action: "terminate", reason: "never-ready" });
     });
 
+    it("terminates a primary recorded without a port, which never got to report one, when its pid is verifiably ours", () => {
+      const noPort: PrimaryEntry = { role: "primary", pid: 10, ready: false };
+      expect(decideAdoption(noPort, { pidAlive: true, isDaemonProcess: true }, context)).toEqual({ action: "terminate", entry: noPort, reason: "never-ready" });
+      expect(decideAdoption(noPort, { pidAlive: true, isDaemonProcess: false }, context)).toMatchObject({ action: "drop", reason: "unverified" });
+    });
+
     it("never terminates a primary that was ready, or one it cannot verify", () => {
       expect(decideAdoption(primary, { pidAlive: true, isDaemonProcess: true }, context)).toMatchObject({ action: "drop", reason: "unverified" });
       expect(decideAdoption(unreadyPrimary, { pidAlive: true, isDaemonProcess: false }, context)).toMatchObject({ action: "drop", reason: "unverified" });

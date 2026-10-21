@@ -103,7 +103,7 @@ interface ChildRecord {
 
 interface PrimaryRecord {
   process: DaemonProcess;
-  /** The port it was told to bind until it reports ready, then the port it bound. */
+  /** The port it bound, known once it reports ready. */
   port?: number;
   ready: boolean;
   stopping: boolean;
@@ -140,15 +140,15 @@ export class HostSupervisor {
   // MARK: Primary
 
   /**
-   * Spawns the primary with the Host's own environment (plus the ready fd). It is recorded at once
-   * with the port it was told to bind; it prints its own ready line to the Host's stdout.
+   * Spawns the primary with the Host's own environment (plus the ready fd), except that it binds a
+   * free port: the port the app configured belongs to the Host, which is what clients connect to.
+   * It is recorded at once, without a port until it reports ready, and prints its own ready line to
+   * the Host's stdout.
    */
   startPrimary(): void {
     if (this.primary) return;
-    const processHandle = this.options.launcher.spawn({ env: this.daemonEnvironment(this.options.baseEnvironment) });
+    const processHandle = this.options.launcher.spawn({ env: this.daemonEnvironment({ ...this.options.baseEnvironment, PICKY_AGENTD_PORT: "0" }) });
     const record = this.trackPrimary(processHandle);
-    const toldPort = parsePort(this.options.baseEnvironment.PICKY_AGENTD_PORT);
-    if (toldPort !== undefined) record.port = toldPort;
     processHandle.onReady((port) => {
       record.port = port;
       record.ready = true;
@@ -424,7 +424,7 @@ export class HostSupervisor {
     const state: RegistryState = {
       hostPid: this.options.hostPid,
       parentPid: this.options.parentPid,
-      ...(this.primary?.port !== undefined ? { primary: { pid: this.primary.process.pid, port: this.primary.port, ready: this.primary.ready } } : {}),
+      ...(this.primary ? { primary: { pid: this.primary.process.pid, ...(this.primary.port !== undefined ? { port: this.primary.port } : {}), ready: this.primary.ready } } : {}),
       // A child is recorded from the moment its process exists, and stays recorded while it is being
       // stopped, until it is really gone: if the Host dies meanwhile, the next one can still find it.
       children: [...this.children.values()].map((record) => ({
@@ -442,11 +442,4 @@ export class HostSupervisor {
       this.options.log?.("registry write failed", { error: error instanceof Error ? error.message : String(error) });
     }
   }
-}
-
-function parsePort(value: string | undefined): number | undefined {
-  const trimmed = value?.trim();
-  if (!trimmed || !/^[0-9]+$/.test(trimmed)) return undefined;
-  const port = Number(trimmed);
-  return port > 0 && port <= 65535 ? port : undefined;
 }

@@ -2,18 +2,20 @@
 //  PickyHostIntegrationTests.swift
 //  PickyTests
 //
-//  The only test that runs the real Host with real daemons under the app's own launcher. Everything
-//  else about the Host uses fakes on one side or the other, so the pieces that only exist between
-//  the app and Node (the entry the launcher runs, the endpoint line, the bearer token, the spawn and
-//  release round trip, and the shutdown inside the 2 s the app allows) are unproven there.
+//  The only test that runs the real Host with real daemons under the app's own launcher, and the app's
+//  production router and client against it. Everything else about the Host uses fakes on one side or
+//  the other, so the pieces that only exist between the app and Node (the entry the launcher runs, the
+//  endpoint line, the bearer token, the one connection to the Host's session endpoint, creating a
+//  Pickle and following it up through that connection, the spawn and release round trip, and the
+//  shutdown inside the 2 s the app allows) are unproven there.
 //
 //  Opt-in, because it spawns Node (through pnpm and tsx) and binds ports:
 //
 //    TEST_RUNNER_PICKY_HOST_INTEGRATION=1 xcodebuild ... test \
 //      -only-testing:PickyTests/PickyHostIntegrationTests
 //
-//  It never touches the user's Picky: a free primary port (never 17631 or 17640), the mock runtime,
-//  and a throwaway application support directory.
+//  It never touches the user's Picky: a free port for the Host (never 17631 or 17640), the mock
+//  runtime, and a throwaway application support directory.
 //
 
 import Darwin
@@ -133,15 +135,23 @@ private final class LineRecorder {
 }
 
 @MainActor
+private final class IntegrationArchiveStore: PickySessionArchiveStoring {
+    var archivedSessionIDs = Set<String>()
+    var manuallyArchivedSessionIDs = Set<String>()
+}
+
+@MainActor
 @Suite(.serialized)
 struct PickyHostIntegrationTests {
     @Test(.enabled(if: HostIntegrationSwitch.isEnabled), .timeLimit(.minutes(3)))
-    func theLauncherRunsTheHostWhichSpawnsAndReleasesAChildAndLeavesNothingBehind() async throws {
+    func theAppTalksOnlyToTheHostWhichRoutesCreationFollowUpAndReleaseAndLeavesNothingBehind() async throws {
         let agentdRoot = HostIntegrationSupport.repositoryRoot().appendingPathComponent("agentd", isDirectory: true)
         let hostEntry = agentdRoot.appendingPathComponent("src/host/index.ts")
         try #require(FileManager.default.fileExists(atPath: hostEntry.path), "Missing \(hostEntry.path)")
 
-        let primaryPort = try #require(HostIntegrationSupport.freeLoopbackPort(), "No free loopback port")
+        // The port the app has always configured for the daemon: the Host listens here, and the
+        // primary binds a free port of its own behind it.
+        let configuredPort = try #require(HostIntegrationSupport.freeLoopbackPort(), "No free loopback port")
         let appSupportRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("picky-host-integration-\(UUID().uuidString)", isDirectory: true)
         let piAgentDir = appSupportRoot.appendingPathComponent("pi-agent", isDirectory: true)
@@ -155,12 +165,11 @@ struct PickyHostIntegrationTests {
         var environment = ProcessInfo.processInfo.environment
         environment["PICKY_AGENTD_ROOT"] = agentdRoot.path
         environment["PICKY_AGENTD_RUNTIME"] = "mock"
-        environment["PICKY_HOST_PORT"] = "0"
-        environment.removeValue(forKey: "PICKY_AGENTD_PORT")
+        environment.removeValue(forKey: "PICKY_HOST_PORT")
         environment["PATH"] = PickyAgentDaemonConfiguration.augmentedExecutablePATH(from: environment)
         let token = UUID().uuidString
         var configuration = PickyAgentDaemonConfiguration.development(
-            port: primaryPort,
+            port: configuredPort,
             token: token,
             appSupportRoot: appSupportRoot,
             defaultCwd: childCwd.path,
@@ -178,8 +187,38 @@ struct PickyHostIntegrationTests {
             stdoutLineObserver: { recorder.record($0) }
         )
         let hostClient = PickyHostClient(configuration: PickyHostClient.Configuration(token: token))
+        // The production stack: one client to the Host's session endpoint under the router, a pool that
+        // asks the Host for children, and the view model the HUD uses, over isolated stores.
+        let agentClient = WebSocketPickyAgentClient(configuration: .init(port: configuredPort, token: token))
+        let pool = PickyAgentDaemonPool(
+            configuration: PickyAgentDaemonPool.Configuration(
+                token: token,
+                appSupportRoot: appSupportRoot,
+                environment: environment,
+                bundleResourceURL: nil
+            ),
+            factory: PickyHostChildSpawner(client: hostClient)
+        )
+        let router = PickyAgentClientRouter(primaryClient: agentClient, pool: pool, supportsSessionProjectionV2: true)
+        let storage = PickyRegistrySessionProjectionStorage()
+        let viewModel = PickySessionListViewModel(
+            client: router,
+            notificationCenter: PickyNoopNotificationCenter(),
+            archiveStore: IntegrationArchiveStore(),
+            manualPickleChildSpawner: router,
+            childSessionReleaser: router,
+            projectionOwnerReconnector: router,
+            sessionProjectionStorage: storage,
+            pickleRuntimeDefaultsStore: PickySettingsStore(appSupportRoot: appSupportRoot)
+        )
+        router.pickleSessionSummariesProvider = { viewModel.pickleSessionSummariesForCLI() }
+        viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
+        var completions: [Set<String>] = []
+        router.onSessionProjectionBootstrapCompletion = { completions.append($0) }
+
         var recorded: HostIntegrationSupport.RecordedProcesses?
         defer {
+            viewModel.stop()
             hostClient.stop()
             launcher.stopAndWaitForExit()
             // Safety net: never leave a process of this test behind, whatever failed above.
@@ -192,67 +231,65 @@ struct PickyHostIntegrationTests {
             try? FileManager.default.removeItem(at: appSupportRoot)
         }
 
-        // 1. The Host starts, tells the launcher where it listens, and starts the primary.
+        // 1. The Host starts on the configured port, tells the launcher, and starts the primary on another.
         launcher.start()
         try await waitUntil("the Host publishes its endpoint", timeout: 90) { launcher.hostEndpoint != nil }
         let endpoint = try #require(launcher.hostEndpoint)
-        try await waitUntil("the primary reports it is listening on \(primaryPort)", timeout: 90) {
-            recorder.lines.contains("picky-agentd listening on 127.0.0.1:\(primaryPort)")
+        #expect(endpoint.port == configuredPort, "clients keep connecting where they always did")
+        try await waitUntil("the primary reports it is listening", timeout: 90) {
+            recorder.lines.contains { $0.hasPrefix("picky-agentd listening on 127.0.0.1:") }
         }
-        let hostLine = try #require(recorder.lines.firstIndex(of: "picky-host listening on 127.0.0.1:\(endpoint.port)"))
-        let primaryLine = try #require(recorder.lines.firstIndex(of: "picky-agentd listening on 127.0.0.1:\(primaryPort)"))
-        #expect(hostLine < primaryLine, "the Host announces itself before the primary's ready line")
+        let primaryLine = try #require(recorder.lines.first { $0.hasPrefix("picky-agentd listening on 127.0.0.1:") })
+        let primaryPort = try #require(Int(primaryLine.split(separator: ":").last ?? ""))
+        #expect(primaryPort != configuredPort)
+        let hostIndex = try #require(recorder.lines.firstIndex(of: "picky-host listening on 127.0.0.1:\(configuredPort)"))
+        let primaryIndex = try #require(recorder.lines.firstIndex(of: primaryLine))
+        #expect(hostIndex < primaryIndex, "the Host announces itself before the primary's ready line")
         #expect(HostIntegrationSupport.portAcceptsConnections(primaryPort))
 
-        // 2. The production Host client connects with the shared token and spawns a child.
+        // 2. The router registers once on the Host's session endpoint and sees the bootstrap completion.
         hostClient.setEndpoint(endpoint)
-        let spawned = try await hostClient.spawnPickleDaemon(
-            sessionId: "integration-pickle",
-            cwd: childCwd.path,
-            launch: PickyChildDaemonLaunch(piCodingAgentDir: piAgentDir.path, archivedPickleAutoDelete: false)
-        )
-        #expect(spawned.sessionId == "integration-pickle")
-        #expect(spawned.generation == 1)
-        #expect(spawned.port != primaryPort)
-        #expect(HostIntegrationSupport.portAcceptsConnections(spawned.port))
-        let listed = try await hostClient.listPickleDaemons()
-        #expect(listed.primary?.port == primaryPort)
-        #expect(listed.children.map(\.sessionId) == ["integration-pickle"])
+        viewModel.start()
+        try await waitUntil("the app registers and the Host completes the bootstrap", timeout: 60) { !completions.isEmpty }
+        #expect(completions.first == [])
+        #expect(!viewModel.isLoadingInitialSessionSnapshot)
 
-        // 3. The child is a real daemon: connecting to it yields its hello.
-        let child = WebSocketPickyAgentClient(configuration: .init(port: spawned.port, token: token))
-        await child.connect()
-        var sawHello = false
-        let helloDeadline = Date().addingTimeInterval(30)
-        helloLoop: for await event in child.events {
-            if case .protocolEvent(let envelope) = event, case .hello = envelope.event {
-                sawHello = true
-                break helloLoop
-            }
-            if Date() > helloDeadline { break }
+        // 3. Create a Pickle the way the HUD does: spawn its child through the Host, then send
+        // `createEmptyPickleSession` through the same Host client.
+        let sessionID = try await viewModel.createEmptyPickleSession(cwd: childCwd.path)
+        try await waitUntil("the new Pickle appears in the list", timeout: 60) {
+            viewModel.sessions.contains { $0.id == sessionID }
         }
-        child.disconnect()
-        #expect(sawHello, "the child daemon never said hello")
-
         recorded = HostIntegrationSupport.recordedProcesses(appSupportRoot: appSupportRoot)
         let processes = try #require(recorded, "the Host wrote no registry")
-        let childPid = try #require(processes.children["integration-pickle"])
+        let childPid = try #require(processes.children[sessionID])
         let primaryPid = try #require(processes.primary)
         #expect(HostIntegrationSupport.isAlive(processes.host))
         #expect(HostIntegrationSupport.isAlive(childPid))
         #expect(HostIntegrationSupport.isAlive(primaryPid))
+        let listed = try await hostClient.listPickleDaemons()
+        #expect(listed.primary?.port == primaryPort)
+        #expect(listed.children.map(\.sessionId) == [sessionID])
+        let initial = try #require(viewModel.sessions.first { $0.id == sessionID })
 
-        // 4. Releasing answers once the process is really gone.
-        var exits: [PickyHostDaemonExitedEvent] = []
-        hostClient.onChildExited = { exits.append($0) }
-        try await hostClient.releasePickleDaemon(sessionId: "integration-pickle", generation: spawned.generation)
-        #expect(!HostIntegrationSupport.isAlive(childPid))
-        #expect(!HostIntegrationSupport.portAcceptsConnections(spawned.port))
-        try await waitUntil("the Host reports the requested exit", timeout: 10) { !exits.isEmpty }
-        #expect(exits.first?.sessionId == "integration-pickle")
-        #expect(exits.first?.requested == true)
+        // 4. A follow-up goes out on the same connection; only the Pickle's own daemon can answer it, so
+        // its projection changing proves the Host routed it there.
+        try await viewModel.followUp(text: "integration follow-up", sessionID: sessionID)
+        try await waitUntil("the follow-up changes the Pickle's projection", timeout: 60) {
+            guard let card = viewModel.sessions.first(where: { $0.id == sessionID }) else { return false }
+            return card.status != initial.status || card.messages.count > initial.messages.count
+        }
 
-        // 5. Stopping the launcher stops the Host and everything it started, inside the app's 2 s.
+        // 5. Releasing the child stops that daemon only: the connection and the card stay.
+        router.releaseChild(sessionId: sessionID)
+        try await waitUntil("the child process is gone", timeout: 30) { !HostIntegrationSupport.isAlive(childPid) }
+        try await waitUntil("the Host has answered the release", timeout: 10) { !pool.hasLiveChildProcess(sessionId: sessionID) }
+        #expect(pool.endpoint(for: sessionID) == nil)
+        #expect(HostIntegrationSupport.isAlive(primaryPid))
+        #expect(viewModel.sessions.contains { $0.id == sessionID } || viewModel.archivedSessions.contains { $0.id == sessionID })
+
+        // 6. Stopping the launcher stops the Host and everything it started, inside the app's 2 s.
+        viewModel.stop()
         let stoppedAt = Date()
         launcher.stopAndWaitForExit()
         let elapsed = Date().timeIntervalSince(stoppedAt)
@@ -263,7 +300,7 @@ struct PickyHostIntegrationTests {
                 && !HostIntegrationSupport.isAlive(childPid)
         }
         #expect(!HostIntegrationSupport.portAcceptsConnections(primaryPort))
-        #expect(!HostIntegrationSupport.portAcceptsConnections(endpoint.port))
+        #expect(!HostIntegrationSupport.portAcceptsConnections(configuredPort))
         #expect(launcher.hostEndpoint == nil)
     }
 }

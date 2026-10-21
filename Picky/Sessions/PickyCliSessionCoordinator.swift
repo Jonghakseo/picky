@@ -75,8 +75,9 @@ protocol PickyCliSessionHost: AnyObject {
 
     func pickleSessionSummary(id: String) -> PickyAgentSession?
     func cachedPickleSessionSummaries() -> [PickyAgentSession]
-    /// The live child websocket for a session, or nil when no child daemon is
-    /// currently running it. Never spawns.
+    /// The client that reaches a session's child, or nil when no child daemon is
+    /// currently running it. Never spawns. There is one connection (to the Host,
+    /// which routes by session), so this answers "is a child live", not "which socket".
     func liveChildClient(for sessionId: String) -> PickyAgentClient?
     /// True when a child daemon owns this session's scope, running or not.
     func isChildOwnedSession(_ sessionId: String) -> Bool
@@ -330,10 +331,10 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// Writes a Pickle's display name through its owning daemon and returns the
     /// session exactly as that owner committed it.
     ///
-    /// Three routes, one per owner: a live child commits through its own
-    /// connection, a Pickle the primary daemon hosts commits through the
-    /// primary, and a Pickle whose child is gone is rewritten as stored
-    /// metadata. Everything the primary writes runs under the per-session gate,
+    /// Three routes, one per owner: a live child commits as an owner-local
+    /// rename (the Host routes it to that child), a Pickle the primary daemon
+    /// hosts commits through the primary, and a Pickle whose child is gone is
+    /// rewritten as stored metadata. Everything the primary writes runs under the per-session gate,
     /// because a child spawn or a delete would otherwise overlap that commit.
     /// No route ever starts a runtime.
     ///

@@ -217,7 +217,7 @@ struct PickySessionProjectionV2ApplicationTests {
         viewModel.archive(sessionID: "stale")
         #expect(storage.session(id: "stale") != nil)
 
-        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["stale"], isPrimary: true)
+        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["stale"])
 
         #expect(storage.session(id: "keep") != nil)
         #expect(storage.session(id: "stale") == nil)
@@ -236,35 +236,24 @@ struct PickySessionProjectionV2ApplicationTests {
         apply(snapshot(sessionID: "removed", title: "Removed", status: .running, revision: 1), to: viewModel)
         apply(snapshot(sessionID: "next", title: "Next", status: .running, revision: 1), to: viewModel)
 
-        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["removed"], isPrimary: true)
+        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["removed"])
         viewModel.flushDockStateForTesting()
         let first = try #require(viewModel.dockState.snapshot.authoritativeRemovalEvent)
         #expect(first.sessionIDs == ["removed"])
 
-        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["next"], isPrimary: true)
+        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["next"])
         viewModel.flushDockStateForTesting()
         let second = try #require(viewModel.dockState.snapshot.authoritativeRemovalEvent)
         #expect(second.revision > first.revision)
         #expect(second.sessionIDs == ["next"])
     }
 
-    @Test func childBootstrapCompletionDoesNotUnblockPrimaryLoading() {
+    @Test func aCurrentBootstrapSnapshotUnblocksInitialLoading() {
         let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage())
         viewModel.isLoadingInitialSessionSnapshot = true
 
-        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: false)
+        viewModel.handleSessionProjectionSnapshotReceived()
 
-        #expect(viewModel.isLoadingInitialSessionSnapshot)
-    }
-
-    @Test func onlyPrimaryProjectionSnapshotUnblocksInitialLoading() {
-        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage())
-        viewModel.isLoadingInitialSessionSnapshot = true
-
-        viewModel.handleSessionProjectionSnapshotReceived(isPrimary: false)
-        #expect(viewModel.isLoadingInitialSessionSnapshot)
-
-        viewModel.handleSessionProjectionSnapshotReceived(isPrimary: true)
         #expect(!viewModel.isLoadingInitialSessionSnapshot)
     }
 

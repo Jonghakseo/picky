@@ -309,7 +309,7 @@ struct PickySessionViewModelTests {
         viewModel.apply(.connected)
         #expect(viewModel.isLoadingInitialSessionSnapshot)
 
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(viewModel.isLoadingInitialSessionSnapshot == false)
     }
@@ -727,7 +727,7 @@ struct PickySessionViewModelTests {
 
         // Once an (empty) snapshot lands the loader flips off via the same
         // reducer path that the unit tests verify directly.
-        client.emit(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        client.emit(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
         try await wait { viewModel.isLoadingInitialSessionSnapshot == false }
         #expect(viewModel.isLoadingInitialSessionSnapshot == false)
 
@@ -748,7 +748,7 @@ struct PickySessionViewModelTests {
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "waiting", title: "Waiting", status: "waiting_for_input", createdAt: "2026-05-01T00:00:10.000Z", updatedAt: "2026-05-01T00:00:40.000Z"))))
         // v2 hydrates one snapshot per session and orders the dock once, at the
         // bootstrap membership cutover.
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(viewModel.sessions.map(\.id) == ["running", "waiting", "completed"])
         #expect(viewModel.sessions.contains { $0.id == "completed" && $0.status == .completed })
@@ -1296,7 +1296,7 @@ struct PickySessionViewModelTests {
             composerAttachmentDraftStore: attachmentStore
         )
 
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(draftStore.prunedKnownSessionIDs == nil)
         #expect(attachmentStore.prunedKnownSessionIDs == nil)
@@ -1314,7 +1314,7 @@ struct PickySessionViewModelTests {
         )
 
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(id: "session-1", status: "running"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["missing-session"], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["missing-session"]))
 
         #expect(draftStore.prunedKnownSessionIDs == ["session-1"])
         #expect(draftStore.drafts == ["session-1": "keep me"])
@@ -1347,7 +1347,7 @@ struct PickySessionViewModelTests {
             status: "completed",
             updatedAt: "2026-05-01T00:00:10.000Z"
         ))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         let cardsAfterPartial = viewModel.sessions + viewModel.archivedSessions
         #expect(Set(cardsAfterPartial.map(\.id)) == ["session-a", "session-b", "session-c"])
@@ -1359,7 +1359,7 @@ struct PickySessionViewModelTests {
 
         // The next bootstrap drops B from membership, which is the only signal
         // that authorizes removing the card and its persisted draft.
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["session-b"], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["session-b"]))
 
         let cardsAfterComplete = viewModel.sessions + viewModel.archivedSessions
         #expect(Set(cardsAfterComplete.map(\.id)) == ["session-a", "session-c"])
@@ -3159,7 +3159,7 @@ struct PickySessionViewModelTests {
         )
 
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(id: "alive", status: "running"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["ghost"], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["ghost"]))
 
         #expect(archiveStore.manuallyArchivedSessionIDs == ["alive"])
     }
@@ -3196,7 +3196,7 @@ struct PickySessionViewModelTests {
             archiveStore: archiveStore
         )
 
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(archiveStore.manuallyArchivedSessionIDs == ["keep-1", "keep-2"])
     }
@@ -3487,7 +3487,7 @@ struct PickySessionViewModelTests {
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "c", title: "C", status: "running", createdAt: "2026-05-01T00:00:00.000Z"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "b", title: "B", status: "running", createdAt: "2026-05-01T00:00:10.000Z"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "a", title: "A", status: "running", createdAt: "2026-05-01T00:00:20.000Z"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(viewModel.sessions.map(\.id) == ["a", "b", "c"]) // newest first, no manual order yet
         #expect(orderStore.manualOrder.isEmpty)
@@ -3514,7 +3514,7 @@ struct PickySessionViewModelTests {
         )
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "a", title: "A", status: "running", createdAt: "2026-05-01T00:00:00.000Z"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "b", title: "B", status: "running", createdAt: "2026-05-01T00:00:10.000Z"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         // sessions = [b, a]; visible = [a, b]; b's visible idx = 1.
         let didMove = viewModel.moveSession(sessionID: "b", toVisibleIndex: 1)
@@ -3534,7 +3534,7 @@ struct PickySessionViewModelTests {
         )
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "b", title: "B", status: "running", createdAt: "2026-05-01T00:00:00.000Z"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "a", title: "A", status: "running", createdAt: "2026-05-01T00:00:10.000Z"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
         // sessions = [a, b]; visible = [b, a]. Reorder a to visible idx 0.
         _ = viewModel.moveSession(sessionID: "a", toVisibleIndex: 0)
         #expect(viewModel.sessions.map(\.id) == ["b", "a"]) // manual order locked
@@ -3542,7 +3542,7 @@ struct PickySessionViewModelTests {
         // A brand new session arrives. It must land at the visually-end slot
         // (= sessions[0]) regardless of where the user dragged existing ones.
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "new", title: "New", status: "running", createdAt: "2026-05-01T00:00:20.000Z"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(viewModel.sessions.map(\.id) == ["new", "b", "a"])
         #expect(orderStore.manualOrder == ["new", "b", "a"])
@@ -3559,7 +3559,7 @@ struct PickySessionViewModelTests {
         )
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "b", title: "B", status: "completed", createdAt: "2026-05-01T00:00:00.000Z"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "a", title: "A", status: "completed", createdAt: "2026-05-01T00:00:10.000Z"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
         _ = viewModel.moveSession(sessionID: "a", toVisibleIndex: 0) // seed + reorder
         #expect(orderStore.manualOrder == ["b", "a"])
 
@@ -3583,7 +3583,7 @@ struct PickySessionViewModelTests {
         )
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "b", title: "B", status: "running", createdAt: "2026-05-01T00:00:00.000Z"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "a", title: "A", status: "running", createdAt: "2026-05-01T00:00:10.000Z"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
         _ = viewModel.moveSession(sessionID: "a", toVisibleIndex: 0)
         #expect(viewModel.sessions.map(\.id) == ["b", "a"]) // locked to manual order
 
@@ -3618,7 +3618,7 @@ struct PickySessionViewModelTests {
                 updatedAt: createdAt
             ))))
         }
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         // Order from store wins, not createdAt.
         #expect(viewModel.sessions.map(\.id) == ["c", "a", "b"])
@@ -3653,7 +3653,7 @@ struct PickySessionViewModelTests {
                 updatedAt: createdAt
             ))))
         }
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(viewModel.sessions.map(\.id) == ["c", "a", "b"])
         // `manualOrder` is newest-first; dock entries run top-down.
@@ -3690,7 +3690,7 @@ struct PickySessionViewModelTests {
         viewModel.moveSessionInDock(sessionID: "c", to: .topLevel(index: 0))
         #expect(viewModel.dockLayout.testSessionIDs == ["c", "a", "b"])
 
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(viewModel.dockLayout.testSessionIDs == ["c", "a", "b"])
         #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["c", "a", "b"])
@@ -3739,7 +3739,7 @@ struct PickySessionViewModelTests {
 
         let nextLaunch = makeLegacyReplayViewModel(orderStore: orderStore, dockLayoutStore: dockLayoutStore)
         seedLegacyReplaySessions(into: nextLaunch)
-        nextLaunch.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        nextLaunch.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(nextLaunch.dockLayout.testSessionIDs == ["b", "a", "c"])
         #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["b", "a", "c"])
@@ -3761,7 +3761,7 @@ struct PickySessionViewModelTests {
 
         let viewModel = makeLegacyReplayViewModel(orderStore: orderStore, dockLayoutStore: dockLayoutStore)
         seedLegacyReplaySessions(into: viewModel)
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(orderStore.isLegacyManualOrderReplayPending == false)
         #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
@@ -3784,7 +3784,7 @@ struct PickySessionViewModelTests {
             sessionIds: ["c"]
         ))
 
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         // The legacy order would have put "b" ahead of "a" at top level.
         #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
@@ -3810,7 +3810,7 @@ struct PickySessionViewModelTests {
         viewModel.removeDockGroup(id: "g", keepMembers: true)
         #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
 
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
 
         #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
         #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["a", "b", "c"])
@@ -3906,7 +3906,7 @@ struct PickySessionViewModelTests {
         viewModel.updateComposerAttachmentPaths(["/tmp/attachment.png"], sessionID: "recreated")
         viewModel.requestOpenSession(sessionID: "recreated")
 
-        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["recreated"], isPrimary: true)
+        viewModel.applySessionProjectionBootstrapCompletion(removedSessionIDs: ["recreated"])
         events.forgetSession("recreated")
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(
             id: "recreated", title: "New", status: "running", logs: ["pi session: /tmp/recreated.jsonl"]
@@ -4755,7 +4755,7 @@ struct PickySessionViewModelTests {
         #expect(viewModel.slashCommandsBySessionID["remove-session"]?.map(\.name) == ["remove-reloaded"])
 
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(id: "keep-session"))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["remove-session"], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: ["remove-session"]))
         #expect(viewModel.slashCommandsBySessionID["keep-session"]?.map(\.name) == ["keep-loaded"])
         #expect(viewModel.slashCommandsBySessionID["remove-session"] == nil)
         #expect(Set(viewModel.slashCommandsBySessionID.keys) == ["keep-session"])
@@ -5640,7 +5640,7 @@ struct PickySessionViewModelTests {
             summary: "Done",
             updatedAt: "2026-05-01T00:00:03.000Z"
         ))))
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: [], isPrimary: true))
+        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(
             id: "orphan",
             status: "running",

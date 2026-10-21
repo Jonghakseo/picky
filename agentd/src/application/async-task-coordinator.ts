@@ -1,4 +1,5 @@
 import { aggregateAsyncWork } from "../domain/async-work-aggregate.js";
+import { keepsReleasedArchiveSummary } from "../domain/session-supervisor-projection-policy.js";
 import { logAgentd } from "../local-log.js";
 import type { RuntimeEvent, RuntimeSessionHandle } from "../runtime/types.js";
 import type { SessionCommit } from "./session-projection-commit-publisher.js";
@@ -33,6 +34,10 @@ function stateFromSession(session: PickyAgentSession): RuntimeAsyncTaskState {
 
 export function aggregateAsyncSession(before: PickyAgentSession, proposed: PickyAgentSession, enabled: boolean, handle: RuntimeSessionHandle | undefined, pendingDeliveries: boolean): PickyAgentSession {
   if (!enabled || !proposed.asyncControl) return proposed;
+  // A released archive has no runtime by design; that is not lost tracking.
+  if (!handle && keepsReleasedArchiveSummary(before, proposed)) {
+    return proposed.asyncWorkSummary === before.asyncWorkSummary ? proposed : { ...proposed, asyncWorkSummary: before.asyncWorkSummary };
+  }
   return aggregateAsyncWork(before, proposed, {
     tracking: handle ? handle.asyncTasks?.coverage().tracking ?? "unsupported" : "reconciling",
     runtimeInstanceId: handle?.asyncTasks?.coverage().runtimeInstanceId,

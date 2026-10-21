@@ -36,7 +36,7 @@ export function aggregateAsyncWork(before: PickyAgentSession, proposed: PickyAge
     canReleaseRuntime: quiescent, workRevision: before.asyncWorkSummary?.workRevision ?? 0,
     ...(episode ? { episode } : {}),
   };
-  if (safetySignature(before) !== safetySignature({ ...proposed, status, asyncWorkSummary: summary })) summary.workRevision++;
+  if (changesReleaseSafety(before, { ...proposed, status, asyncWorkSummary: summary })) summary.workRevision++;
   const lastSummary = reason.text ?? summaryAfterRecovery(before, proposed, status);
   if (status === proposed.status && lastSummary === proposed.lastSummary && JSON.stringify(summary) === JSON.stringify(proposed.asyncWorkSummary)) return proposed;
   return { ...proposed, status, lastSummary, asyncWorkSummary: summary };
@@ -164,6 +164,11 @@ function aggregateStatus(session: PickyAgentSession, attentionCount: number, exe
   if (executionPending || !responseFinalized(session, episode)) return "running";
   // Provider negotiation and control-only admission closure fence release, not a new turn.
   return episode?.outcome ?? (!session.agentCycle && session.status === "running" ? "waiting_for_input" : session.status);
+}
+
+/** Whether a save changes anything archive or release permissions depend on. */
+export function changesReleaseSafety(before: PickyAgentSession, after: PickyAgentSession): boolean {
+  return safetySignature(before) !== safetySignature(after);
 }
 
 /** Progress, output, timestamps and provider sequence numbers are not archive/release permissions. */

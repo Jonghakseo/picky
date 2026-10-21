@@ -66,6 +66,20 @@ struct ProtocolContractTests {
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder().encode(command)) == command)
     }
 
+    @Test func commitRuntimeReleaseCommandCarriesTheApprovalsTokenAndInstanceIds() throws {
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "commit-runtime-release.request.json"
+        })
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let command = try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: fixture))
+        #expect(command.type == .commitRuntimeRelease)
+        #expect(command.sessionId == "pickle-1")
+        #expect(command.releaseToken == "release-token-1")
+        #expect(command.daemonInstanceId == "daemon-instance-1")
+        #expect(command.runtimeInstanceId == "runtime-instance-1")
+        #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder().encode(command)) == command)
+    }
+
     @Test func namedEmptyPickleCommandFixtureCarriesItsSessionIdAndRoundTrips() throws {
         let urls = try fixtureURLs(in: "contracts/protocol")
         let named = try #require(urls.first { $0.lastPathComponent == "create-empty-pickle-session-named.request.json" })

@@ -19,6 +19,14 @@ export interface RelayTiming {
   childStartingHoldMs: number;
   /** An upstream that has not completed a client's bootstrap by now no longer holds it up. */
   bootstrapTimeoutMs: number;
+  /**
+   * A child acked `commitRuntimeRelease` and exits by itself. The child's own shutdown after its ack is
+   * bounded by its 2 s force-exit (`PARENT_EXIT_FORCE_SHUTDOWN_MS`), so a child still alive after this has
+   * missed that bound: the Host sends SIGTERM.
+   */
+  releaseExitGraceMs: number;
+  /** After that SIGTERM, the time before SIGKILL; the Host's own shutdown grace (`DEFAULT_SHUTDOWN_KILL_GRACE_MS`). */
+  releaseKillGraceMs: number;
   backoff?: BackoffOptions;
 }
 
@@ -26,6 +34,8 @@ export const DEFAULT_RELAY_TIMING: RelayTiming = {
   linkDownHoldMs: 10_000,
   childStartingHoldMs: 35_000,
   bootstrapTimeoutMs: 30_000,
+  releaseExitGraceMs: 3_000,
+  releaseKillGraceMs: 1_500,
 };
 
 /** A client that cannot keep up is closed rather than buffered without bound. */
@@ -35,6 +45,7 @@ export const MEMBERSHIP_CHANGED_REASON = "membership-changed";
 const BACKPRESSURE_CLOSE_CODE = 1013;
 const MAX_REMEMBERED_REQUESTS = 1_024;
 const SESSION_DELETE_COMMAND = "deleteSession";
+const RELEASE_COMMIT_COMMAND = "commitRuntimeRelease";
 
 export type MembershipRemovalOrigin = "fanout" | "rebootstrap";
 
@@ -105,6 +116,19 @@ interface PendingDeletion {
   daemon: DaemonId;
 }
 
+/**
+ * A client's `commitRuntimeRelease` for a session whose owner is a child, waiting for that child. Its ack
+ * is held until the child's process has exited, so the client learns of the release only once nothing of
+ * the child can still write its session file.
+ */
+interface PendingCommit {
+  sessionId: string;
+  generation: number;
+  daemon: DaemonId;
+  /** The child acked: it is exiting, and the ack is held for the exit. */
+  acked: boolean;
+}
+
 const HOLD_ERRORS: Record<HoldKind, { code: string; message: string }> = {
   primaryLinkDown: { code: "primaryUnavailable", message: "The primary daemon is not reachable." },
   ownerLinkDown: { code: "sessionOwnerUnavailable", message: "The daemon that owns this session is not reachable." },
@@ -136,6 +160,7 @@ export class SessionRelay {
   private fanout?: Fanout;
   private readonly requestOrigins = new Map<string, DaemonId>();
   private readonly pendingDeletions = new Map<string, PendingDeletion>();
+  private readonly pendingCommits = new Map<string, PendingCommit>();
   private held: HeldCommand[] = [];
   private stopped = false;
 
@@ -158,6 +183,7 @@ export class SessionRelay {
     if (this.fanout?.timer) clearTimeout(this.fanout.timer);
     this.pendingAcks.clear();
     this.pendingDeletions.clear();
+    this.pendingCommits.clear();
   }
 
   /** Closes the client's connection with the membership-changed code, so it bootstraps again. */
@@ -221,6 +247,7 @@ export class SessionRelay {
       return;
     }
     this.rememberDeletion(frame, route.entry);
+    this.rememberCommit(frame, route.entry);
     route.entry.link.send(text);
   }
 
@@ -328,6 +355,10 @@ export class SessionRelay {
     }
     for (const [daemon, entry] of this.links) {
       if (wanted.has(daemon)) continue;
+      // A child that exits after acking its release closes its socket itself, and its ack may still be
+      // unread when the supervisor reports the exit. Stopping the link now would drop it; the link goes
+      // when the commit settles (`settleCommit`) or when the socket closes (`linkDown`).
+      if (this.commitUsesLink(daemon)) continue;
       entry.link.stop();
       this.links.delete(daemon);
       this.linkRemoved(daemon);
@@ -369,6 +400,13 @@ export class SessionRelay {
     entry.bootstrap = undefined;
     // An ack for a command sent on the socket that just closed can never come: the deletion is unconfirmed.
     for (const [commandId, deletion] of this.pendingDeletions) if (deletion.daemon === entry.link.daemon) this.pendingDeletions.delete(commandId);
+    // The same for a release commit: the daemon went away before it acked, so the client is told. An acked
+    // commit is only waiting for the process to exit, which does not need the socket.
+    for (const [commandId, commit] of this.pendingCommits) {
+      if (commit.daemon !== entry.link.daemon || commit.acked) continue;
+      this.pendingCommits.delete(commandId);
+      this.sendError(commandId, "sessionOwnerUnavailable", "The daemon that owns this session exited before it acknowledged the release.");
+    }
     // A registration the primary never answered on this socket is settled; its re-registration is acked under a derived id, which nobody awaits.
     if (entry.link.daemon === PRIMARY_DAEMON) this.ackPending();
   }
@@ -480,6 +518,7 @@ export class SessionRelay {
         return;
       case "ack":
       case "error":
+        if (this.handleCommitReply(entry, parsed, text)) return;
         if (this.handleReply(entry, parsed, text)) return;
         break;
     }
@@ -566,6 +605,72 @@ export class SessionRelay {
       const oldest = this.requestOrigins.keys().next().value;
       if (oldest !== undefined) this.requestOrigins.delete(oldest);
     }
+  }
+
+  // MARK: Release commits
+
+  private rememberCommit(frame: Frame, entry: LinkEntry): void {
+    if (frame.type !== RELEASE_COMMIT_COMMAND || typeof frame.id !== "string" || typeof frame.sessionId !== "string") return;
+    const child = this.options.topology.childFor(frame.sessionId);
+    // Only a child commits a release. A command that reached the primary is rejected there, and answered as usual.
+    if (!child || childDaemonId(child.sessionId, child.generation) !== entry.link.daemon) return;
+    this.pendingCommits.set(frame.id, { sessionId: child.sessionId, generation: child.generation, daemon: entry.link.daemon, acked: false });
+    if (this.pendingCommits.size > MAX_REMEMBERED_REQUESTS) {
+      const oldest = this.pendingCommits.keys().next().value;
+      if (oldest !== undefined) {
+        const evicted = this.pendingCommits.get(oldest);
+        this.pendingCommits.delete(oldest);
+        // An acked commit is waiting for its exit; its ack would now never be forwarded, so say so instead of
+        // leaving the client to its own timeout. An unacked one still gets the child's own answer.
+        if (evicted?.acked) this.sendError(oldest, "releaseCommitUntracked", "The Host stopped tracking this release before the daemon exited.");
+      }
+    }
+  }
+
+  private commitUsesLink(daemon: DaemonId): boolean {
+    for (const commit of this.pendingCommits.values()) if (commit.daemon === daemon) return true;
+    return false;
+  }
+
+  /**
+   * The child's answer to a commit. An error is final and goes to the client at once: the child rejected
+   * it (and lives on), or failed after its fence (and exits). An ack is held until the child's process
+   * has exited; if the child does not exit by itself in time, the Host stops it (SIGTERM, then SIGKILL).
+   * Returns true when the frame was consumed.
+   */
+  private handleCommitReply(entry: LinkEntry, frame: Frame, text: string): boolean {
+    const commandId = frame.commandId;
+    if (typeof commandId !== "string") return false;
+    const commit = this.pendingCommits.get(commandId);
+    if (!commit || commit.daemon !== entry.link.daemon) return false;
+    if (frame.type === "error") {
+      this.settleCommit(commandId, text);
+      return true;
+    }
+    if (commit.acked) return true;
+    commit.acked = true;
+    void this.holdAckUntilExit(commandId, commit, text);
+    return true;
+  }
+
+  private async holdAckUntilExit(commandId: string, commit: PendingCommit, ackText: string): Promise<void> {
+    const { topology } = this.options;
+    // Not tied to this client: the child must go even if the client that asked has disconnected.
+    const enforce = setTimeout(() => topology.stopChild(commit.sessionId, commit.generation, this.timing.releaseKillGraceMs), this.timing.releaseExitGraceMs);
+    enforce.unref?.();
+    try {
+      await topology.childExited(commit.sessionId, commit.generation);
+    } finally {
+      clearTimeout(enforce);
+    }
+    this.settleCommit(commandId, ackText);
+  }
+
+  /** Answers a commit and lets go of its link if the daemon is no longer live. */
+  private settleCommit(commandId: string, replyText: string): void {
+    if (this.stopped || !this.pendingCommits.delete(commandId)) return;
+    this.sendToClient(replyText);
+    this.reconcile();
   }
 
   // MARK: Deleted sessions

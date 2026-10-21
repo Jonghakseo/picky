@@ -252,16 +252,35 @@ export class HostSupervisor {
   /**
    * Compare-and-kill. The generation check and the SIGTERM happen in one synchronous turn, so a
    * request for an old spawn can never signal the daemon that replaced it. The answer waits for the
-   * process to be really gone: a terminating daemon is still writing its session file.
+   * process to be really gone: a terminating daemon is still writing its session file. A generation
+   * that has already exited is answered at once.
    */
   async releasePickleDaemon(sessionId: string, generation: number): Promise<void> {
     const record = this.children.get(sessionId);
+    // A generation that already exited, on its own (a self-release, a crash) or because a newer one
+    // replaced it, is released: the app still asks for bookkeeping, and there is nothing left to wait for.
+    if (generation >= 1 && generation <= (this.generations[sessionId] ?? 0) && (!record || record.generation > generation)) return;
     if (!record) throw new HostError("pickleDaemonNotRunning", `No child daemon is running for ${sessionId}.`);
     if (record.generation !== generation) {
       throw new HostError("pickleDaemonGenerationMismatch", `Child daemon for ${sessionId} is generation ${record.generation}, not ${generation}.`);
     }
     this.requestStop(record);
     await record.exited;
+  }
+
+  /** Resolves when this child generation's process is gone, and at once when it already is. */
+  childExited(sessionId: string, generation: number): Promise<void> {
+    const record = this.children.get(sessionId);
+    return record?.generation === generation ? record.exited : Promise.resolve();
+  }
+
+  /**
+   * SIGTERM now, SIGKILL after `killGraceMs`, for exactly this generation: a request for an older
+   * spawn never signals the daemon that replaced it. A generation that is not running is left alone.
+   */
+  stopChild(sessionId: string, generation: number, killGraceMs: number): void {
+    const record = this.children.get(sessionId);
+    if (record?.generation === generation) this.requestStop(record, killGraceMs);
   }
 
   /** Answers once every child present at the call has exited. */

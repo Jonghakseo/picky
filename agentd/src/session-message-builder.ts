@@ -475,6 +475,11 @@ export class SessionMessageBuilder {
     for (const id of thinkingIds) await this.removeInternal(sessionId, id);
   }
 
+  /** The tail of every session's journal operations still in flight (assistant text and thinking appends and flushes). */
+  pendingOperations(): Promise<void>[] {
+    return [...this.operationChains.values()];
+  }
+
   private async enqueue(sessionId: string, operation: () => Promise<void>): Promise<void> {
     const previous = this.operationChains.get(sessionId) ?? Promise.resolve();
     const next = previous.then(operation);

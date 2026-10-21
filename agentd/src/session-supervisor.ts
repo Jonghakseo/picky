@@ -1,7 +1,10 @@
 import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 /* eslint-disable max-lines -- SessionSupervisor remains the single mutable session owner; scripts/check-architecture-rules.js enforces its no-growth ratchet. */
 import { aggregateAsyncSession, finalizeAsyncCycle, publishAsyncWorkCompletion, retryAsyncWorkPersistence, asyncTaskRuntimeOptions } from "./application/async-task-coordinator.js";
-import { AsyncControlCoordinator } from "./application/async-control-coordinator.js";
+import { AsyncControlCoordinator, ControlFailure, RuntimeReleaseCommitFailure, type RuntimeReleaseCommit } from "./application/async-control-coordinator.js";
+import { drainWriteChains } from "./application/write-barrier.js";
+import { pendingFileWrites } from "./session-store.js";
+import { RELEASE_COMMIT_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import type { AsyncTaskCommand } from "./domain/async-task-contract.js";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -79,6 +82,53 @@ export class SessionSupervisor extends EventEmitter {
     drain: (id) => this.waitForRuntimeEvents(id), archived: (id, archived) => this.emit("sessionArchivedAuthoritative", id, archived), resumeReleased: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), resumeDetached: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), pendingRuntimeHandle: (id, action) => this.pendingRuntimeHandle(id, action), missingWorkingDirectory: (id) => this.workingDirectoryRecovery.missingFolder(this.mustGet(id)),
   });
   executeAsyncTaskCommand(command: AsyncTaskCommand) { return this.asyncControls.execute(command); }
+
+  /**
+   * Waits until every session write this process has started is on disk, or `timeoutMs` passes
+   * (false then). The chains, in the order a write travels them:
+   *  - `runtimeEventChains`: runtime events (status, logs, tool results) on their way to a patch.
+   *  - `queueUpdateChains`: queue reconciliation, which persists queued items.
+   *  - `messageBuilder` operation chains: assistant text and thinking journal appends and flushes.
+   *  - `activityUpdates`: tool-activity counters.
+   *  - `patchChains`: every session-state write, serialized per session.
+   *  - the store's per-target atomic writes (temp file, then rename), which are what lands on disk.
+   * `emitChains` only fan out events in memory and write nothing, so they are not waited for.
+   * Every daemon exit path calls this before `process.exit`.
+   */
+  drainWrites(timeoutMs: number): Promise<boolean> {
+    return drainWriteChains([
+      () => [...this.runtimeEventChains.values()],
+      () => [...this.queueUpdateChains.values()],
+      () => this.messageBuilder.pendingOperations(),
+      () => this.activityUpdates.pending(),
+      () => this.patchChains.pending(),
+      pendingFileWrites,
+    ], timeoutMs);
+  }
+
+  /**
+   * Child daemons: the last step of releasing an archived tracked Pickle. `beginReleaseCommit` checks the approval
+   * this process issued and fences the session in one synchronous turn; after that nothing starts work for the
+   * session. The runtime is disposed (so Pi's session file is final), its bindings are released, and every write
+   * chain is drained. The caller answers only after this resolves and then exits. A rejection before the fence
+   * (`ControlFailure`) changes nothing; a failure after it (`RuntimeReleaseCommitFailure`) leaves a half torn-down
+   * process, so the caller exits after answering.
+   */
+  async commitRuntimeRelease(commit: RuntimeReleaseCommit): Promise<void> {
+    if (this.options.childSessionId !== commit.sessionId) {
+      throw new ControlFailure("rejected", "Only the child daemon that owns this session commits its runtime release");
+    }
+    const handle = this.asyncControls.beginReleaseCommit(commit);
+    // A runtime started now would be killed mid-write: every resume of this session is refused from here on.
+    this.runtimeDisposalGate.fence(commit.sessionId);
+    try {
+      await this.runtimeDisposalGate.dispose(commit.sessionId, handle, "committed-runtime-release");
+      await this.releaseHandleBindings(commit.sessionId);
+      if (!await this.drainWrites(RELEASE_COMMIT_WRITE_BARRIER_MS)) throw new Error("Session writes did not finish in time");
+    } catch (error) {
+      throw new RuntimeReleaseCommitFailure(error instanceof Error ? error.message : String(error));
+    }
+  }
   readonly workingDirectoryRecovery = new WorkingDirectoryRecovery({
     session: (id) => this.mustGet(id), isPickle: (id) => this.isPickleSession(id), attachedHandle: (id) => this.runtimeHandles.get(id), patch: (id, patch) => this.patch(id, patch), appendLog: (id, line) => this.appendLog(id, line),
     attachRuntime: async (id) => { if (isAsyncTracked(this.mustGet(id))) await this.asyncControls.attachDetachedOwner(id); return this.runtimeHandles.get(id) ?? await this.pendingRuntimeHandle(id, "recover working folder") ?? await this.tryResumeRuntimeHandle(this.mustGet(id)); },
@@ -921,6 +971,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   private async runtimeHandleForSessionCommand(sessionId: string, action: string): Promise<RuntimeSessionHandle> {
+    this.asyncControls.assertReleaseNotCommitted(sessionId); // queue, scheduled-message, and control commands: no writes after a committed release
     const session = this.mustGet(sessionId);
     const handle = this.runtimeHandles.get(sessionId)
       ?? await this.pendingRuntimeHandle(sessionId, action)
@@ -1085,6 +1136,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async clearQueue(sessionId: string, _kind: "steering" | "followUp" | "all"): Promise<void> {
+    this.asyncControls.assertReleaseNotCommitted(sessionId);
     const handle = this.runtimeHandles.get(sessionId);
     if (!handle) throw new Error(`Session has no attached runtime: ${sessionId}`);
     // Drop pending deliveries BEFORE applyQueueUpdate so the [] -> [] transition is not

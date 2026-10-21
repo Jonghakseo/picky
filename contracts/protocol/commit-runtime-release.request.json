@@ -1,0 +1,9 @@
+{
+  "id": "cmd-commit-runtime-release",
+  "protocolVersion": "2026-08-25",
+  "type": "commitRuntimeRelease",
+  "sessionId": "pickle-1",
+  "releaseToken": "release-token-1",
+  "daemonInstanceId": "daemon-instance-1",
+  "runtimeInstanceId": "runtime-instance-1"
+}

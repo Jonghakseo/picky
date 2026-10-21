@@ -25,6 +25,10 @@ export interface SessionTopology {
   liveChildren(): Array<{ sessionId: string; generation: number; port: number }>;
   /** A child for this session exists but has not reported ready yet. */
   isChildStarting(sessionId: string): boolean;
+  /** Resolves when this child generation's process is gone, and at once when it already is. */
+  childExited(sessionId: string, generation: number): Promise<void>;
+  /** SIGTERM the child generation now and SIGKILL it after `killGraceMs`. Nothing happens for a generation that is not running. */
+  stopChild(sessionId: string, generation: number, killGraceMs: number): void;
 }
 
 /** `owner(S)`: the child the supervisor holds for S, otherwise the primary. */

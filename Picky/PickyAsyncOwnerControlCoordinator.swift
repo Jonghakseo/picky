@@ -4,7 +4,6 @@ import Foundation
 final class PickyAsyncSessionControlState {
     struct Release {
         let command: PickyAsyncTaskCommand
-        let capture: PickyChildReleaseCapture
         let intentGeneration: Int
     }
     var commands: [String: PickyAsyncTaskCommand] = [:]
@@ -294,12 +293,9 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
             }
             var command = try context.command(.prepareRuntimeRelease)
             command.archiveIntentId = intent
-            let local = PickyChildReleaseContext(requestId: command.requestId,
-                daemonInstanceId: command.daemonInstanceId, runtimeInstanceId: command.runtimeInstanceId,
-                archiveIntentId: intent, workRevision: command.workRevision, controlGeneration: command.controlGeneration)
-            guard let capture = router.pool.captureRelease(sessionId: sessionID, context: local) else { return false }
-            command.childGeneration = capture.childGeneration
-            release = .init(command: command, capture: capture, intentGeneration: generation)
+            // Kept on the wire for now; the owner only echoes it back (2c-3 decides its fate).
+            command.childGeneration = router.childGenerationValue(for: sessionID)
+            release = .init(command: command, intentGeneration: generation)
             asyncControlState.releases[sessionID] = release
         }
         let result = try await executeAsyncControl(release.command)
@@ -310,15 +306,33 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         let current = try await asyncControlContext(sessionID: sessionID)
         guard asyncControlState.deletions[sessionID] == nil,
               release.intentGeneration == asyncControlState.intentGenerations[sessionID, default: 0],
-              current.hasCompleteCoverage, let intent = current.archiveIntentId,
-              let runtime = current.runtimeInstanceId,
-              current.releasePrepared == result.releaseApproval else { return false }
-        let local = PickyChildReleaseContext(requestId: release.command.requestId,
-            daemonInstanceId: current.daemonInstanceId, runtimeInstanceId: runtime,
-            archiveIntentId: intent, workRevision: current.workRevision, controlGeneration: current.controlGeneration)
-        // No suspension between final intent validation and generation-fenced stop.
-        guard router.pool.terminateChild(capture: release.capture, result: result, currentContext: local) else { return false }
+              current.hasCompleteCoverage, current.archiveIntentId != nil, current.runtimeInstanceId != nil,
+              let approval = result.releaseApproval, current.releasePrepared == approval else { return false }
+        // The child checks the approval against itself, finishes its writes, and exits; it acknowledges first.
+        // What the app still owns is when to ask: the undo toast has ended, and restore and delete have not begun.
+        // A child that died since the approval is not respawned for this: a new child would reject the commit
+        // and stay running with nobody left to release it. Without a live owner nothing is released.
+        guard let target = try? await router.connectedClient(for: sessionID, allowRespawn: false),
+              !asyncControlState.restoring.contains(sessionID), asyncControlState.deletions[sessionID] == nil,
+              release.intentGeneration == asyncControlState.intentGenerations[sessionID, default: 0] else { return false }
+        let commit = PickyCommandEnvelope(type: .commitRuntimeRelease, sessionId: sessionID,
+            releaseToken: approval.releaseToken, daemonInstanceId: approval.daemonInstanceId,
+            runtimeInstanceId: approval.runtimeInstanceId)
+        // Through the router, the Host holds the child's ack until its process is gone. A transport failure or a
+        // missing ack throws, and a refusal returns false; either way the retained release stays, as it always did
+        // when the owner could not be stopped, and nothing is released. The exception is a release that failed
+        // after the child's fence: that child exits anyway, so its approval is dead and a later undo must not
+        // replay it (the respawned child would reject it as stale); the next attempt starts from a fresh approval.
+        let timeout = TimeInterval(asyncControlTransport.timeoutNanoseconds) / 1_000_000_000
+        if let rejection = try await router.sendAwaitingError(commit, timeout: timeout, requireAcknowledgement: true, on: target) {
+            if rejection.code == "runtime_release_failed" { asyncControlState.releases[sessionID] = nil }
+            return false
+        }
         asyncControlState.releases[sessionID] = nil
+        // The child has exited. Undo or delete may have started while it was shutting down; their own
+        // paths bring the child back or finish with it, so this release must not retire what they started.
+        guard !asyncControlState.restoring.contains(sessionID), asyncControlState.deletions[sessionID] == nil,
+              release.intentGeneration == asyncControlState.intentGenerations[sessionID, default: 0] else { return false }
         router.releaseChild(sessionId: sessionID)
         return true
     }

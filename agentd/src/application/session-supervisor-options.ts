@@ -34,6 +34,11 @@ export interface SessionSupervisorOptions {
   // daemons (per-Pickle agentd plan §3.2) override this with a single-use factory that returns
   // the env-supplied PICKY_AGENTD_SESSION_ID so the scoped SessionStore accepts the first save.
   sessionIdFactory?: () => string;
+  /**
+   * Child daemons only: the one session this process owns. It is the only session whose runtime
+   * release this process may commit (`commitRuntimeRelease`); the primary never commits one.
+   */
+  childSessionId?: string;
   // Deletes every Pickle archived more than ARCHIVED_SESSION_RETENTION_DAYS ago during load,
   // whatever its status or background work, through the explicit delete path.
   // Defaults to true; the app passes false when the user turns the setting off.

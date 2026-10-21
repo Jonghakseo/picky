@@ -1040,7 +1040,7 @@ function checkFileSizeRatchet() {
     ["Picky/Interaction/PickyInteractionReducer.swift", 1370],
     ["Picky/Hub/Settings/CompanionPanelSettingsView.swift", 1790],
     ["Picky/Overlay/BlueCursorView.swift", 1700],
-    ["Picky/Protocol/PickyAgentProtocol.swift", 1326],
+    ["Picky/Protocol/PickyAgentProtocol.swift", 1289],
     ["agentd/src/session-supervisor.ts", 1990],
     // `agentd/src/runtime/pi-sdk-runtime.ts` kept a 1539 pin until its adapters
     // moved out; at 301 lines it is back under the plain threshold, so the

@@ -139,6 +139,10 @@ struct PickyCommandEnvelope: Codable, Equatable {
     /// `setPluginResourceEnabled` target. `listPluginResources` reuses `cwd` for the project folder.
     var resourceKind: PickyPluginResourceKind?
     var resourceId: String?, memoryDraft: PickyMemoryDraft?, memoryId: String? // memory*: PickyAgentMemoryProtocol.swift
+    /// `commitRuntimeRelease` carries the approval's token and the daemon and runtime it was issued by.
+    var releaseToken: String?
+    var daemonInstanceId: String?
+    var runtimeInstanceId: String?
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -219,7 +223,10 @@ struct PickyCommandEnvelope: Codable, Equatable {
         callerContext: PickyCliCallerContext? = nil,
         records: [PickyDebugTraceRecord]? = nil,
         resourceKind: PickyPluginResourceKind? = nil,
-        resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil
+        resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil,
+        releaseToken: String? = nil,
+        daemonInstanceId: String? = nil,
+        runtimeInstanceId: String? = nil
     ) {
         self.id = id
         self.protocolVersion = pickyAgentProtocolVersion
@@ -301,12 +308,16 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.records = records
         self.resourceKind = resourceKind
         (self.resourceId, self.memoryDraft, self.memoryId) = (resourceId, memoryDraft, memoryId)
+        self.releaseToken = releaseToken
+        self.daemonInstanceId = daemonInstanceId
+        self.runtimeInstanceId = runtimeInstanceId
     }
 }
 
 enum PickyCommandType: String, Codable, Equatable {
     case getAsyncControlContext
     case asyncTaskCommand
+    case commitRuntimeRelease
     case routeTask
     case createTask
     case createEmptyPickleSession
@@ -698,54 +709,6 @@ enum PickyEvent: Equatable {
         default: return nil
         }
     }
-}
-
-struct PickyPiOAuthStatusEvent: Decodable, Equatable {
-    let requestId: String
-    let providerId: PickyPiOAuthLoginProvider
-    let configured: Bool
-    let source: String?
-    let label: String?
-
-    var authStatus: PickyPiOAuthLoginAuthStatus {
-        PickyPiOAuthLoginAuthStatus(configured: configured, source: source, label: label)
-    }
-}
-
-struct PickyPiOAuthUrlRequestEvent: Decodable, Equatable {
-    let requestId: String
-    let providerId: PickyPiOAuthLoginProvider
-    let url: String
-    let instructions: String?
-    let userCode: String?
-}
-
-enum PickyPiOAuthPromptType: String, Decodable, Equatable {
-    case text
-    case secret
-    case select
-    case manualCode = "manual_code"
-}
-
-struct PickyPiOAuthPromptOption: Decodable, Equatable {
-    let id: String
-    let label: String
-    let description: String?
-}
-
-struct PickyPiOAuthPromptRequestEvent: Decodable, Equatable {
-    let requestId: String
-    let providerId: PickyPiOAuthLoginProvider
-    let promptId: String
-    let promptType: PickyPiOAuthPromptType
-    let message: String
-    let placeholder: String?
-    let options: [PickyPiOAuthPromptOption]?
-}
-
-struct PickyPiAuthenticationReloadedEvent: Decodable, Equatable {
-    let requestId: String
-    let reloadedHandleCount: Int
 }
 
 /// A daemon session snapshot plus local decode completeness metadata.

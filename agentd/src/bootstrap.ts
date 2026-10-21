@@ -59,6 +59,11 @@ export interface AgentdConfig {
   pickleThinkingLevel?: ThinkingLevel;
   pickleModelPattern?: string;
   useMockRuntime: boolean;
+  /**
+   * Mock runtime only (`PICKY_AGENTD_MOCK_ASYNC_TRACKING=1`): a Pickle's runtime reports async tracking with no
+   * providers, so archive, release approval, and `commitRuntimeRelease` run for real in a process test.
+   */
+  mockAsyncTracking?: boolean;
   asyncTaskRollout?: "on" | "drain";
   /** Auto-delete archived Pickles past the retention window on load. Off only when the app sends "0". */
   purgeStaleArchivedSessions?: boolean;
@@ -95,6 +100,8 @@ interface ComposeResult {
   coreSettings?: CoreSettingsStore;
   /** What the core settings drive, for startup and for every change. */
   coreSettingsTargets: CoreSettingsTargets;
+  /** Called after the reply to `commitRuntimeRelease` is written (`committed`), or its error when the release failed after its fence. The child exits then. */
+  onRuntimeReleaseReplied: (listener: (committed: boolean) => void) => void;
   /** Called after the default folder for new Pickles changes. */
   onDefaultCwdChange: (listener: (cwd: string) => void) => void;
 }
@@ -126,6 +133,7 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     pickleThinkingLevel: parseThinkingLevel(env.PICKY_PICKLE_THINKING_LEVEL, { label: "pickle" }),
     pickleModelPattern: env.PICKY_PICKLE_MODEL?.trim() || undefined,
     useMockRuntime: env.PICKY_AGENTD_RUNTIME === "mock",
+    mockAsyncTracking: env.PICKY_AGENTD_MOCK_ASYNC_TRACKING === "1",
     asyncTaskRollout: parseAsyncTaskRollout(env.PICKY_ASYNC_TASK_ROLLOUT),
     purgeStaleArchivedSessions: env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE !== "0",
     sessionId,
@@ -257,6 +265,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     mainRuntime,
     mainAgentDisplayName: config.mainAgentDisplayName,
     sessionIdFactory,
+    childSessionId: ownChildSessionId(config),
     purgeStaleArchivedSessions: config.purgeStaleArchivedSessions,
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
     forwardPickleCompletionToPrimary,
@@ -284,11 +293,13 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     for (const listener of defaultCwdListeners) listener(cwd);
   };
   const coreSettingsTargets = createCoreSettingsTargets(supervisor, setDefaultCwd, mainTaskBundle);
+  const releaseRepliedListeners: Array<(committed: boolean) => void> = [];
   const server = new AgentdServer({
     port: config.port,
     token: config.token,
     instance: daemonInstance(config),
     supervisor,
+    onRuntimeReleaseReplied: (committed) => { for (const listener of releaseRepliedListeners) listener(committed); },
     setDefaultCwd,
     coreSettingsTargets,
     // Edge Read Aloud is a primary-only opt-in adapter. A child daemon must
@@ -317,6 +328,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     coreSettings,
     coreSettingsTargets,
     onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },
+    onRuntimeReleaseReplied: (listener) => { releaseRepliedListeners.push(listener); },
     runtime,
     mainRuntime,
     cwdStabilization,
@@ -412,6 +424,11 @@ function hasTextCompletion(runtime: AgentRuntime): runtime is AgentRuntime & Run
   return "complete" in runtime && typeof runtime.complete === "function";
 }
 
+/** The one session a child daemon owns, and may commit the runtime release of; a primary owns none. */
+function ownChildSessionId(config: AgentdConfig): string | undefined {
+  return config.mode === "child" ? config.sessionId : undefined;
+}
+
 function canHostAsyncTasks(config: AgentdConfig, supervisorRef: { current?: SessionSupervisor }, hostedAsync: boolean, id: string): boolean {
   if (config.mode === "child" && id !== config.sessionId) return false;
   return hostedAsync || supervisorRef.current?.get(id)?.asyncWorkSummary !== undefined;
@@ -433,7 +450,10 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides):
   const hostedAsync = capsule !== undefined;
   logAgentd("async task rollout", { requested: config.asyncTaskRollout ?? "on", capsuleQualified: hostedAsync });
   if (overrides.runtimeFactory) return { runtime: overrides.runtimeFactory(config), hostedAsync };
-  if (config.useMockRuntime) return { runtime: new MockRuntime(), hostedAsync };
+  if (config.useMockRuntime) {
+    const tracked = config.mockAsyncTracking === true;
+    return { runtime: new MockRuntime({ trackAsyncWork: tracked }), hostedAsync: tracked };
+  }
   const createPiSdkRuntime = overrides.createPiSdkRuntime ?? ((options: PiSdkRuntimeOptions) => new PiSdkRuntime(options));
   return { runtime: createPiSdkRuntime({
     thinkingLevel: config.pickleThinkingLevel,

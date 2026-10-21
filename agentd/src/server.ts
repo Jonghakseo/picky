@@ -1,4 +1,4 @@
-import { ControlFailure } from "./application/async-control-coordinator.js";
+import { ControlFailure, RuntimeReleaseCommitFailure } from "./application/async-control-coordinator.js";
 import { SessionQueueCommandError } from "./domain/session-queue-commands.js";
 import { SessionInputUnavailableError } from "./domain/session-input-errors.js";
 import { randomUUID } from "node:crypto";
@@ -60,6 +60,11 @@ export interface AgentdServerOptions {
   /** Reported in `hello` so a Host can verify this process before adopting it. */
   instance?: DaemonInstance;
   supervisor: SessionSupervisor;
+  /**
+   * Child daemons: called once the reply to `commitRuntimeRelease` has been written to the socket (`committed`
+   * true for the ack, false for the error of a release that failed after its fence). The daemon exits then.
+   */
+  onRuntimeReleaseReplied?: (committed: boolean) => void;
   /** Creates a fresh user-scope Pi package manager for each package operation. */
   createPackageManager?: (options: PackageManagerFactoryOptions) => PackageManager;
   /** Overrides Pi's agent directory for package-manager isolation in tests. */
@@ -116,6 +121,8 @@ export class AgentdServer {
   private readonly v2ProjectionBroadcaster = new SessionProjectionV2Broadcaster<WebSocket>({ sockets: () => this.clients, isSubscribed: (socket) => this.projectionSubscribers.has(socket), send: (socket, payload) => { this.send(socket, payload); }, close: (socket) => socket.close(1011, "Session projection bootstrap failed") });
   private pendingPickleHandoffs = new Map<string, { resolve: (result: AppPickleHandoffResult) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   private readonly pickleBridgeRequests: PickleBridgeRequestCoordinator<WebSocket>;
+  /** Work to do once the reply to this command id is on the wire, registered by the command's handler. */
+  private readonly afterReply = new Map<string, () => void>();
   private pendingExternalEntries = new Map<string, ExternalEntryPending>();
   private pendingPushToTalkControls = new Map<string, PushToTalkControlPending>();
   private pendingDockGroupsRequests = new Map<string, DockGroupsPending>();
@@ -432,17 +439,23 @@ export class AgentdServer {
         });
       }
       await this.dispatchCommand(ws, command);
-      this.send(ws, { type: "ack", commandId: command.id });
+      this.send(ws, { type: "ack", commandId: command.id }, this.takeAfterReply(command.id));
     } catch (error) {
       const commandId = typeof parsed === "object" && parsed && "id" in parsed ? String((parsed as { id: unknown }).id) : undefined;
       logAgentd("command failed", { commandId, error: error instanceof Error ? error.message : String(error) });
       this.send(ws, {
         type: "error",
-        code: error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof PiModelScopeConflictError || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError ? error.code : "bad_message",
+        code: error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof PiModelScopeConflictError || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError ? error.code : "bad_message",
         message: error instanceof Error ? error.message : String(error),
         commandId,
-      });
+      }, commandId === undefined ? undefined : this.takeAfterReply(commandId));
     }
+  }
+
+  private takeAfterReply(commandId: string): (() => void) | undefined {
+    const work = this.afterReply.get(commandId);
+    this.afterReply.delete(commandId);
+    return work;
   }
 
   // eslint-disable-next-line max-lines-per-function -- The exhaustive typed command registry stays centralized so protocol commands cannot be registered without dispatch behavior.
@@ -451,6 +464,17 @@ export class AgentdServer {
       getAsyncControlContext: async (cmd) => {
         await this.options.supervisor.asyncControls.attachDetachedOwner(cmd.sessionId);
         this.send(ws, { type: "asyncControlContext", requestId: cmd.id, ...this.options.supervisor.asyncControls.context(cmd.sessionId) });
+      },
+      commitRuntimeRelease: async (cmd) => {
+        try {
+          await this.options.supervisor.commitRuntimeRelease(cmd);
+        } catch (error) {
+          // A release that failed after its fence left a half torn-down process: it exits once the error is written.
+          if (error instanceof RuntimeReleaseCommitFailure) this.afterReply.set(cmd.id, () => this.options.onRuntimeReleaseReplied?.(false));
+          throw error;
+        }
+        // The process exits once this ack is written, not before: the Host forwards the ack only after the exit.
+        this.afterReply.set(cmd.id, () => this.options.onRuntimeReleaseReplied?.(true));
       },
       asyncTaskCommand: async (cmd) => this.send(ws, { type: "asyncTaskCommandResult", result: await this.options.supervisor.executeAsyncTaskCommand(cmd.command) }),
       listMainMessages: (cmd) => this.send(ws, { type: "mainMessagesSnapshot", messages: this.options.supervisor.listMainMessages() }),
@@ -1166,12 +1190,18 @@ export class AgentdServer {
     logAgentd("event broadcast", { type, clients, bytes });
   }
 
-  private send(ws: WebSocket, payload: EventPayload): { bytes: number; type: string } {
-    if (isSessionProjectionEventType(payload.type) && !this.projectionSubscribers.has(ws)) return { bytes: 0, type: payload.type };
+  /** `written` runs once the frame has been handed to the socket, or failed to be (the socket was gone). */
+  private send(ws: WebSocket, payload: EventPayload, written?: () => void): { bytes: number; type: string } {
+    if (isSessionProjectionEventType(payload.type) && !this.projectionSubscribers.has(ws)) {
+      // Nothing is sent, and the caller is still told so: a committed release exits on this callback.
+      written?.();
+      return { bytes: 0, type: payload.type };
+    }
     const event: EventEnvelope = sanitizeForJson({ id: `event-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, timestamp: new Date().toISOString(), ...payload } as EventEnvelope);
     const json = JSON.stringify(event);
     logAgentd("event sent", eventLogFields(event));
-    ws.send(json);
+    if (written) ws.send(json, () => written());
+    else ws.send(json);
     return { bytes: Buffer.byteLength(json, "utf8"), type: event.type };
   }
 }

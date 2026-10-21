@@ -760,6 +760,10 @@ export type DockGroup = z.infer<typeof DockGroupSchema>;
 export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("getAsyncControlContext"), sessionId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("asyncTaskCommand"), command: AsyncTaskCommandSchema }),
+  // The last step of releasing an archived tracked Pickle's child: the child checks the approval it issued
+  // (`prepareRuntimeRelease`) against itself, finishes its session writes, acknowledges, and exits. The ids
+  // are the approval's, so a child respawned for a restore, which has the same stored token, rejects a replay.
+  CommandBaseSchema.extend({ type: z.literal("commitRuntimeRelease"), sessionId: z.string().min(1), releaseToken: z.string().min(1), daemonInstanceId: z.string().min(1), runtimeInstanceId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("routeTask"), context: PickyContextPacketSchema }),
   CommandBaseSchema.extend({ type: z.literal("createTask"), context: PickyContextPacketSchema }),
   // `sessionId` names the Pickle being created, so a Host can route the command to its child daemon.

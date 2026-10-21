@@ -27,6 +27,8 @@ const primary = (reason: string): CommandRoute => ({ to: "primary", reason });
 export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = {
   // The owning daemon hosts the session and holds its runtime, queue, drafts, and stored state.
   getAsyncControlContext: owner,
+  // Only the child that issued the approval can commit it; the Host holds the ack until that child's process has exited.
+  commitRuntimeRelease: owner,
   createEmptyPickleSession: owner,
   // Without a `sessionId` (the Pi handoff extension) the primary creates the Pickle; named, the Pickle's child does.
   createPickleFromHandoff: owner,

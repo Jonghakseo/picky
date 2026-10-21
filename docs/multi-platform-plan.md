@@ -303,10 +303,10 @@ flowchart LR
 |---|---|---|
 | 2a 동작 고정 | 세션이 보이고 사라지는 시나리오와 명령이 가는 데몬을, 사용자가 보는 결과 단위의 fixture로 만든다. child 생성·해제·재시작, primary 재시작, 소켓 끊김, 같은 id로 다시 만들기, 지난 실패 다섯 가지(6.6의 8번)를 넣는다. 지금 Swift 라우터·원장으로 통과시키고, 토폴로지 문서의 틀린 설명을 고친다 | fixture가 `contracts/`에 있고 Swift 테스트가 지금 코드로 통과한다. 뒤 단계의 Host 테스트가 같은 파일을 읽는다 |
 | 2b Host와 데몬 수명주기 | 새 Host 프로세스(`agentd/src/host/`)가 primary와 child를 띄우고 해제한다. 환경 변수 조립, 준비 신호, 재시작과 백오프, 해제 절차, 데몬 목록 파일과 Host가 다시 뜬 뒤 되찾기를 옮긴다. 앱은 Host를 띄우고, 데몬 주소를 Host에게 받아 지금처럼 직접 붙는다 | 앱 동작이 그대로이고 Swift 풀은 Host 클라이언트로 줄어든다. 실제 child 프로세스로 띄우기·해제·Host 재시작을 돌리는 TS 통합 테스트가 통과한다 |
-| 2c 겹침 없애기와 child 수명주기 | Host가 세션 위치 목록을 가진다. 어느 Pickle이 child 것인지는 세션 파일의 저장 위치로 알고, 앱을 다시 켜도 남는 기록으로 둔다. primary는 자기 세션만 읽고 보고하며, child가 해제되면 Host가 그 세션을 primary에 넘긴다. 앱을 다시 켰을 때 실행 중이던 child Pickle은 지금처럼 마지막 상태와 안내로 보인다. 지금은 그 follow-up을 primary가 이어서 실행하는데(2a 시나리오), 2c부터는 Host가 그 Pickle의 child를 다시 띄워 거기서 잇는다. 해제되거나 끝난 child의 Pickle에 명령이 오면 child를 다시 띄우는 판단, 해제 승인 확인, child 세대 추적도 Swift 풀과 라우터에서 Host로 옮긴다 | 막힘 상태로 바꾸는 복구 경로와 `adoptedScopedSessions`가 없어진다. `PickyAgentDaemonPool`과 라우터의 child 상태가 없어진다. Host 시나리오 실행기가 child 재생성 단계를 건너뛰지 않고 15개 시나리오를 모두 통과한다 |
+| 2c 겹침 없애기와 child 수명주기 | Host가 세션 위치 목록을 가진다. 어느 Pickle이 child 것인지는 세션 파일의 저장 위치로 알고, 앱을 다시 켜도 남는 기록으로 둔다. primary는 자기 세션만 읽고 보고하며, child가 해제되면 Host가 그 세션을 primary에 넘긴다. 앱을 다시 켰을 때 실행 중이던 child Pickle은 지금처럼 마지막 상태와 안내로 보인다. 지금은 그 follow-up을 primary가 이어서 실행하는데(2a 시나리오), 2c부터는 Host가 그 Pickle의 child를 다시 띄워 거기서 잇는다. 해제되거나 끝난 child의 Pickle에 명령이 오면 child를 다시 띄우는 판단, 해제 승인 확인, child 세대 추적도 Swift 풀과 라우터에서 Host로 옮긴다 | 막힘 상태로 바꾸는 복구 경로와 `adoptedScopedSessions`가 없어진다. `PickyAgentDaemonPool`과 라우터의 child 상태가 없어진다. Host 시나리오 실행기가 child 재생성 단계를 건너뛰지 않고 15개 시나리오를 모두 통과한다. child가 끝난 직후 그 Pickle에 온 명령은 primary로 가지 않고 다시 띄운 child에 전달된다 |
 | 2d 프로젝션 모으기 | Host가 데몬 프로젝션을 모아 데몬 하나처럼 다시 보낸다(Host epoch, 세션별 새 스냅샷, Host가 정하는 bootstrap 목록, `desktop` 프로필). 게이트웨이를 먼저 Host에 붙여 `daemon-pool.ts`·`daemon-link.ts`를 Host 연결 하나로 줄이고, 앱의 원격 토폴로지 보고를 Host 주소 하나로 바꾼다. 그다음 Mac 앱을 Host 하나에 붙이고 Swift 소유권 원장과 child 직접 연결을 지운다. child를 다시 띄울지 정하는 판단과 해제 승인 확인은 2c까지 Swift 풀과 라우터에 남고, child는 Host를 통해 띄운다 | 6.2 방식으로 실제 Host를 쟀을 때 실사용 최대 부하에서 p99 증가가 5 ms 이하이고 프레임 손실이 없다. 앱의 데몬 연결이 Host 하나뿐이다. 소유권 규칙이 Host에 한 벌만 남는다(원장 삭제) |
 | 2e 독 레이아웃과 host 설정 | 독 레이아웃, 그룹 펼침, 최근·고정 폴더를 Host 저장소로 옮긴다. 1c처럼 앱 사본을 한 번 넘기고, 이후 앱은 사본만 둔다. 첫 화면 순서는 Host가 bootstrap에서 세션보다 레이아웃을 먼저 보내 맞춘다 | HUD와 CLI가 모두 Host의 레이아웃 하나를 쓴다. 첫 화면의 독 순서가 저장된 순서와 같다 |
-| 2f 외부 요청과 연결 파일 | Host가 `agentd-connection.json`을 쓰고, CLI와 핸드오프 요청, 폰의 Pickle 만들기와 보관을 직접 처리한다. 앱에 남는 capability 4개는 Host가 앱으로 넘긴다. child를 띄울 때 쓰는 값(Pi 경로, 보관 Pickle 자동 삭제, Pickle 모델과 사고 수준)을 Host가 직접 읽는다. Pickle 모델과 사고 수준의 원본은 1c부터 primary의 코어 설정이고, 나머지는 Host가 받은 실행 환경에 있다. 그래서 child 생성 요청은 실행 값을 싣지 않는다. 연결 파일이 Host를 가리키게 되면 앱의 Edge TTS HTTP 요청(`/v1/edge-tts/*`)은 Host가 primary로 넘기거나, 연결 파일이 primary의 HTTP 주소를 함께 싣는다 | `pickleHandoff`와 operation 10개가 기준선에서 빠진다. `manageGroups`가 빠지면서 2단계 종료 기준을 채운다. child 생성 요청에 실행 값이 없다 |
+| 2f 외부 요청과 연결 파일 | Host가 `agentd-connection.json`을 쓰고, CLI와 핸드오프 요청, 폰의 Pickle 만들기와 보관을 직접 처리한다. 앱에 남는 capability 4개는 Host가 앱으로 넘긴다. child를 띄울 때 쓰는 값(Pi 경로, 보관 Pickle 자동 삭제, Pickle 모델과 사고 수준)을 Host가 직접 읽는다. Pickle 모델과 사고 수준의 원본은 1c부터 primary의 코어 설정이고, 나머지는 Host가 받은 실행 환경에 있다. 그래서 child 생성 요청은 실행 값을 싣지 않는다. 연결 파일이 Host를 가리키게 되면 앱의 Edge TTS HTTP 요청(`/v1/edge-tts/*`)은 Host가 primary로 넘기거나, 연결 파일이 primary의 HTTP 주소를 함께 싣는다. 지금 Host는 한 클라이언트가 세션을 지우면 다른 클라이언트 연결을 4000으로 끊어 다시 bootstrap하게 한다. CLI 삭제가 Host를 거치면 삭제할 때마다 앱 연결이 끊기므로, 연결을 끊지 않고 삭제를 알리는 방법을 정한다 | `pickleHandoff`와 operation 10개가 기준선에서 빠진다. `manageGroups`가 빠지면서 2단계 종료 기준을 채운다. child 생성 요청에 실행 값이 없다. 다른 클라이언트가 세션을 지워도 앱 연결이 끊기지 않는다 |
 | 2g 완료 알림 라우팅 | 목적지 결정과 중복 제거를 Host로 옮기고, macOS 알림은 데스크톱 capability로 앱이 띄운다 | `notifyMainOfPickleCompletion`이 기준선에서 빠진다 |
 
 ### 6.6 위험과 대응
@@ -349,6 +349,16 @@ flowchart LR
   - `asyncTaskCommand`는 세션 id를 명령 안쪽(`command.sessionId`)에 싣는다. 라우팅 모듈에 안쪽 세션 id 목록을 두고, 스키마를 훑는 테스트가 목록에도 없고 "라우팅에 쓰지 않음"으로 검토되지도 않은 안쪽 `sessionId`·`piSessionId`를 찾으면 실패하게 했다.
   - `createPickleFromHandoff`도 `createEmptyPickleSession`처럼 Pickle의 세션 id를 실을 수 있다. child는 자기 id와 같은지 확인하고, primary는 클라이언트가 정한 id를 거절한다. id가 없으면 지금처럼 primary로 간다.
   - 실제 Host(mock 런타임, child 하나, 세션 20개)와 데몬 직접 구독을 세 번씩 비교했다. 초당 약 150 프레임에서 p99 증가는 0.83, 0.51, 0.53 ms였고, 같은 조건에서 직접 구독 두 개 사이의 차이(측정 잡음)는 0.14~0.17 ms였다. 초당 약 1,500 프레임에서는 0.1 ms 정도였다. 프레임 손실은 없었고, bootstrap은 2.4~3.2 ms 늘었다. 6.5의 2d 기준(실사용 최대 부하에서 p99 증가 5 ms 이하, 손실 없음)을 채운다. 모든 코어를 바쁘게 하면 p99가 6 ms까지 늘었는데, 6.2의 대역 relay에서도 같았다. Swift 쪽 디코딩과 렌더링은 이 측정에 들어 있지 않다.
+- 2d-2b-2 (`e0897d269`): Mac 앱이 Host 연결 하나만 쓴다. 2d를 마쳤다. 6.5의 2d 기준인 지연(2d-2b-1), 앱의 데몬 연결 하나, 소유권 규칙 한 벌을 모두 채웠다.
+  - Host가 앱이 늘 쓰던 17631을 맡고(`PICKY_AGENTD_PORT`, 테스트는 `PICKY_HOST_PORT`), primary는 무작위 포트를 쓴다. primary는 연결 파일에 자기 포트를 계속 쓰므로 CLI, `picky-debug`, Pi 핸드오프 확장, Edge TTS는 2f까지 primary에 직접 붙는다.
+  - 라우터는 API를 그대로 두고 Host 클라이언트 하나만 쥔다. child 생성과 해제, follow-up 전 재생성, 해제 승인은 2c까지 `PickyAgentDaemonPool`을 거친다. 비동기 소유자 제어(정지, 보관, 삭제)는 클라이언트 객체 대신 소유자 식별값(child 세대와 생존 여부)을 비교한다.
+  - Swift 소유권 원장과 그 테스트, Swift 시나리오 실행기를 지웠다. 시나리오는 TS Host 실행기가 돌리고, 그 실행기가 건너뛰는 child 재생성 경로 두 개는 Swift 라우터 테스트가 맡는다. 한 연결에서도 의미가 남는 완료 확인만 `PickyProjectionBootstrapTracker`에 남겼다.
+  - 독립 리뷰에서 막아야 할 결함은 없었다. child가 끝난 순간과 앱이 그 사실을 아는 순간 사이에 온 follow-up은 child 종료 안내 대신 primary로 간다. primary가 그 세션을 모르면 오류가 나고, 알면 primary가 실행한다(앱을 다시 켰을 때의 2a 시나리오와 같은 동작). 재생성 판단을 Host로 옮기는 2c에서 이 틈이 없어지므로, Swift에 임시 처리를 넣지 않고 2c 통과 기준에 넣었다.
+  - Host가 다른 클라이언트의 bootstrap에서 사라진 세션을 알게 되면 앱 연결도 4000으로 끊긴다. 세션 VM의 `lastError`를 그리는 HUD 뷰가 없어서 화면에는 드러나지 않지만, 그 순간 진행 중이던 요청은 실패하고 앱은 전체 bootstrap을 다시 한다. 지금은 CLI가 primary에 직접 붙어서 드물다. CLI 삭제가 Host를 거치는 2f에서는 삭제마다 생기므로 2f 범위에 넣었다.
+  - 2d-2b-1 직후 Linux 컨테이너에서 Host를 포함한 agentd 타입체크와 `test:ci`가 통과했다. 실제 프로세스를 띄우는 종단 테스트 4개(`host-e2e`, `session-endpoint-e2e`, 게이트웨이 2개)도 들어 있어, Host의 `ps` 확인, 신호, fd 3 준비 신호가 Linux에서도 돈다.
+  - 검증: agentd `test:ci`(2,545개와 481개), Host·게이트웨이·원격·프로토콜 묶음(682개), `PickyTests` 전체(3,536개), 실제 런처·라우터·풀로 실제 Host에서 Pickle 생성, follow-up, 해제, 종료까지 하는 opt-in 통합 테스트. 아키텍처 가드의 라우터 줄 수 상한은 실측값 1,219줄로 낮췄다.
+  - 2단계 종료 기준(3장) 다섯 가지 가운데 소유권 규칙 한 벌과 앱이 Host에만 붙는 것, 두 가지를 채웠다.
+  - 이 커밋에서 Swift 앱 코드는 175줄, 테스트는 840줄 줄었다. 2단계 커밋 전체로 보면 Swift 앱 코드 순증가가 752줄(2d-2a까지)에서 578줄로 줄었다. 남은 증가분은 대부분 Host 연결용 새 파일이고, 2c에서 풀과 라우터의 child 로직이 빠지면서 더 줄어야 한다.
 - 중간 회고 (2026-10-21, 2d-2a 뒤): 방향은 맞다. Swift가 아닌 클라이언트인 폰 PWA가 이미 Host 연결 지점 하나만 쓰고, 사용자가 실제 폰에서 Pickle 생성과 메시지를 확인했다. Host는 Swift 없이 Node만으로도 뜬다(개발 하네스, 테스트). 동작 계약은 언어에 묶이지 않은 시나리오로 Swift와 TS 양쪽에서 돈다. 커밋 전 리뷰와 실사용 확인이 매번 실제 버그를 찾았다. 하지만 2단계 종료 기준 4개 가운데 충족한 것은 아직 없다. 지금까지는 거의 더하기였다. 2단계 커밋 13개에서 Swift 앱 코드가 752줄 늘었고, 지울 Swift 파일은 줄지 않았으며, 되묻기 기준선(7·7·11)도 그대로다. 그래서 다음을 정했다.
   - 이 절의 2d 설명이 풀과 라우터까지 2d에서 지운다고 적었는데, 2d-2b-2의 실제 설계는 child 재생성 판단과 해제 승인을 2c까지 Swift에 둔다. 2d는 원장과 child 직접 연결을 지우고, 풀과 라우터의 child 로직은 2c에서 Host로 옮기며 지우도록 6.5를 고쳤다. 2d-2b-2에서 재생성까지 옮기면 가장 위험한 변경이 더 커진다(사용자 결정).
   - 2d를 마치면 push하고 베타로 내서 하루 쓴 뒤 2c로 넘어간다. 2d-2b-2는 앱의 주 연결을 바꾸는데, 2단계 커밋이 그때까지 사용자에게 하나도 나가지 않기 때문이다(사용자 결정).
@@ -357,17 +367,18 @@ flowchart LR
   - Host는 `ps`, SIGTERM/SIGKILL, fd 3 파이프를 쓴다. 다른 OS에서 돌아야 하는 부품인데, Linux 컨테이너 확인(4.3)은 Host가 생기기 전에 마지막으로 돌렸다. 2d-2b-1 뒤에 Host를 포함해 다시 돌리고, Windows 항목은 7절에 적었다.
   - 하위 단계마다 줄이거나 지울 Swift 파일의 줄 수를 아래 표에 적는다. 2d-2b-2 뒤에도 Swift가 줄지 않으면 Host가 기존 코드를 대신한 것이 아니라 얹힌 것이므로 설계를 다시 본다.
 
-  | Swift 파일 | 기준 `df0e75f9d` | 2d-2a `16e252a7c` | 줄이는 하위 단계 |
-  |---|---|---|---|
-  | `PickyAgentClientRouter.swift` | 1,285 | 1,286 | 2d, 2c |
-  | `PickyAgentDaemonPool.swift` | 451 | 588 | 2c |
-  | `Sessions/Projection/PickyProjectionOwnershipLedger.swift` | 201 | 201 | 2d |
-  | `Sessions/PickyCliSessionCoordinator.swift` | 576 | 576 | 2f |
-  | `PickyCompletionNotificationCoordinator.swift` | 103 | 103 | 2g |
-  | 합계 | 2,616 | 2,754 | |
-  | Host 연결용 새 파일(`PickyHostClient`, `PickyHostChildSpawner`, `PickyHostProtocol`) | 0 | 627 | |
+  | Swift 파일 | 기준 `df0e75f9d` | 2d-2a `16e252a7c` | 2d-2b-2 `e0897d269` | 줄이는 하위 단계 |
+  |---|---|---|---|---|
+  | `PickyAgentClientRouter.swift` | 1,285 | 1,286 | 1,218 | 2d, 2c |
+  | `PickyAgentDaemonPool.swift` | 451 | 588 | 593 | 2c |
+  | `Sessions/Projection/PickyProjectionOwnershipLedger.swift` | 201 | 201 | 삭제 | 2d |
+  | `Sessions/PickyCliSessionCoordinator.swift` | 576 | 576 | 577 | 2f |
+  | `PickyCompletionNotificationCoordinator.swift` | 103 | 103 | 103 | 2g |
+  | 합계 | 2,616 | 2,754 | 2,491 | |
+  | Host 연결용 새 파일(`PickyHostClient`, `PickyHostChildSpawner`, `PickyHostProtocol`) | 0 | 627 | 627 | |
+  | 원장 대신 남은 `Sessions/Projection/PickyProjectionBootstrapTracker.swift` | 0 | 0 | 91 | |
 
-  같은 기간 Host(`agentd/src/host`, 테스트 제외)는 2,604줄이 됐다.
+  같은 기간 Host(`agentd/src/host`, 테스트 제외)는 2d-2a에서 2,604줄, 2d-2b-2에서 2,641줄이 됐다.
 
 ### 6.8 2단계에서 하지 않는 것
 

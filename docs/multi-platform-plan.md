@@ -59,7 +59,7 @@ flowchart LR
 |---|---|---|
 | 0. 결합이 늘지 않게 막기 | 가드로 현재 결합을 고정하고, agentd의 Mac 전용 경로를 한 모듈로 모은다. 4절 | 가드가 pre-push에서 돌고, agentd가 Linux에서 타입체크·테스트를 통과하거나 실패 목록이 기록된다 |
 | 1. 제품 상태를 TS로 | 설정 키마다 주인을 정한다. 읽음 상태와 코어 설정을 agentd가 저장한다. API 키는 비밀값 포트(Keychain) 뒤로 보낸다. 새 프로토콜 메시지부터 zod에서 Swift 모델을 생성한다. 세부 순서와 진행은 5절 | CLI와 폰이 Mac 앱에 묻지 않고 코어 설정과 읽음 상태를 읽고 쓴다. `settingsControl`은 Mac 화면 설정 3개만 맡는다. `settings.json`에 API 키가 남지 않는다 |
-| 2. 코어(Host) 세우기 | 게이트웨이의 데몬 모으기·라우팅 코드를 코어로 올린다. child 생성·해제, 소유권 판정, 완료 알림 라우팅을 코어 정책으로 옮긴다. primary가 child 세션까지 나열하는 겹침을 없앤다. 독 그룹·순서와 `host`로 분류한 설정도 이때 코어로 옮긴다(5.2). 설계와 하위 단계는 6절 | 소유권 규칙이 한 벌만 남는다. Swift 풀·라우터·원장이 빠지고 Mac 앱은 세션 제어 포트에만 붙는다. `manageGroups` operation이 기준선에서 빠진다 |
+| 2. 코어(Host) 세우기 | 게이트웨이의 데몬 모으기·라우팅 코드를 코어로 올린다. child 생성·해제, 소유권 판정, 완료 알림 라우팅을 코어 정책으로 옮긴다. primary가 child 세션까지 나열하는 겹침을 없앤다. 독 그룹·순서와 `host`로 분류한 설정도 이때 코어로 옮긴다(5.2). 설계와 하위 단계는 6절 | 소유권 규칙이 한 벌만 남는다. Swift 풀·라우터·원장이 빠지고 Mac 앱은 세션 제어 포트에만 붙는다. `manageGroups` operation이 기준선에서 빠진다. Swift 없이 Node만으로 Host를 띄워 Pickle을 만들고, 대화하고, 보관하는 종단 테스트가 통과한다 |
 | 3. OS 쪽 포트 정의 | `desktop` 프로필을 기능별 capability(오버레이·알림·PTT)로 나눈다. 클라우드 STT/TTS를 음성 포트 어댑터로 옮긴다(Apple 온디바이스 인식은 Mac 어댑터). git 리뷰 계산을 agentd 한 곳으로 모은다. 음성·PTT 상태 머신은 시나리오 fixture로 동작을 고정한다 | 새 OS 앱이 채워야 할 포트 목록이 테스트로 정해진다 |
 | 4. 공유 웹 UI 기반 | `agentd/web`을 독립 패키지로 떼고 전송 계층에 로컬 코어 연결을 추가한다. 디자인 토큰 원본을 Swift에서 중립 JSON으로 옮긴다. 상태 표시 같은 화면 규칙은 TS 원본과 공용 fixture로 둔다 | 셸 없이 브라우저 데스크톱 모드로 Linux·Windows에서 Picky를 쓸 수 있다 |
 | 5. 멀티 플랫폼 셸 | Electron과 Tauri를 포트 위에서 1~2주 스파이크로 비교해 고른다. OS별 Node 런타임·서명·자동 업데이트를 만든다. OS 어댑터는 트레이·알림, PTT·마이크, 화면 캡처, 오버레이 순서로 붙인다 | Windows·Linux 사용자에게 배포한다. macOS는 Swift 앱을 유지한다 |
@@ -297,16 +297,16 @@ flowchart LR
 
 ### 6.5 하위 단계
 
-1단계처럼 하나가 끝날 때마다 검증하고 커밋한 뒤 다음으로 간다. 2b부터는 앱과 함께 배포되는 프로토콜이 바뀌므로 Swift와 TS 계약 테스트를 같은 커밋에서 맞춘다. 2c는 2d 다음에 한다(6.7의 순서 변경).
+1단계처럼 하나가 끝날 때마다 검증하고 커밋한 뒤 다음으로 간다. 2b부터는 앱과 함께 배포되는 프로토콜이 바뀌므로 Swift와 TS 계약 테스트를 같은 커밋에서 맞춘다. 2c는 2d 다음에 한다(6.7의 순서 변경). 2d를 마치면 push하고 베타로 내서 하루 쓴 뒤 2c로 넘어간다(6.7의 중간 회고).
 
 | 하위 단계 | 내용 | 끝났다고 보는 기준 |
 |---|---|---|
 | 2a 동작 고정 | 세션이 보이고 사라지는 시나리오와 명령이 가는 데몬을, 사용자가 보는 결과 단위의 fixture로 만든다. child 생성·해제·재시작, primary 재시작, 소켓 끊김, 같은 id로 다시 만들기, 지난 실패 다섯 가지(6.6의 8번)를 넣는다. 지금 Swift 라우터·원장으로 통과시키고, 토폴로지 문서의 틀린 설명을 고친다 | fixture가 `contracts/`에 있고 Swift 테스트가 지금 코드로 통과한다. 뒤 단계의 Host 테스트가 같은 파일을 읽는다 |
 | 2b Host와 데몬 수명주기 | 새 Host 프로세스(`agentd/src/host/`)가 primary와 child를 띄우고 해제한다. 환경 변수 조립, 준비 신호, 재시작과 백오프, 해제 절차, 데몬 목록 파일과 Host가 다시 뜬 뒤 되찾기를 옮긴다. 앱은 Host를 띄우고, 데몬 주소를 Host에게 받아 지금처럼 직접 붙는다 | 앱 동작이 그대로이고 Swift 풀은 Host 클라이언트로 줄어든다. 실제 child 프로세스로 띄우기·해제·Host 재시작을 돌리는 TS 통합 테스트가 통과한다 |
-| 2c 겹침 없애기 | Host가 세션 위치 목록을 가진다. primary는 자기 세션만 읽고 보고하며, child가 해제되면 Host가 그 세션을 primary에 넘긴다. 앱을 다시 켰을 때 실행 중이던 child Pickle은 지금처럼 마지막 상태와 안내로 보인다. 지금은 그 follow-up을 primary가 이어서 실행하는데(2a 시나리오), 2c부터는 그 Pickle의 child를 다시 띄워 거기서 잇는다. 어느 Pickle이 child 것인지는 세션 파일의 저장 위치로 안다 | 막힘 상태로 바꾸는 복구 경로와 `adoptedScopedSessions`가 없어지고 2a fixture가 통과한다 |
-| 2d 프로젝션 모으기 | Host가 데몬 프로젝션을 모아 데몬 하나처럼 다시 보낸다(Host epoch, 세션별 새 스냅샷, Host가 정하는 bootstrap 목록, `desktop` 프로필). 게이트웨이를 먼저 Host에 붙여 `daemon-pool.ts`·`daemon-link.ts`를 Host 연결 하나로 줄이고, 앱의 원격 토폴로지 보고를 Host 주소 하나로 바꾼다. 그다음 Mac 앱을 Host 하나에 붙이고 Swift 라우터·원장·풀을 지운다 | 6.2 방식으로 실제 Host를 쟀을 때 실사용 최대 부하에서 p99 증가가 5 ms 이하이고 프레임 손실이 없다. 소유권 규칙이 Host에 한 벌만 남는다 |
+| 2c 겹침 없애기와 child 수명주기 | Host가 세션 위치 목록을 가진다. 어느 Pickle이 child 것인지는 세션 파일의 저장 위치로 알고, 앱을 다시 켜도 남는 기록으로 둔다. primary는 자기 세션만 읽고 보고하며, child가 해제되면 Host가 그 세션을 primary에 넘긴다. 앱을 다시 켰을 때 실행 중이던 child Pickle은 지금처럼 마지막 상태와 안내로 보인다. 지금은 그 follow-up을 primary가 이어서 실행하는데(2a 시나리오), 2c부터는 Host가 그 Pickle의 child를 다시 띄워 거기서 잇는다. 해제되거나 끝난 child의 Pickle에 명령이 오면 child를 다시 띄우는 판단, 해제 승인 확인, child 세대 추적도 Swift 풀과 라우터에서 Host로 옮긴다 | 막힘 상태로 바꾸는 복구 경로와 `adoptedScopedSessions`가 없어진다. `PickyAgentDaemonPool`과 라우터의 child 상태가 없어진다. Host 시나리오 실행기가 child 재생성 단계를 건너뛰지 않고 15개 시나리오를 모두 통과한다 |
+| 2d 프로젝션 모으기 | Host가 데몬 프로젝션을 모아 데몬 하나처럼 다시 보낸다(Host epoch, 세션별 새 스냅샷, Host가 정하는 bootstrap 목록, `desktop` 프로필). 게이트웨이를 먼저 Host에 붙여 `daemon-pool.ts`·`daemon-link.ts`를 Host 연결 하나로 줄이고, 앱의 원격 토폴로지 보고를 Host 주소 하나로 바꾼다. 그다음 Mac 앱을 Host 하나에 붙이고 Swift 소유권 원장과 child 직접 연결을 지운다. child를 다시 띄울지 정하는 판단과 해제 승인 확인은 2c까지 Swift 풀과 라우터에 남고, child는 Host를 통해 띄운다 | 6.2 방식으로 실제 Host를 쟀을 때 실사용 최대 부하에서 p99 증가가 5 ms 이하이고 프레임 손실이 없다. 앱의 데몬 연결이 Host 하나뿐이다. 소유권 규칙이 Host에 한 벌만 남는다(원장 삭제) |
 | 2e 독 레이아웃과 host 설정 | 독 레이아웃, 그룹 펼침, 최근·고정 폴더를 Host 저장소로 옮긴다. 1c처럼 앱 사본을 한 번 넘기고, 이후 앱은 사본만 둔다. 첫 화면 순서는 Host가 bootstrap에서 세션보다 레이아웃을 먼저 보내 맞춘다 | HUD와 CLI가 모두 Host의 레이아웃 하나를 쓴다. 첫 화면의 독 순서가 저장된 순서와 같다 |
-| 2f 외부 요청과 연결 파일 | Host가 `agentd-connection.json`을 쓰고, CLI와 핸드오프 요청, 폰의 Pickle 만들기와 보관을 직접 처리한다. 앱에 남는 capability 4개는 Host가 앱으로 넘긴다 | `pickleHandoff`와 operation 10개가 기준선에서 빠진다. `manageGroups`가 빠지면서 2단계 종료 기준을 채운다 |
+| 2f 외부 요청과 연결 파일 | Host가 `agentd-connection.json`을 쓰고, CLI와 핸드오프 요청, 폰의 Pickle 만들기와 보관을 직접 처리한다. 앱에 남는 capability 4개는 Host가 앱으로 넘긴다. child를 띄울 때 쓰는 값(Pi 경로, 보관 Pickle 자동 삭제, Pickle 모델과 사고 수준)을 Host가 직접 읽는다. Pickle 모델과 사고 수준의 원본은 1c부터 primary의 코어 설정이고, 나머지는 Host가 받은 실행 환경에 있다. 그래서 child 생성 요청은 실행 값을 싣지 않는다. 연결 파일이 Host를 가리키게 되면 앱의 Edge TTS HTTP 요청(`/v1/edge-tts/*`)은 Host가 primary로 넘기거나, 연결 파일이 primary의 HTTP 주소를 함께 싣는다 | `pickleHandoff`와 operation 10개가 기준선에서 빠진다. `manageGroups`가 빠지면서 2단계 종료 기준을 채운다. child 생성 요청에 실행 값이 없다 |
 | 2g 완료 알림 라우팅 | 목적지 결정과 중복 제거를 Host로 옮기고, macOS 알림은 데스크톱 capability로 앱이 띄운다 | `notifyMainOfPickleCompletion`이 기준선에서 빠진다 |
 
 ### 6.6 위험과 대응
@@ -345,6 +345,26 @@ flowchart LR
   - 데몬이 `deleteSession`에 ack하면 Host는 그 세션을 표에서 지우고, 다른 클라이언트 연결을 4000으로 닫아 다시 bootstrap하게 한다.
   - 남은 빈틈 두 가지는 2d-2b에서 메운다. `asyncTaskCommand`는 세션 id를 명령 안쪽에 싣고, `createPickleFromHandoff`는 세션 id가 없다.
 
+- 중간 회고 (2026-10-21, 2d-2a 뒤): 방향은 맞다. Swift가 아닌 클라이언트인 폰 PWA가 이미 Host 연결 지점 하나만 쓰고, 사용자가 실제 폰에서 Pickle 생성과 메시지를 확인했다. Host는 Swift 없이 Node만으로도 뜬다(개발 하네스, 테스트). 동작 계약은 언어에 묶이지 않은 시나리오로 Swift와 TS 양쪽에서 돈다. 커밋 전 리뷰와 실사용 확인이 매번 실제 버그를 찾았다. 하지만 2단계 종료 기준 4개 가운데 충족한 것은 아직 없다. 지금까지는 거의 더하기였다. 2단계 커밋 13개에서 Swift 앱 코드가 752줄 늘었고, 지울 Swift 파일은 줄지 않았으며, 되묻기 기준선(7·7·11)도 그대로다. 그래서 다음을 정했다.
+  - 이 절의 2d 설명이 풀과 라우터까지 2d에서 지운다고 적었는데, 2d-2b-2의 실제 설계는 child 재생성 판단과 해제 승인을 2c까지 Swift에 둔다. 2d는 원장과 child 직접 연결을 지우고, 풀과 라우터의 child 로직은 2c에서 Host로 옮기며 지우도록 6.5를 고쳤다. 2d-2b-2에서 재생성까지 옮기면 가장 위험한 변경이 더 커진다(사용자 결정).
+  - 2d를 마치면 push하고 베타로 내서 하루 쓴 뒤 2c로 넘어간다. 2d-2b-2는 앱의 주 연결을 바꾸는데, 2단계 커밋이 그때까지 사용자에게 하나도 나가지 않기 때문이다(사용자 결정).
+  - child 생성 요청이 Swift 설정 사본에서 읽은 실행 값을 싣는다. 새 셸이 이 일을 따라 해야 하고, 2f에서 Host가 CLI·폰 요청을 직접 처리하려면 Host가 값을 스스로 읽어야 한다. 2f 범위에 넣었다.
+  - 2단계 종료 기준에 Swift 없이 Pickle을 만들고 대화하고 보관하는 종단 테스트를 더했다. 원래 목적인 다른 셸의 Picky 구동을 직접 시험한다.
+  - Host는 `ps`, SIGTERM/SIGKILL, fd 3 파이프를 쓴다. 다른 OS에서 돌아야 하는 부품인데, Linux 컨테이너 확인(4.3)은 Host가 생기기 전에 마지막으로 돌렸다. 2d-2b-1 뒤에 Host를 포함해 다시 돌리고, Windows 항목은 7절에 적었다.
+  - 하위 단계마다 줄이거나 지울 Swift 파일의 줄 수를 아래 표에 적는다. 2d-2b-2 뒤에도 Swift가 줄지 않으면 Host가 기존 코드를 대신한 것이 아니라 얹힌 것이므로 설계를 다시 본다.
+
+  | Swift 파일 | 기준 `df0e75f9d` | 2d-2a `16e252a7c` | 줄이는 하위 단계 |
+  |---|---|---|---|
+  | `PickyAgentClientRouter.swift` | 1,285 | 1,286 | 2d, 2c |
+  | `PickyAgentDaemonPool.swift` | 451 | 588 | 2c |
+  | `Sessions/Projection/PickyProjectionOwnershipLedger.swift` | 201 | 201 | 2d |
+  | `Sessions/PickyCliSessionCoordinator.swift` | 576 | 576 | 2f |
+  | `PickyCompletionNotificationCoordinator.swift` | 103 | 103 | 2g |
+  | 합계 | 2,616 | 2,754 | |
+  | Host 연결용 새 파일(`PickyHostClient`, `PickyHostChildSpawner`, `PickyHostProtocol`) | 0 | 627 | |
+
+  같은 기간 Host(`agentd/src/host`, 테스트 제외)는 2,604줄이 됐다.
+
 ### 6.8 2단계에서 하지 않는 것
 
 - 원격 접속의 실행·터널·`remoteAccess` 설정 이전(결정 3).
@@ -358,6 +378,7 @@ flowchart LR
 - **3단계 전:** 음성 인식을 코어 경유로 바꿀 때 첫 부분 결과가 늦어지는지 잰다.
 - **3단계 전(비밀값):** 클라우드 STT/TTS를 음성 포트로 옮기면 API 키도 같이 움직여야 한다. 지금 키는 앱의 Keychain 항목(서비스 `com.jonghakseo.picky.secrets`)에만 있고, 서명이 다른 agentd는 이 항목을 확인 창 없이 읽지 못한다. 앱이 키를 넘길지, 비밀값 포트를 코어에 둘지 그 전에 정한다.
 - **5단계 전:** Windows에서 Pi SDK와 도구(셸, 경로, 프로세스 그룹)가 동작하는지 확인한다. 아직 확인하지 않았다.
+- **5단계 전(Host 프로세스):** Host는 POSIX를 가정한다. 프로세스 확인에 `ps -o command=`, 종료에 SIGTERM과 SIGKILL(Windows의 Node는 SIGTERM을 강제 종료로 바꿔 데몬의 정리 코드가 돌지 않는다), 준비 신호에 fd 3 파이프를 쓴다. Windows용 구현은 이미 분리된 Host의 프로세스 인터페이스(`agentd/src/host/process.ts`의 `DaemonProcessLauncher`, 되찾기에 넘기는 프로세스 확인 함수) 뒤에 둔다.
 
 ## 8. 하지 않는 것
 

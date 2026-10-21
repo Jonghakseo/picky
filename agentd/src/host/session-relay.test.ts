@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, FakeNetwork, FakeTopology, completionFrame, registrationCommand, snapshotFrame, transactionFrame, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
+import { NESTED_SESSION_COMMAND_ROUTES } from "./command-routing.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 
@@ -689,6 +690,56 @@ describe("session endpoint commands that name a session but belong to the primar
     await h.quiesce();
     expect(child.current.frames.map((frame) => frame.id)).toEqual(["o1", "o2", "o3"]);
     expect(h.primary.current.received).toEqual([]);
+  });
+
+  it.each(Object.entries(NESTED_SESSION_COMMAND_ROUTES))("routes %s by the session id nested in its payload, as its table entry says", async (type, entry) => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { send } = h.connect();
+    await h.quiesce();
+    // Build the frame from the entry's path, so a new entry is exercised without a hand-written case.
+    const payload: Record<string, unknown> = {};
+    let cursor = payload;
+    entry.path.forEach((key, index) => {
+      if (index === entry.path.length - 1) cursor[key] = "c1";
+      else cursor = (cursor[key] = {}) as Record<string, unknown>;
+    });
+    send(command("n1", type, payload));
+    await h.quiesce();
+    const [reached, other] = entry.route.to === "owner" ? [child, h.primary] : [h.primary, child];
+    expect(reached.current.frames.map((frame) => frame.id)).toEqual(["n1"]);
+    expect(other.current.received).toEqual([]);
+  });
+
+  it("holds an asyncTaskCommand for a child that is still starting, never sending it to the primary", async () => {
+    const h = new Harness();
+    const { send } = h.connect();
+    await h.quiesce();
+    h.topology.startChild("c1", 1, 2000);
+    send(command("a1", "asyncTaskCommand", { command: { type: "cancelAsyncTask", sessionId: "c1" } }));
+    await h.quiesce();
+    expect(h.primary.current.received).toEqual([]);
+    const child = h.network.addDaemon(2000);
+    h.topology.readyChild("c1", 1, 2000);
+    h.endpoint.topologyChanged();
+    await h.quiesce();
+    expect(child.current.frames.map((frame) => frame.id)).toEqual(["a1"]);
+  });
+
+  it("holds createPickleFromHandoff that names its session for that child, while one that names none goes to the primary", async () => {
+    const h = new Harness();
+    const { send } = h.connect();
+    await h.quiesce();
+    h.topology.startChild("c1", 1, 2000);
+    send(command("h1", "createPickleFromHandoff", { sessionId: "c1", context: { id: "ctx" }, title: "T", instructions: "I" }));
+    send(command("h2", "createPickleFromHandoff", { context: { id: "ctx" }, title: "T", instructions: "I" }));
+    await h.quiesce();
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["h2"]);
+    const child = h.network.addDaemon(2000);
+    h.topology.readyChild("c1", 1, 2000);
+    h.endpoint.topologyChanged();
+    await h.quiesce();
+    expect(child.current.frames.map((frame) => frame.id)).toEqual(["h1"]);
   });
 
   it("holds createEmptyPickleSession for a child that is still starting and delivers it there, never to the primary", async () => {

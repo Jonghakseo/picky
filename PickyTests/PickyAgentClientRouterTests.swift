@@ -1289,6 +1289,7 @@ struct PickyAgentClientRouterTests {
         #expect(!primary.sentCommands.contains(where: { $0.type == .completePickleHandoff }))
 
         let childCommand = try #require(clientFactory.madeClients.first?.client.sentCommands.first { $0.type == .createPickleFromHandoff })
+        #expect(childCommand.sessionId == "pickle-handoff")
         #expect(childCommand.context?.id == "context-handoff")
         #expect(childCommand.title == "조사 피클")
         #expect(childCommand.instructions == "Sentry 확인")

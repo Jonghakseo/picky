@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
-import { FANOUT_COMMAND_TYPES, routesToPrimary } from "./command-routing.js";
+import { FANOUT_COMMAND_TYPES, commandSessionId, routesToPrimary } from "./command-routing.js";
 import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
 
@@ -228,8 +228,9 @@ export class SessionRelay {
    * 1. `registerAppCapabilities` fans out. 2. A `complete*` command with a `requestId` goes to the
    * upstream that delivered that request, before the `sessionId` rule because `completePickleHandoff`
    * carries the new session's id. 3. `reloadPlugins` and `reloadPiAuthentication` go to every live
-   * daemon. 4. A `sessionId` goes to `owner(S)`, unless `SESSION_COMMAND_ROUTES` sends that command
-   * type to the primary. 5. Everything else, the primary.
+   * daemon. 4. A session id goes to `owner(S)`, unless `SESSION_COMMAND_ROUTES` sends that command
+   * type to the primary. It is the top-level `sessionId`, or the nested one `NESTED_SESSION_COMMAND_ROUTES`
+   * names for the type. 5. Everything else, the primary.
    */
   private resolveRoute(frame: Frame): Route {
     const type = frame.type as string;
@@ -240,7 +241,8 @@ export class SessionRelay {
       return this.primaryRoute(false);
     }
     if (FANOUT_COMMAND_TYPES.has(type)) return this.fanoutRoute();
-    if (typeof frame.sessionId === "string" && !routesToPrimary(type)) return this.sessionRoute(frame.sessionId);
+    const sessionId = commandSessionId(frame);
+    if (sessionId !== undefined && !routesToPrimary(type)) return this.sessionRoute(sessionId);
     return this.primaryRoute(false);
   }
 

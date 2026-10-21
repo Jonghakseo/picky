@@ -556,7 +556,7 @@ export class AgentdServer {
       routeTask: (cmd) => this.options.supervisor.route(cmd.context),
       createTask: (cmd) => this.options.supervisor.create(cmd.context),
       createEmptyPickleSession: (cmd) => {
-        this.requireOwnEmptyPickleSessionId(cmd.sessionId);
+        this.requireOwnNamedPickleSessionId(cmd.sessionId);
         return this.options.supervisor.createEmptyPickleSession(
           cmd.context,
           cmd.notifyMainOnCompletion ?? false,
@@ -564,6 +564,7 @@ export class AgentdServer {
         );
       },
       createPickleFromHandoff: async (cmd) => {
+        this.requireOwnNamedPickleSessionId(cmd.sessionId);
         const session = await this.options.supervisor.createPickleFromHandoff(cmd.context, {
           title: cmd.title,
           instructions: cmd.instructions,
@@ -794,7 +795,7 @@ export class AgentdServer {
    * The child already has its one session id from its configuration; the name must be that id. The
    * primary generates its own ids and never creates a Pickle under one a client chose.
    */
-  private requireOwnEmptyPickleSessionId(requested: string | undefined): void {
+  private requireOwnNamedPickleSessionId(requested: string | undefined): void {
     if (requested === undefined) return;
     const instance = this.options.instance;
     if (instance?.mode !== "child") throw new Error("The primary daemon does not create a Pickle under a client-chosen session id");

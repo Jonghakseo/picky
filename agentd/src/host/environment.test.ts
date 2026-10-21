@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChildEnvironment, resolveHostPort } from "./environment.js";
+import { buildChildEnvironment, buildPrimaryEnvironment, LIVE_CHILD_SESSION_IDS_ENV, resolveHostPort } from "./environment.js";
 
 /** What the app builds for the primary (`applyPrimaryEnvironment` + `baseLaunchEnvironment`). */
 const primaryEnvironment: NodeJS.ProcessEnv = {
@@ -25,6 +25,19 @@ const primaryEnvironment: NodeJS.ProcessEnv = {
 };
 
 const launch = { piCodingAgentDir: "/Users/me/.pi/agent", archivedPickleAutoDelete: false };
+
+describe("primary environment", () => {
+  it("starts the primary as the primary when the Host was launched from a Pickle's shell", () => {
+    // A Pickle's bash tool runs inside its child daemon, so a Host an e2e test starts there inherits this.
+    const pickleShell = buildChildEnvironment(primaryEnvironment, { sessionId: "session-1", cwd: "/work/a", launch });
+    const env = buildPrimaryEnvironment(pickleShell, ["pickle-a"]);
+    expect(env.PICKY_AGENTD_MODE).toBe("primary");
+    for (const key of ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", "PICKY_AGENTD_PRIMARY_URL"]) expect(env[key], key).toBeUndefined();
+    expect(env.PICKY_AGENTD_PORT).toBe("0");
+    expect(env[LIVE_CHILD_SESSION_IDS_ENV]).toBe('["pickle-a"]');
+    expect(env.PICKY_AGENTD_TOKEN).toBe("token");
+  });
+});
 
 describe("child environment", () => {
   it("switches to child mode for one session and drops the primary-only values", () => {

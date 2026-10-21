@@ -53,7 +53,9 @@ final class PickyPluginReloadController: ObservableObject {
     private struct ReloadAggregation {
         let commandId: String
         let generationAtStart: Int
-        var expectedReplies: Int
+        /// Unknown until `broadcast` returns the Host's daemon count. Replies that arrive earlier are
+        /// merged but cannot finish the reload.
+        var expectedReplies: Int?
         var receivedReplies: Int = 0
         var pickyReloaded: Bool = false
         var pickleReloadedCount: Int = 0
@@ -135,21 +137,16 @@ final class PickyPluginReloadController: ObservableObject {
         let command = PickyCommandEnvelope(type: .reloadPlugins)
         let myCommandId = command.id
         inFlightCommandId = myCommandId
-        // Capture the upper-bound target count BEFORE awaiting `broadcast` so a
-        // fast daemon that replies before `broadcast` returns still finds the
-        // aggregation slot ready and merges into it.
-        aggregation = ReloadAggregation(
-            commandId: myCommandId,
-            generationAtStart: inFlightGeneration,
-            expectedReplies: client.broadcastTargetCount
-        )
+        // Create the aggregation BEFORE awaiting `broadcast` so a fast daemon that
+        // replies before `broadcast` returns still finds the slot ready and merges
+        // into it. How many daemons to wait for is only known once `broadcast` returns.
+        aggregation = ReloadAggregation(commandId: myCommandId, generationAtStart: inFlightGeneration)
         startWatchdog(for: myCommandId)
         do {
             let deliveredCount = try await client.broadcast(command)
             guard inFlightCommandId == myCommandId else { return }
-            // Tighten the expected reply count down to what the router
-            // actually delivered. If a child daemon's `send` failed, we
-            // shouldn't wait forever for an event it never received.
+            // The Host reports how many daemons received the command. Wait for
+            // exactly that many replies, counting those that already arrived.
             if var agg = aggregation, agg.commandId == myCommandId {
                 agg.expectedReplies = deliveredCount
                 aggregation = agg
@@ -284,7 +281,7 @@ final class PickyPluginReloadController: ObservableObject {
         agg.pickleDeferredCount += summary.pickleDeferredCount
         agg.failedCount += summary.failedCount ?? 0
         aggregation = agg
-        if agg.expectedReplies > 0 && agg.receivedReplies >= agg.expectedReplies {
+        if let expected = agg.expectedReplies, expected > 0, agg.receivedReplies >= expected {
             finishReloadFromAggregation()
         }
     }

@@ -25,11 +25,6 @@ protocol PickyAgentClient: AnyObject {
     func getToolHistoryDetail(sessionId: String, toolCallId: String, expectedSessionFile: String, part: PickyToolHistoryDetailPart, cursor: String?) async throws -> PickyToolHistoryDetailResult
     func listSessionRuntimeOptions(sessionId: String) async throws -> PickySessionRuntimeOptions
     func rewindSession(sessionId: String, entryId: String) async throws
-    /// Number of daemons `broadcast(_:)` will attempt to deliver to. Read
-    /// synchronously before calling `broadcast` so the caller can set up
-    /// reply aggregation. Defaults to 1 (single-daemon clients); the router
-    /// overrides this to `1 + active child daemons`.
-    var broadcastTargetCount: Int { get }
     /// Send the same sessionless command to every daemon backing this client.
     /// Returns the number of daemons the command was successfully delivered to;
     /// callers use this as the expected reply count for any per-daemon response
@@ -190,8 +185,6 @@ extension PickyAgentClient {
         try await send(command)
         return nil
     }
-
-    var broadcastTargetCount: Int { 1 }
 
     func broadcast(_ command: PickyCommandEnvelope) async throws -> Int {
         try await send(command)

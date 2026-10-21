@@ -308,12 +308,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// The Host plus every child the pool holds ready. This is an upper bound: the Host's own
-    /// `commandFanout` says how many daemons actually received a broadcast, and callers tighten to it.
-    var broadcastTargetCount: Int {
-        1 + pool.liveChildCount
-    }
-
     /// Sends a sessionless command once and lets the Host deliver it to every live daemon. Returns
     /// the daemon count of the matching `commandFanout`, which the Host sends before any daemon can
     /// answer, so a caller never waits for a reply that was not requested. Throws when the command

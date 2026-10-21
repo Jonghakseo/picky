@@ -257,11 +257,6 @@ final class PickyAgentDaemonPool: ObservableObject {
         children[sessionId]?.endpoint
     }
 
-    /// How many children the Host has reported ready for this pool (spawns still in flight do not count).
-    var liveChildCount: Int {
-        children.values.filter { $0.endpoint != nil }.count
-    }
-
     /// True while any daemon for this session may still be alive: the current child, and a child
     /// that was released but whose exit the Host has not reported or answered yet.
     func hasLiveChildProcess(sessionId: String) -> Bool {

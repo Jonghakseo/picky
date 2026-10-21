@@ -32,7 +32,8 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   createEmptyPickleSession: owner,
   // Without a `sessionId` (the Pi handoff extension) the primary creates the Pickle; named, the Pickle's child does.
   createPickleFromHandoff: owner,
-  duplicatePickleSession: owner,
+  // Always the primary: it builds the copy from the session's Pi file, so a Pickle whose child is running can be duplicated too.
+  duplicatePickleSession: primary("builds the copy from the session file, whoever holds the session's write lease"),
   recoverWorkingDirectory: owner,
   renameSession: owner,
   setNotifyMainOnCompletion: owner,
@@ -72,6 +73,8 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   answerExtensionUi: owner,
   // Waits on the supervisor that has the session and its projection commits; the primary does not know a child's session.
   awaitPickleSessionTerminal: owner,
+  // The holder of the session's write lease renames it live (it has the session in memory); the primary no longer rewrites a child's stored file.
+  renameStoredPickle: owner,
 
   completePickleHandoff: primary("answers a request the primary raised (routed by requestId); its sessionId is the new Pickle's, which has no owner yet"),
   notifyMainOfPickleCompletion: primary("delivered to the primary's main agent; sessionId names the finished child Pickle"),
@@ -81,7 +84,8 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   setPickleNotifications: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),
   deletePickle: primary("CLI entry: the primary's bridge asks the app, which deletes through the owner with deleteSession"),
   renamePickle: primary("CLI entry: the primary's bridge asks the app to rename"),
-  renameStoredPickle: primary("offline rename: the primary writes the stored session while no child runs, and the app sends it there today"),
+  lendSessionLease: primary("Host-only lease command: the Host sends it on its own connection to the primary; a client's copy is rejected by the Host's session endpoint"),
+  returnSessionLease: primary("Host-only lease command, as lendSessionLease"),
 };
 
 /**

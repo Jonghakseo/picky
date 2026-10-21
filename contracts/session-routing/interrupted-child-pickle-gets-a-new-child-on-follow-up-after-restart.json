@@ -1,0 +1,47 @@
+{
+  "name": "interrupted-child-pickle-gets-a-new-child-on-follow-up-after-restart",
+  "description": "After Picky restarts, the primary lists a manual Pickle whose child daemon is gone (it has a child folder on disk), marked blocked with a recovery summary. The primary only remembers and reports it, it never runs it, so a follow-up starts a child for the Pickle in the folder its file names and reaches that child. Step 2c-2b-2 changed this: until then the follow-up went to the primary, which continued the Pickle in its own process.",
+  "steps": [
+    {
+      "do": "seedChildPickle",
+      "session": "c1",
+      "title": "Interrupted",
+      "status": "blocked",
+      "cwd": "/tmp/ws-c1"
+    },
+    {
+      "do": "start"
+    },
+    {
+      "do": "snapshot",
+      "daemon": "primary",
+      "session": "c1",
+      "title": "Interrupted",
+      "status": "blocked"
+    },
+    {
+      "do": "complete",
+      "daemon": "primary",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "expect": "visible",
+      "sessions": [
+        "c1"
+      ]
+    },
+    {
+      "expect": "title",
+      "session": "c1",
+      "title": "Interrupted"
+    },
+    {
+      "expect": "route",
+      "session": "c1",
+      "to": "child:c1",
+      "spawnsChild": true
+    }
+  ]
+}

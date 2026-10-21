@@ -33,8 +33,11 @@ export interface SessionTopology {
    * again. One Host-wide answer for every client connection, so the app and a phone sending at once share one
    * spawn. `fresh` is a command arriving, as opposed to one held earlier being tried again.
    */
-  placeCommand(request: { sessionId: string; type: string; fresh: boolean }): CommandPlacement;
-  /** A child daemon sent a projection frame for a session: its first one means the child has the session. */
+  placeCommand(request: { sessionId: string; type: string; fresh: boolean; command?: Record<string, unknown> }): CommandPlacement;
+  /**
+   * A daemon sent a projection frame for a session that clients were given. A child's first one means the child has the
+   * session; the primary's first one after it took the lease back means it reports the session again.
+   */
   noteProjectionFrame(daemon: DaemonId, sessionId: string): void;
   /** The child acknowledged `commitRuntimeRelease`: it is exiting by itself. */
   noteReleaseAcknowledged(sessionId: string, generation: number): void;
@@ -42,15 +45,13 @@ export interface SessionTopology {
   commandHoldExpired(sessionId: string): void;
   /** A daemon acknowledged the deletion of this session: no child is started for it again. */
   noteSessionDeleted(sessionId: string): void;
-  /** The primary writes a child's stored session while no child runs; true while one starts, runs, or exits. */
-  hasChildRuntime(sessionId: string): boolean;
 }
 
 /** The answer to `placeCommand`. */
 export type CommandPlacement =
   /** Send to this child, which has the session. */
   | { kind: "child"; child: { sessionId: string; generation: number; port: number } }
-  /** Hold: a child for the session is starting, has not reported it yet, or is exiting and will be started again. */
+  /** Hold: the lease is moving, or a child for the session is starting, has not reported it yet, or is exiting. */
   | { kind: "wait" }
   /** No child serves this session: the primary does. */
   | { kind: "primary" }
@@ -112,6 +113,8 @@ function segmentKey(daemon: DaemonId, epoch: string): string {
 export class SessionDirectory {
   readonly hostEpoch: string;
   private readonly sessions = new Map<string, SessionRecord>();
+  /** Sessions whose write lease is moving (lending, starting, returning): no completion removes them. */
+  private readonly pinned = new Set<string>();
 
   constructor(hostEpoch: string = `host-${randomUUID()}`) {
     this.hostEpoch = hostEpoch;
@@ -150,6 +153,8 @@ export class SessionDirectory {
     for (const [sessionId, record] of this.sessions) {
       if (listed.has(sessionId) || !record.reported.has(segment)) continue;
       if (completion.ownerOf(sessionId) !== completion.daemon) continue;
+      // The card stays on screen while its write lease moves; the new holder reports it soon, and a real deletion still removes it.
+      if (this.pinned.has(sessionId)) continue;
       this.sessions.delete(sessionId);
       if (record.present) removed.push(sessionId);
     }
@@ -163,7 +168,22 @@ export class SessionDirectory {
   removeSession(sessionId: string): boolean {
     const record = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
+    this.pinned.delete(sessionId);
     return record?.present === true;
+  }
+
+  /** A handover of the session's write lease began: no bootstrap completion removes it until `unpin`. */
+  pin(sessionId: string): void {
+    this.pinned.add(sessionId);
+  }
+
+  /** The new lease holder reported the session (or the handover ended without one). */
+  unpin(sessionId: string): void {
+    this.pinned.delete(sessionId);
+  }
+
+  isPinned(sessionId: string): boolean {
+    return this.pinned.has(sessionId);
   }
 
   /** Every session clients know and that has not been removed. */

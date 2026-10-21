@@ -38,10 +38,11 @@ interface Scenario {
   steps: Step[];
 }
 
-/** The Host starts a child again before it delivers a follow-up for a session whose child ended; these two scenarios expect that. */
+/** The Host starts a child before it delivers a follow-up for a child session whose child is not running; these three scenarios expect that. */
 const RESPAWNING_SCENARIOS = [
   "released-child-respawns-on-follow-up",
   "exited-child-keeps-the-card-and-respawns-on-follow-up",
+  "interrupted-child-pickle-gets-a-new-child-on-follow-up-after-restart",
 ];
 
 /** The launch values the app sent with its latest spawn request. */
@@ -209,7 +210,9 @@ class Failure extends Error {}
 
 class World {
   readonly supervisor = new FakeSupervisor();
-  private lifecycle = new ChildLifecycle(this.supervisor);
+  /** The sessions with a child folder on disk: every `spawnChild` makes one, `seedChildPickle` makes one without a running child. */
+  private readonly childHomes = new Set<string>();
+  private lifecycle = this.makeLifecycle();
   readonly network = new FakeNetwork();
   private endpoint?: SessionEndpoint;
   private endpointCount = 0;
@@ -254,7 +257,7 @@ class World {
   private newEndpoint(): void {
     this.endpointCount += 1;
     // A restarted Host starts with no memory of which children have reported their sessions.
-    this.lifecycle = new ChildLifecycle(this.supervisor);
+    this.lifecycle = this.makeLifecycle();
     this.lifecycle.onChange(() => this.endpoint?.topologyChanged());
     this.endpoint = new SessionEndpoint({
       topology: this.lifecycle,
@@ -262,6 +265,18 @@ class World {
       directory: new SessionDirectory(`host-epoch-${this.endpointCount}`),
       timing: { backoff: { initialMs: 0, maxMs: 0 } },
     });
+  }
+
+  /** The real lifecycle, with the primary's lease commands answered at once: what a scenario checks is where a follow-up goes. */
+  private makeLifecycle(): ChildLifecycle {
+    const lifecycle = new ChildLifecycle(this.supervisor, {
+      lease: { lend: async () => {}, giveBack: async () => {}, lentSessions: async () => [] },
+      isChildSession: (sessionId) => this.childHomes.has(sessionId),
+      readSession: async (sessionId) => ({ cwd: this.cwds.get(sessionId) }),
+      returnRetryDelaysMs: [],
+    });
+    this.supervisor.onExited = (sessionId, generation) => lifecycle.noteChildExited({ sessionId, generation });
+    return lifecycle;
   }
 
   private addDaemon(name: string, options: { keepSessions?: boolean } = {}): ScenarioDaemon {
@@ -363,6 +378,7 @@ class World {
       case "complete": this.completeStep(step); break;
       case "completeStale": this.completeStaleStep(step); break;
       case "spawnChild": this.spawnChild(step); break;
+      case "seedChildPickle": this.seedChildPickle(step); break;
       case "releaseChild":
       case "childExits": this.childGone(step.session as string); break;
       case "reconnect": this.reconnect(step.daemon as string); break;
@@ -437,7 +453,21 @@ class World {
     daemon.epoch = `${name}-e1`;
     const cwd = step.cwd ?? `/tmp/${sessionId}`;
     this.cwds.set(sessionId, cwd);
+    this.childHomes.add(sessionId);
     this.supervisor.startReady({ sessionId, cwd, launch: LAUNCH }, daemon.process.port);
+  }
+
+  /**
+   * A child Pickle from an earlier app run: its folder and file are on disk and no child runs. The file holds the state the
+   * last child left, which the child the Host starts for it reports.
+   */
+  private seedChildPickle(step: Step): void {
+    const sessionId = step.session as string;
+    const daemon = this.addDaemon(`child:${sessionId}`);
+    daemon.epoch = `${daemon.name}-e1`;
+    daemon.sessions.set(sessionId, { title: step.title as string, status: step.status ?? "running", revision: 1 });
+    this.cwds.set(sessionId, step.cwd ?? `/tmp/${sessionId}`);
+    this.childHomes.add(sessionId);
   }
 
   private childGone(sessionId: string): void {
@@ -524,7 +554,7 @@ class World {
 }
 
 describe("Host session routing scenarios", () => {
-  it("finds the pinned scenarios and the two spawn-on-follow-up names", () => {
+  it("finds the pinned scenarios and the three spawn-on-follow-up names", () => {
     expect(scenarios.length).toBeGreaterThanOrEqual(14);
     for (const name of RESPAWNING_SCENARIOS) {
       const scenario = scenarios.find((candidate) => candidate.name === name);
@@ -539,7 +569,7 @@ describe("Host session routing scenarios", () => {
     });
   }
 
-  it("ran every route expectation, including the two that start a child", () => {
+  it("ran every route expectation, including the three that start a child", () => {
     expect(new Set(spawningRoutes.keys())).toEqual(new Set(RESPAWNING_SCENARIOS));
     for (const scenario of scenarios) {
       const expectations = scenario.steps.filter((step) => step.expect !== undefined).length;

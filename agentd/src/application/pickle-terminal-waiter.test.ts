@@ -82,6 +82,30 @@ describe("awaitPickleSessionTerminal", () => {
     expect(source.listenerCount("sessionProjectionTransaction")).toBe(0);
   });
 
+  it("adds no second listener for a wait sent again with the same command id, and still answers once", () => {
+    const blocked = session({ status: "blocked" });
+    const source = new FakeSource(new Map([["pickle-1", blocked]]));
+    const socket = new EventEmitter();
+    const replies: string[] = [];
+    const wait = (commandId: string) => awaitPickleSessionTerminal(source, socket, "pickle-1", (value) => replies.push(`${commandId}:${value.status}`), commandId);
+
+    // The Host sends the wait again each time the session's lease comes back to this daemon.
+    wait("wait-1");
+    wait("wait-1");
+    wait("wait-1");
+    wait("wait-2");
+    expect(source.listenerCount("sessionProjectionTransaction")).toBe(2);
+    expect(socket.listenerCount("close")).toBe(2);
+
+    source.emit("sessionProjectionTransaction", "pickle-1", blocked, session({ status: "completed" }));
+    expect(replies.sort()).toEqual(["wait-1:completed", "wait-2:completed"]);
+    expect(source.listenerCount("sessionProjectionTransaction")).toBe(0);
+
+    // Once answered, the id is free again: a later wait with it listens like any new one.
+    wait("wait-1");
+    expect(source.listenerCount("sessionProjectionTransaction")).toBe(1);
+  });
+
   it("rejects unknown sessions", () => {
     const source = new FakeSource(new Map());
     expect(() => awaitPickleSessionTerminal(source, new EventEmitter(), "missing", () => undefined)).toThrow(/Unknown session/);

@@ -10,6 +10,23 @@ import { PickyAgentSessionSchema, PickyMainAgentStateSchema, type PickyAgentSess
 import { KeyedSerialQueue } from "./domain/keyed-serial-queue.js";
 import { logAgentd } from "./local-log.js";
 
+/** What `loadChildSession` found; see there. */
+export type ChildSessionLoad =
+  | { status: "loaded"; session: PickyAgentSession }
+  | { status: "missing" }
+  | { status: "unreadable" };
+
+/** Filled by `loadOne` when a file exists but cannot be used. */
+interface LoadOutcome { unreadable?: boolean }
+
+/** A write the store refused because the session's write lease is lent to its child daemon. */
+export class SessionLeaseLentError extends Error {
+  readonly code = "session_lease_lent";
+  constructor(sessionId: string) {
+    super(`Session ${sessionId} is written by its child daemon right now; this daemon holds no write lease for it`);
+  }
+}
+
 export const ORPHANED_CHILD_SESSION_RECOVERY_LOG = "orphaned child Pickle session recovered from scoped metadata";
 export const ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY = "Child Pickle daemon is not attached after Picky restart; send a follow-up or steer message to continue.";
 
@@ -68,6 +85,12 @@ export class SessionStore {
   // Offline adoption does not transfer write ownership to the primary. Refuse later
   // full-cache saves rather than overwriting a child's file or forking a flat copy.
   private readonly adoptedScopedSessions = new Set<string>();
+  /**
+   * Sessions whose write lease the primary lent to a child daemon (docs/multi-platform-plan.md 6.5, step 2c-2b-2).
+   * While a session is here every write the store would make for it is refused, so the primary cannot overwrite what
+   * the child writes. The primary keeps the session in memory; only the writing stops.
+   */
+  private readonly lentSessions = new Set<string>();
   constructor(private readonly appSupportDir: string, options: SessionStoreOptions = {}) {
     this.scopeSessionId = options.scopeSessionId;
     if (this.scopeSessionId !== undefined) {
@@ -93,8 +116,68 @@ export class SessionStore {
     if (this.scopeSessionId && sessionId !== this.scopeSessionId) {
       throw new Error(`SessionStore scoped to ${this.scopeSessionId} cannot save session ${sessionId}`);
     }
+    this.assertNotLent(sessionId);
     if (this.adoptedScopedSessions.has(sessionId)) throw new Error(`Session ${sessionId} requires its owning child daemon for further writes`);
     await this.persistValueAtPath(await this.homePath(sessionId), value);
+  }
+
+  /** From now on every write for this session is refused (`SessionLeaseLentError`), until `takeBackSession`. */
+  lendSession(sessionId: string): void {
+    this.lentSessions.add(sessionId);
+  }
+
+  takeBackSession(sessionId: string): void {
+    this.lentSessions.delete(sessionId);
+  }
+
+  isLent(sessionId: string): boolean {
+    return this.lentSessions.has(sessionId);
+  }
+
+  /** Every session whose write lease is lent out right now, so a restarted Host can give back what no child holds. */
+  lentSessionIds(): string[] {
+    return [...this.lentSessions];
+  }
+
+  private assertNotLent(sessionId: string): void {
+    if (this.lentSessions.has(sessionId)) throw new SessionLeaseLentError(sessionId);
+  }
+
+  /** True when `sessions/<id>/` exists: the session has a child home, so it is a child session. */
+  async hasChildHome(sessionId: string): Promise<boolean> {
+    const safe = safeName(sessionId);
+    if (!safe || safe === "." || safe === ".." || safe !== sessionId) return false;
+    return stat(join(this.sessionsDir, safe)).then((info) => info.isDirectory(), () => false);
+  }
+
+  /**
+   * The session as its child home holds it, read the way startup reads it (`loadAll`): a session that was mid-run
+   * comes back blocked with the orphan marker. Nothing is written except what `loadAll` writes for an unreadable file
+   * (it is moved aside, never deleted). The answer tells "gone" from "unreadable", because only a session its child
+   * deleted may have its folder cleaned up:
+   * - `missing`: no file and no quarantined copy of one (a child that deleted the session leaves its folder without either).
+   * - `unreadable`: the file failed to parse or validate (now quarantined next to its folder's other files), or only a
+   *   quarantined copy is left, or the file names another session. Nothing of it may be deleted.
+   */
+  async loadChildSession(sessionId: string): Promise<ChildSessionLoad> {
+    if (this.scopeSessionId || !(await this.hasChildHome(sessionId))) return { status: "missing" };
+    const safe = safeName(sessionId);
+    const filePath = join(this.sessionsDir, safe, `${safe}.json`);
+    const gone = async (): Promise<ChildSessionLoad> => (await this.hasQuarantinedCopy(safe)) ? { status: "unreadable" } : { status: "missing" };
+    if (!(await stat(filePath).then((info) => info.isFile(), () => false))) return gone();
+    const outcome: LoadOutcome = {};
+    const session = await this.loadNestedSession(safe, outcome);
+    if (session) return { status: "loaded", session };
+    return outcome.unreadable ? { status: "unreadable" } : gone();
+  }
+
+  /** `<id>.json.corrupt-<time>` in the session's folder: what `quarantineCorruptFile` leaves of an unreadable session file. */
+  private async hasQuarantinedCopy(safe: string): Promise<boolean> {
+    try {
+      return (await readdir(join(this.sessionsDir, safe))).some((name) => name.startsWith(`${safe}.json.corrupt-`));
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -134,12 +217,14 @@ export class SessionStore {
     if (!safe || safe === "." || safe === "..") {
       throw new Error(`Invalid sessionId for deleteSession: ${JSON.stringify(sessionId)}`);
     }
+    this.assertNotLent(sessionId);
     const jsonPath = join(this.sessionsDir, `${safe}.json`);
     const nestedDir = join(this.sessionsDir, safe);
     await rm(jsonPath, { force: true });
     await rm(nestedDir, { recursive: true, force: true });
     await this.removeFromBackups(safe);
     this.adoptedScopedSessions.delete(sessionId);
+    this.lentSessions.delete(sessionId);
   }
 
   /**
@@ -264,6 +349,7 @@ export class SessionStore {
    */
   async writeStoredSession(record: StoredSessionRecord, patch: Record<string, unknown>): Promise<void> {
     const sessionId = record.session.id;
+    this.assertNotLent(sessionId);
     if (!this.sessionFilePaths(sessionId).includes(record.path)) {
       throw new Error(`Refusing to write session ${sessionId} outside its session files: ${record.path}`);
     }
@@ -424,7 +510,7 @@ export class SessionStore {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  private async loadOne(filePath: string, options: { persistMigration?: boolean } = {}): Promise<PickyAgentSession | undefined> {
+  private async loadOne(filePath: string, options: { persistMigration?: boolean; outcome?: LoadOutcome } = {}): Promise<PickyAgentSession | undefined> {
     const persistMigration = options.persistMigration ?? true;
     let migrated: { value: unknown; changed: boolean };
     let session: PickyAgentSession;
@@ -436,7 +522,10 @@ export class SessionStore {
       console.warn(`Skipping unreadable Picky session metadata ${filePath}: ${messageOf(error)}`);
       // Keep the bytes so a bad file does not just vanish from the dock. ENOENT means it was
       // removed between readdir and read, so there is nothing to keep.
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") await quarantineCorruptFile(filePath);
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        if (options.outcome) options.outcome.unreadable = true;
+        await quarantineCorruptFile(filePath);
+      }
       return undefined;
     }
     // Validate known fields, but write the minimally migrated raw value:
@@ -454,11 +543,14 @@ export class SessionStore {
     return projectLegacyToolResultJSONPreviews(session);
   }
 
-  private async loadNestedSession(directoryName: string): Promise<PickyAgentSession | undefined> {
+  private async loadNestedSession(directoryName: string, outcome?: LoadOutcome): Promise<PickyAgentSession | undefined> {
     const filePath = join(this.sessionsDir, directoryName, `${directoryName}.json`);
-    const session = await this.loadOne(filePath, { persistMigration: false });
+    const session = await this.loadOne(filePath, { persistMigration: false, ...(outcome ? { outcome } : {}) });
     if (!session) return undefined;
-    if (safeName(session.id) !== directoryName) return undefined;
+    if (safeName(session.id) !== directoryName) {
+      if (outcome) outcome.unreadable = true;
+      return undefined;
+    }
     if (isTerminalStatus(session.status) || session.archived === true) return session;
     return {
       ...session,

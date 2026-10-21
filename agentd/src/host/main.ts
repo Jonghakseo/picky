@@ -8,9 +8,11 @@ import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
 import { ChildLifecycle } from "./child-lifecycle.js";
-import { readStoredSessionCwd } from "./session-cwd.js";
+import { PrimaryLeaseClient } from "./lease-client.js";
+import { hasChildHome, readStoredSessionFile } from "./session-cwd.js";
 import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { HostServer } from "./server.js";
+import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 import { HostSupervisor } from "./supervisor.js";
 import { createWsUpstreamConnector } from "./ws-upstream-connector.js";
@@ -27,6 +29,8 @@ import { createWsUpstreamConnector } from "./ws-upstream-connector.js";
 // Swift gives a terminated Host 2 s before SIGKILL. The supervisor SIGKILLs daemons at 1.5 s; this
 // is the last resort for the Host itself, just inside the 2 s.
 const SHUTDOWN_DEADLINE_MS = 1_900;
+// Reading the primary's list of lent sessions is one local round trip; commands wait this long for it at most.
+const RECONCILE_GATE_MS = 5_000;
 
 const env = process.env;
 const token = env.PICKY_AGENTD_TOKEN ?? "";
@@ -45,6 +49,7 @@ const recordedForThisApp = respawnRecordsFor(recorded, appRunId);
 
 let server: HostServer | undefined;
 let sessions: SessionEndpoint | undefined;
+let lifecycle: ChildLifecycle | undefined;
 const supervisor = new HostSupervisor({
   launcher: new NodeDaemonLauncher(daemonEntry),
   baseEnvironment: env,
@@ -59,6 +64,8 @@ const supervisor = new HostSupervisor({
   initialChildSessions: recordedForThisApp.childSessions,
   initialLaunch: recordedForThisApp.launch,
   onChildExited: (event) => {
+    // First: a command held for this session must see the lease moving back, not find no child and go to the primary.
+    lifecycle?.noteChildExited(event);
     server?.broadcastChildExit(event);
     sessions?.topologyChanged();
   },
@@ -78,10 +85,21 @@ let finishAdoption!: () => void;
 const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; });
 // The session endpoint (the root path) is the one place clients see sessions: it relays to every daemon
 // and takes ownership from the supervisor alone.
-const lifecycle = new ChildLifecycle(supervisor, { log: logHost, sessionCwd: (sessionId) => readStoredSessionCwd(appSupportDir, sessionId) });
-lifecycle.onChange(() => sessions?.topologyChanged());
-sessions = new SessionEndpoint({ topology: lifecycle, connector: createWsUpstreamConnector(token), ready: adoptionDone, log: logHost });
-server = new HostServer({ port: hostPort, token, supervisor, ready: adoptionDone, sessions });
+const connector = createWsUpstreamConnector(token);
+const directory = new SessionDirectory();
+const childLifecycle = new ChildLifecycle(supervisor, {
+  log: logHost,
+  // The Host moves a child session's write lease on its own connection to the primary (docs/multi-platform-plan.md 6.5, 2c-2b-2).
+  lease: new PrimaryLeaseClient({ connector, primaryPort: () => supervisor.primaryPort() }),
+  isChildSession: (sessionId) => hasChildHome(appSupportDir, sessionId),
+  readSession: (sessionId) => readStoredSessionFile(appSupportDir, sessionId),
+  pins: directory,
+});
+lifecycle = childLifecycle;
+childLifecycle.onChange(() => sessions?.topologyChanged());
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: adoptionDone, log: logHost });
+// The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
+server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
 let shuttingDown = false;
 const parentWatcher = startParentExitWatcher({
@@ -98,6 +116,20 @@ writeHostStdout(`picky-host listening on 127.0.0.1:${boundPort}`);
 
 try {
   await adoptRecordedDaemons();
+  // A Host that restarted inside the app run: a child that died, or never became ready, while no Host watched leaves its
+  // session lent. The lease goes back for every session a child ran for in this run and for every session the primary still
+  // has lent, whose child is not alive (a return is a cheap success in the primary for a session that is not lent). A primary
+  // this Host started loaded every session that was not live itself, so only an adopted (already ready) primary needs it.
+  // Commands wait for it, so none reaches the primary for a lent session; a primary that is slow to answer holds them for
+  // `RECONCILE_GATE_MS` at most, and the reconciliation goes on in the background.
+  if (!shuttingDown && supervisor.primaryPort() !== undefined) {
+    let gate: NodeJS.Timeout | undefined;
+    await Promise.race([
+      childLifecycle.reconcileAfterRestart(Object.keys(recordedForThisApp.childSessions ?? {})),
+      new Promise<void>((resolve) => { gate = setTimeout(resolve, RECONCILE_GATE_MS); }),
+    ]);
+    clearTimeout(gate);
+  }
 } finally {
   finishAdoption();
 }
@@ -140,6 +172,7 @@ async function shutdown(): Promise<void> {
   forceExit.unref();
   logHost("shutting down");
   sessions?.refuseConnections();
+  lifecycle?.beginShutdown();
   await supervisor.shutdown();
   await server?.stop();
   process.exit(0);

@@ -1,0 +1,136 @@
+import type { AsyncTaskCommand } from "../domain/async-task-contract.js";
+import { SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routing.js";
+
+/**
+ * What a command means for a Pickle's child daemon (docs/multi-platform-plan.md 6.5, step 2c-2b-2). The Host classifies by
+ * effect, not by name, and the table is exhaustive: the type rejects a missing command at compile time and
+ * `command-classes.test.ts` walks the protocol schema, so a new command cannot get a class by default.
+ *
+ * A session has one write-lease holder: its running child, otherwise the primary.
+ *
+ * - `runtime`: acts on the session's runtime. If no child runs and the session has a child home, the Host lends the
+ *   lease, starts the child, holds the command until the child reports the session, and delivers it there.
+ * - `record`: reads or writes the session's stored state. It goes to the lease holder, never starts a child, and waits while
+ *   a handover (lending, starting, returning) is in flight, so it never lands on the daemon that is giving the lease up.
+ *   A request that assumes a runtime but reaches a primary holding the lease ends clearly there (an abort with nothing to
+ *   stop succeeds, an answer to a question that died with its child is "expired").
+ * - `neverHeld`: answered where it is, never waits for a handover and never starts a child.
+ * - `creation`: names a session the child makes itself; it goes to a ready child before that child has reported anything.
+ * - `primary`: the primary answers it whatever holds the lease.
+ * - `hostOnly`: moves the lease. The Host sends it on its own connection; a client's copy is rejected.
+ */
+export type CommandClass = "runtime" | "record" | "neverHeld" | "creation" | "primary" | "hostOnly";
+
+/** Classes of every command that has a top-level `sessionId`. `setSessionArchived` and `setTerminalSessionTailEnabled` depend on their payload (`commandClass`). */
+export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> = {
+  // MARK: Record: the stored session, or a runtime-assuming request that ends clearly on the primary.
+  getAsyncControlContext: "record", // must not attach anything for a session the primary holds (blocker B1)
+  renameSession: "record",
+  renameStoredPickle: "record", // the holder's live rename; it no longer arms `adoptedScopedSessions`
+  setNotifyMainOnCompletion: "record",
+  setNotifyMacOSOnCompletion: "record",
+  markSessionRead: "record",
+  setSessionArchived: "record", // `archived: false` is a restore and is `runtime` (see `commandClass`)
+  deleteSession: "record",
+  getSessionDiff: "record",
+  getSessionGitSummary: "record",
+  getSessionProjectionSnapshot: "record",
+  awaitPickleSessionTerminal: "record", // the relay re-sends it when the lease moves
+  abort: "record", // with no child there is nothing to stop: the primary answers success
+  answerExtensionUi: "record", // a question that died with its child is answered "expired"; one a child holds goes to that child
+
+  // MARK: Runtime
+  recoverWorkingDirectory: "runtime",
+  cycleSessionThinkingLevel: "runtime",
+  listSessionRuntimeOptions: "runtime",
+  setSessionModel: "runtime",
+  setSessionThinkingLevel: "runtime",
+  setSessionFastMode: "runtime",
+  cycleSessionModel: "runtime",
+  clearQueue: "runtime",
+  removeQueuedInput: "runtime",
+  editQueuedFollowUp: "runtime",
+  sendQueuedFollowUpNow: "runtime",
+  scheduleMessage: "runtime",
+  cancelScheduledMessage: "runtime",
+  editScheduledMessage: "runtime",
+  sendScheduledMessageNow: "runtime",
+  syncTerminalSession: "runtime",
+  setTerminalSessionTailEnabled: "runtime", // `enabled: false` only stops tailing and is `record`
+  followUp: "runtime",
+  steer: "runtime",
+  listSlashCommands: "runtime",
+  getAutocompleteCapabilities: "runtime",
+  autocompleteQuery: "runtime",
+  autocompleteApply: "runtime",
+  listRewindTargets: "runtime",
+  rewindSession: "runtime",
+
+  // MARK: Never held
+  getToolHistoryDetail: "neverHeld", // reads the file when no child runs
+  commitRuntimeRelease: "neverHeld", // only the child that issued the approval can commit it; otherwise an error
+
+  // MARK: Creation
+  createEmptyPickleSession: "creation",
+  createPickleFromHandoff: "creation",
+
+  // MARK: Primary
+  duplicatePickleSession: "primary", // built from the session file, so a running child's Pickle can be duplicated
+  completePickleHandoff: "primary",
+  notifyMainOfPickleCompletion: "primary",
+  getPickle: "primary",
+  controlPickle: "primary",
+  setPickleArchived: "primary",
+  setPickleNotifications: "primary",
+  deletePickle: "primary",
+  renamePickle: "primary",
+
+  // MARK: Host only
+  lendSessionLease: "hostOnly",
+  returnSessionLease: "hostOnly",
+};
+
+/**
+ * Classes of the `asyncTaskCommand` kinds. Each one is bound to a live runtime (it carries the daemon and runtime
+ * instance ids of the owner it was read from, and a daemon that is not that owner answers it "stale"), so none of them
+ * can succeed on a child started for it: they go to the lease holder and never start one.
+ */
+export const ASYNC_TASK_KIND_CLASSES: Record<AsyncTaskCommand["type"], CommandClass> = {
+  asyncTaskDetail: "record",
+  cancelAsyncTask: "record",
+  prepareSessionArchive: "record",
+  executeSessionArchive: "record",
+  prepareRuntimeRelease: "record",
+  cancelRuntimeRelease: "record",
+};
+
+/**
+ * The lease commands only the Host may send. `listLentSessionLeases` names no session, so it is not in the
+ * session tables; the lists of classes and routes cover commands with a session id only.
+ */
+export const HOST_ONLY_COMMAND_TYPES: ReadonlySet<string> = new Set([
+  ...Object.entries(SESSION_COMMAND_CLASSES).filter(([, commandClass]) => commandClass === "hostOnly").map(([type]) => type),
+  "listLentSessionLeases",
+]);
+
+/**
+ * The class of one command. `setSessionArchived` with `archived: false` is a restore and needs a runtime;
+ * `setTerminalSessionTailEnabled` with `enabled: false` only stops tailing. An unknown type is `record`: it never starts a child.
+ */
+export function commandClass(frame: Record<string, unknown>): CommandClass {
+  const type = typeof frame.type === "string" ? frame.type : "";
+  if (type === "asyncTaskCommand") {
+    const kind = (frame.command as { type?: unknown } | undefined)?.type;
+    return (typeof kind === "string" ? (ASYNC_TASK_KIND_CLASSES as Record<string, CommandClass | undefined>)[kind] : undefined) ?? "record";
+  }
+  if (type === "setSessionArchived" && frame.archived === false) return "runtime";
+  if (type === "setTerminalSessionTailEnabled" && frame.enabled === false) return "record";
+  return (SESSION_COMMAND_CLASSES as Record<string, CommandClass | undefined>)[type] ?? "record";
+}
+
+/** Consistency with the routing table: a command routed to the primary is `primary` or `hostOnly`, an owner-routed one is neither. */
+export function classAgreesWithRoute(type: SessionCommandType): boolean {
+  const toPrimary = SESSION_COMMAND_ROUTES[type].to === "primary";
+  const commandClass = SESSION_COMMAND_CLASSES[type];
+  return toPrimary === (commandClass === "primary" || commandClass === "hostOnly");
+}

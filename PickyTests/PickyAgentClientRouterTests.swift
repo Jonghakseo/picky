@@ -3973,7 +3973,7 @@ extension PickyAgentClientRouterTests {
             }
         }
         router.asyncControlTransport.timeoutNanoseconds = 1_000_000_000
-        let result = try await control.stopAsyncWork(sessionID: "tracked")
+        let result = try #require(try await control.stopAsyncWork(sessionID: "tracked"))
         #expect(result.outcome == .settled)
         #expect(result.runtimeInstanceId == "replacement-runtime")
         #expect(result.requestId != old.id)
@@ -4022,6 +4022,37 @@ extension PickyAgentClientRouterTests {
         #expect(try await control.stopAsyncWork(sessionID: "tracked") == settled)
         let aborts = primary.sentCommands.filter { $0.type == .abort }
         #expect(aborts == (lateReply ? [original] : [original, original]))
+    }
+}
+
+extension PickyAgentClientRouterTests {
+    /// A tracked Pickle whose child is gone is held by the primary: nothing runs, so no owner result can come for a stop.
+    /// Stopping it finishes at once without an error and sends no stop (the daemon would only answer `nothing_to_stop`);
+    /// the app must not wait out its 30 s control timeout or show a failure.
+    @Test func stopOfATrackedPickleWithNothingRunningFinishesAtOnceWithoutSendingAStop() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: FileManager.default.temporaryDirectory))
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
+        defer { router.disconnect() }
+        primary.onSendInject = { envelope in
+            if envelope.type == .getAsyncControlContext {
+                var context = asyncControlContext(requestID: envelope.id)
+                context.runtimeInstanceId = nil
+                context.noRuntimeOwner = true
+                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
+            } else if envelope.type == .abort {
+                primary.emit(.protocolEvent(makeErrorEnvelope(commandId: envelope.id, code: "nothing_to_stop", message: "Nothing is running for this Pickle")))
+            }
+        }
+        await router.connect()
+        let control = try #require(router.asyncTaskControl)
+        router.asyncControlTransport.timeoutNanoseconds = 5_000_000_000
+
+        let started = Date()
+        let result = try await control.stopAsyncWork(sessionID: "tracked")
+        #expect(result == nil)
+        #expect(Date().timeIntervalSince(started) < 2)
+        #expect(!primary.sentCommands.contains { $0.type == .abort })
     }
 }
 
@@ -4273,41 +4304,6 @@ extension PickyAgentClientRouterTests {
 
         try await waitUntil { runner.terminationCount == 1 }
         #expect(setup.pool.endpoint(for: "tracked") == nil)
-    }
-
-    /// The Host refuses a stored rename while a child runs the session (it may have started one again since
-    /// the app released it); the rename then goes through the owner.
-    @Test func storedRenameTheHostRefusesRetriesThroughTheOwner() async throws {
-        let sessionID = "pickle-rename-refused"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
-        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        let projection = RouterProjectionBox(sessions: [makeProjectedSession(id: sessionID, title: "Old name", status: .completed)])
-        setup.router.pickleSessionSummariesProvider = { projection.sessions }
-        setup.router.cliSessions.projectedSessionRevisionProvider = { _ in projection.revision }
-        setup.router.releaseChild(sessionId: sessionID)
-        setup.reportChildProcessExit(sessionId: sessionID)
-        setup.primary.onSendInject = { [weak router = setup.router, weak primary = setup.primary] command in
-            if command.type == .renameStoredPickle {
-                primary?.emit(.protocolEvent(makeErrorEnvelope(commandId: command.id, code: "sessionRuntimeActive", message: "A child daemon is running this session.")))
-            } else if command.type == .renameSession {
-                let committed = makeProjectedSession(id: sessionID, title: command.title ?? "", status: .completed)
-                projection.sessions = [committed]
-                projection.revision = 4
-                router?.sessionProjectionStorageDidChange()
-                primary?.emit(.protocolEvent(makePickleSessionUpdatedEnvelope(commandId: command.id, session: committed, revision: 4)))
-                primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-            }
-        }
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "rename", sessionId: sessionID, title: "Archived plan")))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.session?.title == "Archived plan" }
-        }
-        #expect(setup.primary.sentCommands.filter { $0.type == .renameStoredPickle || $0.type == .renameSession }.map(\.type) == [.renameStoredPickle, .renameSession])
-        // The refusal released the rename lock: the session can be spawned or deleted again.
-        try setup.router.sessionOperationGate.begin(.spawnChild, sessionID: sessionID)
-        setup.router.sessionOperationGate.end(.spawnChild, sessionID: sessionID)
     }
 
     /// `--self` comes from a live runtime. For a child-scoped Pickle the app's pool may not know the child (the Host

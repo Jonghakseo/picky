@@ -25,6 +25,11 @@ export interface SessionRenameDependencies {
   store: Pick<SessionStore, "readStoredSession" | "writeStoredSession" | "protectAdoptedScopedSession">;
   /** True while this process runs, or is about to run, the session's Pi runtime. */
   hasLocalRuntime(sessionId: string): boolean;
+  /**
+   * True for a session the primary holds the write lease of: its memory is the truth and the primary writes it in place,
+   * so the live route applies. The stored route would arm the write guard (`protectAdoptedScopedSession`) against it.
+   */
+  isChildSession?(sessionId: string): boolean;
   emitSessionMeta(session: PickyAgentSession): void;
   /** Authoritative full-session projection; resets a client cursor instead of extending it. */
   publishProjectionSnapshot(session: PickyAgentSession): void;
@@ -57,7 +62,7 @@ export class SessionRenameCoordinator {
   /** After restart, a primary cache is not proof of a live runtime or of flat-file ownership. */
   async renameOwnedSession(sessionId: string, rawTitle: string, validateCaller?: () => void): Promise<PickyAgentSession> {
     if (sessionId === "picky" || !this.dependencies.getSession(sessionId)) throw new Error(`Unknown Pickle: ${sessionId}`);
-    return this.dependencies.hasLocalRuntime(sessionId)
+    return this.dependencies.hasLocalRuntime(sessionId) || this.dependencies.isChildSession?.(sessionId) === true
       ? this.renameLiveSession(sessionId, rawTitle, validateCaller)
       : this.renameStoredSession(sessionId, rawTitle, validateCaller);
   }

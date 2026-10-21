@@ -618,14 +618,14 @@ describe("session endpoint command routing", () => {
     expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["f1"]);
   });
 
-  it("gives up on a child that is still starting after 35 s", async () => {
+  it("gives up on a child that is still starting after the hold: a lend, a start, and a margin (40 s)", async () => {
     vi.useFakeTimers();
     const h = new Harness();
     const { client, send } = h.connect();
     await h.quiesce();
     h.topology.startChild("c1", 1, 2000);
     send(followUp("f1", "c1"));
-    await vi.advanceTimersByTimeAsync(34_999);
+    await vi.advanceTimersByTimeAsync(39_999);
     expect(client.framesOfType("error")).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(client.framesOfType("error")).toMatchObject([{ code: "sessionOwnerUnavailable", commandId: "f1" }]);
@@ -668,6 +668,7 @@ describe("session endpoint commands that name a session but belong to the primar
     ["controlPickle", { sessionId: "c1", pickleAction: "abort" }],
     ["setPickleArchived", { sessionId: "c1", archived: true }],
     ["deletePickle", { sessionId: "c1" }],
+    ["duplicatePickleSession", { sessionId: "c1" }],
   ])("sends %s to the primary even though a child owns the session", async (type, fields) => {
     const h = new Harness();
     const child = h.readyChild("c1");
@@ -676,23 +677,6 @@ describe("session endpoint commands that name a session but belong to the primar
     send(command("k1", type, fields));
     await h.quiesce();
     expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["k1"]);
-    expect(child.current.received).toEqual([]);
-  });
-
-  it("sends renameStoredPickle to the primary while no child runs the session, and refuses it while one does", async () => {
-    const h = new Harness();
-    const { client, send } = h.connect();
-    await h.quiesce();
-    send(command("r1", "renameStoredPickle", { sessionId: "c1", title: "New name" }));
-    await h.quiesce();
-    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["r1"]);
-
-    const child = h.readyChild("c1");
-    await h.quiesce();
-    send(command("r2", "renameStoredPickle", { sessionId: "c1", title: "Newer name" }));
-    await h.quiesce();
-    expect(client.framesOfType("error")).toMatchObject([{ code: "sessionRuntimeActive", commandId: "r2" }]);
-    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["r1"]);
     expect(child.current.received).toEqual([]);
   });
 

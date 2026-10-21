@@ -4,6 +4,8 @@ import { aggregateAsyncSession, finalizeAsyncCycle, publishAsyncWorkCompletion, 
 import { AsyncControlCoordinator, ControlFailure, RuntimeReleaseCommitFailure, type RuntimeReleaseCommit } from "./application/async-control-coordinator.js";
 import { drainWriteChains } from "./application/write-barrier.js";
 import { pendingFileWrites } from "./session-store.js";
+import { ChildSessionLease, SILENT_PROJECTION_EMITTER } from "./application/child-session-lease.js";
+import { ChildSessionRuntimeRefused, ExtensionUiQuestionExpired } from "./domain/session-input-errors.js";
 import { RELEASE_COMMIT_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import type { AsyncTaskCommand } from "./domain/async-task-contract.js";
 import { randomUUID } from "node:crypto";
@@ -37,7 +39,7 @@ import { makePointerOverlayRequest, type PickyShowPointerRequest, type PickyShow
 import type { PickyShowAnnotationsRequest, PickyShowAnnotationsResult } from "./application/annotation-overlay-request.js";
 import { PickleVisualDslCoordinator, type PickleVisualDslLease } from "./application/pickle-visual-dsl-coordinator.js";
 import { PickleSessionTitleRefresher } from "./application/pickle-session-title-refresher.js";
-import { ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, type SessionStore } from "./session-store.js";
+import { type SessionStore } from "./session-store.js";
 import { sessionWithAppendedLog } from "./session-log-append.js";
 import type { AgentRuntime, RuntimeCreateOptions, RewindTarget, RuntimeAutocompleteApplyRequest, RuntimeAutocompleteCapabilities, RuntimeAutocompleteCompletion, RuntimeAutocompleteQuery, RuntimeAutocompleteSuggestions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, ThinkingLevel } from "./runtime/types.js";
 import { ToolHistoryDetailService, type ToolHistoryDetailRequest } from "./application/tool-history-detail.js";
@@ -58,10 +60,10 @@ import { SessionQueueCommandService, type SessionQueueCommandDeps } from "./appl
 import { selfMutatedQueueItems, type SelfQueueMutation } from "./domain/session-queue-commands.js";
 import { isTerminalStatus } from "./domain/session-status.js";
 import { withUnreadAfterCommit } from "./domain/session-unread.js";
-import { countSystemMessages, sameTodoState, shouldReattachBlockedSessionOnStartup } from "./domain/session-state-policy.js";
+import { countSystemMessages, sameTodoState } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
 import { nextRevision } from "./domain/session-revision-policy.js";
-import { ARCHIVED_SESSION_RETENTION_DAYS, hasQuiescentReleasedAsyncOwner, recoverAsyncSession, shouldResumeIdleAsyncSession, buildArchivedSessionRestartCancellation, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildOrphanedChildRecoverySession, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildUnattachedRuntimeBlock, buildVisibleSession, restoredSessionNeedsCommit, shouldRestoreInterruptedRuntime } from "./domain/session-supervisor-projection-policy.js";
+import { ARCHIVED_SESSION_RETENTION_DAYS, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildVisibleSession } from "./domain/session-supervisor-projection-policy.js";
 import { purgeStaleArchivedSessions } from "./application/archived-session-purge.js";
 import { HANDOFF_PREFIX, FOLLOWUP_PREFIX, STEER_PREFIX, EXTENSION_ANSWER_PREFIX } from "./domain/log-prefixes.js";
 import { settleActiveTools } from "./domain/tool-activity.js";
@@ -69,7 +71,7 @@ import { titleFromContext, withExplicitSessionName } from "./domain/session-titl
 import { normalizeOptionalString } from "./domain/strings.js";
 import { appendLiveBashOutput, formatUserBashFailureSystemMessage, formatUserBashRunningSystemMessage, formatUserBashSystemMessage, parseUserBashInput, userBashSummary, type UserBashInput } from "./domain/user-bash-format.js";
 import { isNonSkillSlashCommand, isNoTurnStateRestoringSlashCommand, isReloadSlashCommand } from "./domain/slash-commands.js";
-import { hasPickleSessionMarkerLog, piSessionFilePathForSession, piSessionFilePathFromLogLine, withPiSessionFileFromLogs } from "./domain/pi-session-files.js";
+import { piSessionFilePathForSession, piSessionFilePathFromLogLine } from "./domain/pi-session-files.js";
 import { buildPinnedPickleSessionLogs, piSessionFilePathFromHandoffTranscript, titleForEmptyPickleSession } from "./domain/pickle-handoff-context.js";
 import { quickReplyOriginFromContextSource, type QuickReplyMetadata } from "./domain/main-agent-policy.js";
 import type { ToolCategory } from "./domain/tool-categorizer.js";
@@ -146,6 +148,9 @@ export class SessionSupervisor extends EventEmitter {
   private readonly pickleSessionTitleRefresher: PickleSessionTitleRefresher;
   private readonly sessionRename: SessionRenameCoordinator;
   private readonly pickleSessionIds = new Set<string>();
+  /** Primary only: sessions with a child home (`sessions/<id>/`); their runtime only ever lives in a child daemon (application/child-session-lease.ts). */
+  private readonly childSessionIds = new Set<string>();
+  private readonly lease: ChildSessionLease;
   private sessionContexts = new Map<string, PickyContextPacket>();
   private pendingRuntimeHandles = new Map<string, Promise<RuntimeSessionHandle>>();
   private readonly runtimeDisposalGate = new RuntimeDisposalGate();
@@ -192,10 +197,7 @@ export class SessionSupervisor extends EventEmitter {
   private readonly queueCommands: SessionQueueCommandService;
   constructor(private readonly runtime: AgentRuntime, private readonly store: SessionStore, private readonly options: SessionSupervisorOptions = {}) {
     super();
-    this.scheduledMessages = new ScheduledMessageProjector(
-      (sessionId, messages) => this.applyScheduledMessages(sessionId, messages),
-      options.scheduledMessageProjector,
-    );
+    this.scheduledMessages = new ScheduledMessageProjector((sessionId, messages) => this.applyScheduledMessages(sessionId, messages), options.scheduledMessageProjector);
     this.queueCommands = new SessionQueueCommandService(this.queueCommandDeps());
     this.followUpLifecycleDiagnostics = new FollowUpLifecycleDiagnostics({
       getSession: (sessionId) => this.sessions.get(sessionId),
@@ -224,8 +226,8 @@ export class SessionSupervisor extends EventEmitter {
       pickleSessionIds: this.pickleSessionIds,
     });
     this.sessionIdFactory = options.sessionIdFactory ?? (() => `session-${randomUUID()}`);
-    this.pickleSessionTitleRefresher = new PickleSessionTitleRefresher({ isPickleSession: (sessionId) => this.isPickleSession(sessionId), getSession: (sessionId) => this.sessions.get(sessionId), applyAutoTitle: (sessionId, name, expectedPiSessionFilePath) => this.sessionRename.applyAutoTitle(sessionId, name, expectedPiSessionFilePath) });
-    this.sessionRename = new SessionRenameCoordinator({ getSession: (id) => this.sessions.get(id), commit: (id, build) => this.commitSession(id, build), commitMetadataOnly: (id, build) => commitSessionProjection({ ...this.sessionCommitDependencies(), runWrite: (sid, work) => this.runSessionWrite(sid, work), aggregate: (_before, proposed) => proposed, afterCommit: async () => {} }, id, build), runSessionWrite: (id, work) => this.runSessionWrite(id, work), setSession: (id, session) => { this.sessions.set(id, session); this.messageBuilder.hydrateSession(id, session.messages); }, store: this.store, hasLocalRuntime: (id) => this.runtimeHandles.has(id) || this.pendingRuntimeHandles.has(id), emitSessionMeta: (session) => this.emit("sessionMeta", session), publishProjectionSnapshot: (session) => publishSessionProjectionCommit(this, undefined, session, [], this.sessionProjectionEpoch) });
+    this.pickleSessionTitleRefresher = new PickleSessionTitleRefresher({ isPickleSession: (sessionId) => this.isPickleSession(sessionId) && !this.childSessionIds.has(sessionId), getSession: (sessionId) => this.sessions.get(sessionId), applyAutoTitle: (sessionId, name, expectedPiSessionFilePath) => this.sessionRename.applyAutoTitle(sessionId, name, expectedPiSessionFilePath) });
+    this.sessionRename = new SessionRenameCoordinator({ getSession: (id) => this.sessions.get(id), commit: (id, build) => this.commitSession(id, build), commitMetadataOnly: (id, build) => commitSessionProjection({ ...this.sessionCommitDependencies(), runWrite: (sid, work) => this.runSessionWrite(sid, work), aggregate: (_before, proposed) => proposed, afterCommit: async () => {} }, id, build), runSessionWrite: (id, work) => this.runSessionWrite(id, work), setSession: (id, session) => { this.sessions.set(id, session); this.messageBuilder.hydrateSession(id, session.messages); }, store: this.store, hasLocalRuntime: (id) => this.runtimeHandles.has(id) || this.pendingRuntimeHandles.has(id), isChildSession: (id) => this.childSessionIds.has(id), emitSessionMeta: (session) => this.emit("sessionMeta", session), publishProjectionSnapshot: (session) => publishSessionProjectionCommit(this, undefined, session, [], this.sessionProjectionEpoch) });
     this.artifactMaterializer = new ArtifactMaterializer();
     this.pickleVisualDslCoordinator = new PickleVisualDslCoordinator((event) => {
       if (event.type === "quickReply") {
@@ -250,6 +252,7 @@ export class SessionSupervisor extends EventEmitter {
       now: () => new Date().toISOString(),
       syncSessionMessages: async (sessionId, messages, patch) => { await this.syncSessionMessages(sessionId, messages, patch); },
     });
+    this.lease = this.createChildSessionLease(store, options);
     this.terminalSessionCoordinator = new TerminalSessionCoordinator({
       getSession: (sessionId) => this.sessions.get(sessionId),
       getSessionOrThrow: (sessionId) => this.mustGet(sessionId),
@@ -310,6 +313,17 @@ export class SessionSupervisor extends EventEmitter {
       logLifecycle: (event, sessionId, handle, fields) => this.followUpLifecycleDiagnostics.logLifecycle(event, sessionId, handle, fields),
     });
   }
+  private createChildSessionLease(store: SessionStore, options: SessionSupervisorOptions): ChildSessionLease {
+    return new ChildSessionLease({
+      store, isPrimary: options.childSessionId === undefined, startedByHost: options.liveChildSessionIds !== undefined, childSessionIds: this.childSessionIds, sessions: this.sessions, pickleSessionIds: this.pickleSessionIds, messages: this.messageBuilder,
+      commit: (session) => this.commitSession(session), commitBuilt: (id, build) => this.commitSession(id, build), refreshTitle: (id) => { void this.pickleSessionTitleRefresher.refresh(id); },
+      interruptedLiveState: async (id) => (await this.interruptedRuntimeLiveStatePatch(id)).patch, resume: (session, resumeOptions) => this.tryResumeRuntimeHandle(session, resumeOptions),
+      parkUnrestorable: (persisted, error) => parkUnrestorableSession(persisted, error, { current: (id) => this.sessions.get(id), commit: (blocked) => this.commitSession(blocked.id, () => blocked), keepInMemory: (blocked) => this.sessions.set(blocked.id, blocked) }),
+      settleQueuedWrites: async (id) => { await this.waitForRuntimeEvents(id); await Promise.allSettled([this.queueUpdateChains.get(id), ...this.messageBuilder.pendingOperations()]); },
+      runSessionWrite: (id, work) => this.runSessionWrite(id, work), forgetSession: (id) => this.forgetSessionState(id), publishSnapshot: (session) => publishSessionProjectionCommit(this, undefined, session, [], this.sessionProjectionEpoch),
+    });
+  }
+
   async load(): Promise<void> {
     await this.mainAgent.load(); await this.store.consolidateFlatCopies({ skipSessionIds: this.options.liveChildSessionIds }); // before loadAll, so one copy per session is read; a live child owns its files (the Host restarted this primary and kept it), so neither step touches them
     const persisted = await this.store.loadAll({ skipSessionIds: this.options.liveChildSessionIds });
@@ -317,63 +331,8 @@ export class SessionSupervisor extends EventEmitter {
     const prunedCorruptCopies = await this.store.pruneCorruptCopies().catch(() => []);
     if (prunedCorruptCopies.length > 0) logAgentd("old corrupt session copies removed", { count: prunedCorruptCopies.length });
     logAgentd("sessions loading", { count: persisted.length });
-    for (const persistedSession of persisted) {
-      try {
-        const migratedSession = recoverAsyncSession(withPiSessionFileFromLogs(persistedSession)); const releasedOwner = hasQuiescentReleasedAsyncOwner(migratedSession);
-        const isPickleSession = hasPickleSessionMarkerLog(migratedSession);
-        if (isPickleSession) this.pickleSessionIds.add(migratedSession.id);
-        const session = isPickleSession
-          ? {
-              ...migratedSession,
-              notifyMainOnCompletion: migratedSession.notifyMainOnCompletion ?? false,
-              notifyMacOSOnCompletion: migratedSession.notifyMacOSOnCompletion ?? false,
-            }
-          : migratedSession;
-        if (restoredSessionNeedsCommit(session, persistedSession, releasedOwner)) await this.commitSession(session);
-        else this.sessions.set(session.id, session);
-        this.messageBuilder.hydrateSession(session.id, session.messages);
-        if (this.pickleSessionIds.has(session.id)) void this.pickleSessionTitleRefresher.refresh(session.id);
-
-        if (session.logs.includes(ORPHANED_CHILD_SESSION_RECOVERY_LOG)) {
-          const interrupted = await this.interruptedRuntimeLiveStatePatch(session.id);
-          const current = this.mustGet(session.id);
-          // Strip the ORPHANED marker from the persisted logs after we surface the recovery summary
-          // once. Without this the marker stays in logs forever and every subsequent restart re-enters
-          // this branch, leaving the dock icon permanently in the blocked/help state even when the Pi
-          // session file is still alive and reattachable.
-          const restored = buildOrphanedChildRecoverySession(current, interrupted.patch, new Date().toISOString(),
-            ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY);
-          await this.commitSession(session.id, () => restored);
-          continue;
-        }
-
-        if (shouldRestoreInterruptedRuntime(session, releasedOwner)) {
-          if (session.archived === true) {
-            const interrupted = await this.interruptedRuntimeLiveStatePatch(session.id);
-            const current = this.mustGet(session.id);
-            const restored = buildArchivedSessionRestartCancellation(current, interrupted.patch, new Date().toISOString());
-            await this.commitSession(session.id, () => restored);
-            continue;
-          }
-
-          const resumedHandle = await this.tryResumeRuntimeHandle(session, { afterDaemonRestart: true });
-          void this.asyncControls.reopenIdleAdmission(session.id, "restart"); // No-op without an attached owner.
-          if (!resumedHandle) {
-            const interrupted = await this.interruptedRuntimeLiveStatePatch(session.id);
-            const current = this.mustGet(session.id);
-            const restored = buildUnattachedRuntimeBlock(current, interrupted.patch, new Date().toISOString(),
-              "Runtime not attached after daemon restart; start a new task or resume support is required");
-            await this.commitSession(session.id, () => restored);
-          }
-        } else if (shouldReattachBlockedSessionOnStartup(session, Boolean(piSessionFilePathForSession(session)))
-          || shouldResumeIdleAsyncSession(session, releasedOwner, Boolean(piSessionFilePathForSession(session)))) {
-          await this.tryResumeRuntimeHandle(session);
-          void this.asyncControls.reopenIdleAdmission(session.id, "restart");
-        }
-      } catch (error) {
-        await parkUnrestorableSession(persistedSession, error, { current: (id) => this.sessions.get(id), commit: (blocked) => this.commitSession(blocked.id, () => blocked), keepInMemory: (blocked) => this.sessions.set(blocked.id, blocked) });
-      }
-    }
+    // The idle admission reopens in the turn after a resume, as the in-line startup loop did: the order of these async steps is part of what tests pin.
+    for (const persistedSession of persisted) if (await this.lease.restore(persistedSession)) void this.asyncControls.reopenIdleAdmission(persistedSession.id, "restart");
     // Run after Pickle sessions are hydrated so the carried summary can reference them.
     await this.mainAgent.rolloverMainAgentForRestart();
     if (this.options.purgeStaleArchivedSessions !== false) await this.purgeStaleArchivedSessions();
@@ -450,6 +409,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   private async runtimeHandleForUserInput(session: PickyAgentSession, action: string): Promise<RuntimeSessionHandle | undefined> {
+    this.refuseChildRuntime(session.id, action);
     const attached = this.runtimeHandles.get(session.id);
     if (attached) return attached;
     const hadPending = this.pendingRuntimeHandles.has(session.id);
@@ -729,7 +689,9 @@ export class SessionSupervisor extends EventEmitter {
 
   async duplicatePickleSession(sourceSessionId: string): Promise<PickyAgentSession> {
     if (!this.runtime.resume) throw new Error("Runtime cannot duplicate sessions");
-    const source = this.mustGet(sourceSessionId);
+    // A child session is copied from its own file: it is the child's truth, and the primary may not know the session at all.
+    const stored = this.childSessionIds.has(sourceSessionId) || !this.sessions.has(sourceSessionId) ? await this.store.loadReadOnly(sourceSessionId) : undefined;
+    const source = stored ?? this.mustGet(sourceSessionId);
     const sourceFilePath = this.resolveSourcePiSessionFile(source);
     if (!sourceFilePath) throw new Error(`Session has no Pi session file to duplicate: ${sourceSessionId}`);
 
@@ -864,7 +826,11 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   renamePickleSession(sessionId: string, title: string, validateCaller?: () => void): Promise<PickyAgentSession> { return this.sessionRename.renameOwnedSession(sessionId, title, validateCaller); }
-  renameStoredPickleSession(sessionId: string, title: string): Promise<PickyAgentSession> { return this.sessionRename.renameStoredSession(sessionId, title); }
+  /** `renameStoredPickle`: the daemon holding the session's write lease renames it live; a lease holder always has the session in memory. */
+  async renameStoredPickleSession(sessionId: string, title: string): Promise<PickyAgentSession> {
+    if (!this.sessions.has(sessionId)) throw new Error(`Stored Pickle not found: ${sessionId}`);
+    return this.sessionRename.renameLiveSession(sessionId, title);
+  }
   async setNotifyMainOnCompletion(sessionId: string, enabled: boolean): Promise<PickyAgentSession> {
     if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
     await this.patch(sessionId, { notifyMainOnCompletion: enabled });
@@ -886,6 +852,8 @@ export class SessionSupervisor extends EventEmitter {
   async deleteSession(sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (!session) {
+      // A session with a child home that this process does not know is not "already deleted": its folder is still on disk.
+      if (this.options.childSessionId === undefined && await this.store.hasChildHome(sessionId)) throw new Error(`Unknown session: ${sessionId}`);
       logAgentd("deleteSession skipped: unknown session", { sessionId });
       return;
     }
@@ -900,24 +868,32 @@ export class SessionSupervisor extends EventEmitter {
     await this.runSessionWrite(sessionId, async () => {
       if (this.mustGet(sessionId).archived !== true) throw new Error(`Cannot delete a session that is not archived: ${sessionId}`);
       await this.store.deleteSession(sessionId);
-      this.sessions.delete(sessionId);
-      this.messageBuilder.onSessionRemoved(sessionId);
-      this.pickleSessionIds.delete(sessionId);
-      this.sessionContexts.delete(sessionId);
-      this.sessionSeq.delete(sessionId);
-      this.workingDirectoryRecovery.forget(sessionId);
-      this.clearPendingQueueDeliveries(sessionId);
-      this.pickleVisualDslCoordinator.deactivate(sessionId, "session deleted");
-      this.materializedQueueDeliveries.delete(sessionId);
-      this.turnActivity.delete(sessionId);
-      this.noTurnRanSessionStateRestores.delete(sessionId);
-      this.pendingResourceReloadSessionIDs.delete(sessionId);
-      this.lastEmittedSteeringMode.delete(sessionId);
-      this.lastEmittedFollowUpMode.delete(sessionId);
-      this.mainAgent.clearLocalPickleTracking(sessionId);
+      this.forgetSessionState(sessionId);
       logAgentd("session deleted", { sessionId });
     });
   }
+
+  /** Drops everything this process holds in memory for a session whose files are gone. */
+  private forgetSessionState(sessionId: string): void {
+    this.sessions.delete(sessionId); this.messageBuilder.onSessionRemoved(sessionId); this.pickleSessionIds.delete(sessionId); this.childSessionIds.delete(sessionId);
+    this.sessionContexts.delete(sessionId); this.sessionSeq.delete(sessionId); this.workingDirectoryRecovery.forget(sessionId); this.clearPendingQueueDeliveries(sessionId);
+    this.pickleVisualDslCoordinator.deactivate(sessionId, "session deleted");
+    this.materializedQueueDeliveries.delete(sessionId); this.turnActivity.delete(sessionId); this.noTurnRanSessionStateRestores.delete(sessionId); this.pendingResourceReloadSessionIDs.delete(sessionId);
+    this.lastEmittedSteeringMode.delete(sessionId); this.lastEmittedFollowUpMode.delete(sessionId); this.mainAgent.clearLocalPickleTracking(sessionId);
+  }
+
+  // MARK: Write lease (primary only; application/child-session-lease.ts, docs/multi-platform-plan.md 6.5, step 2c-2b-2)
+
+  /** True for a session whose runtime only ever lives in its child daemon: the primary never attaches one. */
+  runsInChild(sessionId: string): boolean { return this.childSessionIds.has(sessionId); }
+  private refuseChildRuntime(sessionId: string, action: string): void { if (this.childSessionIds.has(sessionId)) throw new ChildSessionRuntimeRefused(sessionId, action); }
+  /** `lendSessionLease` (Host only): the primary finishes its writes for the session and stops writing it. */
+  lendSessionLease(sessionId: string): Promise<void> { return this.lease.lend(sessionId); }
+  /** `returnSessionLease` (Host only): the primary reloads the session from its file and takes the write lease back. */
+  returnSessionLease(sessionId: string): Promise<void> { return this.lease.giveBack(sessionId); }
+  /** `listLentSessionLeases` (Host only): the sessions this primary has lent, which a restarted Host gives back when no child holds them. */
+  lentSessionLeases(): string[] { return this.lease.lentSessionIds(); }
+  async recoverWorkingDirectory(sessionId: string, targetCwd?: string): Promise<void> { this.refuseChildRuntime(sessionId, "working folder recovery"); await this.workingDirectoryRecovery.recover(sessionId, targetCwd); }
 
   async setSessionArchived(sessionId: string, archived: boolean, archiveMode?: "continue" | "stopThenArchive", requestId?: string): Promise<PickyAgentSession> {
     return this.asyncControls.archive(sessionId, archived, archiveMode, requestId);
@@ -953,6 +929,7 @@ export class SessionSupervisor extends EventEmitter {
     return readSessionGitSummary(this.mustGet(sessionId).cwd);
   }
   async rewindToEntry(sessionId: string, entryId: string): Promise<PickyAgentSession> {
+    this.refuseChildRuntime(sessionId, "rewind");
     await this.asyncControls.prepareReplacement(sessionId);
     return runRewindToEntry(this.rewindDeps(), sessionId, entryId);
   }
@@ -971,6 +948,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   private async runtimeHandleForSessionCommand(sessionId: string, action: string): Promise<RuntimeSessionHandle> {
+    this.refuseChildRuntime(sessionId, action);
     this.asyncControls.assertReleaseNotCommitted(sessionId); // queue, scheduled-message, and control commands: no writes after a committed release
     const session = this.mustGet(sessionId);
     const handle = this.runtimeHandles.get(sessionId)
@@ -996,6 +974,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async setTerminalSessionTailEnabled(sessionId: string, enabled: boolean): Promise<void> {
+    if (enabled) this.refuseChildRuntime(sessionId, "terminal tail"); // turning it off is part of deleting a session and stays allowed
     await this.terminalSessionCoordinator.setTailEnabled(sessionId, enabled);
   }
 
@@ -1007,6 +986,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async syncTerminalSession(sessionId: string, baselinePiMessageId?: string): Promise<PickyAgentSession> {
+    this.refuseChildRuntime(sessionId, "terminal sync");
     return this.terminalSessionCoordinator.sync(sessionId, baselinePiMessageId);
   }
 
@@ -1028,6 +1008,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async followUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled = false): Promise<PickyAgentSession> {
+    this.refuseChildRuntime(sessionId, "follow-up");
     const renamed = await this.sessionRename.interceptNameSlashCommand(sessionId, text); if (renamed) return renamed; // `/name` is Picky metadata, never Pi input.
     await this.runtimeTeardownRecovery.admitInput(sessionId);
     // Finish a pending plugin reload before input admission reopens; the reload would close it.
@@ -1136,6 +1117,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async clearQueue(sessionId: string, _kind: "steering" | "followUp" | "all"): Promise<void> {
+    this.refuseChildRuntime(sessionId, "queue clear");
     this.asyncControls.assertReleaseNotCommitted(sessionId);
     const handle = this.runtimeHandles.get(sessionId);
     if (!handle) throw new Error(`Session has no attached runtime: ${sessionId}`);
@@ -1527,6 +1509,7 @@ export class SessionSupervisor extends EventEmitter {
    * the teardown restart and on-demand resumes must not claim that Picky restarted.
    */
   private async tryResumeRuntimeHandle(session: PickyAgentSession, options: { afterDaemonRestart?: boolean } = {}): Promise<RuntimeSessionHandle | undefined> {
+    this.refuseChildRuntime(session.id, "resume the runtime");
     const attached = this.runtimeHandles.get(session.id);
     if (attached) return attached;
     // Checking for an in-flight resume and registering this one must stay one synchronous step.
@@ -1591,6 +1574,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async steer(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled = false): Promise<PickyAgentSession> {
+    this.refuseChildRuntime(sessionId, "steer");
     const renamed = await this.sessionRename.interceptNameSlashCommand(sessionId, text); if (renamed) return renamed;
     await this.runtimeTeardownRecovery.admitInput(sessionId);
     await this.runtimeHandles.get(sessionId)?.settleResourceReload?.();
@@ -1686,11 +1670,13 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async abort(sessionId: string): Promise<PickyAgentSession> {
+    if (this.childSessionIds.has(sessionId)) return this.mustGet(sessionId); // nothing runs here, so there is nothing to stop
     return this.asyncControls.abort(sessionId, this.pendingAbortOperations, () => this.performAbort(sessionId));
   }
 
   /** Stops only the model turn. Background async tasks keep running and deliver their results later. */
   async abortResponse(sessionId: string): Promise<PickyAgentSession> {
+    if (this.childSessionIds.has(sessionId)) return this.mustGet(sessionId);
     const existing = this.pendingAbortOperations.get(sessionId);
     if (existing) return existing;
     const operation = this.performAbort(sessionId);
@@ -1729,7 +1715,7 @@ export class SessionSupervisor extends EventEmitter {
     return this.mustGet(sessionId);
   }
 
-  async answerExtensionUi(sessionId: string, requestId: string, value: unknown): Promise<PickyAgentSession> { return this.asyncControls.input(sessionId, () => this.performAnswerExtensionUi(sessionId, requestId, value)); }
+  async answerExtensionUi(sessionId: string, requestId: string, value: unknown): Promise<PickyAgentSession> { if (this.childSessionIds.has(sessionId)) throw new ExtensionUiQuestionExpired(); /* the question died with its child */ return this.asyncControls.input(sessionId, () => this.performAnswerExtensionUi(sessionId, requestId, value)); }
   private async performAnswerExtensionUi(sessionId: string, requestId: string, value: unknown): Promise<PickyAgentSession> {
     const handle = this.runtimeHandles.get(sessionId);
     if (!handle?.answerExtensionUi) throw new Error("Runtime session cannot answer extension UI requests");
@@ -1946,7 +1932,9 @@ export class SessionSupervisor extends EventEmitter {
   private async commitSession(session: PickyAgentSession): Promise<SessionCommit>;
   private async commitSession(sessionId: string, build: (current: PickyAgentSession) => PickyAgentSession, options?: { forceCollectionReplacements?: boolean }): Promise<SessionCommit>;
   private async commitSession(sessionOrId: PickyAgentSession | string, build?: (current: PickyAgentSession) => PickyAgentSession, options: { forceCollectionReplacements?: boolean } = {}): Promise<SessionCommit> {
-    return commitSessionProjection({ ...this.sessionCommitDependencies(), runWrite: this.runSessionWrite.bind(this) }, sessionOrId, build, options);
+    const sessionId = typeof sessionOrId === "string" ? sessionOrId : sessionOrId.id;
+    const emitter = this.lease.reloading.has(sessionId) ? SILENT_PROJECTION_EMITTER : this; // a reload for `returnSessionLease` publishes one snapshot at its end
+    return commitSessionProjection({ ...this.sessionCommitDependencies(), emitter, runWrite: this.runSessionWrite.bind(this) }, sessionOrId, build, options);
   }
   private sessionCommitDependencies() {
     return { read: (id: string) => this.sessions.get(id), save: (session: PickyAgentSession) => this.store.save(session), set: (id: string, session: PickyAgentSession) => this.sessions.set(id, session),

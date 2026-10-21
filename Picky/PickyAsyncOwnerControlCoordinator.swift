@@ -78,11 +78,15 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         return result
     }
 
-    func stopAsyncWork(sessionID: String) async throws -> PickyAsyncTaskCommandResult {
+    @discardableResult
+    func stopAsyncWork(sessionID: String) async throws -> PickyAsyncTaskCommandResult? {
         guard let router else { throw PickyAgentClientRouterError.routerUnavailable }
         let target = router.connectedClient(for: sessionID)
         // With one connection the client does not tell owners apart; the daemon instance in its context does.
         let current = try await context(sessionID: sessionID, on: target)
+        // No runtime anywhere: a child Pickle whose child is gone is held by the primary, which never runs it, so
+        // nothing runs and no owner result can come. Stopping it is done; sending the stop would only end in an error.
+        guard current.runtimeInstanceId != nil else { return nil }
         let retained = asyncControlState.stopOwners[sessionID]
         let sameOwner = retained?.daemonInstanceId == current.daemonInstanceId
             && retained?.runtimeInstanceId == current.runtimeInstanceId

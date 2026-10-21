@@ -109,3 +109,28 @@ describe("SessionDirectory removal", () => {
     expect(directory.presentSessionIds()).toEqual(["s1"]);
   });
 });
+
+describe("SessionDirectory pins", () => {
+  const completion = (sessionIds: string[]) => ({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds, ownerOf: () => PRIMARY_DAEMON });
+
+  it("keeps a pinned session through a completion that omits it, and removes it after the pin lifts", () => {
+    const directory = new SessionDirectory("host-test");
+    directory.admit(frame(PRIMARY_DAEMON, PRIMARY_DAEMON, "p-e1", 1));
+    directory.pin("s1");
+    expect(directory.applyCompletion(completion([]))).toEqual([]);
+    expect(directory.presentSessionIds()).toEqual(["s1"]);
+
+    directory.unpin("s1");
+    expect(directory.applyCompletion(completion([]))).toEqual(["s1"]);
+    expect(directory.presentSessionIds()).toEqual([]);
+  });
+
+  it("still removes a pinned session that was deleted for good", () => {
+    const directory = new SessionDirectory("host-test");
+    directory.admit(frame(PRIMARY_DAEMON, PRIMARY_DAEMON, "p-e1", 1));
+    directory.pin("s1");
+    expect(directory.removeSession("s1")).toBe(true);
+    expect(directory.presentSessionIds()).toEqual([]);
+    expect(directory.isPinned("s1")).toBe(false);
+  });
+});

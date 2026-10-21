@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import path from "node:path";
 import { buildChildEnvironment, LIVE_CHILD_SESSION_IDS_ENV, type PickleDaemonLaunch } from "./environment.js";
 import type { LogField } from "../local-log.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
@@ -78,14 +80,14 @@ export interface HostSupervisorOptions {
   hostPid: number;
   parentPid?: number | undefined;
   /**
-   * The id the app made once for this launch. Only with it does a session qualify for a respawn, and it is recorded
-   * with `childSessions` so a restarted Host of the same run can tell them from an earlier run's.
+   * The id the app made once for this launch. It is recorded with `childSessions` and `launch` so a restarted Host of the
+   * same run can tell them from an earlier run's (a restarted Host returns the write leases of this run's children).
    */
   appRunId?: string | undefined;
   initialGenerations?: Record<string, number>;
   /**
    * What an earlier Host of this same app run recorded (`RegistryState.childSessions`, `launch`). The caller passes
-   * them only when the registry was written for this app run id: a session from an earlier app run never qualifies.
+   * them only when the registry was written for this app run id.
    */
   initialChildSessions?: Record<string, { cwd: string }> | undefined;
   initialLaunch?: PickleDaemonLaunch | undefined;
@@ -400,15 +402,31 @@ export class HostSupervisor {
   }
 
   /**
-   * What a respawn of this session's child would start: only for a session a child was spawned or adopted for
-   * in this app run, in the folder that child started in (the caller prefers the folder in the session's file), with
-   * the latest launch values the app sent. A session from an earlier app run has no entry (the primary keeps running
-   * it, as before), a Host without an app run id has no way to tell runs apart and starts nothing, and without
-   * launch values there is nothing to start a child with.
+   * The launch values for a child the Host starts without a request from the app (a runtime command for a session whose
+   * child is gone): the values of the latest spawn request, or, when this app run has sent none, the Host's own
+   * environment (design item 8: the Pi folder and binary come from there). A child that resumes a session takes its model
+   * and thinking level from the Pi session, so those are left out, and a child never purges archived Pickles on its own
+   * authority, so a start with values the app did not send turns that off.
    */
-  respawnRequest(sessionId: string): SpawnPickleDaemonRequest | undefined {
-    const entry = this.options.appRunId === undefined ? undefined : this.childSessions.get(sessionId);
-    return entry && this.latestLaunch ? { sessionId, cwd: entry.cwd, launch: this.latestLaunch } : undefined;
+  launchValues(): PickleDaemonLaunch {
+    if (this.latestLaunch) return this.latestLaunch;
+    const environment = this.options.baseEnvironment;
+    const piBinaryPath = environment.PICKY_PI_BINARY_PATH?.trim();
+    return {
+      piCodingAgentDir: environment.PI_CODING_AGENT_DIR?.trim() || path.join(homedir(), ".pi", "agent"),
+      ...(piBinaryPath ? { piBinaryPath } : {}),
+      archivedPickleAutoDelete: false,
+    };
+  }
+
+  /** The folder the supervisor's own record has for a session a child ran for in this app run, if there is one. */
+  recordedFolder(sessionId: string): string | undefined {
+    return this.childSessions.get(sessionId)?.cwd;
+  }
+
+  /** The sessions a child ran for in this app run (spawned or adopted), by id. */
+  childSessionIds(): string[] {
+    return [...this.childSessions.keys()];
   }
 
   /** The session was deleted for good: no child is started for it again. */

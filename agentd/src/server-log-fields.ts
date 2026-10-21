@@ -70,6 +70,10 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, textChars: command.text.length, contextId: command.context?.id, screenshots: command.context?.screenshots.length };
     case "setNotifyMainOnCompletion": case "setNotifyMacOSOnCompletion":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, enabled: command.enabled ? 1 : 0 };
+    case "lendSessionLease": case "returnSessionLease":
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId };
+    case "listLentSessionLeases":
+      return { commandId: command.id, type: command.type };
     case "commitRuntimeRelease":
       // The release token and instance ids are credentials of one approval; they stay out of the log.
       return { commandId: command.id, type: command.type, sessionId: command.sessionId };
@@ -200,7 +204,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
   switch (event.type) {
     case "asyncControlContext": return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId };
     case "asyncTaskCommandResult": return { eventId: event.id, type: event.type, requestId: event.result.requestId, sessionId: event.result.sessionId };
-    case "hello": case "coreSettingsSnapshot": return { eventId: event.id, type: event.type };
+    case "hello": case "coreSettingsSnapshot": case "lentSessionLeases": return { eventId: event.id, type: event.type };
     case "quickReply": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };
     case "mainTurnSettled": return { eventId: event.id, type: event.type, contextId: event.contextId };
     case "mainNarrationChunk": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };

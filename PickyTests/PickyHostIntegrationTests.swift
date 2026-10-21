@@ -7,8 +7,9 @@
 //  the other, so the pieces that only exist between the app and Node (the entry the launcher runs, the
 //  endpoint line, the bearer token, the one connection to the Host's session endpoint, creating a
 //  Pickle and following it up through that connection, the spawn and release round trip, the Host
-//  starting a released Pickle's child again for the next follow-up, and the shutdown inside the 2 s
-//  the app allows) are unproven there.
+//  starting a released Pickle's child again for the next follow-up, a read mark that starts no child, a
+//  deletion that leaves no folder behind, a follow-up to a Pickle an earlier run left behind that starts a
+//  child for it, and the shutdown inside the 2 s the app allows) are unproven there.
 //
 //  Opt-in, because it spawns Node (through pnpm and tsx) and binds ports:
 //
@@ -93,6 +94,28 @@ private enum HostIntegrationSupport {
         return kill(pid_t(pid), 0) == 0 || errno == EPERM
     }
 
+    /// The files an earlier app run's child left for a Pickle: `sessions/<id>/<id>.json` with a completed session.
+    static func seedEarlierRunPickle(id: String, cwd: String, appSupportRoot: URL) throws {
+        let folder = appSupportRoot.appendingPathComponent("sessions/\(id)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let session: [String: Any] = [
+            "id": id,
+            "revision": 0,
+            "title": "Earlier run",
+            "status": "completed",
+            "cwd": cwd,
+            "createdAt": "2026-05-01T00:00:00.000Z",
+            "updatedAt": "2026-05-01T00:00:10.000Z",
+            "logs": ["manual pickle: waiting for first instruction", "manual pickle cwd: \(cwd)"],
+            "tools": [],
+            "artifacts": [],
+            "changedFiles": [],
+            "activitySummary": ["read": 0, "bash": 0, "edit": 0, "write": 0, "thinking": 0, "other": 0],
+        ]
+        try JSONSerialization.data(withJSONObject: session, options: [.prettyPrinted])
+            .write(to: folder.appendingPathComponent("\(id).json"))
+    }
+
     /// The pids the Host recorded for what it started (`<app support>/Host/daemons.json`).
     struct RecordedProcesses {
         var host: Int
@@ -160,6 +183,9 @@ struct PickyHostIntegrationTests {
         for directory in [appSupportRoot, piAgentDir, childCwd] {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
+        // A Pickle an earlier app run left behind: its own folder and file under sessions/, and no child running.
+        let earlierRunID = "earlier-run-pickle"
+        try HostIntegrationSupport.seedEarlierRunPickle(id: earlierRunID, cwd: childCwd.path, appSupportRoot: appSupportRoot)
 
         // The production launcher with the development entry (`pnpm exec tsx src/host/index.ts`), the
         // mock runtime, and this repository's agentd tree.
@@ -252,8 +278,10 @@ struct PickyHostIntegrationTests {
         hostClient.setEndpoint(endpoint)
         viewModel.start()
         try await waitUntil("the app registers and the Host completes the bootstrap", timeout: 60) { !completions.isEmpty }
-        #expect(completions.first == [])
         #expect(!viewModel.isLoadingInitialSessionSnapshot)
+        try await waitUntil("the earlier run's Pickle is listed (the primary reports it but does not run it)", timeout: 60) {
+            viewModel.sessions.contains { $0.id == earlierRunID }
+        }
 
         // 3. Create a Pickle the way the HUD does: spawn its child through the Host, then send
         // `createEmptyPickleSession` through the same Host client.
@@ -270,7 +298,7 @@ struct PickyHostIntegrationTests {
         #expect(HostIntegrationSupport.isAlive(primaryPid))
         let listed = try await hostClient.listPickleDaemons()
         #expect(listed.primary?.port == primaryPort)
-        #expect(listed.children.map(\.sessionId) == [sessionID])
+        #expect(listed.children.map(\.sessionId) == [sessionID], "the earlier run's Pickle has no child until a runtime command needs one")
         let initial = try #require(viewModel.sessions.first { $0.id == sessionID })
 
         // 4. A follow-up goes out on the same connection; only the Pickle's own daemon can answer it, so
@@ -288,6 +316,16 @@ struct PickyHostIntegrationTests {
         #expect(pool.endpoint(for: sessionID) == nil)
         #expect(HostIntegrationSupport.isAlive(primaryPid))
         #expect(viewModel.sessions.contains { $0.id == sessionID } || viewModel.archivedSessions.contains { $0.id == sessionID })
+
+        // 5b. A read mark goes to the primary, which holds the released Pickle's write lease again: no child starts for it.
+        let readMark = try await router.sendAwaitingError(
+            PickyCommandEnvelope(type: .markSessionRead, sessionId: sessionID),
+            timeout: 30,
+            requireAcknowledgement: true
+        )
+        #expect(readMark == nil)
+        #expect(try await hostClient.listPickleDaemons().children.isEmpty, "a read mark starts no child")
+        #expect(HostIntegrationSupport.recordedProcesses(appSupportRoot: appSupportRoot)?.children[sessionID] == nil)
 
         // 6. A follow-up for the released Pickle: the Host starts its child again, a new process under generation 2,
         // without the app asking, and that child answers. The mock runtime cannot resume a saved Pi session, so its
@@ -313,6 +351,40 @@ struct PickyHostIntegrationTests {
         try await waitUntil("the respawned child process is gone", timeout: 30) { !HostIntegrationSupport.isAlive(secondChildPid) }
         #expect(HostIntegrationSupport.isAlive(primaryPid))
 
+        // 7b. Deleting the archived Pickle removes its folder (the primary holds the lease again) and starts no child.
+        let archiveReply = try await router.sendAwaitingError(
+            PickyCommandEnvelope(type: .setSessionArchived, sessionId: sessionID, archived: true),
+            timeout: 30,
+            requireAcknowledgement: true
+        )
+        #expect(archiveReply == nil)
+        let sessionFolder = appSupportRoot.appendingPathComponent("sessions/\(sessionID)", isDirectory: true)
+        #expect(FileManager.default.fileExists(atPath: sessionFolder.path))
+        let deleteReply = try await router.sendAwaitingError(
+            PickyCommandEnvelope(type: .deleteSession, sessionId: sessionID),
+            timeout: 30,
+            requireAcknowledgement: true
+        )
+        #expect(deleteReply == nil)
+        #expect(!FileManager.default.fileExists(atPath: sessionFolder.path), "the deleted Pickle's folder is gone")
+        #expect(try await hostClient.listPickleDaemons().children.isEmpty, "a deletion starts no child")
+
+        // 7c. A follow-up to the Pickle the earlier run left behind: the Host lends the lease, starts a child for it
+        // (generation 1), and that child answers; the primary only remembered it.
+        let earlierReply = try await router.sendAwaitingError(
+            PickyCommandEnvelope(type: .followUp, sessionId: earlierRunID, text: "pick up where you left off"),
+            timeout: 90,
+            requireAcknowledgement: true
+        )
+        #expect(earlierReply?.code == "runtimeUnavailable")
+        let earlierChildren = try await hostClient.listPickleDaemons().children
+        #expect(earlierChildren.map(\.sessionId) == [earlierRunID])
+        #expect(earlierChildren.map(\.generation) == [1])
+        let earlierProcesses = try #require(HostIntegrationSupport.recordedProcesses(appSupportRoot: appSupportRoot))
+        recorded = earlierProcesses
+        let earlierChildPid = try #require(earlierProcesses.children[earlierRunID])
+        #expect(HostIntegrationSupport.isAlive(earlierChildPid))
+
         // 8. Stopping the launcher stops the Host and everything it started, inside the app's 2 s.
         viewModel.stop()
         let stoppedAt = Date()
@@ -324,6 +396,7 @@ struct PickyHostIntegrationTests {
                 && !HostIntegrationSupport.isAlive(primaryPid)
                 && !HostIntegrationSupport.isAlive(childPid)
                 && !HostIntegrationSupport.isAlive(secondChildPid)
+                && !HostIntegrationSupport.isAlive(earlierChildPid)
         }
         #expect(!HostIntegrationSupport.portAcceptsConnections(primaryPort))
         #expect(!HostIntegrationSupport.portAcceptsConnections(configuredPort))

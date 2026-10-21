@@ -28,6 +28,7 @@ const doStep = z.discriminatedUnion("do", [
   z.object({ do: z.literal("complete"), daemon, sessions: z.array(sessionId), epoch: nonEmpty.optional() }).strict(),
   z.object({ do: z.literal("completeStale"), daemon, sessions: z.array(sessionId) }).strict(),
   z.object({ do: z.literal("spawnChild"), session: sessionId, cwd: nonEmpty.optional() }).strict(),
+  z.object({ do: z.literal("seedChildPickle"), session: sessionId, title: nonEmpty, status: PickyAgentSessionSchema.shape.status.optional(), cwd: nonEmpty.optional() }).strict(),
   z.object({ do: z.literal("releaseChild"), session: sessionId }).strict(),
   z.object({ do: z.literal("childExits"), session: sessionId }).strict(),
   z.object({ do: z.literal("reconnect"), daemon }).strict(),
@@ -100,13 +101,13 @@ describe("session routing scenario files", () => {
         expect(`${scenario.name}.json`).toBe(file);
       });
 
-      it("only refers to child daemons spawned earlier in the scenario", () => {
+      it("only refers to child daemons spawned (or seeded on disk) earlier in the scenario", () => {
         const spawned = new Set<string>();
         scenario.steps.forEach((item, index) => {
           for (const child of referencedChildren(item)) {
             expect(spawned.has(child), `step ${index + 1} refers to child:${child} before any spawnChild`).toBe(true);
           }
-          if ("do" in item && item.do === "spawnChild") spawned.add(item.session);
+          if ("do" in item && (item.do === "spawnChild" || item.do === "seedChildPickle")) spawned.add(item.session);
         });
       });
     });

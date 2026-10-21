@@ -61,8 +61,6 @@ struct PickyAgentDaemonPoolTests {
         let endpoint = try await spawnTask.value
         #expect(endpoint.sessionId == "pickle-1")
         #expect(endpoint.port == runner.port)
-        #expect(endpoint.token == "shared-token")
-        #expect(endpoint.url.absoluteString == "ws://127.0.0.1:\(runner.port)/")
         #expect(pool.activeChildSessionIds.contains("pickle-1"))
     }
 

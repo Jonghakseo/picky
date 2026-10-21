@@ -100,7 +100,6 @@ struct PickyQuestionOptionRow<Accessory: View>: View {
     let selected: Bool
     var muted = false
     var keyHint: String? = nil
-    var showsKeyHint = true
     let rowFill: Color
     let action: () -> Void
     @ViewBuilder var accessory: () -> Accessory
@@ -127,9 +126,7 @@ struct PickyQuestionOptionRow<Accessory: View>: View {
                     }
                     Spacer(minLength: 0)
                     if let keyHint {
-                        // Keep the option's wrapping and hit area stable while a click acquires focus.
                         PickyQuestionKeycap(text: keyHint)
-                            .opacity(showsKeyHint ? 1 : 0)
                     }
                 }
                 .contentShape(Rectangle())
@@ -164,12 +161,11 @@ extension PickyQuestionOptionRow where Accessory == EmptyView {
         selected: Bool,
         muted: Bool = false,
         keyHint: String? = nil,
-        showsKeyHint: Bool = true,
         rowFill: Color,
         action: @escaping () -> Void
     ) {
         self.init(kind: kind, label: label, description: description, selected: selected, muted: muted,
-                  keyHint: keyHint, showsKeyHint: showsKeyHint, rowFill: rowFill,
+                  keyHint: keyHint, rowFill: rowFill,
                   action: action, accessory: { EmptyView() })
     }
 }
@@ -312,8 +308,6 @@ struct PickyAskUserQuestionFormBody: View {
     let questions: [PickyExtensionUiQuestion]
     @Binding var form: PickyAskUserQuestionFormState
     @Binding var stepper: PickyAskUserQuestionStepper
-    /// Number-key hints are shown only while the surface receives key presses.
-    var showsKeyHints: Bool
     var rowFill: Color
     /// A single question whose prompt already serves as the card title.
     var hidesSinglePrompt = false
@@ -424,7 +418,6 @@ struct PickyAskUserQuestionFormBody: View {
                             description: option.description,
                             selected: form.isOptionSelected(question: question, index: index, value: option.value),
                             keyHint: keyHint(offset + 1),
-                            showsKeyHint: showsKeyHints,
                             rowFill: rowFill
                         ) {
                             select(question, index: index, value: option.value)
@@ -438,7 +431,6 @@ struct PickyAskUserQuestionFormBody: View {
                             selected: otherSelected,
                             muted: true,
                             keyHint: keyHint(options.count + 1),
-                            showsKeyHint: showsKeyHints,
                             rowFill: rowFill,
                             action: { select(question, index: index, value: PickyAskUserQuestionFormState.otherSentinel) },
                             accessory: {

@@ -109,7 +109,6 @@ struct PickyMainQuestionPanelView: View {
                             questions: questions,
                             form: $viewModel.formState,
                             stepper: $viewModel.stepper,
-                            showsKeyHints: true,
                             rowFill: DS.Colors.surface2.opacity(0.8),
                             hidesSinglePrompt: request.title == nil,
                             onSubmitText: { viewModel.performPrimary() }

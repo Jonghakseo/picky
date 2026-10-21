@@ -340,7 +340,6 @@ struct PickyQuestionBubbleView: View {
                 questions: questions,
                 form: $formState,
                 stepper: $stepper,
-                showsKeyHints: isQuestionFocused,
                 rowFill: DS.Colors.surface1,
                 hidesSinglePrompt: request.title == nil,
                 onSubmitText: { _ = performPrimary() },
@@ -375,7 +374,6 @@ struct PickyQuestionBubbleView: View {
                         label: option,
                         selected: false,
                         keyHint: offset < 9 ? "\(offset + 1)" : nil,
-                        showsKeyHint: isQuestionFocused,
                         rowFill: DS.Colors.surface1
                     ) {
                         answer(.string(option))

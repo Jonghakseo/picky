@@ -41,7 +41,7 @@ Each step is an object with `do` or `expect`.
 |---|---|---|
 | `visible` | `sessions` (exact set) or `includes` / `excludes` | Sessions the session list shows. |
 | `title` | `session`, `title` | The title the session's card shows. |
-| `route` | `session`, `to` (`primary` or `child:<id>`), `spawnsChild` (default false) | A follow-up for the session is delivered to that daemon and to no other. While that daemon's socket is down the follow-up is held until the socket is back. With `spawnsChild`, a child daemon is started for it first. |
+| `route` | `session`, `to` (`primary` or `child:<id>`), `spawnsChild` (default false) | A follow-up for the session is delivered to that daemon and to no other. While that daemon's socket is down the follow-up is held until the socket is back. With `spawnsChild`, the Host starts exactly one child daemon for it first, in the folder the session's earlier child used, and delivers the follow-up to that child once it has reported the session. Without `spawnsChild`, no child is started. |
 
 ### Host runner
 
@@ -49,7 +49,7 @@ Each step is an object with `do` or `expect`.
 
 - `start`: the client connects to the Host and registers; the primary is ready.
 - `snapshot`, `update`, `complete`, `completeStale`: that fake daemon sends the frame on the upstream of the client's current registration (`update` is a `metaPatch` title transaction).
-- `spawnChild`: the supervisor reports a ready child for the session; the Host opens its upstream.
+- `spawnChild`: the app asks the Host to spawn a child for the session (`spawnPickleDaemon` with the step's `cwd` and the app's launch values); the supervisor reports it ready and the Host opens its upstream. This is also what makes the session one the Host may start a child for again.
 - `releaseChild`, `childExits`: the supervisor reports that child's exit, requested or not.
 - `reconnect D`: if the client's own connection is down, the client reconnects and registers again; otherwise the Host's upstream to D drops and reconnects to the same process (same epoch).
 - `disconnect D`: the Host's upstream to D drops while the process lives. `disconnectAll`: the client's connection to the Host drops.
@@ -57,4 +57,4 @@ Each step is an object with `do` or `expect`.
 - A fake daemon holds the sessions it listed in its latest accepted `complete` step (before any, the sessions it sent snapshots for), each at its latest title, status, and revision. It answers a recovery request with a snapshot of that session. It answers a registration itself (snapshots of what it holds, then a completion) unless the scenario's next step that is not an `expect` is a `snapshot`, `complete`, or `completeStale` for that daemon. That one rule covers registrations after `start`, `reconnect`, `spawnChild`, and `restart`, and the ones the Host causes itself (an upstream reconnect, or the 4000 close). After `disconnect D`, the fake D accepts the Host's reconnect as soon as it is attempted.
 - `expect visible` and `expect title` read the client's folded state. `expect route`: the client sends `followUp` and the runner checks which fake daemon received it, and that no other did.
 
-The runner skips `route` expectations with `spawnsChild: true` in exactly two scenarios, named in the runner: `released-child-respawns-on-follow-up` and `exited-child-keeps-the-card-and-respawns-on-follow-up`. The app decides to start a child again before it sends a follow-up (the Host holds the command while that child starts), until step 2c moves the decision into the Host. `PickyTests/PickyAgentClientRouterTests.swift` covers both routes: `sendRespawnsRetiredChildSessionFromCacheBeforeForwardingInput` (released child) and `sendRespawnsExitedChildSessionBeforeForwardingInput` (exited child). Every other expectation in every scenario runs.
+Every expectation in every scenario runs, including the two `route` expectations with `spawnsChild: true` (`released-child-respawns-on-follow-up` and `exited-child-keeps-the-card-and-respawns-on-follow-up`). Since step 2c-2a the Host decides to start a child again: the runner plays the real `ChildLifecycle` against a fake supervisor whose `spawnPickleDaemon` makes the new fake child daemon, which holds the session its earlier process held and reports it when the Host registers on it. The runner checks that a `spawnsChild` route started exactly one child with the `cwd` of the session's `spawnChild` step, and that every other route started none. A new Host also starts with no memory of which children reported their sessions, as after the primary restarts.

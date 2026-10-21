@@ -46,6 +46,9 @@ const BACKPRESSURE_CLOSE_CODE = 1013;
 const MAX_REMEMBERED_REQUESTS = 1_024;
 const SESSION_DELETE_COMMAND = "deleteSession";
 const RELEASE_COMMIT_COMMAND = "commitRuntimeRelease";
+const STORED_RENAME_COMMAND = "renameStoredPickle";
+/** The error code of a stored rename refused because a child daemon is running the session (the sender renames through the owner). */
+export const SESSION_RUNTIME_ACTIVE_CODE = "sessionRuntimeActive";
 
 export type MembershipRemovalOrigin = "fanout" | "rebootstrap";
 
@@ -104,11 +107,25 @@ interface HeldCommand {
   frame: Frame;
   text: string;
   startedAt: number;
+  /** When it reached the Host, among every held command of every connection: held commands are released in this order. */
+  sequence: number;
   kind: HoldKind;
   timer?: NodeJS.Timeout;
 }
 
-type Route = { kind: "send"; entry: LinkEntry } | { kind: "fanout"; entries: LinkEntry[] } | { kind: "wait"; hold: HoldKind };
+/** A held command taken out of its relay's queue, to be tried again. */
+export interface HeldCommandHandle {
+  sequence: number;
+  resume(): void;
+}
+
+let heldSequence = 0;
+
+type Route =
+  | { kind: "send"; entry: LinkEntry }
+  | { kind: "fanout"; entries: LinkEntry[] }
+  | { kind: "wait"; hold: HoldKind }
+  | { kind: "fail"; code: string; message: string };
 
 /** A command that deletes a session for good, waiting for the ack of the daemon it went to. */
 interface PendingDeletion {
@@ -204,6 +221,12 @@ export class SessionRelay {
     this.reconcile();
   }
 
+  /** Like `topologyChanged` without trying the held commands again: the endpoint does that for every connection at once. */
+  syncUpstreams(): void {
+    if (this.stopped) return;
+    this.reconcile(false);
+  }
+
   // MARK: Commands from the client
 
   handleClientMessage(text: string): void {
@@ -227,15 +250,24 @@ export class SessionRelay {
   }
 
   private dispatch(frame: Frame, text: string): void {
-    const route = this.resolveRoute(frame);
-    if (route.kind === "wait") {
-      this.hold({ frame, text, startedAt: Date.now(), kind: route.hold });
-      return;
-    }
-    this.deliver(frame, text, route);
+    this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
   }
 
-  private deliver(frame: Frame, text: string, route: Exclude<Route, { kind: "wait" }>): void {
+  /** Resolves where a command goes and delivers it, holds it, or fails it. */
+  private place(item: HeldCommand, fresh: boolean): void {
+    const route = this.resolveRoute(item.frame, fresh);
+    if (route.kind === "wait") {
+      this.hold({ ...item, kind: route.hold, timer: undefined });
+      return;
+    }
+    if (route.kind === "fail") {
+      this.sendError(typeof item.frame.id === "string" ? item.frame.id : undefined, route.code, route.message);
+      return;
+    }
+    this.deliver(item.frame, item.text, route);
+  }
+
+  private deliver(frame: Frame, text: string, route: Exclude<Route, { kind: "wait" } | { kind: "fail" }>): void {
     if (route.kind === "fanout") {
       // The client counts the replies: tell it how many daemons it is about to hear from before the first one can answer.
       if (typeof frame.id === "string") this.sendToClient(hostEvent({ type: "commandFanout", commandId: frame.id, daemonCount: route.entries.length }));
@@ -259,7 +291,7 @@ export class SessionRelay {
    * type to the primary. It is the top-level `sessionId`, or the nested one `NESTED_SESSION_COMMAND_ROUTES`
    * names for the type. 5. Everything else, the primary.
    */
-  private resolveRoute(frame: Frame): Route {
+  private resolveRoute(frame: Frame, fresh: boolean): Route {
     const type = frame.type as string;
     if (type.startsWith("complete") && typeof frame.requestId === "string") {
       const origin = this.requestOrigins.get(frame.requestId);
@@ -269,7 +301,12 @@ export class SessionRelay {
     }
     if (FANOUT_COMMAND_TYPES.has(type)) return this.fanoutRoute();
     const sessionId = commandSessionId(frame);
-    if (sessionId !== undefined && !routesToPrimary(type)) return this.sessionRoute(sessionId);
+    if (sessionId !== undefined && !routesToPrimary(type)) return this.sessionRoute(sessionId, type, fresh);
+    // The primary writes a child's stored session only while no child runs; a child that is starting, running, or
+    // exiting writes it itself, so the offline rename is refused and the sender uses the owner route instead.
+    if (type === STORED_RENAME_COMMAND && sessionId !== undefined && this.options.topology.hasChildRuntime(sessionId)) {
+      return { kind: "fail", code: SESSION_RUNTIME_ACTIVE_CODE, message: "A child daemon is running this session; rename it through its owner." };
+    }
     return this.primaryRoute(false);
   }
 
@@ -282,15 +319,19 @@ export class SessionRelay {
     return { kind: "fanout", entries: [...this.links.values()] };
   }
 
-  private sessionRoute(sessionId: string): Route {
-    const child = this.options.topology.childFor(sessionId);
-    if (child) {
-      const entry = this.links.get(childDaemonId(child.sessionId, child.generation));
-      return entry?.link.ready ? { kind: "send", entry } : { kind: "wait", hold: "ownerLinkDown" };
+  private sessionRoute(sessionId: string, type: string, fresh: boolean): Route {
+    const placement = this.options.topology.placeCommand({ sessionId, type, fresh });
+    switch (placement.kind) {
+      case "child": {
+        const entry = this.links.get(childDaemonId(placement.child.sessionId, placement.child.generation));
+        return entry?.link.ready ? { kind: "send", entry } : { kind: "wait", hold: "ownerLinkDown" };
+      }
+      // A child that is starting, or has not reported the session yet, or is exiting and will be started again: the
+      // session's commands must not reach the primary meanwhile.
+      case "wait": return { kind: "wait", hold: "childStarting" };
+      case "fail": return { kind: "fail", code: HOLD_ERRORS.childStarting.code, message: placement.message };
+      case "primary": return this.primaryRoute(true);
     }
-    // A child that is still starting owns nothing yet, but its session's commands must not reach the primary.
-    if (this.options.topology.isChildStarting(sessionId)) return { kind: "wait", hold: "childStarting" };
-    return this.primaryRoute(true);
   }
 
   private primaryRoute(sessionScoped: boolean): Route {
@@ -323,27 +364,35 @@ export class SessionRelay {
   private failHeld(item: HeldCommand): void {
     this.held = this.held.filter((candidate) => candidate !== item);
     if (item.timer) clearTimeout(item.timer);
+    if (item.kind === "childStarting") {
+      const sessionId = commandSessionId(item.frame);
+      if (sessionId !== undefined) this.options.topology.commandHoldExpired(sessionId);
+    }
     const { code, message } = HOLD_ERRORS[item.kind];
     this.sendError(typeof item.frame.id === "string" ? item.frame.id : undefined, code, message);
   }
 
   /** Re-resolves every held command in arrival order; the owner may have changed since it was held. */
   private drainHeld(): void {
-    if (this.held.length === 0) return;
+    for (const item of this.takeHeld()) item.resume();
+  }
+
+  /**
+   * Takes the held commands out of the queue, oldest first. The Host's endpoint takes them from every connection and
+   * resumes them in the order they reached the Host, not connection by connection. Resuming one resolves it again.
+   */
+  takeHeld(): HeldCommandHandle[] {
     const queue = this.held;
     this.held = [];
-    for (const item of queue) {
+    return queue.map((item) => {
       if (item.timer) clearTimeout(item.timer);
-      if (this.stopped) return;
-      const route = this.resolveRoute(item.frame);
-      if (route.kind === "wait") this.hold({ ...item, kind: route.hold, timer: undefined });
-      else this.deliver(item.frame, item.text, route);
-    }
+      return { sequence: item.sequence, resume: () => { if (!this.stopped) this.place(item, false); } };
+    });
   }
 
   // MARK: Upstreams
 
-  private reconcile(): void {
+  private reconcile(drain = true): void {
     const wanted = new Map<DaemonId, () => number | undefined>();
     const { topology } = this.options;
     if (topology.primaryPort() !== undefined) wanted.set(PRIMARY_DAEMON, () => topology.primaryPort());
@@ -367,7 +416,7 @@ export class SessionRelay {
     for (const [daemon, resolvePort] of wanted) {
       if (!this.links.has(daemon)) this.openLink(daemon, resolvePort);
     }
-    this.drainHeld();
+    if (drain) this.drainHeld();
   }
 
   private openLink(daemon: DaemonId, resolvePort: () => number | undefined): void {
@@ -549,6 +598,8 @@ export class SessionRelay {
     frame.revision = admitted.revision;
     if (admitted.baseRevision !== undefined) frame.baseRevision = admitted.baseRevision;
     this.sendToClient(JSON.stringify(frame));
+    // After the client has the frame: a command held until the child has the session goes out behind it.
+    if (entry.link.daemon !== PRIMARY_DAEMON) topology.noteProjectionFrame(entry.link.daemon, sessionId);
   }
 
   /**
@@ -649,6 +700,7 @@ export class SessionRelay {
     }
     if (commit.acked) return true;
     commit.acked = true;
+    this.options.topology.noteReleaseAcknowledged(commit.sessionId, commit.generation);
     void this.holdAckUntilExit(commandId, commit, text);
     return true;
   }
@@ -694,9 +746,9 @@ export class SessionRelay {
     const deletion = this.pendingDeletions.get(frame.commandId);
     if (!deletion || deletion.daemon !== entry.link.daemon) return;
     this.pendingDeletions.delete(frame.commandId);
-    if (frame.type === "ack" && !this.stopped && this.options.directory.removeSession(deletion.sessionId)) {
-      this.options.hooks.onSessionDeleted(this);
-    }
+    if (frame.type !== "ack" || this.stopped) return;
+    this.options.topology.noteSessionDeleted(deletion.sessionId);
+    if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this);
   }
 
   // MARK: To the client

@@ -15,7 +15,7 @@ interface Harness {
   snapshots: RegistryState[];
 }
 
-function harness(overrides: { initialGenerations?: Record<string, number> } = {}): Harness {
+function harness(overrides: { initialGenerations?: Record<string, number>; initialChildSessions?: Record<string, { cwd: string }>; initialLaunch?: typeof launch; appRunId?: string | undefined } = {}): Harness {
   const launcher = new FakeDaemonLauncher();
   launcher.exitOnTerm = { code: 0, signal: null };
   const h: Harness = { launcher, announced: [], exits: [], primaryExits: [], snapshots: [], supervisor: undefined as never };
@@ -26,6 +26,7 @@ function harness(overrides: { initialGenerations?: Record<string, number> } = {}
     announcePrimaryReady: (port) => h.announced.push(port),
     hostPid: 1,
     parentPid: 2,
+    appRunId: "run-1",
     onChildExited: (event) => h.exits.push(event),
     onPrimaryExited: (exit) => h.primaryExits.push(exit),
     ...overrides,
@@ -456,5 +457,68 @@ describe("waiting for and stopping one child generation", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(first.process.signals).toEqual(["SIGTERM", "SIGKILL"]);
     await h.supervisor.childExited("s1", first.generation);
+  });
+});
+
+describe("which sessions may get a child again", () => {
+  it("knows a session once its child was ready, with the folder and the latest launch values, and remembers it across a restart in the same app run", async () => {
+    const h = harness();
+    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
+    await spawnReady(h, "s1");
+    expect(h.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch });
+    expect(lastSnapshot(h)).toMatchObject({ childSessions: { s1: { cwd: "/work/s1" } }, launch });
+
+    // A Host that restarts in the same app run reads them back.
+    const restarted = harness({ initialChildSessions: lastSnapshot(h).childSessions, initialLaunch: lastSnapshot(h).launch });
+    expect(restarted.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch });
+    // With nothing recorded (a registry from another app run), the session is not offered.
+    expect(harness().supervisor.respawnRequest("s1")).toBeUndefined();
+  });
+
+  it("offers nothing without an app run id, because runs cannot be told apart", async () => {
+    const h = harness({ appRunId: undefined });
+    await spawnReady(h, "s1");
+    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
+    const adopting = harness({ appRunId: undefined, initialLaunch: launch });
+    adopting.supervisor.adoptChild({ sessionId: "s1", cwd: "/work/s1", pid: 4242, port: 5999, generation: 4 });
+    expect(adopting.supervisor.respawnRequest("s1")).toBeUndefined();
+  });
+
+  it("records the app run id with the sessions, and a clean shutdown leaves no session or launch values to qualify", async () => {
+    const h = harness();
+    await spawnReady(h, "s1");
+    expect(lastSnapshot(h)).toMatchObject({ appRunId: "run-1", childSessions: { s1: { cwd: "/work/s1" } }, launch });
+    const down = h.supervisor.shutdown();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await down;
+    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
+    expect(lastSnapshot(h).childSessions).toEqual({});
+    expect(lastSnapshot(h).launch).toBeUndefined();
+  });
+
+  it("uses the launch values of the latest spawn request, and does not know a session whose child never became ready", async () => {
+    const h = harness();
+    await spawnReady(h, "s1");
+    const newer = { ...launch, pickleModel: "other-model" };
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "never-ready", cwd: "/w", launch: newer });
+    const failure = pending.catch((error: unknown) => error);
+    (h.launcher.spawned[1] as FakeDaemonProcess).exit({ code: 1, signal: null });
+    await failure;
+    expect(h.supervisor.respawnRequest("never-ready")).toBeUndefined();
+    expect(h.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch: newer });
+  });
+
+  it("knows an adopted child's session, and forgets a session on request", () => {
+    const h = harness();
+    h.supervisor.adoptChild({ sessionId: "s1", cwd: "/work/s1", pid: 4242, port: 5999, generation: 4 });
+    expect(h.supervisor.childState("s1")).toEqual({ generation: 4, phase: "ready", port: 5999 });
+    // No launch values yet: nothing to start a child with.
+    expect(h.supervisor.respawnRequest("s1")).toBeUndefined();
+    const withLaunch = harness({ initialLaunch: launch });
+    withLaunch.supervisor.adoptChild({ sessionId: "s1", cwd: "/work/s1", pid: 4242, port: 5999, generation: 4 });
+    expect(withLaunch.supervisor.respawnRequest("s1")).toEqual({ sessionId: "s1", cwd: "/work/s1", launch });
+    withLaunch.supervisor.forgetChildSession("s1");
+    expect(withLaunch.supervisor.respawnRequest("s1")).toBeUndefined();
+    expect(lastSnapshot(withLaunch).childSessions).toEqual({});
   });
 });

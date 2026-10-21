@@ -58,6 +58,9 @@ describe("releasing a Pickle's child with writes in flight", () => {
     expect(isPidAlive(childPid)).toBe(true);
 
     const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    // Registered the way the app does: the Host holds a session's commands until its child has reported the session, and
+    // the child reports it to a client that asked for projections. Renames need the app's capability.
+    await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "sessionProjectionV2"] });
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
 
     // Archive the tracked Pickle and have the child approve its own release, as the app does.
@@ -69,8 +72,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     expect(released.outcome).toBe("settled");
     const approval = released.releaseApproval as { releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string };
 
-    // Writes in flight, and right behind them the commit, on the same connection. Renames need the app's capability.
-    await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge"] });
+    // Writes in flight, and right behind them the commit, on the same connection.
     for (let index = 0; index < WRITES; index += 1) client.fire({ type: "renameSession", sessionId: SESSION_ID, title: `title-${index}` });
     const commitId = client.fire({ type: "commitRuntimeRelease", sessionId: SESSION_ID, releaseToken: approval.releaseToken, daemonInstanceId: approval.daemonInstanceId, runtimeInstanceId: approval.runtimeInstanceId });
     const reply = await client.waitFor((frame) => frame.commandId === commitId, 0, 60_000);
@@ -94,6 +96,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
     const childPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
     const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
     const prepared = await client.asyncCommand(await client.asyncContext(), "prepareSessionArchive", { archiveIntentId: "intent-1" });
     await client.asyncCommand(await client.asyncContext(), "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "continue" });
@@ -223,6 +226,7 @@ async function startHost(): Promise<number> {
       PICKY_MAIN_AGENT_CWD: supportDir,
       PI_CODING_AGENT_DIR: join(supportDir, "pi-agent"),
       PICKY_AGENTD_PARENT_PID: String(process.pid),
+      PICKY_APP_RUN_ID: "e2e-app-run",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

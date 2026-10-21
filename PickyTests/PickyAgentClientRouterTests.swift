@@ -943,97 +943,6 @@ struct PickyAgentClientRouterTests {
         #expect(registrations.first?.profile == .desktop)
     }
 
-    @Test func queuesChildInputUntilSessionLeavesQueued() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        var projectionSessions: [PickyAgentSession] = []
-        router.pickleSessionSummariesProvider = { projectionSessions }
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-boot", cwd: "/tmp/ws")
-        _ = try await poolFactory.waitForRunner(sessionId: "pickle-boot")
-        poolFactory.emitReady(for: "pickle-boot")
-        let spawnedClient = try await spawned
-        let child = try #require(spawnedClient as? StubAgentClient)
-
-        projectionSessions = [makeProjectedSession(id: "pickle-boot", status: .queued)]
-        router.sessionProjectionStorageDidChange()
-
-        try await router.send(PickyCommandEnvelope(id: "cmd-follow-queued", type: .followUp, sessionId: "pickle-boot", text: "too early"))
-        #expect(!child.sentCommands.contains { $0.id == "cmd-follow-queued" })
-
-        projectionSessions = [makeProjectedSession(id: "pickle-boot", status: .running)]
-        router.sessionProjectionStorageDidChange()
-        try await waitUntil { child.sentCommands.contains { $0.id == "cmd-follow-queued" } }
-    }
-
-    /// Under the v2 dialect the router never sees v1 session events, so boot
-    /// state must clear from registry publications. Otherwise the first message
-    /// typed into a freshly created Pickle stays queued forever.
-    @Test func drainsQueuedChildCommandFromProjectionPublicationUnderV2() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(
-            primaryClient: primary,
-            pool: pool,
-            supportsSessionProjectionV2: true
-        )
-        var projectionSessions: [PickyAgentSession] = []
-        router.pickleSessionSummariesProvider = { projectionSessions }
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-boot", cwd: "/tmp/ws")
-        _ = try await poolFactory.waitForRunner(sessionId: "pickle-boot")
-        poolFactory.emitReady(for: "pickle-boot")
-        let childClient = try await spawned as? StubAgentClient
-
-        // The empty Pickle is still booting, so the first message is queued.
-        try await router.send(PickyCommandEnvelope(id: "cmd-first", type: .steer, sessionId: "pickle-boot", text: "start please"))
-        #expect(childClient?.sentCommands.contains { $0.id == "cmd-first" } != true)
-
-        // The registry publishes the session as ready; only v2 frames exist.
-        projectionSessions = [PickyAgentSession(
-            id: "pickle-boot",
-            title: "Empty pickle",
-            status: .waiting_for_input,
-            cwd: "/tmp/ws",
-            createdAt: Date(),
-            updatedAt: Date(),
-            lastSummary: nil,
-            logs: [],
-            tools: [],
-            artifacts: [],
-            changedFiles: [],
-            messages: []
-        )]
-        router.sessionProjectionStorageDidChange()
-
-        try await waitUntil { childClient?.sentCommands.contains { $0.id == "cmd-first" } == true }
-    }
-
     @Test func handlesPrimaryPickleHandoffRequestBySpawningChildAndCompletingPrimaryRequest() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
@@ -1277,38 +1186,6 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { poolFactory.runners["pickle-r"]?.terminationCount == 1 }
     }
 
-    @Test func sendFailsExplicitlyWhenKnownChildEndpointIsMissing() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-missing", cwd: "/tmp/ws")
-        _ = try await poolFactory.waitForRunner(sessionId: "pickle-missing")
-        poolFactory.emitReady(for: "pickle-missing")
-        _ = try await spawned
-        router.releaseChild(sessionId: "pickle-missing")
-
-        do {
-            try await router.send(PickyCommandEnvelope(type: .steer, sessionId: "pickle-missing", text: "continue"))
-            Issue.record("Expected missing child endpoint error")
-        } catch let error as PickyAgentClientRouterError {
-            #expect(error == .missingChildEndpoint(sessionId: "pickle-missing"))
-        }
-        #expect(primary.sentCommands.isEmpty)
-    }
-
     @Test func concurrentInlineHistoryLoadsThroughRouterKeepCompleteArgumentsAndResults() async throws {
         let primary = StubAgentClient(id: "primary")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
@@ -1361,185 +1238,6 @@ struct PickyAgentClientRouterTests {
             #expect(arguments.text == "\(tool.id)-arguments-tail")
             #expect(result.text == "\(tool.id)-result-tail")
         }
-    }
-
-    @Test func toolDetailForAReleasedChildDoesNotRespawnIt() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        await router.connect()
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-restored", cwd: "/tmp/ws")
-        let firstRunner = try await poolFactory.waitForRunner(sessionId: "pickle-restored")
-        poolFactory.emitReady(for: "pickle-restored")
-        _ = try await spawned
-        let liveCommand = PickyCommandEnvelope(toolHistorySessionID: "pickle-restored", toolCallId: "tool", expectedSessionFile: "/tmp/source.jsonl", part: .arguments)
-        try await router.send(liveCommand)
-        #expect(primary.sentCommands.contains(liveCommand))
-        router.releaseChild(sessionId: "pickle-restored")
-        primary.emit(.protocolEvent(makeSessionUpdatedEvent(id: "pickle-restored", status: .completed)))
-        await Task.yield()
-
-        let command = PickyCommandEnvelope(toolHistorySessionID: "pickle-restored", toolCallId: "tool", expectedSessionFile: "/tmp/source.jsonl", part: .result)
-        try await router.send(command)
-        // Read-only history of a released child is never a reason to start its daemon again.
-        #expect(poolFactory.runners["pickle-restored"] === firstRunner)
-        #expect(firstRunner.launchCount == 1)
-        #expect(primary.sentCommands.contains(command))
-        router.disconnect()
-    }
-
-    @Test func sendRespawnsRetiredChildSessionFromCacheBeforeForwardingInput() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        router.pickleSessionSummariesProvider = {
-            [makeProjectedSession(id: "pickle-restored", status: .completed)]
-        }
-        await router.connect()
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-restored", cwd: "/tmp/ws")
-        let firstRunner = try await poolFactory.waitForRunner(sessionId: "pickle-restored")
-        poolFactory.emitReady(for: "pickle-restored")
-        _ = try await spawned
-        router.releaseChild(sessionId: "pickle-restored")
-        // The Host allows one live daemon per session, so the respawn follows the released child's exit.
-        firstRunner.emitTermination(exitCode: 0)
-        router.sessionProjectionStorageDidChange()
-        await Task.yield()
-
-        async let sent: Void = router.send(PickyCommandEnvelope(type: .followUp, sessionId: "pickle-restored", text: "continue"))
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline {
-            if let runner = poolFactory.runners["pickle-restored"], runner !== firstRunner, runner.launchCount > 0 {
-                // The child is being started; the follow-up has not been sent yet.
-                #expect(!primary.sentCommands.contains { $0.type == .followUp })
-                poolFactory.emitReady(for: "pickle-restored")
-                break
-            }
-            try await Task.sleep(nanoseconds: 5_000_000)
-        }
-        try await sent
-
-        let respawned = try #require(poolFactory.runners["pickle-restored"])
-        #expect(respawned !== firstRunner)
-        #expect(respawned.launchCount == 1)
-        #expect(primary.sentCommands.last?.type == .followUp)
-        #expect(primary.sentCommands.last?.sessionId == "pickle-restored")
-    }
-
-    /// A child that exited on its own (no release) keeps its card, and the next follow-up starts
-    /// it again before the input is sent. The Host holds the command while the child starts.
-    @Test func sendRespawnsExitedChildSessionBeforeForwardingInput() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        router.pickleSessionSummariesProvider = {
-            [makeProjectedSession(id: "pickle-exited", status: .completed, cwd: "/tmp/exited-ws")]
-        }
-        await router.connect()
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-exited", cwd: "/tmp/exited-ws")
-        let firstRunner = try await poolFactory.waitForRunner(sessionId: "pickle-exited")
-        poolFactory.emitReady(for: "pickle-exited")
-        _ = try await spawned
-        router.sessionProjectionStorageDidChange()
-        firstRunner.emitTermination(exitCode: 9)
-        try await waitUntil { pool.endpoint(for: "pickle-exited") == nil }
-
-        async let sent: Void = router.send(PickyCommandEnvelope(type: .followUp, sessionId: "pickle-exited", text: "again"))
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline {
-            if let runner = poolFactory.runners["pickle-exited"], runner !== firstRunner, runner.launchCount > 0 {
-                #expect(!primary.sentCommands.contains { $0.type == .followUp })
-                poolFactory.emitReady(for: "pickle-exited")
-                break
-            }
-            try await Task.sleep(nanoseconds: 5_000_000)
-        }
-        try await sent
-        router.sessionProjectionStorageDidChange()
-
-        let respawned = try #require(poolFactory.runners["pickle-exited"])
-        #expect(respawned !== firstRunner)
-        try await waitUntil { primary.sentCommands.contains { $0.type == .followUp && $0.sessionId == "pickle-exited" } }
-    }
-
-    @Test func queuesInputWhileRestoredChildSessionIsBootingEvenWhenCachedStatusIsCompleted() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        router.pickleSessionSummariesProvider = {
-            [makeProjectedSession(id: "pickle-boot-completed", status: .completed)]
-        }
-        await router.connect()
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-boot-completed", cwd: "/tmp/ws")
-        _ = try await poolFactory.waitForRunner(sessionId: "pickle-boot-completed")
-        router.sessionProjectionStorageDidChange()
-        await Task.yield()
-
-        try await router.send(PickyCommandEnvelope(type: .followUp, sessionId: "pickle-boot-completed", text: "continue"))
-        poolFactory.emitReady(for: "pickle-boot-completed")
-        _ = try await spawned
-        router.sessionProjectionStorageDidChange()
-
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline, !primary.sentCommands.contains(where: { $0.type == .followUp }) {
-            try await Task.sleep(nanoseconds: 5_000_000)
-        }
-        let drainedFollowUp = primary.sentCommands.contains { command in
-            command.type == .followUp && command.sessionId == "pickle-boot-completed"
-        }
-        #expect(drainedFollowUp)
     }
 
 
@@ -2549,216 +2247,6 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { primary.sentCommands.filter { $0.type == .completePickleBridgeRequest }.count >= 2 }
     }
 
-    @Test func queuedDrainReportsUnsentCommandWhenChildExitsDuringFirstSend() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        var projectionSessions: [PickyAgentSession] = []
-        router.pickleSessionSummariesProvider = { projectionSessions }
-        let errorRecorder = RouterErrorRecorder()
-        let eventStream = router.events
-        let errorObserver = Task {
-            for await event in eventStream {
-                errorRecorder.record(event)
-            }
-        }
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-drain-exit", cwd: "/tmp/ws")
-        let runner = try await poolFactory.waitForRunner(sessionId: "pickle-drain-exit")
-        poolFactory.emitReady(for: "pickle-drain-exit")
-        let child = try #require(try await spawned as? StubAgentClient)
-        projectionSessions = [makeProjectedSession(id: "pickle-drain-exit", status: .queued)]
-        router.sessionProjectionStorageDidChange()
-        await Task.yield()
-
-        let first = PickyCommandEnvelope(id: "cmd-drain-first", type: .followUp, sessionId: "pickle-drain-exit", text: "first")
-        let second = PickyCommandEnvelope(id: "cmd-drain-second", type: .steer, sessionId: "pickle-drain-exit", text: "second")
-        child.onSendSuspend = { command in
-            guard command.id == first.id else { return }
-            runner.emitTermination(exitCode: 9)
-            // Keep the first send in flight until the child-exit callback
-            // has examined the drain. The first send was already accepted by
-            // the Host, so it is not an error; the rest of the queue is.
-            try? await waitUntil { pool.endpoint(for: "pickle-drain-exit") == nil }
-        }
-
-        // Enqueue both commands synchronously. `Task.yield()` does not
-        // guarantee that an `async let` has entered `sendAwaitingError`, which
-        // made full-suite load occasionally drain only one command.
-        try await router.send(first)
-        try await router.send(second)
-        projectionSessions = [makeProjectedSession(id: "pickle-drain-exit", status: .running)]
-        router.sessionProjectionStorageDidChange()
-
-        try await waitUntil { errorRecorder.error(for: second.id) != nil }
-        #expect(errorRecorder.error(for: second.id)?.commandId == second.id)
-        #expect(errorRecorder.error(for: second.id)?.code == "child_unavailable")
-        #expect(errorRecorder.error(for: first.id) == nil)
-        #expect(child.sentCommands.filter { $0.id == first.id }.count == 1)
-        #expect(!child.sentCommands.contains { $0.id == second.id })
-
-        router.disconnect()
-        await errorObserver.value
-    }
-
-    @Test func oldDrainCannotMutateRespawnedChildGeneration() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        let sessionId = "pickle-generation-race"
-        var projectionSessions: [PickyAgentSession] = []
-        router.pickleSessionSummariesProvider = { projectionSessions }
-        let errorRecorder = RouterErrorRecorder()
-        let eventStream = router.events
-        let errorObserver = Task {
-            for await event in eventStream {
-                errorRecorder.record(event)
-            }
-        }
-
-        async let initialSpawn: PickyAgentClient = router.spawnChildClient(sessionId: sessionId, cwd: "/tmp/ws")
-        let oldRunner = try await poolFactory.waitForRunner(sessionId: sessionId)
-        poolFactory.emitReady(for: sessionId)
-        let oldChild = try #require(try await initialSpawn as? StubAgentClient)
-        projectionSessions = [makeProjectedSession(id: sessionId, status: .queued)]
-        router.sessionProjectionStorageDidChange()
-        await Task.yield()
-
-        let oldFirst = PickyCommandEnvelope(id: "old-drain-first", type: .followUp, sessionId: sessionId, text: "old first")
-        let oldSecond = PickyCommandEnvelope(id: "old-drain-second", type: .steer, sessionId: sessionId, text: "old second")
-        var allowOldSendToUnwind = false
-        var allowNewSendToComplete = false
-        // One connection serves both generations, so one hook tells the two drains' sends apart.
-        oldChild.onSendSuspend = { command in
-            switch command.id {
-            case oldFirst.id:
-                oldRunner.emitTermination(exitCode: 9)
-                try? await waitUntil { pool.endpoint(for: sessionId) == nil }
-                while !allowOldSendToUnwind { await Task.yield() }
-                oldChild.sendShouldThrowAfterSuspend = PickyAgentClientError.disconnected
-            case "new-drain-first":
-                while !allowNewSendToComplete { await Task.yield() }
-            default:
-                break
-            }
-        }
-
-        // Enqueue synchronously so the test does not depend on when an
-        // `async let` begins executing under full-suite load.
-        try await router.send(oldFirst)
-        try await router.send(oldSecond)
-        projectionSessions = [makeProjectedSession(id: sessionId, status: .running)]
-        router.sessionProjectionStorageDidChange()
-        try await waitUntil { pool.endpoint(for: sessionId) == nil }
-
-        async let respawn: PickyAgentClient = router.spawnChildClient(sessionId: sessionId, cwd: "/tmp/ws")
-        try await waitUntil {
-            poolFactory.runners[sessionId] !== oldRunner && (poolFactory.runners[sessionId]?.launchCount ?? 0) > 0
-        }
-        poolFactory.emitReady(for: sessionId)
-        let newChild = try #require(try await respawn as? StubAgentClient)
-        let newRunner = try #require(poolFactory.runners[sessionId])
-        projectionSessions = [makeProjectedSession(id: sessionId, status: .queued)]
-        router.sessionProjectionStorageDidChange()
-        await Task.yield()
-
-        let newFirst = PickyCommandEnvelope(id: "new-drain-first", type: .followUp, sessionId: sessionId, text: "new first")
-        let newSecond = PickyCommandEnvelope(id: "new-drain-second", type: .steer, sessionId: sessionId, text: "new second")
-        try await router.send(newFirst)
-        try await router.send(newSecond)
-        projectionSessions = [makeProjectedSession(id: sessionId, status: .running)]
-        router.sessionProjectionStorageDidChange()
-        try await waitUntil { newChild.sentCommands.contains { $0.id == newFirst.id } }
-
-        // Let the old send throw only after the same session id owns a new,
-        // suspended drain. Its cleanup must neither requeue old commands nor
-        // erase the new drain's active remainder.
-        allowOldSendToUnwind = true
-        try await waitUntil {
-            errorRecorder.error(for: oldFirst.id) != nil && errorRecorder.error(for: oldSecond.id) != nil
-        }
-        #expect(errorRecorder.error(for: oldFirst.id)?.code == "child_unavailable")
-        #expect(errorRecorder.error(for: oldSecond.id)?.code == "child_unavailable")
-        // The old drain's accepted command is not sent again, and its unsent one never goes out.
-        #expect(newChild.sentCommands.filter { $0.id == oldFirst.id }.count == 1)
-        #expect(!newChild.sentCommands.contains { $0.id == oldSecond.id })
-
-        newRunner.emitTermination(exitCode: 9)
-        try await waitUntil { errorRecorder.error(for: newSecond.id) != nil }
-        #expect(errorRecorder.error(for: newSecond.id)?.code == "child_unavailable")
-        #expect(errorRecorder.error(for: newSecond.id)?.commandId == newSecond.id)
-
-        allowNewSendToComplete = true
-        await Task.yield()
-        router.disconnect()
-        await errorObserver.value
-    }
-
-    @Test func queuedBootingChildCommandReportsErrorWhenChildExitsBeforeDispatch() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let agentd = root.appendingPathComponent("agentd", isDirectory: true)
-        try makeStubAgentdPackage(at: agentd)
-        let primary = StubAgentClient(id: "primary")
-        let poolFactory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(
-                token: "tok",
-                appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
-            factory: poolFactory
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
-        let errorRecorder = RouterErrorRecorder()
-        let eventStream = router.events
-        let errorObserver = Task {
-            for await event in eventStream { errorRecorder.record(event) }
-        }
-
-        async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-exit", cwd: "/tmp/ws")
-        let runner = try await poolFactory.waitForRunner(sessionId: "pickle-exit")
-        poolFactory.emitReady(for: "pickle-exit")
-        let child = try #require(try await spawned as? StubAgentClient)
-
-        let command = PickyCommandEnvelope(id: "cmd-dropped-on-exit", type: .followUp, sessionId: "pickle-exit", text: "continue")
-        // Await admission to the boot queue before terminating the child.
-        // Task.yield() never guaranteed that an async let had started sending.
-        try await router.send(command)
-        runner.emitTermination(exitCode: 9)
-
-        try await waitUntil { errorRecorder.error(for: command.id) != nil }
-        #expect(errorRecorder.error(for: command.id)?.commandId == command.id)
-        #expect(errorRecorder.error(for: command.id)?.code == "child_unavailable")
-        #expect(!child.sentCommands.contains { $0.id == command.id })
-        router.disconnect()
-        await errorObserver.value
-    }
-
     @Test func sendAwaitingErrorReturnsRejectionWhenDaemonEmitsMatchingError() async throws {
         let primary = StubAgentClient(id: "primary")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
@@ -3661,8 +3149,6 @@ extension PickyAgentClientRouterTests {
         launcherFactory.emitReady(for: "tracked")
         let child = try #require(try await spawning.value as? StubAgentClient)
         child.emit(.protocolEvent(trackedSessionEvent(archived: true)))
-        // The registry commit is what tells the router the child left booting,
-        // so input is forwarded instead of queued behind the spawn.
         router.pickleSessionSummariesProvider = { [trackedSession(archived: true)] }
         router.sessionProjectionStorageDidChange()
         let control = try #require(router.asyncTaskControl)
@@ -4542,6 +4028,14 @@ extension PickyAgentClientRouterTests {
 extension PickyAgentClientRouterTests {
     @Test(arguments: [false, true])
     func archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: Bool) async throws {
+        try await archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: ownerChanged, daemonChanged: false)
+    }
+
+    @Test func archiveBridgeReportsADifferentDaemonInstanceAsAnOwnerChange() async throws {
+        try await archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: true, daemonChanged: true)
+    }
+
+    private func archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: Bool, daemonChanged: Bool) async throws {
         let primary = StubAgentClient(id: "primary")
         let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: FileManager.default.temporaryDirectory))
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool,
@@ -4554,10 +4048,12 @@ extension PickyAgentClientRouterTests {
         viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
         defer { viewModel.stop(); router.disconnect() }
         var runtimeID = "runtime"
+        var daemonID = "daemon"
         primary.onSendInject = { envelope in
             if envelope.type == .getAsyncControlContext {
                 var context = asyncControlContext(requestID: envelope.id)
                 context.requiresArchiveChoice = false
+                context.daemonInstanceId = daemonID
                 context.runtimeInstanceId = runtimeID
                 primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
             } else if let command = envelope.command, command.type == .prepareSessionArchive {
@@ -4582,7 +4078,8 @@ extension PickyAgentClientRouterTests {
         let execute = try #require(primary.sentCommands.last { $0.command?.type == .executeSessionArchive }?.command)
         primary.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(execute)))))
         if ownerChanged {
-            runtimeID = "replacement-runtime"
+            // A child started again by the Host is another daemon instance; a runtime attached anew is another runtime.
+            if daemonChanged { daemonID = "respawned-daemon" } else { runtimeID = "replacement-runtime" }
             let transactionData = Data(#"{"sessionId":"tracked","epoch":"epoch","baseRevision":1,"revision":2,"mutations":[{"type":"metaPatch","patch":{"archived":true}}]}"#.utf8)
             let transaction = try JSONDecoder.pickyAgentProtocolDecoder().decode(
                 PickySessionProjectionTransaction.self, from: transactionData)
@@ -4693,36 +4190,156 @@ extension PickyAgentClientRouterTests {
 }
 
 extension PickyAgentClientRouterTests {
-    /// With one connection the client no longer tells owners apart, so an owner change under an
-    /// operation is the pool's child generation and liveness moving: the stop must fail instead of
-    /// settling against a different owner than the one whose context it read.
-    @Test func stopAsyncWorkFailsWhenTheChildLeavesWhileItsContextIsInFlight() async throws {
-        let setup = try await setUpRouterWithChildren(sessionIds: ["tracked"])
-        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        let host = setup.primary
-        host.onSendInject = { envelope in
-            guard envelope.type == .getAsyncControlContext else { return }
-            setup.reportChildProcessExit(sessionId: "tracked", exitCode: 9)
-            host.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(asyncControlContext(requestID: envelope.id)))))
-        }
-        let control = try #require(setup.router.asyncTaskControl)
+}
 
-        await #expect(throws: PickyAsyncControlError.requestConflict) {
-            _ = try await control.stopAsyncWork(sessionID: "tracked")
-        }
-        #expect(!host.sentCommands.contains { $0.type == .abort })
+extension PickyAgentClientRouterTests {
+    /// The Host decides when a Pickle's child starts again and holds a command until that child has the
+    /// session, so the router sends every command straight to the Host, whether the Pickle's child ended or
+    /// is still starting, and starts nothing itself.
+    @Test func inputForAPickleWhoseChildEndedOrIsStartingGoesStraightToTheHost() async throws {
+        let setup = try await setUpRouterWithChildren(sessionIds: ["ended"])
+        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
+        setup.router.releaseChild(sessionId: "ended")
+        setup.reportChildProcessExit(sessionId: "ended")
+        // Another Pickle's child has been spawned but has not reported its session yet.
+        async let spawning: PickyAgentClient = setup.router.spawnChildClient(sessionId: "booting", cwd: "/tmp/ws")
+        _ = try await setup.poolFactory.waitForRunner(sessionId: "booting")
+        setup.poolFactory.emitReady(for: "booting")
+        _ = try await spawning
+        let runnersBefore = setup.poolFactory.allRunners.count
+
+        try await setup.router.send(PickyCommandEnvelope(type: .followUp, sessionId: "ended", text: "wake up"))
+        try await setup.router.send(PickyCommandEnvelope(type: .steer, sessionId: "booting", text: "first words"))
+        try await setup.router.send(PickyCommandEnvelope(type: .getToolHistoryDetail, sessionId: "ended"))
+
+        let sent = setup.primary.sentCommands.filter { [.followUp, .steer, .getToolHistoryDetail].contains($0.type) }
+        #expect(sent.map(\.type) == [.followUp, .steer, .getToolHistoryDetail])
+        #expect(sent.map(\.sessionId) == ["ended", "booting", "ended"])
+        #expect(setup.poolFactory.allRunners.count == runnersBefore)
     }
 
-    /// The same operation against an owner that stays put is not disturbed by the check.
-    @Test func ownerIdentityStaysEqualUntilTheChildIsSpawnedOrDropped() async throws {
+    /// Owners are told apart by the daemon instance their context names. A stop whose result comes from
+    /// another daemon than the one it read the context from does not settle against it.
+    @Test func stopDoesNotSettleAgainstAnotherDaemonThanItsContextCameFrom() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: FileManager.default.temporaryDirectory))
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
+        defer { router.disconnect() }
+        primary.onSendInject = { envelope in
+            if envelope.type == .getAsyncControlContext {
+                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(asyncControlContext(requestID: envelope.id)))))
+            } else if envelope.type == .abort {
+                // The child ended and the Host started another: its answer carries a different daemon instance.
+                var respawned = asyncControlContext(requestID: envelope.id)
+                respawned.daemonInstanceId = "respawned-daemon"
+                if let command = try? respawned.command(.cancelAsyncTask, requestId: envelope.id) {
+                    primary.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(command)))))
+                }
+            }
+        }
+        await router.connect()
+        router.asyncControlTransport.timeoutNanoseconds = 30_000_000
+        do {
+            _ = try await #require(router.asyncTaskControl).stopAsyncWork(sessionID: "tracked")
+            Issue.record("A result from another daemon must not settle the stop")
+        } catch {
+            guard case .pending = error as? PickyAsyncControlError else { throw error }
+        }
+    }
+
+    /// A restore starts the archived Pickle's child (the first command it sends does), and one that fails must
+    /// not leave that child running: the archive's own release runs again.
+    @Test func aFailedRestoreReleasesTheChildItStarted() async throws {
         let setup = try await setUpRouterWithChildren(sessionIds: ["tracked"])
         defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        let live = setup.router.ownerIdentity(for: "tracked")
-        #expect(setup.router.ownerIdentity(for: "tracked") == live)
-        // A session the primary hosts has a different owner than a Pickle with a live child.
-        #expect(setup.router.ownerIdentity(for: "primary-hosted") != live)
+        let runner = try #require(setup.poolFactory.runner(for: "tracked"))
+        setup.primary.onSendInject = { envelope in
+            if envelope.type == .getAsyncControlContext {
+                // The archived Pickle's runtime is gone: only its idle child runs.
+                var context = asyncControlContext(requestID: envelope.id)
+                context.runtimeInstanceId = nil
+                context.noRuntimeOwner = true
+                setup.primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
+            } else if envelope.type == .setSessionArchived {
+                setup.primary.emit(.protocolEvent(makeErrorEnvelope(commandId: envelope.id, message: "Working folder is gone")))
+            }
+        }
+        let control = try #require(setup.router.asyncTaskControl)
+        control.invalidateAsyncArchiveIntent(sessionID: "tracked")
 
-        setup.router.releaseChild(sessionId: "tracked")
-        #expect(setup.router.ownerIdentity(for: "tracked") != live)
+        await #expect(throws: PickyAgentClientRouterError.bridgeCommandRejected("Working folder is gone")) {
+            try await control.restoreAsyncSession(sessionID: "tracked")
+        }
+
+        try await waitUntil { runner.terminationCount == 1 }
+        #expect(setup.pool.endpoint(for: "tracked") == nil)
+    }
+
+    /// The Host refuses a stored rename while a child runs the session (it may have started one again since
+    /// the app released it); the rename then goes through the owner.
+    @Test func storedRenameTheHostRefusesRetriesThroughTheOwner() async throws {
+        let sessionID = "pickle-rename-refused"
+        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
+        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
+        let projection = RouterProjectionBox(sessions: [makeProjectedSession(id: sessionID, title: "Old name", status: .completed)])
+        setup.router.pickleSessionSummariesProvider = { projection.sessions }
+        setup.router.cliSessions.projectedSessionRevisionProvider = { _ in projection.revision }
+        setup.router.releaseChild(sessionId: sessionID)
+        setup.reportChildProcessExit(sessionId: sessionID)
+        setup.primary.onSendInject = { [weak router = setup.router, weak primary = setup.primary] command in
+            if command.type == .renameStoredPickle {
+                primary?.emit(.protocolEvent(makeErrorEnvelope(commandId: command.id, code: "sessionRuntimeActive", message: "A child daemon is running this session.")))
+            } else if command.type == .renameSession {
+                let committed = makeProjectedSession(id: sessionID, title: command.title ?? "", status: .completed)
+                projection.sessions = [committed]
+                projection.revision = 4
+                router?.sessionProjectionStorageDidChange()
+                primary?.emit(.protocolEvent(makePickleSessionUpdatedEnvelope(commandId: command.id, session: committed, revision: 4)))
+                primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
+            }
+        }
+
+        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "rename", sessionId: sessionID, title: "Archived plan")))
+
+        try await waitUntil {
+            setup.primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.session?.title == "Archived plan" }
+        }
+        #expect(setup.primary.sentCommands.filter { $0.type == .renameStoredPickle || $0.type == .renameSession }.map(\.type) == [.renameStoredPickle, .renameSession])
+        // The refusal released the rename lock: the session can be spawned or deleted again.
+        try setup.router.sessionOperationGate.begin(.spawnChild, sessionID: sessionID)
+        setup.router.sessionOperationGate.end(.spawnChild, sessionID: sessionID)
+    }
+
+    /// `--self` comes from a live runtime. For a child-scoped Pickle the app's pool may not know the child (the Host
+    /// started it again), so the rename goes to the Host's owner route instead of failing as ownerless.
+    @Test func selfRenameOfAChildPickleTheAppDoesNotSeeRunningGoesThroughTheOwner() async throws {
+        let sessionID = "pickle-rename-self-child"
+        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
+        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
+        let projection = RouterProjectionBox(sessions: [makeProjectedSession(id: sessionID, title: "Old name")], revision: 2)
+        setup.router.pickleSessionSummariesProvider = { projection.sessions }
+        setup.router.cliSessions.projectedSessionRevisionProvider = { _ in projection.revision }
+        setup.router.releaseChild(sessionId: sessionID)
+        setup.reportChildProcessExit(sessionId: sessionID)
+        setup.primary.onSendInject = { [weak router = setup.router, weak primary = setup.primary] command in
+            guard command.type == .renameSession else { return }
+            let committed = makeProjectedSession(id: sessionID, title: command.title ?? "", titleOrigin: "user")
+            projection.sessions = [committed]
+            projection.revision = 3
+            router?.sessionProjectionStorageDidChange()
+            primary?.emit(.protocolEvent(makePickleSessionUpdatedEnvelope(commandId: command.id, session: committed, revision: 3)))
+            primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
+        }
+
+        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
+            operation: "rename", sessionId: sessionID, title: "Research results",
+            callerContext: makeRouterCallerContext(sessionId: sessionID)
+        )))
+
+        try await waitUntil {
+            setup.primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.session?.title == "Research results" }
+        }
+        #expect(setup.primary.sentCommands.last { $0.type == .renameSession }?.callerContext == makeRouterCallerContext(sessionId: sessionID))
+        #expect(setup.primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.errorMessage == nil)
     }
 }

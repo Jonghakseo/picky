@@ -309,7 +309,7 @@ headroom, lower-only:
 | `PickySessionViewModel` | 8 | 3667 |
 | `PickyHUDOverlayManager` | 2 | 2449 |
 | `PickyHUDDockRailView` | 2 | 1771 |
-| `PickyAgentClientRouter` | 1 | 1219 (re-pinned after step 2d-2b-2 moved session ownership into the Host) |
+| `PickyAgentClientRouter` | 1 | 999 (re-pinned after step 2c-2a moved child respawn and the booting-command queue into the Host) |
 
 Per-file pins remain. A group pin may only drop; the intended way to satisfy it is
 2.4 (move a state cluster to its own owner), not another extension file. See

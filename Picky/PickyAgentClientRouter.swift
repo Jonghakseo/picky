@@ -6,8 +6,10 @@
 //  session endpoint, which behaves like a single daemon: it relays to the primary
 //  and every Pickle child, decides which daemon owns a session, and routes every
 //  command with a session id itself. The router keeps the app-side policy around
-//  that connection (capability registration, queued input for a booting child,
-//  respawn before a follow-up, release approval, bridge requests).
+//  that connection (capability registration, release approval, bridge requests).
+//  Since step 2c-2a the Host also starts a Pickle's child again when a command
+//  needs it and holds the command until the child has the session, so the router
+//  neither respawns nor queues input for a booting child.
 //
 
 import Foundation
@@ -31,10 +33,9 @@ protocol PickyProjectionOwnerReconnecting: AnyObject {
     func reconnectProjectionOwner(sessionID: String)
 }
 
-/// Routes Picky commands through the app's one connection to the Host. The Host owns ownership and
-/// routing; this class keeps the policy the app still owns: which Pickle child the pool should
-/// have running, input queued for a child that is booting, and what a retired child needs before
-/// a follow-up reaches it.
+/// Routes Picky commands through the app's one connection to the Host. The Host owns ownership,
+/// routing, and when a Pickle's child starts again; this class keeps the policy the app still owns:
+/// which Pickle children the app asked the pool to start and release.
 @MainActor
 final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpawning, PickyChildSessionReleasing, PickyProjectionOwnerReconnecting, PickyPickleTitleRenaming, PickyCliSessionHost {
     /// The app's one client. It connects to the Host's session endpoint (the port the app has always
@@ -66,14 +67,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     private var eventLoopGeneration = 0
     private var primaryConnectStarted = false
     private var knownChildSessionIds = Set<String>()
-    private var bootingChildSessionIds = Set<String>()
     private var retiredChildSessionIds = Set<String>()
-    /// A child session may be respawned with the same id while an old queued
-    /// command drain is still unwinding. Lifecycle state for that drain must
-    /// therefore be owned by a monotonically increasing child generation,
-    /// rather than the mutable session-level retired set.
-    private var childGenerations: [String: Int] = [:]
-    private var retiredChildGenerations = Set<ChildGeneration>()
     /// Bootstrap correlation for the one connection. Pure; this router feeds it
     /// connection facts and applies its decisions.
     private var projectionBootstrap = PickyProjectionBootstrapTracker()
@@ -83,16 +77,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     /// one session id.
     let sessionOperationGate = PickySessionExclusiveOperationGate()
     private var sessionProjectionWaiters: [String: [UUID: CheckedContinuation<Void, Never>]] = [:]
-    /// Commands typed against a freshly spawned Pickle before the child runtime has left
-    /// `.queued`. They are drained in order once the child emits its first non-queued
-    /// projection publication, avoiding early follow-up/steer sends while the Pi process is
-    /// still bootstrapping.
-    private var pendingChildCommands: [String: [PickyCommandEnvelope]] = [:]
-    /// Commands removed from `pendingChildCommands` by a currently running
-    /// drain. Keeping the not-yet-sent remainder here lets child termination
-    /// fail it immediately instead of letting the drain requeue it after the
-    /// child has already disappeared.
-    private var activeDrainingChildCommands: [String: ChildCommandDrain] = [:]
     /// Per-command resolution callbacks keyed by `PickyCommandEnvelope.id`.
     /// Populated by `sendAwaitingError`; invoked by the event forwarder when
     /// the daemon emits a `type="error"` (rejection, non-nil argument) or
@@ -121,16 +105,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     /// session/tool events past the subscription point are irrelevant by
     /// definition, and replaying them could double-process work.
     private var lastLifecycleEvent: PickyClientEvent?
-
-    private struct ChildGeneration: Hashable {
-        let sessionId: String
-        let value: Int
-    }
-
-    private struct ChildCommandDrain {
-        let generation: ChildGeneration
-        var commands: [PickyCommandEnvelope]
-    }
 
     /// Each access to `events` allocates a new subscriber stream, registered
     /// in `subscriberContinuations` for the lifetime of the for-await loop.
@@ -252,15 +226,11 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         self.notificationPreferencesProvider = notificationPreferencesProvider
         self.supportsSessionProjectionV2 = supportsSessionProjectionV2
         cliSessions.host = self
-        // When the pool learns that a child daemon exited, fail the input that was queued for it and
-        // remember the Pickle as retired, so the next follow-up respawns it. The connection stays:
-        // the Host keeps the card and routes to the primary until the child is back.
+        // When the pool learns that a child daemon exited, remember the Pickle as retired. The connection
+        // stays: the Host keeps the card and starts a child again for the next command that needs one.
         pool.onChildExitAfterReady = { [weak self] sessionId, exitCode in
             guard let self else { return }
-            let generation = self.currentChildGeneration(for: sessionId)
-            self.failPendingChildCommands(sessionId: sessionId, generation: generation)
-            self.bootingChildSessionIds.remove(sessionId)
-            self.markChildSessionRetired(sessionId, generation: generation)
+            self.markChildSessionRetired(sessionId)
             self.onChildClientReleased?(sessionId, exitCode)
         }
     }
@@ -307,18 +277,16 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
             guard let sessionID = command.sessionId else {
                 throw PickyAgentClientRouterError.unknownChildSession(sessionId: "")
             }
-            let target = try await connectedClient(for: sessionID)
             if let rejection = try await sendAwaitingError(
                 command,
                 requireAcknowledgement: true,
-                on: target
+                on: connectedClient(for: sessionID)
             ) {
                 throw PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)
             }
             return
         }
-        if command.type != .getToolHistoryDetail && enqueueIfChildIsBooting(command) { return }
-        try await sendAfterCapabilityRegistration(command, on: connectedClient(for: command.sessionId, allowRespawn: command.type != .getToolHistoryDetail))
+        try await sendAfterCapabilityRegistration(command, on: primaryClient)
     }
 
     /// Completion envelopes are always consumed by the primary supervisor,
@@ -489,9 +457,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         eventLoopGeneration += 1
         capabilityRegistration.discard(ownerKey: Self.connectionKey)
         primaryConnectStarted = false
-        bootingChildSessionIds.removeAll()
-        pendingChildCommands.removeAll()
-        activeDrainingChildCommands.removeAll()
         primaryClient.disconnect()
         // Terminate every active subscriber stream so for-await loops
         // exit cleanly. AsyncStream does not honor task cancellation, so
@@ -506,115 +471,12 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         primaryClient
     }
 
-    /// Who runs a session right now, for callers that must notice the owner changing under an
-    /// operation: the router's child generation moves on every spawn, and the live flag moves when
-    /// the pool drops or gains the child. With one connection the client no longer tells owners apart.
-    struct SessionOwnerIdentity: Equatable {
-        fileprivate let childGeneration: Int
-        fileprivate let hasLiveChild: Bool
-    }
-
-    func ownerIdentity(for sessionId: String) -> SessionOwnerIdentity {
-        SessionOwnerIdentity(
-            childGeneration: childGenerationValue(for: sessionId),
-            hasLiveChild: pool.endpoint(for: sessionId) != nil && !retiredChildSessionIds.contains(sessionId)
-        )
-    }
-
-    /// The Host client, after making sure a retired child can receive the command. With
-    /// `allowRespawn`, a Pickle whose child was released or exited is respawned first through the
-    /// pool (which asks the Host); the Host holds the command while that child starts. Without it,
-    /// nothing spawns and read-only history stays with whoever owns it now.
-    func connectedClient(for sessionId: String?, allowRespawn: Bool = true) async throws -> PickyAgentClient {
-        guard let sessionId, allowRespawn, pool.endpoint(for: sessionId) == nil else { return primaryClient }
-        if retiredChildSessionIds.contains(sessionId), let cwd = cachedCwdForRetiredChild(sessionId) {
-            return try await spawnChildClient(sessionId: sessionId, cwd: cwd)
-        }
-        if knownChildSessionIds.contains(sessionId) || retiredChildSessionIds.contains(sessionId) {
-            throw PickyAgentClientRouterError.missingChildEndpoint(sessionId: sessionId)
-        }
-        return primaryClient
-    }
-
-    private func cachedCwdForRetiredChild(_ sessionId: String) -> String? {
-        guard let cwd = pickleSessionSummary(id: sessionId)?.cwd?.trimmingCharacters(in: .whitespacesAndNewlines), !cwd.isEmpty else { return nil }
-        return cwd
-    }
-
-    private func enqueueIfChildIsBooting(_ command: PickyCommandEnvelope) -> Bool {
-        guard command.type == .followUp || command.type == .steer else { return false }
-        guard let sessionId = command.sessionId else { return false }
-        let isChildSession = knownChildSessionIds.contains(sessionId) || pool.endpoint(for: sessionId) != nil
-        guard isChildSession else { return false }
-        let status = pickleSessionSummary(id: sessionId)?.status
-        let isBooting = bootingChildSessionIds.contains(sessionId) || status == .queued
-        guard isBooting else { return false }
-        pendingChildCommands[sessionId, default: []].append(command)
-        let statusText = status?.rawValue ?? "not-yet-created"
-        pickyAgentRouterLog("queued child command while booting session=\(sessionId) type=\(command.type.rawValue) status=\(statusText)")
-        return true
-    }
-
-    private func scheduleDrainPendingChildCommandsIfReady(for session: PickyAgentSession) {
-        guard session.status != .queued else { return }
-        guard pendingChildCommands[session.id]?.isEmpty == false else { return }
-        guard isChildEndpointReadyOrNotBooting(sessionId: session.id) else { return }
-        Task { @MainActor [weak self] in
-            await self?.drainPendingChildCommands(sessionId: session.id)
-        }
-    }
-
-    private func isChildEndpointReadyOrNotBooting(sessionId: String) -> Bool {
-        !bootingChildSessionIds.contains(sessionId) || pool.endpoint(for: sessionId) != nil
-    }
-
-    private func drainPendingChildCommands(sessionId: String) async {
-        guard let commands = pendingChildCommands.removeValue(forKey: sessionId), !commands.isEmpty else { return }
-        let generation = currentChildGeneration(for: sessionId)
-        activeDrainingChildCommands[sessionId] = ChildCommandDrain(generation: generation, commands: commands)
-        pickyAgentRouterLog("draining child commands session=\(sessionId) count=\(commands.count)")
-        var sentCount = 0
-        var commandIsInFlight = false
-        do {
-            let client = try await connectedClient(for: sessionId)
-            for command in commands {
-                // Remove the command from the exit-failable remainder only
-                // while it is actively being sent. A child exit during this
-                // suspension fails the later commands immediately; this
-                // command's send result remains authoritative.
-                updateActiveDrain(sessionId: sessionId, generation: generation, commands: Array(commands.dropFirst(sentCount + 1)))
-                commandIsInFlight = true
-                try await sendAfterCapabilityRegistration(command, on: client)
-                commandIsInFlight = false
-                sentCount += 1
-
-                // A release may have happened while `send` was suspended.
-                // Check this drain's immutable generation: a same-id respawn
-                // must not make the old drain look transient again.
-                if isRetired(generation) || currentChildGeneration(for: sessionId) != generation {
-                    clearActiveDrain(sessionId: sessionId, generation: generation)
-                    return
-                }
-            }
-            clearActiveDrain(sessionId: sessionId, generation: generation)
-        } catch {
-            let unsent = Array(commands.dropFirst(sentCount))
-            clearActiveDrain(sessionId: sessionId, generation: generation)
-            if isRetired(generation) || currentChildGeneration(for: sessionId) != generation {
-                // The exit callback has already failed the active remainder.
-                // Only an in-flight command was excluded from that remainder,
-                // so report it here without double-notifying commands that
-                // were still active when the child exited.
-                if commandIsInFlight, let failedCommand = unsent.first {
-                    failChildCommands([failedCommand])
-                }
-            } else {
-                // A live child can still recover from a transient transport
-                // failure, so preserve the original retry queue behavior.
-                pendingChildCommands[sessionId, default: []].insert(contentsOf: unsent, at: 0)
-                broadcast(.recoverableError("Failed to send queued Pickle input: \(error.localizedDescription)"))
-            }
-        }
+    /// The client for a session's commands: the Host's. The Host starts the Pickle's child again when
+    /// a command needs it and holds the command until that child has the session, so nothing is
+    /// spawned or queued here. Callers that must notice the owner changing across awaits compare
+    /// the `daemonInstanceId` the owner returns in its async control context.
+    func connectedClient(for sessionId: String?) -> PickyAgentClient {
+        primaryClient
     }
 
     /// Asks the pool (and so the Host) for a child daemon for `sessionId` rooted at `cwd`, then
@@ -630,15 +492,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         try sessionOperationGate.begin(.spawnChild, sessionID: sessionId)
         defer { sessionOperationGate.end(.spawnChild, sessionID: sessionId) }
         knownChildSessionIds.insert(sessionId)
-        advanceChildGeneration(for: sessionId)
         retiredChildSessionIds.remove(sessionId)
-        bootingChildSessionIds.insert(sessionId)
-        do {
-            _ = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
-        } catch {
-            bootingChildSessionIds.remove(sessionId)
-            throw error
-        }
+        _ = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
         return primaryClient
     }
 
@@ -708,76 +563,18 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Marks the Pickle's child retired and asks the pool (and so the Host) to stop it. Idempotent.
+    /// Marks the Pickle's child retired and asks the pool (and so the Host) to stop it. Idempotent. The
+    /// child may be one the Host started again for a command, which the pool never saw spawn.
     func releaseChild(sessionId: String) {
         let wasChildSession = knownChildSessionIds.contains(sessionId) || pool.endpoint(for: sessionId) != nil
-        let generation = currentChildGeneration(for: sessionId)
-        failPendingChildCommands(sessionId: sessionId, generation: generation)
-        bootingChildSessionIds.remove(sessionId)
-        if wasChildSession {
-            markChildSessionRetired(sessionId, generation: generation)
-        }
+        if wasChildSession { markChildSessionRetired(sessionId) }
+        guard wasChildSession || retiredChildSessionIds.contains(sessionId) || pool.activeChildSessionIds.contains(sessionId) else { return }
         pool.terminateChild(sessionId: sessionId)
     }
 
-    func childGenerationValue(for sessionId: String) -> Int { childGenerations[sessionId, default: 0] }
-    private func currentChildGeneration(for sessionId: String) -> ChildGeneration { .init(sessionId: sessionId, value: childGenerationValue(for: sessionId)) }
-
-    private func advanceChildGeneration(for sessionId: String) {
-        childGenerations[sessionId, default: 0] += 1
-    }
-
-    private func isRetired(_ generation: ChildGeneration) -> Bool {
-        retiredChildGenerations.contains(generation)
-    }
-
-    private func updateActiveDrain(sessionId: String, generation: ChildGeneration, commands: [PickyCommandEnvelope]) {
-        guard activeDrainingChildCommands[sessionId]?.generation == generation else { return }
-        activeDrainingChildCommands[sessionId]?.commands = commands
-    }
-
-    private func clearActiveDrain(sessionId: String, generation: ChildGeneration) {
-        guard activeDrainingChildCommands[sessionId]?.generation == generation else { return }
-        activeDrainingChildCommands[sessionId] = nil
-    }
-
-    private func markChildSessionRetired(_ sessionId: String, generation: ChildGeneration) {
+    private func markChildSessionRetired(_ sessionId: String) {
         knownChildSessionIds.remove(sessionId)
         retiredChildSessionIds.insert(sessionId)
-        retiredChildGenerations.insert(generation)
-    }
-
-    private func failPendingChildCommands(sessionId: String, generation: ChildGeneration) {
-        // Active commands were removed from the pending queue before the
-        // drain awaited its first send. They remain ordered ahead of commands
-        // that may still be pending, and must be failed through the same
-        // command-specific path when the child exits. Never remove an active
-        // drain owned by a same-id child that was spawned after this one.
-        let activeCommands: [PickyCommandEnvelope]
-        if activeDrainingChildCommands[sessionId]?.generation == generation {
-            activeCommands = activeDrainingChildCommands.removeValue(forKey: sessionId)?.commands ?? []
-        } else {
-            activeCommands = []
-        }
-        let pendingCommands = pendingChildCommands.removeValue(forKey: sessionId) ?? []
-        failChildCommands(activeCommands + pendingCommands)
-    }
-
-    private func failChildCommands(_ commands: [PickyCommandEnvelope]) {
-        for command in commands {
-            let error = PickyErrorEvent(
-                code: "child_unavailable",
-                message: "Pickle child runtime exited before queued input could be delivered.",
-                commandId: command.id
-            )
-            dispatchPendingErrorHandler(error)
-            broadcast(.protocolEvent(PickyEventEnvelope(
-                id: UUID().uuidString,
-                protocolVersion: pickyAgentProtocolVersion,
-                timestamp: Date(),
-                event: .error(error)
-            )))
-        }
     }
 
     /// True when a child daemon owns this session's scope, whether or not that
@@ -794,12 +591,11 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         return primaryClient
     }
 
-    /// Fails unless this session currently has no child daemon in any state:
-    /// booting, ready, or terminating.
+    /// Fails unless the app knows of no child daemon for this session in any state: booting, ready, or
+    /// terminating. The Host may have started one again meanwhile (it refuses a stored rename then).
     func requireNoChildRuntime(sessionId: String) throws {
         guard pool.endpoint(for: sessionId) == nil,
               !pool.activeChildSessionIds.contains(sessionId),
-              !bootingChildSessionIds.contains(sessionId),
               !asyncOwnerControl.blocksInput(sessionID: sessionId) else {
             throw PickyCliSessionError.renameOwnerUnavailable(sessionId: sessionId)
         }
@@ -817,19 +613,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     /// entirely inside `PickyRegistrySessionProjectionStorage`.
     func sessionProjectionStorageDidChange() {
         resumeSessionProjectionWaiters()
-        reconcileBootingChildSessions()
-    }
-
-    /// The registry publication is the only signal that a freshly spawned
-    /// Pickle has left `.queued` and is ready for its queued input.
-    private func reconcileBootingChildSessions() {
-        for sessionId in Set(pendingChildCommands.keys).union(bootingChildSessionIds) {
-            guard let session = pickleSessionSummary(id: sessionId) else { continue }
-            if session.status != .queued, isChildEndpointReadyOrNotBooting(sessionId: sessionId) {
-                bootingChildSessionIds.remove(sessionId)
-            }
-            scheduleDrainPendingChildCommandsIfReady(for: session)
-        }
     }
 
     private func resumeSessionProjectionWaiters() {
@@ -1128,7 +911,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         case .sessionProjectionSnapshot(let snapshot):
             switch projectionBootstrap.recordSnapshot(sessionID: snapshot.sessionId, epoch: snapshot.epoch) {
             case .accepted:
-                if pool.endpoint(for: snapshot.sessionId) != nil { bootingChildSessionIds.remove(snapshot.sessionId) }
                 onSessionProjectionSnapshotReceived?()
             case .epochMismatch:
                 logDiscardedProjectionBootstrapCompletion(reason: "snapshot epoch mismatch")
@@ -1184,7 +966,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
 }
 
 enum PickyAgentClientRouterError: LocalizedError, Equatable {
-    case missingChildEndpoint(sessionId: String)
     case sessionCreationTimedOut(sessionId: String)
     case invalidBridgeRequest
     case bridgeCommandRejected(String)
@@ -1198,7 +979,6 @@ enum PickyAgentClientRouterError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .missingChildEndpoint(let sessionId): "Pickle child runtime is unavailable for session \(sessionId)."
         case .sessionCreationTimedOut(let sessionId): "Timed out waiting for Pickle session \(sessionId) to start."
         case .invalidBridgeRequest: "Invalid Pickle bridge request."
         case .bridgeCommandRejected(let message): message

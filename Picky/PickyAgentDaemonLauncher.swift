@@ -103,6 +103,11 @@ struct PickyAgentDaemonConfiguration: Equatable {
     /// up env changes).
     var baseEnvironment: [String: String]? = nil
 
+    /// Made once per app launch, not per Host launch: a Host the launcher restarts during this run gets the same
+    /// value, a later app run (even one that reuses this pid) gets another. The Host uses it to tell which
+    /// sessions its children were started for in this run, so only those get a child again.
+    static let appRunID = UUID().uuidString
+
     static func development(
         port: Int = 17631,
         token: String = UUID().uuidString,
@@ -315,6 +320,7 @@ struct PickyAgentDaemonConfiguration: Equatable {
         env["PATH"] = Self.augmentedExecutablePATH(from: env)
         env["PICKY_AGENTD_TOKEN"] = token
         env["PICKY_AGENTD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+        env["PICKY_APP_RUN_ID"] = Self.appRunID
         env["PICKY_APP_SUPPORT_DIR"] = appSupportRoot.path
         let resolvedPi = PickyPiInstallation.resolve(
             preferences: PickyPiInstallationPreferences(binaryPath: piBinaryPath, codingAgentDir: piCodingAgentDir),

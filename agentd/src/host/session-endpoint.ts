@@ -101,9 +101,16 @@ export class SessionEndpoint {
     };
   }
 
-  /** The supervisor reported a daemon ready or exited: every relay matches its upstreams to it. */
+  /**
+   * The supervisor or the child lifecycle changed: every relay matches its upstreams to it, then the held commands of
+   * every connection are tried again in the order they reached the Host (a command from the phone that came first goes
+   * out before the app's later one, whichever connection is older).
+   */
   topologyChanged(): void {
-    for (const relay of [...this.relays]) relay.topologyChanged();
+    const relays = [...this.relays];
+    for (const relay of relays) relay.syncUpstreams();
+    const held = relays.flatMap((relay) => relay.takeHeld()).sort((a, b) => a.sequence - b.sequence);
+    for (const item of held) item.resume();
   }
 
   stop(): void {

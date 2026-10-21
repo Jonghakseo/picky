@@ -6,8 +6,9 @@
 //  production router and client against it. Everything else about the Host uses fakes on one side or
 //  the other, so the pieces that only exist between the app and Node (the entry the launcher runs, the
 //  endpoint line, the bearer token, the one connection to the Host's session endpoint, creating a
-//  Pickle and following it up through that connection, the spawn and release round trip, and the
-//  shutdown inside the 2 s the app allows) are unproven there.
+//  Pickle and following it up through that connection, the spawn and release round trip, the Host
+//  starting a released Pickle's child again for the next follow-up, and the shutdown inside the 2 s
+//  the app allows) are unproven there.
 //
 //  Opt-in, because it spawns Node (through pnpm and tsx) and binds ports:
 //
@@ -144,7 +145,7 @@ private final class IntegrationArchiveStore: PickySessionArchiveStoring {
 @Suite(.serialized)
 struct PickyHostIntegrationTests {
     @Test(.enabled(if: HostIntegrationSwitch.isEnabled), .timeLimit(.minutes(3)))
-    func theAppTalksOnlyToTheHostWhichRoutesCreationFollowUpAndReleaseAndLeavesNothingBehind() async throws {
+    func theAppTalksOnlyToTheHostWhichRoutesCreationFollowUpReleaseAndRespawnAndLeavesNothingBehind() async throws {
         let agentdRoot = HostIntegrationSupport.repositoryRoot().appendingPathComponent("agentd", isDirectory: true)
         let hostEntry = agentdRoot.appendingPathComponent("src/host/index.ts")
         try #require(FileManager.default.fileExists(atPath: hostEntry.path), "Missing \(hostEntry.path)")
@@ -288,7 +289,31 @@ struct PickyHostIntegrationTests {
         #expect(HostIntegrationSupport.isAlive(primaryPid))
         #expect(viewModel.sessions.contains { $0.id == sessionID } || viewModel.archivedSessions.contains { $0.id == sessionID })
 
-        // 6. Stopping the launcher stops the Host and everything it started, inside the app's 2 s.
+        // 6. A follow-up for the released Pickle: the Host starts its child again, a new process under generation 2,
+        // without the app asking, and that child answers. The mock runtime cannot resume a saved Pi session, so its
+        // answer is a refusal; only a daemon that holds the session gives it (the primary would say "Unknown session").
+        let reply = try await router.sendAwaitingError(
+            PickyCommandEnvelope(type: .followUp, sessionId: sessionID, text: "are you back?"),
+            timeout: 90,
+            requireAcknowledgement: true
+        )
+        #expect(reply?.code == "runtimeUnavailable")
+        let respawned = try await hostClient.listPickleDaemons()
+        #expect(respawned.children.map(\.sessionId) == [sessionID])
+        #expect(respawned.children.map(\.generation) == [2])
+        let respawnedProcesses = try #require(HostIntegrationSupport.recordedProcesses(appSupportRoot: appSupportRoot))
+        recorded = respawnedProcesses
+        let secondChildPid = try #require(respawnedProcesses.children[sessionID])
+        #expect(secondChildPid != childPid)
+        #expect(HostIntegrationSupport.isAlive(secondChildPid))
+        #expect(pool.endpoint(for: sessionID) == nil, "the app's pool did not spawn this child")
+
+        // 7. Releasing that child through the app ends it too, although the pool never saw it start.
+        router.releaseChild(sessionId: sessionID)
+        try await waitUntil("the respawned child process is gone", timeout: 30) { !HostIntegrationSupport.isAlive(secondChildPid) }
+        #expect(HostIntegrationSupport.isAlive(primaryPid))
+
+        // 8. Stopping the launcher stops the Host and everything it started, inside the app's 2 s.
         viewModel.stop()
         let stoppedAt = Date()
         launcher.stopAndWaitForExit()
@@ -298,6 +323,7 @@ struct PickyHostIntegrationTests {
             !HostIntegrationSupport.isAlive(processes.host)
                 && !HostIntegrationSupport.isAlive(primaryPid)
                 && !HostIntegrationSupport.isAlive(childPid)
+                && !HostIntegrationSupport.isAlive(secondChildPid)
         }
         #expect(!HostIntegrationSupport.portAcceptsConnections(primaryPort))
         #expect(!HostIntegrationSupport.portAcceptsConnections(configuredPort))

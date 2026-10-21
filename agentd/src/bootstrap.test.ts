@@ -9,9 +9,10 @@ import { describe, expect, it, vi } from "vitest";
 
 
 import { composeAgentdServices as composeServices, createSingleUseSessionIdFactory, parseAgentdConfig, primeSessionIdFactoryForResume, type AgentdConfig } from "./bootstrap.js";
+import { SessionStore } from "./session-store.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { PiSdkRuntime, type PiSdkRuntimeOptions } from "./runtime/pi-sdk-runtime.js";
-import { PROTOCOL_VERSION, type PickyContextPacket } from "./protocol.js";
+import { PROTOCOL_VERSION, type PickyAgentSession, type PickyContextPacket } from "./protocol.js";
 import type { AgentRuntime, RuntimeCreateOptions } from "./runtime/types.js";
 
 const piSdkRuntimeOptions: PiSdkRuntimeOptions[] = [];
@@ -338,6 +339,43 @@ describe("composeAgentdServices", () => {
       await result.server.stop();
     }
     expect(result.supervisor.mainAgentDisplayName()).toBe("루미");
+  });
+
+  describe("archived Pickle auto-delete at startup", () => {
+    const retentionBreaker = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
+    const archivedSession = (id: string): PickyAgentSession => ({
+      id,
+      title: "t",
+      status: "completed",
+      archived: true,
+      archivedAt: retentionBreaker,
+      createdAt: retentionBreaker,
+      updatedAt: retentionBreaker,
+      logs: [], tools: [], artifacts: [], changedFiles: [],
+      queuedSteers: [], queuedFollowUps: [],
+      steeringMode: "one-at-a-time", followUpMode: "one-at-a-time",
+      activitySummary: { read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 },
+    });
+
+    it("never deletes in a child, even when its launch values still say on", async () => {
+      const appSupportDir = tmpAppSupportDir();
+      await new SessionStore(appSupportDir, { scopeSessionId: "old-pickle" }).save(archivedSession("old-pickle"));
+      const child = composeAgentdServices(
+        baseConfig({ appSupportDir, mode: "child", sessionId: "old-pickle", sessionCwd: "/tmp", purgeStaleArchivedSessions: true }),
+        { stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) },
+      );
+      await child.supervisor.load();
+      expect(child.supervisor.get("old-pickle")).toBeDefined();
+      expect(existsSync(join(appSupportDir, "sessions", "old-pickle", "old-pickle.json"))).toBe(true);
+    });
+
+    it("still deletes in the primary", async () => {
+      const appSupportDir = tmpAppSupportDir();
+      await new SessionStore(appSupportDir).save(archivedSession("old-pickle"));
+      const primary = composeAgentdServices(baseConfig({ appSupportDir, purgeStaleArchivedSessions: true }));
+      await primary.supervisor.load();
+      expect(primary.supervisor.get("old-pickle")).toBeUndefined();
+    });
   });
 
   it("does not stabilize cwd or build a main runtime in primary mode", () => {

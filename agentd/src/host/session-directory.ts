@@ -23,13 +23,39 @@ export interface SessionTopology {
   /** A ready or adopted child for this session, including one that is stopping until it has exited. */
   childFor(sessionId: string): { sessionId: string; generation: number; port: number } | undefined;
   liveChildren(): Array<{ sessionId: string; generation: number; port: number }>;
-  /** A child for this session exists but has not reported ready yet. */
-  isChildStarting(sessionId: string): boolean;
   /** Resolves when this child generation's process is gone, and at once when it already is. */
   childExited(sessionId: string, generation: number): Promise<void>;
   /** SIGTERM the child generation now and SIGKILL it after `killGraceMs`. Nothing happens for a generation that is not running. */
   stopChild(sessionId: string, generation: number, killGraceMs: number): void;
+
+  /**
+   * Where a command for this session goes now, and, for a session whose child ended, the decision to start it
+   * again. One Host-wide answer for every client connection, so the app and a phone sending at once share one
+   * spawn. `fresh` is a command arriving, as opposed to one held earlier being tried again.
+   */
+  placeCommand(request: { sessionId: string; type: string; fresh: boolean }): CommandPlacement;
+  /** A child daemon sent a projection frame for a session: its first one means the child has the session. */
+  noteProjectionFrame(daemon: DaemonId, sessionId: string): void;
+  /** The child acknowledged `commitRuntimeRelease`: it is exiting by itself. */
+  noteReleaseAcknowledged(sessionId: string, generation: number): void;
+  /** A command held for this session ran out of time waiting for its child. */
+  commandHoldExpired(sessionId: string): void;
+  /** A daemon acknowledged the deletion of this session: no child is started for it again. */
+  noteSessionDeleted(sessionId: string): void;
+  /** The primary writes a child's stored session while no child runs; true while one starts, runs, or exits. */
+  hasChildRuntime(sessionId: string): boolean;
 }
+
+/** The answer to `placeCommand`. */
+export type CommandPlacement =
+  /** Send to this child, which has the session. */
+  | { kind: "child"; child: { sessionId: string; generation: number; port: number } }
+  /** Hold: a child for the session is starting, has not reported it yet, or is exiting and will be started again. */
+  | { kind: "wait" }
+  /** No child serves this session: the primary does. */
+  | { kind: "primary" }
+  /** The child could not be started; fail the command. */
+  | { kind: "fail"; message: string };
 
 /** `owner(S)`: the child the supervisor holds for S, otherwise the primary. */
 export function ownerOf(topology: SessionTopology, sessionId: string): DaemonId {

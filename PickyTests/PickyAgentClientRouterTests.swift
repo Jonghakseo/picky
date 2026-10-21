@@ -2556,14 +2556,6 @@ struct PickyAgentClientRouterTests {
 
     // MARK: - broadcast
 
-    @Test func broadcastTargetCountIsTheHostPlusEveryReadyChild() async throws {
-        let setup = try await setUpRouterWithChildren(sessionIds: ["pickle-a", "pickle-b"])
-        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        #expect(setup.router.broadcastTargetCount == 3)
-        setup.router.releaseChild(sessionId: "pickle-b")
-        #expect(setup.router.broadcastTargetCount == 2)
-    }
-
     /// The command goes out once; the Host delivers it to every live daemon and says how many it reached.
     @Test func broadcastSendsOnceAndReturnsTheHostsFanoutCount() async throws {
         let setup = try await setUpRouterWithChildren(sessionIds: ["pickle-a", "pickle-b"])

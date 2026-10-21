@@ -235,10 +235,8 @@ struct PickyPluginReloadControllerTests {
     }
 
     @Test func reloadCompletesAfterActualDeliveredCountWhenSomeChildrenFail() async throws {
-        // Router optimistically reports `broadcastTargetCount == 3` but the
-        // parallel send only succeeded for 2 daemons. The controller should
-        // tighten expectedReplies down to 2 and finish after two events.
-        let client = RecordingPickyAgentClient(broadcastTargetCount: 3, broadcastDeliveredCount: 2)
+        // The Host reached only 2 of its daemons, so the controller finishes after two replies.
+        let client = RecordingPickyAgentClient(broadcastDeliveredCount: 2)
         let controller = PickyPluginReloadController(client: client)
         controller.notePluginsChanged()
         await controller.reload()
@@ -249,6 +247,31 @@ struct PickyPluginReloadControllerTests {
 
         #expect(controller.lastResult?.pickleReloadedCount == 1)
         #expect(controller.lastResult?.pickyReloaded == true)
+    }
+
+    @Test func aReplyThatArrivesBeforeBroadcastReturnsDoesNotFinishTheReload() async throws {
+        // The Host tells the app how many daemons it reached only when `broadcast` returns, and the
+        // first daemon can answer before that. The reload must wait for the second daemon too.
+        let client = RecordingPickyAgentClient(broadcastDeliveredCount: 2)
+        client.duringBroadcast = { [unowned client] command in
+            client.emit(self.makeReloadedEvent(picky: true, reloaded: 1, aborted: 0, deferred: 0, requestId: command.id))
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let controller = PickyPluginReloadController(client: client)
+        controller.notePluginsChanged()
+        await controller.reload()
+        try await Task.sleep(nanoseconds: 80_000_000)
+
+        #expect(controller.isReloading == true)
+        #expect(controller.lastResult == nil)
+
+        client.emit(makeReloadedEvent(picky: false, reloaded: 2, aborted: 0, deferred: 1, requestId: client.sentCommands[0].id))
+        try await waitUntil(timeoutMs: 2_000) { controller.isReloading == false }
+
+        #expect(controller.lastError == nil)
+        #expect(controller.lastResult?.pickyReloaded == true)
+        #expect(controller.lastResult?.pickleReloadedCount == 3)
+        #expect(controller.lastResult?.pickleDeferredCount == 1)
     }
 
     @Test func reloadTimesOutWhenNoEventArrives() async throws {
@@ -375,16 +398,13 @@ private final class RecordingPickyAgentClient: PickyAgentClient {
     private(set) var sentCommands: [PickyCommandEnvelope] = []
     private let continuation: AsyncStream<PickyClientEvent>.Continuation
     let events: AsyncStream<PickyClientEvent>
-    /// Tells the controller how many daemons `broadcast` will try to deliver to.
-    /// Defaults to 1 so existing single-daemon tests behave like before.
-    private let configuredTargetCount: Int
-    /// Reported as the actual delivery count returned by `broadcast`. Used to
-    /// drive the aggregation "tighten expected replies" path.
+    /// The daemon count `broadcast` returns, as the Host's fan-out would report it.
     private let deliveredCount: Int
+    /// Runs inside `broadcast` before it returns, so a test can deliver a reply the way a fast daemon does.
+    var duringBroadcast: ((PickyCommandEnvelope) async -> Void)?
 
-    init(broadcastTargetCount: Int = 1, broadcastDeliveredCount: Int? = nil) {
-        self.configuredTargetCount = broadcastTargetCount
-        self.deliveredCount = broadcastDeliveredCount ?? broadcastTargetCount
+    init(broadcastDeliveredCount: Int = 1) {
+        self.deliveredCount = broadcastDeliveredCount
         var continuation: AsyncStream<PickyClientEvent>.Continuation!
         self.events = AsyncStream { continuation = $0 }
         self.continuation = continuation
@@ -399,10 +419,9 @@ private final class RecordingPickyAgentClient: PickyAgentClient {
     }
     func disconnect() { continuation.finish() }
 
-    var broadcastTargetCount: Int { configuredTargetCount }
-
     func broadcast(_ command: PickyCommandEnvelope) async throws -> Int {
         sentCommands.append(command)
+        await duringBroadcast?(command)
         return deliveredCount
     }
 

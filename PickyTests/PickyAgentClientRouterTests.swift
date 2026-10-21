@@ -3646,7 +3646,7 @@ extension PickyAgentClientRouterTests {
 }
 
 extension PickyAgentClientRouterTests {
-    @Test(arguments: [false, true]) func capturedAsyncReleaseHonorsUndoAndCancelAcknowledgement(undo: Bool) async throws {
+    @Test(arguments: [false, true]) func asyncReleaseCommitsThroughTheChildAndHonorsUndoAndCancelAcknowledgement(undo: Bool) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-async-release-\(UUID().uuidString)")
         try makeStubAgentdPackage(at: root)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -3712,13 +3712,153 @@ extension PickyAgentClientRouterTests {
             #expect(child.sentCommands.contains { $0.type == .followUp })
             #expect(runner.terminationCount == 0)
             #expect(pool.endpoint(for: "tracked") != nil)
+            // Undo came first, so the child was never asked to release.
+            #expect(!child.sentCommands.contains { $0.type == .commitRuntimeRelease })
         } else {
             child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(result))))
+            // The child is asked to release itself, with the approval's token and instance ids.
+            try await waitUntil { child.sentCommands.contains { $0.type == .commitRuntimeRelease } }
+            let commit = try #require(child.sentCommands.last { $0.type == .commitRuntimeRelease })
+            #expect(commit.sessionId == "tracked")
+            #expect(commit.releaseToken == "token")
+            #expect(commit.daemonInstanceId == "daemon")
+            #expect(commit.runtimeInstanceId == "runtime")
+            // Until the child acknowledges (the Host holds that for the process exit), nothing is retired.
+            try await Task.sleep(nanoseconds: 50_000_000)
+            #expect(runner.terminationCount == 0)
+            #expect(pool.endpoint(for: "tracked") != nil)
+            child.emit(.protocolEvent(makeAckEnvelope(commandId: commit.id)))
             #expect(try await releasing.value)
             #expect(runner.terminationCount == 1)
             #expect(pool.endpoint(for: "tracked") == nil)
             #expect(child.disconnectCalls == 0)
         }
+    }
+
+    /// A child that refuses, or never answers, has released nothing: it keeps running, the app keeps the pending
+    /// release (input to the Pickle stays held until it is resolved), and no bookkeeping happens.
+    @Test(arguments: ["rejected", "unanswered"]) func aCommitTheChildRefusesOrNeverAnswersLeavesTheReleasePending(outcome: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-release-refused-\(UUID().uuidString)")
+        try makeStubAgentdPackage(at: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let primary = StubAgentClient(id: "primary")
+        let launchers = StubChildDaemonSpawner()
+        let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
+        defer { router.disconnect(); pool.terminateAllChildren() }
+        router.asyncControlTransport.timeoutNanoseconds = 200_000_000
+        await router.connect()
+        let spawning = Task { try await router.spawnChildClient(sessionId: "tracked", cwd: root.path) }
+        let runner = try await launchers.waitForRunner(sessionId: "tracked")
+        launchers.emitReady(for: "tracked")
+        let child = try #require(try await spawning.value as? StubAgentClient)
+        let control = try #require(router.asyncTaskControl)
+        let (releasing, approval, commit) = try await releaseUntilCommit(of: "tracked", on: child, control: control)
+        #expect(commit.releaseToken == approval.releaseToken)
+        if outcome == "rejected" {
+            child.emit(.protocolEvent(makeErrorEnvelope(commandId: commit.id, code: "async_control_blocked",
+                message: "Release token does not match the prepared release")))
+            #expect(try await releasing.value == false)
+        } else {
+            await #expect(throws: PickyAgentClientRouterError.self) { try await releasing.value }
+        }
+        #expect(runner.terminationCount == 0)
+        #expect(pool.endpoint(for: "tracked") != nil)
+        await #expect(throws: PickyAsyncControlError.self) {
+            try await router.send(PickyCommandEnvelope(type: .followUp, sessionId: "tracked", text: "held while a release is pending"))
+        }
+    }
+
+    /// The same failure, then a retry: it starts from a fresh approval request, not the retained dead one.
+    @Test func aRetryAfterAReleaseFailedPastTheFenceAsksForAFreshApproval() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-release-retry-\(UUID().uuidString)")
+        try makeStubAgentdPackage(at: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let primary = StubAgentClient(id: "primary")
+        let launchers = StubChildDaemonSpawner()
+        let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
+        defer { router.disconnect(); pool.terminateAllChildren() }
+        router.asyncControlTransport.timeoutNanoseconds = 500_000_000
+        await router.connect()
+        let spawning = Task { try await router.spawnChildClient(sessionId: "tracked", cwd: root.path) }
+        _ = try await launchers.waitForRunner(sessionId: "tracked")
+        launchers.emitReady(for: "tracked")
+        let child = try #require(try await spawning.value as? StubAgentClient)
+        let control = try #require(router.asyncTaskControl)
+        let (releasing, _, commit) = try await releaseUntilCommit(of: "tracked", on: child, control: control)
+        let firstPrepare = try #require(child.sentCommands.last { $0.command?.type == .prepareRuntimeRelease }?.command)
+        child.emit(.protocolEvent(makeErrorEnvelope(commandId: commit.id, code: "runtime_release_failed",
+            message: "Runtime release could not be completed: pi would not shut down")))
+        #expect(try await releasing.value == false)
+
+        let retrying = Task { try await control.releaseArchivedAsyncSession(sessionID: "tracked") }
+        defer { retrying.cancel() }
+        try await waitUntil { child.sentCommands.filter { $0.command?.type == .prepareRuntimeRelease }.count == 2 }
+        let retryPrepare = try #require(child.sentCommands.last { $0.command?.type == .prepareRuntimeRelease }?.command)
+        #expect(retryPrepare.requestId != firstPrepare.requestId)
+    }
+
+    /// Undo or delete that begins after the commit was sent cancels the release: the child may already be gone,
+    /// but the release does not retire the child bookkeeping that undo or delete is using.
+    @Test(arguments: ["undo", "delete"]) func undoOrDeleteWhileTheChildIsCommittingCancelsTheReleaseBookkeeping(action: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-release-cancelled-\(UUID().uuidString)")
+        try makeStubAgentdPackage(at: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let primary = StubAgentClient(id: "primary")
+        let launchers = StubChildDaemonSpawner()
+        let pool = PickyAgentDaemonPool(configuration: .init(token: "t", appSupportRoot: root), factory: launchers)
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
+        defer { router.disconnect(); pool.terminateAllChildren() }
+        await router.connect()
+        let spawning = Task { try await router.spawnChildClient(sessionId: "tracked", cwd: root.path) }
+        let runner = try await launchers.waitForRunner(sessionId: "tracked")
+        launchers.emitReady(for: "tracked")
+        let child = try #require(try await spawning.value as? StubAgentClient)
+        let control = try #require(router.asyncTaskControl)
+        let (releasing, _, commit) = try await releaseUntilCommit(of: "tracked", on: child, control: control)
+        if action == "undo" {
+            control.invalidateAsyncArchiveIntent(sessionID: "tracked")
+        } else {
+            control.beginDeletion(sessionID: "tracked")
+        }
+        child.emit(.protocolEvent(makeAckEnvelope(commandId: commit.id)))
+        #expect(try await releasing.value == false)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(runner.terminationCount == 0)
+        #expect(pool.endpoint(for: "tracked") != nil)
+    }
+
+    /// Starts the release of a Pickle and plays the child through `prepareRuntimeRelease` (it approves; later
+    /// contexts carry that approval) until the app sends its `commitRuntimeRelease`.
+    private func releaseUntilCommit(of sessionID: String, on child: StubAgentClient, control: any PickyAsyncTaskControlling) async throws
+        -> (releasing: Task<Bool, Error>, approval: PickyReleaseApproval, commit: PickyCommandEnvelope) {
+        var approval: PickyReleaseApproval?
+        child.onSendInject = { envelope in
+            if envelope.type == .getAsyncControlContext {
+                var context = asyncControlContext(requestID: envelope.id)
+                if let approval {
+                    context.workRevision = approval.workRevision
+                    context.controlGeneration = approval.controlGeneration
+                    context.admissionState = .closed
+                    context.releasePrepared = approval
+                }
+                child.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
+            }
+        }
+        let releasing = Task { try await control.releaseArchivedAsyncSession(sessionID: sessionID) }
+        try await waitUntil { child.sentCommands.contains { $0.command?.type == .prepareRuntimeRelease } }
+        let prepare = try #require(child.sentCommands.last { $0.command?.type == .prepareRuntimeRelease }?.command)
+        var result = asyncControlResult(prepare)
+        result.controlGeneration += 1
+        let granted = PickyReleaseApproval(operationId: result.operationId, releaseToken: "token", sessionId: sessionID,
+            daemonInstanceId: "daemon", runtimeInstanceId: "runtime", childGeneration: try #require(prepare.childGeneration),
+            archiveIntentId: "archive", workRevision: result.workRevision, controlGeneration: result.controlGeneration)
+        approval = granted
+        result.releaseApproval = granted
+        child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(result))))
+        try await waitUntil { child.sentCommands.contains { $0.type == .commitRuntimeRelease } }
+        return (releasing, granted, try #require(child.sentCommands.last { $0.type == .commitRuntimeRelease }))
     }
 
     /// A released owner resumes without a runtime; restore must still reach the daemon,
@@ -3838,6 +3978,8 @@ extension PickyAgentClientRouterTests {
         child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(result))))
         #expect(try await releasing.value == false)
         #expect(runner.terminationCount == 0)
+        // Deletion began first, so the child was never asked to release itself.
+        #expect(!child.sentCommands.contains { $0.type == .commitRuntimeRelease })
         let deleteCommand = try #require(child.sentCommands.last { $0.type == .deleteSession })
         child.emit(.protocolEvent(makeAckEnvelope(commandId: deleteCommand.id)))
         #expect(try await deletion.value == nil)
@@ -3974,6 +4116,9 @@ extension PickyAgentClientRouterTests {
             archiveIntentId: "archive", workRevision: result.workRevision, controlGeneration: result.controlGeneration)
         result.releaseApproval = approval
         child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(result))))
+        try await waitUntil { child.sentCommands.contains { $0.type == .commitRuntimeRelease } }
+        #expect(runner.terminationCount == 0)
+        child.emit(.protocolEvent(makeAckEnvelope(commandId: try #require(child.sentCommands.last { $0.type == .commitRuntimeRelease }).id)))
         try await waitUntil { runner.terminationCount == 1 }
         #expect(pool.endpoint(for: "tracked") == nil)
         #expect(viewModel.archivedSessions.map(\.id) == ["tracked"])

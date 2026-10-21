@@ -11,6 +11,11 @@ export class KeyedSerialQueue {
     return this.chains.has(key);
   }
 
+  /** The tail of every chain still in flight. Empty when idle; a drain compares two snapshots. */
+  pending(): Promise<void>[] {
+    return [...this.chains.values()];
+  }
+
   async run<T>(key: string, work: () => Promise<T>): Promise<T> {
     const previous = this.chains.get(key) ?? Promise.resolve();
     let result: T | undefined;

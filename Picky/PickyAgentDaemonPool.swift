@@ -123,32 +123,6 @@ private final class UnavailableChildDaemonSpawner: PickyChildDaemonSpawning {
     func listChildren() async throws -> [PickyChildDaemonListing] { [] }
 }
 
-/// Authenticated owner and current local intent supplied by the router.
-struct PickyChildReleaseContext: Equatable {
-    var requestId: String
-    var daemonInstanceId: String
-    var runtimeInstanceId: String
-    var archiveIntentId: String
-    var workRevision: Int
-    var controlGeneration: Int
-
-    fileprivate var isComplete: Bool {
-        [requestId, daemonInstanceId, runtimeInstanceId, archiveIntentId]
-            .allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            && workRevision >= 0 && controlGeneration >= 0
-    }
-}
-
-/// Opaque local capture made before requesting owner approval. Never PID authority.
-struct PickyChildReleaseCapture {
-    let sessionId: String
-    let childGeneration: Int
-    fileprivate let childIdentity: ObjectIdentifier
-    /// The Host's generation of the daemon at capture time. Never a pid.
-    fileprivate let hostGeneration: Int
-    fileprivate let context: PickyChildReleaseContext
-}
-
 @MainActor
 final class PickyAgentDaemonPool: ObservableObject {
     struct Configuration {
@@ -164,8 +138,6 @@ final class PickyAgentDaemonPool: ObservableObject {
     }
 
     private final class Child {
-        /// The pool's own generation. The release approval protocol with the daemon uses it.
-        let generation: Int
         /// The Host's generation of the daemon, known once the Host reports it ready.
         var hostGeneration: Int?
         var endpoint: PickyChildDaemonEndpoint?
@@ -174,8 +146,7 @@ final class PickyAgentDaemonPool: ObservableObject {
         /// Host may still start is released as soon as its generation is known.
         var retiring: RetiringChild?
 
-        init(generation: Int, continuation: CheckedContinuation<PickyChildDaemonEndpoint, Error>) {
-            self.generation = generation
+        init(continuation: CheckedContinuation<PickyChildDaemonEndpoint, Error>) {
             self.continuation = continuation
         }
 
@@ -209,7 +180,6 @@ final class PickyAgentDaemonPool: ObservableObject {
 
     private let spawner: PickyChildDaemonSpawning
     private let configuration: Configuration
-    private var nextChildGeneration = 0
     private var children: [String: Child] = [:]
     private var retiringChildren: [String: [RetiringChild]] = [:]
     private var spawnTimeoutTasks: [String: Task<Void, Never>] = [:]
@@ -249,8 +219,7 @@ final class PickyAgentDaemonPool: ObservableObject {
             operation: {
                 try await withCheckedThrowingContinuation { [weak self] (continuation: CheckedContinuation<PickyChildDaemonEndpoint, Error>) in
                     guard let self else { continuation.resume(throwing: CancellationError()); return }
-                    self.nextChildGeneration += 1
-                    let child = Child(generation: self.nextChildGeneration, continuation: continuation)
+                    let child = Child(continuation: continuation)
                     self.children[sessionId] = child
                     self.activeChildSessionIds.insert(sessionId)
                     Task { @MainActor [weak self] in
@@ -280,57 +249,6 @@ final class PickyAgentDaemonPool: ObservableObject {
                 Task { @MainActor in self?.terminateChild(sessionId: sessionId) }
             }
         )
-    }
-
-    func captureRelease(sessionId: String, context: PickyChildReleaseContext) -> PickyChildReleaseCapture? {
-        guard context.isComplete, let child = children[sessionId], child.endpoint != nil,
-              let hostGeneration = child.hostGeneration else { return nil }
-        return PickyChildReleaseCapture(
-            sessionId: sessionId, childGeneration: child.generation,
-            childIdentity: ObjectIdentifier(child), hostGeneration: hostGeneration, context: context
-        )
-    }
-
-    /// Router authenticates/correlates the response and supplies current owner,
-    /// intent and prepared revisions after the await. Tokens are not self-authenticating.
-    /// No suspension or session lookup occurs between final validation and removal; the Host is
-    /// asked to release that generation right after.
-    @discardableResult
-    func terminateChild(
-        capture: PickyChildReleaseCapture, result: PickyAsyncTaskCommandResult,
-        currentContext: PickyChildReleaseContext
-    ) -> Bool {
-        guard currentContext.isComplete,
-              currentContext.requestId == capture.context.requestId,
-              result.type == "asyncTaskCommandResult", result.outcome == .settled,
-              result.requestId == capture.context.requestId,
-              result.sessionId == capture.sessionId,
-              result.daemonInstanceId == currentContext.daemonInstanceId,
-              result.runtimeInstanceId == currentContext.runtimeInstanceId,
-              result.workRevision == currentContext.workRevision,
-              result.controlGeneration == currentContext.controlGeneration,
-              !result.operationId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let approval = result.releaseApproval,
-              currentContext.daemonInstanceId == capture.context.daemonInstanceId,
-              currentContext.runtimeInstanceId == capture.context.runtimeInstanceId,
-              currentContext.archiveIntentId == capture.context.archiveIntentId,
-              currentContext.workRevision >= capture.context.workRevision,
-              currentContext.controlGeneration >= capture.context.controlGeneration,
-              approval.operationId == result.operationId,
-              !approval.releaseToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              approval.sessionId == capture.sessionId,
-              approval.daemonInstanceId == currentContext.daemonInstanceId,
-              approval.runtimeInstanceId == currentContext.runtimeInstanceId,
-              approval.archiveIntentId == currentContext.archiveIntentId,
-              approval.workRevision == currentContext.workRevision,
-              approval.controlGeneration == currentContext.controlGeneration,
-              approval.childGeneration == capture.childGeneration,
-              let child = children[capture.sessionId],
-              ObjectIdentifier(child) == capture.childIdentity,
-              child.generation == capture.childGeneration,
-              child.hostGeneration == capture.hostGeneration else { return false }
-        retire(sessionId: capture.sessionId, child: child, releaseFromHost: true)
-        return true
     }
 
     /// Gracefully release a child daemon. Safe to call regardless of whether the child is

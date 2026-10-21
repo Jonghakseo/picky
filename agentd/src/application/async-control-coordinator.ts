@@ -47,6 +47,20 @@ function sameControlWork(command: Command, workRevision: number | undefined, con
   return (command.type === "stopAsyncTasks" || command.workRevision === workRevision) && command.controlGeneration === controlGeneration;
 }
 
+/** What `commitRuntimeRelease` carries: the stored approval's token and instance ids. */
+export interface RuntimeReleaseCommit {
+  sessionId: string;
+  releaseToken: string;
+  daemonInstanceId: string;
+  runtimeInstanceId: string;
+}
+
+/** The release was fenced and then could not be completed (the runtime did not dispose, or writes did not finish). */
+export class RuntimeReleaseCommitFailure extends Error {
+  readonly code = "runtime_release_failed";
+  constructor(message: string) { super(`Runtime release could not be completed: ${message}`); }
+}
+
 export class ControlFailure extends Error {
   readonly code = "async_control_blocked";
   constructor(readonly outcome: Outcome, message: string) { super(message); }
@@ -57,6 +71,8 @@ export class AsyncControlCoordinator {
   readonly daemonInstanceId = randomUUID();
   private readonly queue = new KeyedSerialQueue();
   private readonly inputLeases = new Map<string, number>();
+  /** Sessions whose runtime release was committed in this process: it admits no more work for them and is about to exit. */
+  private readonly committedReleases = new Set<string>();
   constructor(private readonly deps: Dependencies) {}
 
   context(sessionId: string) {
@@ -68,6 +84,61 @@ export class AsyncControlCoordinator {
       tracking: coverage?.tracking ?? "unsupported" as const, expectedProviders: coverage?.expectedProviders ?? [], readyProviders: coverage?.readyProviders ?? [] };
   }
 
+  /** True once `beginReleaseCommit` accepted this session's release: nothing may start work for it any more. */
+  releaseCommitted(sessionId: string): boolean {
+    return this.committedReleases.has(sessionId);
+  }
+
+  /**
+   * The checks of `commitRuntimeRelease`, all in one synchronous turn. When it returns, the session
+   * has stopped admitting work and the caller tears the runtime down; there is no await between the
+   * last check and that fence, so nothing can change what was checked.
+   *
+   * It accepts only when every one of these holds. Each rejection names its check.
+   *  1. The release was not already committed in this process.
+   *  2. The session is archived and still carries the archive intent the approval was made for.
+   *  3. The session holds a prepared release (`asyncControl.releasePrepared`).
+   *  4. The command's token equals the stored approval's.
+   *  5. The command's daemon instance id equals the stored approval's and this process's own, so a
+   *     child respawned for a restore (new instance, same stored token) rejects a replayed request.
+   *  6. The command's runtime instance id equals the stored approval's and the current runtime's.
+   *  7. The commit-time quiescence of `prepareRuntimeRelease`: this daemon still owns the runtime
+   *     (`assertOwner`), admission is closed and nothing runs or waits (`assertQuiescent`, the
+   *     checks `validateCommit` makes), and the prepared release still blocks every other mutation
+   *     (the release-token fence, which is check 3 staying true).
+   *  8. The stored release evidence still holds (`hasQuiescentReleasedAsyncOwner`), so a restore
+   *     of this Pickle later can still resume it.
+   */
+  beginReleaseCommit(commit: RuntimeReleaseCommit): RuntimeSessionHandle {
+    const { sessionId } = commit;
+    if (this.committedReleases.has(sessionId)) throw new ControlFailure("rejected", "Runtime release already committed");
+    const session = this.deps.read(sessionId);
+    const approval = session.asyncControl?.releasePrepared;
+    if (session.archived !== true) throw new ControlFailure("rejected", "Release commit requires an archived session");
+    if (!approval) throw new ControlFailure("rejected", "No runtime release is prepared for this session");
+    if (session.asyncArchiveIntentId !== approval.archiveIntentId) throw new ControlFailure("stale", "Archive intent was withdrawn");
+    if (approval.releaseToken !== commit.releaseToken) throw new ControlFailure("stale", "Release token does not match the prepared release");
+    if (commit.daemonInstanceId !== approval.daemonInstanceId || commit.daemonInstanceId !== this.daemonInstanceId) {
+      throw new ControlFailure("stale", "Release approval belongs to another daemon instance");
+    }
+    const handle = this.deps.handle(sessionId);
+    if (commit.runtimeInstanceId !== approval.runtimeInstanceId || handle?.asyncTasks?.coverage().runtimeInstanceId !== commit.runtimeInstanceId) {
+      throw new ControlFailure("stale", "Release approval belongs to another runtime instance");
+    }
+    // Only the strict quiescence rules matter here, and nothing is journaled for this probe.
+    const probe: Command = { type: "cancelRuntimeRelease", releaseToken: commit.releaseToken, requestId: randomUUID(), sessionId,
+      daemonInstanceId: commit.daemonInstanceId, runtimeInstanceId: commit.runtimeInstanceId, workRevision: 0, controlGeneration: 0 };
+    this.assertOwner(probe);
+    this.assertQuiescent(probe, handle!);
+    if (!hasQuiescentReleasedAsyncOwner(session)) throw new ControlFailure("stale", "Release evidence no longer matches the stored approval");
+    this.committedReleases.add(sessionId);
+    return handle!;
+  }
+
+  assertReleaseNotCommitted(sessionId: string): void {
+    if (this.committedReleases.has(sessionId)) throw new ControlFailure("rejected", "Runtime release committed; this daemon is exiting");
+  }
+
   /**
    * A tracked Pickle can lose its owner while visible and idle (e.g. terminal sync
    * invalidated a stale branch). User actions reattach a fresh owner from the Pi
@@ -77,7 +148,7 @@ export class AsyncControlCoordinator {
   async attachDetachedOwner(sessionId: string, coverageWaitMs = 5_000): Promise<void> {
     const session = this.deps.read(sessionId);
     if (!isAsyncTracked(session) || session.archived === true || session.asyncControl?.releasePrepared) return;
-    if (this.deps.handle(sessionId) || this.deps.runtimeBlocked(sessionId)) return;
+    if (this.deps.handle(sessionId) || this.deps.runtimeBlocked(sessionId) || this.committedReleases.has(sessionId)) return;
     const handle = await this.deps.resumeDetached(sessionId).catch(() => undefined);
     if (!handle?.asyncTasks) return;
     await this.awaitCoverage(sessionId, handle, coverageWaitMs);
@@ -145,6 +216,7 @@ export class AsyncControlCoordinator {
   }
 
   async input<T>(sessionId: string, effect: () => Promise<T>): Promise<T> {
+    this.assertReleaseNotCommitted(sessionId);
     if (!isAsyncTracked(this.deps.read(sessionId))) return effect();
     await this.attachDetachedOwner(sessionId);
     const session = this.deps.read(sessionId);
@@ -222,6 +294,7 @@ export class AsyncControlCoordinator {
   }
 
   async archive(sessionId: string, archived: boolean, mode?: "continue" | "stopThenArchive", requestId: string = randomUUID()): Promise<PickyAgentSession> {
+    this.assertReleaseNotCommitted(sessionId);
     const session = this.deps.read(sessionId);
     if (!isAsyncTracked(session)) {
       await this.deps.patch(sessionId, { archived, archivedAt: archived ? new Date().toISOString() : undefined });
@@ -326,6 +399,7 @@ export class AsyncControlCoordinator {
   }
 
   async execute(command: Command): Promise<AsyncTaskCommandResult> {
+    this.assertReleaseNotCommitted(command.sessionId);
     let result!: AsyncTaskCommandResult;
     await this.queue.run(command.sessionId, async () => { result = await this.perform(command); });
     return result;

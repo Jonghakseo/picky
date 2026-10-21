@@ -294,6 +294,11 @@ async function writeFileAtomically(tempPath: string, targetPath: string, data: s
 /** Process-wide so separate SessionStore instances over the same directory also stay ordered. */
 const atomicWrites = new KeyedSerialQueue();
 
+/** The tails of the per-target write chains in flight in this process (session files and `picky.json`). */
+export function pendingFileWrites(): Promise<void>[] {
+  return atomicWrites.pending();
+}
+
 async function writeAndRename(tempPath: string, targetPath: string, data: string): Promise<void> {
   try {
     await writeFile(tempPath, data);

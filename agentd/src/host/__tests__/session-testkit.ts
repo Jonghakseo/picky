@@ -30,6 +30,36 @@ export class FakeTopology implements SessionTopology {
     return this.children.get(sessionId)?.phase === "starting";
   }
 
+  /** Per child generation: resolves when the test says its process exited. */
+  private readonly exits = new Map<string, { promise: Promise<void>; resolve: () => void }>();
+  /** Every `stopChild` the relay asked for. */
+  readonly stops: Array<{ sessionId: string; generation: number; killGraceMs: number }> = [];
+
+  childExited(sessionId: string, generation: number): Promise<void> {
+    return this.exit(sessionId, generation).promise;
+  }
+
+  stopChild(sessionId: string, generation: number, killGraceMs: number): void {
+    this.stops.push({ sessionId, generation, killGraceMs });
+  }
+
+  /** The child's process is really gone (the supervisor's `exited`). */
+  processExited(sessionId: string, generation: number): void {
+    this.exit(sessionId, generation).resolve();
+  }
+
+  private exit(sessionId: string, generation: number): { promise: Promise<void>; resolve: () => void } {
+    const key = `${sessionId}#${generation}`;
+    let entry = this.exits.get(key);
+    if (!entry) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((done) => { resolve = done; });
+      entry = { promise, resolve };
+      this.exits.set(key, entry);
+    }
+    return entry;
+  }
+
   setPrimary(port: number | undefined): void {
     this.primary = port;
   }

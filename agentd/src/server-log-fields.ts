@@ -70,6 +70,9 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, textChars: command.text.length, contextId: command.context?.id, screenshots: command.context?.screenshots.length };
     case "setNotifyMainOnCompletion": case "setNotifyMacOSOnCompletion":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, enabled: command.enabled ? 1 : 0 };
+    case "commitRuntimeRelease":
+      // The release token and instance ids are credentials of one approval; they stay out of the log.
+      return { commandId: command.id, type: command.type, sessionId: command.sessionId };
     case "setSessionArchived":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, archived: command.archived ? 1 : 0 };
     case "setGlobalModelScope":

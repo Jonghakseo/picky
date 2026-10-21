@@ -159,20 +159,32 @@ describe("releasing a Pickle daemon", () => {
     expect(h.exits[0]).toMatchObject({ signal: "SIGKILL", requested: true });
   });
 
-  it("refuses a stale generation without signalling anything", async () => {
+  it("answers a generation that already exited at once, and never signals the one that replaced it", async () => {
     const h = harness();
     const first = await spawnReady(h, "s1");
     await h.supervisor.releasePickleDaemon("s1", first.generation);
+    // Nothing runs for the session: the app's bookkeeping release of an exited child succeeds.
+    await expect(h.supervisor.releasePickleDaemon("s1", first.generation)).resolves.toBeUndefined();
     const second = await spawnReady(h, "s1", 5001);
     expect(second.generation).toBe(2);
-    await expect(h.supervisor.releasePickleDaemon("s1", first.generation)).rejects.toMatchObject({ code: "pickleDaemonGenerationMismatch" });
+    await expect(h.supervisor.releasePickleDaemon("s1", first.generation)).resolves.toBeUndefined();
     expect(second.process.signals).toEqual([]);
     expect(h.supervisor.list().children).toHaveLength(1);
   });
 
-  it("reports a session with no child as not running", async () => {
+  it("answers a child that exited by itself without signalling anything", async () => {
+    const h = harness();
+    const { generation, process } = await spawnReady(h, "s1");
+    process.exit({ code: 0, signal: null });
+    await expect(h.supervisor.releasePickleDaemon("s1", generation)).resolves.toBeUndefined();
+    expect(process.signals).toEqual([]);
+  });
+
+  it("reports a session that never had a child, or a generation that never existed, as not running", async () => {
     const h = harness();
     await expect(h.supervisor.releasePickleDaemon("nope", 1)).rejects.toMatchObject({ code: "pickleDaemonNotRunning" });
+    const { generation } = await spawnReady(h, "s1");
+    await expect(h.supervisor.releasePickleDaemon("s1", generation + 1)).rejects.toMatchObject({ code: "pickleDaemonGenerationMismatch" });
   });
 
   it("answers a second release of the same generation once the same exit happens", async () => {
@@ -412,5 +424,37 @@ describe("shutdown", () => {
     const h = harness();
     void h.supervisor.shutdown();
     await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "hostShuttingDown" });
+  });
+});
+
+describe("waiting for and stopping one child generation", () => {
+  it("resolves childExited only when that generation's process is gone, and at once for one that is not running", async () => {
+    const h = harness();
+    const { generation, process } = await spawnReady(h, "s1");
+    process.exitOnTerm = undefined;
+    let exited = false;
+    const waiting = h.supervisor.childExited("s1", generation).then(() => { exited = true; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(exited).toBe(false);
+    process.exit({ code: 0, signal: null });
+    await waiting;
+    expect(exited).toBe(true);
+    await expect(h.supervisor.childExited("s1", generation)).resolves.toBeUndefined();
+    await expect(h.supervisor.childExited("unknown", 1)).resolves.toBeUndefined();
+  });
+
+  it("stops exactly the named generation: SIGTERM now, SIGKILL after the given grace", async () => {
+    const h = harness();
+    const first = await spawnReady(h, "s1");
+    first.process.exitOnTerm = undefined;
+    h.supervisor.stopChild("s1", first.generation + 1, 1_500);
+    expect(first.process.signals).toEqual([]);
+    h.supervisor.stopChild("s1", first.generation, 1_500);
+    expect(first.process.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(first.process.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(first.process.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    await h.supervisor.childExited("s1", first.generation);
   });
 });

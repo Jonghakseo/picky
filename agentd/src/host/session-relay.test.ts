@@ -3,6 +3,7 @@ import { FakeClient, FakeNetwork, FakeTopology, completionFrame, registrationCom
 import { NESTED_SESSION_COMMAND_ROUTES } from "./command-routing.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
+import type { RelayTiming } from "./session-relay.js";
 
 const HOST_EPOCH = "host-test";
 
@@ -14,14 +15,14 @@ class Harness {
   private readonly children = new Map<string, FakeDaemon>();
   private nextPort = 2000;
 
-  constructor(options: { primaryReady?: boolean } = {}) {
+  constructor(options: { primaryReady?: boolean; timing?: Partial<RelayTiming> } = {}) {
     this.primary = this.network.addDaemon(1000);
     if (options.primaryReady !== false) this.topology.setPrimary(1000);
     this.endpoint = new SessionEndpoint({
       topology: this.topology,
       connector: this.network.connector,
       directory: new SessionDirectory(HOST_EPOCH),
-      timing: { backoff: { initialMs: 1, maxMs: 4 } },
+      timing: { backoff: { initialMs: 1, maxMs: 4 }, ...options.timing },
     });
   }
 
@@ -883,6 +884,118 @@ describe("session endpoint deleted sessions", () => {
     await h.quiesce();
     expect(h.endpoint.directory.presentSessionIds()).toEqual(["c1"]);
     expect(other.client.closedWith).toBeUndefined();
+  });
+});
+
+describe("session endpoint runtime release commits", () => {
+  const commit = (id: string, sessionId = "c1") => command(id, "commitRuntimeRelease", { sessionId, releaseToken: "t", daemonInstanceId: "d", runtimeInstanceId: "r" });
+  const ackedFor = (client: FakeClient, id: string) => client.framesOfType("ack").some((frame) => frame.commandId === id);
+
+  async function commitSent(h: Harness) {
+    const child = h.readyChild("c1");
+    const { client, send } = h.connect();
+    await h.quiesce();
+    send(commit("r1"));
+    await h.quiesce();
+    return { child, client, send };
+  }
+
+  it("goes to the child that owns the session", async () => {
+    const h = new Harness();
+    const { child } = await commitSent(h);
+    expect(child.current.frames.some((frame) => frame.id === "r1" && frame.type === "commitRuntimeRelease")).toBe(true);
+    expect(h.primary.current.frames.some((frame) => frame.id === "r1")).toBe(false);
+  });
+
+  it("holds the child's ack until its process has exited, then forwards that ack", async () => {
+    const h = new Harness();
+    const { child, client } = await commitSent(h);
+    child.current.emit({ type: "ack", commandId: "r1" });
+    await h.quiesce();
+    expect(ackedFor(client, "r1")).toBe(false);
+    expect(client.framesOfType("error")).toEqual([]);
+
+    h.topology.processExited("c1", 1);
+    await h.quiesce();
+    expect(ackedFor(client, "r1")).toBe(true);
+    expect(h.topology.stops).toEqual([]);
+  });
+
+  it("still forwards the ack when the supervisor reports the exit before the ack frame is read", async () => {
+    const h = new Harness();
+    const { child, client } = await commitSent(h);
+    // The child wrote its ack and exited; the Host noticed the exit first and the ack is still in flight.
+    child.current.emit({ type: "ack", commandId: "r1" });
+    h.topology.processExited("c1", 1);
+    h.childExits("c1");
+    await h.quiesce();
+    expect(ackedFor(client, "r1")).toBe(true);
+    expect(client.framesOfType("error")).toEqual([]);
+  });
+
+  it("stops a child that acked but does not exit: SIGTERM after the grace, SIGKILL grace handed to the supervisor, ack after the exit", async () => {
+    const h = new Harness({ timing: { releaseExitGraceMs: 20, releaseKillGraceMs: 7 } });
+    const { child, client } = await commitSent(h);
+    child.current.emit({ type: "ack", commandId: "r1" });
+    await h.network.elapse(5);
+    expect(h.topology.stops).toEqual([]);
+    await h.network.elapse(40);
+    expect(h.topology.stops).toEqual([{ sessionId: "c1", generation: 1, killGraceMs: 7 }]);
+    expect(ackedFor(client, "r1")).toBe(false);
+    h.topology.processExited("c1", 1);
+    await h.quiesce();
+    expect(ackedFor(client, "r1")).toBe(true);
+  });
+
+  it("tells the client when the child's socket closes before it acked", async () => {
+    const h = new Harness();
+    const { child, client } = await commitSent(h);
+    child.current.drop();
+    h.childExits("c1");
+    await h.quiesce();
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "r1", code: "sessionOwnerUnavailable" }]);
+    expect(ackedFor(client, "r1")).toBe(false);
+    // A late ack from a dead socket changes nothing.
+    h.topology.processExited("c1", 1);
+    await h.quiesce();
+    expect(ackedFor(client, "r1")).toBe(false);
+  });
+
+  it("forwards a rejection at once and leaves the child alone", async () => {
+    const h = new Harness({ timing: { releaseExitGraceMs: 10 } });
+    const { child, client } = await commitSent(h);
+    child.current.emit({ type: "error", code: "async_control_blocked", message: "Release token does not match the prepared release", commandId: "r1" });
+    await h.network.elapse(30);
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "r1", code: "async_control_blocked" }]);
+    expect(h.topology.stops).toEqual([]);
+  });
+
+  it("tells the client when an acked commit is evicted from the pending set before the exit", async () => {
+    const h = new Harness();
+    const { child, client, send } = await commitSent(h);
+    child.current.emit({ type: "ack", commandId: "r1" });
+    await h.quiesce();
+    // 1024 more commits push the oldest one, already acked and waiting for the exit, out of the set.
+    for (let index = 0; index < 1_024; index += 1) send(commit(`more-${index}`));
+    await h.quiesce();
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "r1", code: "releaseCommitUntracked" }]);
+    expect(ackedFor(client, "r1")).toBe(false);
+    // The exit that follows does not produce a second answer for the evicted command.
+    h.topology.processExited("c1", 1);
+    await h.quiesce();
+    expect(client.framesOfType("error").filter((frame) => frame.commandId === "r1")).toHaveLength(1);
+    expect(ackedFor(client, "r1")).toBe(false);
+  });
+
+  it("does not hold an ack from the primary, which rejects a release no child owns", async () => {
+    const h = new Harness();
+    const { client, send } = h.connect();
+    await h.quiesce();
+    send(commit("r2", "no-child"));
+    await h.quiesce();
+    h.primary.current.emit({ type: "ack", commandId: "r2" });
+    await h.quiesce();
+    expect(ackedFor(client, "r2")).toBe(true);
   });
 });
 

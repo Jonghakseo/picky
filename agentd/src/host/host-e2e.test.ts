@@ -85,9 +85,9 @@ describe("Host with real daemons", () => {
     expect(isPidAlive(childPid)).toBe(false);
     expect(await client.waitForEvent((event) => event.type === "pickleDaemonExited")).toMatchObject({ sessionId: "pickle-1", generation: 1, requested: true });
 
-    // 4. A stale release does nothing; spawning again gets the next generation.
+    // 4. Releasing a generation that already exited answers at once and does nothing; spawning again gets the next generation.
     const stale = await client.request({ type: "releasePickleDaemon", sessionId: "pickle-1", generation: 1 });
-    expect(stale).toMatchObject({ type: "error", code: "pickleDaemonNotRunning" });
+    expect(stale).toMatchObject({ type: "pickleDaemonReleased", sessionId: "pickle-1", generation: 1 });
     const respawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
     expect(respawned).toMatchObject({ type: "pickleDaemonSpawned", generation: 2 });
     const secondChildPort = respawned.type === "pickleDaemonSpawned" ? respawned.port : 0;

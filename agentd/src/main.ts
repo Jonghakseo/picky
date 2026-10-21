@@ -6,7 +6,7 @@ import { PROTOCOL_VERSION } from "./protocol.js";
 import { logAgentd } from "./local-log.js";
 import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
-import { PARENT_EXIT_FORCE_SHUTDOWN_MS } from "./domain/shutdown-policy.js";
+import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli } from "./runtime/bundled-pi-cli.js";
 
@@ -50,6 +50,12 @@ const parentWatcher = startParentExitWatcher({
   onParentExit: () => {
     void shutdown(0, { forceExitAfterMs: PARENT_EXIT_FORCE_SHUTDOWN_MS });
   },
+});
+
+// A child that committed its runtime release has already finished its writes; it exits once the reply (the
+// ack, or the error of a release that failed after its fence) is on the wire. The Host waits for that exit.
+services.onRuntimeReleaseReplied((committed) => {
+  void shutdown(committed ? 0 : 1, { forceExitAfterMs: PARENT_EXIT_FORCE_SHUTDOWN_MS });
 });
 
 await services.supervisor.load();
@@ -125,6 +131,14 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     // Before the publisher exists this still clears a file a crashed run left behind.
     await (connectionInfo?.remove() ?? removeConnectionInfo(config.appSupportDir))
       .catch((error) => logAgentd("connection info remove failed", { error: error instanceof Error ? error.message : String(error) }));
+  }
+  // Time budget: the Host sends SIGKILL 1.5 s after SIGTERM. The write barrier runs first and takes at most
+  // SHUTDOWN_WRITE_BARRIER_MS (1 s), so session files are final inside that grace however long the steps after
+  // it take. Closing main Tasks (bounded to 5 s) and the server come second: they are best effort, and a SIGKILL
+  // during them loses no session write. New admission is not stopped first; stopping the server is not cheap
+  // enough to put in front of the barrier, and a late write is covered by the barrier's own bound.
+  if (!await services.supervisor.drainWrites(SHUTDOWN_WRITE_BARRIER_MS)) {
+    logAgentd("session writes still pending at shutdown", { waitedMs: SHUTDOWN_WRITE_BARRIER_MS });
   }
   // Unfinished Tasks are recorded as interrupted before their workers are asked to exit; the
   // bound keeps a stuck worker from holding shutdown (its stdin closes with this process anyway).

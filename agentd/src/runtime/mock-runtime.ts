@@ -1,13 +1,31 @@
+import { randomUUID } from "node:crypto";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { BuiltPrompt } from "../prompt-builder.js";
 import { STEER_PREFIX } from "../domain/log-prefixes.js";
 import type { ModelCycleDirection, PickyQueueMode } from "../protocol.js";
-import type { AgentRuntime, RewindBranchMessage, RewindResult, RewindTarget, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeFastModeState, RuntimeGlobalModelScopeChange, RuntimeModelOption, RuntimeSessionHandle, RuntimeSessionOptions, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTextCompleter, ThinkingLevel } from "./types.js";
+import type { AgentRuntime, RuntimeCreateOptions, RewindBranchMessage, RewindResult, RewindTarget, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeFastModeState, RuntimeGlobalModelScopeChange, RuntimeModelOption, RuntimeSessionHandle, RuntimeSessionOptions, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTextCompleter, ThinkingLevel } from "./types.js";
 import { modelScopeRevision, validateExactModelScope } from "./pi-model-resolution.js";
 import { PiModelScopeConflictError } from "./model-scope-errors.js";
+
+export interface MockRuntimeOptions {
+  /** Hand every runtime an async-task owner with no providers: coverage is ready and nothing ever runs. */
+  trackAsyncWork?: boolean;
+}
 
 export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
   private sequence = 0;
   private globalModelPatterns: string[] | undefined;
+
+  constructor(private readonly options: MockRuntimeOptions = {}) {}
+
+  private async withAsyncTracking(handle: MockRuntimeSession, options: RuntimeCreateOptions | undefined): Promise<RuntimeSessionHandle> {
+    if (!this.options.trackAsyncWork || !options?.asyncTaskHost || !options.sessionId) return handle;
+    // The bridge listens on a bus of its own, so no provider can ever register: zero providers means ready.
+    const bridge = new AsyncTaskHostBridge(createEventBus(), options.sessionId, options.asyncTaskHost, () => {});
+    await bridge.bind(randomUUID(), []);
+    return Object.assign(handle, { asyncTasks: bridge });
+  }
 
   async complete(input: { system: string; prompt: string; maxTokens?: number }): Promise<string> {
     const candidates = JSON.parse(input.prompt) as Array<{ id?: unknown; input?: unknown }>;
@@ -24,22 +42,22 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
     }
     this.globalModelPatterns = change.mode === "all" ? undefined : validateExactModelScope(change.patterns ?? []);
   }
-  async create(prompt: BuiltPrompt): Promise<RuntimeSessionHandle> {
+  async create(prompt: BuiltPrompt, options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns);
     handle.appendMockTurn(prompt.text, `Mock response to: ${prompt.text}`);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: `mock runtime accepted prompt (${prompt.text.length} chars)` });
       handle.emit({ type: "status", status: "running", summary: "Mock session running" });
     });
-    return handle;
+    return this.withAsyncTracking(handle, options);
   }
 
-  async prewarm(): Promise<RuntimeSessionHandle> {
+  async prewarm(options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: "mock runtime prewarmed" });
     });
-    return handle;
+    return this.withAsyncTracking(handle, options);
   }
 }
 

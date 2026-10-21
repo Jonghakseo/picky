@@ -126,6 +126,16 @@ export class SessionDirectory {
     return removed;
   }
 
+  /**
+   * A session the daemon deleted for good. Clients that know it are told to bootstrap again, and the
+   * next bootstrap no longer lists it. Returns whether clients knew the session.
+   */
+  removeSession(sessionId: string): boolean {
+    const record = this.sessions.get(sessionId);
+    this.sessions.delete(sessionId);
+    return record?.present === true;
+  }
+
   /** Every session clients know and that has not been removed. */
   presentSessionIds(): string[] {
     return [...this.sessions].flatMap(([sessionId, record]) => (record.present ? [sessionId] : []));

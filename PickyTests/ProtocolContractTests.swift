@@ -66,6 +66,25 @@ struct ProtocolContractTests {
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder().encode(command)) == command)
     }
 
+    @Test func namedEmptyPickleCommandFixtureCarriesItsSessionIdAndRoundTrips() throws {
+        let urls = try fixtureURLs(in: "contracts/protocol")
+        let named = try #require(urls.first { $0.lastPathComponent == "create-empty-pickle-session-named.request.json" })
+        let unnamed = try #require(urls.first { $0.lastPathComponent == "create-empty-pickle-session.request.json" })
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let command = try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: named))
+        #expect(command.type == .createEmptyPickleSession)
+        #expect(command.sessionId == "session-manual-pickle-001")
+        #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder.pickyAgentProtocolEncoder().encode(command)) == command)
+        #expect(try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: unnamed)).sessionId == nil)
+    }
+
+    @Test func commandFanoutEventFixtureDecodes() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "command-fanout.event.json" })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+        guard case .commandFanout(let fanout) = envelope.event else { Issue.record("Missing commandFanout decoder"); return }
+        #expect(fanout == PickyCommandFanoutEvent(commandId: "cmd-reload-plugins", daemonCount: 3))
+    }
+
     @Test func exposesCurrentProtocolVersion() {
         #expect(pickyAgentProtocolVersion == "2026-08-25")
     }

@@ -79,18 +79,26 @@ describe("Host server", () => {
     expect(await upgradeStatus("/host")).toBe(101);
 
     const accepted: string[] = [];
+    let accepting = false;
     const withSessions = new HostServer({
       port: 0,
       token,
       supervisor,
-      sessions: { connect: () => { accepted.push("session"); return { receive: () => {}, closed: () => {} }; }, stop: async () => {} },
+      sessions: { connect: () => { accepted.push("session"); return { receive: () => {}, closed: () => {} }; }, stop: async () => {}, accepting: () => accepting },
     });
     const sessionPort = await withSessions.start();
     try {
+      // Until the primary is ready a session upgrade is refused with 503, as a daemon that is not listening yet would refuse it; /host is unaffected.
+      expect(await upgradeStatus("/", sessionPort)).toBe(503);
+      expect(await upgradeStatus("/host", sessionPort)).toBe(101);
+      expect(accepted).toEqual([]);
+      accepting = true;
       expect(await upgradeStatus("/", sessionPort)).toBe(101);
       expect(await upgradeStatus("/?client=gateway", sessionPort)).toBe(101);
       expect(await upgradeStatus("/elsewhere", sessionPort)).toBe(404);
       expect(accepted).toEqual(["session", "session"]);
+      accepting = false;
+      expect(await upgradeStatus("/", sessionPort)).toBe(503);
     } finally {
       for (const socket of sockets.splice(0)) socket.terminate();
       await withSessions.stop();

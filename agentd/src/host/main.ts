@@ -127,6 +127,7 @@ async function shutdown(): Promise<void> {
   const forceExit = setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS);
   forceExit.unref();
   logHost("shutting down");
+  sessions?.refuseConnections();
   await supervisor.shutdown();
   await server?.stop();
   process.exit(0);

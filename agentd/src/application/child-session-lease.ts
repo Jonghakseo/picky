@@ -22,7 +22,7 @@ export interface ChildSessionLeaseDependencies {
   sessions: Map<string, PickyAgentSession>;
   pickleSessionIds: Set<string>;
   messages: Pick<SessionMessageBuilder, "hydrateSession" | "onSessionRemoved">;
-  /** The first commit of a session (it has no earlier state to diff against), or a commit that rebuilds it. */
+  /** The first commit of a session loaded from its file (it has no earlier state to diff against). The completion it holds was announced by the run that finished it, so this commit announces nothing. */
   commit(session: PickyAgentSession): Promise<unknown>;
   commitBuilt(sessionId: string, build: (current: PickyAgentSession) => PickyAgentSession): Promise<unknown>;
   refreshTitle(sessionId: string): void;

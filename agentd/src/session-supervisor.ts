@@ -319,7 +319,7 @@ export class SessionSupervisor extends EventEmitter {
   private createChildSessionLease(store: SessionStore, options: SessionSupervisorOptions): ChildSessionLease {
     return new ChildSessionLease({
       store, isPrimary: options.childSessionId === undefined, startedByHost: options.liveChildSessionIds !== undefined, childSessionIds: this.childSessionIds, sessions: this.sessions, pickleSessionIds: this.pickleSessionIds, messages: this.messageBuilder,
-      commit: (session) => this.commitSession(session), commitBuilt: (id, build) => this.commitSession(id, build), refreshTitle: (id) => { void this.pickleSessionTitleRefresher.refresh(id); },
+      commit: (session) => this.commitSession(session, undefined, { restored: true }), commitBuilt: (id, build) => this.commitSession(id, build), refreshTitle: (id) => { void this.pickleSessionTitleRefresher.refresh(id); },
       interruptedLiveState: async (id) => (await this.interruptedRuntimeLiveStatePatch(id)).patch, resume: (session, resumeOptions) => this.tryResumeRuntimeHandle(session, resumeOptions),
       parkUnrestorable: (persisted, error) => parkUnrestorableSession(persisted, error, { current: (id) => this.sessions.get(id), commit: (blocked) => this.commitSession(blocked.id, () => blocked), keepInMemory: (blocked) => this.sessions.set(blocked.id, blocked) }),
       settleQueuedWrites: async (id) => { await this.waitForRuntimeEvents(id); await Promise.allSettled([this.queueUpdateChains.get(id), ...this.messageBuilder.pendingOperations()]); },
@@ -1938,18 +1938,19 @@ export class SessionSupervisor extends EventEmitter {
   private async syncSessionMessages(sessionId: string, messages: readonly PickySessionMessage[], patch?: SessionMessageSyncPatch): Promise<void> {
     await this.commitSession(sessionId, (current) => ({ ...current, ...patch, messages: [...messages], updatedAt: new Date().toISOString() }));
   }
-  private async commitSession(session: PickyAgentSession): Promise<SessionCommit>;
+  private async commitSession(session: PickyAgentSession, build?: undefined, options?: { restored?: boolean }): Promise<SessionCommit>;
   private async commitSession(sessionId: string, build: (current: PickyAgentSession) => PickyAgentSession, options?: { forceCollectionReplacements?: boolean }): Promise<SessionCommit>;
-  private async commitSession(sessionOrId: PickyAgentSession | string, build?: (current: PickyAgentSession) => PickyAgentSession, options: { forceCollectionReplacements?: boolean } = {}): Promise<SessionCommit> {
+  private async commitSession(sessionOrId: PickyAgentSession | string, build?: (current: PickyAgentSession) => PickyAgentSession, options: { forceCollectionReplacements?: boolean; restored?: boolean } = {}): Promise<SessionCommit> {
     const sessionId = typeof sessionOrId === "string" ? sessionOrId : sessionOrId.id;
     const emitter = this.lease.reloading.has(sessionId) ? SILENT_PROJECTION_EMITTER : this; // a reload for `returnSessionLease` publishes one snapshot at its end
-    return commitSessionProjection({ ...this.sessionCommitDependencies(), emitter, runWrite: this.runSessionWrite.bind(this) }, sessionOrId, build, options);
+    // `restored`: the first commit of a session loaded from its file settled in an earlier run, which announced its completion.
+    return commitSessionProjection({ ...this.sessionCommitDependencies(options.restored), emitter, runWrite: this.runSessionWrite.bind(this) }, sessionOrId, build, options);
   }
-  private sessionCommitDependencies() {
+  private sessionCommitDependencies(restored = false) {
     return { read: (id: string) => this.sessions.get(id), save: (session: PickyAgentSession) => this.store.save(session), set: (id: string, session: PickyAgentSession) => this.sessions.set(id, session),
       emitter: this, epoch: this.sessionProjectionEpoch, aggregate: this.aggregateSession.bind(this),
       afterCommit: (commit: SessionCommit) => publishAsyncWorkCompletion(commit, { isPickle: this.isPickleSession.bind(this), clear: this.mainAgent.clearLocalPickleTracking.bind(this.mainAgent),
-        notify: this.mainAgent.notifyLocalPickleCompletion.bind(this.mainAgent), emit: (session) => this.emit("sessionMeta", session) }),
+        notify: restored ? async () => {} : this.mainAgent.notifyLocalPickleCompletion.bind(this.mainAgent), emit: (session) => this.emit("sessionMeta", session) }),
     };
   }
   private aggregateSession(before: PickyAgentSession, proposed: PickyAgentSession): PickyAgentSession {

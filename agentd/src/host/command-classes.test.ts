@@ -44,9 +44,9 @@ describe("command classes", () => {
     expect([...HOST_ONLY_COMMAND_TYPES].sort()).toEqual(["lendSessionLease", "listLentSessionLeases", "returnSessionLease"]);
   });
 
-  it("classifies the dock layout commands as the Host's own, and no daemon schema carries them", () => {
+  it("classifies the dock layout and Pickle folder commands as the Host's own, and no daemon schema carries them", () => {
     const daemonTypes = new Set(protocolCommands().map((command) => command.type));
-    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(10);
+    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(16);
     for (const type of HOST_HANDLED_COMMAND_TYPES) {
       expect(commandClass({ type }), type).toBe("hostHandled");
       expect(daemonTypes.has(type), type).toBe(false);

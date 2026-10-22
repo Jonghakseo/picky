@@ -1,0 +1,7 @@
+{
+  "id": "folders-cmd-seed-001",
+  "protocolVersion": "2026-08-25",
+  "type": "seedPickleFolders",
+  "pinned": ["/Users/example/work/picky", "/Users/example/work/site"],
+  "recent": ["/Users/example/scratch", "/tmp/demo"]
+}

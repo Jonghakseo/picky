@@ -18,6 +18,7 @@ import WebSocket from "ws";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { dockLayoutPath } from "./dock-layout-store.js";
+import { pickleFoldersPath } from "./pickle-folders-store.js";
 import { registryPath } from "./registry.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -138,6 +139,40 @@ describe("Host dock layout with a real primary", () => {
     expect(stored).toMatchObject({ version: 1, seeded: true });
     expect(stored.revision).toBe(app.frames.filter((frame) => frame.type === "dockLayoutSnapshot").at(-1)?.revision);
     expect(plain.frames.some((frame) => frame.type === "dockLayoutSnapshot")).toBe(false);
+  }, 300_000);
+});
+
+describe("Host Pickle folders with a real primary", () => {
+  it("gives the folders before the sessions, takes the seed once, and keeps every client's copy in step", async () => {
+    const hostPort = await startHost();
+    const url = `ws://127.0.0.1:${hostPort}`;
+    const creator = await Peer.open(url);
+    expect((await creator.request({ type: "createEmptyPickleSession", context: context("first") })).type).toBe("ack");
+
+    const app = await Peer.open(url);
+    await app.request({ ...REGISTER_WITH_LAYOUT, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders"] }, 60_000);
+    const types = app.frames.map((frame) => frame.type);
+    expect(types.indexOf("pickleFoldersSnapshot")).toBeGreaterThan(-1);
+    expect(types.indexOf("pickleFoldersSnapshot")).toBeLessThan(types.indexOf("sessionProjectionSnapshot"));
+    expect(app.frames.find((frame) => frame.type === "pickleFoldersSnapshot")).toMatchObject({ revision: 0, seeded: false, pinned: [], recent: [] });
+    await expect(app.request({ type: "recordPickleFolder", cwd: "/tmp/early" })).rejects.toThrow(/pickleFoldersNotSeeded/);
+
+    const phone = await Peer.open(url);
+    await phone.request({ ...REGISTER_WITH_LAYOUT, capabilities: ["sessionProjectionV2", "pickleFolders"] }, 60_000);
+
+    expect((await app.request({ type: "seedPickleFolders", pinned: ["/work/picky"], recent: ["/work/scratch"] })).type).toBe("ack");
+    expect((await app.request({ type: "seedPickleFolders", pinned: [], recent: [] })).type).toBe("ack");
+    expect((await app.request({ type: "recordPickleFolder", cwd: "/work/site/" })).type).toBe("ack");
+    expect((await app.request({ type: "pinPickleFolder", cwd: "/work/scratch" })).type).toBe("ack");
+    const latest = (peer: Peer): { pinned: string[]; recent: string[] } => {
+      const frame = peer.frames.filter((item) => item.type === "pickleFoldersSnapshot").at(-1) as Frame;
+      return { pinned: frame.pinned as string[], recent: frame.recent as string[] };
+    };
+    await eventually(() => expect(latest(phone)).toEqual({ pinned: ["/work/picky", "/work/scratch"], recent: ["/work/site"] }));
+    expect(latest(app)).toEqual(latest(phone));
+
+    const stored = JSON.parse(readFileSync(pickleFoldersPath(supportDir), "utf8")) as { version: number; seeded: boolean; folders: { pinned: string[] } };
+    expect(stored).toMatchObject({ version: 1, seeded: true, folders: { pinned: ["/work/picky", "/work/scratch"] } });
   }, 300_000);
 });
 

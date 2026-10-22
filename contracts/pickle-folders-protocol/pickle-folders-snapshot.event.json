@@ -1,0 +1,10 @@
+{
+  "id": "folders-event-snapshot-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:00.000Z",
+  "type": "pickleFoldersSnapshot",
+  "revision": 4,
+  "seeded": true,
+  "pinned": ["/Users/example/work/picky"],
+  "recent": ["/Users/example/scratch", "/tmp/demo"]
+}

@@ -393,18 +393,28 @@ function swiftDecodedEventTypes(source) {
   return types;
 }
 
-// The messages the Host's session endpoint answers itself (step 2e): `type: z.literal(...)` of the dock layout protocol.
+// The messages the Host's session endpoint answers itself (step 2e): the `type: z.literal(...)` of the dock layout and Pickle
+// folder protocols.
 function hostHandledProtocolMessages() {
-  const source = read("agentd/src/host/dock-layout-protocol.ts");
-  const literals = (text) => new Set([...text.matchAll(/type:\s*z\.literal\("([A-Za-z0-9_]+)"\)/g)].map((match) => match[1]));
-  const commandStart = source.indexOf("export const DockLayoutCommandSchema");
-  const eventStart = source.indexOf("export const DockLayoutSnapshotEventSchema");
-  if (commandStart === -1 || eventStart === -1 || eventStart < commandStart) {
-    addError("Could not locate DockLayoutCommandSchema/DockLayoutSnapshotEventSchema in agentd/src/host/dock-layout-protocol.ts.");
-    return { commands: new Set(), events: new Set() };
+  const commands = new Set();
+  const events = new Set();
+  const literals = (text) => [...text.matchAll(/type:\s*z\.literal\("([A-Za-z0-9_]+)"\)/g)].map((match) => match[1]);
+  for (const [file, commandSchema, eventSchema] of [
+    ["agentd/src/host/dock-layout-protocol.ts", "DockLayoutCommandSchema", "DockLayoutSnapshotEventSchema"],
+    ["agentd/src/host/pickle-folders-protocol.ts", "PickleFoldersCommandSchema", "PickleFoldersSnapshotEventSchema"],
+  ]) {
+    const source = read(file);
+    const commandStart = source.indexOf(`export const ${commandSchema}`);
+    const eventStart = source.indexOf(`export const ${eventSchema}`);
+    if (commandStart === -1 || eventStart === -1 || eventStart < commandStart) {
+      addError(`Could not locate ${commandSchema}/${eventSchema} in ${file}.`);
+      continue;
+    }
+    const eventEnd = source.indexOf("export type", eventStart);
+    for (const type of literals(source.slice(commandStart, eventStart))) commands.add(type);
+    for (const type of literals(source.slice(eventStart, eventEnd === -1 ? undefined : eventEnd))) events.add(type);
   }
-  const eventEnd = source.indexOf("export type DockLayoutSnapshotEvent", eventStart);
-  return { commands: literals(source.slice(commandStart, eventStart)), events: literals(source.slice(eventStart, eventEnd === -1 ? undefined : eventEnd)) };
+  return { commands, events };
 }
 
 function checkProtocolMessageSetParity() {
@@ -432,7 +442,7 @@ function checkProtocolMessageSetParity() {
     }
   };
   // The dock layout messages are the Host's own: its session endpoint answers them and no daemon sees them, so they are
-  // defined in `agentd/src/host/dock-layout-protocol.ts` and not in the daemon union. Swift may use them; the reverse
+  // defined in `agentd/src/host/dock-layout-protocol.ts` and `pickle-folders-protocol.ts`, not in the daemon union. Swift may use them; the reverse
   // direction (every daemon message has a Swift side) is unchanged.
   const hostHandled = hostHandledProtocolMessages();
   compare("command", tsCommands, swiftCommands, EXTERNAL_ONLY_PROTOCOL_COMMANDS, hostHandled.commands);

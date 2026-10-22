@@ -166,7 +166,6 @@ struct PickyReleaseApproval: Codable, Equatable {
     var sessionId: String
     var daemonInstanceId: String
     var runtimeInstanceId: String
-    var childGeneration: Int
     var archiveIntentId: String
     var workRevision: Int
     var controlGeneration: Int
@@ -209,7 +208,6 @@ struct PickyAsyncTaskCommand: Codable, Equatable {
     var mode: ArchiveMode?
     var requireQuiescence: Bool?
     var preparationId: String?
-    var childGeneration: Int?
     var releaseToken: String?
 }
 

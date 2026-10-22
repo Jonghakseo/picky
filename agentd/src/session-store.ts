@@ -686,7 +686,7 @@ export function parseStoredSession(value: unknown): { session: PickyAgentSession
 function migrateLegacySession(value: unknown): { value: unknown; changed: boolean } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { value, changed: false };
 
-  const session = value as { revision?: unknown; messages?: unknown; logs?: unknown; lastRequest?: unknown };
+  const session = value as { revision?: unknown; messages?: unknown; logs?: unknown; lastRequest?: unknown; asyncControl?: unknown; asyncControlJournal?: unknown };
   let changed = false;
   const migrated: Record<string, unknown> = { ...session };
   if (!("revision" in session)) {
@@ -711,7 +711,47 @@ function migrateLegacySession(value: unknown): { value: unknown; changed: boolea
     }
   }
 
+  const releaseApprovals = withoutReleaseChildGeneration(session);
+  if (releaseApprovals) {
+    Object.assign(migrated, releaseApprovals);
+    changed = true;
+  }
+
   return changed ? { value: migrated, changed: true } : { value, changed: false };
+}
+
+/**
+ * A runtime release approval carried a `childGeneration` that nothing read once the app stopped counting child
+ * generations. The approval schema is strict, so a file that still has the key would fail to load and be
+ * quarantined. The key lives in two places: the prepared release that stays after the release commits (it is the
+ * evidence a restore needs) and the release approval of every journaled command result. Returns the replacement
+ * fields, or undefined when the session has none to strip.
+ */
+function withoutReleaseChildGeneration(session: { asyncControl?: unknown; asyncControlJournal?: unknown }): Record<string, unknown> | undefined {
+  const patch: Record<string, unknown> = {};
+  const control = session.asyncControl;
+  if (isRecord(control) && isRecord(control.releasePrepared) && "childGeneration" in control.releasePrepared) {
+    patch.asyncControl = { ...control, releasePrepared: withoutKey(control.releasePrepared, "childGeneration") };
+  }
+  if (Array.isArray(session.asyncControlJournal)) {
+    let stripped = false;
+    const journal = session.asyncControlJournal.map((entry: unknown) => {
+      if (!isRecord(entry) || !isRecord(entry.result) || !isRecord(entry.result.releaseApproval) || !("childGeneration" in entry.result.releaseApproval)) return entry;
+      stripped = true;
+      return { ...entry, result: { ...entry.result, releaseApproval: withoutKey(entry.result.releaseApproval, "childGeneration") } };
+    });
+    if (stripped) patch.asyncControlJournal = journal;
+  }
+  return Object.keys(patch).length > 0 ? patch : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function withoutKey(value: Record<string, unknown>, key: string): Record<string, unknown> {
+  const { [key]: _removed, ...rest } = value;
+  return rest;
 }
 
 function lastRequestFromLegacyLogs(logs: unknown): PickyAgentSession["lastRequest"] | undefined {

@@ -479,6 +479,67 @@ describe("SessionStore primary writes each session in place", () => {
   });
 });
 
+describe("SessionStore: session files that still carry childGeneration in a release approval", () => {
+  // Older builds stored the approval with a `childGeneration` nothing read. The approval schema is strict, so a file
+  // that kept the key would be quarantined and its Pickle would vanish from the dock.
+  const approvalOf = (id: string) => ({ operationId: "op-1", releaseToken: "token-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", archiveIntentId: "intent-1", workRevision: 3, controlGeneration: 2 });
+  const legacyFile = (id: string) => ({
+    ...makeSession({ id, status: "completed", archived: true, asyncArchiveIntentId: "intent-1" }),
+    asyncControl: { controlGeneration: 2, admissionState: "closed", operations: [], releasePrepared: { ...approvalOf(id), childGeneration: 4 } },
+    asyncControlJournal: [{
+      fingerprint: "fp",
+      result: { type: "asyncTaskCommandResult", requestId: "request-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", workRevision: 3, controlGeneration: 2, operationId: "op-1", outcome: "settled", releaseApproval: { ...approvalOf(id), childGeneration: 4 } },
+    }],
+  });
+  const seed = (root: string): void => {
+    mkdirSync(join(root, "sessions", "child-1"), { recursive: true });
+    writeFileSync(join(root, "sessions", "flat-1.json"), JSON.stringify(legacyFile("flat-1")));
+    writeFileSync(join(root, "sessions", "child-1", "child-1.json"), JSON.stringify(legacyFile("child-1")));
+  };
+  const quarantined = (root: string): string[] => [
+    ...readdirSync(join(root, "sessions")),
+    ...readdirSync(join(root, "sessions", "child-1")),
+  ].filter((name) => name.includes(".corrupt-"));
+
+  it("loads flat and child-home files with their prepared release and journal intact, and quarantines nothing", async () => {
+    const root = tmpRoot();
+    seed(root);
+
+    const primary = await new SessionStore(root).loadAll();
+    const child = await new SessionStore(root, { scopeSessionId: "child-1" }).loadAll();
+
+    expect(primary.map((session) => session.id).sort()).toEqual(["child-1", "flat-1"]);
+    expect(child.map((session) => session.id)).toEqual(["child-1"]);
+    for (const session of [...primary, ...child]) {
+      expect(session.asyncControl?.releasePrepared).toEqual(approvalOf(session.id));
+      expect(session.asyncControlJournal?.[0]?.result.releaseApproval).toEqual(approvalOf(session.id));
+    }
+    expect(quarantined(root)).toEqual([]);
+  });
+
+  it("reads such a file through the read-only and stored-record paths too", async () => {
+    const root = tmpRoot();
+    seed(root);
+    const store = new SessionStore(root);
+
+    expect((await store.loadReadOnly("flat-1"))?.asyncControl?.releasePrepared).toEqual(approvalOf("flat-1"));
+    expect((await store.readStoredSession("child-1"))?.session.asyncControl?.releasePrepared).toEqual(approvalOf("child-1"));
+    expect(quarantined(root)).toEqual([]);
+  });
+
+  it("rewrites the flat file without the key, and leaves other fields as they were", async () => {
+    const root = tmpRoot();
+    seed(root);
+
+    await new SessionStore(root).loadAll();
+
+    const rewritten = JSON.parse(readFileSync(join(root, "sessions", "flat-1.json"), "utf8"));
+    expect(rewritten.asyncControl.releasePrepared).toEqual(approvalOf("flat-1"));
+    expect(rewritten.asyncControlJournal[0].result.releaseApproval).toEqual(approvalOf("flat-1"));
+    expect(rewritten.asyncControlJournal[0].fingerprint).toBe("fp");
+  });
+});
+
 describe("SessionStore.consolidateFlatCopies", () => {
   const NOW = new Date("2026-10-22T03:00:00.000Z");
   const backupDirectory = (root: string) => join(root, "backups", `${FLAT_COPY_BACKUP_PREFIX}2026-10-22`);
@@ -491,7 +552,7 @@ describe("SessionStore.consolidateFlatCopies", () => {
 
   /** Release evidence that `hasQuiescentReleasedAsyncOwner` accepts; `intact: false` removes the approval. */
   function released(id: string, overrides: Partial<PickyAgentSession> = {}, intact = true): PickyAgentSession {
-    const approval = { operationId: "op-1", releaseToken: "token-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", childGeneration: 1, archiveIntentId: "intent-1", workRevision: 3, controlGeneration: 2 };
+    const approval = { operationId: "op-1", releaseToken: "token-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", archiveIntentId: "intent-1", workRevision: 3, controlGeneration: 2 };
     const session = makeSession({
       id, status: "completed", archived: true, asyncArchiveIntentId: "intent-1",
       asyncWorkSummary: { tracking: "ready", activeRootCount: 0, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 3, canReleaseRuntime: true },

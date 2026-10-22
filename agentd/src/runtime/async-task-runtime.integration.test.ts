@@ -248,7 +248,7 @@ it.each([
   const context = f.supervisor.asyncControls.context("session-sdk");
   const oldCommand = { type: "prepareRuntimeRelease" as const, requestId: "release-request", sessionId: "session-sdk",
     daemonInstanceId: context.daemonInstanceId, runtimeInstanceId: context.runtimeInstanceId!, workRevision: context.workRevision,
-    controlGeneration: context.controlGeneration, archiveIntentId: "release-archive", childGeneration: 1 };
+    controlGeneration: context.controlGeneration, archiveIntentId: "release-archive" };
   const approval = await f.supervisor.executeAsyncTaskCommand(oldCommand);
   expect(approval.outcome).toBe("settled");
   const releasedDisk = await f.store.loadReadOnly("session-sdk");
@@ -570,7 +570,7 @@ it("refuses resumed input until the fresh provider has negotiated its snapshot",
   const context = f.supervisor.asyncControls.context("session-sdk");
   const result = await f.supervisor.executeAsyncTaskCommand({ type: "prepareRuntimeRelease", requestId: "coverage-release", sessionId: "session-sdk",
     daemonInstanceId: context.daemonInstanceId, runtimeInstanceId: context.runtimeInstanceId!, workRevision: context.workRevision,
-    controlGeneration: context.controlGeneration, archiveIntentId: "coverage-archive", childGeneration: 1 });
+    controlGeneration: context.controlGeneration, archiveIntentId: "coverage-archive" });
   expect(result.outcome).toBe("settled");
   await f.handle.dispose?.();
   options.readyOnDiscovery = false;

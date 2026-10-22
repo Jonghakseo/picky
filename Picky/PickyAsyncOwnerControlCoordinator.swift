@@ -305,9 +305,6 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
             }
             var command = try context.command(.prepareRuntimeRelease)
             command.archiveIntentId = intent
-            // Kept on the wire for now; the owner only echoes it back (2c-3 decides its fate). The app no longer
-            // counts child generations: the Host starts children, and the owner is told apart by its daemon instance.
-            command.childGeneration = 0
             release = .init(command: command, intentGeneration: generation)
             asyncControlState.releases[sessionID] = release
         }

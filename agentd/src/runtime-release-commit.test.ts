@@ -87,7 +87,7 @@ async function startChild(options: ChildOptions = {}) {
     const prepared = await supervisor.executeAsyncTaskCommand(command("prepareSessionArchive", { archiveIntentId: "intent-1" }));
     const archived = await supervisor.executeAsyncTaskCommand(command("executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId!, mode: "continue" }));
     expect(archived.outcome).toBe("settled");
-    const released = await supervisor.executeAsyncTaskCommand(command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 }));
+    const released = await supervisor.executeAsyncTaskCommand(command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
     expect(released.outcome).toBe("settled");
     return released.releaseApproval!;
   };

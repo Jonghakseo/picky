@@ -3,6 +3,7 @@ import { FakeClient, FakeNetwork, FakeTopology, completionFrame, registrationCom
 import { NESTED_SESSION_COMMAND_ROUTES } from "./command-routing.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
+import { SessionProjectionRemovedEventSchema } from "./session-removal-protocol.js";
 import type { RelayTiming } from "./session-relay.js";
 
 const HOST_EPOCH = "host-test";
@@ -835,9 +836,11 @@ describe("session endpoint deleted sessions", () => {
     return { deleting, other };
   }
 
-  it("drops the session from the table when the daemon acks its deletion, and tells the other connections to bootstrap again", async () => {
+  it("drops the session from the table when the daemon acks its deletion, and tells the other connections without closing them", async () => {
     const h = new Harness();
     const { deleting, other } = await twoClientsWithSession(h);
+    const bystander = h.connect(); // connected, but holds no projection view
+    await h.quiesce();
     const childUpstream = h.network.daemons.get(2000)?.open[0];
     deleting.send(command("d1", "deleteSession", { sessionId: "c1" }));
     await h.quiesce();
@@ -847,10 +850,16 @@ describe("session endpoint deleted sessions", () => {
     childUpstream?.emit({ type: "ack", commandId: "d1" });
     await h.quiesce();
     expect(h.endpoint.directory.presentSessionIds()).toEqual([]);
-    expect(other.client.closedWith).toEqual({ code: 4000, reason: "membership-changed" });
-    // The client that deleted it keeps its connection and gets the ack.
+    expect(other.client.closedWith).toBeUndefined();
+    const removals = other.client.framesOfType("sessionProjectionRemoved");
+    expect(removals).toHaveLength(1);
+    expect(SessionProjectionRemovedEventSchema.parse(removals[0])).toMatchObject({ sessionId: "c1" });
+    // The client that deleted it keeps its connection, gets the ack, and needs no removal frame.
     expect(deleting.client.closedWith).toBeUndefined();
     expect(deleting.client.framesOfType("ack").map((frame) => frame.commandId)).toContain("d1");
+    expect(deleting.client.framesOfType("sessionProjectionRemoved")).toEqual([]);
+    expect(bystander.client.framesOfType("sessionProjectionRemoved")).toEqual([]);
+    expect(bystander.client.closedWith).toBeUndefined();
 
     // A connection that bootstraps afterwards is not told about the session.
     const again = h.connect();
@@ -860,6 +869,37 @@ describe("session endpoint deleted sessions", () => {
     h.network.daemons.get(2000)?.current.emit(completionFrame("Z", "c-e1", []));
     await h.quiesce();
     expect(again.client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ bootstrapId: "Z", sessionIds: [] }]);
+  });
+
+  it("does not let a projection frame that was already on its way bring the deleted session back", async () => {
+    const h = new Harness();
+    const { deleting, other } = await twoClientsWithSession(h);
+    const childUpstream = h.network.daemons.get(2000)?.open[0];
+    deleting.send(command("d1", "deleteSession", { sessionId: "c1" }));
+    await h.quiesce();
+    childUpstream?.emit({ type: "ack", commandId: "d1" });
+    await h.quiesce();
+    const before = other.client.framesOfType("sessionProjectionTransaction").length;
+    childUpstream?.emit(transactionFrame("c1", { epoch: "c-e1", baseRevision: 1, revision: 2, title: "late" }));
+    await h.quiesce();
+    expect(other.client.framesOfType("sessionProjectionTransaction")).toHaveLength(before);
+    expect(h.endpoint.directory.presentSessionIds()).toEqual([]);
+  });
+
+  it("admits a session again once a client creates one under the id of a deleted session", async () => {
+    const h = new Harness();
+    const { deleting } = await twoClientsWithSession(h);
+    const childUpstream = h.network.daemons.get(2000)?.open[0];
+    deleting.send(command("d1", "deleteSession", { sessionId: "c1" }));
+    await h.quiesce();
+    childUpstream?.emit({ type: "ack", commandId: "d1" });
+    await h.quiesce();
+    deleting.send(command("n1", "createEmptyPickleSession", { sessionId: "c1", context: {} }));
+    await h.quiesce();
+    childUpstream?.emit(snapshotFrame("c1", { epoch: "c-e2", revision: 1, title: "again" }));
+    await h.quiesce();
+    expect(h.endpoint.directory.presentSessionIds()).toEqual(["c1"]);
+    expect(deleting.client.framesOfType("sessionProjectionSnapshot").filter((frame) => frame.sessionId === "c1").at(-1)).toMatchObject({ epoch: h.endpoint.directory.hostEpoch, projection: { title: "again" } });
   });
 
   it("keeps the session when the daemon rejects the deletion", async () => {

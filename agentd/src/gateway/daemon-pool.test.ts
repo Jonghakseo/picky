@@ -236,6 +236,33 @@ describe("a Host that goes away", () => {
   });
 });
 
+describe("a removal frame", () => {
+  it("drops the session another client deleted and resets its room, without the link going down", async () => {
+    const { host, pool, recorder } = await connect([session("kept", "kept"), session("deleted", "deleted")]);
+    recorder.resets.length = 0;
+
+    host.broadcast({ type: "sessionProjectionRemoved", sessionId: "deleted" });
+    await until(() => pool.projection("deleted") === undefined, "the deleted session was never dropped");
+
+    expect(pool.projection("kept")?.title).toBe("kept");
+    expect(roomIds(pool)).toEqual([MAIN_ROOM_ID, "kept"]);
+    expect(recorder.resets).toEqual(["deleted"]);
+    expect(pool.host()).toBeDefined();
+    expect(recorder.linkConnected).toBe(1);
+  });
+
+  it("ignores a removal for a session it does not hold", async () => {
+    const { host, pool, recorder } = await connect([session("kept", "kept")]);
+    recorder.resets.length = 0;
+
+    host.broadcast({ type: "sessionProjectionRemoved", sessionId: "never-heard-of" });
+    await delay(100);
+
+    expect(pool.projection("kept")?.title).toBe("kept");
+    expect(recorder.resets).toEqual([]);
+  });
+});
+
 describe("a bootstrap completion", () => {
   it("drops the sessions the Host no longer lists and resets them for open rooms", async () => {
     const { host, pool, recorder } = await connect([session("kept", "kept"), session("deleted", "deleted")]);

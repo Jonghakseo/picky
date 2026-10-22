@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
-import { HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
+import { commandClass, HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
 import type { DockLayoutClient, DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
@@ -58,6 +58,8 @@ export const MEMBERSHIP_CHANGED_REASON = "membership-changed";
 const BACKPRESSURE_CLOSE_CODE = 1013;
 const MAX_REMEMBERED_REQUESTS = 1_024;
 const SESSION_DELETE_COMMAND = "deleteSession";
+/** The registered capability that says a client keeps a projection view of the sessions. */
+const PROJECTION_V2_CAPABILITY = "sessionProjectionV2";
 const RELEASE_COMMIT_COMMAND = "commitRuntimeRelease";
 const WAIT_COMMAND = "awaitPickleSessionTerminal";
 const WAIT_ANSWER_EVENT = "pickleSessionUpdated";
@@ -75,9 +77,9 @@ export interface RelayHooks {
   onMembershipRemoved(origin: MembershipRemovalOrigin, relay: SessionRelay): void;
   /**
    * A daemon acknowledged this relay's client's command that deletes a session for good, and the
-   * table dropped it. The client removes it itself; every other connection must bootstrap again.
+   * table dropped it. The client removes it itself; every other connection is told with a removal frame.
    */
-  onSessionDeleted(relay: SessionRelay): void;
+  onSessionDeleted(relay: SessionRelay, sessionId: string): void;
 }
 
 export interface SessionRelayOptions {
@@ -266,6 +268,16 @@ export class SessionRelay {
     this.waits.clear();
   }
 
+  /**
+   * Tells the client that another client deleted the session for good, if it holds a projection view. It keeps its
+   * connection: only this session leaves its view.
+   */
+  notifySessionRemoved(sessionId: string): void {
+    const capabilities = this.registration?.frame.capabilities;
+    if (!Array.isArray(capabilities) || !capabilities.includes(PROJECTION_V2_CAPABILITY)) return;
+    this.sendToClient(hostEvent({ type: "sessionProjectionRemoved", sessionId }));
+  }
+
   /** Closes the client's connection with the membership-changed code, so it bootstraps again. */
   closeForMembershipChange(): void {
     this.close(MEMBERSHIP_CHANGED_CLOSE_CODE, MEMBERSHIP_CHANGED_REASON);
@@ -374,6 +386,9 @@ export class SessionRelay {
       this.register(frame as Frame & { id: string }, text);
       return;
     }
+    // Creating a session under an id the Host remembers as deleted makes it a live session again.
+    const created = commandClass(frame) === "creation" ? commandSessionId(frame) : undefined;
+    if (created !== undefined) this.options.directory.noteSessionCreated(created);
     this.rememberDeletion(frame, route.entry);
     this.rememberCommit(frame, route.entry);
     this.rememberWait(frame, text, route.entry);
@@ -929,7 +944,7 @@ export class SessionRelay {
     for (const [commandId, wait] of this.waits) if (wait.sessionId === deletion.sessionId) this.waits.delete(commandId);
     this.options.topology.noteSessionDeleted(deletion.sessionId);
     this.options.dockLayout?.noteSessionDeleted(deletion.sessionId);
-    if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this);
+    if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this, deletion.sessionId);
   }
 
   // MARK: To the client

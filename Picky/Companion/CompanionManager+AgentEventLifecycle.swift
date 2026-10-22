@@ -43,7 +43,7 @@ extension CompanionManager {
         invalidateVoiceTargets(removedSessionIDs: removedSessionIDs)
     }
 
-    private func invalidateVoiceTargets(removedSessionIDs: Set<String>) {
+    func invalidateVoiceTargets(removedSessionIDs: Set<String>) {
         guard !removedSessionIDs.isEmpty else { return }
         let invalidatedInputIDs = voiceInputTargetSnapshotsByInputID.compactMap { inputID, snapshot in
             removedSessionIDs.contains(snapshot.sessionID ?? "") ? inputID : nil

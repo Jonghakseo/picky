@@ -116,12 +116,16 @@ describe("Host session endpoint with real daemons", () => {
     expect(laterCompletion.epoch).toBe(completion.epoch);
 
     // Deleting a session for good removes it from the Host's table at the daemon's ack: the deleting client keeps its
-    // connection, the others are told to bootstrap again (4000), and the next bootstrap no longer lists it.
+    // connection, the others get a removal frame and keep theirs too, and the next bootstrap no longer lists it.
     expect((await client.request({ type: "setSessionArchived", sessionId: primarySessionId, archived: true })).type).toBe("ack");
     expect((await client.request({ type: "deleteSession", sessionId: primarySessionId })).type).toBe("ack");
-    for (let attempt = 0; attempt < 200 && later.closeCode === undefined; attempt += 1) await delay(50);
-    expect(later.closeCode).toBe(4000);
+    const removal = await later.waitFor((frame) => frame.type === "sessionProjectionRemoved", 0, 30_000);
+    expect(removal.sessionId).toBe(primarySessionId);
+    expect(later.closeCode).toBeUndefined();
     expect(client.closeCode).toBeUndefined();
+    expect(client.frames.some((frame) => frame.type === "sessionProjectionRemoved")).toBe(false);
+    // The connection that was not closed still works.
+    expect((await later.request({ type: "listMainMessages" })).type).toBe("ack");
     const afterDelete = await Peer.open(`ws://127.0.0.1:${hostPort}`);
     await afterDelete.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
     const afterCompletion = afterDelete.frames.find((frame) => frame.type === "sessionProjectionBootstrapComplete") as Frame;

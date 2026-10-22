@@ -1099,6 +1099,32 @@ struct PickyCompanionManagerTests {
         manager.stop()
     }
 
+    /// The Host tells the app that another client deleted a session without closing the connection, so there is no
+    /// bootstrap to carry the removal: a voice input already aimed at that session must still not go there.
+    @Test func aSessionAnotherClientDeletedInvalidatesAVoiceInputAimedAtIt() async throws {
+        let client = FakeVoiceClient()
+        let selection = FakeVoiceSelectionStore()
+        selection.screenContextTargetSessionID = "removed-pickle"
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: selection,
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            armedPickleDispatchMode: .steer
+        )
+
+        manager.handleShortcutTransition(.pressed)
+        let inputID = try #require(manager.interactionVoiceInputID)
+        manager.applyAgentEvent(.sessionProjectionRemoved(sessionId: "removed-pickle"))
+        try await waitUntil { manager.invalidatedVoiceInputIDs.contains(inputID) }
+        manager.submitTranscriptToPickyAgent(transcript: "이 대상은 이미 삭제됨")
+
+        try await settle()
+        #expect(!client.commands.contains { $0.sessionId == "removed-pickle" && ($0.type == .steer || $0.type == .followUp) })
+        #expect(client.submissions.isEmpty)
+        #expect(manager.latestAgentSessionSummary == L10n.t("error.voice.targetRemoved"))
+        manager.stop()
+    }
+
     @Test func projectionBootstrapEventInvalidatesCapturedPTTTargetWithoutRoutingTranscriptToMain() async throws {
         let client = FakeVoiceClient()
         let selection = FakeVoiceSelectionStore()

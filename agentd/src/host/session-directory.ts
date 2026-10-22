@@ -12,6 +12,8 @@ import { randomUUID } from "node:crypto";
 export type DaemonId = string;
 
 export const PRIMARY_DAEMON: DaemonId = "primary";
+/** How many deleted session ids the directory remembers to drop their late projection frames. */
+const MAX_REMEMBERED_DELETIONS = 1_024;
 
 export function childDaemonId(sessionId: string, generation: number): DaemonId {
   return `child:${sessionId}#${generation}`;
@@ -120,6 +122,8 @@ export class SessionDirectory {
   private readonly sessions = new Map<string, SessionRecord>();
   /** Sessions whose write lease is moving (lending, starting, returning): no completion removes them. */
   private readonly pinned = new Set<string>();
+  /** Sessions deleted for good, newest last and bounded: their late frames are not admitted. */
+  private readonly deleted = new Set<string>();
   private readonly presentListeners: Array<(sessionId: string) => void> = [];
 
   constructor(hostEpoch: string = `host-${randomUUID()}`) {
@@ -132,6 +136,7 @@ export class SessionDirectory {
    * the session: that is what lets its later completion remove the session.
    */
   admit(frame: AdmitFrame): AdmittedFrame | undefined {
+    if (this.deleted.has(frame.sessionId)) return undefined;
     const record = this.record(frame.sessionId);
     const segment = segmentKey(frame.daemon, frame.epoch);
     record.reported.add(segment);
@@ -170,14 +175,26 @@ export class SessionDirectory {
   }
 
   /**
-   * A session the daemon deleted for good. Clients that know it are told to bootstrap again, and the
-   * next bootstrap no longer lists it. Returns whether clients knew the session.
+   * A session the daemon deleted for good. Clients that know it are told so, and the next bootstrap no longer lists
+   * it. A projection frame that was already on its way from another daemon connection is dropped from here on, so
+   * it cannot bring the card back. Returns whether clients knew the session.
    */
   removeSession(sessionId: string): boolean {
     const record = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
     this.pinned.delete(sessionId);
+    this.deleted.delete(sessionId);
+    this.deleted.add(sessionId);
+    if (this.deleted.size > MAX_REMEMBERED_DELETIONS) {
+      const oldest = this.deleted.values().next().value;
+      if (oldest !== undefined) this.deleted.delete(oldest);
+    }
     return record?.present === true;
+  }
+
+  /** A client is creating a session under this id: it is not a deleted session any more. */
+  noteSessionCreated(sessionId: string): void {
+    this.deleted.delete(sessionId);
   }
 
   /** A handover of the session's write lease began: no bootstrap completion removes it until `unpin`. */

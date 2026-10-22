@@ -162,9 +162,9 @@ export class SessionEndpoint {
             if (origin === "rebootstrap" || relay !== source) relay.closeForMembershipChange();
           }
         },
-        // A deleted session left the table at the daemon's ack: the other connections bootstrap without it.
-        onSessionDeleted: (source) => {
-          for (const relay of [...this.relays]) if (relay !== source) relay.closeForMembershipChange();
+        // A deleted session left the table at the daemon's ack: the other connections drop it from their view and stay connected.
+        onSessionDeleted: (source, sessionId) => {
+          for (const relay of [...this.relays]) if (relay !== source) relay.notifySessionRemoved(sessionId);
         },
       },
     });

@@ -2107,6 +2107,9 @@ final class CompanionManager: ObservableObject {
             // pluginsReloaded is handled by the plugin manager controller in the
             // panel; CompanionManager doesn't need to react.
             break
+        case .sessionProjectionRemoved(let sessionId):
+            // Another client deleted the session: a voice input aimed at it must not go there.
+            invalidateVoiceTargets(removedSessionIDs: [sessionId])
         case .extensionUiRequest(let request):
             latestAgentSessionSummary = request.prompt ?? request.title ?? "Agent is waiting for input"
         case .quickReply(let reply):

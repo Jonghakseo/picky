@@ -41,6 +41,14 @@ struct ProtocolContractTests {
         #expect(result.controlGeneration == result.releaseApproval?.controlGeneration)
     }
 
+    /// The Host's removal frame (agentd/src/host/session-removal-protocol.ts): it names the session and nothing else.
+    @Test func theHostsSessionRemovalFrameDecodesToTheSessionItNames() throws {
+        let urls = try fixtureURLs(in: "contracts/session-removal")
+        let url = try #require(urls.first { $0.lastPathComponent == "session-projection-removed.event.json" })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+        #expect(envelope.event == .sessionProjectionRemoved(sessionId: "session-1"))
+    }
+
     @Test(arguments: ["prepare", "execute"])
     func quiescentArchiveCommandsRoundTrip(requirement: String) throws {
         let urls = try fixtureURLs(in: "contracts/protocol")

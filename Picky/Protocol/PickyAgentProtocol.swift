@@ -513,7 +513,7 @@ enum PickyEvent: Equatable {
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
     case pickySettingsRequested(PickySettingsRequest)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
-    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot) // the Host's, to a client that registered `dockLayout` / `pickleFolders`
+    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String) // the Host's: to a client that registered `dockLayout` / `pickleFolders`; to a client with a projection view when another client deleted a session
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
     /// `debugAppResult` / `debugTrace` replies go to the CLI socket, not here.
     case debugAppRequested(PickyDebugAppRequest)
@@ -699,9 +699,7 @@ enum PickyEvent: Equatable {
             return .externalEntryRequested(try PickyExternalEntryRequest(from: decoder))
         case "externalEntryAccepted":
             return .externalEntryAccepted(try PickyExternalEntryAcceptedEvent(from: decoder))
-        case "dockGroupsRequested":
-            let payload = try PickyDockGroupsRequestedPayload(from: decoder)
-            return .dockGroupsRequested(requestId: payload.requestId)
+        case "dockGroupsRequested": return .dockGroupsRequested(requestId: try PickyDockGroupsRequestedPayload(from: decoder).requestId)
         case "pushToTalkControlRequested":
             return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
         case "pickySettingsRequested":
@@ -709,6 +707,7 @@ enum PickyEvent: Equatable {
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
         case "dockLayoutSnapshot": return .dockLayoutSnapshot(try PickyDockLayoutSnapshot(from: decoder))
         case "pickleFoldersSnapshot": return .pickleFoldersSnapshot(try PickyPickleFoldersSnapshot(from: decoder))
+        case "sessionProjectionRemoved": return .sessionProjectionRemoved(sessionId: try PickySessionProjectionRemovedPayload(from: decoder).sessionId)
         case "debugAppRequested":
             return .debugAppRequested(try PickyDebugAppRequest(from: decoder))
         default: return nil

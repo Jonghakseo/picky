@@ -95,6 +95,9 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
 export const NESTED_SESSION_COMMAND_ROUTES = {
   // The wrapped command acts on one session's async control state, which its owner holds, like getAsyncControlContext.
   asyncTaskCommand: { path: ["command", "sessionId"], route: owner },
+  // A caller binding lives in the process that runs the caller's runtime and only that process can validate it (`runtime/picky-cli-context.ts`).
+  // The caller's session is held by its child, otherwise the primary (which also issues the main agent's "picky" binding).
+  validateCliCaller: { path: ["callerContext", "sessionId"], route: owner },
 } as const satisfies Partial<Record<Command["type"], { path: readonly string[]; route: CommandRoute }>>;
 
 type NestedSessionCommandType = keyof typeof NESTED_SESSION_COMMAND_ROUTES;

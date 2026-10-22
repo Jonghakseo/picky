@@ -23,19 +23,19 @@ describe("command classes", () => {
   it("classifies every kind the nested asyncTaskCommand carries, and names every command with a nested session id in the routing table", () => {
     const kinds = AsyncTaskCommandSchema.options.map((option) => String((option.shape as Record<string, { value?: unknown }>).type?.value)).sort();
     expect(Object.keys(ASYNC_TASK_KIND_CLASSES).sort()).toEqual(kinds);
-    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toEqual(["asyncTaskCommand"]);
+    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toEqual(["asyncTaskCommand", "validateCliCaller"]);
   });
 
   it("agrees with the routing table: a primary-routed command is primary or host-only, an owner-routed one is neither", () => {
     for (const type of Object.keys(SESSION_COMMAND_CLASSES) as SessionCommandType[]) expect(classAgreesWithRoute(type), type).toBe(true);
   });
 
-  it("covers the 43 owner-routed commands (42 with a session id and the nested asyncTaskCommand) and the 9 primary-routed session commands, plus the 2 lease commands", () => {
+  it("covers the 44 owner-routed commands (42 with a session id and the nested asyncTaskCommand and validateCliCaller) and the 9 primary-routed session commands, plus the 2 lease commands", () => {
     const owner = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "owner").map(([type]) => type);
     const primary = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "primary").map(([type]) => type);
     // `duplicatePickleSession` left the owner list (the primary builds the copy).
     expect(owner).toHaveLength(42);
-    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(1);
+    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(2);
     expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(9);
     expect(primary.filter((type) => HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(2);
   });
@@ -60,6 +60,7 @@ describe("command classes", () => {
     expect(commandClass({ type: "setTerminalSessionTailEnabled", enabled: false })).toBe("record");
     expect(commandClass({ type: "setTerminalSessionTailEnabled", enabled: true })).toBe("runtime");
     expect(commandClass({ type: "asyncTaskCommand", command: { type: "prepareRuntimeRelease" } })).toBe("record");
+    expect(commandClass({ type: "validateCliCaller" })).toBe("record");
     expect(commandClass({ type: "followUp" })).toBe("runtime");
     expect(commandClass({ type: "getToolHistoryDetail" })).toBe("neverHeld");
   });

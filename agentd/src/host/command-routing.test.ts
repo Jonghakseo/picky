@@ -50,8 +50,8 @@ function nestedSessionIdPaths(node: unknown, path: string, out: string[] = [], s
  */
 const NESTED_SESSION_IDS_NOT_ROUTING: Array<{ type: string; prefix: string; why: string }> = [
   { type: "asyncTaskCommand", prefix: "command.owner.", why: "the async owner record inside the command; the command's own sessionId selects the daemon" },
-  { type: "whoami", prefix: "callerContext.", why: "the CLI caller's identity; the command has no target session and goes to the primary" },
-  { type: "validateCliCaller", prefix: "callerContext.", why: "the CLI caller's identity; the command has no target session and goes to the primary" },
+  { type: "whoami", prefix: "callerContext.", why: "the CLI caller's identity; the primary answers it from the app's resolved caller and validates no binding itself" },
+  { type: "validateCliCaller", prefix: "callerContext.piSessionId", why: "the Pi session the binding was bound to, compared with the binding itself; the daemon is picked by callerContext.sessionId" },
   { type: "renamePickle", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "renameSession", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "completeDockGroupsRequest", prefix: "groups[].", why: "reply payload to a primary request, routed by requestId" },
@@ -131,7 +131,9 @@ describe("command routing table", () => {
     const found = nestedSessionIds();
     expect(found.get("asyncTaskCommand")).toContain("command.sessionId");
     expect(found.get("whoami")).toContain("callerContext.sessionId");
-    expect([...found.keys()].sort()).toEqual([...new Set(NESTED_SESSION_IDS_NOT_ROUTING.map((entry) => entry.type))].sort());
+    expect(found.get("validateCliCaller")).toContain("callerContext.sessionId");
+    const reviewed = [...NESTED_SESSION_IDS_NOT_ROUTING.map((entry) => entry.type), ...Object.keys(NESTED_SESSION_COMMAND_ROUTES)];
+    expect([...found.keys()].sort()).toEqual([...new Set(reviewed)].sort());
   });
 
   it("points every nested entry at a string field of its command and not at a command with a top-level sessionId", () => {
@@ -150,6 +152,8 @@ describe("command routing table", () => {
     expect(commandSessionId({ type: "asyncTaskCommand", command: { sessionId: "s2", owner: { sessionId: "other" } } })).toBe("s2");
     expect(commandSessionId({ type: "asyncTaskCommand", sessionId: "top", command: {} })).toBeUndefined();
     expect(commandSessionId({ type: "asyncTaskCommand" })).toBeUndefined();
+    expect(commandSessionId({ type: "validateCliCaller", callerContext: { sessionId: "s3", bindingId: "b" } })).toBe("s3");
+    expect(commandSessionId({ type: "whoami", callerContext: { sessionId: "s4" } })).toBeUndefined();
     expect(commandSessionId({ type: "listPickles" })).toBeUndefined();
   });
 });

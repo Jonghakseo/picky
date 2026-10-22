@@ -131,6 +131,8 @@ export function commandClass(frame: Record<string, unknown>): CommandClass {
     const kind = (frame.command as { type?: unknown } | undefined)?.type;
     return (typeof kind === "string" ? (ASYNC_TASK_KIND_CLASSES as Record<string, CommandClass | undefined>)[kind] : undefined) ?? "record";
   }
+  // Validates a binding the caller's runtime issued: it goes to whoever holds the session and never starts a child for it.
+  if (type === "validateCliCaller") return "record";
   if (type === "setSessionArchived" && frame.archived === false) return "runtime";
   if (type === "setTerminalSessionTailEnabled" && frame.enabled === false) return "record";
   return (SESSION_COMMAND_CLASSES as Record<string, CommandClass | undefined>)[type] ?? "record";

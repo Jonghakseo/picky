@@ -55,7 +55,7 @@ export const DEFAULT_RELAY_TIMING: RelayTiming = {
   linkDownHoldMs: 10_000,
   childStartingHoldMs: DEFAULT_LEND_TIMEOUT_MS + DEFAULT_SPAWN_TIMEOUT_MS + 5_000,
   bootstrapTimeoutMs: 30_000,
-  listConsistencyMs: 10_000,
+  listConsistencyMs: 15_000,
   listRetryMs: 50,
   releaseExitGraceMs: 3_000,
   releaseKillGraceMs: 1_500,
@@ -1097,7 +1097,7 @@ export class SessionRelay {
   /**
    * `listPickles`: each daemon answers `listOwnedSessions` with the Pickles whose write lease it holds, and the Host merges them,
    * recent activity first. The merge is only as complete as the Host's picture of who holds what, so it is taken in a quiet view:
-   * no session mid-handover (its lease is in neither daemon's answer for a moment), every live daemon connected, and the Host's
+   * no session mid-handover that no answer holds (its lease is in neither daemon's answer for a moment), every live daemon connected, and the Host's
    * own start-up reconciliation over. A view that never quiets within `listConsistencyMs` fails with a retryable error: a list
    * that silently misses a Pickle would be believed.
    */
@@ -1123,9 +1123,16 @@ export class SessionRelay {
                 if (isRecord(session) && typeof session.id === "string" && ownerOf(topology, session.id) === daemon) merged.set(session.id, session);
               }
             });
-            return [...merged.values()].sort((left, right) => compareByRecentActivity(left as { updatedAt: string }, right as { updatedAt: string }));
+            // A session whose lease is moving is settled once some daemon's answer holds it: its pin lifts later, at the primary's
+            // first projection frame, and that frame only comes while a client keeps a projection. One no answer holds is in
+            // neither daemon's list yet, so the list waits for it.
+            if (directory.pinnedSessionIds().every((sessionId) => merged.has(sessionId))) {
+              return [...merged.values()].sort((left, right) => compareByRecentActivity(left as { updatedAt: string }, right as { updatedAt: string }));
+            }
+            problem = "a session is changing hands";
+          } else {
+            problem = "the sessions changed hands while they were listed";
           }
-          problem = "the sessions changed hands while they were listed";
         } catch (error) {
           problem = error instanceof Error ? error.message : String(error);
         }
@@ -1140,7 +1147,6 @@ export class SessionRelay {
   private quietView(): LinkEntry[] | string {
     const { directory, topology } = this.options;
     if (topology.restartReconciled?.() === false) return "the Host is still reconciling sessions after a restart";
-    if (directory.hasPinned()) return "a session is changing hands";
     const daemons = [PRIMARY_DAEMON, ...topology.liveChildren().map((child) => childDaemonId(child.sessionId, child.generation))];
     const entries: LinkEntry[] = [];
     for (const daemon of daemons) {

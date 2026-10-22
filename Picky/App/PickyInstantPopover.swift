@@ -114,6 +114,8 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
         private var dismissalPending = false
         private var generation = 0
         private var tornDown = false
+        private weak var anchorView: NSView?
+        private var anchorClickMonitor: Any?
 
         override init() {
             super.init()
@@ -130,6 +132,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             content: @escaping () -> AnyView
         ) {
             self.binding = binding
+            self.anchorView = view
             self.arrowEdge = options.arrowEdge
             self.presentationIdentity = options.presentationIdentity
             self.dismissOnAnchorRemoval = options.dismissOnAnchorRemoval
@@ -137,6 +140,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             if !isPresented {
                 requested = false
                 dismissalPending = false
+                removeAnchorClickMonitor()
                 if popover.isShown { popover.close() }
                 return
             }
@@ -189,6 +193,24 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             dismissalPending = true
             closingIdentity = activeIdentity
             let closedGeneration = generation
+            // A press on the anchor counts as an outside click, so AppKit closes
+            // on mouse-down while the anchor's button acts on mouse-up. Settling
+            // the binding before that action would let `toggle()` reopen the
+            // popover. Wait for the release so a toggle or `= true` action runs
+            // against the still-presented binding and always ends closed.
+            if isLeftMousePressedOnAnchor() {
+                removeAnchorClickMonitor()
+                anchorClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
+                    self?.removeAnchorClickMonitor()
+                    self?.scheduleDismissalSettle(generation: closedGeneration)
+                    return event
+                }
+                return
+            }
+            scheduleDismissalSettle(generation: closedGeneration)
+        }
+
+        private func scheduleDismissalSettle(generation closedGeneration: Int) {
             // AppKit can close during a SwiftUI update. The generation and
             // current source identity protect a newer selection on the same
             // anchor even if SwiftUI has not re-evaluated the presenter yet.
@@ -202,6 +224,18 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             }
         }
 
+        private func isLeftMousePressedOnAnchor() -> Bool {
+            guard NSEvent.pressedMouseButtons & 1 != 0,
+                  let view = anchorView, let window = view.window else { return false }
+            let anchorRect = window.convertToScreen(view.convert(view.bounds, to: nil))
+            return anchorRect.contains(NSEvent.mouseLocation)
+        }
+
+        private func removeAnchorClickMonitor() {
+            if let anchorClickMonitor { NSEvent.removeMonitor(anchorClickMonitor) }
+            anchorClickMonitor = nil
+        }
+
         func tearDown() {
             let wasPresented = requested || dismissalPending || popover.isShown
             let binding = binding
@@ -211,6 +245,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             tornDown = true
             requested = false
             dismissalPending = false
+            removeAnchorClickMonitor()
             content = nil
             popover.delegate = nil
             if popover.isShown { popover.close() }

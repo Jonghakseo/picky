@@ -80,12 +80,14 @@ export function buildDuplicatedPickleSession(input: {
   now: string;
   sessionFilePath: string;
 }): PickyAgentSession {
-  const baseTitle = input.source.title.trim() || "Pickle";
   const sourceMessages = input.source.messages ?? [];
   return {
     id: input.id,
     revision: 0,
-    title: `(copy) ${baseTitle}`,
+    // The copy shows the source's title. A name the user gave stays theirs; an automatic one keeps following Pi's own name,
+    // which the copied transcript carries.
+    title: input.source.title,
+    ...(input.source.titleOrigin ? { titleOrigin: input.source.titleOrigin } : {}),
     status: "waiting_for_input",
     cwd: input.cwd,
     createdAt: input.now,

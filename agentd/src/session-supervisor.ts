@@ -686,8 +686,8 @@ export class SessionSupervisor extends EventEmitter {
    * line and receives a fresh Pi session-header UUID, so the runtime resumes a
    * non-corrupt independent branch even mid-turn.
    *
-   * The new title is `(copy) <source title>` and is not user-assigned, so Pi's own auto-name can
-   * still replace it through the title refresher; an explicit rename pins the name from then on.
+   * The copy keeps the source's title and who chose it: a name the user gave stays on the copy, and an
+   * automatic one keeps following Pi's own name through the title refresher.
    */
 
   async duplicatePickleSession(sourceSessionId: string): Promise<PickyAgentSession> {
@@ -730,8 +730,8 @@ export class SessionSupervisor extends EventEmitter {
       await this.attachRuntimeHandle(id, handle);
       pendingHandle.resolve(handle);
       logAgentd("pickle session duplicate ready", { sourceSessionId, newSessionId: id });
-      // Pull the freshly-resumed Pi session_info name (when present) so the (copy) prefix is
-      // applied on top of Pi's own name rather than a stale Picky default.
+      // Pull the freshly-resumed Pi session_info name (when present), as for any resumed Pickle; a
+      // name the user gave is kept.
       void this.pickleSessionTitleRefresher.refresh(id);
       return this.mustGet(id);
     } catch (error) {

@@ -1035,7 +1035,7 @@ describe("SessionSupervisor", () => {
     const fork = await supervisor.duplicatePickleSession(source.id);
 
     expect(fork.id).not.toBe(source.id);
-    expect(fork.title).toBe("(copy) Original work");
+    expect(fork.title).toBe("Original work");
     expect(fork.status).toBe("waiting_for_input");
     expect(fork.cwd).toBe("/tmp/project");
     expect(fork.activitySummary).toEqual({ read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 });
@@ -1109,7 +1109,27 @@ describe("SessionSupervisor", () => {
     expect(copyPath).toBeTruthy();
     const copied = await readFile(copyPath!, "utf8");
     expect(copied).toBe('{"line":1}\n{"line":2}\n');
-    expect(fork.title).toBe("(copy) Streaming");
+    expect(fork.title).toBe("Streaming");
+  });
+
+  it("keeps a name the user gave the source on its duplicate when Pi names the copy", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-duplicate-title-"));
+    const runtime = new ResumableRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const sourceFilePath = join(dir, "source-pi.jsonl");
+    await writeFile(sourceFilePath, '{"type":"session","version":3,"id":"33333333-3333-4333-8333-333333333333","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/tmp/project"}\n{"type":"user_text","text":"hello"}\n');
+    const source = await supervisor.pinPickleSession(contextWithPiSessionFile("original work", sourceFilePath), "Original work");
+    await supervisor.renamePickleSession(source.id, "My own name");
+
+    const copy = await supervisor.duplicatePickleSession(source.id);
+    expect(copy.title).toBe("My own name");
+
+    // A Picky rename does not change Pi's own session name, so Pi can still name the copied session something else.
+    runtime.handle?.emit({ type: "session_info", name: "Name Pi chose" });
+    await waitForRuntimeEvents(supervisor, copy.id);
+
+    expect(supervisor.get(copy.id)?.title).toBe("My own name");
   });
 
   it("throws when the source Pickle session has no Pi transcript on disk", async () => {

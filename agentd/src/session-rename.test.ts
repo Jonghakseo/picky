@@ -283,6 +283,25 @@ describe("Pickle rename while the owning daemon is gone", () => {
     expect((await readdir(join(dir, "sessions"))).filter((entry) => entry.endsWith(".json"))).toEqual([]);
   });
 
+  it("renames in a child daemon from its own memory, not from a file that changed behind it, while no runtime is attached", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-rename-child-own-"));
+    const id = "session-child-own";
+    const path = await seedScopedChildSession(dir, id);
+    const child = new SessionSupervisor(new FakeRuntime(), new SessionStore(dir, { scopeSessionId: id }), { childSessionId: id, liveChildSessionIds: new Set() });
+    await child.load();
+    expect(child.get(id)?.messages).toEqual([]);
+    // The file gains content this daemon never committed (a stale copy of it must not replace memory).
+    const behind = { ...storedSession(id, join(dir, `${id}.jsonl`)), revision: 40, messages: [{ id: "elsewhere", kind: "agent_text", text: "Written behind the daemon's back", createdAt: "2026-05-01T00:20:00.000Z" }] };
+    await writeFile(path, JSON.stringify(behind));
+
+    const renamed = await child.renamePickleSession(id, "Child's own name");
+
+    expect(renamed.title).toBe("Child's own name");
+    expect(renamed.titleOrigin).toBe("user");
+    expect(child.get(id)?.messages).toEqual([]);
+    expect(child.get(id)?.title).toBe("Child's own name");
+  });
+
   it("renames on top of what the child wrote while it held the lease, without forking the file", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-rename-offline-stale-"));
     const id = "session-fresher-child";

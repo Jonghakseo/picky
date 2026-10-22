@@ -26,8 +26,9 @@ export interface SessionRenameDependencies {
   /** True while this process runs, or is about to run, the session's Pi runtime. */
   hasLocalRuntime(sessionId: string): boolean;
   /**
-   * True for a session the primary holds the write lease of: its memory is the truth and the primary writes it in place,
-   * so the live route applies. The stored route would arm the write guard (`protectAdoptedScopedSession`) against it.
+   * True for a session whose memory in this daemon is the truth and which this daemon writes in place: a child session
+   * the primary holds the write lease of, or a child daemon's own session (it may have no runtime attached yet). The live
+   * route applies. The stored route would adopt the file over memory and arm the write guard (`protectAdoptedScopedSession`).
    */
   isChildSession?(sessionId: string): boolean;
   emitSessionMeta(session: PickyAgentSession): void;

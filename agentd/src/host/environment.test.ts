@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChildEnvironment, buildPrimaryEnvironment, LIVE_CHILD_SESSION_IDS_ENV, resolveHostPort } from "./environment.js";
+import { buildChildEnvironment, buildPrimaryEnvironment, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, resolveHostPort } from "./environment.js";
 
 /** What the app builds for the primary (`applyPrimaryEnvironment` + `baseLaunchEnvironment`). */
 const primaryEnvironment: NodeJS.ProcessEnv = {
@@ -36,6 +36,19 @@ describe("primary environment", () => {
     expect(env.PICKY_AGENTD_PORT).toBe("0");
     expect(env[LIVE_CHILD_SESSION_IDS_ENV]).toBe('["pickle-a"]');
     expect(env.PICKY_AGENTD_TOKEN).toBe("token");
+  });
+});
+
+describe("the Host's own URL in a daemon's environment", () => {
+  it("tells the primary the Host's URL, replacing one inherited from another Host's primary, and tells a primary no Host started nothing", () => {
+    const inherited = { ...primaryEnvironment, [HOST_URL_ENV]: "ws://127.0.0.1:1" };
+    expect(buildPrimaryEnvironment(inherited, [], "ws://127.0.0.1:17631")[HOST_URL_ENV]).toBe("ws://127.0.0.1:17631");
+    expect(buildPrimaryEnvironment(inherited, [])[HOST_URL_ENV]).toBeUndefined();
+  });
+
+  it("never gives a child a Host URL, even when the Host was launched from a primary's shell", () => {
+    const env = buildChildEnvironment({ ...primaryEnvironment, [HOST_URL_ENV]: "ws://127.0.0.1:1" }, { sessionId: "session-1", cwd: "/work/a", launch });
+    expect(env[HOST_URL_ENV]).toBeUndefined();
   });
 });
 

@@ -255,7 +255,7 @@ async function createEmptyPickle(
     printAck(ack, options.json, "Created empty Pickle");
     return;
   }
-  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
+  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(hostConnection(connection), command, {
     matchAck: matchExternalEntryAck("createPickle"),
     afterAck: awaitTerminalAfterAck,
     matchReply: matchPickleFinalAnswerForSession,
@@ -278,7 +278,7 @@ async function createNamedPickle(
     printAck(ack, options.json, "Created Pickle");
     return;
   }
-  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
+  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(hostConnection(connection), command, {
     matchAck: matchExternalEntryAck("createPickle"),
     afterAck: awaitTerminalAfterAck,
     matchReply: matchPickleFinalAnswerForSession,
@@ -1223,6 +1223,14 @@ function matchMainReplyForContext(event: EventEnvelope, ack: ExternalEntryAck): 
     return (event as { text?: string }).text ?? "";
   }
   return matchPickleFinalAnswerForSession(event, ack);
+}
+
+/**
+ * The connection `pickle-create --wait` uses. Every new Pickle lives in a child the primary does not hold, and the wait asks
+ * whoever holds the session, which only the Host's session endpoint reaches. Without a Host the primary is the only daemon.
+ */
+function hostConnection(connection: Awaited<ReturnType<typeof loadCliConnection>>): Awaited<ReturnType<typeof loadCliConnection>> {
+  return connection.hostUrl ? { ...connection, url: connection.hostUrl } : connection;
 }
 
 /** Second command for `--wait`: the daemon replies once the acked Pickle reaches a terminal status. */

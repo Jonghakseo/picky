@@ -96,6 +96,8 @@ export interface HostSupervisorOptions {
    * only when the registry was written for this app run id.
    */
   initialChildSessions?: Record<string, { cwd: string }> | undefined;
+  /** The Host's own session URL, told to a primary this Host starts (`HOST_URL_ENV`). Read at that moment: the Host listens before it starts the primary. */
+  hostUrl?: (() => string | undefined) | undefined;
   /** The Pickle model and thinking level of the user's core settings, for a new Pickle's child. Without it the launch environment decides. */
   pickleAgentSettings?: PickleAgentSettingsSource | undefined;
   spawnTimeoutMs?: number;
@@ -186,7 +188,7 @@ export class HostSupervisor {
   startPrimary(): void {
     if (this.primary) return;
     const processHandle = this.options.launcher.spawn({
-      env: this.daemonEnvironment(buildPrimaryEnvironment(this.options.baseEnvironment, [...this.children.keys()])),
+      env: this.daemonEnvironment(buildPrimaryEnvironment(this.options.baseEnvironment, [...this.children.keys()], this.options.hostUrl?.())),
     });
     const record = this.trackPrimary(processHandle);
     processHandle.onReady((port) => {

@@ -3,7 +3,12 @@
  * that session's child, holds the command until the child is ready, and delivers it there (docs/multi-platform-plan.md 6.7,
  * step 2f). Nobody spawns a child first, and the primary never creates a Pickle for a client.
  */
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { SessionStore } from "../session-store.js";
 import { contextPacket, Peer, startRealHost, type RealHost } from "./__tests__/real-host.js";
@@ -182,5 +187,48 @@ describe("creating a Pickle through the primary, as the CLI and the Pi handoff e
 
     expect(reply).toMatchObject({ type: "error" });
     expect(await runningChildren(control)).toEqual([]);
+  }, 300_000);
+});
+
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** Starts the CLI's own entry point against the connection file the primary wrote, the way `picky` runs in a terminal. */
+function startPickyCli(real: RealHost, args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
+  return new Promise((done) => {
+    execFile("node", ["--import", "tsx", join(packageRoot, "src", "cli.ts"), ...args], {
+      cwd: packageRoot,
+      // Not a Pickle's shell and not the main agent, whatever shell runs the tests.
+      env: { ...process.env, PICKY_APP_SUPPORT_DIR: real.supportDir, PICKY_CLI_CONTEXT: "", PI_SESSION_ID: "" },
+      timeout: 120_000,
+    }, (error, stdout, stderr) => done({ stdout, stderr, code: error ? (typeof error.code === "number" ? error.code : 1) : 0 }));
+  });
+}
+
+describe("`picky pickle-create --wait` for a Pickle that lives in a child", () => {
+  it("prints the Pickle's final answer once it settles", async () => {
+    host = await startRealHost();
+    const control = await host.open("/host");
+    const client = await app(host);
+
+    // The mock runtime never finishes a turn by itself, so the test ends the Pickle the way a user would: by stopping it.
+    const cli = startPickyCli(host, ["pickle-create", "Wait for me", "--instructions", "say hi", "--no-context", "--cwd", host.supportDir, "--json", "--wait"]);
+    let sessionId: string | undefined;
+    const deadline = Date.now() + 60_000;
+    while (!sessionId && Date.now() < deadline) {
+      sessionId = (await runningChildren(control))[0]?.sessionId;
+      if (!sessionId) await new Promise((done) => setTimeout(done, 100));
+    }
+    expect(sessionId).toBeDefined();
+    await client.request({ type: "abort", sessionId }, 60_000);
+
+    // The file names the Host as well as the primary, and `--wait` went through the Host: the primary alone cannot answer for a Pickle in a child.
+    const info = JSON.parse(await readFile(join(host.supportDir, "agentd-connection.json"), "utf8")) as { url: string; hostUrl?: string };
+    expect(info.hostUrl).toBe(`ws://127.0.0.1:${host.port}`);
+    expect(info.url).not.toBe(info.hostUrl);
+
+    const result = await cli;
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ack: { sessionId }, reply: expect.stringContaining("Cancelled") });
   }, 300_000);
 });

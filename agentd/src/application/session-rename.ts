@@ -46,8 +46,9 @@ export interface SessionRenameDependencies {
  * - `renameLiveSession` runs on the daemon that owns the session and goes
  *   through the normal commit chain, so the rename cannot interleave with turn
  *   state, queue writes, or a terminal commit.
- * - `renameStoredSession` is the offline route. The app confirms the child
- *   daemon is gone before calling it; this class still refuses to write while a
+ * - `renameStoredSession` is the offline route. The Host sends a rename to the
+ *   daemon holding the session's write lease, so the primary gets this call only
+ *   while no child holds the session. This class still refuses to write while a
  *   local runtime exists, treats the file on disk as the authoritative base
  *   rather than the primary's possibly stale cache, and rewrites that same file.
  *

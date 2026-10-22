@@ -494,12 +494,18 @@ final class PickyHUDOverlayManager {
                     else { return }
                     entry.pendingShrinkTask?.cancel()
                     entry.panel.orderOut(nil)
+                    // Detach the SwiftUI root, as `tearDownPanels` does. An
+                    // ordered-out panel stays alive in AppKit's window list, so
+                    // without this its HUD view keeps observing the dock and its
+                    // key monitor keeps acting for a display that gets a new panel.
+                    entry.panel.contentView = nil
                     self.actualPanelVisibilityStore.removePanel(for: displayID)
                 },
                 removeToast: { [weak self] displayID in
                     guard let entry = self?.archiveUndoToastsByDisplayID.removeValue(forKey: displayID) else { return }
                     entry.dismissTask?.cancel()
                     entry.panel.orderOut(nil)
+                    entry.panel.contentView = nil
                 },
                 synchronizeParent: { [weak self] displayID in
                     guard let self, let screen = screensByDisplayID[displayID] else { return }
@@ -539,7 +545,9 @@ final class PickyHUDOverlayManager {
         hudPanel.hidesOnDeactivate = false
         hudPanel.isExcludedFromWindowsMenu = true
         hudPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let panelIdentifier = NSUserInterfaceItemIdentifier("picky-hud-\(displayID)")
+        // Unique per panel instance: a panel rebuilt for the same display after a
+        // screen reconfiguration must not match key-window checks of an old root.
+        let panelIdentifier = NSUserInterfaceItemIdentifier("picky-hud-\(displayID)-\(UUID().uuidString)")
         hudPanel.identifier = panelIdentifier
         let closeRequests = PassthroughSubject<Void, Never>()
         hudPanel.onCloseRequested = { closeRequests.send() }

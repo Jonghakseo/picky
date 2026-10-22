@@ -21,6 +21,19 @@ export function hasChildHome(appSupportDir: string, sessionId: string): boolean 
   }
 }
 
+/**
+ * True when `sessions/<id>.json` exists: the flat file of a session the primary runs itself (the Pickles from before every
+ * Pickle got a child). Like `hasChildHome`, one synchronous stat.
+ */
+export function hasFlatSessionFile(appSupportDir: string, sessionId: string): boolean {
+  if (!addressable(sessionId)) return false;
+  try {
+    return statSync(path.join(appSupportDir, "sessions", `${sessionId}.json`)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** What the Host reads from a child session's own file. */
 export interface StoredSessionFile {
   /** The working folder the file names, if it names one. */

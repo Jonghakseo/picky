@@ -13,7 +13,7 @@ import { ChildLifecycle } from "./child-lifecycle.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
 import { PickleCreator } from "./pickle-creator.js";
 import { PrimaryClientLink } from "./primary-client-link.js";
-import { hasChildHome, readAnyStoredSessionFile, readStoredSessionFile } from "./session-cwd.js";
+import { hasChildHome, hasFlatSessionFile, readAnyStoredSessionFile, readStoredSessionFile } from "./session-cwd.js";
 import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { HostServer } from "./server.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -109,6 +109,7 @@ const childLifecycle = new ChildLifecycle(supervisor, {
   // The Host moves a child session's write lease on its own connection to the primary (docs/multi-platform-plan.md 6.5, 2c-2b-2).
   lease: new PrimaryLeaseClient({ connector, primaryPort: () => supervisor.primaryPort() }),
   isChildSession: (sessionId) => hasChildHome(appSupportDir, sessionId),
+  hasFlatSession: (sessionId) => hasFlatSessionFile(appSupportDir, sessionId),
   readSession: (sessionId) => readStoredSessionFile(appSupportDir, sessionId),
   readSourceSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
   pins: directory,

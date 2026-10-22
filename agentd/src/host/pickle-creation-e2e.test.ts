@@ -75,6 +75,39 @@ describe("creating a Pickle through the Host", () => {
     expect(existsSync(`${host.supportDir}/sessions/session-broken`)).toBe(false);
   }, 300_000);
 
+  it("stops the child of a creation whose client disconnects while the child starts, and places the next command for that id normally", async () => {
+    host = await startRealHost();
+    const control = await host.open("/host");
+    const client = await app(host);
+
+    // The command is held for the child's start; the client goes away before the child can take it.
+    client.fire({ type: "createEmptyPickleSession", sessionId: "session-abandoned", context: contextPacket("context-1", host.supportDir) });
+    client.close();
+    await new Promise((done) => setTimeout(done, 5_000));
+
+    expect(await runningChildren(control)).toEqual([]);
+    const next = await app(host);
+    const created = await next.request({ type: "createEmptyPickleSession", sessionId: "session-abandoned", context: contextPacket("context-2", host.supportDir) }, 120_000);
+    expect(created.type).toBe("ack");
+    expect(await runningChildren(control)).toMatchObject([{ sessionId: "session-abandoned" }]);
+  }, 300_000);
+
+  it("refuses a creation for an id that already has a flat session, and starts no child", async () => {
+    host = await startRealHost();
+    const control = await host.open("/host");
+    const client = await app(host);
+    const now = "2026-05-01T00:00:00.000Z";
+    // A session of the primary's own home, as the Pickles from before every Pickle got a child still are.
+    await new SessionStore(host.supportDir).save({
+      id: "session-flat", revision: 0, title: "Flat", status: "completed", cwd: host.supportDir, createdAt: now, updatedAt: now,
+      logs: [], tools: [], artifacts: [], changedFiles: [], activitySummary: { read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 },
+    });
+
+    await expect(client.request({ type: "createEmptyPickleSession", sessionId: "session-flat", context: contextPacket("context-1", host.supportDir) })).rejects.toThrow(/already exists/);
+
+    expect(await runningChildren(control)).toEqual([]);
+  }, 300_000);
+
   it("stops the child of a creation the child rejected, and leaves no session home (a duplicate needs a runtime that can resume, which the mock lacks)", async () => {
     host = await startRealHost();
     const control = await host.open("/host");

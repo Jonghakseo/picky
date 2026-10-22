@@ -40,6 +40,8 @@ export interface ChildLifecycleOptions {
   lease?: LeaseClient;
   /** Whether the session has a child home (`sessions/<id>/`): only a child session gets a child. Synchronous: a command is placed in the turn it arrives. */
   isChildSession?: (sessionId: string) => boolean;
+  /** Whether the session is a flat file of the primary (`sessions/<id>.json`). Not a child session, but its id is taken: a creation for it is refused. */
+  hasFlatSession?: (sessionId: string) => boolean;
   /**
    * The session's own file, read right before a child is started. Resolves to nothing when it is missing or unreadable
    * (deleted or purged); otherwise to the working folder the file names, if it names one. `recoverWorkingDirectory`
@@ -71,6 +73,9 @@ const DEFAULT_PIN_SAFETY_MS = 10_000;
 type Handover = "lending" | "starting" | "returning";
 
 class SessionGone extends Error {}
+
+/** The creation command that waited for the child is gone, so the start ends without a session (`startCreationChild`). */
+class CreationAbandoned extends Error {}
 
 /** `createForHost` found the id taken. */
 export class SessionAlreadyExists extends Error {
@@ -113,9 +118,10 @@ export class ChildLifecycle implements SessionTopology {
   private readonly failures = new Map<string, string>();
   /**
    * Sessions being created: from the creation command's arrival (or `createForHost`) until the child reports the session or
-   * the creation fails. A second creation for the id is refused, and every other command for it waits.
+   * the creation fails. A second creation for the id is refused, and every other command for it waits. `abandoned`: the command
+   * that waited for the child is gone (its client left) while the child was still being started, so the start ends it.
    */
-  private readonly creations = new Map<string, { spawning: boolean }>();
+  private readonly creations = new Map<string, { spawning: boolean; abandoned?: boolean }>();
   private changeListener?: () => void;
   /** False from the start of `reconcileAfterRestart` until it has started a return for every session the primary still has lent. */
   private restartReconciliationDone = true;
@@ -199,7 +205,7 @@ export class ChildLifecycle implements SessionTopology {
    */
   private placeCreation(request: { sessionId: string; fresh: boolean; command?: Record<string, unknown> }, state: ChildState | undefined): CommandPlacement {
     const { sessionId } = request;
-    if (request.fresh && (state !== undefined || this.creations.has(sessionId) || this.handovers.has(sessionId) || this.options.isChildSession?.(sessionId) === true)) {
+    if (request.fresh && (state !== undefined || this.creations.has(sessionId) || this.handovers.has(sessionId) || this.hasHome(sessionId))) {
       return { kind: "fail", code: SESSION_ALREADY_EXISTS_CODE, message: SESSION_ALREADY_EXISTS_MESSAGE };
     }
     if (state) return this.placeWithChild(sessionId, "creation", state);
@@ -238,12 +244,25 @@ export class ChildLifecycle implements SessionTopology {
   private async startCreationChild(sessionId: string, folder: () => Promise<string> | string): Promise<{ generation: number; port: number }> {
     try {
       const cwd = await folder();
+      if (this.creations.get(sessionId)?.abandoned) throw new CreationAbandoned();
       this.options.log?.("child start for creation", { sessionId, cwd });
       const spawned = await this.supervisor.spawnPickleDaemon({ sessionId, cwd });
       const creation = this.creations.get(sessionId);
+      if (creation?.abandoned) {
+        // Nobody is left to send the creation command: the child that starts for it would run with no session.
+        this.options.log?.("creation abandoned while its child started", { sessionId, generation: spawned.generation });
+        this.creations.delete(sessionId);
+        this.supervisor.stopChild(sessionId, spawned.generation, this.stopGraceMs);
+        throw new CreationAbandoned();
+      }
       if (creation) creation.spawning = false;
       return spawned;
     } catch (error) {
+      if (error instanceof CreationAbandoned) {
+        // Nothing failed: the creation is dropped, and any child that was started is already being stopped.
+        this.creations.delete(sessionId);
+        throw error;
+      }
       const gone = error instanceof SessionGone;
       const message = error instanceof Error ? error.message : String(error);
       this.options.log?.(gone ? "creation source session gone" : "child start for creation failed", { sessionId, ...(gone ? {} : { error: message }) });
@@ -262,7 +281,7 @@ export class ChildLifecycle implements SessionTopology {
    * Rejects when the id is taken.
    */
   async createForHost(sessionId: string, cwd: string | undefined): Promise<{ generation: number; port: number }> {
-    if (this.supervisor.childState(sessionId) || this.creations.has(sessionId) || this.handovers.has(sessionId) || this.options.isChildSession?.(sessionId) === true) {
+    if (this.supervisor.childState(sessionId) || this.creations.has(sessionId) || this.handovers.has(sessionId) || this.hasHome(sessionId)) {
       throw new SessionAlreadyExists();
     }
     this.failures.delete(sessionId);
@@ -279,6 +298,11 @@ export class ChildLifecycle implements SessionTopology {
     this.failures.delete(sessionId);
     this.options.pins?.unpin(sessionId);
     this.changeListener?.();
+  }
+
+  /** The id already names a stored session, in a child home or as the primary's flat file. */
+  private hasHome(sessionId: string): boolean {
+    return this.options.isChildSession?.(sessionId) === true || this.options.hasFlatSession?.(sessionId) === true;
   }
 
   private canHandOver(sessionId: string): boolean {
@@ -550,6 +574,12 @@ export class ChildLifecycle implements SessionTopology {
     // A handover still in flight (the lend, the child's own start with its deadline, a return) ends on its own terms:
     // nothing is stopped for a command that gave up waiting for it.
     if (this.handovers.has(sessionId)) return;
+    const creation = this.creations.get(sessionId);
+    if (creation?.spawning) {
+      // The child is still being started, so there is nothing to stop yet: the start stops it when it is done.
+      creation.abandoned = true;
+      return;
+    }
     this.creations.delete(sessionId);
     const state = this.supervisor.childState(sessionId);
     if (!state || state.phase === "stopping" || this.reported.get(sessionId) === state.generation) return;

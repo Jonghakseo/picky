@@ -892,6 +892,40 @@ describe("a record command", () => {
     expect(world.supervisor.spawnRequests).toEqual([]);
   });
 
+  it("validateCliCaller is checked by the daemon that runs the caller: a running child gets it, the primary gets the rest, and none starts a child", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    const child = world.appSpawns("c1");
+    world.seed("p1");
+    await world.quiesce();
+    const caller = (sessionId: string) => ({ callerContext: { bindingId: "b", sessionId, piSessionId: "pi", generation: 1 } });
+    send(command("v-child", "validateCliCaller", caller("c1")));
+    send(command("v-primary-pickle", "validateCliCaller", caller("p1")));
+    send(command("v-main", "validateCliCaller", caller("picky")));
+    await world.quiesce();
+    expect(child.arrivals).toEqual(["v-child"]);
+    expect(world.primaryArrivals).toEqual(["v-primary-pickle", "v-main"]);
+    expect(world.supervisor.spawnRequests).toEqual([]);
+    expect(world.lease.calls).toEqual([]);
+  });
+
+  it("holds validateCliCaller while the lease is being lent, then delivers it to the child that now runs the session", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    world.seed("c1");
+    let release!: () => void;
+    world.lease.lendGate = new Promise<void>((resolve) => { release = resolve; });
+    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
+    send(command("v1", "validateCliCaller", { callerContext: { bindingId: "b", sessionId: "c1", piSessionId: "pi", generation: 1 } }));
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual([]);
+
+    release();
+    await world.quiesce();
+    expect(world.primaryArrivals).toEqual([]);
+    expect(world.latest().arrivals).toEqual(["wake", "v1"]);
+  });
+
   it("setTerminalSessionTailEnabled starts a child to turn tailing on, not to turn it off", async () => {
     const world = new World();
     const { send } = world.connect();

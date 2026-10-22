@@ -494,10 +494,9 @@ final class PickyHUDOverlayManager {
                     else { return }
                     entry.pendingShrinkTask?.cancel()
                     entry.panel.orderOut(nil)
-                    // Detach the SwiftUI root, as `tearDownPanels` does. An
-                    // ordered-out panel stays alive in AppKit's window list, so
-                    // without this its HUD view keeps observing the dock and its
-                    // key monitor keeps acting for a display that gets a new panel.
+                    // Detach the SwiftUI root, as `tearDownPanels` does: an ordered-out
+                    // panel stays alive, so its HUD view would keep observing the dock
+                    // and its key monitor would act for the display's new panel.
                     entry.panel.contentView = nil
                     self.actualPanelVisibilityStore.removePanel(for: displayID)
                 },

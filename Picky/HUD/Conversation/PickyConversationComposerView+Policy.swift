@@ -89,28 +89,4 @@ extension PickyConversationComposerView {
     static func downArrowKeyAction(for modifiers: EventModifiers) -> PickyConversationComposerDownArrowKeyAction {
         modifiers.isEmpty ? .recallNextMessage : .navigateAutocomplete
     }
-
-    static func draftRestoringQueuedMessages(
-        draft: String,
-        queuedSteers: [PickyQueueItem],
-        queuedFollowUps: [PickyQueueItem]
-    ) -> String? {
-        PickyQueuedInputDraftPolicy.draftRestoringQueuedInputs(
-            draft: draft,
-            visibleQueue: PickyVisibleQueue(
-                queuedSteers: queuedSteers,
-                queuedFollowUps: queuedFollowUps,
-                committedUserMessages: []
-            ),
-            kind: .all
-        )
-    }
-
-    func returnKeyAction(for modifiers: EventModifiers) -> PickyConversationComposerReturnKeyAction {
-        Self.returnKeyAction(for: modifiers)
-    }
-
-    func upArrowKeyAction(for modifiers: EventModifiers) -> PickyConversationComposerUpArrowKeyAction {
-        Self.upArrowKeyAction(for: modifiers)
-    }
 }

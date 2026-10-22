@@ -1763,20 +1763,20 @@ struct PickyConversationCardViewTests {
         let earlyFollowUp = PickyQueueItem(text: "follow first", enqueuedAt: baseDate.addingTimeInterval(1))
         let laterSteer = PickyQueueItem(text: "steer second", enqueuedAt: baseDate.addingTimeInterval(2))
 
-        let restored = PickyConversationComposerView.draftRestoringQueuedMessages(
+        let restored = PickyQueuedInputDraftPolicy.draftRestoringQueuedInputs(
             draft: "existing draft",
-            queuedSteers: [laterSteer],
-            queuedFollowUps: [earlyFollowUp]
+            visibleQueue: PickyVisibleQueue(queuedSteers: [laterSteer], queuedFollowUps: [earlyFollowUp], committedUserMessages: []),
+            kind: .all
         )
 
         #expect(restored == "existing draft\n\nfollow first\n\nsteer second")
     }
 
     @Test func composerQueuedMessageRestoreReturnsNilWhenQueueHasNoText() {
-        let restored = PickyConversationComposerView.draftRestoringQueuedMessages(
+        let restored = PickyQueuedInputDraftPolicy.draftRestoringQueuedInputs(
             draft: "existing draft",
-            queuedSteers: [PickyQueueItem(text: "", enqueuedAt: baseDate)],
-            queuedFollowUps: []
+            visibleQueue: PickyVisibleQueue(queuedSteers: [PickyQueueItem(text: "", enqueuedAt: baseDate)], queuedFollowUps: [], committedUserMessages: []),
+            kind: .all
         )
 
         #expect(restored == nil)

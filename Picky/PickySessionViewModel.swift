@@ -62,12 +62,10 @@ final class PickySessionListViewModel: ObservableObject {
         didSet { scheduleDockStateSync() }
     }
     private var unreadController: PickySessionUnreadController!
-    @Published private(set) var recentPickleCwds: [String] {
-        didSet { scheduleDockStateSync() }
-    }
-    @Published private(set) var pinnedPickleCwds: [String] {
-        didSet { scheduleDockStateSync() }
-    }
+    /// The Host's recent and pinned Pickle folders (`settings.json` copy until the Host holds them).
+    var recentPickleCwds: [String] { foldersCoordinator.recent }
+    var pinnedPickleCwds: [String] { foldersCoordinator.pinned }
+    private(set) var foldersCoordinator: PickyPickleFoldersHostCoordinator!
     @Published var isLoadingInitialSessionSnapshot = true {
         didSet { scheduleDockStateSync() }
     }
@@ -121,7 +119,6 @@ final class PickySessionListViewModel: ObservableObject {
     private(set) var dockCoordinator: PickyDockLayoutHostCoordinator!
     let composerDraftController: PickySessionComposerDraftController
     private var slashCommandController: PickySessionSlashCommandController!
-    private let recentPickleFolderStore: PickyRecentPickleFolderStoring
     private let artifactPathValidator: PickyArtifactPathValidator
     private let clipboardWriter: PickyClipboardWriting
     private let reportRouter: PickySessionReportRouter
@@ -216,9 +213,6 @@ final class PickySessionListViewModel: ObservableObject {
             draftStore: composerDraftStore,
             attachmentStore: composerAttachmentDraftStore
         )
-        self.recentPickleFolderStore = recentPickleFolderStore
-        self.recentPickleCwds = recentPickleFolderStore.recentPickleCwds
-        self.pinnedPickleCwds = recentPickleFolderStore.pinnedPickleCwds
         self.artifactPathValidator = artifactPathValidator
         self.clipboardWriter = clipboardWriter
         self.reportRouter = PickySessionReportRouter(
@@ -277,6 +271,12 @@ final class PickySessionListViewModel: ObservableObject {
             knownSessions: { [weak self] in ((self?.sessions ?? []) + (self?.archivedSessions ?? [])).map { ($0.id, $0.createdAt) } },
             legacyManualOrder: { [weak self] in self?.manualOrder ?? [] },
             didChange: { [weak self] in self?.publishDockStateImmediately() },
+            log: { pickySessionLog($0) }
+        ))
+        self.foldersCoordinator = PickyPickleFoldersHostCoordinator(store: recentPickleFolderStore, environment: .init(
+            send: { [client] in try await client.send($0) },
+            didChange: { [weak self] in self?.scheduleDockStateSync() },
+            didFail: { [weak self] in self?.reportActionFailure(.updateFolderList, error: $0) },
             log: { pickySessionLog($0) }
         ))
         syncDockStateNow()
@@ -470,7 +470,7 @@ final class PickySessionListViewModel: ObservableObject {
             try await childClient.send(command)
             lastError = nil
             if let cwd = context.cwd {
-                recordRecentPickleFolder(cwd)
+                foldersCoordinator.record(cwd: cwd)
             }
             return sessionID
         } catch {
@@ -479,73 +479,10 @@ final class PickySessionListViewModel: ObservableObject {
         }
     }
 
-    func removeRecentPickleFolder(_ cwd: String) {
-        recentPickleFolderStore.remove(cwd: cwd) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(let recent):
-                self.recentPickleCwds = recent
-                self.lastError = nil
-            case .failure(let error):
-                self.reportActionFailure(.updateFolderList, error: error)
-            }
-        }
-    }
-
-    func pinPickleFolder(_ cwd: String) {
-        recentPickleFolderStore.pin(cwd: cwd) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(let updated):
-                self.pinnedPickleCwds = updated.pinned
-                self.recentPickleCwds = updated.recent
-                self.lastError = nil
-            case .failure(let error):
-                self.reportActionFailure(.updateFolderList, error: error)
-            }
-        }
-    }
-
-    func unpinPickleFolder(_ cwd: String) {
-        recentPickleFolderStore.unpin(cwd: cwd) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(let updated):
-                self.pinnedPickleCwds = updated.pinned
-                self.recentPickleCwds = updated.recent
-                self.lastError = nil
-            case .failure(let error):
-                self.reportActionFailure(.updateFolderList, error: error)
-            }
-        }
-    }
-
-    func reorderPinnedPickleFolders(_ cwds: [String]) {
-        recentPickleFolderStore.reorderPinned(cwds: cwds) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(let pinned):
-                self.pinnedPickleCwds = pinned
-                self.lastError = nil
-            case .failure(let error):
-                self.reportActionFailure(.updateFolderList, error: error)
-            }
-        }
-    }
-
-    private func recordRecentPickleFolder(_ cwd: String) {
-        recentPickleFolderStore.record(cwd: cwd) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(let recent):
-                self.recentPickleCwds = recent
-            case .failure(let error):
-                // A Pickle already started successfully; keep the session creation result and
-                // surface only the persistence failure for diagnostics.
-                self.lastError = error.localizedDescription
-            }
-        }
-    }
+    func removeRecentPickleFolder(_ cwd: String) { foldersCoordinator.removeRecent(cwd: cwd) }
+    func pinPickleFolder(_ cwd: String) { foldersCoordinator.pin(cwd: cwd) }
+    func unpinPickleFolder(_ cwd: String) { foldersCoordinator.unpin(cwd: cwd) }
+    func reorderPinnedPickleFolders(_ cwds: [String]) { foldersCoordinator.reorderPinned(cwds: cwds) }
 
     /// Forks the Pickle session at `sessionID` into a brand-new sibling that resumes from a
     /// snapshot of its Pi transcript. Daemon-side rejects when the source has no Pi session file
@@ -1658,6 +1595,7 @@ final class PickySessionListViewModel: ObservableObject {
         // Membership is authoritative only here, so this is the point where the app can say which sessions its layout
         // copy lacks and hand the copy to a Host that does not hold one yet.
         dockCoordinator.seedIfNeeded()
+        foldersCoordinator.seedIfNeeded()
         disarmInitialSnapshotWatchdog()
         isLoadingInitialSessionSnapshot = false
     }
@@ -1726,10 +1664,12 @@ final class PickySessionListViewModel: ObservableObject {
             lastError = nil
             autocompleteEvents.send(.reconnected)
             dockCoordinator.connectionStarted()
+            foldersCoordinator.connectionStarted()
         case .disconnected:
             pickySessionLog("client disconnected")
             lastError = L10n.t("hud.session.error.disconnected")
             dockCoordinator.connectionLost()
+            foldersCoordinator.connectionLost()
         case .recoverableError(let message):
             pickySessionLog("client recoverable error=\(message)")
             lastError = message
@@ -1792,6 +1732,8 @@ final class PickySessionListViewModel: ObservableObject {
             applyTerminalSessionSyncOutcome(outcome)
         case .dockLayoutSnapshot(let snapshot):
             dockCoordinator.apply(snapshot)
+        case .pickleFoldersSnapshot(let snapshot):
+            foldersCoordinator.apply(snapshot)
         case .externalEntryAccepted(let accepted):
             if let sessionID = accepted.sessionId, let groupName = accepted.group {
                 assignSessionToDockGroup(sessionID: sessionID, groupName: groupName)

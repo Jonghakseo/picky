@@ -163,24 +163,25 @@ struct PickySettingsPersistenceCoordinatorTests {
     }
 
     @MainActor
-    @Test func rapidRecentFolderAdmissionsReturnWorkerSnapshotsInOrder() async throws {
+    @Test func thePickleFoldersCopyIsReadWithoutRewritingAndMirroredWriteOnly() async throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = PickySettingsStore(appSupportRoot: root)
-        let persistence = PickySettingsPersistenceCoordinator.shared(for: store)
-        let recentStore = PickySettingsRecentPickleFolderStore(settingsStore: store)
-        var snapshots: [[String]] = []
+        var stored = store.load()
+        stored.pinnedPickleCwds = ["/tmp/pinned"]
+        stored.recentPickleCwds = ["/tmp/second", "/tmp/first"]
+        try store.save(stored)
+        let folderStore = PickySettingsRecentPickleFolderStore(settingsStore: store)
 
-        recentStore.record(cwd: "/tmp/first") { result in
-            if case .success(let recent) = result { snapshots.append(recent) }
-        }
-        recentStore.record(cwd: "/tmp/second") { result in
-            if case .success(let recent) = result { snapshots.append(recent) }
-        }
-        await persistence.flush()
+        #expect(folderStore.loadCopy() == PickyPickleFoldersCopy(pinned: ["/tmp/pinned"], recent: ["/tmp/second", "/tmp/first"]))
 
-        #expect(snapshots == [["/tmp/first"], ["/tmp/second", "/tmp/first"]])
-        #expect(try store.loadStrict().recentPickleCwds == ["/tmp/second", "/tmp/first"])
+        // Two Host snapshots in a row: the later one is what the file ends up holding.
+        folderStore.mirror(pinned: ["/tmp/pinned", "/tmp/second"], recent: ["/tmp/first"])
+        folderStore.mirror(pinned: ["/tmp/pinned"], recent: ["/tmp/new", "/tmp/first"])
+        await PickySettingsPersistenceCoordinator.shared(for: store).flush()
+        let saved = try store.loadStrict()
+        #expect(saved.pinnedPickleCwds == ["/tmp/pinned"])
+        #expect(saved.recentPickleCwds == ["/tmp/new", "/tmp/first"])
     }
 
     @MainActor

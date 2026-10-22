@@ -32,67 +32,18 @@ private final class FakeManualPickleChildSpawner: PickyManualPickleChildSpawning
     }
 }
 
+/// The `settings.json` copy of the folder lists: served once at launch, written to on every Host snapshot.
+@MainActor
 private final class FakeRecentPickleFolderStore: PickyRecentPickleFolderStoring {
-    private(set) var recorded: [String] = []
-    private(set) var removed: [String] = []
-    private(set) var pinned: [String] = []
-    private(set) var unpinned: [String] = []
-    private(set) var reordered: [[String]] = []
-    var recentPickleCwds: [String]
-    var pinnedPickleCwds: [String]
+    private let copy: PickyPickleFoldersCopy
+    private(set) var mirrored: [PickyPickleFoldersCopy] = []
 
     init(recentPickleCwds: [String] = [], pinnedPickleCwds: [String] = []) {
-        self.recentPickleCwds = recentPickleCwds
-        self.pinnedPickleCwds = pinnedPickleCwds
+        copy = PickyPickleFoldersCopy(pinned: pinnedPickleCwds, recent: recentPickleCwds)
     }
 
-    func record(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void) {
-        recorded.append(cwd)
-        guard !pinnedPickleCwds.contains(cwd) else {
-            completion(.success(recentPickleCwds))
-            return
-        }
-        recentPickleCwds.removeAll { $0 == cwd }
-        recentPickleCwds.insert(cwd, at: 0)
-        completion(.success(recentPickleCwds))
-    }
-
-    func remove(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void) {
-        removed.append(cwd)
-        recentPickleCwds.removeAll { $0 == cwd }
-        completion(.success(recentPickleCwds))
-    }
-
-    func pin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void) {
-        pinned.append(cwd)
-        if !pinnedPickleCwds.contains(cwd) {
-            pinnedPickleCwds.append(cwd)
-        }
-        recentPickleCwds.removeAll { $0 == cwd }
-        completion(.success((pinnedPickleCwds, recentPickleCwds)))
-    }
-
-    func unpin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void) {
-        unpinned.append(cwd)
-        let wasPinned = pinnedPickleCwds.contains(cwd)
-        pinnedPickleCwds.removeAll { $0 == cwd }
-        if wasPinned {
-            recentPickleCwds.removeAll { $0 == cwd }
-            recentPickleCwds.insert(cwd, at: 0)
-        }
-        completion(.success((pinnedPickleCwds, recentPickleCwds)))
-    }
-
-    func reorderPinned(cwds: [String], completion: @escaping @MainActor (Result<[String], Error>) -> Void) {
-        reordered.append(cwds)
-        let known = Set(pinnedPickleCwds)
-        var result = cwds.filter { known.contains($0) }
-        for cwd in pinnedPickleCwds where !result.contains(cwd) {
-            result.append(cwd)
-        }
-        pinnedPickleCwds = result
-        completion(.success(pinnedPickleCwds))
-    }
+    func loadCopy() -> PickyPickleFoldersCopy { copy }
+    func mirror(pinned: [String], recent: [String]) { mirrored.append(PickyPickleFoldersCopy(pinned: pinned, recent: recent)) }
 }
 
 private final class FakeSelectionStore: PickySessionSelectionStoring {
@@ -418,85 +369,139 @@ struct PickySessionViewModelTests {
         #expect(command.context?.warnings == ["manualPickle=true"])
     }
 
-    @Test func createEmptyPickleSessionRecordsSuccessfulManualCwd() async throws {
-        let recentStore = FakeRecentPickleFolderStore()
+    private func makeFolderHarness(copy: FakeRecentPickleFolderStore? = nil, withSpawner: Bool = true) -> (viewModel: PickySessionListViewModel, host: DockHostDouble, client: FakePickyAgentClient) {
+        let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
+            client: client,
             notificationCenter: PickyNoopNotificationCenter(),
-            recentPickleFolderStore: recentStore,
-            manualPickleChildSpawner: FakeManualPickleChildSpawner()
+            recentPickleFolderStore: copy ?? FakeRecentPickleFolderStore(),
+            manualPickleChildSpawner: withSpawner ? FakeManualPickleChildSpawner() : nil
         )
+        let host = DockHostDouble()
+        host.attach(viewModel)
+        host.install(on: client)
+        return (viewModel, host, client)
+    }
 
-        _ = try await viewModel.createEmptyPickleSession(cwd: "  /tmp/manual-project  ")
+    @Test func createEmptyPickleSessionRecordsSuccessfulManualCwdWithTheHost() async throws {
+        let h = makeFolderHarness()
+        h.host.reply(folders: { command in
+            command.type == .recordPickleFolder ? .folders(pinned: [], recent: [command.cwd ?? ""]) : .silence
+        })
+        h.host.connect()
 
-        #expect(recentStore.recorded == ["/tmp/manual-project"])
-        #expect(viewModel.recentPickleCwds == ["/tmp/manual-project"])
+        _ = try await h.viewModel.createEmptyPickleSession(cwd: "  /tmp/manual-project  ")
+        try await wait { h.viewModel.recentPickleCwds == ["/tmp/manual-project"] }
+
+        #expect(h.host.folderCommands.map(\.type) == [.recordPickleFolder])
+        #expect(h.host.folderCommands.first?.cwd == "/tmp/manual-project")
     }
 
     @Test func createEmptyPickleSessionDoesNotRecordCwdWhenSpawnFails() async throws {
-        let recentStore = FakeRecentPickleFolderStore()
-        let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            recentPickleFolderStore: recentStore
-        )
-
+        let h = makeFolderHarness(withSpawner: false)
+        h.host.connect()
         var failures: [PickySessionActionFailure] = []
-        let subscription = viewModel.actionFailures.sink { failures.append($0) }
+        let subscription = h.viewModel.actionFailures.sink { failures.append($0) }
         defer { subscription.cancel() }
 
         await #expect(throws: PickySessionListViewModelError.pickleRuntimeUnavailable) {
-            _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
+            _ = try await h.viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
         }
         // Hub Quick Start and the phone call this too and show their own errors;
         // a remote action must not pop a toast on the Mac.
         #expect(failures.isEmpty)
-        #expect(recentStore.recorded.isEmpty)
-        #expect(viewModel.recentPickleCwds.isEmpty)
+        #expect(h.host.folderCommands.isEmpty)
+        #expect(h.viewModel.recentPickleCwds.isEmpty)
     }
 
-    @Test func removeRecentPickleFolderUpdatesStoreBackedList() {
-        let recentStore = FakeRecentPickleFolderStore(recentPickleCwds: ["/tmp/picky", "/tmp/old"])
-        let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            recentPickleFolderStore: recentStore
-        )
+    @Test func theFolderListsShowTheHostsAnswerToEachMenuAction() async throws {
+        let h = makeFolderHarness()
+        h.host.connect()
+        h.host.publishFolders(pinned: ["/tmp/keep"], recent: ["/tmp/picky", "/tmp/old"])
+        #expect(h.viewModel.pinnedPickleCwds == ["/tmp/keep"])
 
-        viewModel.removeRecentPickleFolder("/tmp/picky")
+        h.host.reply(folders: { command in
+            switch command.type {
+            case .removeRecentPickleFolder: .folders(pinned: ["/tmp/keep"], recent: ["/tmp/old"])
+            case .pinPickleFolder: .folders(pinned: ["/tmp/keep", "/tmp/old"], recent: [])
+            case .unpinPickleFolder: .folders(pinned: ["/tmp/old"], recent: ["/tmp/keep"])
+            case .reorderPinnedPickleFolders: .folders(pinned: command.cwds ?? [], recent: [])
+            default: .silence
+            }
+        })
+        h.viewModel.removeRecentPickleFolder("/tmp/picky")
+        try await wait { h.viewModel.recentPickleCwds == ["/tmp/old"] }
+        h.viewModel.pinPickleFolder("/tmp/old")
+        try await wait { h.viewModel.pinnedPickleCwds == ["/tmp/keep", "/tmp/old"] }
+        h.viewModel.reorderPinnedPickleFolders(["/tmp/old", "/tmp/keep"])
+        try await wait { h.viewModel.pinnedPickleCwds == ["/tmp/old", "/tmp/keep"] }
+        h.viewModel.unpinPickleFolder("/tmp/keep")
+        try await wait { h.viewModel.recentPickleCwds == ["/tmp/keep"] }
 
-        #expect(recentStore.removed == ["/tmp/picky"])
-        #expect(viewModel.recentPickleCwds == ["/tmp/old"])
+        #expect(h.host.folderCommands.map(\.type) == [.removeRecentPickleFolder, .pinPickleFolder, .reorderPinnedPickleFolders, .unpinPickleFolder])
+        #expect(h.host.folderCommands.map(\.cwd) == ["/tmp/picky", "/tmp/old", nil, "/tmp/keep"])
+        // What the dock and the Hub draw is the same copy.
+        h.viewModel.flushDockStateForTesting()
+        #expect(h.viewModel.dockState.snapshot.recentPickleCwds == ["/tmp/keep"])
+        #expect(h.viewModel.dockState.snapshot.pinnedPickleCwds == ["/tmp/old"])
     }
 
-    @Test func pinPickleFolderUpdatesStoreBackedLists() {
-        let recentStore = FakeRecentPickleFolderStore(recentPickleCwds: ["/tmp/picky", "/tmp/old"])
-        let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            recentPickleFolderStore: recentStore
-        )
+    @Test func aFolderUnpinnedFromTheHubStaysUnpinnedAfterTheNextSnapshot() async throws {
+        let h = makeFolderHarness()
+        h.host.connect()
+        h.host.publishFolders(pinned: ["/tmp/picky"], recent: [])
+        h.host.reply(folders: { command in command.type == .unpinPickleFolder ? .folders(pinned: [], recent: ["/tmp/picky"]) : .silence })
 
-        viewModel.pinPickleFolder("/tmp/picky")
+        h.viewModel.unpinPickleFolder("/tmp/picky")
+        try await wait { h.viewModel.pinnedPickleCwds.isEmpty }
+        // Another change arrives (another client recorded a folder): the Hub's unpin is not undone.
+        h.host.publishFolders(pinned: [], recent: ["/tmp/other", "/tmp/picky"])
+        // The folder lists reach the dock snapshot on the next main-queue turn, like other list changes.
+        h.viewModel.flushDockStateForTesting()
 
-        #expect(recentStore.pinned == ["/tmp/picky"])
-        #expect(viewModel.pinnedPickleCwds == ["/tmp/picky"])
-        #expect(viewModel.recentPickleCwds == ["/tmp/old"])
+        #expect(h.viewModel.dockState.snapshot.pinnedPickleCwds.isEmpty)
+        #expect(h.viewModel.dockState.snapshot.recentPickleCwds == ["/tmp/other", "/tmp/picky"])
     }
 
-    @Test func unpinPickleFolderRestoresFolderToRecentList() {
-        let recentStore = FakeRecentPickleFolderStore(recentPickleCwds: ["/tmp/old"], pinnedPickleCwds: ["/tmp/picky"])
-        let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            recentPickleFolderStore: recentStore
-        )
+    @Test func theFolderCopyShowsUntilTheHostHoldsTheListsAndIsHandedOverOncePerConnection() async throws {
+        let copy = FakeRecentPickleFolderStore(recentPickleCwds: ["/tmp/r2", "/tmp/r1"], pinnedPickleCwds: ["/tmp/p"])
+        let h = makeFolderHarness(copy: copy)
+        h.host.setFolders(pinned: [], recent: [], seeded: false)
+        h.host.connect()
+        #expect(h.viewModel.pinnedPickleCwds == ["/tmp/p"])
+        #expect(h.viewModel.recentPickleCwds == ["/tmp/r2", "/tmp/r1"])
+        #expect(copy.mirrored.isEmpty)
 
-        viewModel.unpinPickleFolder("/tmp/picky")
+        h.host.reply(folders: { command in
+            command.type == .seedPickleFolders ? .folders(pinned: command.pinned ?? [], recent: command.recent ?? []) : .silence
+        })
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await wait { h.host.folderCommands.count == 1 }
+        try await Task.sleep(for: .milliseconds(30))
 
-        #expect(recentStore.unpinned == ["/tmp/picky"])
-        #expect(viewModel.pinnedPickleCwds.isEmpty)
-        #expect(viewModel.recentPickleCwds == ["/tmp/picky", "/tmp/old"])
+        let seed = try #require(h.host.folderCommands.first)
+        #expect(h.host.folderCommands.count == 1)
+        #expect(seed.type == .seedPickleFolders)
+        #expect(seed.pinned == ["/tmp/p"])
+        #expect(seed.recent == ["/tmp/r2", "/tmp/r1"])
+        #expect(copy.mirrored.last == PickyPickleFoldersCopy(pinned: ["/tmp/p"], recent: ["/tmp/r2", "/tmp/r1"]))
+    }
+
+    @Test func folderChangesAreRefusedBeforeTheHostHoldsTheListsAndTheFailureIsReported() async throws {
+        let h = makeFolderHarness(copy: FakeRecentPickleFolderStore(recentPickleCwds: ["/tmp/r"]))
+        h.host.setFolders(pinned: [], recent: [], seeded: false)
+        h.host.connect()
+        var failures: [PickySessionActionFailure] = []
+        let subscription = h.viewModel.actionFailures.sink { failures.append($0) }
+        defer { subscription.cancel() }
+
+        h.viewModel.pinPickleFolder("/tmp/r")
+        try await Task.sleep(for: .milliseconds(30))
+
+        #expect(h.host.folderCommands.isEmpty)
+        #expect(failures.map(\.action) == [.updateFolderList])
+        #expect(h.viewModel.pinnedPickleCwds.isEmpty)
     }
 
     @Test func recentPickleCwdsNormalizeDedupeAndCapStoredPaths() {
@@ -509,12 +514,6 @@ struct PickySessionViewModelTests {
         settings = settings.normalizedPaths()
 
         #expect(settings.recentPickleCwds == ["/tmp/p1", "/tmp/p2", "/tmp/p3", "/tmp/p4", "/tmp/p5", "/tmp/p6", "/tmp/p7", "/tmp/p8"])
-
-        settings.recordRecentPickleCwd("/tmp/p5")
-        #expect(settings.recentPickleCwds == ["/tmp/p5", "/tmp/p1", "/tmp/p2", "/tmp/p3", "/tmp/p4", "/tmp/p6", "/tmp/p7", "/tmp/p8"])
-
-        settings.removeRecentPickleCwd("/tmp/p3")
-        #expect(settings.recentPickleCwds == ["/tmp/p5", "/tmp/p1", "/tmp/p2", "/tmp/p4", "/tmp/p6", "/tmp/p7", "/tmp/p8"])
     }
 
     @Test func pinnedPickleCwdsNormalizeDedupeAndStayOutOfRecentList() {
@@ -525,17 +524,6 @@ struct PickySessionViewModelTests {
 
         #expect(settings.pinnedPickleCwds == ["/tmp/pinned", "/tmp/p3"])
         #expect(settings.recentPickleCwds == ["/tmp/p1", "/tmp/p2"])
-
-        settings.recordRecentPickleCwd("/tmp/pinned")
-        #expect(settings.recentPickleCwds == ["/tmp/p1", "/tmp/p2"])
-
-        settings.pinPickleCwd("/tmp/p2")
-        #expect(settings.pinnedPickleCwds == ["/tmp/pinned", "/tmp/p3", "/tmp/p2"])
-        #expect(settings.recentPickleCwds == ["/tmp/p1"])
-
-        settings.unpinPickleCwd("/tmp/p3")
-        #expect(settings.pinnedPickleCwds == ["/tmp/pinned", "/tmp/p2"])
-        #expect(settings.recentPickleCwds == ["/tmp/p3", "/tmp/p1"])
     }
 
     @Test func visibleRecentPickleCwdsHideMissingPathsAndCapAtFive() {

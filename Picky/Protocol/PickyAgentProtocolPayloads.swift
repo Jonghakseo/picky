@@ -50,3 +50,9 @@ struct PickyErrorEvent: Decodable, Equatable {
 struct PickyAckEvent: Decodable, Equatable {
     let commandId: String
 }
+
+/// How many daemons a Host delivered `commandId` to, and so how many replies to expect.
+struct PickyCommandFanoutEvent: Decodable, Equatable {
+    let commandId: String
+    let daemonCount: Int
+}

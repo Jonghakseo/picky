@@ -173,7 +173,7 @@ struct PickyHubSettingsGroupingTests {
         #expect(PickyHubStatisticsResetState.completed(with: .loading) != .success)
     }
 
-    @Test func hubFontAndFolderControlsPersistUsingTheSettingsViewModel() async throws {
+    @Test func hubFontControlsPersistUsingTheSettingsViewModelAndLeaveTheHostsFolderCopyAlone() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("picky-hub-settings-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -189,23 +189,22 @@ struct PickyHubSettingsGroupingTests {
         settings.defaultCwd = project.path
         settings.mainAgentCwd = project.path
         settings.worktreeParent = project.path
-        settings.pinPickleCwd(pinned.path)
-        settings.recordRecentPickleCwd(recent.path)
+        // The folder lists belong to the Host; this is its mirror in settings.json.
+        settings.pinnedPickleCwds = [pinned.path]
+        settings.recentPickleCwds = [recent.path]
         try store.save(settings)
 
         let viewModel = PickySettingsViewModel(store: store)
         PickyHubSettingsControlMutation.setFontScale(.report, to: 1.4, in: &viewModel.settings)
         PickyHubSettingsControlMutation.setFontScale(.terminal, to: 1.8, in: &viewModel.settings)
-        PickyHubSettingsControlMutation.unpinFolder(pinned.path, in: &viewModel.settings)
-        PickyHubSettingsControlMutation.removeRecentFolder(recent.path, in: &viewModel.settings)
 
         #expect(await viewModel.saveDurably())
 
         let saved = store.load()
         #expect(saved.fontScales.markdownReport == 1.4)
         #expect(saved.fontScales.terminal == 1.8)
-        #expect(saved.pinnedPickleCwds.isEmpty)
-        #expect(saved.recentPickleCwds == [pinned.path])
+        #expect(saved.pinnedPickleCwds == [pinned.path])
+        #expect(saved.recentPickleCwds == [recent.path])
     }
 
     @Test func mountedHubRoutesInitializeAndObserveOnlyTheirOwnedSettings() {

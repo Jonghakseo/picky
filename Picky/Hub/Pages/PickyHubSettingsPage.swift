@@ -201,7 +201,11 @@ struct PickyHubSettingsPage: View {
                 .id(PickyHubSettingsLeaf.cursorBubbles.scrollTargetID)
         case .workspace:
             embedded(.pickle)
-            PickyHubPickleFolderControls(settingsViewModel: settingsViewModel)
+            PickyHubPickleFolderControls(
+                dockState: dependencies.sessionListViewModel.dockState,
+                unpin: dependencies.sessionListViewModel.unpinPickleFolder,
+                removeRecent: dependencies.sessionListViewModel.removeRecentPickleFolder
+            )
         case .privacy:
             PickyHubClassificationSettingsView(statisticsStore: dependencies.statisticsStore)
             PickyHubNotificationControls(settingsViewModel: settingsViewModel)
@@ -392,14 +396,6 @@ enum PickyHubSettingsControlMutation {
         case .terminal:
             settings.fontScales.terminal = PickyFontScales.clamped(value)
         }
-    }
-
-    static func unpinFolder(_ path: String, in settings: inout PickySettings) {
-        settings.unpinPickleCwd(path)
-    }
-
-    static func removeRecentFolder(_ path: String, in settings: inout PickySettings) {
-        settings.removeRecentPickleCwd(path)
     }
 }
 
@@ -644,22 +640,26 @@ private struct PickyHubGeneralControls: View {
     }
 }
 
+/// The folders the Host keeps: read from the dock's published copy, changed by intents to the Host, so a change here is
+/// never re-mirrored away by a stale copy of the settings.
 private struct PickyHubPickleFolderControls: View {
-    @ObservedObject var settingsViewModel: PickySettingsViewModel
+    @ObservedObject var dockState: PickyHUDDockState
+    let unpin: (String) -> Void
+    let removeRecent: (String) -> Void
 
     var body: some View {
         PickyHubSettingsList {
             folderRow(
                 title: "hub.settings.pinnedFolders",
                 detail: "hub.settings.pinnedFolders.detail",
-                folders: settingsViewModel.settings.pinnedPickleCwds,
+                folders: dockState.snapshot.pinnedPickleCwds,
                 actionTitle: "hub.settings.pinnedFolders.unpin",
                 action: unpin
             )
             folderRow(
                 title: "hub.settings.recentFolders",
                 detail: "hub.settings.recentFolders.detail",
-                folders: settingsViewModel.settings.recentPickleCwds,
+                folders: dockState.snapshot.recentPickleCwds,
                 actionTitle: "hub.settings.recentFolders.remove",
                 action: removeRecent
             )
@@ -708,16 +708,6 @@ private struct PickyHubPickleFolderControls: View {
                 }
             }
         }
-    }
-
-    private func unpin(_ path: String) {
-        PickyHubSettingsControlMutation.unpinFolder(path, in: &settingsViewModel.settings)
-        settingsViewModel.save()
-    }
-
-    private func removeRecent(_ path: String) {
-        PickyHubSettingsControlMutation.removeRecentFolder(path, in: &settingsViewModel.settings)
-        settingsViewModel.save()
     }
 }
 

@@ -27,8 +27,16 @@ export interface ChildEnvironmentRequest {
  */
 export const LIVE_CHILD_SESSION_IDS_ENV = "PICKY_AGENTD_LIVE_CHILD_SESSION_IDS";
 
+/**
+ * Set by the Host on the primary it starts, never read by a child: the session URL of the Host itself (`ws://127.0.0.1:<port>`),
+ * which the primary publishes in `agentd-connection.json` as `hostUrl`. A client that needs the whole session, whichever daemon
+ * holds it, connects there instead of to the primary (the token is the one the Host shares with its daemons). Absent for a
+ * primary no Host started.
+ */
+export const HOST_URL_ENV = "PICKY_AGENTD_HOST_URL";
+
 /** Child-only identity. A Host launched from a Pickle's shell inherits that child's values. */
-const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", "PICKY_AGENTD_PRIMARY_URL"] as const;
+const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", "PICKY_AGENTD_PRIMARY_URL", HOST_URL_ENV] as const;
 
 /**
  * The environment of the primary daemon. The Host sets the primary's role itself instead of trusting the
@@ -36,14 +44,16 @@ const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_C
  * shell (an e2e test, a client other than the Mac app) carries the child's `PICKY_AGENTD_MODE=child`. Mirrors
  * `applyPrimaryEnvironment` in `Picky/PickyAgentDaemonLauncher.swift`. The primary binds a free port behind the Host.
  */
-export function buildPrimaryEnvironment(base: NodeJS.ProcessEnv, liveChildSessionIds: readonly string[]): NodeJS.ProcessEnv {
+export function buildPrimaryEnvironment(base: NodeJS.ProcessEnv, liveChildSessionIds: readonly string[], hostUrl?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base, PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "0", [LIVE_CHILD_SESSION_IDS_ENV]: JSON.stringify(liveChildSessionIds) };
   for (const key of PRIMARY_REMOVED_KEYS) delete env[key];
+  if (hostUrl) env[HOST_URL_ENV] = hostUrl;
   return env;
 }
 
 const CHILD_REMOVED_KEYS = [
   "PICKY_AGENTD_PRIMARY_URL",
+  HOST_URL_ENV,
   // Children always bind an OS-assigned port and never run main-agent code.
   "PICKY_AGENTD_PORT",
   "PICKY_DEFAULT_CWD",

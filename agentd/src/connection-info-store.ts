@@ -9,6 +9,8 @@ const CONNECTION_INFO_FILE_NAME = "agentd-connection.json";
 const PickyAgentdConnectionInfoSchema = z.object({
   protocolVersion: z.literal(PROTOCOL_VERSION),
   url: z.string().url(),
+  /** The Host's session URL, when a Host started this primary. `url` keeps naming the primary. */
+  hostUrl: z.string().url().optional(),
   token: z.string().min(1),
   port: z.number().int().positive(),
   pid: z.number().int().positive(),

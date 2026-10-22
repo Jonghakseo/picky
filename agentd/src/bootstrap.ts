@@ -35,7 +35,7 @@ import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
-import { LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
+import { HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
 
 /** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
 function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
@@ -71,6 +71,8 @@ export interface AgentdConfig {
   sessionId?: string;
   sessionCwd?: string;
   primaryUrl?: string;
+  /** Primary only (`PICKY_AGENTD_HOST_URL`, see host/environment.ts): the Host's session URL, published in the connection file. */
+  hostUrl?: string;
   /** Primary only (`PICKY_AGENTD_LIVE_CHILD_SESSION_IDS`, see host/environment.ts): sessions a live child owns, left alone at load. */
   liveChildSessionIds?: ReadonlySet<string>;
 }
@@ -142,8 +144,14 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     sessionId,
     sessionCwd,
     primaryUrl: env.PICKY_AGENTD_PRIMARY_URL?.trim() || undefined,
+    hostUrl: primaryOnlyValue(mode, env[HOST_URL_ENV]),
     liveChildSessionIds: mode === "primary" ? parseLiveChildSessionIds(env[LIVE_CHILD_SESSION_IDS_ENV]) : undefined,
   };
+}
+
+/** A value only the primary reads (a child ignores it, as it ignores a list of live children). Blank is unset. */
+function primaryOnlyValue(mode: AgentdMode, value: string | undefined): string | undefined {
+  return mode === "primary" ? value?.trim() || undefined : undefined;
 }
 
 function parseLiveChildSessionIds(value: string | undefined): ReadonlySet<string> | undefined {

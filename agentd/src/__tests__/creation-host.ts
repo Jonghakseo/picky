@@ -3,6 +3,11 @@
  * `pickleCreationRequested` events, and answers each with `completePickleCreation`. By default it creates the Pickle on the
  * supervisor the test already has, the way a child daemon would on its own supervisor, so a test can keep asserting on the
  * session that results. The real Host is covered by the Host's own tests.
+ *
+ * Such a session is held by the primary, as the 8 older flat Pickles are, which is not where a new Pickle lives: it lives in a child
+ * the primary does not know. A test that uses this default therefore says nothing about asking the right daemon about a Pickle
+ * (`picky pickle-create --wait` once passed here while it failed for every real Pickle). The CLI against a real Host and child is
+ * in `host/pickle-creation-e2e.test.ts`.
  */
 import { once } from "node:events";
 import WebSocket from "ws";

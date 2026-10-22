@@ -60,11 +60,14 @@ const pickleAgentSettings: PrimaryClientLink = new PrimaryClientLink({
   createPickle: (request) => pickleCreator.create(request),
 });
 let server: HostServer | undefined;
+/** Known once the Host listens, which is before it starts a primary. */
+let hostUrl: string | undefined;
 let sessions: SessionEndpoint | undefined;
 let lifecycle: ChildLifecycle | undefined;
 const supervisor: HostSupervisor = new HostSupervisor({
   launcher: new NodeDaemonLauncher(daemonEntry),
   baseEnvironment: env,
+  hostUrl: () => hostUrl,
   persist: (state) => registry.write(state),
   announcePrimaryReady: (port) => writeHostStdout(`picky-agentd listening on 127.0.0.1:${port}`),
   log: logHost,
@@ -137,6 +140,7 @@ const parentWatcher = startParentExitWatcher({
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void shutdown());
 
 const boundPort = await server.start();
+hostUrl = `ws://127.0.0.1:${boundPort}`;
 logHost("startup", { port: boundPort, parentPid, appSupportDir });
 // The app reads this line to learn where to reach the Host; the primary's own listening line follows.
 writeHostStdout(`picky-host listening on 127.0.0.1:${boundPort}`);

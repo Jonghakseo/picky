@@ -328,7 +328,7 @@ describe("picky CLI against a real agentd server", () => {
     });
   });
 
-  it("waits for the terminal pickleSessionUpdated reply after creating a Pickle", async () => {
+  it("waits for the terminal pickleSessionUpdated reply of a Pickle the primary holds", async () => {
     // The CLI never subscribes to session projection; `--wait` relies on the
     // daemon answering `awaitPickleSessionTerminal` once the session finishes.
     type ServerSend = {
@@ -362,7 +362,7 @@ describe("picky CLI against a real agentd server", () => {
     expect(sentTypes.some((type) => type.startsWith("sessionProjection") || type === "sessionUpdated" || type === "sessionMetaUpdated")).toBe(false);
   });
 
-  it("waits through blocked and resumed Pickle states before printing the final answer", async () => {
+  it("waits through blocked and resumed states of a Pickle the primary holds before printing the final answer", async () => {
     type ServerDispatch = {
       dispatchCommand(socket: WebSocket, command: { type: string; sessionId?: string }): Promise<void>;
     };

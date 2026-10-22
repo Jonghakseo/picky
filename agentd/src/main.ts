@@ -110,6 +110,7 @@ function connectionInfoPublisher(port: number): ConnectionInfoPublisher {
   return new ConnectionInfoPublisher(config.appSupportDir, () => ({
     protocolVersion: PROTOCOL_VERSION,
     url: `ws://127.0.0.1:${port}`,
+    ...(config.hostUrl ? { hostUrl: config.hostUrl } : {}),
     token: config.token,
     port,
     pid: process.pid,

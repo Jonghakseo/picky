@@ -1,0 +1,7 @@
+{
+  "id": "cmd-snooze-alarm",
+  "protocolVersion": "2026-08-25",
+  "type": "snoozeAlarm",
+  "alarmId": "alarm-1a2b3c4d",
+  "minutes": 5
+}

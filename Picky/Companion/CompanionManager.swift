@@ -67,6 +67,8 @@ final class CompanionManager: ObservableObject {
     /// Observe it directly from views.
     let mainActivity = PickyMainAgentActivityStore()
     let mainTasks = PickyMainTaskStore()
+    /// Alarms set with `picky alarm-add`; the HUD shows the ringing and missed ones.
+    let alarms = PickyAlarmStore()
     @Published private(set) var isSendingDirectMessage = false
     @Published private(set) var isResettingMainAgentSession = false
     @Published private(set) var directMessageError: String?
@@ -274,6 +276,14 @@ final class CompanionManager: ObservableObject {
         }
         self.mainTasks.send = { [weak self] command in try await self?.agentClient.sendAwaitingError(command, timeout: 1.0) ?? nil }
         self.quickInputPanelManager.attachMainTasks(mainTasks)
+        self.alarms.send = { [weak self] command in try await self?.agentClient.sendAwaitingError(command, timeout: 2.0) ?? nil }
+        self.alarms.onRing = { [weak self] alarm, isReminder in
+            guard let self else { return }
+            // The chime always plays; the message is said once, and only when it interrupts nothing.
+            PickyAlarmRingPresenter.present(alarm, isReminder: isReminder,
+                isIdle: voiceState == .idle && pendingAgentResponseStartedAt == nil && !shouldSuppressSpokenAudioForVoiceInput,
+                say: ttsPlaybackEnabled ? { self.speakSystemMessage($0) } : { self.reduceVoiceInteraction(.textReply(text: $0)); self.scheduleTransientHideIfNeeded() })
+        }
         self.inkCaptureCoordinator.onStateChange = { [weak self] state in
             // Capture commands and the CGEvent tap both run on the main run loop.
             MainActor.assumeIsolated {
@@ -2152,6 +2162,8 @@ final class CompanionManager: ObservableObject {
         case .mainExtensionUiCancelled(let requestId):
             mainActivity.clearPendingQuestion(id: requestId)
         case .mainTasksUpdated(let snapshot): mainTasks.apply(snapshot)
+        case .alarmsUpdated(let list): alarms.apply(list)
+        case .alarmCommandResult: break
         case .pointerOverlayRequested(let request):
             applyPointerOverlayRequest(request)
         case .annotationOverlayRequested(let request):

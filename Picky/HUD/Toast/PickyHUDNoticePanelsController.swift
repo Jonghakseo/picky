@@ -3,12 +3,14 @@
 //  Picky
 //
 //  Owns the HUD's notice panels that are not tied to a single session card:
-//  the transient session-action error toast and the persistent daemon health
-//  panel. The overlay manager forwards visibility, screen, and teardown events;
-//  this type decides which display shows what.
+//  the transient session-action error toast, the persistent daemon health
+//  panel, and the card of a ringing or missed alarm. The overlay manager
+//  forwards visibility, screen, and teardown events; this type decides which
+//  display shows what.
 //
 
 import AppKit
+import Combine
 import SwiftUI
 
 /// Which displays carry notices. A failed daemon or action must reach the user
@@ -52,6 +54,14 @@ final class PickyHUDNoticePanelsController {
         let onShowHealthDetails: () -> Void
     }
 
+    /// What the alarm card needs from the HUD, set by `attachAlarms`.
+    struct AlarmHooks {
+        let store: PickyAlarmStore
+        /// The display's HUD panel frame while it shows the dock, nil while hidden or minimized.
+        let hudPanelFrame: (CGDirectDisplayID) -> CGRect?
+        let dockSide: (CGDirectDisplayID) -> PickyHUDDockSide
+    }
+
     static let errorToastDurationNanoseconds = PickyHUDArchiveUndoToastPolicy.durationNanoseconds
     static let errorToastContentWidth: CGFloat = 308
     static let errorToastInset: CGFloat = 16
@@ -69,6 +79,14 @@ final class PickyHUDNoticePanelsController {
     /// The presentation the user closed. A different presentation (new cause,
     /// restarting after failure) shows again; the Hub card keeps showing it.
     private var dismissedHealthPresentation: PickyDaemonHealthPresentation?
+    private var alarmPanelsByDisplayID: [CGDirectDisplayID: PickyHUDPanel] = [:]
+    /// Ringing and missed alarms, oldest first. The card shows the first.
+    private var activeAlarms: [PickyAlarm] = []
+    /// Dock rail frames in each HUD root's SwiftUI space, as the HUD reports them.
+    private var dockRailFramesByDisplayID: [CGDirectDisplayID: CGRect] = [:]
+    private var alarmHooks: AlarmHooks?
+    private var alarmsCancellable: AnyCancellable?
+    private var hudFrameObservers: [NSObjectProtocol] = []
 
     init(environment: Environment) {
         self.environment = environment
@@ -182,6 +200,108 @@ final class PickyHUDNoticePanelsController {
         sync()
     }
 
+    // MARK: - Alarm panel
+
+    /// Shows the store's ringing or missed alarm next to the dock until the user acts on it.
+    func attachAlarms(_ hooks: AlarmHooks) {
+        alarmHooks = hooks
+        // The store refuses a second click while one is in flight, so the card never rebuilds for it.
+        alarmsCancellable = hooks.store.$alarms
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] alarms in self?.setAlarms(alarms.filter { $0.state == .ringing || $0.state == .missed }) }
+        // The card follows the dock when its panel moves (a dock drag) or resizes.
+        guard hudFrameObservers.isEmpty else { return }
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            hudFrameObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    guard let self, !self.activeAlarms.isEmpty,
+                          let window = notification.object as? NSWindow,
+                          !self.alarmPanelsByDisplayID.values.contains(where: { $0 === window })
+                    else { return }
+                    self.positionAlarmPanels()
+                }
+            })
+        }
+    }
+
+    func setDockRailFrame(_ frame: CGRect, displayID: CGDirectDisplayID) {
+        let next = frame.isEmpty ? nil : frame
+        guard dockRailFramesByDisplayID[displayID] != next else { return }
+        dockRailFramesByDisplayID[displayID] = next
+        if !activeAlarms.isEmpty { positionAlarmPanels() }
+    }
+
+    private func dockRailScreenFrame(displayID: CGDirectDisplayID) -> CGRect? {
+        guard environment.isDockVisible(displayID),
+              let railFrame = dockRailFramesByDisplayID[displayID],
+              let panelFrame = alarmHooks?.hudPanelFrame(displayID)
+        else { return nil }
+        return PickyHUDInkPassThroughPolicy.screenRects(swiftUIFrames: [railFrame], panelFrame: panelFrame).first
+    }
+
+    private func performAlarmAction(alarmID: String, action: PickyHUDAlarmPanelAction) {
+        guard let store = alarmHooks?.store else { return }
+        Task { @MainActor in
+            switch action {
+            case .snooze: await store.snooze(id: alarmID)
+            case .dismiss: await store.dismiss(id: alarmID)
+            }
+        }
+    }
+
+    func setAlarms(_ alarms: [PickyAlarm]) {
+        guard alarms != activeAlarms else { return }
+        activeAlarms = alarms
+        rebuildAlarmPanels()
+    }
+
+    private func rebuildAlarmPanels() {
+        for panel in alarmPanelsByDisplayID.values {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+        alarmPanelsByDisplayID.removeAll()
+        guard let alarm = activeAlarms.first else { return }
+        for displayID in noticeDisplayIDs() {
+            let panel = PickyHUDArchiveUndoToastPanelFactory.makePanel()
+            let content = PickyHUDAlarmPanelRoot(
+                alarm: alarm,
+                othersCount: activeAlarms.count - 1,
+                onAction: { [weak self] in self?.performAlarmAction(alarmID: alarm.id, action: $0) }
+            )
+            let hostingView = environment.makeHostingView(AnyView(content))
+            let size = CGSize(width: PickyHUDAlarmPanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
+            hostingView.frame = NSRect(origin: .zero, size: size)
+            hostingView.autoresizingMask = [.width, .height]
+            panel.contentView = hostingView
+            alarmPanelsByDisplayID[displayID] = panel
+        }
+        positionAlarmPanels()
+    }
+
+    private func positionAlarmPanels() {
+        if !activeAlarms.isEmpty, Set(alarmPanelsByDisplayID.keys) != Set(noticeDisplayIDs()) {
+            rebuildAlarmPanels()
+            return
+        }
+        for (displayID, panel) in alarmPanelsByDisplayID {
+            guard let screen = environment.screen(displayID) else { continue }
+            let railFrame = dockRailScreenFrame(displayID: displayID)
+            // In the corner it goes below the daemon notice instead of covering it.
+            let healthHeight = healthPanelsByDisplayID[displayID].flatMap { $0.isVisible ? $0.frame.height : nil } ?? 0
+            let frame = PickyHUDAlarmPanelLayout.panelFrame(
+                railFrame: railFrame,
+                dockSide: alarmHooks?.dockSide(displayID) ?? .right,
+                visibleFrame: screen.visibleFrame,
+                panelSize: panel.contentView?.frame.size ?? panel.frame.size,
+                cornerTopOffset: healthHeight
+            )
+            if panel.frame.integral != frame.integral { panel.setFrame(frame, display: true) }
+            Self.claimOnlyVisibleChrome(of: panel, inset: PickyHUDAlarmPanelPolicy.inset)
+            panel.orderFrontRegardless()
+        }
+    }
+
     // MARK: - Overlay manager hooks
 
     /// Repositions panels and follows dock visibility. Drops panels for displays that went away.
@@ -216,6 +336,7 @@ final class PickyHUDNoticePanelsController {
             Self.claimOnlyVisibleChrome(of: panel, inset: PickyHUDDaemonHealthPanelPolicy.inset)
             if notice.contains(displayID) { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
         }
+        positionAlarmPanels()
     }
 
     func tearDown() {
@@ -230,12 +351,18 @@ final class PickyHUDNoticePanelsController {
             panel.contentView = nil
         }
         healthPanelsByDisplayID.removeAll()
+        for panel in alarmPanelsByDisplayID.values {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+        alarmPanelsByDisplayID.removeAll()
     }
 
     /// Notice panels are sized to their visible chrome, so the window frame is the content bound.
     func contains(_ screenPoint: CGPoint) -> Bool {
         errorToastsByDisplayID.values.contains { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) }
             || healthPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
+            || alarmPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
     }
 
     private func noticeDisplayIDs() -> [CGDirectDisplayID] {

@@ -1,0 +1,6 @@
+{
+  "id": "cmd-remove-alarm",
+  "protocolVersion": "2026-08-25",
+  "type": "removeAlarm",
+  "alarmId": "alarm-1a2b3c4d"
+}

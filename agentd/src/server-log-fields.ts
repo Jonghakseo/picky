@@ -176,6 +176,15 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, tiers: Object.keys(command.taskModelPresets).length };
     case "getMainTaskModelPresets":
       return { commandId: command.id, type: command.type };
+    // Alarm messages are the user's words; log only ids and times.
+    case "addAlarm":
+      return { commandId: command.id, type: command.type, fireAt: command.fireAt, messageChars: command.message.length, labeled: command.label ? 1 : 0 };
+    case "listAlarms":
+      return { commandId: command.id, type: command.type };
+    case "removeAlarm":
+      return { commandId: command.id, type: command.type, alarmId: command.alarmId };
+    case "snoozeAlarm":
+      return { commandId: command.id, type: command.type, alarmId: command.alarmId, minutes: command.minutes };
     case "getHubStatistics":
     case "resetHubStatistics":
     case "configureHubStatistics":
@@ -246,10 +255,10 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
     case "usageLimitsResult":
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
-    case "mainTasksUpdated":
-      return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
+    case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainTaskModelPresets":
       return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
+    case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };
     case "mcpServerList": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, servers: event.servers.length, configErrors: event.configErrors.length };
     case "mcpServerOperationCompleted":
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, name: event.name, ok: event.ok ? 1 : 0, errorCode: event.errorCode };

@@ -1,0 +1,8 @@
+{
+  "id": "cmd-add-alarm",
+  "protocolVersion": "2026-08-25",
+  "type": "addAlarm",
+  "fireAt": "2026-10-23T09:20:00.000Z",
+  "message": "퇴근 10분 전이에요",
+  "label": "퇴근"
+}

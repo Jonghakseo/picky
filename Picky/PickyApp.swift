@@ -511,6 +511,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         if !Self.isRunningUnitTests {
             startUsageLimits(hubWindowController: hubWindowController)
             wireDaemonHealth()
+            hudOverlayManager.attachAlarms(companionManager.alarms)
         }
         companionManager.start()
         // Setup can resume, but launch never replays an unfinished request.

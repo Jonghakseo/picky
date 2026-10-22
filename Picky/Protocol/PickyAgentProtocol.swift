@@ -96,8 +96,8 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var action: PickyCommandAction?
     /// `controlMainTask` / `resolveMainDelegation` targets. See PickyMainTaskProtocol.swift.
     var taskId: String?, decisionId: String?, choice: PickyMainDelegationChoice?
-    /// `setMainTaskModelPresets` payload.
-    var taskModelPresets: PickyMainTaskModelPresets?
+    /// `setMainTaskModelPresets` payload; `removeAlarm` / `snoozeAlarm` target and length (PickyAlarmProtocol.swift).
+    var taskModelPresets: PickyMainTaskModelPresets?, alarmId: String?, minutes: Int?
     var groupAction: PickyDockGroupManagementAction?
     var pickleAction: PickyPickleCLIAction?
     var groupId: String?
@@ -430,6 +430,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory
     case controlMainTask, resolveMainDelegation
     case setMainTaskModelPresets, getMainTaskModelPresets
+    case addAlarm, listAlarms, removeAlarm, snoozeAlarm // the app sends remove/snooze; add/list come from the CLI
     /// `picky-debug` channel. `completeDebugApp` and `publishDebugTrace` are the
     /// only two the app sends; `debugApp` and `readDebugTrace` are CLI-originated
     /// and listed so shared protocol fixtures and logs decode on both ends.
@@ -483,6 +484,7 @@ enum PickyEvent: Equatable {
     case mainTasksUpdated(PickyMainTasksSnapshot)
     /// Answer to `getMainTaskModelPresets`. `automatic` is nil until the main agent starts.
     case mainTaskModelPresets(automatic: PickyMainTaskAutomaticModels?)
+    case alarmsUpdated([PickyAlarm]), alarmCommandResult(commandId: String) // the app reads the list from `alarmsUpdated`
     case sessionRuntimeOptionsSnapshot(sessionId: String, requestId: String, models: [PickySessionRuntimeModelOption], allModels: [PickySessionRuntimeModelOption]?, globalScope: PickyRuntimeModelScope?, projectScope: PickyRuntimeModelScope?, effectiveScope: PickyRuntimeModelScope?, thinkingLevels: [PickyMainAgentThinkingLevel], currentModel: PickySessionRuntimeModelIdentity?)
     case piOAuthStatus(PickyPiOAuthStatusEvent)
     case piOAuthUrlRequested(PickyPiOAuthUrlRequestEvent)
@@ -595,6 +597,8 @@ enum PickyEvent: Equatable {
             let payload = try PickyMainAgentModelsSnapshotPayload(from: decoder)
             return .mainAgentModelsSnapshot(payload.models)
         case "mainTasksUpdated": return .mainTasksUpdated(try PickyMainTasksSnapshot(from: decoder))
+        case "alarmsUpdated": return .alarmsUpdated(try PickyAlarmsUpdatedPayload(from: decoder).alarms)
+        case "alarmCommandResult": return .alarmCommandResult(commandId: try PickyAlarmCommandResultPayload(from: decoder).commandId)
         case "mainTaskModelPresets":
             return .mainTaskModelPresets(automatic: try PickyMainTaskModelPresetsPayload(from: decoder).automatic)
         case "sessionRuntimeOptionsSnapshot":

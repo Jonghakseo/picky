@@ -1,0 +1,24 @@
+{
+  "id": "event-alarms-updated",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-23T09:20:05.000Z",
+  "type": "alarmsUpdated",
+  "alarms": [
+    {
+      "id": "alarm-1a2b3c4d",
+      "message": "퇴근 10분 전이에요",
+      "label": "퇴근",
+      "fireAt": "2026-10-23T09:20:00.000Z",
+      "state": "ringing",
+      "createdAt": "2026-10-23T05:00:00.000Z",
+      "firedAt": "2026-10-23T09:20:03.000Z"
+    },
+    {
+      "id": "alarm-5e6f7a8b",
+      "message": "약 먹을 시간이에요",
+      "fireAt": "2026-10-23T10:00:00.000Z",
+      "state": "scheduled",
+      "createdAt": "2026-10-23T05:10:00.000Z"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { SessionStore } from "../session-store.js";
+import { SESSION_ALREADY_EXISTS_MESSAGE } from "./child-lifecycle.js";
 import { contextPacket, Peer, startRealHost, type RealHost } from "./__tests__/real-host.js";
 
 let host: RealHost | undefined;
@@ -80,16 +81,26 @@ describe("creating a Pickle through the Host", () => {
     const control = await host.open("/host");
     const client = await app(host);
 
-    // The command is held for the child's start; the client goes away before the child can take it.
+    // The command is held for the child's start (generation 1); the client goes away before the child can take it.
     client.fire({ type: "createEmptyPickleSession", sessionId: "session-abandoned", context: contextPacket("context-1", host.supportDir) });
     client.close();
-    await new Promise((done) => setTimeout(done, 5_000));
 
-    expect(await runningChildren(control)).toEqual([]);
+    // The id is refused while the abandoned start is still being undone (the child starts, is stopped, its empty home goes), and
+    // only then; how long that takes depends on the machine's load, so a fixed wait would race it. It must not stay refused.
     const next = await app(host);
-    const created = await next.request({ type: "createEmptyPickleSession", sessionId: "session-abandoned", context: contextPacket("context-2", host.supportDir) }, 120_000);
+    const deadline = Date.now() + 60_000;
+    let created: Record<string, unknown> | undefined;
+    while (!created) {
+      try {
+        created = await next.request({ type: "createEmptyPickleSession", sessionId: "session-abandoned", context: contextPacket("context-2", host.supportDir) }, 120_000);
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes(SESSION_ALREADY_EXISTS_MESSAGE) || Date.now() > deadline) throw error;
+        await new Promise((done) => setTimeout(done, 250));
+      }
+    }
     expect(created.type).toBe("ack");
-    expect(await runningChildren(control)).toMatchObject([{ sessionId: "session-abandoned" }]);
+    // Only the new creation's child runs: the abandoned start's child (generation 1) is gone.
+    expect(await runningChildren(control)).toMatchObject([{ sessionId: "session-abandoned", generation: 2 }]);
   }, 300_000);
 
   it("refuses a creation for an id that already has a flat session, and starts no child", async () => {

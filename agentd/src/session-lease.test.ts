@@ -14,10 +14,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ASYNC_RESTART_SUMMARY, hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
 import { PROTOCOL_VERSION, type PickyAgentSession } from "./protocol.js";
 import { AgentdServer } from "./server.js";
-import { MockRuntime } from "./runtime/mock-runtime.js";
+import { MockRuntime, type MockRuntimeSession } from "./runtime/mock-runtime.js";
 import type { AgentRuntime, RuntimeCreateOptions, RuntimeSessionHandle } from "./runtime/types.js";
 import { ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
+import type { SessionSupervisorOptions } from "./application/session-supervisor-options.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -75,6 +76,7 @@ async function readChildFile(root: string, id: string): Promise<PickyAgentSessio
 /** A runtime that records every resume: the primary must never make one for a child session. */
 class RecordingRuntime implements AgentRuntime {
   readonly resumeCalls: Array<{ sessionFilePath: string; sessionId?: string }> = [];
+  readonly handles: MockRuntimeSession[] = [];
   private readonly mock = new MockRuntime();
 
   create(prompt: Parameters<MockRuntime["create"]>[0], options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
@@ -83,7 +85,9 @@ class RecordingRuntime implements AgentRuntime {
 
   async resume(sessionFilePath: string, options: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     this.resumeCalls.push({ sessionFilePath, ...(options.sessionId ? { sessionId: options.sessionId } : {}) });
-    return this.mock.prewarm(options);
+    const handle = await this.mock.prewarm(options);
+    this.handles.push(handle as MockRuntimeSession);
+    return handle;
   }
 }
 
@@ -118,9 +122,9 @@ async function openWire(supervisor: SessionSupervisor): Promise<{ send(command: 
 }
 
 /** A primary the Host started: it was given the list of live children (empty here). */
-async function startPrimary(root: string, store: SessionStore = new SessionStore(root)): Promise<{ supervisor: SessionSupervisor; runtime: RecordingRuntime }> {
+async function startPrimary(root: string, store: SessionStore = new SessionStore(root), options: Partial<SessionSupervisorOptions> = {}): Promise<{ supervisor: SessionSupervisor; runtime: RecordingRuntime }> {
   const runtime = new RecordingRuntime();
-  const supervisor = new SessionSupervisor(runtime, store, { liveChildSessionIds: new Set(), purgeStaleArchivedSessions: false });
+  const supervisor = new SessionSupervisor(runtime, store, { liveChildSessionIds: new Set(), purgeStaleArchivedSessions: false, ...options });
   await supervisor.load();
   return { supervisor, runtime };
 }
@@ -743,5 +747,110 @@ describe("what a lease holder does with a record command", () => {
     expect(existsSync(join(root, "sessions", "copy.json"))).toBe(false);
     expect((await new SessionStore(root).loadReadOnly("source"))?.status).toBe("completed");
     expect(copySupervisor.get("source")).toBeUndefined();
+  });
+});
+
+/**
+ * A completion is announced once, when the work ends. Loading a session that is already settled (a daemon start, a lease taken
+ * back from a child, a child loading its own session) is not a completion: the run that finished it announced it, and the app
+ * that would receive it again may have been relaunched and forgotten (docs/multi-platform-plan.md 6.7, step 2g, G1).
+ */
+describe("a restored Pickle's completion", () => {
+  const ID = "done-1";
+
+  /** A tracked Pickle that finished and whose episode settled, with both notify flags on. */
+  function settledAndNotifying(id: string = ID): PickyAgentSession {
+    return makeSession({
+      id, notifyMainOnCompletion: true, notifyMacOSOnCompletion: true, finalAnswer: "The answer", lastSummary: "The answer",
+      agentCycle: { cycleId: "cycle-1", runtimeInstanceId: "runtime-1", phase: "settled", controlGeneration: 1, outcome: "completed" },
+      asyncControl: { controlGeneration: 1, admissionState: "closed", operations: [] },
+      asyncWorkSummary: { tracking: "reconciling", activeRootCount: 0, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0,
+        workRevision: 4, canReleaseRuntime: false, episode: { id: "cycle-1", settled: true, finalizedCycleId: "cycle-1", outcome: "completed" } },
+    });
+  }
+
+  function forwarding(): { forwarded: string[]; options: Partial<SessionSupervisorOptions> } {
+    const forwarded: string[] = [];
+    return { forwarded, options: { forwardPickleCompletionToPrimary: async (request) => { forwarded.push(request.completionId); } } };
+  }
+
+  it("is not announced again when the primary starts, and the Pickle stays completed", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, settledAndNotifying());
+    const { forwarded, options } = forwarding();
+
+    const { supervisor } = await startPrimary(root, undefined, options);
+    await supervisor.drainWrites(2_000);
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(forwarded).toEqual([]);
+    expect(supervisor.get(ID)).toMatchObject({ status: "completed", lastSummary: "The answer" });
+  });
+
+  it("is not announced when the Host gives the lease back, whether or not the primary knew the Pickle", async () => {
+    const root = await tmpRoot();
+    const { forwarded, options } = forwarding();
+    const { supervisor } = await startPrimary(root, undefined, options);
+    // The child finished two Pickles (and announced them itself); one is new to the primary.
+    await childWrites(root, settledAndNotifying("unknown-to-primary"));
+    await supervisor.returnSessionLease("unknown-to-primary");
+    await childWrites(root, makeSession({ id: "known-to-primary", status: "waiting_for_input" }));
+    await supervisor.returnSessionLease("known-to-primary");
+    await supervisor.lendSessionLease("known-to-primary");
+    await childWrites(root, settledAndNotifying("known-to-primary"));
+    await supervisor.returnSessionLease("known-to-primary");
+    await supervisor.drainWrites(2_000);
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(forwarded).toEqual([]);
+    expect(supervisor.get("unknown-to-primary")?.status).toBe("completed");
+    expect(supervisor.get("known-to-primary")?.status).toBe("completed");
+  });
+
+  it("is not announced when a child daemon loads its own session", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, settledAndNotifying());
+    const { forwarded, options } = forwarding();
+    const childSupervisor = new SessionSupervisor(new RecordingRuntime(), new SessionStore(root, { scopeSessionId: ID }), { childSessionId: ID, liveChildSessionIds: new Set(), ...options });
+
+    await childSupervisor.load();
+    await childSupervisor.drainWrites(2_000);
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(forwarded).toEqual([]);
+  });
+
+  it("is announced once when the work really finishes after a restart", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, makeSession({ id: ID, status: "waiting_for_input", notifyMainOnCompletion: true }));
+    const { forwarded, options } = forwarding();
+    const runtime = new RecordingRuntime();
+    const childSupervisor = new SessionSupervisor(runtime, new SessionStore(root, { scopeSessionId: ID }), { childSessionId: ID, liveChildSessionIds: new Set(), ...options });
+    await childSupervisor.load();
+    expect(forwarded).toEqual([]);
+
+    await childSupervisor.followUp(ID, "one more check");
+    runtime.handles.at(-1)?.emit({ type: "status", status: "completed", summary: "Checked again" });
+
+    await vi.waitFor(() => expect(forwarded).toHaveLength(1), { timeout: 5_000 });
+    await new Promise((done) => setTimeout(done, 100));
+    expect(forwarded).toHaveLength(1);
+    expect(forwarded[0]).toMatch(new RegExp(`^${ID}:`));
+  });
+
+  it("is not announced for a duplicate of a settled Pickle either", async () => {
+    const root = await tmpRoot();
+    const piFile = join(root, "source.jsonl");
+    await writeFile(piFile, `${JSON.stringify({ type: "session", id: "pi-1", cwd: "/tmp/project" })}\n${JSON.stringify({ type: "message", id: "e1" })}\n`);
+    await childWrites(root, { ...settledAndNotifying("source"), logs: ["Picky handoff: investigate", `pi session: ${piFile}`] });
+    const { forwarded, options } = forwarding();
+    const copySupervisor = new SessionSupervisor(new RecordingRuntime(), new SessionStore(root, { scopeSessionId: "copy" }), { childSessionId: "copy", sessionIdFactory: () => "copy", liveChildSessionIds: new Set(), ...options });
+    await copySupervisor.load();
+
+    await copySupervisor.duplicatePickleSession("source");
+    await copySupervisor.drainWrites(2_000);
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(forwarded).toEqual([]);
   });
 });

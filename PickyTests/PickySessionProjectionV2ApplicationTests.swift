@@ -76,17 +76,22 @@ struct PickySessionProjectionV2ApplicationTests {
 
     @Test func assistantRepliesKeepExpandedGroupRowsInPersistedOrder() throws {
         let storage = PickyRegistrySessionProjectionStorage()
-        let layoutStore = V2DockLayoutStore(layout: PickyDockLayout(entries: [
+        let client = FakePickyAgentClient()
+        let host = DockHostDouble(layout: PickyDockLayout(entries: [
             .group(PickyDockGroup(id: "group", name: "Work", color: .blue,
                                   memberSessionIDs: ["older", "newer", "archived"], isCollapsed: false))
         ]))
-        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: storage, dockLayoutStore: layoutStore)
+        let layoutStore = FakeDockLayoutCopyStore()
+        let viewModel = makeViewModel(client: client, storage: storage, dockLayoutStore: layoutStore)
+        host.attach(viewModel)
+        host.install(on: client)
+        host.connect()
         apply(snapshot(sessionID: "older", title: "Older", status: .running, revision: 1), to: viewModel)
         apply(snapshot(sessionID: "newer", title: "Newer", status: .completed, revision: 1), to: viewModel)
         apply(snapshot(sessionID: "archived", title: "Archived", status: .completed, revision: 1, archived: true), to: viewModel)
         viewModel.flushDockStateForTesting()
         let persisted = viewModel.dockLayout
-        let savedCount = layoutStore.savedLayouts.count
+        let savedCount = layoutStore.mirroredLayouts.count
 
         func renderedRows() -> [String] {
             let snapshot = viewModel.dockState.snapshot
@@ -104,7 +109,8 @@ struct PickySessionProjectionV2ApplicationTests {
         // never writes the dock layout.
         #expect(renderedRows() == ["older", "newer"])
         #expect(viewModel.dockLayout == persisted)
-        #expect(layoutStore.savedLayouts.count == savedCount)
+        #expect(layoutStore.mirroredLayouts.count == savedCount)
+        #expect(host.commands.isEmpty)
 
         let unchangedSnapshot = viewModel.dockState.snapshot
         apply(transaction(sessionID: "older", baseRevision: 1, revision: 2,
@@ -195,23 +201,17 @@ struct PickySessionProjectionV2ApplicationTests {
         }
     }
 
-    @Test func acceptedPrimaryBootstrapCompletionPrunesOnlyExplicitlyRemovedMembershipAndUnblocksLoading() throws {
+    @Test func acceptedPrimaryBootstrapCompletionRemovesOnlyExplicitlyRemovedMembershipAndUnblocksLoading() throws {
         let storage = PickyRegistrySessionProjectionStorage()
         let archiveStore = V2ArchiveStore()
-        let dockLayoutStore = V2DockLayoutStore(layout: PickyDockLayout(entries: [
-            .group(PickyDockGroup(
-                id: "existing-group",
-                name: "Existing",
-                color: .blue,
-                memberSessionIDs: ["keep", "stale"]
-            ))
+        let client = FakePickyAgentClient()
+        let host = DockHostDouble(layout: PickyDockLayout(entries: [
+            .group(PickyDockGroup(id: "existing-group", name: "Existing", color: .blue, memberSessionIDs: ["keep", "stale"]))
         ]))
-        let viewModel = makeViewModel(
-            client: FakePickyAgentClient(),
-            storage: storage,
-            archiveStore: archiveStore,
-            dockLayoutStore: dockLayoutStore
-        )
+        let viewModel = makeViewModel(client: client, storage: storage, archiveStore: archiveStore)
+        host.attach(viewModel)
+        host.install(on: client)
+        host.connect()
         apply(snapshot(sessionID: "keep", title: "Keep", status: .running, revision: 1), to: viewModel)
         apply(snapshot(sessionID: "stale", title: "Stale", status: .completed, revision: 1), to: viewModel)
         viewModel.archive(sessionID: "stale")
@@ -223,11 +223,16 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(storage.session(id: "stale") == nil)
         #expect(!archiveStore.manuallyArchivedSessionIDs.contains("stale"))
         #expect(!viewModel.isLoadingInitialSessionSnapshot)
+        // The app does not edit the layout for the Host: the group is as the Host holds it until the Host says otherwise.
+        #expect(host.commands.isEmpty)
+        #expect(viewModel.dockLayout.group(withID: "existing-group")?.memberSessionIDs == ["keep", "stale"])
+        host.publish(PickyDockLayout(entries: [
+            .group(PickyDockGroup(id: "existing-group", name: "Existing", color: .blue, memberSessionIDs: ["keep"]))
+        ]))
         let survivingGroup = try #require(viewModel.dockLayout.group(withID: "existing-group"))
         #expect(survivingGroup.name == "Existing")
         #expect(survivingGroup.color == .blue)
         #expect(survivingGroup.memberSessionIDs == ["keep"])
-        #expect(dockLayoutStore.savedLayouts.last?.group(withID: "existing-group") == survivingGroup)
     }
 
     @Test func authoritativeBootstrapRemovalPublishesMonotonicHUDRemovalEvent() throws {
@@ -257,70 +262,70 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(!viewModel.isLoadingInitialSessionSnapshot)
     }
 
-    @Test func sequentialV2BootstrapPreservesPersistedGroupMembersNotYetProjected() throws {
-        let dockLayoutStore = V2DockLayoutStore(layout: PickyDockLayout(entries: [
-            .group(PickyDockGroup(
-                id: "existing-group",
-                name: "Existing",
-                color: .blue,
-                memberSessionIDs: ["session-a", "session-b"]
-            ))
+    @Test func sequentialV2BootstrapKeepsGroupMembersNotYetProjectedAndWritesNothing() throws {
+        let client = FakePickyAgentClient()
+        let host = DockHostDouble(layout: PickyDockLayout(entries: [
+            .group(PickyDockGroup(id: "existing-group", name: "Existing", color: .blue, memberSessionIDs: ["session-a", "session-b"]))
         ]))
-        let viewModel = makeViewModel(
-            client: FakePickyAgentClient(),
-            storage: PickyRegistrySessionProjectionStorage(),
-            dockLayoutStore: dockLayoutStore
-        )
+        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage())
+        host.attach(viewModel)
+        host.install(on: client)
+        host.connect()
 
         apply(snapshot(sessionID: "session-a", title: "A", status: .running, revision: 1), to: viewModel)
-        #expect(dockLayoutStore.savedLayouts.isEmpty)
+        #expect(host.commands.isEmpty)
 
         apply(snapshot(sessionID: "session-b", title: "B", status: .running, revision: 1), to: viewModel)
-        #expect(dockLayoutStore.savedLayouts.isEmpty)
+        #expect(host.commands.isEmpty)
 
         #expect(viewModel.dockLayout.group(withID: "existing-group")?.memberSessionIDs == ["session-a", "session-b"])
         #expect(viewModel.dockLayout.container(forSessionID: "session-a") == .group(id: "existing-group", memberIndex: 0))
         #expect(viewModel.dockLayout.container(forSessionID: "session-b") == .group(id: "existing-group", memberIndex: 1))
     }
 
-    @Test func pendingExactGroupAssignmentDrainsWhenV2BootstrapAdmitsSession() throws {
-        let dockLayoutStore = V2DockLayoutStore(layout: PickyDockLayout(entries: [
-            .group(PickyDockGroup(id: "target-group", name: "Target", color: .teal, memberSessionIDs: []))
-        ]))
-        let viewModel = makeViewModel(
-            client: FakePickyAgentClient(),
-            storage: PickyRegistrySessionProjectionStorage(),
-            dockLayoutStore: dockLayoutStore
-        )
+    @Test func pendingExactGroupAssignmentIsSentWhenTheHostsSnapshotShowsTheSession() async throws {
+        let client = FakePickyAgentClient()
+        let target = PickyDockGroup(id: "target-group", name: "Target", color: .teal, memberSessionIDs: [])
+        var joined = target
+        joined.memberSessionIDs = ["new-pickle"]
+        let host = DockHostDouble(layout: PickyDockLayout(entries: [.group(target)]))
+        host.reply = { command in command.type == .addDockGroupMembers ? .layout(PickyDockLayout(entries: [.group(joined)])) : .silence }
+        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage())
+        host.attach(viewModel)
+        host.install(on: client)
+        host.connect()
 
         viewModel.assignSessionToDockGroup(sessionID: "new-pickle", groupID: "target-group")
         apply(snapshot(sessionID: "new-pickle", title: "New Pickle", status: .running, revision: 1), to: viewModel)
+        // The projection alone is not a trigger: the Host has not put the Pickle in its layout yet.
+        #expect(host.commands.isEmpty)
+        viewModel.flushDockStateForTesting()
+        #expect(viewModel.dockState.snapshot.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"])
 
-        #expect(viewModel.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"])
+        host.publish(PickyDockLayout(entries: [.group(target), .session(id: "new-pickle")]))
+        await waitUntil { viewModel.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"] }
+
+        #expect(host.commands.map(\.type) == [.addDockGroupMembers])
         #expect(viewModel.dockLayout.container(forSessionID: "new-pickle") == .group(id: "target-group", memberIndex: 0))
-        #expect(dockLayoutStore.savedLayouts.last == viewModel.dockLayout)
     }
 
-    @Test func v2BootstrapAdmitsSessionBeforeExactGroupAssignment() throws {
-        let dockLayoutStore = V2DockLayoutStore(layout: PickyDockLayout(entries: [
-            .group(PickyDockGroup(id: "target-group", name: "Target", color: .teal, memberSessionIDs: []))
-        ]))
-        let viewModel = makeViewModel(
-            client: FakePickyAgentClient(),
-            storage: PickyRegistrySessionProjectionStorage(),
-            dockLayoutStore: dockLayoutStore
-        )
-
+    @Test func aSessionTheHostAlreadyHoldsIsAssignedToItsGroupAtOnce() async throws {
+        let client = FakePickyAgentClient()
+        let target = PickyDockGroup(id: "target-group", name: "Target", color: .teal, memberSessionIDs: [])
+        var joined = target
+        joined.memberSessionIDs = ["new-pickle"]
+        let host = DockHostDouble(layout: PickyDockLayout(entries: [.group(target), .session(id: "new-pickle")]))
+        host.reply = { command in command.type == .addDockGroupMembers ? .layout(PickyDockLayout(entries: [.group(joined)])) : .silence }
+        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage())
+        host.attach(viewModel)
+        host.install(on: client)
+        host.connect()
         apply(snapshot(sessionID: "new-pickle", title: "New Pickle", status: .running, revision: 1), to: viewModel)
 
-        #expect(viewModel.dockLayout.allKnownSessionIDs.contains("new-pickle"))
-        #expect(dockLayoutStore.savedLayouts.last == viewModel.dockLayout)
-
         viewModel.assignSessionToDockGroup(sessionID: "new-pickle", groupID: "target-group")
+        await waitUntil { viewModel.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"] }
 
-        #expect(viewModel.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"])
         #expect(viewModel.dockLayout.container(forSessionID: "new-pickle") == .group(id: "target-group", memberIndex: 0))
-        #expect(dockLayoutStore.savedLayouts.last == viewModel.dockLayout)
     }
 
     @Test func archiveTransactionRemovesSessionFromDockWithoutWaitingForAnotherActivePublication() throws {
@@ -1649,30 +1654,9 @@ private final class V2SelectionStore: PickySessionSelectionStoring {
     func setScreenContextTarget(sessionID: String?, sticky: Bool) { screenContextTargetSessionID = sessionID; screenContextTargetSticky = sticky }
 }
 private final class V2ArchiveStore: PickySessionArchiveStoring { var archivedSessionIDs = Set<String>(); var manuallyArchivedSessionIDs = Set<String>() }
-private final class V2ManualOrderStore: PickySessionManualOrderStoring { var manualOrder: [String] = []; var isLegacyManualOrderReplayPending = false }
+private final class V2ManualOrderStore: PickySessionManualOrderStoring { var manualOrder: [String] = [] }
 private final class V2ComposerDraftStore: PickyComposerDraftStoring { func draft(for _: String) -> String? { nil }; func setDraft(_: String?, for _: String) {}; func prune(knownSessionIDs _: Set<String>) {} }
 private final class V2AttachmentDraftStore: PickyComposerAttachmentDraftStoring { func attachmentPaths(for _: String) -> [String] { [] }; func setAttachmentPaths(_: [String], for _: String) {}; func prune(knownSessionIDs _: Set<String>) {} }
-
-@MainActor
-private final class V2DockLayoutStore: PickyDockLayoutStoring {
-    private var layout: PickyDockLayout
-    private(set) var savedLayouts: [PickyDockLayout] = []
-
-    init(layout: PickyDockLayout = .empty) {
-        self.layout = layout
-    }
-
-    func load() -> PickyDockLayout { layout }
-
-    func enqueueSave(
-        _ layout: PickyDockLayout,
-        completion: @escaping @MainActor (Result<Void, Error>) -> Void
-    ) {
-        self.layout = layout
-        savedLayouts.append(layout)
-        completion(.success(()))
-    }
-}
 
 private extension PickyProjectionSectionState {
     var loadedValue: Value? { if case .loaded(let value) = self { value } else { nil } }

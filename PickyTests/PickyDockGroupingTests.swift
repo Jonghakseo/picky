@@ -2,185 +2,16 @@
 //  PickyDockGroupingTests.swift
 //  PickyTests
 //
-//  Coverage for the persisted dock-layout model and the
-//  layout-to-render projection that drives the Pickle dock rail with
-//  user-created groups.
+//  Coverage for the layout-to-render projection that drives the Pickle dock rail with
+//  user-created groups, and for the drop resolver. The rules that change the layout
+//  live in the Host (agentd/src/host/dock-layout-policy.test.ts); the index-to-anchor
+//  translation and the drag preview are pinned in PickyDockMoveFixturesTests.
 //
 
 import XCTest
 @testable import Picky
 
 final class PickyDockGroupingTests: XCTestCase {
-
-    // MARK: - Layout mutations
-
-    func testAppendNewSessionIsIdempotent() {
-        var layout = PickyDockLayout.empty
-        XCTAssertTrue(layout.appendNewSessionIfMissing("a"))
-        XCTAssertTrue(layout.appendNewSessionIfMissing("b"))
-        XCTAssertFalse(layout.appendNewSessionIfMissing("a"))
-        XCTAssertEqual(layout.entries.count, 2)
-    }
-
-    func testPruneUnknownDropsTopLevelAndGroupMembers() {
-        var layout = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g1", name: "G", color: .teal, memberSessionIDs: ["b", "c"])),
-            .session(id: "d")
-        ])
-        let changed = layout.pruneUnknownSessions(universe: ["a", "b"])
-        XCTAssertTrue(changed)
-        // a remains (top-level); g1 keeps only b; d removed entirely.
-        XCTAssertEqual(layout.entries.count, 2)
-        guard case .group(let g) = layout.entries[1] else {
-            return XCTFail("expected group entry retained")
-        }
-        XCTAssertEqual(g.memberSessionIDs, ["b"])
-    }
-
-    func testPruneRetainsArchivedGroupMembersButStillDropsTopLevelAndUnknown() {
-        var layout = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .session(id: "archivedTop"),
-            .group(PickyDockGroup(id: "g1", name: "G", color: .teal, memberSessionIDs: ["b", "archivedMember", "gone"]))
-        ])
-        let changed = layout.pruneUnknownSessions(
-            universe: ["a", "b"],
-            retainedGroupMemberIDs: ["archivedMember", "archivedTop"]
-        )
-        XCTAssertTrue(changed)
-        // Top-level retention does not apply: archivedTop is dropped because
-        // the active universe no longer contains it.
-        XCTAssertEqual(layout.entries.count, 2)
-        // "gone" (neither active nor retained) is pruned; "archivedMember" is
-        // kept so an archived Pickle restores back into its group.
-        guard case .group(let g) = layout.entries[1] else {
-            return XCTFail("expected group entry retained")
-        }
-        XCTAssertEqual(g.memberSessionIDs, ["b", "archivedMember"])
-    }
-
-    func testMoveSessionAcrossContainersIsAtomic() {
-        var layout = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g1", name: "G", color: .blue, memberSessionIDs: ["b"])),
-            .session(id: "c")
-        ])
-        layout.move(session: "a", to: .group(id: "g1", memberIndex: 0))
-        XCTAssertNil(layout.container(forSessionID: "a").flatMap { container -> Int? in
-            if case .topLevel = container { return 1 }
-            return nil
-        })
-        guard case .group(let g) = layout.entries.first(where: {
-            if case .group = $0 { return true }
-            return false
-        }) else { return XCTFail("group missing") }
-        XCTAssertEqual(g.memberSessionIDs, ["a", "b"])
-    }
-
-    func testMoveWithinSameTopLevelLandsOnRequestedSlot() {
-        var layout = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .session(id: "b"),
-            .session(id: "c")
-        ])
-        // Drag UX: `target` is the desired *final* position. From idx 0 to
-        // idx 1 should produce [b, a, c]; from idx 0 to idx 2 should
-        // produce [b, c, a].
-        layout.move(session: "a", to: .topLevel(index: 1))
-        var ids: [String] = layout.entries.compactMap {
-            if case .session(let id) = $0 { return id }
-            return nil
-        }
-        XCTAssertEqual(ids, ["b", "a", "c"])
-
-        layout = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .session(id: "b"),
-            .session(id: "c")
-        ])
-        layout.move(session: "a", to: .topLevel(index: 2))
-        ids = layout.entries.compactMap {
-            if case .session(let id) = $0 { return id }
-            return nil
-        }
-        XCTAssertEqual(ids, ["b", "c", "a"])
-    }
-
-    func testMoveSessionUpwardLandsOnRequestedSlot() {
-        var layout = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .session(id: "b"),
-            .session(id: "c")
-        ])
-        layout.move(session: "c", to: .topLevel(index: 0))
-        let ids: [String] = layout.entries.compactMap {
-            if case .session(let id) = $0 { return id }
-            return nil
-        }
-        XCTAssertEqual(ids, ["c", "a", "b"])
-    }
-
-    func testUngroupKeepsMembersInOriginalSlot() {
-        var layout = PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g1", name: "G", color: .pink, memberSessionIDs: ["b", "c"])),
-            .session(id: "d")
-        ])
-        let removed = layout.removeGroup(id: "g1", keepMembers: true)
-        XCTAssertEqual(removed, [])
-        let ids: [String] = layout.entries.compactMap {
-            if case .session(let id) = $0 { return id }
-            return nil
-        }
-        XCTAssertEqual(ids, ["a", "b", "c", "d"])
-    }
-
-    func testMoveGroupLandsOnRequestedSlot() {
-        var layout = PickyDockLayout(entries: [
-            .group(PickyDockGroup(id: "g1", name: "A", color: .teal, memberSessionIDs: ["s1"])),
-            .session(id: "s2"),
-            .session(id: "s3"),
-            .group(PickyDockGroup(id: "g4", name: "D", color: .pink, memberSessionIDs: ["s4"]))
-        ])
-        // Header drag UX: target = final position. Move g1 from idx 0 to
-        // idx 2 should put g1 between s3 and g4 in the final array.
-        layout.moveGroup(id: "g1", toTopLevelIndex: 2)
-        let kinds: [String] = layout.entries.map {
-            switch $0 {
-            case .session(let id): return "session:\(id)"
-            case .group(let g): return "group:\(g.id)"
-            }
-        }
-        XCTAssertEqual(kinds, ["session:s2", "session:s3", "group:g1", "group:g4"])
-    }
-
-    func testMoveGroupUpwardKeepsTargetIndex() {
-        var layout = PickyDockLayout(entries: [
-            .session(id: "s1"),
-            .session(id: "s2"),
-            .group(PickyDockGroup(id: "g3", name: "C", color: .blue, memberSessionIDs: ["s3"])),
-            .session(id: "s4")
-        ])
-        // Move g3 upward to position 0 (top of dock).
-        layout.moveGroup(id: "g3", toTopLevelIndex: 0)
-        let kinds: [String] = layout.entries.map {
-            switch $0 {
-            case .session(let id): return "session:\(id)"
-            case .group(let g): return "group:\(g.id)"
-            }
-        }
-        XCTAssertEqual(kinds, ["group:g3", "session:s1", "session:s2", "session:s4"])
-    }
-
-    func testDeleteGroupReturnsMemberIDsForArchive() {
-        var layout = PickyDockLayout(entries: [
-            .group(PickyDockGroup(id: "g1", name: "G", color: .red, memberSessionIDs: ["b", "c"]))
-        ])
-        let archived = layout.removeGroup(id: "g1", keepMembers: false)
-        XCTAssertEqual(archived, ["b", "c"])
-        XCTAssertTrue(layout.entries.isEmpty)
-    }
 
     // MARK: - Projection
 
@@ -273,13 +104,13 @@ final class PickyDockGroupingTests: XCTestCase {
     }
 
     func testRenderItemsHaveStableIdentityAcrossTopLevelReorder() {
-        var layout = PickyDockLayout(entries: [
+        let layout = PickyDockLayout(entries: [
             .session(id: "s1"),
             .group(PickyDockGroup(id: "g1", memberSessionIDs: ["s2"]))
         ])
         let before = PickyDockProjector.project(layout: layout, visibleSessionIDs: ["s1", "s2"])
-        layout.moveGroup(id: "g1", toTopLevelIndex: 0)
-        let after = PickyDockProjector.project(layout: layout, visibleSessionIDs: ["s1", "s2"])
+        let reordered = PickyHUDDockRenderPolicy.groupPreviewLayout(layout: layout, draggedGroupID: "g1", toTopLevelIndex: 0)
+        let after = PickyDockProjector.project(layout: reordered, visibleSessionIDs: ["s1", "s2"])
 
         XCTAssertEqual(before.items.map(\.stableID), ["session:s1", "group:g1"])
         XCTAssertEqual(after.items.map(\.stableID), ["group:g1", "session:s1"])
@@ -287,14 +118,14 @@ final class PickyDockGroupingTests: XCTestCase {
     }
 
     func testCycleOrderChangesWhenTopLevelDockOrderIsReordered() {
-        var layout = PickyDockLayout(entries: [
+        let layout = PickyDockLayout(entries: [
             .group(PickyDockGroup(id: "g", memberSessionIDs: ["b", "a"])),
             .session(id: "c")
         ])
         let activeSessionIDs = ["a", "b", "c", "new"]
         let before = PickyDockProjector.cycleSessionIDs(layout: layout, activeSessionIDs: activeSessionIDs)
-        layout.moveGroup(id: "g", toTopLevelIndex: 1)
-        let after = PickyDockProjector.cycleSessionIDs(layout: layout, activeSessionIDs: activeSessionIDs)
+        let reordered = PickyHUDDockRenderPolicy.groupPreviewLayout(layout: layout, draggedGroupID: "g", toTopLevelIndex: 1)
+        let after = PickyDockProjector.cycleSessionIDs(layout: reordered, activeSessionIDs: activeSessionIDs)
 
         XCTAssertEqual(before, ["b", "a", "c", "new"])
         XCTAssertEqual(after, ["c", "b", "a", "new"])
@@ -320,12 +151,17 @@ final class PickyDockGroupingTests: XCTestCase {
             activeSessionIDs: activeIDs
         )
         XCTAssertEqual(insertionIndex, memberIDs.count)
-        var layout = PickyDockLayout(entries: [
+        let layout = PickyDockLayout(entries: [
             .group(PickyDockGroup(id: "g1", memberSessionIDs: memberIDs)),
             .session(id: "loose")
         ])
-        layout.move(session: "loose", to: .group(id: "g1", memberIndex: insertionIndex))
-        XCTAssertEqual(layout.group(withID: "g1")?.memberSessionIDs, memberIDs + ["loose"])
+        // Landing after the last stored member, hidden ones included, is the end of the group for the Host too.
+        XCTAssertEqual(
+            PickyDockMoveAnchors.sessionDestination(layout: layout, sessionID: "loose", destination: .group(id: "g1", memberIndex: insertionIndex)),
+            .group(id: "g1", placement: .end)
+        )
+        let moved = PickyHUDDockRenderPolicy.placing(sessionID: "loose", at: .group(id: "g1", memberIndex: insertionIndex), in: layout)
+        XCTAssertEqual(moved.group(withID: "g1")?.memberSessionIDs, memberIDs + ["loose"])
     }
 
     // MARK: - Color defaults
@@ -344,7 +180,7 @@ final class PickyDockGroupingTests: XCTestCase {
     // MARK: - Drag drop resolution (PickyDockDropResolver)
 
     func testFolderDropUsesFullMemberIndexWhenArchivedMembersPrecedeVisibleRows() {
-        var layout = PickyDockLayout(entries: [
+        let layout = PickyDockLayout(entries: [
             .session(id: "loose"),
             .group(PickyDockGroup(id: "g", memberSessionIDs: ["archived", "active"]))
         ])
@@ -377,8 +213,8 @@ final class PickyDockGroupingTests: XCTestCase {
         )
 
         XCTAssertEqual(destination, .group(id: "g", memberIndex: 1))
-        layout.move(session: "loose", to: try! XCTUnwrap(destination))
-        XCTAssertEqual(layout.group(withID: "g")?.memberSessionIDs, ["archived", "loose", "active"])
+        let moved = PickyHUDDockRenderPolicy.placing(sessionID: "loose", at: try! XCTUnwrap(destination), in: layout)
+        XCTAssertEqual(moved.group(withID: "g")?.memberSessionIDs, ["archived", "loose", "active"])
     }
 
     func testDropInsideBottomFolderBoundsUsesTheFolderCandidate() {
@@ -477,5 +313,71 @@ final class PickyDockGroupingTests: XCTestCase {
             slotPitch: 100
         )
         XCTAssertEqual(result, .topLevel(index: 0))
+    }
+
+    // MARK: Hidden (archived) entries at the edges
+
+    /// An archived Pickle keeps its place at the top level, so the first stored entry can be one the dock does not draw.
+    /// The edge the pointer reaches is the first visible entry: here a folder, whose badge must still accept the drop.
+    func testAHiddenFirstEntryDoesNotTurnADropOnTheTopFolderIntoAnEscape() {
+        let layout = PickyDockLayout(entries: [
+            .session(id: "hidden-top"),
+            .group(PickyDockGroup(id: "g", memberSessionIDs: [])),
+            .session(id: "b")
+        ])
+        let result = PickyDockDropResolver.resolveDropContainer(
+            draggedSessionID: "b",
+            cursorAxis: 20,
+            slotCandidates: [.init(container: .topLevel(index: 2), center: 100)],
+            emptyGroupCandidates: [.init(groupID: "g", center: 0, halfExtent: 27)],
+            layout: layout,
+            slotPitch: 100,
+            visibleSessionIDs: ["b"]
+        )
+        XCTAssertEqual(result, .group(id: "g", memberIndex: 0))
+    }
+
+    func testAHiddenLastEntryDoesNotTurnADropOnTheBottomFolderIntoAnEscape() {
+        let layout = PickyDockLayout(entries: [
+            .session(id: "a"),
+            .group(PickyDockGroup(id: "g", memberSessionIDs: [])),
+            .session(id: "hidden-bottom")
+        ])
+        let result = PickyDockDropResolver.resolveDropContainer(
+            draggedSessionID: "a",
+            cursorAxis: 110,
+            slotCandidates: [.init(container: .topLevel(index: 0), center: 0)],
+            emptyGroupCandidates: [.init(groupID: "g", center: 100, halfExtent: 27)],
+            layout: layout,
+            slotPitch: 100,
+            visibleSessionIDs: ["a"]
+        )
+        XCTAssertEqual(result, .group(id: "g", memberIndex: 0))
+    }
+
+    func testEscapingPastTheVisibleEdgesStillLandsAtTheTopAndBottomOfTheLayout() {
+        let layout = PickyDockLayout(entries: [
+            .session(id: "hidden-top"),
+            .session(id: "a"),
+            .session(id: "b"),
+            .session(id: "hidden-bottom")
+        ])
+        let slots: [PickyDockDropResolver.SlotCandidate] = [
+            .init(container: .topLevel(index: 1), center: 0),
+            .init(container: .topLevel(index: 2), center: 100)
+        ]
+        func resolve(_ axis: CGFloat) -> PickyDockContainer? {
+            PickyDockDropResolver.resolveDropContainer(
+                draggedSessionID: "a",
+                cursorAxis: axis,
+                slotCandidates: slots,
+                emptyGroupCandidates: [],
+                layout: layout,
+                slotPitch: 100,
+                visibleSessionIDs: ["a", "b"]
+            )
+        }
+        XCTAssertEqual(resolve(-80), .topLevel(index: 0))
+        XCTAssertEqual(resolve(180), .topLevel(index: 4))
     }
 }

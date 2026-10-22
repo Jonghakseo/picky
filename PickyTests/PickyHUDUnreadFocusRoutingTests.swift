@@ -36,10 +36,12 @@ struct PickyHUDUnreadFocusRoutingTests {
         )
         viewModel.apply(.protocolEvent(events.snapshotEnvelope(session: session(id: "first"))))
         viewModel.apply(.protocolEvent(events.snapshotEnvelope(session: session(id: "unread"))))
-        viewModel.dockLayout = PickyDockLayout(entries: [
+        let host = DockHostDouble(layout: PickyDockLayout(entries: [
             .session(id: "first"),
             .session(id: "unread"),
-        ])
+        ]))
+        host.attach(viewModel)
+        host.connect()
         viewModel.unreadSessionIDs = ["unread"]
 
         let visibilityStore = PickyHUDVisibilityStore(settingsStore: settingsStore)

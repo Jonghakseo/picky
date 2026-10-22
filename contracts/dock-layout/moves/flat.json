@@ -1,0 +1,56 @@
+{
+  "note": "Ungrouped Pickles only.",
+  "layout": {
+  "entries" : [
+    {
+      "id" : "a",
+      "kind" : "session"
+    },
+    {
+      "id" : "b",
+      "kind" : "session"
+    },
+    {
+      "id" : "c",
+      "kind" : "session"
+    },
+    {
+      "id" : "d",
+      "kind" : "session"
+    }
+  ]
+},
+  "sessionMoves": [
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"b","kind":"before"}},"destination":{"index":-1,"kind":"topLevel"},"expected":["a","b","c","d"],"sessionId":"a"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"b","kind":"before"}},"destination":{"index":0,"kind":"topLevel"},"expected":["a","b","c","d"],"sessionId":"a"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"c","kind":"before"}},"destination":{"index":1,"kind":"topLevel"},"expected":["b","a","c","d"],"sessionId":"a"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"d","kind":"before"}},"destination":{"index":2,"kind":"topLevel"},"expected":["b","c","a","d"],"sessionId":"a"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":3,"kind":"topLevel"},"expected":["b","c","d","a"],"sessionId":"a"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":4,"kind":"topLevel"},"expected":["b","c","d","a"],"sessionId":"a"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":5,"kind":"topLevel"},"expected":["b","c","d","a"],"sessionId":"a"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"a","kind":"before"}},"destination":{"index":-1,"kind":"topLevel"},"expected":["b","a","c","d"],"sessionId":"b"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"a","kind":"before"}},"destination":{"index":0,"kind":"topLevel"},"expected":["b","a","c","d"],"sessionId":"b"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"c","kind":"before"}},"destination":{"index":1,"kind":"topLevel"},"expected":["a","b","c","d"],"sessionId":"b"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"d","kind":"before"}},"destination":{"index":2,"kind":"topLevel"},"expected":["a","c","b","d"],"sessionId":"b"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":3,"kind":"topLevel"},"expected":["a","c","d","b"],"sessionId":"b"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":4,"kind":"topLevel"},"expected":["a","c","d","b"],"sessionId":"b"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":5,"kind":"topLevel"},"expected":["a","c","d","b"],"sessionId":"b"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"a","kind":"before"}},"destination":{"index":-1,"kind":"topLevel"},"expected":["c","a","b","d"],"sessionId":"c"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"a","kind":"before"}},"destination":{"index":0,"kind":"topLevel"},"expected":["c","a","b","d"],"sessionId":"c"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"b","kind":"before"}},"destination":{"index":1,"kind":"topLevel"},"expected":["a","c","b","d"],"sessionId":"c"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"d","kind":"before"}},"destination":{"index":2,"kind":"topLevel"},"expected":["a","b","c","d"],"sessionId":"c"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":3,"kind":"topLevel"},"expected":["a","b","d","c"],"sessionId":"c"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":4,"kind":"topLevel"},"expected":["a","b","d","c"],"sessionId":"c"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":5,"kind":"topLevel"},"expected":["a","b","d","c"],"sessionId":"c"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"a","kind":"before"}},"destination":{"index":-1,"kind":"topLevel"},"expected":["d","a","b","c"],"sessionId":"d"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"a","kind":"before"}},"destination":{"index":0,"kind":"topLevel"},"expected":["d","a","b","c"],"sessionId":"d"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"b","kind":"before"}},"destination":{"index":1,"kind":"topLevel"},"expected":["a","d","b","c"],"sessionId":"d"},
+    {"anchor":{"kind":"topLevel","placement":{"anchorId":"c","kind":"before"}},"destination":{"index":2,"kind":"topLevel"},"expected":["a","b","d","c"],"sessionId":"d"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":3,"kind":"topLevel"},"expected":["a","b","c","d"],"sessionId":"d"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":4,"kind":"topLevel"},"expected":["a","b","c","d"],"sessionId":"d"},
+    {"anchor":{"kind":"topLevel","placement":{"kind":"end"}},"destination":{"index":5,"kind":"topLevel"},"expected":["a","b","c","d"],"sessionId":"d"}
+  ],
+  "groupMoves": [
+
+  ]
+}

@@ -105,12 +105,9 @@ final class PickySessionListViewModel: ObservableObject {
     /// new Pickles always land on the visually-end slot, regardless of any
     /// past drag the user did to existing sessions.
     var manualOrder: [String] = []
-    /// Persisted dock layout (groups + ordered top-level entries). Source of
-    /// truth for the dock rail's visual ordering once any group has been
-    /// created. Empty layout falls back to the legacy `manualOrder` flow.
-    internal(set) var dockLayout: PickyDockLayout = .empty {
-        didSet { publishDockStateImmediately() }
-    }
+    /// The dock layout the Host keeps (groups and the ordered top-level entries), as its latest snapshot says; the
+    /// `settings.json` copy until the Host holds the app's layout. The Host is its only writer.
+    var dockLayout: PickyDockLayout { dockCoordinator.layout }
     /// Stable, dock-only observation boundary. Its identity never changes.
     let dockState = PickyHUDDockState()
     /// Last router-validated membership removal published to HUD-local owners.
@@ -120,20 +117,8 @@ final class PickySessionListViewModel: ObservableObject {
     private var isDockStateSyncScheduled = false
     private var dockStateMutationDepth = 0
     private var needsImmediateDockStateSyncAfterMutation = false
-    internal let dockLayoutController: PickySessionDockLayoutController
-    /// True while a pre-groups `manualOrder` still owes its one-time replay.
-    /// V2 bootstrap admits sessions one snapshot at a time, so the layout stops
-    /// being empty long before membership is authoritative; this flag carries
-    /// the launch-time observation to the one moment the replay can run
-    /// correctly. It mirrors `manualOrderStore.isLegacyManualOrderReplayPending`
-    /// so a launch that never reaches primary completion does not drop it.
-    internal var needsLegacyManualOrderMigration = false
-    enum PendingDockGroupAssignment {
-        case groupName(String)
-        case groupID(String)
-    }
-    var pendingDockGroupAssignments: [String: PendingDockGroupAssignment] = [:]
-    internal var dockLayoutReconciliationSuspensionDepth = 0
+    /// The app's side of the Host's dock layout: its snapshots, the drops waiting for an answer, the seed.
+    private(set) var dockCoordinator: PickyDockLayoutHostCoordinator!
     let composerDraftController: PickySessionComposerDraftController
     private var slashCommandController: PickySessionSlashCommandController!
     private let recentPickleFolderStore: PickyRecentPickleFolderStoring
@@ -234,14 +219,6 @@ final class PickySessionListViewModel: ObservableObject {
         self.recentPickleFolderStore = recentPickleFolderStore
         self.recentPickleCwds = recentPickleFolderStore.recentPickleCwds
         self.pinnedPickleCwds = recentPickleFolderStore.pinnedPickleCwds
-        let dockLayoutController = PickySessionDockLayoutController(store: dockLayoutStore) { error in
-            pickySessionLog("dockLayout save failed: \(error)")
-        }
-        self.dockLayoutController = dockLayoutController
-        self.dockLayout = dockLayoutController.layout
-        self.needsLegacyManualOrderMigration = manualOrderStore.armLegacyManualOrderReplayIfNeeded(
-            dockLayoutIsEmpty: dockLayoutController.layout.entries.isEmpty
-        )
         self.artifactPathValidator = artifactPathValidator
         self.clipboardWriter = clipboardWriter
         self.reportRouter = PickySessionReportRouter(
@@ -295,7 +272,13 @@ final class PickySessionListViewModel: ObservableObject {
             self?.onSessionProjectionStorageChanged?()
         }
         self.sessionProjectionRecoveryCoordinator = Self.makeSessionProjectionRecoveryCoordinator(for: self)
-        dockLayoutController.onExplicitLayoutMutation = { [weak self] in self?.settleLegacyManualOrderReplay() }
+        self.dockCoordinator = PickyDockLayoutHostCoordinator(store: dockLayoutStore, environment: .init(
+            send: { [client] in try await client.send($0) },
+            knownSessions: { [weak self] in ((self?.sessions ?? []) + (self?.archivedSessions ?? [])).map { ($0.id, $0.createdAt) } },
+            legacyManualOrder: { [weak self] in self?.manualOrder ?? [] },
+            didChange: { [weak self] in self?.publishDockStateImmediately() },
+            log: { pickySessionLog($0) }
+        ))
         syncDockStateNow()
     }
 
@@ -329,7 +312,7 @@ final class PickySessionListViewModel: ObservableObject {
     /// the caller clears its transient interaction state. Publishing here also
     /// settles any coalesced session mutation that happened earlier in the same
     /// logical event, while the queued block becomes a no-op.
-    private func publishDockStateImmediately() {
+    internal func publishDockStateImmediately() {
         if dockStateMutationDepth > 0 {
             needsImmediateDockStateSyncAfterMutation = true
             return
@@ -353,7 +336,7 @@ final class PickySessionListViewModel: ObservableObject {
     private func syncDockStateNow() {
         dockState.publish(PickyHUDDockSnapshot(
             activeSessions: sessions.map { sessionStore(sessionID: $0.id).map(PickyHUDDockSession.init(store:)) ?? PickyHUDDockSession(session: $0) },
-            dockLayout: dockLayout,
+            dockLayout: dockDisplayLayout,
             screenContextTargetSessionID: screenContextTargetSessionID,
             screenContextTargetSticky: screenContextTargetSticky,
             screenContextArmCollapseToken: screenContextArmCollapseToken,
@@ -1672,10 +1655,9 @@ final class PickySessionListViewModel: ObservableObject {
         applyManualOrder()
         syncSelectionAfterSessionListChange()
         syncScreenContextTargetAfterSessionListChange()
-        // Membership is authoritative only here, so this is the first and
-        // only point where the pre-group drag order can be replayed onto
-        // a layout that holds every session the Host knows.
-        migrateLegacyManualOrderIfNeeded()
+        // Membership is authoritative only here, so this is the point where the app can say which sessions its layout
+        // copy lacks and hand the copy to a Host that does not hold one yet.
+        dockCoordinator.seedIfNeeded()
         disarmInitialSnapshotWatchdog()
         isLoadingInitialSessionSnapshot = false
     }
@@ -1694,7 +1676,7 @@ final class PickySessionListViewModel: ObservableObject {
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         composerDraftController.clearDraft(sessionID: sessionID)
-        pendingDockGroupAssignments.removeValue(forKey: sessionID)
+        dockCoordinator.pendingAssignments.removeValue(forKey: sessionID)
         sessionDiffStoresBySessionID.removeValue(forKey: sessionID)
         visibleSessionDiffSessionIDs.remove(sessionID)
         terminalSessionCommandChains.removeValue(forKey: sessionID)?.cancel()
@@ -1743,9 +1725,11 @@ final class PickySessionListViewModel: ObservableObject {
             }
             lastError = nil
             autocompleteEvents.send(.reconnected)
+            dockCoordinator.connectionStarted()
         case .disconnected:
             pickySessionLog("client disconnected")
             lastError = L10n.t("hud.session.error.disconnected")
+            dockCoordinator.connectionLost()
         case .recoverableError(let message):
             pickySessionLog("client recoverable error=\(message)")
             lastError = message
@@ -1793,6 +1777,8 @@ final class PickySessionListViewModel: ObservableObject {
         case .sessionRewound(let sessionId, let editorText, _): applySessionRewound(sessionID: sessionId, editorText: editorText)
         case .error(let error):
             pickySessionLog("protocol error code=\(error.code) command=\(error.commandId ?? "none")")
+            // A refused dock command is answered to its caller (a drop returns to the Host's layout, the CLI gets the error).
+            if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) { break }
             lastError = error.message
             handleSessionProjectionRecoveryFailure(commandID: error.commandId)
             handleArchiveIntentFailure(commandID: error.commandId)
@@ -1804,6 +1790,8 @@ final class PickySessionListViewModel: ObservableObject {
             applySessionAutoRetry(sessionID: sessionId, retry: retry)
         case .terminalSessionSyncOutcome(let outcome):
             applyTerminalSessionSyncOutcome(outcome)
+        case .dockLayoutSnapshot(let snapshot):
+            dockCoordinator.apply(snapshot)
         case .externalEntryAccepted(let accepted):
             if let sessionID = accepted.sessionId, let groupName = accepted.group {
                 assignSessionToDockGroup(sessionID: sessionID, groupName: groupName)
@@ -2066,9 +2054,9 @@ final class PickySessionListViewModel: ObservableObject {
     /// order when no user reorder exists.
     func applyManualOrder() {
         PickyPerf.event("vm_apply_manual_order_called")
-        // Reconcile first so new Pickles enter the dock layout before rendering.
+        // The Host keeps the layout in step with the sessions; a Pickle waiting for its group goes once the Host knows it.
         PickyPerf.interval("vm_apply_manual_order_reconcile_dock_layout") {
-            reconcileDockLayout()
+            drainPendingDockGroupAssignments()
         }
         guard !manualOrder.isEmpty else {
             PickyPerf.interval("vm_apply_manual_order_publish_sorted_default") {

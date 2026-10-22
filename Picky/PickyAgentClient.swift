@@ -664,6 +664,8 @@ private extension PickyEventEnvelope {
             return "type=pickySettingsRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue) key=\(request.key ?? "none")"
         case .coreSettingsSnapshot(let snapshot):
             return "type=coreSettingsSnapshot id=\(id) revision=\(snapshot.revision) unset=\(snapshot.unsetKeys.count)"
+        case .dockLayoutSnapshot(let snapshot):
+            return "type=dockLayoutSnapshot id=\(id) revision=\(snapshot.revision) seeded=\(snapshot.seeded) entries=\(snapshot.layout.entries.count)"
         case .debugAppRequested(let request):
             // Never log the injected text itself; its length is enough to debug routing.
             return "type=debugAppRequested id=\(id) request=\(request.requestId) command=\(request.commandId) action=\(request.action.rawValue) textChars=\(request.text?.count ?? 0)"

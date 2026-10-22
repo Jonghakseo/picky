@@ -163,8 +163,11 @@ struct PickyHUDDockRailView: View {
                guard case let .group(group) = $0 else { return false }
                return group.id == draggingGroupID
            }) != pendingGroupTopLevelIndex {
-            var preview = layout
-            preview.moveGroup(id: draggingGroupID, toTopLevelIndex: pendingGroupTopLevelIndex)
+            let preview = PickyHUDDockRenderPolicy.groupPreviewLayout(
+                layout: layout,
+                draggedGroupID: draggingGroupID,
+                toTopLevelIndex: pendingGroupTopLevelIndex
+            )
             return PickyDockProjector.project(layout: preview, visibleSessionIDs: visibleSessionIDs)
         }
         return baseProjection
@@ -951,7 +954,8 @@ struct PickyHUDDockRailView: View {
             emptyGroupCandidates: emptyGroupCandidates,
             nonEmptyGroupCandidates: nonEmptyGroupCandidates,
             layout: layout,
-            slotPitch: PickyHUDDockDragGeometry.slotPitch(orientation: orientation, metrics: metrics, fontScale: fontScale)
+            slotPitch: PickyHUDDockDragGeometry.slotPitch(orientation: orientation, metrics: metrics, fontScale: fontScale),
+            visibleSessionIDs: activeSessionIDs
         )
         if let nearestDestination, pendingDropContainer != nearestDestination {
             pendingDropContainer = nearestDestination

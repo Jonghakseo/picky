@@ -47,15 +47,18 @@ struct PickyProjectionV2BudgetTests {
 
     @Test func dockLayoutMutationsPublishOnlyThroughTheDedicatedDockBoundary() {
         let viewModel = PickyProjectionReplayFixtures.makeViewModel()
+        let host = DockHostDouble()
+        host.attach(viewModel)
+        host.connect()
         var facadePublishCount = 0
         let facadeCancellable = viewModel.objectWillChange.sink { facadePublishCount += 1 }
         var dockPublishCount = 0
         let dockCancellable = viewModel.dockState.$snapshot.dropFirst().sink { _ in dockPublishCount += 1 }
 
-        _ = viewModel.createDockGroup(name: "Release")
+        host.publish(PickyDockLayout(entries: [.group(PickyDockGroup(id: "release", name: "Release"))]))
 
-        #expect(facadePublishCount == 0)
         #expect(dockPublishCount == 1)
+        #expect(facadePublishCount == 0)
         #expect(viewModel.dockState.snapshot.dockLayout.groups.map(\.name) == ["Release"])
         withExtendedLifetime(facadeCancellable) {}
         withExtendedLifetime(dockCancellable) {}

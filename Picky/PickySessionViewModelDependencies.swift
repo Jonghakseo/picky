@@ -80,41 +80,31 @@ struct PickyPasteboardClipboardWriter: PickyClipboardWriting {
     }
 }
 
-/// Read/write access to the persisted dock layout (groups + ordered
-/// session/group refs). Production uses the same `settings.json` Picky has
-/// always used; tests inject a fake implementation.
-@MainActor
-protocol PickyDockLayoutStoring {
-    func load() -> PickyDockLayout
-    /// Synchronously admits a UI mutation into its FIFO persistence boundary.
-    /// Completion reports the eventual worker result on the main actor.
-    func enqueueSave(
-        _ layout: PickyDockLayout,
-        completion: @escaping @MainActor (Result<Void, Error>) -> Void
-    )
-    /// Returns only after a durable write has completed.
-    func saveDurably(_ layout: PickyDockLayout) async throws
+/// The dock layout as `settings.json` holds it. The Host keeps the layout now (docs/multi-platform-plan.md step 2e); this
+/// copy is read once at launch to show what the user had until the Host holds a layout, and to hand it over. Every Host
+/// snapshot is written back to it, so it stays what the user last saw, but nothing reads it again after the seed.
+struct PickyDockLayoutCopy: Equatable {
+    var layout: PickyDockLayout
+    /// The list dock's one-time "expand every group" migration is still owed. The Host applies it with the seed.
+    var needsExpandMigration: Bool
 }
 
-extension PickyDockLayoutStoring {
-    func saveDurably(_ layout: PickyDockLayout) async throws {
-        try await withCheckedThrowingContinuation { continuation in
-            enqueueSave(layout) { continuation.resume(with: $0) }
-        }
-    }
+@MainActor
+protocol PickyDockLayoutStoring {
+    func loadCopy() -> PickyDockLayoutCopy
+    /// Write-only: keeps the copy in step with the Host's layout.
+    func mirror(_ layout: PickyDockLayout)
+    /// The Host took the migration with the seed.
+    func markExpandMigrationDone()
 }
 
 @MainActor
 struct PickyNoopDockLayoutStore: PickyDockLayoutStoring {
     nonisolated init() {}
 
-    func load() -> PickyDockLayout { .empty }
-    func enqueueSave(
-        _ layout: PickyDockLayout,
-        completion: @escaping @MainActor (Result<Void, Error>) -> Void
-    ) {
-        completion(.success(()))
-    }
+    func loadCopy() -> PickyDockLayoutCopy { PickyDockLayoutCopy(layout: .empty, needsExpandMigration: false) }
+    func mirror(_ layout: PickyDockLayout) {}
+    func markExpandMigrationDone() {}
 }
 
 @MainActor
@@ -125,32 +115,26 @@ struct PickySettingsDockLayoutStore: PickyDockLayoutStoring {
         .shared(for: settingsStore)
     }
 
-    /// The first list-dock load expands every group once and records that it
-    /// did, so later user collapses persist. The returned layout matches what
-    /// the queued write stores.
-    func load() -> PickyDockLayout {
+    func loadCopy() -> PickyDockLayoutCopy {
         let settings = settingsStore.load()
-        guard !settings.hudDockGroupsExpandedForListDock else { return settings.dockLayout }
-        let expanded = settings.dockLayout.expandingAllGroups()
-        persistence.enqueue(mutation: { current in
-            guard !current.hudDockGroupsExpandedForListDock else { return }
-            current.dockLayout = current.dockLayout.expandingAllGroups()
-            current.hudDockGroupsExpandedForListDock = true
-        }, completion: { result in
-            if case .failure(let error) = result {
-                pickySessionLog("dock group expansion migration failed: \(error)")
-            }
-        })
-        return expanded
+        return PickyDockLayoutCopy(layout: settings.dockLayout, needsExpandMigration: !settings.hudDockGroupsExpandedForListDock)
     }
 
-    func enqueueSave(
-        _ layout: PickyDockLayout,
-        completion: @escaping @MainActor (Result<Void, Error>) -> Void
-    ) {
+    func mirror(_ layout: PickyDockLayout) {
         persistence.enqueue(
             mutation: { $0.dockLayout = layout },
-            completion: { result in completion(result.map { _ in () }) }
+            completion: { result in
+                if case .failure(let error) = result { pickySessionLog("dock layout mirror failed: \(error)") }
+            }
+        )
+    }
+
+    func markExpandMigrationDone() {
+        persistence.enqueue(
+            mutation: { $0.hudDockGroupsExpandedForListDock = true },
+            completion: { result in
+                if case .failure(let error) = result { pickySessionLog("dock group expansion flag failed: \(error)") }
+            }
         )
     }
 }

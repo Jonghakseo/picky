@@ -178,9 +178,94 @@ enum PickyHUDDockRenderPolicy {
         case .group(let groupID, _):
             guard let group = layout.group(withID: groupID), !group.isCollapsed else { return layout }
         }
-        var preview = layout
-        preview.move(session: draggedSessionID, to: destination)
-        return preview
+        return placing(sessionID: draggedSessionID, at: destination, in: layout)
+    }
+
+    /// The layout while a group header is dragged to `target`, a final index among the top-level entries.
+    static func groupPreviewLayout(
+        layout: PickyDockLayout,
+        draggedGroupID: String,
+        toTopLevelIndex target: Int
+    ) -> PickyDockLayout {
+        guard let placement = PickyDockMoveAnchors.groupPlacement(layout: layout, groupID: draggedGroupID, toTopLevelIndex: target) else { return layout }
+        return placing(groupID: draggedGroupID, placement: placement, in: layout)
+    }
+
+    /// Where the dragged row sits for the gesture in flight: out of its container, then in at the destination's final
+    /// index, clamped. This goes through the same anchor the Host is sent (`PickyDockMoveAnchors`), so the preview is
+    /// the Host's result by construction; `contracts/dock-layout/moves/` pins both against the old index move.
+    static func placing(sessionID: String, at destination: PickyDockContainer, in layout: PickyDockLayout) -> PickyDockLayout {
+        guard let anchored = PickyDockMoveAnchors.sessionDestination(layout: layout, sessionID: sessionID, destination: destination) else { return layout }
+        return placing(sessionID: sessionID, destination: anchored, in: layout)
+    }
+
+    /// The Host's anchored session move, applied to a layout for presentation: the row leaves its container and lands
+    /// before or after the named neighbour, or at the end when the neighbour is not there. A group that is not in the
+    /// layout changes nothing. Between a drop and the Host's answer the dock shows this on top of the latest snapshot,
+    /// so another change arriving meanwhile cannot move the row somewhere the Host will not put it.
+    static func placing(sessionID: String, destination: PickyDockSessionDestination, in layout: PickyDockLayout) -> PickyDockLayout {
+        if case .group(let groupID, _) = destination, layout.group(withID: groupID) == nil { return layout }
+        var next = layout
+        next.entries = layout.entries.compactMap { entry in
+            switch entry {
+            case .session(let id):
+                return id == sessionID ? nil : entry
+            case .group(var group):
+                group.memberSessionIDs.removeAll { $0 == sessionID }
+                return .group(group)
+            }
+        }
+        switch destination {
+        case .topLevel(let placement):
+            next.entries = placed(.session(id: sessionID), into: next.entries, placement: placement) { entry in
+                switch entry {
+                case .session(let id): id
+                case .group(let group): group.id
+                }
+            }
+        case .group(let groupID, let placement):
+            guard let position = next.entries.firstIndex(where: {
+                if case .group(let group) = $0 { return group.id == groupID }
+                return false
+            }), case .group(var group) = next.entries[position] else { return layout }
+            group.memberSessionIDs = placed(sessionID, into: group.memberSessionIDs, placement: placement) { $0 }
+            next.entries[position] = .group(group)
+        }
+        return next
+    }
+
+    /// The Host's anchored group move, for presentation: the group lands before or after a top-level neighbour, or at the end.
+    static func placing(groupID: String, placement: PickyDockPlacement, in layout: PickyDockLayout) -> PickyDockLayout {
+        guard let entry = layout.entries.first(where: {
+            if case .group(let group) = $0 { return group.id == groupID }
+            return false
+        }) else { return layout }
+        var next = layout
+        next.entries.removeAll {
+            if case .group(let group) = $0 { return group.id == groupID }
+            return false
+        }
+        next.entries = placed(entry, into: next.entries, placement: placement) { candidate in
+            switch candidate {
+            case .session(let id): id
+            case .group(let group): group.id
+            }
+        }
+        return next
+    }
+
+    /// Inserts `item` before or after the element whose key is the anchor, and at the end when there is no such element.
+    private static func placed<T>(_ item: T, into items: [T], placement: PickyDockPlacement, key: (T) -> String) -> [T] {
+        var next = items
+        switch placement {
+        case .end:
+            next.append(item)
+        case .before(let anchorID):
+            if let index = items.firstIndex(where: { key($0) == anchorID }) { next.insert(item, at: index) } else { next.append(item) }
+        case .after(let anchorID):
+            if let index = items.firstIndex(where: { key($0) == anchorID }) { next.insert(item, at: index + 1) } else { next.append(item) }
+        }
+        return next
     }
 
     static func layoutEntryIndex(forVisibleTopEntryID entryID: String, in layout: PickyDockLayout) -> Int? {

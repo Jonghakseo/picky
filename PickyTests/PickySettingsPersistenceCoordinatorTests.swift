@@ -184,49 +184,37 @@ struct PickySettingsPersistenceCoordinatorTests {
     }
 
     @MainActor
-    @Test func durableDockGroupMutationWaitsForSettingsWrite() async throws {
+    @Test func theDockLayoutCopyIsReadWithoutRewritingAndMirroredWriteOnly() async throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let settingsStore = PickySettingsStore(appSupportRoot: root)
-        let dockStore = PickySettingsDockLayoutStore(settingsStore: settingsStore)
-        let controller = PickySessionDockLayoutController(store: dockStore)
-
-        let groupID = try await controller.createGroupPersisting(name: "Research", withMemberIDs: ["pickle-1"])
-
-        let savedGroup = try #require(settingsStore.loadStrict().dockLayout.group(withID: groupID))
-        #expect(savedGroup.memberSessionIDs == ["pickle-1"])
-    }
-
-    @MainActor
-    @Test func firstListDockLoadExpandsLegacyCollapsedGroupsExactlyOnce() async throws {
-        let root = try makeRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let settingsStore = PickySettingsStore(appSupportRoot: root)
-        var legacy = settingsStore.load()
-        legacy.dockLayout = PickyDockLayout(entries: [
+        var stored = settingsStore.load()
+        stored.dockLayout = PickyDockLayout(entries: [
             .session(id: "loose"),
             .group(PickyDockGroup(id: "work", memberSessionIDs: ["a", "b"], isCollapsed: true)),
-            .group(PickyDockGroup(id: "misc", memberSessionIDs: ["c"], isCollapsed: true)),
         ])
-        legacy.hudDockGroupsExpandedForListDock = false
-        try settingsStore.save(legacy)
+        stored.hudDockGroupsExpandedForListDock = false
+        try settingsStore.save(stored)
         let dockStore = PickySettingsDockLayoutStore(settingsStore: settingsStore)
 
-        // The folder dock saved every group collapsed; the first list-dock load
-        // shows their members and records the migration.
-        let controller = PickySessionDockLayoutController(store: dockStore)
-        #expect(controller.layout.groups.allSatisfy { !$0.isCollapsed })
+        // Reading is only reading: the copy comes back as the user had it, with the migration still owed to the Host.
+        let copy = dockStore.loadCopy()
+        #expect(copy.layout == stored.dockLayout)
+        #expect(copy.needsExpandMigration)
         await PickySettingsPersistenceCoordinator.shared(for: settingsStore).flush()
-        let migrated = try settingsStore.loadStrict()
-        #expect(migrated.hudDockGroupsExpandedForListDock)
-        #expect(migrated.dockLayout.groups.allSatisfy { !$0.isCollapsed })
+        let untouched = try settingsStore.loadStrict()
+        #expect(untouched.dockLayout == stored.dockLayout)
+        #expect(!untouched.hudDockGroupsExpandedForListDock)
 
-        // A collapse the user makes afterwards survives the next launch.
-        #expect(controller.setGroupCollapsed(id: "work", collapsed: true))
+        // The Host's layout is written back, and the flag settles only when the Host took the migration.
+        let hostLayout = PickyDockLayout(entries: [.group(PickyDockGroup(id: "work", memberSessionIDs: ["a", "b"], isCollapsed: false)), .session(id: "loose")])
+        dockStore.mirror(hostLayout)
+        dockStore.markExpandMigrationDone()
         await PickySettingsPersistenceCoordinator.shared(for: settingsStore).flush()
-        let relaunched = PickySessionDockLayoutController(store: dockStore)
-        #expect(relaunched.layout.group(withID: "work")?.isCollapsed == true)
-        #expect(relaunched.layout.group(withID: "misc")?.isCollapsed == false)
+        let mirrored = try settingsStore.loadStrict()
+        #expect(mirrored.dockLayout == hostLayout)
+        #expect(mirrored.hudDockGroupsExpandedForListDock)
+        #expect(!dockStore.loadCopy().needsExpandMigration)
     }
 
     @MainActor

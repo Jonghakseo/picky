@@ -268,12 +268,28 @@ class Peer {
 
   private constructor(private readonly socket: WebSocket) {}
 
+  /**
+   * Connects as a client does: a Host that has printed its primary's line may still be adopting it after a restart, and it
+   * refuses a session connection with 503 until it is done, so a refused connection is tried again (30 s at most).
+   */
   static async open(url: string): Promise<Peer> {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      try {
+        return await Peer.openOnce(url);
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("503") || Date.now() > deadline) throw error;
+        await delay(100);
+      }
+    }
+  }
+
+  private static async openOnce(url: string): Promise<Peer> {
     const socket = new WebSocket(url, { headers: { Authorization: `Bearer ${token}` } });
     const peer = new Peer(socket);
-    peers.push(peer);
     socket.on("message", (data) => peer.frames.push(JSON.parse(data.toString()) as Frame));
     await new Promise<void>((done, fail) => { socket.once("open", () => done()); socket.once("error", fail); });
+    peers.push(peer);
     peer.hello = await peer.waitFor((frame) => frame.type === "hello", 0, 60_000);
     return peer;
   }

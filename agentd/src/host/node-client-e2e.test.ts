@@ -52,9 +52,7 @@ describe("a Node-only client of the Host", () => {
 
     // 3. Archive the tracked Pickle through its owner, stopping the turn the follow-up started (the mock never finishes a turn by
     // itself), and have the child approve and commit its own release, as the app does.
-    const archiveOwner = await client.asyncContext(SESSION_ID);
-    const prepared = await client.asyncCommand(archiveOwner, SESSION_ID, "prepareSessionArchive", { archiveIntentId: "intent-1" });
-    const archived = await client.asyncCommand(await client.asyncContext(SESSION_ID), SESSION_ID, "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "stopThenArchive" });
+    const archived = await archiveStoppingWork(client, SESSION_ID, "intent-1");
     expect(archived.outcome).toBe("settled");
     const prepareRelease = await client.asyncCommand(await client.asyncContext(SESSION_ID), SESSION_ID, "prepareRuntimeRelease", { archiveIntentId: "intent-1" });
     const approval = prepareRelease.releaseApproval as { releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string };
@@ -77,6 +75,24 @@ describe("a Node-only client of the Host", () => {
     expect((archivedSnapshot?.projection as { archived?: boolean } | undefined)?.archived).toBe(true);
   }, 300_000);
 });
+
+/**
+ * Prepares and executes a stop-then-archive the way the app does (`PickyAsyncOwnerControlCoordinator.archiveSession`): a running
+ * Pickle advances its work revision between the owner read and the command, so a `stale` reply reads the owner again and retries
+ * the same choice, three attempts in all.
+ */
+async function archiveStoppingWork(client: Peer, sessionId: string, archiveIntentId: string): Promise<Record<string, unknown>> {
+  let last: Record<string, unknown> = {};
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const prepared = await client.asyncCommand(await client.asyncContext(sessionId), sessionId, "prepareSessionArchive", { archiveIntentId });
+    last = prepared;
+    if (prepared.outcome === "stale") continue;
+    expect(prepared.outcome).toBe("settled");
+    last = await client.asyncCommand(await client.asyncContext(sessionId), sessionId, "executeSessionArchive", { archiveIntentId, preparationId: prepared.preparationId, mode: "stopThenArchive" });
+    if (last.outcome !== "stale") return last;
+  }
+  return last;
+}
 
 /** The process id of the daemon listening on `port`, from the `hello` it sends a new connection. */
 async function processIdOf(real: RealHost, port: number): Promise<number> {

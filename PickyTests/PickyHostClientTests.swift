@@ -75,9 +75,6 @@ private enum HostJSON {
     static func released(commandId: String, sessionId: String, generation: Int) -> String {
         event("pickleDaemonReleased", #""commandId":"\#(commandId)","sessionId":"\#(sessionId)","generation":\#(generation)"#)
     }
-    static func exited(sessionId: String, generation: Int, exitCode: Int, requested: Bool) -> String {
-        event("pickleDaemonExited", #""sessionId":"\#(sessionId)","generation":\#(generation),"exitCode":\#(exitCode),"requested":\#(requested)"#)
-    }
     static func error(commandId: String, code: String, message: String) -> String {
         event("error", #""commandId":"\#(commandId)","code":"\#(code)","message":"\#(message)""#)
     }
@@ -169,31 +166,12 @@ struct PickyHostClientTests {
         }
     }
 
-    @Test func exitEventsAreForwardedInOrderWhetherOrNotAnyCommandIsWaiting() async throws {
+    @Test func aDroppedSocketFailsWaitingCommandsAndReconnects() async throws {
         let factory = FakeHostSocketFactory()
         let client = makeClient(factory: factory)
-        var exits: [PickyHostDaemonExitedEvent] = []
-        client.onChildExited = { exits.append($0) }
-        client.setEndpoint(PickyHostEndpoint(port: 51234))
-        let socket = try #require(factory.sockets.first)
-        socket.deliver(HostJSON.hello)
-        socket.deliver(HostJSON.exited(sessionId: "a", generation: 1, exitCode: 9, requested: false))
-        socket.deliver(HostJSON.exited(sessionId: "b", generation: 4, exitCode: 0, requested: true))
-        try await waitUntil { exits.count == 2 }
-        #expect(exits.map(\.sessionId) == ["a", "b"])
-        #expect(exits.map(\.requested) == [false, true])
-        #expect(exits.first?.exitCode == 9)
-    }
-
-    @Test func aDroppedSocketFailsWaitingCommandsAndReconnectsAndReportsTheNewConnection() async throws {
-        let factory = FakeHostSocketFactory()
-        let client = makeClient(factory: factory)
-        var connections = 0
-        client.onConnected = { connections += 1 }
         client.setEndpoint(PickyHostEndpoint(port: 51234))
         let first = try #require(factory.sockets.first)
         first.deliver(HostJSON.hello)
-        try await waitUntil { connections == 1 }
 
         let spawn = Task { try await client.spawnPickleDaemon(sessionId: "s1", cwd: "/w") }
         try await waitUntil { first.sent.count == 1 }
@@ -208,7 +186,12 @@ struct PickyHostClientTests {
         try await waitUntil { factory.sockets.count == 2 }
         #expect(factory.requests.map(\.url.port) == [51234, 51234])
         factory.sockets[1].deliver(HostJSON.hello)
-        try await waitUntil { connections == 2 }
+        let respawn = Task { try await client.spawnPickleDaemon(sessionId: "s2", cwd: "/w") }
+        let second = factory.sockets[1]
+        try await waitUntil { second.sent.count == 1 }
+        let command = try #require(try second.sentCommands().first)
+        second.deliver(HostJSON.spawned(commandId: command.id, sessionId: "s2", generation: 1, port: 51600))
+        #expect(try await respawn.value.sessionId == "s2")
     }
 
     @Test func aNewEndpointReplacesTheConnectionAndAnUnchangedOneKeepsIt() async throws {

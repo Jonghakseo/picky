@@ -7,9 +7,10 @@ const DEFAULT_CONNECTION_FILE = join(homedir(), "Library", "Application Support"
 const DEFAULT_WAIT_FOR_IDLE_TIMEOUT_MS = 10_000;
 /**
  * How long a command waits for picky-agentd's reply. A new Pickle is created by the Host in a child daemon of its own, which takes a
- * process start and the child's own setup; this is the bound picky-agentd gives that creation (`PICKLE_CREATION_TIMEOUT_MS`).
+ * process start and the child's own setup. picky-agentd gives that creation 60 s (`PICKLE_CREATION_TIMEOUT_MS` in `agentd/src/server.ts`)
+ * and answers with the reason when it runs out; this waits a few seconds longer so that reason is what the user sees, not this timeout.
  */
-const AGENTD_REPLY_TIMEOUT_MS = 60_000;
+const AGENTD_REPLY_TIMEOUT_MS = 60_000 + 5_000;
 const MAX_BRANCH_ENTRIES = 16;
 const MAX_BRANCH_CHARS = 12_000;
 

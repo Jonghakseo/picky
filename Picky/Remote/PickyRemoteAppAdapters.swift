@@ -74,9 +74,9 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource, PickyRemoteSessio
 
     // MARK: PickyRemoteSessionActions
 
-    /// `createEmptyPickleSession` spawns the child daemon and records the
-    /// folder, but never selects a card or opens a panel, so the remote path
-    /// can use it unchanged.
+    /// `createEmptyPickleSession` asks the Host to create the Pickle in a child
+    /// daemon of its own and records the folder, but never selects a card or
+    /// opens a panel, so the remote path can use it unchanged.
     func createRemotePickle(cwd: String) async throws -> String {
         try await createEmptyPickleSession(cwd: cwd)
     }

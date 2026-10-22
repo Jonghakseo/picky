@@ -65,12 +65,6 @@ final class PickyHostClient {
     private var consecutiveFailures = 0
     private var pending: [String: Pending] = [:]
 
-    /// Called for every `pickleDaemonExited`, requested or not, in the order the Host sent them.
-    var onChildExited: ((PickyHostDaemonExitedEvent) -> Void)?
-    /// Called each time the Host's `hello` arrives: the first connection, a reconnect after a
-    /// dropped socket, and the connection to a new Host. Events may have been missed in between.
-    var onConnected: (() -> Void)?
-
     init(
         configuration: Configuration,
         socketFactory: PickyWebSocketTaskMaking = URLSessionPickyWebSocketTaskFactory(),
@@ -177,9 +171,6 @@ final class PickyHostClient {
             isConnected = true
             consecutiveFailures = 0
             pickyHostClientLog("connected")
-            onConnected?()
-        case .pickleDaemonExited(let exit):
-            onChildExited?(exit)
         case .unknown(let type):
             pickyHostClientLog("ignoring event type=\(type)")
         default:

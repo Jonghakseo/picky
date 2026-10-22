@@ -91,7 +91,8 @@ struct PickyConversationMarkdownText: View {
             case .table(let headers, let rows, _):
                 flushInline()
                 groups.append(.table(headers: headers, rows: rows))
-            case .codeBlock(let text):
+            case .codeBlock(let text), .mermaid(let text):
+                // Extension notices stay compact text; diagrams render as source.
                 flushInline()
                 groups.append(.codeBlock(text))
             }

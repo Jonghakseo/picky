@@ -22,13 +22,14 @@ final class PickyBubbleMarkdownContentView: NSView {
         case inline([PickyMarkdownInlineTextView.InlineBlock])
         case table(headers: [String], rows: [[String]], alignments: [PickyMarkdownTableAlignment])
         case codeBlock(String)
+        case mermaid(String)
 
         /// Spacing role of the block's first line, used for the gap above it.
         var leadingSpacingKind: PickyMarkdownBlockSpacing.Kind {
             switch self {
             case .inline(let blocks):
                 blocks.first.map(PickyMarkdownInlineTextView.spacingKind) ?? .paragraph
-            case .table, .codeBlock:
+            case .table, .codeBlock, .mermaid:
                 .embedded
             }
         }
@@ -38,7 +39,7 @@ final class PickyBubbleMarkdownContentView: NSView {
             switch self {
             case .inline(let blocks):
                 blocks.last.map(PickyMarkdownInlineTextView.spacingKind) ?? .paragraph
-            case .table, .codeBlock:
+            case .table, .codeBlock, .mermaid:
                 .embedded
             }
         }
@@ -71,6 +72,10 @@ final class PickyBubbleMarkdownContentView: NSView {
     /// performs a real render — markdown is arbitrary input so we cannot
     /// pick a sentinel value safely.
     private var lastMarkdown: String?
+    /// Mermaid sources currently shown as source text instead of a diagram.
+    /// The bubble owns this state; a change rebuilds only through `configure`.
+    private var cachedRevealedDiagramSources: Set<String> = []
+    private var onToggleDiagramSource: ((String) -> Void)?
 
     /// Width the parent surface measured this content at. The surface frames
     /// the view at the narrower width the content reported, but reserves the
@@ -99,13 +104,17 @@ final class PickyBubbleMarkdownContentView: NSView {
         codeBlockMaxLines: Int = PickyAgentResponsePreview.codeBlockMaxLines,
         onOpenAsReport: (() -> Void)?,
         onCopyText: (() -> Void)?,
-        onEditText: (() -> Void)?
+        onEditText: (() -> Void)?,
+        revealedDiagramSources: Set<String> = [],
+        onToggleDiagramSource: ((String) -> Void)? = nil
     ) {
         PickyPerf.interval("bubble_configure") {
+        self.onToggleDiagramSource = onToggleDiagramSource
         let currentScale = PickyAppFontScaleStore.staticCGScale
         let markdownDidChange = markdown != lastMarkdown
         let scaleDidChange = currentScale != cachedFontScale
         let codeBlockLimitDidChange = codeBlockMaxLines != cachedCodeBlockMaxLines
+        let revealedDiagramsDidChange = revealedDiagramSources != cachedRevealedDiagramSources
 
         // Short-circuit when the markdown payload, global font scale, and
         // code-block preview policy are unchanged from the last configure call.
@@ -115,9 +124,10 @@ final class PickyBubbleMarkdownContentView: NSView {
         // unrelated session republish that re-invokes SwiftUI's `updateNSView`
         // for this bubble now costs only three property assignments instead of
         // a full cmark parse.
-        if markdownDidChange || scaleDidChange || codeBlockLimitDidChange {
+        if markdownDidChange || scaleDidChange || codeBlockLimitDidChange || revealedDiagramsDidChange {
+            cachedRevealedDiagramSources = revealedDiagramSources
             let blocks = PickyPerf.interval("render_blocks") { renderBlocks(from: markdown) }
-            if blocks != cachedBlocks || scaleDidChange || codeBlockLimitDidChange {
+            if blocks != cachedBlocks || scaleDidChange || codeBlockLimitDidChange || revealedDiagramsDidChange {
                 PickyPerf.interval("rebuild_block_views") {
                     blockViews.forEach { $0.removeFromSuperview() }
                     blockViews = blocks.map { makeBlockView(for: $0, codeBlockMaxLines: codeBlockMaxLines) }
@@ -170,7 +180,8 @@ final class PickyBubbleMarkdownContentView: NSView {
             markdown: lastMarkdown ?? "",
             effectiveWidth: clamped,
             fontScale: cachedFontScale,
-            codeBlockMaxLines: cachedCodeBlockMaxLines
+            codeBlockMaxLines: cachedCodeBlockMaxLines,
+            revealedDiagramSources: cachedRevealedDiagramSources
         )
         let startedAt = Date()
         let gaps = blockGaps()
@@ -311,6 +322,9 @@ final class PickyBubbleMarkdownContentView: NSView {
             case .codeBlock(let text):
                 flushInline()
                 groups.append(.codeBlock(text))
+            case .mermaid(let text):
+                flushInline()
+                groups.append(.mermaid(text))
             }
         }
         flushInline()
@@ -326,6 +340,17 @@ final class PickyBubbleMarkdownContentView: NSView {
             view = PickyTableMarkdownBlockView(headers: headers, rows: rows, alignments: alignments)
         case .codeBlock(let text):
             view = PickyCodeMarkdownBlockView(text: text, maxLines: codeBlockMaxLines)
+        case .mermaid(let source):
+            if let layout = PickyMermaidLayoutEngine.shared.layout(for: source) {
+                view = PickyMermaidMarkdownBlockView(
+                    source: source,
+                    layout: layout,
+                    showsSource: cachedRevealedDiagramSources.contains(source),
+                    onToggleSource: onToggleDiagramSource.map { toggle in { toggle(source) } }
+                )
+            } else {
+                view = PickyCodeMarkdownBlockView(text: source, maxLines: codeBlockMaxLines)
+            }
         }
         view.onOpenAsReport = onOpenAsReport
         view.onCopyText = onCopyText

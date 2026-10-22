@@ -51,6 +51,8 @@ struct PickyMarkdownReportView: View {
     /// tables can size their columns to the text they hold and spend any slack
     /// on the columns that actually need it instead of a fixed per-column floor.
     @State private var containerWidth: CGFloat = 0
+    /// Mermaid blocks the reader switched to source text, by block id.
+    @State private var revealedDiagramBlockIDs: Set<String> = []
 
     /// Body copy size at scale 1.0. Bumped from the original 13.5pt because users
     /// reported the dense report column was hard to read at default macOS Retina
@@ -101,12 +103,12 @@ struct PickyMarkdownReportView: View {
         case .heading: .heading
         case .paragraph: .paragraph
         case .bullet: .bullet
-        case .table, .codeBlock: .embedded
+        case .table, .codeBlock, .mermaid: .embedded
         }
     }
 
     private func reportBlockView(_ presentation: PickyReportBlockPresentation) -> some View {
-        blockView(presentation.block)
+        blockView(presentation.block, id: presentation.id)
             .id(presentation.id)
             .background {
                 GeometryReader { proxy in
@@ -142,7 +144,7 @@ struct PickyMarkdownReportView: View {
     }
 
     @ViewBuilder
-    private func blockView(_ block: PickyReportMarkdownRenderer.Block) -> some View {
+    private func blockView(_ block: PickyReportMarkdownRenderer.Block, id: String) -> some View {
         switch block {
         case .heading(let level, let text):
             Text(styledInline(text, baseColor: DS.Colors.textPrimary))
@@ -170,20 +172,44 @@ struct PickyMarkdownReportView: View {
         case .table(let headers, let rows, _):
             tableView(headers: headers, rows: rows)
         case .codeBlock(let text):
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(text.isEmpty ? " " : text)
-                    .font(.system(size: scaled(Self.codeBaseSize), weight: .regular, design: .monospaced))
-                    .foregroundStyle(DS.Colors.codeText)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            codeBlockView(text)
+        case .mermaid(let source):
+            if let layout = PickyMermaidLayoutEngine.shared.layout(for: source) {
+                // Diagrams may run wider than the prose column; they center in
+                // the viewer and scroll horizontally once the viewer is narrower.
+                PickyMermaidReportBlock(
+                    source: source,
+                    layout: layout,
+                    scale: scaled(1),
+                    showsSource: revealedDiagramBlockIDs.contains(id),
+                    onToggleSource: {
+                        if revealedDiagramBlockIDs.contains(id) {
+                            revealedDiagramBlockIDs.remove(id)
+                        } else {
+                            revealedDiagramBlockIDs.insert(id)
+                        }
+                    }
+                )
+            } else {
+                codeBlockView(source)
             }
-            .background(DS.Colors.surface2, in: RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
-                    .stroke(DS.Colors.borderSubtle, lineWidth: 1)
-            )
-            .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
         }
+    }
+
+    private func codeBlockView(_ text: String) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Text(text.isEmpty ? " " : text)
+                .font(.system(size: scaled(Self.codeBaseSize), weight: .regular, design: .monospaced))
+                .foregroundStyle(DS.Colors.codeText)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(DS.Colors.surface2, in: RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
+                .stroke(DS.Colors.borderSubtle, lineWidth: 1)
+        )
+        .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
     }
 
     private func tableView(headers: [String], rows: [[String]]) -> some View {

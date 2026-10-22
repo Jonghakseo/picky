@@ -24,6 +24,9 @@ struct PickyAgentBubbleView: View {
 
     @Environment(\.pickyHUDDetailWidth) private var pickyHUDDetailWidth
     @Environment(\.pickyReportPanelSide) private var reportPanelSide
+    /// Mermaid blocks this bubble shows as source text. View-local: a bubble
+    /// that scrolls out of the list and back starts with diagrams again.
+    @State private var revealedDiagramSources: Set<String> = []
 
     var body: some View {
         let _ = PickyPerf.event("agent_bubble_body")
@@ -37,7 +40,15 @@ struct PickyAgentBubbleView: View {
                 onCopyText: copyTextAction,
                 timestamp: timestamp,
                 reportPanelSide: reportPanelSide,
-                reportDocumentID: reportDocumentID
+                reportDocumentID: reportDocumentID,
+                revealedDiagramSources: revealedDiagramSources,
+                onToggleDiagramSource: { source in
+                    if revealedDiagramSources.contains(source) {
+                        revealedDiagramSources.remove(source)
+                    } else {
+                        revealedDiagramSources.insert(source)
+                    }
+                }
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .leading)
@@ -274,9 +285,11 @@ enum PickyAgentResponsePreview {
         }
         guard codeBlockMaxLines > 0 else { return false }
         for block in PickyReportMarkdownRenderer().blocks(from: text) {
-            if case .codeBlock(let body) = block,
-               body.components(separatedBy: "\n").count > codeBlockMaxLines {
-                return true
+            switch block {
+            case .codeBlock(let body), .mermaid(let body):
+                if body.components(separatedBy: "\n").count > codeBlockMaxLines { return true }
+            default:
+                break
             }
         }
         return false

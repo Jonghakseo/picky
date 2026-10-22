@@ -134,7 +134,7 @@ struct PickyMainAgentMarkdownText: View {
             }
             .padding(8)
             .background(DS.Colors.surface2, in: RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous))
-        case .codeBlock(let text):
+        case .codeBlock(let text), .mermaid(let text):
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text.isEmpty ? " " : text)
                     .pickyFont(size: 10.5, weight: .regular, design: .monospaced)

@@ -475,6 +475,15 @@ flowchart LR
   - Host는 만든 세션의 첫 프레임이 모든 클라이언트에 나간 뒤(최대 5초) primary에 답한다. 앱이 자기 화면에 세션이 보일 때까지 기다렸다 답하던 순서를 지키기 위해서다. 이 순서가 깨지면 그룹 지정이나 브리지 요청이 세션보다 먼저 앱에 닿는다.
   - 쉬고 있는 Pi 핸드오프 고정은 프로세스를 띄우지 않고 primary가 새 child 폴더에 기록만 쓴다. child 없는 세션의 쓰기 임대는 원래 primary에 있다. 그룹 지정은 이번에는 지금 방식대로 두고, 그룹 명령을 옮기는 F9에서 Host로 옮긴다.
   - primary가 직접 만드는 경로는 둘만 남는다. 위의 고정 기록, 그리고 메인 런타임이 없을 때(모의 런타임, 테스트)의 `route`와 `createTask`다. 제품에서 후자를 쓰는 클라이언트는 없다.
+- 2f Phase 2 (`df8c46cb4`~`ab7c00239`, 커밋 7개, 2026-10-22): 새 Pickle은 어디서 만들든 Host가 그 Pickle의 child에서 만든다. 2단계 종료 기준 가운데 Swift 없이 Node만으로 Pickle을 만들고 대화하고 보관하는 종단 테스트를 채웠다(`9cceafed9`). 명세 반대 검토 하나와 커밋 리뷰 하나를 거쳤다.
+  - 클라이언트가 새 id를 정해 생성 명령 하나를 보내면 Host가 child를 띄우고 명령을 그 child에 넘긴다. 이미 쓰인 id(child 폴더, flat 파일, 실행 중이거나 만드는 중인 child)는 거절한다. child가 생성을 거절하거나 세션을 보고하기 전에 죽어도, 생성 명령을 보낸 클라이언트가 child가 뜨기 전에 끊겨도 child와 빈 폴더가 남지 않는다.
+  - primary에서 시작되는 생성(메인 에이전트 위임, `picky pickle-create`, Pi 핸드오프)은 primary가 컨텍스트, 폴더, 알림 기본값을 정한 뒤 Host의 클라이언트 연결에 요청한다. 이 연결은 F2의 설정 연결을 넓힌 것으로, `core` 프로필과 `pickleCreation` capability를 등록한다. Host는 새 세션의 첫 프레임이 모든 클라이언트에 간 뒤(최대 5초) 답하고, 요청 한도는 60초다. Host 없이 뜬 primary는 Pickle을 만들 수 없다.
+  - 복제는 생성 명령이 됐고, 새 child가 원본 기록을 읽기 전용으로 읽는다. 쉬고 있는 Pi 핸드오프 고정만 primary가 새 child 폴더에 직접 쓰고, 프로세스는 띄우지 않는다. 메인 런타임이 없을 때(모의 런타임, 테스트)의 `route`와 `createTask`, Host 없이 뜬 primary의 고정은 flat으로 남겼다. 제품에서 이 경로를 쓰는 클라이언트는 없다.
+  - 앱에서 `PickyAgentDaemonPool`(383줄), `PickyHostChildSpawner`, `pickleHandoff` capability와 그 이벤트·명령, 생성 명령을 만들던 Swift 정책이 빠졌다. 앱은 보관한 Pickle의 child를 `PickyHostChildReleaser`(39줄)로 해제한다. 되묻기 기준선에서 `pickleHandoff`와 `completePickleHandoff`가 빠졌고, 래칫 상한은 프로토콜 파일 1,275에서 1,260으로, 라우터 묶음 941에서 820으로 내렸다. 라우터(811줄)는 Host 연결을 감싼 클라이언트로 남아, 종료 기준의 "Swift 풀·라우터가 빠진다"는 풀만 채웠다.
+  - 커밋 리뷰가 막는 결함 하나를 찾았다. `picky pickle-create --wait`가 실패했다. CLI는 아직 primary에 붙는데 Pickle은 child에 생겨 primary가 그 세션을 모른다. 테스트용 대역이 Pickle을 primary에 만들어서 테스트는 통과했다. 지운 경로가 덮어 주던 가정이라는 점에서 앞 단계의 회귀들과 같은 유형이다. Host가 primary에 자기 주소를 넘기고 primary가 연결 파일에 `hostUrl`로 적어, `pickle-create --wait`만 Host를 거치게 했다(`448f3513d`). F10의 일부를 앞당긴 것이다.
+  - 사용자에게 보이는 변화: CLI와 Pi 핸드오프로 만드는 Pickle은 child를 띄우느라 몇 ms에서 약 0.9~1.2초로 늘었다. HUD에서 만들 때는 853ms에서 894ms다(모의 런타임 중앙값). Pi 핸드오프 Pickle의 완료 알림은 이제 "새 Pickle" 알림 기본값을 따른다. 전에는 늘 꺼져 있었다. Pi 핸드오프 확장은 응답을 65초까지 기다린다.
+  - 알려진 한계: Host와 primary 사이 연결이 생성 도중 끊기면 요청한 쪽은 실패를 받지만 Pickle은 만들어진다. 다시 시도하면 둘이 된다. Host가 다시 뜨면 세션 파일 없이 살아 있는 child는 정리하지 않는다. 메인 에이전트 위임은 실제 메인 에이전트로 끝까지 돌려 보지 않았고, 같은 요청 경로를 부르는 테스트로 확인했다. primary에서 도는 기존 Pickle 8개와 primary의 Pickle resume 경로는 남는다.
+  - 검증: 새 테스트는 변형이나 수정 전 코드에서 실패했다. agentd `test:ci`, `PickyTests` 전체(3,560개), 실제 Host 통합 테스트, 아키텍처 가드가 통과했다. 전체 실행에서 실제 프로세스를 띄우는 테스트 셋이 한 번씩 실패했다. 모두 부하가 걸린 상태의 시간을 가정한 테스트 쪽 문제라 테스트를 고쳤다(`ab7c00239`).
 - 중간 회고 (2026-10-21, 2d-2a 뒤): 방향은 맞다. Swift가 아닌 클라이언트인 폰 PWA가 이미 Host 연결 지점 하나만 쓰고, 사용자가 실제 폰에서 Pickle 생성과 메시지를 확인했다. Host는 Swift 없이 Node만으로도 뜬다(개발 하네스, 테스트). 동작 계약은 언어에 묶이지 않은 시나리오로 Swift와 TS 양쪽에서 돈다. 커밋 전 리뷰와 실사용 확인이 매번 실제 버그를 찾았다. 하지만 2단계 종료 기준 4개 가운데 충족한 것은 아직 없다. 지금까지는 거의 더하기였다. 2단계 커밋 13개에서 Swift 앱 코드가 752줄 늘었고, 지울 Swift 파일은 줄지 않았으며, 되묻기 기준선(7·7·11)도 그대로다. 그래서 다음을 정했다.
   - 이 절의 2d 설명이 풀과 라우터까지 2d에서 지운다고 적었는데, 2d-2b-2의 실제 설계는 child 재생성 판단과 해제 승인을 2c까지 Swift에 둔다. 2d는 원장과 child 직접 연결을 지우고, 풀과 라우터의 child 로직은 2c에서 Host로 옮기며 지우도록 6.5를 고쳤다. 2d-2b-2에서 재생성까지 옮기면 가장 위험한 변경이 더 커진다(사용자 결정).
   - 2d를 마치면 push하고 베타로 내서 하루 쓴 뒤 2c로 넘어간다. 2d-2b-2는 앱의 주 연결을 바꾸는데, 2단계 커밋이 그때까지 사용자에게 하나도 나가지 않기 때문이다(사용자 결정).
@@ -483,18 +492,20 @@ flowchart LR
   - Host는 `ps`, SIGTERM/SIGKILL, fd 3 파이프를 쓴다. 다른 OS에서 돌아야 하는 부품인데, Linux 컨테이너 확인(4.3)은 Host가 생기기 전에 마지막으로 돌렸다. 2d-2b-1 뒤에 Host를 포함해 다시 돌리고, Windows 항목은 7절에 적었다.
   - 하위 단계마다 줄이거나 지울 Swift 파일의 줄 수를 아래 표에 적는다. 2d-2b-2 뒤에도 Swift가 줄지 않으면 Host가 기존 코드를 대신한 것이 아니라 얹힌 것이므로 설계를 다시 본다.
 
-  | Swift 파일 | 기준 `df0e75f9d` | 2d-2a `16e252a7c` | 2d-2b-2 `e0897d269` | 2c-3 전 `e90acb129` | 2c-3 `884d19ec1` | 줄이는 하위 단계 |
-  |---|---|---|---|---|---|---|
-  | `PickyAgentClientRouter.swift` | 1,285 | 1,286 | 1,218 | 998 | 940 | 2d, 2c |
-  | `PickyAgentDaemonPool.swift` | 451 | 588 | 593 | 508 | 414 | 2c, 2f |
-  | `Sessions/Projection/PickyProjectionOwnershipLedger.swift` | 201 | 201 | 삭제 | 삭제 | 삭제 | 2d |
-  | `Sessions/PickyCliSessionCoordinator.swift` | 576 | 576 | 577 | 585 | 520 | 2c, 2f |
-  | `PickyCompletionNotificationCoordinator.swift` | 103 | 103 | 103 | 103 | 103 | 2g |
-  | 합계 | 2,616 | 2,754 | 2,491 | 2,194 | 1,977 | |
-  | Host 연결용 새 파일(`PickyHostClient`, `PickyHostChildSpawner`, `PickyHostProtocol`) | 0 | 627 | 627 | 627 | 627 | |
-  | 원장 대신 남은 `Sessions/Projection/PickyProjectionBootstrapTracker.swift` | 0 | 0 | 91 | 91 | 91 | |
+  | Swift 파일 | 기준 `df0e75f9d` | 2d-2a `16e252a7c` | 2d-2b-2 `e0897d269` | 2c-3 전 `e90acb129` | 2c-3 `884d19ec1` | 2f `ab7c00239` | 줄이는 하위 단계 |
+  |---|---|---|---|---|---|---|---|
+  | `PickyAgentClientRouter.swift` | 1,285 | 1,286 | 1,218 | 998 | 940 | 811 | 2d, 2c |
+  | `PickyAgentDaemonPool.swift` | 451 | 588 | 593 | 508 | 414 | 삭제 | 2c, 2f |
+  | `Sessions/Projection/PickyProjectionOwnershipLedger.swift` | 201 | 201 | 삭제 | 삭제 | 삭제 | 삭제 | 2d |
+  | `Sessions/PickyCliSessionCoordinator.swift` | 576 | 576 | 577 | 585 | 520 | 520 | 2c, 2f |
+  | `PickyCompletionNotificationCoordinator.swift` | 103 | 103 | 103 | 103 | 103 | 103 | 2g |
+  | 합계 | 2,616 | 2,754 | 2,491 | 2,194 | 1,977 | 1,434 | |
+  | Host 연결용 새 파일(`PickyHostClient`, `PickyHostChildSpawner`(2f부터 `PickyHostChildReleaser`), `PickyHostProtocol`) | 0 | 627 | 627 | 627 | 627 | 563 | |
+  | 원장 대신 남은 `Sessions/Projection/PickyProjectionBootstrapTracker.swift` | 0 | 0 | 91 | 91 | 91 | 91 | |
 
   같은 기간 Host(`agentd/src/host`, 테스트 제외)는 2d-2a에서 2,604줄, 2d-2b-2에서 2,641줄, 2c-3 전에 3,900줄, 2c-3에서 3,897줄이 됐다. 기준과 비교해 Swift 다섯 파일은 639줄(24%) 줄었고, 2c에서 Host는 1,256줄 늘었다. 늘어난 코드는 대부분 child 수명주기 상태기(`child-lifecycle.ts`), 쓰기 임대, child가 세션을 보고할 때까지 명령을 붙잡는 처리다. 앱에 없던 보장이라 Swift에서 옮긴 양보다 많고, 다른 셸은 이것을 다시 만들지 않고 Host에서 얻는다.
+
+  2f 뒤 Swift 다섯 파일은 1,434줄로 기준보다 1,182줄(45%) 적다. 2f에서 줄어든 것은 풀과 앱의 생성 대기·핸드오프 처리다. 같은 기간 Host(테스트 제외)는 2e 뒤 약 5,390줄에서 6,051줄로 약 660줄 늘었다. 생성 경로와 primary에 붙는 클라이언트 연결이다.
 
 ### 6.8 2단계에서 하지 않는 것
 

@@ -1,5 +1,6 @@
 import type { LogField } from "../local-log.js";
 import {
+  seedLayout,
   addSessionsToGroup,
   allKnownSessionIds,
   appendNewSessionIfMissing,
@@ -32,7 +33,7 @@ export interface DockLayoutClient {
 export interface DockLayoutServiceOptions {
   store: DockLayoutStore;
   directory: SessionDirectory;
-  topology: Pick<SessionTopology, "liveChildren">;
+  topology: Pick<SessionTopology, "liveChildren" | "restartReconciled">;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
 
@@ -134,13 +135,29 @@ export class DockLayoutService {
     this.pruneOnCompleteView();
   }
 
+  /** The topology changed (a child became ready or exited, a restart's returns started): the view may be complete now. */
+  reevaluate(): void {
+    this.pruneOnCompleteView();
+  }
+
   private pruneOnCompleteView(): void {
     if (this.completeView() === undefined) return;
-    this.runInBackground("prune on complete view", () => this.options.store.update((layout) => {
+    this.runInBackground("reconcile on complete view", () => this.options.store.update((layout) => {
       // Decided again inside the serialized slot: a daemon may have started since this was scheduled.
       const universe = this.completeView();
-      return universe ? pruneUnknownSessions(layout, { universe }).layout : layout;
+      return universe ? this.reconcileWith(layout, universe) : layout;
     }));
+  }
+
+  /**
+   * The layout holds exactly the sessions that exist: the ones it lacks join at the bottom (in the directory's order), then the
+   * ones that are gone leave. Appending first means a session that exists is never left out, whatever happened to it before (a
+   * seed that lacked it, a write that failed).
+   */
+  private reconcileWith(layout: DockLayout, universe: ReadonlySet<string>): DockLayout {
+    let next = layout;
+    for (const sessionId of this.options.directory.presentSessionIds()) next = appendNewSessionIfMissing(next, sessionId).layout;
+    return pruneUnknownSessions(next, { universe }).layout;
   }
 
   /** The sessions that exist, when the Host has seen every live daemon's list; `undefined` when its view is partial. */
@@ -149,6 +166,8 @@ export class DockLayoutService {
     if (!store.snapshot().seeded) return undefined;
     const live = [PRIMARY_DAEMON, ...topology.liveChildren().map((child) => childDaemonId(child.sessionId, child.generation))];
     if (!live.every((daemon) => this.viewed.has(daemon))) return undefined;
+    // After a Host restart the sessions whose child died meanwhile are in no list until their return starts.
+    if (topology.restartReconciled?.() === false) return undefined;
     if (directory.hasPinned()) return undefined;
     return new Set(directory.presentSessionIds());
   }
@@ -158,7 +177,14 @@ export class DockLayoutService {
   private async apply(command: DockLayoutCommand): Promise<DockLayoutSnapshot> {
     const { store } = this.options;
     if (command.type === "seedDockLayout") {
-      const seeded = await store.seed(command.layout);
+      const present = new Set(this.options.directory.presentSessionIds());
+      const offered = seedLayout(command.layout, {
+        present,
+        ...(command.expandAllGroups === undefined ? {} : { expandAllGroups: command.expandAllGroups }),
+        ...(command.legacyManualOrder === undefined ? {} : { legacyManualOrder: command.legacyManualOrder }),
+        ...(command.appendOrder === undefined ? {} : { appendOrder: command.appendOrder }),
+      });
+      const seeded = await store.seed(offered);
       return seeded.changed ? this.afterSeed() : seeded.snapshot;
     }
     return store.update((layout) => {
@@ -173,7 +199,7 @@ export class DockLayoutService {
       let next = layout;
       for (const sessionId of this.options.directory.presentSessionIds()) next = appendNewSessionIfMissing(next, sessionId).layout;
       const universe = this.completeView();
-      return universe ? pruneUnknownSessions(next, { universe }).layout : next;
+      return universe ? this.reconcileWith(next, universe) : next;
     });
   }
 
@@ -194,7 +220,7 @@ export class DockLayoutService {
         return setGroupCollapsed(layout, command.groupId, command.isCollapsed);
       case "removeDockGroup":
         requireGroup(layout, command.groupId);
-        return removeGroup(layout, command.groupId, command.keepMembers).layout;
+        return removeGroup(layout, command.groupId, true).layout;
       case "addDockGroupMembers":
         requireGroup(layout, command.groupId);
         this.requireKnown(layout, command.sessionIds);

@@ -128,6 +128,24 @@ describe("a client that registers dockLayout", () => {
     await vi.waitFor(() => expect(shapeOf(client)).toEqual(["c1"]));
   });
 
+  it("prunes after a restarted Host's returns started, without another bootstrap", async () => {
+    topology.reconciled = false;
+    const { client, send } = connect();
+    send(registerWithLayout("X"));
+    await network.quiesce();
+    send(layoutCommand("seed-1", "seedDockLayout", { layout: { entries: [{ kind: "session", id: "ghost" }] } }));
+    await vi.waitFor(() => expect(shapeOf(client)).toEqual(["ghost"]));
+    primary.current.emit(completionFrame("X", "p-e1", []));
+    await network.quiesce();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The completion arrived, but the Host is not sure yet what the primary has lent.
+    expect(shapeOf(client)).toEqual(["ghost"]);
+
+    topology.reconciled = true;
+    endpoint.topologyChanged();
+    await vi.waitFor(() => expect(shapeOf(client)).toEqual([]));
+  });
+
   it("tells every opted-in client about a change one of them made, and nobody else", async () => {
     const actor = connect();
     const watcher = connect();

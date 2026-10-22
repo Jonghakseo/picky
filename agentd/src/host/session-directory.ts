@@ -45,6 +45,11 @@ export interface SessionTopology {
   commandHoldExpired(sessionId: string): void;
   /** A daemon acknowledged the deletion of this session: no child is started for it again. */
   noteSessionDeleted(sessionId: string): void;
+  /**
+   * False while the Host, restarted within an app run, has not yet started the return of every session the primary still has
+   * lent: a view of the sessions taken meanwhile is not complete. Absent means the topology has no such phase.
+   */
+  restartReconciled?(): boolean;
 }
 
 /** The answer to `placeCommand`. */

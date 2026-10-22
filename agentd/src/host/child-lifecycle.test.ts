@@ -513,6 +513,28 @@ describe("the lease goes back when a child's process is gone", () => {
     expect(world.events).toEqual(["giveBack:dead", "returned:dead", "giveBack:never-ready", "returned:never-ready"]);
   });
 
+  it("says the restart reconciliation is over only once the returns for what the primary reports have started", async () => {
+    vi.useFakeTimers();
+    const world = new World({}, [10]);
+    // The Host started the primary itself: nothing to reconcile.
+    expect(world.lifecycle.restartReconciled()).toBe(true);
+    world.lease.lent = ["stuck"];
+    world.lease.failLists = 2;
+    let changes = 0;
+    world.lifecycle.onChange(() => { changes += 1; });
+    const done = world.lifecycle.reconcileAfterRestart([]);
+    expect(world.lifecycle.restartReconciled()).toBe(false);
+    await vi.advanceTimersByTimeAsync(15);
+    expect(world.lease.listCalls).toBeGreaterThan(0);
+    expect(world.lifecycle.restartReconciled()).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    await done;
+    expect(world.events).toContain("giveBack:stuck");
+    expect(world.lifecycle.restartReconciled()).toBe(true);
+    // The endpoint is told, so a complete view can form without waiting for another bootstrap.
+    expect(changes).toBeGreaterThan(0);
+  });
+
   it("asks the primary for its lent sessions again until it answers, and a command waits for none of it", async () => {
     vi.useFakeTimers();
     const world = new World({}, [10]);

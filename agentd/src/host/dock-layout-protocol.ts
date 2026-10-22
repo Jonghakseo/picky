@@ -32,8 +32,20 @@ const SessionDestinationSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const DockLayoutCommandSchema = z.discriminatedUnion("type", [
-  /** Hands over the app's own copy. Accepted once; later offers change nothing and are answered with the current snapshot. */
-  CommandBaseSchema.extend({ type: z.literal("seedDockLayout"), layout: DockLayoutSchema }),
+  /**
+   * Hands over the app's own copy. Accepted once; later offers change nothing and are answered with the current snapshot.
+   * The Host applies the optional inputs in this order: the expand migration, the legacy replay onto an empty layout,
+   * the sessions of `appendOrder` the layout lacks (in that order), then every other session it knows that the layout
+   * lacks. Only the app knows creation times, so it decides `appendOrder`; the Host reads no projection field.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("seedDockLayout"),
+    layout: DockLayoutSchema,
+    expandAllGroups: z.boolean().optional(),
+    /** The pre-grouping order, newest first as the Mac app's selection store keeps it. */
+    legacyManualOrder: z.array(z.string().min(1)).optional(),
+    appendOrder: z.array(z.string().min(1)).optional(),
+  }),
   /** The caller names the group, so a retry is recognised and the creator knows its id without a reply field. */
   CommandBaseSchema.extend({
     type: z.literal("createDockGroup"),
@@ -44,8 +56,11 @@ export const DockLayoutCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("renameDockGroup"), groupId: z.string().min(1), name: z.string() }),
   CommandBaseSchema.extend({ type: z.literal("setDockGroupColor"), groupId: z.string().min(1), colorRaw: z.number().int() }),
   CommandBaseSchema.extend({ type: z.literal("setDockGroupCollapsedDefault"), groupId: z.string().min(1), isCollapsed: z.boolean() }),
-  /** With `keepMembers` the members return to the top level where the group was; without it they leave the layout too. */
-  CommandBaseSchema.extend({ type: z.literal("removeDockGroup"), groupId: z.string().min(1), keepMembers: z.boolean() }),
+  /**
+   * The members return to the top level where the group was. They never leave the layout with it: a session that exists is
+   * in the layout. Deleting a group together with its Pickles is the app archiving each member, then this.
+   */
+  CommandBaseSchema.extend({ type: z.literal("removeDockGroup"), groupId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("addDockGroupMembers"), groupId: z.string().min(1), sessionIds: z.array(z.string().min(1)).min(1) }),
   /** Takes sessions out of their groups to the bottom of the top level. */
   CommandBaseSchema.extend({ type: z.literal("removeDockGroupMembers"), sessionIds: z.array(z.string().min(1)).min(1) }),

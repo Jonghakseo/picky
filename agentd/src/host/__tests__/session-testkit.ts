@@ -16,6 +16,13 @@ export class FakeTopology implements SessionTopology {
   private primary?: number;
   private readonly children = new Map<string, { generation: number; port: number; phase: "starting" | "ready" }>();
 
+  /** False while a restarted Host has not yet started the lease returns (`restartReconciled`). */
+  reconciled = true;
+
+  restartReconciled(): boolean {
+    return this.reconciled;
+  }
+
   primaryPort(): number | undefined {
     return this.primary;
   }

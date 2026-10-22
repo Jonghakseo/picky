@@ -100,7 +100,7 @@ describe("command routing table", () => {
   });
 
   it("sends the CLI-entry commands and the completion delivery to the primary, and a session's own commands to its owner", () => {
-    for (const type of ["notifyMainOfPickleCompletion", "controlPickle", "setPickleArchived", "deletePickle", "getPickle", "setPickleNotifications", "renamePickle", "completePickleHandoff", "lendSessionLease", "returnSessionLease"]) {
+    for (const type of ["notifyMainOfPickleCompletion", "controlPickle", "setPickleArchived", "deletePickle", "getPickle", "setPickleNotifications", "renamePickle", "lendSessionLease", "returnSessionLease"]) {
       expect(routesToPrimary(type), type).toBe(true);
     }
     for (const type of ["followUp", "steer", "abort", "deleteSession", "setSessionArchived", "createEmptyPickleSession", "duplicatePickleSession", "renameSession"]) {

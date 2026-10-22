@@ -2180,11 +2180,9 @@ struct PickyCompanionManagerTests {
         let client = FakeVoiceClient()
         client.acknowledgesCommands = true
         client.acknowledgesPickleDelivery = acknowledgesDelivery
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-handoff-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
         let router = PickyAgentClientRouter(
             primaryClient: client,
-            pool: PickyAgentDaemonPool(configuration: .init(appSupportRoot: root)),
+            childReleaser: StubChildDaemonSpawner(),
             supportsSessionProjectionV2: true
         )
         let storage = PickyRegistrySessionProjectionStorage()

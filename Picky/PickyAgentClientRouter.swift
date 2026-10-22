@@ -37,10 +37,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// configured for the daemon), so every command, event, and ask-back request travels over it.
     /// The name predates the Host: nothing here is the primary daemon any more.
     let primaryClient: PickyAgentClient
-    let pool: PickyAgentDaemonPool
-    private let handoffPickleSessionIdFactory: () -> String
+    let childReleaser: any PickyChildDaemonReleasing
     let permanentDeletionAcknowledgementTimeout: TimeInterval
-    private let notificationPreferencesProvider: PickyNotificationPreferencesProviding
     /// The router may advertise the v2 socket dialect only when its consumer
     /// is wired to the registry-backed projection storage.
     private let supportsSessionProjectionV2: Bool
@@ -69,7 +67,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// Keeps a child spawn, a delete, and a rename write from overlapping on
     /// one session id.
     let sessionOperationGate = PickySessionExclusiveOperationGate()
-    private var sessionProjectionWaiters: [String: [UUID: CheckedContinuation<Void, Never>]] = [:]
     /// Per-command resolution callbacks keyed by `PickyCommandEnvelope.id`.
     /// Populated by `sendAwaitingError`; invoked by the event forwarder when
     /// the daemon emits a `type="error"` (rejection, non-nil argument) or
@@ -193,10 +190,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
 
     init(
         primaryClient: PickyAgentClient,
-        pool: PickyAgentDaemonPool,
-        handoffPickleSessionIdFactory: @escaping () -> String = { "session-\(UUID().uuidString)" },
+        childReleaser: any PickyChildDaemonReleasing,
         permanentDeletionAcknowledgementTimeout: TimeInterval = 30,
-        notificationPreferencesProvider: PickyNotificationPreferencesProviding = PickyNotificationPreferencesStore(),
         supportsSessionProjectionV2: Bool = false,
         capabilityRegistrationTimeoutNanoseconds: UInt64 = 10_000_000_000,
         capabilityRegistrationRetryBackoffNanoseconds: UInt64 = 1_000_000_000,
@@ -207,11 +202,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
             retryBackoffNanoseconds: capabilityRegistrationRetryBackoffNanoseconds
         )
         self.primaryClient = primaryClient
-        self.pool = pool
+        self.childReleaser = childReleaser
         self.broadcastFanoutTimeout = broadcastFanoutTimeout
-        self.handoffPickleSessionIdFactory = handoffPickleSessionIdFactory
         self.permanentDeletionAcknowledgementTimeout = permanentDeletionAcknowledgementTimeout
-        self.notificationPreferencesProvider = notificationPreferencesProvider
         self.supportsSessionProjectionV2 = supportsSessionProjectionV2
         cliSessions.host = self
     }
@@ -454,89 +447,14 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         primaryClient
     }
 
-    /// Asks the pool (and so the Host) for a child daemon for `sessionId` rooted at `cwd`, then
-    /// returns the Host client, which reaches that child through the Host's routing. A child that is
-    /// already running is not spawned again. No production path creates a Pickle this way any more (the Host
-    /// starts the child for a creation command); the router's tests still use it to stand a child up.
-    func spawnChildClient(sessionId: String, cwd: String) async throws -> PickyAgentClient {
-        if pool.endpoint(for: sessionId) != nil { return primaryClient }
-        // A spawn must not start while the primary is writing this session's
-        // stored metadata: the new child would hydrate the pre-rename record.
-        try sessionOperationGate.begin(.spawnChild, sessionID: sessionId)
-        defer { sessionOperationGate.end(.spawnChild, sessionID: sessionId) }
-        _ = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
-        return primaryClient
-    }
-
-    private func handlePickleHandoffRequest(_ request: PickyPickleHandoffRequest) async {
-        let sessionId = handoffPickleSessionIdFactory()
-        do {
-            let preferences = notificationPreferencesProvider.notificationPreferences
-            let command = try PickyPickleHandoffPolicy.creationCommand(
-                for: request,
-                sessionId: sessionId,
-                notifyMainOnCompletion: preferences.notifyMainOnCompletionForNewPickles,
-                notifyMacOSOnCompletion: preferences.notifyMacOSOnCompletionForNewPickles
-            )
-            // The command names the Pickle, so the Host starts its daemon and delivers the command there; the app spawns nothing.
-            let sessionCreated = Task { @MainActor [weak self] in
-                guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
-                try await self.waitForSessionUpdated(sessionId: sessionId, timeoutNanoseconds: 5_000_000_000)
-            }
-            do {
-                try await sendAfterCapabilityRegistration(command, on: primaryClient)
-                try await sessionCreated.value
-                await completePickleHandoff(request, sessionId: sessionId)
-            } catch {
-                sessionCreated.cancel()
-                throw error
-            }
-        } catch {
-            // A creation that failed leaves no daemon behind: the Host stops the child it started for it.
-            await completePickleHandoff(request, errorMessage: error.localizedDescription)
-        }
-    }
-
-    private func completePickleHandoff(_ request: PickyPickleHandoffRequest, sessionId: String? = nil, errorMessage: String? = nil) async {
-        do {
-            try await sendAfterCapabilityRegistration(PickyCommandEnvelope(
-                type: .completePickleHandoff,
-                sessionId: sessionId,
-                requestId: request.requestId,
-                title: request.title,
-                cwd: request.cwd,
-                errorMessage: errorMessage
-            ), on: primaryClient)
-        } catch {
-            broadcast(.recoverableError("Failed to complete Pickle handoff: \(error.localizedDescription)"))
-        }
-    }
-
-    private func waitForSessionUpdated(sessionId: String, timeoutNanoseconds: UInt64) async throws {
-        guard pickleSessionSummary(id: sessionId) == nil else { return }
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { [weak self] in
-                guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
-                await self.waitForProjectionSession(sessionId: sessionId)
-            }
-            group.addTask {
-                try await Task.sleep(nanoseconds: timeoutNanoseconds)
-                throw PickyAgentClientRouterError.sessionCreationTimedOut(sessionId: sessionId)
-            }
-            defer { group.cancelAll() }
-            guard try await group.next() != nil else {
-                throw PickyAgentClientRouterError.sessionCreationTimedOut(sessionId: sessionId)
-            }
-        }
-    }
-
-    /// Asks the pool (and so the Host) to stop the Pickle's child. Idempotent, and always asked: the child may
-    /// be one the Host started for a command (or for an earlier app run), which this app never spawned. The pool
-    /// releases the generation the Host lists when it runs and does nothing when no child runs. Callers re-check
-    /// their own condition first (archive status, restore, deletion), so a child that started afterwards is not
-    /// stopped by a stale decision.
+    /// Asks the Host to stop the Pickle's child. Idempotent, and always asked: the Host starts every child (for a
+    /// creation command, and again for a command that needs one), so the app keeps no list of them. The Host
+    /// releases the generation it lists when one runs and does nothing when none does. Callers re-check their own
+    /// condition first (archive status, restore, deletion), so a child that started afterwards is not stopped by
+    /// a stale decision.
     func releaseChild(sessionId: String) {
-        pool.terminateChild(sessionId: sessionId)
+        let releaser = childReleaser
+        Task { @MainActor in await releaser.releaseChild(sessionId: sessionId) }
     }
 
     func cachedPickleSessionSummaries() -> [PickyAgentSession] {
@@ -551,42 +469,10 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// session identity crosses this boundary, so v2 state application stays
     /// entirely inside `PickyRegistrySessionProjectionStorage`.
     func sessionProjectionStorageDidChange() {
-        resumeSessionProjectionWaiters()
-    }
-
-    private func resumeSessionProjectionWaiters() {
         asyncOwnerControl.projectionDidChange()
         cliSessions.projectionDidChange()
-        for sessionId in Array(sessionProjectionWaiters.keys) where pickleSessionSummary(id: sessionId) != nil {
-            let waiters = sessionProjectionWaiters.removeValue(forKey: sessionId).map { Array($0.values) } ?? []
-            for waiter in waiters { waiter.resume() }
-        }
     }
 
-    private func waitForProjectionSession(sessionId: String) async {
-        let waiterID = UUID()
-        await withTaskCancellationHandler(operation: {
-            await withCheckedContinuation { continuation in
-                if self.pickleSessionSummary(id: sessionId) != nil {
-                    continuation.resume()
-                    return
-                }
-                self.sessionProjectionWaiters[sessionId, default: [:]][waiterID] = continuation
-            }
-        }, onCancel: { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.cancelSessionProjectionWaiter(sessionId: sessionId, waiterID: waiterID)
-            }
-        })
-    }
-
-    private func cancelSessionProjectionWaiter(sessionId: String, waiterID: UUID) {
-        let waiter = sessionProjectionWaiters[sessionId]?.removeValue(forKey: waiterID)
-        if sessionProjectionWaiters[sessionId]?.isEmpty == true {
-            sessionProjectionWaiters[sessionId] = nil
-        }
-        waiter?.resume()
-    }
 
     func completePickleBridge(
         _ request: PickyPickleBridgeRequest,
@@ -671,11 +557,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                     // a rename the owner committed.
                     self.cliSessions.observe(envelope.event)
                     switch envelope.event {
-                    case .pickleHandoffRequested(let request):
-                        Task { @MainActor [weak self] in
-                            await self?.handlePickleHandoffRequest(request)
-                        }
-                        continue
                     case .externalEntryRequested(let request):
                         Task { @MainActor [weak self] in
                             await self?.handleExternalEntryRequest(request)
@@ -730,7 +611,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     func registerAppCapabilities(on client: PickyAgentClient) async {
         let ownerKey = Self.connectionKey
         // `debugControl` carries `picky-debug` app actions and trace publication.
-        var capabilities = ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
+        var capabilities = ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
         if supportsSessionProjectionV2 {
             capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks
         }
@@ -900,7 +781,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
 }
 
 enum PickyAgentClientRouterError: LocalizedError, Equatable {
-    case sessionCreationTimedOut(sessionId: String)
     case invalidBridgeRequest
     case bridgeCommandRejected(String)
     case commandAcknowledgementTimedOut(commandId: String)
@@ -913,7 +793,6 @@ enum PickyAgentClientRouterError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .sessionCreationTimedOut(let sessionId): "Timed out waiting for Pickle session \(sessionId) to start."
         case .invalidBridgeRequest: "Invalid Pickle bridge request."
         case .bridgeCommandRejected(let message): message
         case .commandAcknowledgementTimedOut(let commandId): "Timed out waiting for child Pickle command acknowledgement: \(commandId)."

@@ -1700,7 +1700,7 @@ struct ProtocolContractTests {
         #expect(fixture.type == .registerAppCapabilities)
         #expect(fixture.profile == .desktop)
         #expect(fixture.capabilities == [
-            "pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2",
+            "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2",
         ])
 
         let encoder = JSONEncoder.pickyAgentProtocolEncoder()

@@ -3,23 +3,6 @@ import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import type { ExternalPickleCompletionRequest } from "./pickle-completion-coordinator.js";
 import type { DockGroup, PickyAgentSession, PickyContextPacket } from "../protocol.js";
 
-export interface AppPickleHandoffRequest {
-  context: PickyContextPacket;
-  /** Absent for an `empty` Pickle, which names itself. */
-  title?: string;
-  /** Absent for an `empty` Pickle: nothing is sent to it. */
-  instructions?: string;
-  /** Create a blank Pickle that waits for the user's first message instead of starting work. */
-  empty?: true;
-  cwd: string;
-}
-
-export interface AppPickleHandoffResult {
-  sessionId: string;
-  title: string;
-  cwd?: string;
-}
-
 /**
  * A request to create a Pickle in a child daemon of its own, made to the Host through `pickleCreation`
  * (docs/multi-platform-plan.md 6.7, step 2f). The primary resolves everything the Host cannot: the desktop context and the

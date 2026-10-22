@@ -20,8 +20,6 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, contextId: command.context.id, source: command.context.source, transcriptChars: command.context.transcript?.length, screenshots: command.context.screenshots.length };
     case "createPickleFromHandoff":
       return { commandId: command.id, type: command.type, contextId: command.context.id, source: command.context.source, titleChars: command.title.length, instructionChars: command.instructions.length, cwd: command.cwd };
-    case "completePickleHandoff":
-      return { commandId: command.id, type: command.type, requestId: command.requestId, sessionId: command.sessionId, errorChars: command.errorMessage?.length };
     case "completePickleCreation":
       return { commandId: command.id, type: command.type, requestId: command.requestId, sessionId: command.createdSessionId, errorChars: command.errorMessage?.length };
     case "registerAppCapabilities": return { commandId: command.id, type: command.type, capabilities: command.capabilities.join(",") };
@@ -270,7 +268,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId };
     case "annotationOverlayRequested":
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId, mode: event.request.mode, annotations: event.request.annotations.length };
-    case "pickleHandoffRequested": case "pickleCreationRequested":
+    case "pickleCreationRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
     case "pickleBridgeRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sessionId: event.sessionId, textChars: event.text?.length, promptChars: event.prompt?.length, cwd: event.cwd };

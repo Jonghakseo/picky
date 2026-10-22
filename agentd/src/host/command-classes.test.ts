@@ -30,13 +30,13 @@ describe("command classes", () => {
     for (const type of Object.keys(SESSION_COMMAND_CLASSES) as SessionCommandType[]) expect(classAgreesWithRoute(type), type).toBe(true);
   });
 
-  it("covers the 45 owner-routed commands (43 with a session id and the nested asyncTaskCommand and validateCliCaller) and the 8 primary-routed session commands, plus the 2 lease commands", () => {
+  it("covers the 45 owner-routed commands (43 with a session id and the nested asyncTaskCommand and validateCliCaller) and the 7 primary-routed session commands, plus the 2 lease commands", () => {
     const owner = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "owner").map(([type]) => type);
     const primary = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "primary").map(([type]) => type);
     // `duplicatePickleSession` is owner-routed: its `sessionId` is the copy's, which a child the Host starts creates.
     expect(owner).toHaveLength(43);
     expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(2);
-    expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(8);
+    expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(7);
     expect(primary.filter((type) => HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(2);
   });
 

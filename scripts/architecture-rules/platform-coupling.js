@@ -74,7 +74,6 @@ function checkAgentdMacAssumptions(ctx) {
 
 // `registerAppCapabilities` values: the daemon finds "the app" by capability.
 const APP_CAPABILITY_BASELINE = new Set([
-  "pickleHandoff",
   "pickleBridge",
   "externalEntry",
   "pushToTalkControl",
@@ -89,7 +88,6 @@ const APP_COMPLETION_COMMAND_BASELINE = new Set([
   "completeDockGroupsRequest",
   "completeExternalEntryRequest",
   "completePickleBridgeRequest",
-  "completePickleHandoff",
   "completePickySettingsRequest",
   "completePushToTalkControlRequest",
 ]);

@@ -432,8 +432,8 @@ export class SessionRelay {
 
   /**
    * 1. `registerAppCapabilities` fans out. 2. A `complete*` command with a `requestId` goes to the
-   * upstream that delivered that request, before the `sessionId` rule because `completePickleHandoff`
-   * carries the new session's id. 3. `reloadPlugins` and `reloadPiAuthentication` go to every live
+   * upstream that delivered that request, before the `sessionId` rule because such a completion may carry a session
+   * id whose owner is another daemon. 3. `reloadPlugins` and `reloadPiAuthentication` go to every live
    * daemon. 4. A session id goes to `owner(S)`, unless `SESSION_COMMAND_ROUTES` sends that command
    * type to the primary. It is the top-level `sessionId`, or the nested one `NESTED_SESSION_COMMAND_ROUTES`
    * names for the type. 5. Everything else, the primary.

@@ -3,7 +3,7 @@
 //  Picky
 //
 //  Owns the remote gateway child process (`agentd/dist/gateway/main.js`).
-//  Deliberately separate from `PickyAgentDaemonPool`: the gateway is not a
+//  Deliberately separate from the Pickle daemons: the gateway is not a
 //  daemon role, it is the single process that accepts input from outside the
 //  Mac and it must be startable and stoppable on its own.
 //

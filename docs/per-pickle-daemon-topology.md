@@ -91,8 +91,8 @@ second create throws, so a child can never grow a second session.
    archived child stays with the app (the undo toast).
 
 Pickle completion notifications never originate in the app, but the app routes
-them. Every daemon (the primary for CLI and handoff Pickles, each child for its
-own Pickle) asks the app over its own socket with the `notifyMainOfPickleCompletion`
+them. Every daemon (each child for its own Pickle; the primary only for the flat Pickles
+created before every new Pickle got its own child) asks the app over its own socket with the `notifyMainOfPickleCompletion`
 bridge operation (`forwardPickleCompletionToPrimary` in `agentd/src/bootstrap.ts`,
 which despite its name does not contact the primary). The request reaches the app
 through the Host, which returns the app's answer to the asking daemon by request id. The app-owned coordinator
@@ -161,10 +161,11 @@ App-owned actions, including creating and archiving Pickles, still go through th
 | Concern | File |
 |---|---|
 | Daemon processes, registry, adoption | `agentd/src/host/` (`supervisor.ts`, `adoption.ts`, `registry.ts`), `contracts/host/` |
-| Child lifecycle as the app sees it | `Picky/PickyAgentDaemonPool.swift`, `Picky/PickyHostClient.swift`, `Picky/PickyHostChildSpawner.swift` |
+| Child lifecycle as the app sees it | `Picky/PickyHostClient.swift`, `Picky/PickyHostChildReleaser.swift` (the app starts no child) |
+| Creating a Pickle in its own child | `agentd/src/host/child-lifecycle.ts` (`placeCreation`, `createForHost`), `agentd/src/host/pickle-creator.ts`, `agentd/src/host/primary-client-link.ts` |
 | Ownership, revision mapping, completion pruning | `agentd/src/host/session-directory.ts`, `session-relay.ts`; scenarios in `contracts/session-routing/` |
 | Which daemon each command goes to | `agentd/src/host/command-routing.ts` |
-| Respawn before a follow-up, retirement, broadcast (one Host client) | `Picky/PickyAgentClientRouter.swift` |
+| Retirement, broadcast (one Host client); the Host respawns a child for a follow-up | `Picky/PickyAgentClientRouter.swift` |
 | Completion checks on the app's one connection | `Picky/Sessions/Projection/PickyProjectionBootstrapTracker.swift` |
 | Mode/env validation, single-use session id | `agentd/src/bootstrap.ts` |
 | Projection bootstrap on the daemon | `agentd/src/application/session-projection-v2-broadcaster.ts` |

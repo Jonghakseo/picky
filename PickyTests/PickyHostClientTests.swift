@@ -278,73 +278,56 @@ struct PickyHostClientTests {
 }
 
 @MainActor
-struct PickyHostChildSpawnerTests {
-    @Test func hostSpawnErrorsBecomeTheFailuresThePoolUnderstandsFromStructuredFieldsOnly() {
-        func failure(_ code: PickyHostErrorCode, _ message: String, exitCode: Int? = nil, timeoutSeconds: Double? = nil) -> PickyChildDaemonSpawnFailure {
-            PickyHostChildSpawner.spawnFailure(for: .host(code: code, message: message, exitCode: exitCode, timeoutSeconds: timeoutSeconds))
-        }
-        #expect(failure(.pickleDaemonAlreadyRunning, "x") == .alreadyRunning)
-        #expect(failure(.pickleDaemonSpawnTimeout, "not ready", timeoutSeconds: 45) == .timedOut(seconds: 45))
-        #expect(failure(.pickleDaemonSpawnFailed, "exited", exitCode: 7) == .exitedBeforeReady(exitCode: 7))
-        // Wording is never parsed: a message that looks like an exit report maps to nothing special.
-        #expect(failure(.pickleDaemonSpawnFailed, "Child daemon for s1 exited before it was ready (code 7).") == .failed("Child daemon for s1 exited before it was ready (code 7)."))
-        #expect(failure(.pickleDaemonSpawnTimeout, "was not ready within 30s.") == .failed("was not ready within 30s."))
-        #expect(failure(.pickleDaemonSpawnFailed, "Child daemon for s1 was released before it was ready.") == .failed("Child daemon for s1 was released before it was ready."))
-        #expect(failure(.hostShuttingDown, "The Host is shutting down.") == .failed("The Host is shutting down."))
-        #expect(PickyHostChildSpawner.spawnFailure(for: .notConnected("down")) == .hostUnavailable("down"))
+struct PickyHostChildReleaserTests {
+    private func listing(_ children: [(session: String, generation: Int)]) -> String {
+        let entries = children.map { #"{"sessionId":"\#($0.session)","generation":\#($0.generation),"port":49000,"adopted":false}"# }.joined(separator: ",")
+        return HostJSON.event("pickleDaemonList", #""commandId":"%ID%","children":[\#(entries)]"#)
     }
 
-    @Test func aSpawnFailureReachesThePoolWithTheHostsExitCode() async throws {
+    /// Answers the Host's `listPickleDaemons` with `children`, and returns the release commands the client sent after it.
+    private func release(sessionId: String, listed children: [(session: String, generation: Int)], answer: (PickyHostCommandEnvelope) -> String?) async throws -> [PickyHostCommandEnvelope] {
         let factory = FakeHostSocketFactory()
         let client = makeClient(factory: factory)
-        let spawner = PickyHostChildSpawner(client: client)
+        let releaser = PickyHostChildReleaser(client: client)
         client.setEndpoint(PickyHostEndpoint(port: 51234))
         let socket = try #require(factory.sockets.first)
         socket.deliver(HostJSON.hello)
 
-        let spawn = Task { try await spawner.spawnChild(sessionId: "s1", cwd: "/w") }
+        let released = Task { await releaser.releaseChild(sessionId: sessionId) }
         try await waitUntil { socket.sent.count == 1 }
-        let command = try #require(try socket.sentCommands().first)
-        socket.deliver(HostJSON.event("error", #""commandId":"\#(command.id)","code":"pickleDaemonSpawnFailed","message":"gone","exitCode":9"#))
-        do {
-            _ = try await spawn.value
-            #expect(Bool(false), "the spawn should have failed")
-        } catch let failure as PickyChildDaemonSpawnFailure {
-            #expect(failure == .exitedBeforeReady(exitCode: 9))
+        let list = try #require(try socket.sentCommands().first)
+        #expect(list.command == .listPickleDaemons)
+        socket.deliver(listing(children).replacingOccurrences(of: "%ID%", with: list.id))
+        // One release per matching child, each answered by `answer`.
+        let matching = children.filter { $0.session == sessionId }.count
+        for index in 0..<matching {
+            try await waitUntil { socket.sent.count == 2 + index }
+            let command = try #require(try socket.sentCommands().last)
+            if let reply = answer(command) { socket.deliver(reply) }
         }
+        await released.value
+        return try socket.sentCommands().dropFirst().map { $0 }
+    }
+
+    @Test func releaseAsksTheHostWhichChildrenRunAndReleasesOnlyTheSessionsOwnGeneration() async throws {
+        let commands = try await release(sessionId: "s1", listed: [("s1", 3), ("s2", 1)]) { command in
+            HostJSON.released(commandId: command.id, sessionId: "s1", generation: 3)
+        }
+        #expect(commands.map(\.command) == [.releasePickleDaemon(sessionId: "s1", generation: 3)])
+    }
+
+    @Test func aSessionWithNoChildReleasesNothing() async throws {
+        let commands = try await release(sessionId: "s1", listed: [("s2", 1)]) { _ in nil }
+        #expect(commands.isEmpty)
     }
 
     @Test func releaseCountsAnAlreadyGoneOrReplacedChildAsAnswered() async throws {
-        let factory = FakeHostSocketFactory()
-        let client = makeClient(factory: factory)
-        let spawner = PickyHostChildSpawner(client: client)
-        client.setEndpoint(PickyHostEndpoint(port: 51234))
-        let socket = try #require(factory.sockets.first)
-        socket.deliver(HostJSON.hello)
-
         for code in ["pickleDaemonNotRunning", "pickleDaemonGenerationMismatch"] {
-            let before = socket.sent.count
-            let release = Task { try await spawner.releaseChild(sessionId: "s1", generation: 2) }
-            try await waitUntil { socket.sent.count == before + 1 }
-            let command = try #require(try socket.sentCommands().last)
-            socket.deliver(HostJSON.error(commandId: command.id, code: code, message: "gone"))
-            try await release.value
+            // `release` returns only once the releaser did, so a swallowed error is what lets this finish.
+            let commands = try await release(sessionId: "s1", listed: [("s1", 2)]) { command in
+                HostJSON.error(commandId: command.id, code: code, message: "gone")
+            }
+            #expect(commands.map(\.command) == [.releasePickleDaemon(sessionId: "s1", generation: 2)])
         }
-    }
-
-    @Test func exitsAndConnectionsReachThePool() async throws {
-        let factory = FakeHostSocketFactory()
-        let client = makeClient(factory: factory)
-        let spawner = PickyHostChildSpawner(client: client)
-        var exits: [PickyChildDaemonExit] = []
-        var connected = 0
-        spawner.onChildExited = { exits.append($0) }
-        spawner.onHostConnected = { connected += 1 }
-        client.setEndpoint(PickyHostEndpoint(port: 51234))
-        let socket = try #require(factory.sockets.first)
-        socket.deliver(HostJSON.hello)
-        socket.deliver(HostJSON.exited(sessionId: "s1", generation: 2, exitCode: 11, requested: false))
-        try await waitUntil { connected == 1 && exits.count == 1 }
-        #expect(exits == [PickyChildDaemonExit(sessionId: "s1", generation: 2, exitCode: 11, signal: nil, requested: false)])
     }
 }

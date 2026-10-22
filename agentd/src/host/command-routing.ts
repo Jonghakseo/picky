@@ -74,7 +74,6 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   // Waits on the supervisor that has the session and its projection commits; the primary does not know a child's session.
   awaitPickleSessionTerminal: owner,
 
-  completePickleHandoff: primary("answers a request the primary raised (routed by requestId); its sessionId is the new Pickle's, which has no owner yet"),
   notifyMainOfPickleCompletion: primary("delivered to the primary's main agent; sessionId names the finished child Pickle"),
   getPickle: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),
   controlPickle: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),

@@ -139,9 +139,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         controller.willRelaunchApplication = { [weak self] in
             // Sparkle is about to swap the .app bundle. Stopping the Host stops every daemon it
             // started (it signals them all and kills what is left after 1.5 s, inside the 2 s the
-            // launcher gives it), so their Node processes don't crash on cwd. The pool only
-            // forgets its children here; it must not wait on a socket round trip.
-            self?.agentDaemonPool.forgetChildrenForHostShutdown()
+            // launcher gives it), so their Node processes don't crash on cwd.
             self?.daemonLauncher.stopAndWaitForExit()
             self?.lifecycleDiagnosticsStore.markCurrentRunClean(reason: .update)
         }
@@ -188,16 +186,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         configuration: PickyHostClient.Configuration(token: daemonConfiguration.token)
     )
     private var hostEndpointObservation: AnyCancellable?
-    private lazy var agentDaemonPool = PickyAgentDaemonPool(
-        configuration: PickyAgentDaemonPool.Configuration(
-            appSupportRoot: daemonConfiguration.appSupportRoot
-        ),
-        factory: PickyHostChildSpawner(client: hostClient)
-    )
     private lazy var hudAgentClientRouter = PickyAgentClientRouter(
         primaryClient: hudPrimaryAgentClient,
-        pool: agentDaemonPool,
-        notificationPreferencesProvider: notificationPreferencesStore,
+        childReleaser: PickyHostChildReleaser(client: hostClient),
         supportsSessionProjectionV2: true
     )
     private lazy var hudActualPanelVisibilityStore = PickyHUDActualPanelVisibilityStore()
@@ -902,7 +893,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         remoteAccessController?.stopForAppTermination()
         hudOverlayManager.stop()
         // Stopping the Host is what stops the children; see the update relaunch hook above.
-        agentDaemonPool.forgetChildrenForHostShutdown()
         daemonLauncher.stopAndWaitForExit()
         _ = lifecycleDiagnosticsStore.markCurrentRunClean(reason: .normal)
     }

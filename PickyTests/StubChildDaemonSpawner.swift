@@ -2,19 +2,18 @@
 //  StubChildDaemonSpawner.swift
 //  PickyTests
 //
-//  Stands in for the Host when a test needs Pickle child daemons: the pool asks a
-//  `PickyChildDaemonSpawning` to spawn and release them, and this answers without any process. A
-//  spawn stays pending until the test makes the child ready (`emitReady`) or lets it exit
-//  (`emitTermination`), the way a real child reports over the Host. A release is answered the way the
-//  Host answers it, once the process is really gone: by default that is when the test calls
-//  `emitTermination` for the released child.
+//  Stands in for the Host's Pickle children when a test needs them: the router asks a
+//  `PickyChildDaemonReleasing` to stop a Pickle's child, and this answers without any process. The Host starts
+//  every child (for a creation command, and again for a command that needs one), so a test stands one up with
+//  `startRunning` (or `PickyAgentClientRouter.spawnChildClient`, which does that and returns the Host client).
+//  A release is answered the way the Host answers it, once the process is really gone: by default that is when
+//  the test calls `emitTermination` for the released child.
 //
 
 import Foundation
 @testable import Picky
 
-/// One child daemon the stub was asked to start. `launchCount` is 1 from the moment the spawn was
-/// requested; `terminationCount` counts release requests for this daemon.
+/// One child daemon the stub runs. `terminationCount` counts release requests for it.
 @MainActor
 final class StubChildDaemonRunner {
     private static var nextId = 0
@@ -40,46 +39,54 @@ final class StubChildDaemonRunner {
         self.spawner = spawner
     }
 
-    /// The Host reports this child ready on `port`.
-    func emitReady() { spawner.makeReady(self) }
+    /// Kept for tests that follow the earlier flow: a stood-up child is ready already.
+    func emitReady() {}
     /// The child process exits on its own (not because it was released).
     func emitTermination(exitCode: Int32) { spawner.terminate(self, exitCode: exitCode) }
 }
 
 @MainActor
-final class StubChildDaemonSpawner: PickyChildDaemonSpawning {
-    var onChildExited: ((PickyChildDaemonExit) -> Void)?
-    var onHostConnected: (() -> Void)?
-
+final class StubChildDaemonSpawner: PickyChildDaemonReleasing {
     /// The newest runner per session.
     private(set) var runners: [String: StubChildDaemonRunner] = [:]
-    /// Every runner in the order the spawns were requested.
+    /// Every runner in the order they were stood up.
     private(set) var allRunners: [StubChildDaemonRunner] = []
     private(set) var listCallCount = 0
     /// When true, a release ends the child and is answered at once, as a Host whose child exits
     /// promptly would. Otherwise the release waits for `emitTermination`, so a test can observe
     /// the window in which the daemon was asked to stop but is not gone.
     var answersReleasesAtOnce = false
-    /// Makes `listChildren` fail the way a dropped connection does.
+    /// Makes the Host's listing fail the way a dropped connection does: a release then does nothing.
     var listingFails = false
 
     private var generations: [String: Int] = [:]
-    private var pendingSpawns: [Int: CheckedContinuation<PickyChildDaemonSpawnResult, Error>] = [:]
     private var releaseWaiters: [Int: [CheckedContinuation<Void, Never>]] = [:]
-    /// What the Host would report as running: ready and not yet exited or released.
+    /// What the Host would report as running: ready and not yet exited.
     private var running: [String: StubChildDaemonRunner] = [:]
 
     init() {}
 
     func runner(for sessionId: String) -> StubChildDaemonRunner? { runners[sessionId] }
 
-    /// Makes the newest child of `sessionId` ready on its port.
-    func emitReady(for sessionId: String) {
-        runners[sessionId]?.emitReady()
+    /// A child the Host runs for the session, as after a creation command or a command that needed one.
+    @discardableResult
+    func startRunning(sessionId: String, cwd: String) -> StubChildDaemonRunner {
+        if let existing = running[sessionId] { return existing }
+        let generation = (generations[sessionId] ?? 0) + 1
+        generations[sessionId] = generation
+        let runner = StubChildDaemonRunner(sessionId: sessionId, cwd: cwd, generation: generation, spawner: self)
+        runner.launchCount = 1
+        runner.isReady = true
+        runners[sessionId] = runner
+        allRunners.append(runner)
+        running[sessionId] = runner
+        return runner
     }
 
-    /// Polls until a spawn for `sessionId` has been requested. Used instead of fixed sleeps to keep
-    /// these tests deterministic across CI runs of different shapes.
+    /// Kept for tests that follow the earlier flow: a stood-up child is ready already.
+    func emitReady(for sessionId: String) {}
+
+    /// The runner for `sessionId` once it has been stood up.
     func waitForRunner(sessionId: String, timeoutMs: Int = 2_000) async throws -> StubChildDaemonRunner {
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
         while Date() < deadline {
@@ -89,88 +96,62 @@ final class StubChildDaemonSpawner: PickyChildDaemonSpawning {
         throw StubChildDaemonWaitTimeout(sessionId: sessionId)
     }
 
-    /// The connection to the Host dropped and came back to a Host that runs only `surviving` (session
-    /// ids) and, for `replaced`, a newer daemon of the same session with the next generation. Any
-    /// other child is gone, and no exit was reported for it.
-    func reconnectHost(surviving: Set<String> = [], replaced: Set<String> = []) {
-        for (sessionId, runner) in running where !surviving.contains(sessionId) {
-            runner.hasExited = true
-            running.removeValue(forKey: sessionId)
-            for waiter in releaseWaiters.removeValue(forKey: runner.id) ?? [] { waiter.resume() }
-            if replaced.contains(sessionId) {
-                let generation = (generations[sessionId] ?? 0) + 1
-                generations[sessionId] = generation
-                let newer = StubChildDaemonRunner(sessionId: sessionId, cwd: runner.cwd, generation: generation, spawner: self)
-                newer.launchCount = 1
-                newer.isReady = true
-                runners[sessionId] = newer
-                allRunners.append(newer)
-                running[sessionId] = newer
-            }
+    /// The child the Host runs for the session, unless a release for it is in flight (the router no longer counts it).
+    func endpoint(for sessionId: String) -> StubChildDaemonRunner? {
+        guard let runner = running[sessionId], runner.terminationCount == 0 else { return nil }
+        return runner
+    }
+
+    /// Sessions whose child runs and has not been asked to stop.
+    var activeChildSessionIds: Set<String> {
+        Set(running.values.filter { $0.terminationCount == 0 }.map(\.sessionId))
+    }
+
+    /// Asks the Host to release every child, the way the router does one by one.
+    func terminateAllChildren() {
+        for sessionId in Array(running.keys) {
+            Task { @MainActor in await releaseChild(sessionId: sessionId) }
         }
-        onHostConnected?()
     }
 
-    // MARK: PickyChildDaemonSpawning
+    // MARK: PickyChildDaemonReleasing
 
-    func spawnChild(sessionId: String, cwd: String) async throws -> PickyChildDaemonSpawnResult {
-        let generation = (generations[sessionId] ?? 0) + 1
-        generations[sessionId] = generation
-        let runner = StubChildDaemonRunner(sessionId: sessionId, cwd: cwd, generation: generation, spawner: self)
-        runner.launchCount = 1
-        runners[sessionId] = runner
-        allRunners.append(runner)
-        return try await withCheckedThrowingContinuation { pendingSpawns[runner.id] = $0 }
-    }
-
-    func releaseChild(sessionId: String, generation: Int) async throws {
-        guard let runner = allRunners.last(where: { $0.sessionId == sessionId && $0.generation == generation }) else { return }
-        runner.terminationCount += 1
-        if answersReleasesAtOnce {
-            finishExit(runner, exitCode: 0)
-            return
-        }
-        guard !runner.hasExited else { return }
-        await withCheckedContinuation { releaseWaiters[runner.id, default: []].append($0) }
-    }
-
-    func listChildren() async throws -> [PickyChildDaemonListing] {
+    func releaseChild(sessionId: String) async {
         listCallCount += 1
-        if listingFails { throw PickyChildDaemonSpawnFailure.hostUnavailable("The connection to the Host dropped.") }
-        return running.values.map { PickyChildDaemonListing(sessionId: $0.sessionId, generation: $0.generation, port: $0.port) }
+        if listingFails { return }
+        for runner in running.values where runner.sessionId == sessionId {
+            runner.terminationCount += 1
+            if answersReleasesAtOnce {
+                finishExit(runner)
+                continue
+            }
+            guard !runner.hasExited else { continue }
+            await withCheckedContinuation { releaseWaiters[runner.id, default: []].append($0) }
+        }
     }
 
     // MARK: Runner side
 
-    fileprivate func makeReady(_ runner: StubChildDaemonRunner) {
-        guard let pending = pendingSpawns.removeValue(forKey: runner.id) else { return }
-        runner.isReady = true
-        running[runner.sessionId] = runner
-        pending.resume(returning: PickyChildDaemonSpawnResult(generation: runner.generation, port: runner.port))
-    }
-
     fileprivate func terminate(_ runner: StubChildDaemonRunner, exitCode: Int32) {
-        guard !runner.hasExited else { return }
-        if let pending = pendingSpawns.removeValue(forKey: runner.id) {
-            runner.hasExited = true
-            pending.resume(throwing: PickyChildDaemonSpawnFailure.exitedBeforeReady(exitCode: exitCode))
-            for waiter in releaseWaiters.removeValue(forKey: runner.id) ?? [] { waiter.resume() }
-            return
-        }
-        finishExit(runner, exitCode: exitCode)
+        finishExit(runner)
     }
 
-    /// The process is gone: the Host reports the exit, then answers any release waiting for it.
-    private func finishExit(_ runner: StubChildDaemonRunner, exitCode: Int32) {
+    /// The process is gone: any release waiting for it is answered.
+    private func finishExit(_ runner: StubChildDaemonRunner) {
         guard !runner.hasExited else { return }
         runner.hasExited = true
         if running[runner.sessionId] === runner { running.removeValue(forKey: runner.sessionId) }
-        onChildExited?(PickyChildDaemonExit(
-            sessionId: runner.sessionId, generation: runner.generation, exitCode: exitCode, signal: nil,
-            requested: runner.terminationCount > 0
-        ))
         for waiter in releaseWaiters.removeValue(forKey: runner.id) ?? [] { waiter.resume() }
     }
 }
 
 struct StubChildDaemonWaitTimeout: Error { let sessionId: String }
+
+extension PickyAgentClientRouter {
+    /// Stands a child up for the session in the stub, as the Host does for a creation command, and returns the app's one
+    /// Host client. The app spawns nothing in production; this is only how a test gets a running child.
+    func spawnChildClient(sessionId: String, cwd: String) async throws -> PickyAgentClient {
+        (childReleaser as? StubChildDaemonSpawner)?.startRunning(sessionId: sessionId, cwd: cwd)
+        return primaryClient
+    }
+}

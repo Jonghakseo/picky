@@ -325,7 +325,6 @@ enum PickyCommandType: String, Codable, Equatable {
     case createTask
     case createEmptyPickleSession
     case createPickleFromHandoff
-    case completePickleHandoff
     case registerAppCapabilities
     case completePickleBridgeRequest
     case completeExternalEntryRequest
@@ -505,7 +504,6 @@ enum PickyEvent: Equatable {
     case extensionUiRequest(PickyExtensionUiRequest)
     case pointerOverlayRequested(PickyPointerOverlayRequest)
     case annotationOverlayRequested(PickyAnnotationOverlayRequest)
-    case pickleHandoffRequested(PickyPickleHandoffRequest)
     case pickleBridgeRequested(PickyPickleBridgeRequest)
     case externalEntryRequested(PickyExternalEntryRequest)
     case externalEntryAccepted(PickyExternalEntryAcceptedEvent)
@@ -691,8 +689,6 @@ enum PickyEvent: Equatable {
         case "annotationOverlayRequested":
             let payload = try PickyAnnotationOverlayRequestedPayload(from: decoder)
             return .annotationOverlayRequested(payload.request)
-        case "pickleHandoffRequested":
-            return .pickleHandoffRequested(try PickyPickleHandoffRequest(from: decoder))
         case "pickleBridgeRequested":
             return .pickleBridgeRequested(try PickyPickleBridgeRequest(from: decoder))
         case "externalEntryRequested":
@@ -820,20 +816,6 @@ struct PickyMainNarrationChunkEvent: Decodable, Equatable {
     let sessionId: String?
 
     private enum CodingKeys: String, CodingKey { case contextId, text, originSource, replyKind, sessionId }
-}
-
-struct PickyPickleHandoffRequest: Decodable, Equatable {
-    let requestId: String
-    let context: PickyContextPacket
-    /// Absent for a blank Pickle, which names itself.
-    let title: String?
-    /// Absent for a blank Pickle: nothing is sent to it.
-    let instructions: String?
-    /// A blank Pickle that waits for the user's first message instead of starting work.
-    let empty: Bool?
-    let cwd: String
-
-    var isEmpty: Bool { empty == true }
 }
 
 enum PickyExternalEntryKind: String, Codable, Equatable {

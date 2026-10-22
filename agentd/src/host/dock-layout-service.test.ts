@@ -48,6 +48,8 @@ let root: string;
 let store: DockLayoutStore;
 let directory: SessionDirectory;
 let children: Array<{ sessionId: string; generation: number; port: number }>;
+/** False while a Host that restarted has not yet started the returns of the sessions the primary still has lent. */
+let restartReconciled: boolean;
 let service: DockLayoutService;
 let epochRevision = 0;
 
@@ -57,8 +59,9 @@ beforeEach(async () => {
   await store.ready;
   directory = new SessionDirectory("host-test");
   children = [];
+  restartReconciled = true;
   epochRevision = 0;
-  service = new DockLayoutService({ store, directory, topology: { liveChildren: () => children } });
+  service = new DockLayoutService({ store, directory, topology: { liveChildren: () => children, restartReconciled: () => restartReconciled } });
 });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
@@ -152,6 +155,47 @@ describe("the seed", () => {
     expect(store.snapshot()).toEqual({ revision: 0, seeded: false, layout: layoutOf() });
     await seedWith(client, layoutOf(g("G", ["b"])));
     expect(client.shape()).toEqual(["G[b]", "early"]);
+  });
+});
+
+describe("the seed's migration inputs", () => {
+  it("expands every group when asked, and leaves them as they are otherwise", async () => {
+    const collapsed: DockLayout = layoutOf({ kind: "group", group: { id: "G", name: "G", colorRaw: 6, memberSessionIDs: [], isCollapsed: true } });
+    const asked = new Recorder();
+    service.attach(asked);
+    await service.handle(asked, command("seedDockLayout", { layout: collapsed, expandAllGroups: true }));
+    expect(store.snapshot().layout).toEqual(layoutOf({ kind: "group", group: { id: "G", name: "G", colorRaw: 6, memberSessionIDs: [], isCollapsed: false } }));
+  });
+
+  it("replays the pre-grouping order onto an empty copy, newest first walked backwards, existing sessions only", async () => {
+    report("a");
+    report("b");
+    report("c");
+    const client = new Recorder();
+    service.attach(client);
+    // The legacy list is newest first: c is the newest and ends at the bottom. "ghost" does not exist.
+    await service.handle(client, command("seedDockLayout", { layout: layoutOf(), legacyManualOrder: ["c", "ghost", "a", "b"] }));
+    expect(client.shape()).toEqual(["b", "a", "c"]);
+  });
+
+  it("ignores the legacy order when the copy already has an arrangement", async () => {
+    report("a");
+    report("b");
+    const client = new Recorder();
+    service.attach(client);
+    await service.handle(client, command("seedDockLayout", { layout: layoutOf(s("b")), legacyManualOrder: ["a", "b"] }));
+    expect(client.shape()).toEqual(["b", "a"]);
+  });
+
+  it("appends the sessions of appendOrder in that order, then any other session it knows, in the order it saw them", async () => {
+    report("seen-first");
+    report("x");
+    report("y");
+    report("seen-last");
+    const client = new Recorder();
+    service.attach(client);
+    await service.handle(client, command("seedDockLayout", { layout: layoutOf(s("x")), appendOrder: ["y", "ghost", "x", "seen-last"] }));
+    expect(client.shape()).toEqual(["x", "y", "seen-last", "seen-first"]);
   });
 });
 
@@ -259,6 +303,48 @@ describe("keeping up with the sessions the Host sees", () => {
       expect(store.snapshot().revision).toBe(1);
     });
 
+    it("waits for the lease returns of a restarted Host: sessions whose child died meanwhile are in no list yet", async () => {
+      const client = await seededWith(layoutOf(s("a"), s("child-died-while-no-host-ran")), "a");
+      restartReconciled = false;
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["a", "child-died-while-no-host-ran"]);
+
+      // The returns started: the primary reloaded the session and reports it, so the next view still holds it.
+      restartReconciled = true;
+      report("child-died-while-no-host-ran");
+      service.reevaluate();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["a", "child-died-while-no-host-ran"]);
+      // And a session that really is gone goes, once the Host is sure.
+      service.noteSessionDeleted("a");
+      await settled(() => expect(client.shape()).toEqual(["child-died-while-no-host-ran"]));
+    });
+
+    it("prunes after the returns started when nothing reports the session", async () => {
+      const client = await seededWith(layoutOf(s("a"), s("gone")), "a");
+      restartReconciled = false;
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["a", "gone"]);
+      restartReconciled = true;
+      service.reevaluate();
+      await settled(() => expect(client.shape()).toEqual(["a"]));
+    });
+
+    it("adds a session that exists but the layout lacks before it prunes, so an existing session is never left out", async () => {
+      const client = await seededWith(layoutOf(s("a"), s("gone")), "a");
+      // A write that failed or a seed that lacked it: the session is reported but the layout never got it.
+      report("b");
+      await Promise.resolve();
+      await store.update((layout) => ({ entries: layout.entries.filter((entry) => !(entry.kind === "session" && entry.id === "b")) }));
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await settled(() => expect(client.shape()).toEqual(["a", "b"]));
+    });
+
     it("applies at the seed when the view was already complete", async () => {
       report("a");
       service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
@@ -318,7 +404,7 @@ describe("the commands", () => {
       command("renameDockGroup", { groupId: "none", name: "x" }),
       command("setDockGroupColor", { groupId: "none", colorRaw: 1 }),
       command("setDockGroupCollapsedDefault", { groupId: "none", isCollapsed: true }),
-      command("removeDockGroup", { groupId: "none", keepMembers: true }),
+      command("removeDockGroup", { groupId: "none" }),
       command("addDockGroupMembers", { groupId: "none", sessionIds: ["a"] }),
       command("moveDockGroup", { groupId: "none", placement: { kind: "end" } }),
       command("moveDockSession", { sessionId: "a", destination: { kind: "group", groupId: "none", placement: { kind: "end" } } }),
@@ -327,12 +413,12 @@ describe("the commands", () => {
     }
   });
 
-  it("ungroups a group in its slot, or removes it with its members", async () => {
+  it("removes a group by putting its members back at its slot, never out of the layout", async () => {
     const { client } = await seeded(layoutOf(s("a"), g("G", ["b", "c"]), g("H", ["d"])));
-    await run(client, command("removeDockGroup", { groupId: "G", keepMembers: true }));
+    await run(client, command("removeDockGroup", { groupId: "G" }));
     expect(client.shape()).toEqual(["a", "b", "c", "H[d]"]);
-    await run(client, command("removeDockGroup", { groupId: "H", keepMembers: false }));
-    expect(client.shape()).toEqual(["a", "b", "c"]);
+    await run(client, command("removeDockGroup", { groupId: "H" }));
+    expect(client.shape()).toEqual(["a", "b", "c", "d"]);
   });
 
   it("adds sessions to a group in request order and takes them out to the bottom", async () => {
@@ -348,7 +434,7 @@ describe("the commands", () => {
   it("lands a moved session next to the neighbour it names, even when the layout changed since the client looked", async () => {
     const { client } = await seeded(layoutOf(s("a"), s("b"), s("c"), g("G", ["m", "n"])));
     // The client computed this against "a, b, c, G"; another change removed "b" first.
-    await run(client, command("removeDockGroup", { groupId: "G", keepMembers: true }));
+    await run(client, command("removeDockGroup", { groupId: "G" }));
     await run(client, command("moveDockSession", { sessionId: "a", destination: { kind: "topLevel", placement: { kind: "after", anchorId: "c" } } }));
     expect(client.shape()).toEqual(["b", "c", "a", "m", "n"]);
     await run(client, command("createDockGroup", { groupId: "G2", memberSessionIds: ["m", "n"] }));

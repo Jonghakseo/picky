@@ -12,9 +12,12 @@
           "name": "Release work",
           "colorRaw": 2,
           "memberSessionIDs": ["session-2", "session-3"],
-          "isCollapsed": false
+          "isCollapsed": true
         }
       }
     ]
-  }
+  },
+  "expandAllGroups": true,
+  "legacyManualOrder": ["session-3", "session-2", "session-1"],
+  "appendOrder": ["session-4", "session-5"]
 }

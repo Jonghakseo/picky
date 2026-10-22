@@ -19,6 +19,7 @@ import {
   moveSessionAnchored,
   pruneUnknownSessions,
   reconcile,
+  seedLayout,
   removeGroup,
   removeSession,
   removeSessionsFromGroups,
@@ -278,5 +279,27 @@ describe("id-anchored moves", () => {
     expect(shape(moveGroupAnchored(start, "G", { kind: "before", anchorId: "gone" }))).toEqual(["a", "b", "c", "G[x,y,z]"]);
     expect(moveGroupAnchored(start, "nope", { kind: "end" })).toBe(start);
     expect(moveGroupAnchored(start, "G", { kind: "after", anchorId: "G" })).toBe(start);
+  });
+});
+
+describe("seedLayout", () => {
+  const present = new Set(["a", "b", "c"]);
+
+  it("changes nothing when it is given nothing", () => {
+    const copy = layout(s("a"), g("G", ["b"]));
+    expect(seedLayout(copy, { present })).toEqual(copy);
+  });
+
+  it("expands every group on request", () => {
+    expect(seedLayout(layout(g("G", [], { isCollapsed: true })), { present, expandAllGroups: true })).toEqual(layout(g("G", [], { isCollapsed: false })));
+  });
+
+  it("replays the legacy order onto an empty layout as reconcile does, and skips what does not exist", () => {
+    expect(seedLayout(layout(), { present, legacyManualOrder: ["c", "ghost", "a"] }).entries).toEqual([s("a"), s("c")]);
+    expect(seedLayout(layout(s("b")), { present, legacyManualOrder: ["c", "a"] }).entries).toEqual([s("b")]);
+  });
+
+  it("appends the append order after the legacy replay, once each, only for sessions that exist", () => {
+    expect(seedLayout(layout(), { present, legacyManualOrder: ["a"], appendOrder: ["b", "ghost", "a", "c"] }).entries).toEqual([s("a"), s("b"), s("c")]);
   });
 });

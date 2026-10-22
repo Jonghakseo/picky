@@ -317,6 +317,36 @@ export function reconcile(layout: DockLayout, options: ReconcileOptions): { layo
   return { layout: next, changed };
 }
 
+export interface SeedOptions {
+  /** The one-time migration away from the folder dock: every group expanded. */
+  readonly expandAllGroups?: boolean;
+  /** The pre-grouping drag order, newest first. Replayed onto an empty layout only. */
+  readonly legacyManualOrder?: readonly string[];
+  /** Sessions the app knows that its copy lacks, in the order they should join at the bottom. */
+  readonly appendOrder?: readonly string[];
+  /** The sessions that exist: an id outside it is never put into the layout. */
+  readonly present: ReadonlySet<string>;
+}
+
+/**
+ * What the app's own copy becomes when the Host takes it: the expand migration if asked, the legacy order replayed onto an empty
+ * layout (the ported branch of `reconcile`: newest first, so walked backwards, existing sessions only), then the sessions of
+ * `appendOrder` the layout lacks, in that order. Other sessions the Host knows are appended by the caller.
+ */
+export function seedLayout(layout: DockLayout, options: SeedOptions): DockLayout {
+  let next = options.expandAllGroups ? expandingAllGroups(layout) : layout;
+  const legacy = options.legacyManualOrder ?? [];
+  if (next.entries.length === 0) {
+    for (const sessionId of [...legacy].reverse()) {
+      if (options.present.has(sessionId)) next = appendNewSessionIfMissing(next, sessionId).layout;
+    }
+  }
+  for (const sessionId of options.appendOrder ?? []) {
+    if (options.present.has(sessionId)) next = appendNewSessionIfMissing(next, sessionId).layout;
+  }
+  return next;
+}
+
 // MARK: - Id-anchored moves
 
 /**

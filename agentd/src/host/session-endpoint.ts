@@ -127,6 +127,7 @@ export class SessionEndpoint {
     for (const relay of relays) relay.syncUpstreams();
     const held = relays.flatMap((relay) => relay.takeHeld()).sort((a, b) => a.sequence - b.sequence);
     for (const item of held) item.resume();
+    this.dockLayout?.reevaluate();
   }
 
   stop(): void {

@@ -95,6 +95,8 @@ export class ChildLifecycle implements SessionTopology {
   /** A handover or a report that failed. Cleared by the next command that arrives, so a failure is not retried in a loop. */
   private readonly failures = new Map<string, string>();
   private changeListener?: () => void;
+  /** False from the start of `reconcileAfterRestart` until it has started a return for every session the primary still has lent. */
+  private restartReconciliationDone = true;
   private readonly stopGraceMs: number;
   private stopping = false;
 
@@ -283,6 +285,25 @@ export class ChildLifecycle implements SessionTopology {
    */
   async reconcileAfterRestart(ranAChild: Iterable<string>): Promise<void> {
     if (this.options.lease === undefined) return;
+    this.restartReconciliationDone = false;
+    try {
+      await this.startRestartReturns(ranAChild);
+    } finally {
+      this.restartReconciliationDone = true;
+      this.changeListener?.();
+    }
+  }
+
+  /**
+   * Whether the Host knows which sessions are in flight between daemons. After a Host restart that adopted the primary, a session
+   * whose child died while no Host ran is in no daemon's list and not yet pinned until its return starts; a view of the sessions
+   * taken before that is not complete. True when the Host started the primary itself.
+   */
+  restartReconciled(): boolean {
+    return this.restartReconciliationDone;
+  }
+
+  private async startRestartReturns(ranAChild: Iterable<string>): Promise<void> {
     const startReturn = (sessionId: string): void => {
       if (!this.supervisor.childState(sessionId) && !this.handovers.has(sessionId)) void this.returnLease(sessionId);
     };

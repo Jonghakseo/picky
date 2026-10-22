@@ -59,6 +59,37 @@ struct PickyHUDDockChromeTests {
         }
     }
 
+    /// A ringing alarm adds fixed chrome, and panel placement has to size for it
+    /// before SwiftUI measures, or the panel clips the rail.
+    @Test func renderedRailWithAnAlarmMatchesThePlacementPolicy() {
+        let fire = Date(timeIntervalSince1970: 1_777_777_777)
+        let alarm = PickyHUDDockAlarmPresentation(
+            alarm: PickyAlarm(id: "alarm", message: "퇴근 10분 전이에요", label: nil, fireAt: fire,
+                              state: .ringing, createdAt: fire, firedAt: fire),
+            othersCount: 0, onAction: { _ in })
+        for preset in PickyHUDDockSizePreset.allCases {
+            let metrics = PickyHUDDockMetrics(preset: preset)
+            for side: PickyHUDDockSide in [.right, .bottom] {
+                for state in [FixtureState.expandedGroup, .overflow] {
+                    let data = fixtureData(state: state)
+                    let host = NSHostingView(rootView: fixture(side: side, metrics: metrics, state: state)
+                        .environment(\.pickyDockAlarm, alarm))
+                    let expectedLength = PickyHUDDockOverflowPolicy.layout(
+                        contentLength: PickyHUDDockRailLayoutPolicy.contentLength(
+                            projection: data.projection, activeSessionIDs: Set(data.sessions.map(\.id)),
+                            dockSide: side, metrics: metrics, fontScale: 1, hasAlarm: true),
+                        availableLength: Self.availableRailLength(for: state, side: side),
+                        fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
+                            dockSide: side, metrics: metrics, hasDockAddUtility: true, fontScale: 1, hasAlarm: true)
+                    ).railLength
+                    let size = host.fittingSize
+                    let renderedLength = side.orientation == .horizontal ? size.width : size.height
+                    #expect(abs(renderedLength - expectedLength) < 1, "\(preset) \(side) \(state)")
+                }
+            }
+        }
+    }
+
     @Test func compactRailReservesPresetWidthButOnlyVisibleChromeClaimsDesktopInput() throws {
         final class Frames { var values: [CGRect] = [] }
         for preset in PickyHUDDockSizePreset.allCases {

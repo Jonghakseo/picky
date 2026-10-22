@@ -74,6 +74,8 @@ extension PickyHUDDockRailView {
                 Text(L10n.t("dock.startPickle"))
                     .font(PickyHUDTypography.supporting)
                 Spacer(minLength: 0)
+            case .alarm:
+                PickyHUDDockAlarmNameRow(presentation: dockAlarm, metrics: metrics)
             case .archive:
                 Text(L10n.t("hud.archivedList.title"))
                     .font(PickyHUDTypography.supporting)

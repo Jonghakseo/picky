@@ -129,6 +129,7 @@ struct PickyHUDDockRailView: View {
 
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.pickyAppFontScale) var fontScale
+    @Environment(\.pickyDockAlarm) var dockAlarm
 
     /// macOS Dock-style pull-out. While dragging a row or group clearly away
     /// from the dock on the cross axis, a release archives the Pickle (after a
@@ -213,6 +214,7 @@ struct PickyHUDDockRailView: View {
         .onChange(of: activeSessionID) { _, _ in updateExpansion() }
         .onChange(of: expansion.previewTarget) { _, _ in updateExpansion() }
         .onChange(of: dockSide) { _, _ in updateExpansion() }
+        .onChange(of: dockAlarm?.alarm) { _, _ in updateExpansion() }
         .onAppear { updateExpansion() }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             if isDockHovered { isMenuTracking = true }
@@ -264,7 +266,7 @@ struct PickyHUDDockRailView: View {
                 revealedHeight: expansion.isExpanded ? metrics.horizontalPreviewHeight(fontScale: fontScale) : 0,
                 onMinimize: onMinimize
             ) {
-                listContent
+                railContent
             } utilities: {
                 dockUtilities
             } handle: {
@@ -282,7 +284,7 @@ struct PickyHUDDockRailView: View {
                     onToggle: { onSetExpansionPinned(!isExpansionPinned) }
                 )) : nil
             ) {
-                listContent
+                railContent
             } utilities: {
                 dockUtilities
             } handle: {
@@ -320,8 +322,8 @@ struct PickyHUDDockRailView: View {
     private var horizontalCellSide: CGFloat { metrics.horizontalCompactCellSide(fontScale: fontScale) }
 
     var resolvedHorizontalPreviewTarget: PickyHUDDockPreviewTarget {
-        if !isDockHovered, let activeSessionID { return .session(activeSessionID) }
-        return expansion.previewTarget ?? activeSessionID.map(PickyHUDDockPreviewTarget.session) ?? .newPickle
+        PickyHUDDockPreviewTargetPolicy.resolve(isDockHovered: isDockHovered, hasAlarm: dockAlarm != nil,
+                                                activeSessionID: activeSessionID, hovered: expansion.previewTarget)
     }
 
     private func horizontalHover(_ target: PickyHUDDockPreviewTarget, inside: Bool) {
@@ -339,6 +341,7 @@ struct PickyHUDDockRailView: View {
         // A key HUD window is not a dock interaction. Holding on window
         // activation would keep the rail open after the pointer leaves it.
         (isExpansionPinned && orientation == .vertical)
+            || (orientation == .horizontal && dockAlarm != nil)
             || activeSessionID != nil || isCommandShortcutHintVisible
             || isRecentPickleFolderPickerPresented || isArchivePresented || isMenuTracking
             || isHandleDragging || draggingSessionID != nil || draggingGroupID != nil
@@ -346,7 +349,7 @@ struct PickyHUDDockRailView: View {
     }
 
     private func updateExpansion() {
-        let hasPreview = orientation == .vertical || expansion.previewTarget != nil || activeSessionID != nil
+        let hasPreview = orientation == .vertical || expansion.previewTarget != nil || activeSessionID != nil || dockAlarm != nil
         expansion.update(pointerInside: isDockHovered && hasPreview, heldOpen: holdsExpansion && hasPreview)
     }
 
@@ -360,7 +363,7 @@ struct PickyHUDDockRailView: View {
             activeSessionIDs: activeSessionIDSet,
             dockSide: dockSide,
             metrics: metrics,
-            fontScale: fontScale
+            fontScale: fontScale, hasAlarm: dockAlarm != nil
         )
     }
 
@@ -377,13 +380,18 @@ struct PickyHUDDockRailView: View {
                 dockSide: dockSide,
                 metrics: metrics,
                 hasDockAddUtility: !projection.items.isEmpty,
-                fontScale: fontScale
+                fontScale: fontScale, hasAlarm: dockAlarm != nil
             )
         )
     }
 
     private var listCrossLength: CGFloat {
         orientation == .vertical ? railCrossSize : horizontalCellSide
+    }
+
+    private var railContent: some View {
+        PickyHUDDockAlarmLead(presentation: dockAlarm, orientation: orientation, metrics: metrics, cellSide: horizontalCellSide,
+                              crossSize: railCrossSize, onCellHover: { horizontalHover(.alarm, inside: $0) }) { listContent }
     }
 
     @ViewBuilder
@@ -476,16 +484,7 @@ struct PickyHUDDockRailView: View {
         guard let activeSessionID,
               let targetID = projection.scrollTargetID(forSessionID: activeSessionID)
         else { return }
-        let reduceMotion = accessibilityReduceMotion
-        DispatchQueue.main.async {
-            if reduceMotion {
-                var transaction = Transaction(animation: nil)
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { proxy.scrollTo(targetID, anchor: .center) }
-            } else {
-                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(targetID, anchor: .center) }
-            }
-        }
+        PickyHUDDockScrollReveal.center(targetID, in: proxy, reduceMotion: accessibilityReduceMotion)
     }
 
     /// One entry per top-level item: a Pickle row, or a group block (header

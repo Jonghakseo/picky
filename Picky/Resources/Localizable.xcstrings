@@ -44687,6 +44687,40 @@
         }
       },
       "comment": "Button that turns off a ringing or missed alarm and removes its card."
+    },
+    "alarm.dock.ringing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알람"
+          }
+        }
+      },
+      "comment": "Status shown next to the time of a ringing alarm in the dock, as in 'Alarm · 6:20 PM'."
+    },
+    "alarm.dock.snooze.short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5분"
+          }
+        }
+      },
+      "comment": "Shortest label of the snooze button when the dock is too narrow for 'Snooze 5 min'."
     }
   },
   "version": "1.0"

@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SwiftUI
 
 /// One deadline per rail. Re-entering cancels a pending collapse; interaction
 /// holds open immediately, without waiting for the hover dwell.
@@ -34,6 +35,41 @@ enum PickyHUDDockPreviewTarget: Equatable {
     case groupAdd(String)
     case newPickle
     case archive
+    /// The ringing or missed alarm at the start of the horizontal rail.
+    case alarm
+}
+
+/// Which target the horizontal rail's name row shows.
+enum PickyHUDDockPreviewTargetPolicy {
+    /// A ringing or missed alarm owns the name row until the user acts on it;
+    /// hovering another cell only borrows the row while the pointer is there.
+    /// Otherwise the open Pickle, then whatever the pointer last hovered.
+    static func resolve(
+        isDockHovered: Bool,
+        hasAlarm: Bool,
+        activeSessionID: String?,
+        hovered: PickyHUDDockPreviewTarget?
+    ) -> PickyHUDDockPreviewTarget {
+        if !isDockHovered, hasAlarm { return .alarm }
+        if !isDockHovered, let activeSessionID { return .session(activeSessionID) }
+        return hovered ?? (hasAlarm ? .alarm : nil) ?? activeSessionID.map(PickyHUDDockPreviewTarget.session) ?? .newPickle
+    }
+}
+
+/// Centers a list entry, without animation under Reduce Motion.
+enum PickyHUDDockScrollReveal {
+    @MainActor
+    static func center<ID: Hashable>(_ targetID: ID, in proxy: ScrollViewProxy, reduceMotion: Bool) {
+        DispatchQueue.main.async {
+            if reduceMotion {
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { proxy.scrollTo(targetID, anchor: .center) }
+            } else {
+                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(targetID, anchor: .center) }
+            }
+        }
+    }
 }
 
 @MainActor

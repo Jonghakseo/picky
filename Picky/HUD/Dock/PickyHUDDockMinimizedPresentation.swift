@@ -17,6 +17,7 @@ struct PickyHUDDockMinimizedPresentation<ExpandedRail: View>: View {
     var onDragChanged: (CGPoint) -> Void = { _ in }
     var onDragEnded: () -> Void = {}
     @ViewBuilder var expandedRail: () -> ExpandedRail
+    @Environment(\.pickyDockAlarm) private var dockAlarm
 
     @ViewBuilder var body: some View {
         if !isLoading {
@@ -25,7 +26,7 @@ struct PickyHUDDockMinimizedPresentation<ExpandedRail: View>: View {
                 let size = PickyHUDDockMinimizedGeometry.railSize(
                     projection: projection, activeSessionIDs: activeSessionIDs,
                     dockSide: dockSide, metrics: metrics,
-                    availableRailLength: availableRailLength
+                    availableRailLength: availableRailLength, hasAlarm: dockAlarm != nil
                 )
                 let origin = PickyHUDPlacement.minimizedButtonOrigin(
                     dockSide: dockSide, metrics: metrics, railSize: size
@@ -88,17 +89,18 @@ enum PickyHUDDockMinimizedGeometry {
         dockSide: PickyHUDDockSide,
         metrics: PickyHUDDockMetrics,
         availableRailLength: CGFloat,
-        fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale
+        fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
+        hasAlarm: Bool = false
     ) -> CGSize {
         let contentLength = PickyHUDDockRailLayoutPolicy.contentLength(
             projection: projection, activeSessionIDs: activeSessionIDs,
-            dockSide: dockSide, metrics: metrics, fontScale: fontScale
+            dockSide: dockSide, metrics: metrics, fontScale: fontScale, hasAlarm: hasAlarm
         )
         let length = PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength, availableLength: availableRailLength,
             fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
                 dockSide: dockSide, metrics: metrics, hasDockAddUtility: !projection.items.isEmpty,
-                fontScale: fontScale
+                fontScale: fontScale, hasAlarm: hasAlarm
             )
         ).railLength
         let cross = PickyHUDDockRailLayoutPolicy.crossSize(dockSide: dockSide, metrics: metrics, fontScale: fontScale)

@@ -678,7 +678,7 @@ function printAlarmResult(result: AlarmCommandResult, json: boolean | undefined,
 
 program
   .command("alarm-add <message>")
-  .description("Set an alarm. At its time Picky shows <message> next to the dock until it is dismissed, plays a sound, and reads it aloud when idle.")
+  .description("Set an alarm. At its time Picky shows <message> in the dock until it is dismissed, plays a sound, and reads it aloud when idle.")
   .option("--at <time>", 'HH:MM today, "YYYY-MM-DD HH:MM" (local time), or an ISO timestamp with an offset')
   .option("--in <duration>", "From now, such as 10m, 1h, or 1h30m")
   .option("--label <name>", "Short name to find the alarm again, such as leave")

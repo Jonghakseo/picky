@@ -73,10 +73,26 @@ export class PickleCompletionCoordinator {
   private externalAdmissions = new Map<string, Promise<void>>();
   private externalAdmissionChain = Promise.resolve();
   private drainPromise?: Promise<void>;
+  /** The latest announcement of each Pickle that has not finished, so one Pickle's completions are handled in the order they were committed. */
+  private localAnnouncements = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: PickleCompletionCoordinatorDeps) {}
 
-  async notifyLocalCompletion(sessionId: string, committedSession?: PickyAgentSession): Promise<void> {
+  /**
+   * A completion arrives after the commit that produced it released the Pickle's write lock, so two of one Pickle can be in flight
+   * together (the first waiting for the Host). The second waits for the first, as it did when both ran under the lock.
+   */
+  notifyLocalCompletion(sessionId: string, committedSession?: PickyAgentSession): Promise<void> {
+    const previous = this.localAnnouncements.get(sessionId);
+    const announcement = previous ? previous.then(() => this.announceLocalCompletion(sessionId, committedSession)) : this.announceLocalCompletion(sessionId, committedSession);
+    const tracked = announcement.catch(() => undefined).finally(() => {
+      if (this.localAnnouncements.get(sessionId) === tracked) this.localAnnouncements.delete(sessionId);
+    });
+    this.localAnnouncements.set(sessionId, tracked);
+    return announcement;
+  }
+
+  private async announceLocalCompletion(sessionId: string, committedSession?: PickyAgentSession): Promise<void> {
     const session = committedSession ?? this.deps.session(sessionId);
     if (!session || session.status !== "completed") return;
     const channels = this.channelSnapshots.get(sessionId) ?? {
@@ -94,7 +110,7 @@ export class PickleCompletionCoordinator {
       }
       return;
     }
-    await this.deliverLocalCompletion(sessionId, channels);
+    await this.deliverLocalCompletion(sessionId, channels, committedSession);
   }
 
   deliverExternalCompletion(
@@ -177,10 +193,11 @@ export class PickleCompletionCoordinator {
     this.externalAdmissionChain = Promise.resolve();
   }
 
-  private async deliverLocalCompletion(sessionId: string, channelSnapshot?: PickleCompletionChannelSnapshot): Promise<void> {
+  private async deliverLocalCompletion(sessionId: string, channelSnapshot?: PickleCompletionChannelSnapshot, committedSession?: PickyAgentSession): Promise<void> {
     this.pendingLocalSessionIds = this.pendingLocalSessionIds.filter((pendingSessionId) => pendingSessionId !== sessionId);
     if (this.notifiedSessionIds.has(sessionId) || this.inFlightSessionIds.has(sessionId)) return;
-    const session = this.deps.session(sessionId);
+    // The committed state, not the current one: a write that landed after the commit must not change what is announced.
+    const session = committedSession ?? this.deps.session(sessionId);
     if (!session || session.status !== "completed") return;
     const channels = channelSnapshot ?? this.channelSnapshots.get(sessionId) ?? {
       notifyMainOnCompletion: session.notifyMainOnCompletion === true,
@@ -204,7 +221,7 @@ export class PickleCompletionCoordinator {
             notifyMacOSOnCompletion: channels.notifyMacOSOnCompletion,
           });
           this.notifiedSessionIds.add(sessionId);
-          this.deps.log("Pickle completion forwarded to app coordinator", { sessionId, status: session.status });
+          this.deps.log("Pickle completion forwarded to the Host", { sessionId, status: session.status });
         } catch (error) {
           this.deps.log("Pickle completion forward failed", { sessionId, error: error instanceof Error ? error.message : String(error) });
         }

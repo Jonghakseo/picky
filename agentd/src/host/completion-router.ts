@@ -43,7 +43,14 @@ export interface CompletionRouterOptions {
   /** Sends the notice to every desktop client and returns how many it was sent to. */
   notifyDesktops(notice: PickleCompletionNotice): number;
   log?: (event: string, fields?: Record<string, LogField>) => void;
+  /** The clock for the time bound on a held notice; tests inject their own. */
+  now?: () => number;
 }
+
+/** A banner nobody could be sent is kept this long for a desktop client that registers (a reconnecting or relaunching app). */
+export const HELD_NOTICE_TTL_MS = 120_000;
+/** At most this many undelivered banners are kept; the oldest is dropped first. */
+export const MAX_HELD_NOTICES = 50;
 
 /** How many delivered channels the router remembers. A completion is reported again only soon after it was, so the oldest can go. */
 const MAX_REMEMBERED = 4_096;
@@ -56,9 +63,14 @@ const MAX_REMEMBERED = 4_096;
  * A channel is remembered only once it was delivered: for the main agent that is the primary accepting it, for macOS that is at
  * least one desktop client having been sent the notice. A main delivery that failed is therefore not remembered, and the same
  * completion reported again tries again. The Host does not retry by itself.
+ *
+ * A banner that reached no desktop client (the app is reconnecting or relaunching) is held, because the daemon that reported it
+ * counts it as delivered and does not report it again. The next desktop client that registers is sent the held banners
+ * (`deliverHeldNotices`). The hold is bounded in time and count; a banner dropped at a bound is logged.
  */
 export class CompletionRouter {
   private readonly delivered = new Set<string>();
+  private readonly held = new Map<string, { notice: PickleCompletionNotice; heldAt: number }>();
   private readonly mainInFlight = new Map<string, Promise<void>>();
 
   constructor(private readonly options: CompletionRouterOptions) {}
@@ -70,18 +82,65 @@ export class CompletionRouter {
     if (channels.main) await this.deliverMainOnce(completion);
   }
 
+  /**
+   * A desktop client registered: sends it the banners that had no client to go to, oldest first, and returns how many it was
+   * sent. `send` returns whether the client took the notice (a core client takes none, and nothing is sent to it). A notice
+   * sent here is delivered, so a desktop client that registers later is not sent it again.
+   */
+  deliverHeldNotices(send: (notice: PickleCompletionNotice) => boolean): number {
+    this.dropExpiredNotices();
+    let sent = 0;
+    for (const [completionId, held] of [...this.held]) {
+      if (!send(held.notice)) break;
+      this.held.delete(completionId);
+      this.remember(`${completionId}:macos`);
+      sent += 1;
+      this.options.log?.("held completion notice delivered", { sessionId: held.notice.sessionId, completionId });
+    }
+    return sent;
+  }
+
   private notifyDesktops(completion: PickleCompletion): void {
     const key = `${completion.completionId}:macos`;
     if (this.delivered.has(key)) return;
-    const sent = this.options.notifyDesktops({
+    const notice: PickleCompletionNotice = {
       completionId: completion.completionId,
       sessionId: completion.sessionId,
       title: completion.title,
       status: completion.status,
       ...(completion.summary !== undefined ? { summary: completion.summary } : {}),
-    });
-    if (sent > 0) this.remember(key);
-    else this.options.log?.("completion notice has no desktop client", { sessionId: completion.sessionId, completionId: completion.completionId });
+    };
+    if (this.options.notifyDesktops(notice) > 0) {
+      this.held.delete(completion.completionId);
+      this.remember(key);
+      return;
+    }
+    this.options.log?.("completion notice has no desktop client", { sessionId: completion.sessionId, completionId: completion.completionId, held: true });
+    this.hold(notice);
+  }
+
+  private hold(notice: PickleCompletionNotice): void {
+    this.dropExpiredNotices();
+    if (!this.held.has(notice.completionId)) this.held.set(notice.completionId, { notice, heldAt: this.now() });
+    while (this.held.size > MAX_HELD_NOTICES) {
+      const oldest = this.held.entries().next().value;
+      if (oldest === undefined) break;
+      this.held.delete(oldest[0]);
+      this.options.log?.("held completion notice dropped", { sessionId: oldest[1].notice.sessionId, completionId: oldest[0], reason: "too many held" });
+    }
+  }
+
+  private dropExpiredNotices(): void {
+    const cutoff = this.now() - HELD_NOTICE_TTL_MS;
+    for (const [completionId, held] of [...this.held]) {
+      if (held.heldAt > cutoff) continue;
+      this.held.delete(completionId);
+      this.options.log?.("held completion notice dropped", { sessionId: held.notice.sessionId, completionId, reason: "no desktop client within the time bound" });
+    }
+  }
+
+  private now(): number {
+    return this.options.now?.() ?? Date.now();
   }
 
   private async deliverMainOnce(completion: PickleCompletion): Promise<void> {

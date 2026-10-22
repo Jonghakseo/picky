@@ -79,4 +79,26 @@ describe("a Pickle finishing under a Host", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("sessionId=\"s4\"");
   }, 300_000);
+
+  it("keeps a banner that had no desktop client to go to, and gives it to the first desktop client that registers, once", async () => {
+    host = await startRealHost({ env: { PICKY_AGENTD_MOCK_COMPLETE_TURNS: "1" } });
+    const phone = await host.open();
+    await phone.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
+    const creator = await host.open();
+
+    await finishATurn(creator, "s5", { main: false, macOS: true });
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline && outputLines(host, "completion notice has no desktop client").length === 0) await delay(50);
+
+    const desktop = await host.open();
+    await desktop.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "desktop" }, 60_000);
+    await desktop.waitFor((frame) => frame.type === "pickleCompletionNotice" && frame.sessionId === "s5", 0, 60_000);
+    const laterDesktop = await host.open();
+    await laterDesktop.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "desktop" }, 60_000);
+    await delay(500);
+
+    expect(noticesOf(desktop, "s5")).toMatchObject([{ sessionId: "s5", status: "completed", completionId: expect.stringMatching(/^s5:/) }]);
+    expect(noticesOf(laterDesktop, "s5")).toEqual([]);
+    expect(noticesOf(phone, "s5")).toEqual([]);
+  }, 300_000);
 });

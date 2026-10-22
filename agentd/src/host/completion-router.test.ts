@@ -3,7 +3,7 @@
  * The Host's memory is what makes a completion that a daemon reports twice, or two daemons report at once, one delivery.
  */
 import { describe, expect, it } from "vitest";
-import { CompletionRouter, completionChannels, type PickleCompletion, type PickleCompletionNotice } from "./completion-router.js";
+import { CompletionRouter, HELD_NOTICE_TTL_MS, MAX_HELD_NOTICES, completionChannels, type PickleCompletion, type PickleCompletionNotice } from "./completion-router.js";
 
 function completion(overrides: Partial<PickleCompletion> = {}): PickleCompletion {
   return { sessionId: "s1", prompt: "Pickle finished.", completionId: "s1:4", title: "Audit", status: "completed", summary: "All good", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true, ...overrides };
@@ -12,13 +12,18 @@ function completion(overrides: Partial<PickleCompletion> = {}): PickleCompletion
 function setup(options: { desktops?: number; main?: () => Promise<void> } = {}) {
   const delivered: PickleCompletion[] = [];
   const notices: PickleCompletionNotice[] = [];
-  const state = { desktops: options.desktops ?? 1 };
+  const logs: string[] = [];
+  const state = { desktops: options.desktops ?? 1, now: 1_000_000 };
   const router = new CompletionRouter({
     deliverMain: async (request) => { delivered.push(request); await options.main?.(); },
     notifyDesktops: (notice) => { notices.push(notice); return state.desktops; },
+    log: (event) => { logs.push(event); },
+    now: () => state.now,
   });
-  return { router, delivered, notices, state };
+  return { router, delivered, notices, state, logs };
 }
+
+const macOnly = (completionId: string) => completion({ completionId, sessionId: completionId.split(":")[0], notifyMainOnCompletion: false });
 
 describe("the channels a completion asks for", () => {
   it.each([
@@ -112,5 +117,65 @@ describe("routing a completion", () => {
     await router.route(completion({ notifyMainOnCompletion: false }));
 
     expect(notices).toHaveLength(2);
+  });
+});
+
+describe("a banner that had no desktop client to go to", () => {
+  it("goes to the first desktop client that registers afterwards, once, and not again to the next one", async () => {
+    const { router, state } = setup({ desktops: 0 });
+    await router.route(macOnly("s1:4"));
+    state.desktops = 1;
+
+    const first: PickleCompletionNotice[] = [];
+    const second: PickleCompletionNotice[] = [];
+    expect(router.deliverHeldNotices((notice) => { first.push(notice); return true; })).toBe(1);
+    expect(router.deliverHeldNotices((notice) => { second.push(notice); return true; })).toBe(0);
+
+    expect(first.map((notice) => notice.completionId)).toEqual(["s1:4"]);
+    expect(second).toEqual([]);
+  });
+
+  it("is not given to a client that is not a desktop client, and stays held for one that is", async () => {
+    const { router } = setup({ desktops: 0 });
+    await router.route(macOnly("s1:4"));
+
+    expect(router.deliverHeldNotices(() => false)).toBe(0);
+    const received: string[] = [];
+    expect(router.deliverHeldNotices((notice) => { received.push(notice.completionId); return true; })).toBe(1);
+    expect(received).toEqual(["s1:4"]);
+  });
+
+  it("is not repeated when the same completion is reported again after it was handed over", async () => {
+    const { router, notices, state } = setup({ desktops: 0 });
+    await router.route(macOnly("s1:4"));
+    router.deliverHeldNotices(() => true);
+    state.desktops = 1;
+    const before = notices.length;
+
+    await router.route(macOnly("s1:4"));
+
+    expect(notices).toHaveLength(before);
+  });
+
+  it("is dropped, and logged, after two minutes", async () => {
+    const { router, state, logs } = setup({ desktops: 0 });
+    await router.route(macOnly("s1:4"));
+    state.now += HELD_NOTICE_TTL_MS + 1;
+
+    expect(router.deliverHeldNotices(() => true)).toBe(0);
+    expect(logs).toContain("held completion notice dropped");
+  });
+
+  it("keeps the newest fifty and drops the oldest first, logging each drop", async () => {
+    const { router, logs } = setup({ desktops: 0 });
+    for (let index = 0; index < MAX_HELD_NOTICES + 2; index += 1) await router.route(macOnly(`s${index}:1`));
+
+    const received: string[] = [];
+    router.deliverHeldNotices((notice) => { received.push(notice.sessionId); return true; });
+
+    expect(received).toHaveLength(MAX_HELD_NOTICES);
+    expect(received[0]).toBe("s2");
+    expect(received.at(-1)).toBe(`s${MAX_HELD_NOTICES + 1}`);
+    expect(logs.filter((event) => event === "held completion notice dropped")).toHaveLength(2);
   });
 });

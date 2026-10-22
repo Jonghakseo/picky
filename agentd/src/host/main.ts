@@ -122,6 +122,11 @@ const pickleCreator = new PickleCreator({
   topology: childLifecycle,
   connector,
   awaitProjected: (sessionId, timeoutMs) => sessions?.awaitSessionProjected(sessionId, timeoutMs) ?? Promise.resolve(),
+  // A Pickle that names a dock group is placed by the Host's layout, which exists once the endpoint does.
+  dock: {
+    place: (sessionId, groupName) => sessions?.dockLayout?.placeNewSession(sessionId, { groupName }) ?? Promise.resolve(),
+    cancel: (sessionId) => sessions?.dockLayout?.cancelNewSessionPlacement(sessionId),
+  },
   log: logHost,
 });
 // The dock layout and the Pickle folders are the user's own data: sessions are served only once they are loaded, so the first snapshots are the stored ones.

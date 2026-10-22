@@ -2114,18 +2114,6 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
-  it("announces the dock group of a Pickle the main agent created to the app", async () => {
-    const app = await connectWithHello();
-    app.ws.send(JSON.stringify({ id: "cmd-register-main-group", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["externalEntry"] }));
-    await waitForRegisteredCapability("externalEntry");
-
-    server.announceMainPickleGroup("pickle-main-1", "context-main-1", "Release");
-
-    const accepted = await waitForEvent(app.ws, "externalEntryAccepted");
-    expect(accepted).toMatchObject({ kind: "createPickle", sessionId: "pickle-main-1", contextId: "context-main-1", group: "Release" });
-    app.ws.close();
-  });
-
   it("asks the Host for a blank Pickle without a title or instructions, and resolves with what the Host reports", async () => {
     const host = await withCreationHost({ answer: async () => ({ sessionId: "session-empty", title: "Untitled", cwd: "/tmp/product" }) });
 
@@ -2135,6 +2123,16 @@ describe("AgentdServer", () => {
     expect(host.requests).toMatchObject([{ empty: true, cwd: "/tmp/product", notifyMainOnCompletion: false, notifyMacOSOnCompletion: false }]);
     expect(host.requests[0]).not.toHaveProperty("title");
     expect(host.requests[0]).not.toHaveProperty("instructions");
+  });
+
+  it("asks the Host to place a Pickle in the dock group it names, the same way for the CLI and the main agent", async () => {
+    const host = await withCreationHost({ answer: async () => ({ sessionId: "session-grouped", title: "Audit", cwd: "/tmp/product" }) });
+
+    await server.requestPickleCreation({ context: context("grouped"), title: "Audit", instructions: "Inspect the release", cwd: "/tmp/product", group: "Release" });
+    await server.requestPickleCreation({ context: context("plain"), title: "Plain", instructions: "No group", cwd: "/tmp/product" });
+
+    expect(host.requests).toMatchObject([{ title: "Audit", group: "Release" }, { title: "Plain" }]);
+    expect(host.requests[1]).not.toHaveProperty("group");
   });
 
   it("requests child-aware Pickle bridge operations from a capable app client", async () => {
@@ -2152,79 +2150,6 @@ describe("AgentdServer", () => {
 
     await expect(pending).resolves.toMatchObject({ delivered: true });
     ws.close();
-  });
-
-  it("round-trips main-agent Pickle group management through the app bridge", async () => {
-    const { ws } = await connectWithHello();
-    ws.send(JSON.stringify({ id: "cmd-register-group-bridge", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
-
-    const pending = server.requestPickleBridgeFromApp({
-      operation: "manageGroups",
-      groupAction: "addMembers",
-      groupId: "research",
-      sessionIds: ["pickle-1", "pickle-2"],
-    });
-    const request = await nextEvent(ws);
-    expect(request).toMatchObject({
-      type: "pickleBridgeRequested",
-      operation: "manageGroups",
-      groupAction: "addMembers",
-      groupId: "research",
-      sessionIds: ["pickle-1", "pickle-2"],
-    });
-    if (request.type !== "pickleBridgeRequested") throw new Error("expected bridge request");
-
-    const groups = [{ id: "research", name: "Research", color: 6, memberSessionIds: ["pickle-1", "pickle-2"], collapsed: false }];
-    ws.send(JSON.stringify({
-      id: "cmd-complete-group-bridge",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "completePickleBridgeRequest",
-      requestId: request.requestId,
-      groups,
-    }));
-
-    await expect(pending).resolves.toEqual({ sessions: undefined, groups, session: undefined, delivered: undefined });
-    ws.close();
-  });
-
-  it("routes CLI dock-group mutations despite a retired disabled setting", async () => {
-    await supervisor.setDisabledBuiltinTools(["picky_manage_pickle_groups"]);
-    const app = await connectWithHello();
-    app.ws.send(JSON.stringify({ id: "cmd-register-cli-groups", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
-    const cli = await connectWithHello();
-
-    cli.ws.send(JSON.stringify({
-      id: "cmd-cli-group-add",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "manageDockGroups",
-      caller: "mainAgent",
-      groupAction: "addMembers",
-      groupId: "research",
-      sessionIds: ["pickle-1", "pickle-2"],
-    }));
-    const request = await waitForEvent(app.ws, "pickleBridgeRequested");
-    expect(request).toMatchObject({
-      operation: "manageGroups",
-      groupAction: "addMembers",
-      groupId: "research",
-      sessionIds: ["pickle-1", "pickle-2"],
-    });
-    if (request.type !== "pickleBridgeRequested") throw new Error("expected bridge request");
-    const groups = [{ id: "research", name: "Research", color: 6, memberSessionIds: ["pickle-1", "pickle-2"], collapsed: false }];
-    app.ws.send(JSON.stringify({
-      id: "cmd-complete-cli-groups",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "completePickleBridgeRequest",
-      requestId: request.requestId,
-      groups,
-    }));
-
-    const snapshot = await waitForEvent(cli.ws, "dockGroupsSnapshot");
-    expect(snapshot).toMatchObject({ groups });
-    app.ws.close();
-    cli.ws.close();
   });
 
   it("survives a protocol error on the app socket and fails the pending bridge request instead of crashing", async () => {
@@ -2699,14 +2624,15 @@ describe("AgentdServer", () => {
     }));
 
     const accepted = await waitForEvent(appWs, "externalEntryAccepted");
-    expect(accepted).toMatchObject({ commandId: "cmd-cli-pickle-bridge", kind: "createPickle", contextId: "context-cli-bridge", group: "Research" });
+    expect(accepted).toMatchObject({ commandId: "cmd-cli-pickle-bridge", kind: "createPickle", contextId: "context-cli-bridge" });
+    expect(accepted).not.toHaveProperty("group");
     if (accepted.type === "externalEntryAccepted") expect(accepted.sessionId).toBeDefined();
 
     const ack = await waitForEvent(cliWs, "externalEntryAck");
     expect(ack).toMatchObject({ commandId: "cmd-cli-pickle-bridge", kind: "createPickle" });
     if (ack.type === "externalEntryAck") expect(ack.sessionId).toBeDefined();
     // The Host is asked with the context the app captured and the defaults the app answered.
-    expect(host.requests).toMatchObject([{ context: { id: "context-cli-bridge", source: "cli", cwd: "/tmp/captured" }, title: "Bridge pickle", instructions: "do the bridged thing", cwd: "/tmp/captured", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true }]);
+    expect(host.requests).toMatchObject([{ context: { id: "context-cli-bridge", source: "cli", cwd: "/tmp/captured" }, title: "Bridge pickle", instructions: "do the bridged thing", cwd: "/tmp/captured", group: "Research", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true }]);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ id: "context-cli-bridge", source: "cli", cwd: "/tmp/captured" }),
       expect.objectContaining({ title: "Bridge pickle", instructions: "do the bridged thing", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true }),
@@ -2715,98 +2641,13 @@ describe("AgentdServer", () => {
     cliWs.close();
   });
 
-  it("listDockGroups round-trips groups through the registered app", async () => {
-    const { ws: appWs } = await connectWithHello();
-    appWs.send(JSON.stringify({
-      id: "cmd-register-groups",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "registerAppCapabilities",
-      capabilities: ["externalEntry"],
-    }));
-    await waitForRegisteredCapability("externalEntry");
-
+  it("answers listDockGroups with no groups when no Host keeps a dock, and refuses to change one", async () => {
     const { ws: cliWs } = await connectWithHello();
     cliWs.send(JSON.stringify({ id: "cmd-list-groups", protocolVersion: PROTOCOL_VERSION, type: "listDockGroups" }));
+    await expect(waitForEvent(cliWs, "dockGroupsSnapshot")).resolves.toMatchObject({ type: "dockGroupsSnapshot", groups: [] });
 
-    const request = await waitForEvent(appWs, "dockGroupsRequested");
-    const requestId = request.type === "dockGroupsRequested" ? request.requestId : "";
-    appWs.send(JSON.stringify({
-      id: "cmd-complete-groups",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "completeDockGroupsRequest",
-      requestId,
-      groups: [{ id: "group-1", name: "Research", color: 6, memberSessionIds: ["p-1"], collapsed: false }],
-    }));
-
-    const snapshot = await waitForEvent(cliWs, "dockGroupsSnapshot");
-    expect(snapshot).toMatchObject({ type: "dockGroupsSnapshot", groups: [{ id: "group-1", name: "Research", memberSessionIds: ["p-1"] }] });
-    appWs.close();
-    cliWs.close();
-  });
-
-  it("rejects pending dock group requests when the registered app disconnects", async () => {
-    const { ws: appWs } = await connectWithHello();
-    appWs.send(JSON.stringify({
-      id: "cmd-register-groups-disconnect",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "registerAppCapabilities",
-      capabilities: ["externalEntry"],
-    }));
-    await waitForRegisteredCapability("externalEntry");
-
-    const { ws: cliWs } = await connectWithHello();
-    cliWs.send(JSON.stringify({ id: "cmd-list-groups-disconnect", protocolVersion: PROTOCOL_VERSION, type: "listDockGroups" }));
-
-    await waitForEvent(appWs, "dockGroupsRequested");
-    const pendingError = waitForEvent(cliWs, "error", 500);
-    appWs.close();
-
-    await expect(pendingError).resolves.toMatchObject({
-      type: "error",
-      commandId: "cmd-list-groups-disconnect",
-      message: expect.stringContaining("dock groups unavailable"),
-    });
-    cliWs.close();
-  });
-
-  it("keeps pending dock group requests alive when a different registered app disconnects", async () => {
-    const { ws: appWs } = await connectWithHello();
-    appWs.send(JSON.stringify({
-      id: "cmd-register-groups-primary",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "registerAppCapabilities",
-      capabilities: ["externalEntry"],
-    }));
-    await waitForRegisteredCapability("externalEntry");
-
-    const { ws: otherAppWs } = await connectWithHello();
-    otherAppWs.send(JSON.stringify({
-      id: "cmd-register-groups-secondary",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "registerAppCapabilities",
-      capabilities: ["externalEntry"],
-    }));
-    await sleep(20);
-
-    const { ws: cliWs } = await connectWithHello();
-    cliWs.send(JSON.stringify({ id: "cmd-list-groups-survives-other-close", protocolVersion: PROTOCOL_VERSION, type: "listDockGroups" }));
-
-    const request = await waitForEvent(appWs, "dockGroupsRequested");
-    const requestId = request.type === "dockGroupsRequested" ? request.requestId : "";
-    otherAppWs.close();
-    await sleep(50);
-
-    appWs.send(JSON.stringify({
-      id: "cmd-complete-groups-primary",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "completeDockGroupsRequest",
-      requestId,
-      groups: [{ id: "group-1", name: "Research", color: 6, memberSessionIds: [], collapsed: false }],
-    }));
-
-    const snapshot = await waitForEvent(cliWs, "dockGroupsSnapshot");
-    expect(snapshot).toMatchObject({ type: "dockGroupsSnapshot", groups: [{ id: "group-1", name: "Research" }] });
-    appWs.close();
+    cliWs.send(JSON.stringify({ id: "cmd-manage-groups", protocolVersion: PROTOCOL_VERSION, type: "manageDockGroups", groupAction: "create", name: "Research" }));
+    await expect(waitForEvent(cliWs, "error")).resolves.toMatchObject({ commandId: "cmd-manage-groups", message: expect.stringContaining("through the Host") });
     cliWs.close();
   });
 

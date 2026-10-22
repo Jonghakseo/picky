@@ -161,9 +161,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// `picky-debug` transport. Request completion and trace publication are debug-owned.
     private(set) lazy var debugChannel = PickyDebugRouterChannel.primaryConnection(of: self)
 
-    /// Provides app-owned dock groups for `picky pickle-group-list` and main-agent queries.
-    var dockGroupsProvider: (() async -> [PickyDockGroupPayload])?
-
     /// The app owns completion presentation policy. The router only supplies
     /// the child bridge transport and the primary-daemon delivery boundary.
     var completionNotificationCoordinator: PickyCompletionNotificationCoordinator?
@@ -171,9 +168,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// Registry-backed CLI read model. This is intentionally a read-only
     /// provider: the router never decodes or applies v2 projection mutations.
     var pickleSessionSummariesProvider: (() -> [PickyAgentSession])?
-
-    /// Applies main-agent group mutations through the app-owned dock layout source of truth.
-    var dockGroupsManager: ((PickyDockGroupManagementRequest) async throws -> [PickyDockGroupPayload])?
 
     /// Test-only observation hook for router acceptance. Production completion
     /// application must use the ordered `events` stream below, never this hook.
@@ -455,9 +449,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     func completePickleBridge(
         _ request: PickyPickleBridgeRequest,
         on responseClient: PickyAgentClient,
-        sessions: [PickyAgentSession]?,
-        groups: [PickyDockGroupPayload]?,
-        session: PickyAgentSession?,
         delivered: Bool?,
         errorMessage: String?
     ) async {
@@ -466,9 +457,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                 type: .completePickleBridgeRequest,
                 requestId: request.requestId,
                 errorMessage: errorMessage,
-                sessions: sessions,
-                groups: groups,
-                session: session,
                 delivered: delivered
             ), on: responseClient)
         } catch {
@@ -553,11 +541,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                     case .debugAppRequested(let request):
                         Task { @MainActor [weak self] in await self?.debugChannel.handle(request) }
                         continue
-                    case .dockGroupsRequested(let requestId):
-                        Task { @MainActor [weak self] in
-                            await self?.handleDockGroupsRequest(requestId: requestId)
-                        }
-                        continue
                     case .pickleBridgeRequested(let request):
                         Task { @MainActor [weak self, client] in
                             await self?.cliSessions.handleBridgeRequest(request, responseClient: client)
@@ -638,15 +621,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                 errorMessage: error.localizedDescription
             ), on: primaryClient)
         }
-    }
-
-    private func handleDockGroupsRequest(requestId: String) async {
-        let groups = await dockGroupsProvider?() ?? []
-        try? await sendAfterCapabilityRegistration(PickyCommandEnvelope(
-            type: .completeDockGroupsRequest,
-            requestId: requestId,
-            groups: groups
-        ), on: primaryClient)
     }
 
     private func handlePushToTalkControlRequest(_ request: PickyPushToTalkControlRequest) async {

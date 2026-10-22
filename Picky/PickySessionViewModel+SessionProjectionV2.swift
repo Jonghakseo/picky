@@ -72,7 +72,6 @@ extension PickySessionListViewModel {
             return
         }
         let previous = sessionProjectionStorage.session(id: snapshot.sessionId)
-        let wasActive = storage.registry.activeSessionIDs.contains(snapshot.sessionId)
         applyArchiveIntentUpdate(
             PickySessionProjectionArchiveIntentPolicy.snapshotUpdate(
                 archived: snapshot.projection.archived,
@@ -90,10 +89,6 @@ extension PickySessionListViewModel {
             sessionID: card.id, messages: card.messages,
             queuedInputs: card.queuedSteers + card.queuedFollowUps
         )
-        let isActive = storage.registry.activeSessionIDs.contains(snapshot.sessionId)
-        if !wasActive && isActive {
-            drainPendingDockGroupAssignments()
-        }
         // Every snapshot carries the daemon's unread mark, bootstrap included.
         syncUnreadMark(for: card, archived: shouldArchive)
         if origin == .recovery {

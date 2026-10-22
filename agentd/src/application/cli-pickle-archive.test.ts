@@ -22,7 +22,7 @@ function owner(options: { session?: PickyAgentSession; context?: Context; setSes
   };
 }
 
-const tracked = () => session({ asyncWorkSummary: { workRevision: 1 } as PickyAgentSession["asyncWorkSummary"] });
+const tracked = (extra: Partial<PickyAgentSession> = {}) => session({ asyncWorkSummary: { workRevision: 1 } as PickyAgentSession["asyncWorkSummary"], ...extra });
 
 describe("pickle-archive as the daemon that holds the Pickle answers it", () => {
   it("asks for the continue-or-stop choice of a tracked Pickle that needs one, and archives it once the choice is made", async () => {
@@ -45,11 +45,21 @@ describe("pickle-archive as the daemon that holds the Pickle answers it", () => 
   it("needs no choice for a Pickle with no runtime owner, an untracked one, or a restore", async () => {
     const noOwner = owner({ session: tracked(), context: { noRuntimeOwner: true, requiresArchiveChoice: true, tracking: "unsupported" } });
     const plain = owner({ session: session() });
-    const restore = owner({ session: tracked(), context: { requiresArchiveChoice: true } });
+    const restore = owner({ session: tracked({ archived: true }), context: { requiresArchiveChoice: true } });
 
     await expect(archivePickleForCli(noOwner, "s1", true, undefined, "r1")).resolves.toMatchObject({ archived: true });
     await expect(archivePickleForCli(plain, "s1", true, undefined, "r2")).resolves.toMatchObject({ archived: true });
     await expect(archivePickleForCli(restore, "s1", false, undefined, "r3")).resolves.toMatchObject({ archived: false });
+  });
+
+  it("leaves a Pickle that is already in the state asked for alone: no choice, no write, and the archive time does not move", async () => {
+    const archivedAlready = owner({ session: tracked({ archived: true, archivedAt: "2026-05-03T00:00:00.000Z" }), context: { requiresArchiveChoice: true } });
+    const visibleAlready = owner({ session: tracked({ archived: false }) });
+
+    await expect(archivePickleForCli(archivedAlready, "s1", true, undefined, "r1")).resolves.toMatchObject({ archived: true, archivedAt: "2026-05-03T00:00:00.000Z" });
+    await expect(archivePickleForCli(visibleAlready, "s1", false, undefined, "r2")).resolves.toMatchObject({ archived: false });
+    expect(archivedAlready.archive).not.toHaveBeenCalled();
+    expect(visibleAlready.archive).not.toHaveBeenCalled();
   });
 
   it("tries a stale archive again with the same choice under a new request id, three attempts in all, and never without a choice", async () => {

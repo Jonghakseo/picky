@@ -493,3 +493,173 @@ describe("the commands", () => {
     expect(client.shape()).toEqual(["a"]);
   });
 });
+
+/** A layout handed over by the app, with two clients attached: the one that asked and one that only watches. */
+async function seeded(layout: DockLayout, ...sessions: string[]): Promise<{ client: Recorder; watcher: Recorder }> {
+  for (const sessionId of sessions) report(sessionId);
+  const client = new Recorder();
+  const watcher = new Recorder();
+  service.attach(client);
+  service.attach(watcher);
+  await seedWith(client, layout);
+  return { client, watcher };
+}
+
+describe("the CLI's group commands", () => {
+  const refused = async (promise: Promise<unknown>, message: string): Promise<void> => {
+    await expect(promise).rejects.toThrow(message);
+  };
+  const noArchive = async (): Promise<void> => { throw new Error("no member should be archived"); };
+
+  async function withGroups(layout: DockLayout, sessions: string[]): Promise<Recorder> {
+    const { client } = await seeded(layout);
+    for (const id of sessions) report(id);
+    await settled(() => expect(directory.presentSessionIds().length).toBe(sessions.length));
+    return client;
+  }
+
+  it("lists the groups as the CLI reads them: id, name, color, members, collapsed, top to bottom", async () => {
+    await withGroups(layoutOf(s("a"), g("G1", ["b"]), g("G2")), ["a", "b"]);
+
+    expect(service.cliGroups()).toEqual([
+      { id: "G1", name: "G1", color: 6, memberSessionIds: ["b"], collapsed: false },
+      { id: "G2", name: "G2", color: 6, memberSessionIds: [], collapsed: false },
+    ]);
+  });
+
+  it("creates a group with a trimmed name and known members, and tells the other clients", async () => {
+    const client = await withGroups(layoutOf(s("a"), s("b")), ["a", "b"]);
+
+    const groups = await service.manageGroups({ groupAction: "create", name: "  Research  ", sessionIds: ["b", "a"] }, noArchive);
+
+    expect(groups).toMatchObject([{ name: "Research", memberSessionIds: ["b", "a"], color: 6 }]);
+    expect(client.shape()).toEqual([`${groups[0]!.id}[b,a]`]);
+  });
+
+  it("refuses with the texts the CLI printed before the Host answered", async () => {
+    await withGroups(layoutOf(s("a"), g("G", ["b"])), ["a", "b"]);
+
+    await refused(service.manageGroups({ groupAction: "create", name: "   " }, noArchive), "A non-empty Pickle group name is required.");
+    await refused(service.manageGroups({ groupAction: "create", name: "X", sessionIds: ["a", "missing"] }, noArchive), "Pickle session not found: missing");
+    await refused(service.manageGroups({ groupAction: "addMembers", groupId: "  ", sessionIds: ["a"] }, noArchive), "An exact Pickle group ID is required.");
+    await refused(service.manageGroups({ groupAction: "addMembers", groupId: "nope", sessionIds: ["a"] }, noArchive), "Pickle group not found: nope");
+    await refused(service.manageGroups({ groupAction: "addMembers", groupId: "G", sessionIds: [] }, noArchive), "At least one Pickle session ID is required.");
+    await refused(service.manageGroups({ groupAction: "removeMembers", groupId: "G", sessionIds: [] }, noArchive), "At least one Pickle session ID is required.");
+    await refused(service.manageGroups({ groupAction: "removeMembers", groupId: "G", sessionIds: ["a"] }, noArchive), "Pickle session a is not a member of group G.");
+    // Nothing was changed by any of them.
+    expect(store.snapshot().layout).toEqual(layoutOf(s("a"), g("G", ["b"])));
+  });
+
+  it("adds members to the end of the group, takes them out to the bottom, and removes a group while keeping its members at its slot", async () => {
+    await withGroups(layoutOf(s("a"), g("G", ["b"]), s("c")), ["a", "b", "c"]);
+
+    await service.manageGroups({ groupAction: "addMembers", groupId: "G", sessionIds: ["a", "c"] }, noArchive);
+    expect(shapeOf(store.snapshot().layout)).toEqual(["G[b,a,c]"]);
+    await service.manageGroups({ groupAction: "removeMembers", groupId: "G", sessionIds: ["a", "b"] }, noArchive);
+    expect(shapeOf(store.snapshot().layout)).toEqual(["G[c]", "a", "b"]);
+    await service.manageGroups({ groupAction: "removeGroup", groupId: "G" }, noArchive);
+    expect(shapeOf(store.snapshot().layout)).toEqual(["c", "a", "b"]);
+  });
+
+  it("archives every member through its owner before it removes the group, and keeps the group when one member cannot be archived", async () => {
+    await withGroups(layoutOf(g("G", ["a", "b", "c"])), ["a", "b", "c"]);
+    const archived: Array<[string, string | undefined]> = [];
+
+    await expect(service.manageGroups({ groupAction: "archiveGroup", groupId: "G", archiveMode: "stopThenArchive" }, async (id, mode) => {
+      if (id === "b") throw new Error("archive_mode_required (continue | stopThenArchive)");
+      archived.push([id, mode]);
+    })).rejects.toThrow("archive_mode_required");
+
+    // The members archived so far stay archived, and the group stays until every member has settled.
+    expect(archived).toEqual([["a", "stopThenArchive"]]);
+    expect(shapeOf(store.snapshot().layout)).toEqual(["G[a,b,c]"]);
+
+    await service.manageGroups({ groupAction: "archiveGroup", groupId: "G" }, async (id, mode) => { archived.push([id, mode]); });
+    expect(archived.slice(1)).toEqual([["a", undefined], ["b", undefined], ["c", undefined]]);
+    // The archived members keep the group's former slot at the top level.
+    expect(shapeOf(store.snapshot().layout)).toEqual(["a", "b", "c"]);
+  });
+
+  it("cannot change a dock the app has not handed over yet", async () => {
+    report("a");
+
+    await refused(service.manageGroups({ groupAction: "create", name: "X", sessionIds: ["a"] }, noArchive), "The Pickle dock cannot be changed right now");
+    expect(store.snapshot().seeded).toBe(false);
+  });
+});
+
+describe("placing a new Pickle in a group before it exists", () => {
+  it("puts it in the group with that exact id, publishes the layout, and leaves the later first frame nothing to do", async () => {
+    const { client } = await seeded(layoutOf(s("a"), g("G", ["b"])));
+    const watcher = new Recorder();
+    service.attach(watcher);
+
+    await service.placeNewSession("new", { groupId: "G" });
+
+    expect(watcher.shape()).toEqual(["a", "G[b,new]"]);
+    expect(client.shape()).toEqual(["a", "G[b,new]"]);
+    const revision = store.snapshot().revision;
+    report("new");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.snapshot().layout).toEqual(layoutOf(s("a"), g("G", ["b", "new"])));
+    expect(store.snapshot().revision).toBe(revision);
+  });
+
+  it("finds a group by name, trimmed and ignoring case, the first one when names repeat, and creates one when none has the name", async () => {
+    const { client } = await seeded(layoutOf(g("G1", []), g("G2", [])));
+    await service.placeNewSession("x", { groupName: "  g1  " });
+    expect(client.shape()).toEqual(["G1[x]", "G2[]"]);
+    await service.placeNewSession("y", { groupName: "Fresh" });
+    await service.placeNewSession("z", { groupName: "fresh" });
+
+    const fresh = store.snapshot().layout.entries.flatMap((entry) => (entry.kind === "group" && entry.group.name === "Fresh" ? [entry.group] : []));
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]!.memberSessionIDs).toEqual(["y", "z"]);
+  });
+
+  it("leaves a Pickle for a group that was removed meanwhile at the bottom, and recreates nothing", async () => {
+    const { client } = await seeded(layoutOf(s("a")));
+
+    await service.placeNewSession("new", { groupId: "deleted-group" });
+    expect(client.shape()).toEqual(["a"]);
+    report("new");
+    await settled(() => expect(client.shape()).toEqual(["a", "new"]));
+  });
+
+  it("does nothing before the app handed its layout over, and never moves a session that exists", async () => {
+    await service.placeNewSession("early", { groupName: "Research" });
+    expect(store.snapshot().layout).toEqual(layoutOf());
+
+    const { client } = await seeded(layoutOf(s("a"), g("G", [])));
+    report("a");
+    await service.placeNewSession("a", { groupId: "G" });
+    expect(client.shape()).toEqual(["a", "G[]"]);
+  });
+
+  it("keeps the Pickle in the layout through a complete view that does not list it yet, and takes it out again, with a group only it made, when its creation fails", async () => {
+    const { client } = await seeded(layoutOf(s("a")));
+    report("a");
+    await service.placeNewSession("new", { groupName: "Fresh" });
+    expect(client.shape()[1]).toMatch(/^[^[]+\[new\]$/);
+
+    // A complete view (every live daemon has completed a bootstrap) that does not list `new` must not prune it.
+    service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(client.shape()[1]).toMatch(/\[new\]$/);
+
+    service.cancelNewSessionPlacement("new");
+    await settled(() => expect(client.shape()).toEqual(["a"]));
+  });
+
+  it("keeps a group the user had when a creation into it fails", async () => {
+    const { client } = await seeded(layoutOf(g("G", ["b"])));
+    report("b");
+    await service.placeNewSession("new", { groupId: "G" });
+    expect(client.shape()).toEqual(["G[b,new]"]);
+
+    service.cancelNewSessionPlacement("new");
+
+    await settled(() => expect(client.shape()).toEqual(["G[b]"]));
+  });
+});

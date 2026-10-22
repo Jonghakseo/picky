@@ -16,6 +16,7 @@
   "title": "Review billing",
   "instructions": "Review the billing changes",
   "cwd": "/tmp/product/backend",
+  "group": "Billing",
   "notifyMainOnCompletion": true,
   "notifyMacOSOnCompletion": false
 }

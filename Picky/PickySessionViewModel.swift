@@ -427,7 +427,7 @@ final class PickySessionListViewModel: ObservableObject {
     }
 
     @discardableResult
-    func createEmptyPickleSession(cwd: String) async throws -> String {
+    func createEmptyPickleSession(cwd: String, dockGroupID: String? = nil) async throws -> String {
         let trimmedCwd = cwd.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = PickyContextPacket(
             id: "context-\(UUID().uuidString)",
@@ -452,7 +452,8 @@ final class PickySessionListViewModel: ObservableObject {
                 context: context,
                 sessionId: sessionID,
                 notifyMainOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMainOnCompletionForNewPickles,
-                notifyMacOSOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMacOSOnCompletionForNewPickles
+                notifyMacOSOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMacOSOnCompletionForNewPickles,
+                dockGroupId: dockGroupID
             )
             try await sendCreation(command)
             lastError = nil
@@ -1611,7 +1612,6 @@ final class PickySessionListViewModel: ObservableObject {
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         composerDraftController.clearDraft(sessionID: sessionID)
-        dockCoordinator.pendingAssignments.removeValue(forKey: sessionID)
         sessionDiffStoresBySessionID.removeValue(forKey: sessionID)
         visibleSessionDiffSessionIDs.remove(sessionID)
         terminalSessionCommandChains.removeValue(forKey: sessionID)?.cancel()
@@ -1732,18 +1732,14 @@ final class PickySessionListViewModel: ObservableObject {
             dockCoordinator.apply(snapshot)
         case .pickleFoldersSnapshot(let snapshot):
             foldersCoordinator.apply(snapshot)
-        case .externalEntryAccepted(let accepted):
-            if let sessionID = accepted.sessionId, let groupName = accepted.group {
-                assignSessionToDockGroup(sessionID: sessionID, groupName: groupName)
-            }
         case .asyncControlContext, .asyncTaskCommandResult,
              .quickReply, .mainTurnSettled, .mainNarrationChunk,
              .mainVisualNarrationSegmentPrepared, .mainVisualNarrationSegmentSentence, .mainVisualNarrationSegmentCommitted,
              .mainMessagesSnapshot, .mainMessageAppended, .mainActivityUpdated, .mainExtensionUiRequested, .mainExtensionUiCancelled,
              .mainAgentSessionInfoUpdated, .mainAgentModelsSnapshot, .mainTasksUpdated, .mainTaskModelPresets, .alarmsUpdated, .alarmCommandResult,
              .piOAuthStatus, .piOAuthUrlRequested, .piOAuthPromptRequested, .piAuthenticationReloaded,
-             .pointerOverlayRequested, .annotationOverlayRequested, .pickleBridgeRequested, .externalEntryRequested,
-             .dockGroupsRequested, .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .hello,
+             .pointerOverlayRequested, .annotationOverlayRequested, .pickleBridgeRequested, .externalEntryRequested, .externalEntryAccepted,
+             .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .hello,
              .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .memoryList, .memoryOperationCompleted,
              .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown,
              // Rename replies are consumed at the router; the card updates from the projection.
@@ -1994,10 +1990,6 @@ final class PickySessionListViewModel: ObservableObject {
     /// order when no user reorder exists.
     func applyManualOrder() {
         PickyPerf.event("vm_apply_manual_order_called")
-        // The Host keeps the layout in step with the sessions; a Pickle waiting for its group goes once the Host knows it.
-        PickyPerf.interval("vm_apply_manual_order_reconcile_dock_layout") {
-            drainPendingDockGroupAssignments()
-        }
         guard !manualOrder.isEmpty else {
             PickyPerf.interval("vm_apply_manual_order_publish_sorted_default") {
                 sessionProjectionStorage.applyManualOrder(sessions.sortedForHUD().map(\.id))

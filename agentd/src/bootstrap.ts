@@ -267,7 +267,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const currentDefaultCwd = { value: config.defaultCwd };
   const supervisorRef: { current?: SessionSupervisor } = {};
   const appPickleBridgeRef: { current?: (request: AppPickleBridgeRequest) => Promise<AppPickleBridgeResult> } = {};
-  const pickleCreationRef: { current?: (request: MainPickleCreationRequest) => Promise<PickleCreationResult> } = {};
+  const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const { runtime, hostedAsync } = createPickleRuntime(config, overrides);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
@@ -363,11 +363,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   });
   appPickleBridgeRef.current = (request) => server.requestPickleBridgeFromApp(request);
   // The Host creates the Pickle in a child daemon of its own and answers once that child has the session.
-  pickleCreationRef.current = async ({ group, ...request }) => {
-    const result = await server.requestPickleCreation(request);
-    if (group) server.announceMainPickleGroup(result.sessionId, request.context.id, group);
-    return result;
-  };
+  pickleCreationRef.current = (request) => server.requestPickleCreation(request);
 
   return {
     config,
@@ -401,9 +397,6 @@ function createCoreSettingsTargets(supervisor: SessionSupervisor, setDefaultCwd:
   return targets;
 }
 
-/** An app handoff plus the dock group the main agent asked for, which the app places after creation. */
-type MainPickleCreationRequest = PickleCreationRequest & { group?: string };
-
 interface MainTaskBundle {
   service: MainTaskService;
   evaluation: MainTaskEvaluationContext;
@@ -422,7 +415,7 @@ function createMainTaskBundle(
   config: AgentdConfig,
   overrides: ComposeOverrides,
   currentDefaultCwd: { value: string },
-  pickleCreationRef: { current?: (request: MainPickleCreationRequest) => Promise<PickleCreationResult> },
+  pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> },
 ): MainTaskBundle | undefined {
   if (config.mode !== "primary" || config.useMockRuntime || overrides.mainRuntimeFactory) return undefined;
   const evaluation = new MainTaskEvaluationContext();

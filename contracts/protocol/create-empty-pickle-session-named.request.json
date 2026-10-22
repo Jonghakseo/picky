@@ -3,6 +3,7 @@
   "protocolVersion": "2026-08-25",
   "type": "createEmptyPickleSession",
   "sessionId": "session-manual-pickle-001",
+  "dockGroupId": "group-001",
   "notifyMainOnCompletion": false,
   "notifyMacOSOnCompletion": true,
   "context": {

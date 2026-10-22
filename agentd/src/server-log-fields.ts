@@ -59,8 +59,6 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, requestId: command.requestId, errorChars: command.errorMessage?.length };
     case "completeExternalEntryRequest":
       return { commandId: command.id, type: command.type, requestId: command.requestId, hasContext: command.context ? 1 : 0, errorChars: command.errorMessage?.length };
-    case "completeDockGroupsRequest":
-      return { commandId: command.id, type: command.type, requestId: command.requestId, groups: command.groups?.length, errorChars: command.errorMessage?.length };
     case "manageDockGroups":
       return { commandId: command.id, type: command.type, action: command.groupAction, groupId: command.groupId, sessions: command.sessionIds?.length, caller: command.caller };
     case "notifyMainOfPickleCompletion":
@@ -287,8 +285,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "externalEntryAck":
       return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.kind, sessionId: event.sessionId, contextId: event.contextId, errorChars: event.errorMessage?.length };
     case "externalEntryAccepted":
-      return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.kind, sessionId: event.sessionId, contextId: event.contextId, group: event.group };
-    case "dockGroupsRequested": return { eventId: event.id, type: event.type, requestId: event.requestId };
+      return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.kind, sessionId: event.sessionId, contextId: event.contextId };
     case "dockGroupsSnapshot":
       return { eventId: event.id, type: event.type, groups: event.groups.length };
     case "pickySettingsRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, action: event.action, key: event.key, caller: event.caller };

@@ -822,14 +822,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         router.onSessionProjectionSnapshotReceived = { [weak self] in
             self?.hudSessionViewModel.handleSessionProjectionSnapshotReceived()
         }
-        router.dockGroupsProvider = { [weak self] in
-            guard let self else { return [] }
-            return self.hudSessionViewModel.dockGroupsSnapshotForCLI()
-        }
-        router.dockGroupsManager = { [weak self] request in
-            guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
-            return try await self.hudSessionViewModel.manageDockGroups(request)
-        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

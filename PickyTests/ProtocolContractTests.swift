@@ -102,6 +102,7 @@ struct ProtocolContractTests {
         let command = try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: named))
         #expect(command.type == .createEmptyPickleSession)
         #expect(command.sessionId == "session-manual-pickle-001")
+        #expect(command.dockGroupId == "group-001")
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder.pickyAgentProtocolEncoder().encode(command)) == command)
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: unnamed)).sessionId == nil)
     }
@@ -497,8 +498,7 @@ struct ProtocolContractTests {
             commandId: "cli-1",
             kind: .createPickle,
             contextId: "context-cli-1",
-            sessionId: "session-cli-1",
-            group: nil
+            sessionId: "session-cli-1"
         )))
     }
 

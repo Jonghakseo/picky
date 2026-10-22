@@ -59,7 +59,6 @@ enum PickyCliSessionError: LocalizedError, Equatable {
 protocol PickyCliSessionHost: AnyObject {
     var primaryClient: PickyAgentClient { get }
     var asyncOwnerControl: PickyAsyncOwnerControlCoordinator { get }
-    var dockGroupsManager: ((PickyDockGroupManagementRequest) async throws -> [PickyDockGroupPayload])? { get }
     var completionNotificationCoordinator: PickyCompletionNotificationCoordinator? { get }
 
     func pickleSessionSummary(id: String) -> PickyAgentSession?
@@ -73,9 +72,6 @@ protocol PickyCliSessionHost: AnyObject {
     func completePickleBridge(
         _ request: PickyPickleBridgeRequest,
         on responseClient: PickyAgentClient,
-        sessions: [PickyAgentSession]?,
-        groups: [PickyDockGroupPayload]?,
-        session: PickyAgentSession?,
         delivered: Bool?,
         errorMessage: String?
     ) async
@@ -109,19 +105,6 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
         do {
             guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
             switch request.operation {
-            case .manageGroups:
-                guard let action = request.groupAction,
-                      let manager = host.dockGroupsManager else {
-                    throw PickyAgentClientRouterError.invalidBridgeRequest
-                }
-                let groups = try await manager(PickyDockGroupManagementRequest(
-                    action: action,
-                    groupId: request.groupId,
-                    name: request.name,
-                    sessionIds: request.sessionIds ?? [],
-                    archiveMode: request.archiveMode
-                ))
-                await complete(request, on: responseClient, groups: groups)
             case .notifyMainOfPickleCompletion:
                 // New children provide a durable completion envelope. The app
                 // chooses destination before any primary-agent prompt is sent.
@@ -152,18 +135,12 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     private func complete(
         _ request: PickyPickleBridgeRequest,
         on responseClient: PickyAgentClient,
-        sessions: [PickyAgentSession]? = nil,
-        groups: [PickyDockGroupPayload]? = nil,
-        session: PickyAgentSession? = nil,
         delivered: Bool? = nil,
         errorMessage: String? = nil
     ) async {
         await host?.completePickleBridge(
             request,
             on: responseClient,
-            sessions: sessions,
-            groups: groups,
-            session: session,
             delivered: delivered,
             errorMessage: errorMessage
         )

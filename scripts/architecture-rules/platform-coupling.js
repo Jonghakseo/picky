@@ -85,7 +85,6 @@ const APP_CAPABILITY_BASELINE = new Set([
 // Commands with which the app answers a daemon request.
 const APP_COMPLETION_COMMAND_BASELINE = new Set([
   "completeDebugApp",
-  "completeDockGroupsRequest",
   "completeExternalEntryRequest",
   "completePickleBridgeRequest",
   "completePickySettingsRequest",
@@ -96,7 +95,6 @@ const APP_COMPLETION_COMMAND_BASELINE = new Set([
 // forwards to the app because the app owns the state (dock groups, archive,
 // notification preferences, child daemons).
 const PICKLE_BRIDGE_OPERATION_BASELINE = new Set([
-  "manageGroups",
   "notifyMainOfPickleCompletion",
 ]);
 

@@ -121,14 +121,14 @@ protocol PickySessionCommands: AnyObject {
     func otherPickleFolders(excluding sessionID: String) -> [PickyReviewPickleFolder]
     var archivedSessionAccess: PickyHUDArchivedSessionAccess? { get }
     func toggleStickyScreenContextTarget(sessionID: String)
-    func assignSessionToDockGroup(sessionID: String, groupID: String)
     var pinnedPickleCwds: [String] { get }
     var recentPickleCwds: [String] { get }
     func removeRecentPickleFolder(_ cwd: String)
     func pinPickleFolder(_ cwd: String)
     func unpinPickleFolder(_ cwd: String)
     func reorderPinnedPickleFolders(_ cwds: [String])
-    func createEmptyPickleSession(cwd: String) async throws -> String
+    /// `dockGroupID` is the dock group the new Pickle joins: the Host places it there before it exists.
+    func createEmptyPickleSession(cwd: String, dockGroupID: String?) async throws -> String
     func createDockGroup(name: String, withMemberIDs memberSessionIDs: [String]) -> String
     func renameDockGroup(id: String, to name: String)
     func setDockGroupColor(id: String, color: PickyDockGroupColor)
@@ -152,6 +152,7 @@ protocol PickySessionCommands: AnyObject {
 
 extension PickySessionCommands {
     func otherPickleFolders(excluding sessionID: String) -> [PickyReviewPickleFolder] { [] }
+    func createEmptyPickleSession(cwd: String) async throws -> String { try await createEmptyPickleSession(cwd: cwd, dockGroupID: nil) }
 }
 
 /// Lifecycle capability for AppKit's overlay manager. It is separate from the

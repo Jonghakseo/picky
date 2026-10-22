@@ -30,7 +30,7 @@ class FakeLifecycle implements CreationLifecycle {
 const context = { id: "context-1", source: "text", capturedAt: "2026-10-22T00:00:00.000Z", cwd: "/work", screenshots: [], inkMarks: [], warnings: [] } as never;
 const request = { context, title: "Review", instructions: "Look at it", cwd: "/work", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false };
 
-function setup(options: { projectionWait?: (sessionId: string, timeoutMs: number) => Promise<void>; commandTimeoutMs?: number } = {}) {
+function setup(options: { projectionWait?: (sessionId: string, timeoutMs: number) => Promise<void>; commandTimeoutMs?: number; dock?: boolean } = {}) {
   const network = new FakeNetwork();
   const child: FakeDaemon = network.addDaemon(2000);
   const lifecycle = new FakeLifecycle();
@@ -44,8 +44,10 @@ function setup(options: { projectionWait?: (sessionId: string, timeoutMs: number
     received.push(frame);
     behavior.react(connection, frame);
   };
+  const dockCalls: string[] = [];
   const creator = new PickleCreator({
     lifecycle,
+    ...(options.dock ? { dock: { place: async (sessionId, groupName) => { dockCalls.push(`place ${sessionId} ${groupName}`); }, cancel: (sessionId) => { dockCalls.push(`cancel ${sessionId}`); } } } : {}),
     topology: { childFor: (sessionId) => ({ sessionId, generation: 1, port: 2000 }) },
     connector: network.connector,
     awaitProjected: async (sessionId, timeoutMs) => {
@@ -56,7 +58,7 @@ function setup(options: { projectionWait?: (sessionId: string, timeoutMs: number
     ...(options.commandTimeoutMs ? { commandTimeoutMs: options.commandTimeoutMs } : {}),
     log: () => {},
   });
-  return { creator, lifecycle, network, child, received, projectionWaits, behavior };
+  return { creator, lifecycle, network, child, received, projectionWaits, behavior, dockCalls };
 }
 
 afterEach(() => {
@@ -153,5 +155,32 @@ describe("a Pickle the primary asked the Host to create", () => {
     expect(received).toEqual([]);
     expect(lifecycle.started).toEqual([]);
     expect(lifecycle.failed).toEqual([]);
+  });
+
+  it("places a Pickle that names a group in the dock before its child exists, and not otherwise", async () => {
+    const { creator, lifecycle, dockCalls } = setup({ dock: true });
+    const order: string[] = [];
+    const started = lifecycle.createForHost.bind(lifecycle);
+    lifecycle.createForHost = async (sessionId, cwd) => { order.push(`child ${dockCalls.join(",")}`); return await started(sessionId, cwd); };
+
+    await creator.create({ ...request, group: "Release" });
+    await creator.create(request);
+
+    // The dock had the Pickle before the child was asked for, and the second request touched it not at all.
+    expect(order).toEqual(["child place session-minted Release", "child place session-minted Release"]);
+    expect(dockCalls).toEqual(["place session-minted Release"]);
+  });
+
+  it("takes the Pickle back out of the group when its child cannot start, and when the child rejects the creation", async () => {
+    const failing = setup({ dock: true });
+    failing.lifecycle.startFailure = new Error("cannot start");
+    await expect(failing.creator.create({ ...request, group: "Release" })).rejects.toThrow("cannot start");
+    expect(failing.dockCalls).toEqual(["place session-minted Release", "cancel session-minted"]);
+
+    const rejecting = setup({ dock: true });
+    rejecting.behavior.react = (connection, frame) => connection.emit({ type: "error", code: "bad_message", message: "no", commandId: frame.id });
+    await expect(rejecting.creator.create({ ...request, group: "Release" })).rejects.toThrow("no");
+    expect(rejecting.dockCalls).toEqual(["place session-minted Release", "cancel session-minted"]);
+    expect(rejecting.lifecycle.failed).toEqual(["session-minted"]);
   });
 });

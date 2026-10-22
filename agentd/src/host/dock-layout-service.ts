@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import {
   seedLayout,
@@ -44,6 +45,43 @@ class DockLayoutCommandError extends Error {
   }
 }
 
+/** A group as `picky pickle-group-list` and the main agent read it: the wire shape of `dockGroupsSnapshot`. */
+export interface CliDockGroup {
+  id: string;
+  name: string;
+  color: number;
+  memberSessionIds: string[];
+  collapsed: boolean;
+}
+
+/** What `picky pickle-group-*` asks for (`manageDockGroups`). */
+export interface CliGroupRequest {
+  groupAction: "create" | "addMembers" | "removeMembers" | "removeGroup" | "archiveGroup";
+  groupId?: string | undefined;
+  name?: string | undefined;
+  sessionIds?: readonly string[] | undefined;
+  archiveMode?: "continue" | "stopThenArchive" | undefined;
+}
+
+/** A refusal of a group command, with the text the CLI prints. */
+export class CliGroupError extends Error {}
+
+/**
+ * Where a session being created goes in the dock: into the group with this exact id (the HUD's "new Pickle in this group"), or
+ * into the group with this name, which is created when none has it (`picky pickle-create --group`, the main agent's `group`).
+ */
+export type CreationPlacement = { groupId: string } | { groupName: string };
+
+/** A creation announced to the layout whose session has not been reported yet. */
+interface ExpectedSession {
+  /** The group this announcement made, which goes again if the creation fails and the group is empty. */
+  createdGroupId?: string;
+  timer: NodeJS.Timeout;
+}
+
+/** A creation that never reports its session is forgotten this long after it was announced: the session id is not kept in the layout. */
+const EXPECTED_SESSION_TTL_MS = 120_000;
+
 /**
  * The Host's keeper of the dock layout (docs/multi-platform-plan.md 5.2, step 2e): the one place the rules run. It
  * applies the commands clients send, keeps the layout in step with the sessions the Host sees, and publishes every
@@ -70,6 +108,8 @@ export class DockLayoutService {
   private published = -1;
   /** Commands and the Host's own changes run one after the other, each published before the next starts, so no client sees revisions out of order. */
   private tail: Promise<void> = Promise.resolve();
+  /** Sessions placed in the layout before they exist, by id: a complete view must not take them for sessions that are gone. */
+  private readonly expected = new Map<string, ExpectedSession>();
 
   constructor(private readonly options: DockLayoutServiceOptions) {
     options.directory.onSessionPresent((sessionId) => this.sessionPresent(sessionId));
@@ -124,6 +164,7 @@ export class DockLayoutService {
 
   /** The directory gave clients a frame for this session for the first time. */
   private sessionPresent(sessionId: string): void {
+    this.forgetExpectation(sessionId);
     if (!this.options.store.snapshot().seeded) return;
     this.runInBackground("append session", () => this.options.store.update((layout) => (this.options.store.snapshot().seeded ? appendNewSessionIfMissing(layout, sessionId).layout : layout)));
   }
@@ -175,7 +216,152 @@ export class DockLayoutService {
     // After a Host restart the sessions whose child died meanwhile are in no list until their return starts.
     if (topology.restartReconciled?.() === false) return undefined;
     if (directory.hasPinned()) return undefined;
-    return new Set(directory.presentSessionIds());
+    return new Set([...directory.presentSessionIds(), ...this.expected.keys()]);
+  }
+
+  // MARK: CLI groups and creation placement
+
+  /** The groups, top to bottom, as the CLI reads them. */
+  cliGroups(): CliDockGroup[] {
+    return this.options.store.snapshot().layout.entries.flatMap((entry) => (entry.kind === "group" ? [toCliGroup(entry.group)] : []));
+  }
+
+  /**
+   * `picky pickle-group-create|add|remove-members|remove|delete`: the same rules, order of checks, and texts the app applied
+   * before it sent the Host an intent. `archiveMember` archives one member through its owner (the relay knows which daemon that
+   * is); a group is removed only after every member has settled, so a failure leaves it as it is and the members archived so far
+   * stay archived. Answers with the groups as they are afterwards.
+   */
+  async manageGroups(request: CliGroupRequest, archiveMember: (sessionId: string, mode: "continue" | "stopThenArchive" | undefined) => Promise<void>): Promise<CliDockGroup[]> {
+    const ids = request.sessionIds ?? [];
+    switch (request.groupAction) {
+      case "create": {
+        const name = validatedName(request.name);
+        this.requireKnownForCli(ids);
+        await this.cliChange((layout) => createGroup(layout, { id: randomUUID(), name, memberSessionIds: ids }));
+        break;
+      }
+      case "addMembers": {
+        const group = this.validatedGroup(request.groupId);
+        this.requireKnownForCli(ids);
+        if (ids.length === 0) throw new CliGroupError("At least one Pickle session ID is required.");
+        await this.cliChange((layout) => addSessionsToGroup(layout, [...new Set(ids)], group.id));
+        break;
+      }
+      case "removeMembers": {
+        const group = this.validatedGroup(request.groupId);
+        if (ids.length === 0) throw new CliGroupError("At least one Pickle session ID is required.");
+        for (const id of ids) if (!group.memberSessionIDs.includes(id)) throw new CliGroupError(`Pickle session ${id} is not a member of group ${group.id}.`);
+        await this.cliChange((layout) => removeSessionsFromGroups(layout, [...new Set(ids)]));
+        break;
+      }
+      case "removeGroup": {
+        const group = this.validatedGroup(request.groupId);
+        await this.cliChange((layout) => removeGroup(layout, group.id, true).layout);
+        break;
+      }
+      case "archiveGroup": {
+        const group = this.validatedGroup(request.groupId);
+        // Owner changes cannot be undone by a failed layout change, so the group stays until every member has settled; the archived
+        // members then keep the group's former slot, where restoring one puts it back.
+        // A member that is archived already is the owner's no-op, since the Host reads no projection field.
+        for (const sessionId of group.memberSessionIDs) {
+          if (this.options.directory.isPresent(sessionId)) await archiveMember(sessionId, request.archiveMode);
+        }
+        const remaining = this.validatedGroup(group.id);
+        await this.cliChange((layout) => removeGroup(layout, remaining.id, true).layout);
+        break;
+      }
+    }
+    return this.cliGroups();
+  }
+
+  private validatedGroup(groupId: string | undefined): DockGroup {
+    const id = (groupId ?? "").trim();
+    if (id === "") throw new CliGroupError("An exact Pickle group ID is required.");
+    const group = groupWithId(this.options.store.snapshot().layout, id);
+    if (!group) throw new CliGroupError(`Pickle group not found: ${id}`);
+    return group;
+  }
+
+  private requireKnownForCli(sessionIds: readonly string[]): void {
+    for (const id of sessionIds) if (!this.options.directory.isPresent(id)) throw new CliGroupError(`Pickle session not found: ${id}`);
+  }
+
+  /** One change from the CLI, published to every attached client, with the Host's own answer as the text when it cannot be saved. */
+  private cliChange(change: (layout: DockLayout) => DockLayout): Promise<void> {
+    return this.serialize(async () => {
+      try {
+        this.publish(await this.options.store.update((layout) => {
+          if (!this.options.store.snapshot().seeded) throw new CliGroupError("The Pickle dock cannot be changed right now. Try again in a moment.");
+          return change(layout);
+        }));
+      } catch (error) {
+        if (error instanceof CliGroupError) throw error;
+        this.options.log?.("dock layout write failed", { command: "cli group", error: error instanceof Error ? error.message : String(error) });
+        throw new CliGroupError("The Pickle dock cannot be changed right now. Try again in a moment.");
+      }
+    });
+  }
+
+  /**
+   * A session is about to be created into a group. The layout gets it in that group, and every attached client its snapshot,
+   * before the session exists, so the first frame a client sees of the Pickle finds it already drawn there. A group that does
+   * not exist (the user removed it while the creation was in flight) leaves the Pickle where a new Pickle goes, at the bottom.
+   * Nothing changes until the app handed its layout over. Resolves when the layout is written.
+   */
+  placeNewSession(sessionId: string, placement: CreationPlacement): Promise<void> {
+    return this.serialize(async () => {
+      if (!this.options.store.snapshot().seeded) return;
+      // A session that exists is not new: a creation that names its id again is refused, and must not move it.
+      if (this.options.directory.isPresent(sessionId) || allKnownSessionIds(this.options.store.snapshot().layout).has(sessionId)) return;
+      let createdGroupId: string | undefined;
+      try {
+        const snapshot = await this.options.store.update((layout) => {
+          if ("groupId" in placement) {
+            return groupWithId(layout, placement.groupId) ? moveSessionAnchored(layout, sessionId, { kind: "group", groupId: placement.groupId, placement: { kind: "end" } }) : layout;
+          }
+          const name = placement.groupName.trim();
+          if (name === "") return layout;
+          const existing = groupNamed(layout, name);
+          if (existing) return moveSessionAnchored(layout, sessionId, { kind: "group", groupId: existing.id, placement: { kind: "end" } });
+          createdGroupId = randomUUID();
+          return createGroup(layout, { id: createdGroupId, name, memberSessionIds: [sessionId] });
+        });
+        if (!allKnownSessionIds(snapshot.layout).has(sessionId)) return;
+        this.expect(sessionId, createdGroupId);
+        this.publish(snapshot);
+      } catch (error) {
+        this.options.log?.("dock group placement failed", { sessionId, error: error instanceof Error ? error.message : String(error) });
+      }
+    });
+  }
+
+  /** The creation did not produce the session: it leaves the layout, and so does the group that only it caused. */
+  cancelNewSessionPlacement(sessionId: string): void {
+    const expected = this.expected.get(sessionId);
+    if (!expected) return;
+    this.forgetExpectation(sessionId);
+    this.runInBackground("cancel placement", () => this.options.store.update((layout) => {
+      let next = removeSession(layout, sessionId).layout;
+      const created = expected.createdGroupId === undefined ? undefined : groupWithId(next, expected.createdGroupId);
+      if (created && created.memberSessionIDs.length === 0) next = removeGroup(next, created.id, true).layout;
+      return next;
+    }));
+  }
+
+  private expect(sessionId: string, createdGroupId: string | undefined): void {
+    this.forgetExpectation(sessionId);
+    const timer = setTimeout(() => this.cancelNewSessionPlacement(sessionId), EXPECTED_SESSION_TTL_MS);
+    timer.unref?.();
+    this.expected.set(sessionId, { ...(createdGroupId === undefined ? {} : { createdGroupId }), timer });
+  }
+
+  private forgetExpectation(sessionId: string): void {
+    const expected = this.expected.get(sessionId);
+    if (!expected) return;
+    clearTimeout(expected.timer);
+    this.expected.delete(sessionId);
   }
 
   // MARK: Changes
@@ -283,6 +469,22 @@ export class DockLayoutService {
     this.tail = run.catch(() => undefined);
     return run;
   }
+}
+
+function toCliGroup(group: DockGroup): CliDockGroup {
+  return { id: group.id, name: group.name, color: group.colorRaw, memberSessionIds: [...group.memberSessionIDs], collapsed: group.isCollapsed };
+}
+
+function validatedName(value: string | undefined): string {
+  const name = (value ?? "").trim();
+  if (name === "") throw new CliGroupError("A non-empty Pickle group name is required.");
+  return name;
+}
+
+/** The first group whose trimmed name matches, ignoring case: how a name finds the group a Pickle joins. */
+function groupNamed(layout: DockLayout, name: string): DockGroup | undefined {
+  const target = name.trim().toLowerCase();
+  return layout.entries.flatMap((entry) => (entry.kind === "group" ? [entry.group] : [])).find((group) => group.name.trim().toLowerCase() === target);
 }
 
 function requireGroup(layout: DockLayout, groupId: string): void {

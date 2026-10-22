@@ -155,6 +155,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       ...(typeof frame.instructions === "string" ? { instructions: frame.instructions } : {}),
       ...(frame.empty === true ? { empty: true as const } : {}),
       ...(typeof frame.cwd === "string" ? { cwd: frame.cwd } : {}),
+      ...(typeof frame.group === "string" ? { group: frame.group } : {}),
       notifyMainOnCompletion: frame.notifyMainOnCompletion === true,
       notifyMacOSOnCompletion: frame.notifyMacOSOnCompletion === true,
     };

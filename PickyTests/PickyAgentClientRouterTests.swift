@@ -531,7 +531,7 @@ struct PickyAgentClientRouterTests {
 
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == registrationsBeforeReconnect + 1)
-        #expect(registrations.last?.capabilities == ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2"])
+        #expect(registrations.last?.capabilities == ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout"])
     }
 
     /// Starts a v2 router over one stub client and waits for its registration. The returned
@@ -937,7 +937,7 @@ struct PickyAgentClientRouterTests {
         try await Task.sleep(nanoseconds: 20_000_000)
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == 1)
-        #expect(registrations.first?.capabilities == ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2"])
+        #expect(registrations.first?.capabilities == ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout"])
         #expect(registrations.first?.profile == .desktop)
     }
 

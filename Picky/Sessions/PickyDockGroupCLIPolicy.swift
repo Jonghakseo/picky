@@ -61,6 +61,10 @@ enum PickyDockGroupManagementError: LocalizedError, Equatable {
     case groupNotFound(String)
     case sessionNotFound(String)
     case sessionNotInGroup(sessionID: String, groupID: String)
+    /// The Host cannot be asked right now: no connection, it holds no layout yet, or it did not answer in time.
+    case layoutUnavailable
+    /// The Host refused the change.
+    case layoutRejected(String)
 
     var errorDescription: String? {
         switch self {
@@ -76,6 +80,10 @@ enum PickyDockGroupManagementError: LocalizedError, Equatable {
             "Pickle session not found: \(sessionID)"
         case .sessionNotInGroup(let sessionID, let groupID):
             "Pickle session \(sessionID) is not a member of group \(groupID)."
+        case .layoutUnavailable:
+            "The Pickle dock cannot be changed right now. Try again in a moment."
+        case .layoutRejected(let message):
+            message
         }
     }
 }

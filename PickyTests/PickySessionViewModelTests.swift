@@ -114,7 +114,6 @@ private final class FakeArchiveStore: PickySessionArchiveStoring {
 
 private final class FakeManualOrderStore: PickySessionManualOrderStoring {
     var manualOrder: [String] = []
-    var isLegacyManualOrderReplayPending = false
 }
 
 @MainActor
@@ -137,28 +136,6 @@ private final class ShellArchiveProcessHost: PickyTerminalProcessHosting {
     func terminatePickyProcess() {
         terminateCount += 1
         onTerminate?()
-    }
-}
-
-private final class FakeViewModelDockLayoutStore: PickyDockLayoutStoring {
-    private var storedLayout: PickyDockLayout
-    private(set) var savedLayouts: [PickyDockLayout] = []
-
-    init(layout: PickyDockLayout = .empty) {
-        self.storedLayout = layout
-    }
-
-    func load() -> PickyDockLayout {
-        storedLayout
-    }
-
-    func enqueueSave(
-        _ layout: PickyDockLayout,
-        completion: @escaping @MainActor (Result<Void, Error>) -> Void
-    ) {
-        storedLayout = layout
-        savedLayouts.append(layout)
-        completion(.success(()))
     }
 }
 
@@ -833,15 +810,18 @@ struct PickySessionViewModelTests {
         _ = cancellable
     }
 
-    @MainActor @Test func dockLayoutMutationPublishesSynchronously() {
+    @MainActor @Test func aHostLayoutChangePublishesTheDockSnapshotOnce() {
+        let host = DockHostDouble(layout: PickyDockLayout(entries: [.session(id: "a")]))
         let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter())
+        host.attach(viewModel)
+        host.connect()
         var publishedSnapshots: [PickyHUDDockSnapshot] = []
         let cancellable = viewModel.dockState.$snapshot.dropFirst().sink { publishedSnapshots.append($0) }
 
-        let groupID = viewModel.createDockGroup(name: "Active")
+        host.publish(PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "Active", memberSessionIDs: []))]))
 
         #expect(viewModel.dockState.snapshot.dockLayout == viewModel.dockLayout)
-        #expect(viewModel.dockState.snapshot.dockLayout.groups.contains(where: { $0.id == groupID }))
+        #expect(viewModel.dockState.snapshot.dockLayout.testShape == ["a", "g[]"])
         #expect(publishedSnapshots.count == 1)
         _ = cancellable
     }
@@ -861,11 +841,14 @@ struct PickySessionViewModelTests {
         let cancellable = viewModel.dockState.$snapshot.dropFirst().sink { publishedSnapshots.append($0) }
 
         viewModel.archive(sessionID: "session-1")
+        // Archiving leaves the layout alone (the Host keeps the Pickle's slot), so the one snapshot is the coalesced one
+        // the next main-queue turn publishes.
+        viewModel.flushDockStateForTesting()
 
         #expect(publishedSnapshots.count == 1)
-        #expect(publishedSnapshots[0].activeSessions.isEmpty)
-        #expect(publishedSnapshots[0].screenContextTargetSessionID == nil)
-        #expect(!publishedSnapshots[0].screenContextTargetSticky)
+        #expect(publishedSnapshots.first?.activeSessions.isEmpty == true)
+        #expect(publishedSnapshots.first?.screenContextTargetSessionID == nil)
+        #expect(publishedSnapshots.first?.screenContextTargetSticky == false)
         _ = cancellable
     }
 
@@ -3655,234 +3638,433 @@ struct PickySessionViewModelTests {
         #expect(viewModel.sessions.map(\.id) == ["c", "a", "b"])
     }
 
-    // MARK: - Dock layout controller seam
+    // MARK: - Dock layout from the Host
 
-    // A user who dragged the dock before groups existed has that order only in
-    // the legacy `manualOrder`. V2 bootstrap admits one session per snapshot,
-    // so by the time membership is authoritative the layout is already full in
-    // arrival order; without the replay at bootstrap completion the old drags
-    // would be overwritten on disk and lost for good.
-    @MainActor @Test func bootstrapCompletionReplaysLegacyManualOrderOntoAnEmptyDockLayout() {
-        let orderStore = FakeManualOrderStore()
-        orderStore.manualOrder = ["c", "a", "b"]
-        let dockLayoutStore = FakeViewModelDockLayoutStore()
-        let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            selectionStore: FakeSelectionStore(),
-            archiveStore: FakeArchiveStore(),
-            manualOrderStore: orderStore,
-            dockLayoutStore: dockLayoutStore
-        )
-        for (id, title, createdAt) in sessionSeedRows {
-            viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(
-                id: id,
-                title: title,
-                status: "running",
-                summary: id,
-                createdAt: createdAt,
-                updatedAt: createdAt
-            ))))
-        }
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
-
-        #expect(viewModel.sessions.map(\.id) == ["c", "a", "b"])
-        // `manualOrder` is newest-first; dock entries run top-down.
-        #expect(viewModel.dockLayout.testSessionIDs == ["b", "a", "c"])
-        #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["b", "a", "c"])
+    private struct DockHarness {
+        let viewModel: PickySessionListViewModel
+        let host: DockHostDouble
+        let client: FakePickyAgentClient
+        let copyStore: FakeDockLayoutCopyStore
+        let orderStore: FakeManualOrderStore
     }
 
-    // Arranging the dock under v2 is the newer intent. Replaying a years-old
-    // drag order on top of it at bootstrap completion would undo what the user
-    // just did, so the pending migration is dropped instead.
-    @MainActor @Test func dockArrangedBeforeBootstrapCompletionSuppressesTheLegacyReplay() {
-        let orderStore = FakeManualOrderStore()
-        orderStore.manualOrder = ["c", "a", "b"]
-        let dockLayoutStore = FakeViewModelDockLayoutStore()
-        let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            selectionStore: FakeSelectionStore(),
-            archiveStore: FakeArchiveStore(),
-            manualOrderStore: orderStore,
-            dockLayoutStore: dockLayoutStore
-        )
-        for (id, title, createdAt) in sessionSeedRows {
-            viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(
-                id: id,
-                title: title,
-                status: "running",
-                summary: id,
-                createdAt: createdAt,
-                updatedAt: createdAt
-            ))))
-        }
-        // Arrival order is a, b, c; the user pulls "c" to the top of the dock.
-        viewModel.moveSessionInDock(sessionID: "c", to: .topLevel(index: 0))
-        #expect(viewModel.dockLayout.testSessionIDs == ["c", "a", "b"])
-
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
-
-        #expect(viewModel.dockLayout.testSessionIDs == ["c", "a", "b"])
-        #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["c", "a", "b"])
-    }
-
-    private func makeLegacyReplayViewModel(
-        orderStore: FakeManualOrderStore,
-        dockLayoutStore: FakeViewModelDockLayoutStore
-    ) -> PickySessionListViewModel {
-        PickySessionListViewModel(
-            client: FakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            selectionStore: FakeSelectionStore(),
-            archiveStore: FakeArchiveStore(),
-            manualOrderStore: orderStore,
-            dockLayoutStore: dockLayoutStore
-        )
-    }
-
-    private func seedLegacyReplaySessions(into viewModel: PickySessionListViewModel) {
-        for (id, title, createdAt) in sessionSeedRows {
-            viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(
-                id: id,
-                title: title,
-                status: "running",
-                summary: id,
-                createdAt: createdAt,
-                updatedAt: createdAt
-            ))))
-        }
-    }
-
-    // Bootstrap admission writes the arrival-order layout to disk on every
-    // snapshot, so "the layout was empty at launch" is destroyed by the very
-    // first run. A run that ends before primary completion (daemon crash, quit,
-    // watchdog-only path) must not therefore lose the pre-groups drag order.
-    @Test func legacyManualOrderReplaySurvivesALaunchWithoutBootstrapCompletion() {
-        let orderStore = FakeManualOrderStore()
-        orderStore.manualOrder = ["c", "a", "b"]
-        let dockLayoutStore = FakeViewModelDockLayoutStore()
-
-        let interruptedLaunch = makeLegacyReplayViewModel(orderStore: orderStore, dockLayoutStore: dockLayoutStore)
-        seedLegacyReplaySessions(into: interruptedLaunch)
-        // Arrival order is on disk and no completion ever arrives.
-        #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["a", "b", "c"])
-
-        let nextLaunch = makeLegacyReplayViewModel(orderStore: orderStore, dockLayoutStore: dockLayoutStore)
-        seedLegacyReplaySessions(into: nextLaunch)
-        nextLaunch.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
-
-        #expect(nextLaunch.dockLayout.testSessionIDs == ["b", "a", "c"])
-        #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["b", "a", "c"])
-        // The debt is settled, so a third launch replays nothing.
-        #expect(orderStore.isLegacyManualOrderReplayPending == false)
-    }
-
-    // The replay is owed only to someone whose drags never reached a layout.
-    // A user who already has a dock layout must never acquire that debt, no
-    // matter how long a stale `manualOrder` lingers in UserDefaults.
-    @Test func existingDockLayoutNeverArmsTheLegacyManualOrderReplay() {
-        let orderStore = FakeManualOrderStore()
-        orderStore.manualOrder = ["c", "a", "b"]
-        let dockLayoutStore = FakeViewModelDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .session(id: "b"),
-            .session(id: "c")
-        ]))
-
-        let viewModel = makeLegacyReplayViewModel(orderStore: orderStore, dockLayoutStore: dockLayoutStore)
-        seedLegacyReplaySessions(into: viewModel)
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
-
-        #expect(orderStore.isLegacyManualOrderReplayPending == false)
-        #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
-    }
-
-    // Dock arrangement from the main agent/CLI is as deliberate as a drag, so
-    // it cancels the pending replay too. Before this, only three ViewModel
-    // methods cancelled and the CLI path silently kept the replay armed.
-    @Test func cliGroupCreationBeforeBootstrapCompletionSuppressesTheLegacyReplay() async throws {
-        let orderStore = FakeManualOrderStore()
-        orderStore.manualOrder = ["c", "a", "b"]
-        let dockLayoutStore = FakeViewModelDockLayoutStore()
-        let viewModel = makeLegacyReplayViewModel(orderStore: orderStore, dockLayoutStore: dockLayoutStore)
-        seedLegacyReplaySessions(into: viewModel)
-
-        _ = try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-            action: .create,
-            groupId: nil,
-            name: "Research",
-            sessionIds: ["c"]
-        ))
-
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
-
-        // The legacy order would have put "b" ahead of "a" at top level.
-        #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
-        #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["a", "b", "c"])
-        #expect(orderStore.isLegacyManualOrderReplayPending == false)
-    }
-
-    // Ungroup is a layout change the user just made by hand; the replay must
-    // not resurrect the old order on top of it at completion. The pending debt
-    // here comes from a previous interrupted launch, which is the only way a
-    // layout with groups can still owe a replay.
-    @Test func ungroupBeforeBootstrapCompletionSuppressesTheLegacyReplay() {
-        let orderStore = FakeManualOrderStore()
-        orderStore.manualOrder = ["c", "a", "b"]
-        orderStore.isLegacyManualOrderReplayPending = true
-        let dockLayoutStore = FakeViewModelDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g", name: "G", color: .red, memberSessionIDs: ["b", "c"]))
-        ]))
-        let viewModel = makeLegacyReplayViewModel(orderStore: orderStore, dockLayoutStore: dockLayoutStore)
-        seedLegacyReplaySessions(into: viewModel)
-
-        viewModel.removeDockGroup(id: "g", keepMembers: true)
-        #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
-
-        viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
-
-        #expect(viewModel.dockLayout.testSessionIDs == ["a", "b", "c"])
-        #expect(dockLayoutStore.savedLayouts.last?.testSessionIDs == ["a", "b", "c"])
-        #expect(orderStore.isLegacyManualOrderReplayPending == false)
-    }
-
-    @Test func removeDockGroupArchivesMembersAndPersistsThroughViewModel() async throws {
+    private func makeDockHarness(
+        copy: PickyDockLayout = .empty,
+        needsExpandMigration: Bool = false,
+        hostLayout: PickyDockLayout = .empty,
+        hostSeeded: Bool = true,
+        manualOrder: [String] = [],
+        archiveStore: FakeArchiveStore = FakeArchiveStore()
+    ) -> DockHarness {
         let client = FakePickyAgentClient()
-        let archiveStore = FakeArchiveStore()
-        let dockLayoutStore = FakeViewModelDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(
-                id: "g",
-                name: "G",
-                color: .red,
-                memberSessionIDs: ["b", "c"]
-            ))
-        ]))
+        let copyStore = FakeDockLayoutCopyStore(layout: copy, needsExpandMigration: needsExpandMigration)
+        let orderStore = FakeManualOrderStore()
+        orderStore.manualOrder = manualOrder
         let viewModel = PickySessionListViewModel(
             client: client,
             notificationCenter: PickyNoopNotificationCenter(),
+            selectionStore: FakeSelectionStore(),
             archiveStore: archiveStore,
-            dockLayoutStore: dockLayoutStore
+            manualOrderStore: orderStore,
+            dockLayoutStore: copyStore
         )
-
-        for id in ["a", "b", "c"] {
-            viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(id: id, title: id, status: "running"))))
-        }
-        viewModel.removeDockGroup(id: "g", keepMembers: false)
-
-        try await wait { viewModel.dockLayout.group(withID: "g") == nil }
-        #expect(viewModel.dockLayout.testSessionIDs == ["a"])
-        #expect(dockLayoutStore.savedLayouts.map(\.testSessionIDs) == [["a"]])
-        #expect(archiveStore.manuallyArchivedSessionIDs == ["b", "c"])
-        let archivedCommandIDs = Set(
-            client.sentCommands
-                .filter { $0.type == .setSessionArchived && $0.archived == true }
-                .compactMap(\.sessionId)
-        )
-        #expect(archivedCommandIDs == ["b", "c"])
+        let host = DockHostDouble(layout: hostLayout, seeded: hostSeeded)
+        host.attach(viewModel)
+        host.install(on: client)
+        return DockHarness(viewModel: viewModel, host: host, client: client, copyStore: copyStore, orderStore: orderStore)
     }
+
+    private func seedSessions(_ rows: [(id: String, title: String, createdAt: String)], into viewModel: PickySessionListViewModel) {
+        for (id, title, createdAt) in rows {
+            viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(
+                id: id, title: title, status: "running", summary: id, createdAt: createdAt, updatedAt: createdAt
+            ))))
+        }
+    }
+
+    private func entries(_ ids: String...) -> PickyDockLayout {
+        PickyDockLayout(entries: ids.map { .session(id: $0) })
+    }
+
+    /// The first screen shows the order the Host holds, not the copy the app had.
+    @MainActor @Test func theDockShowsTheHostsStoredOrderOnceItsSnapshotArrives() {
+        let h = makeDockHarness(copy: entries("a", "b", "c"), hostLayout: entries("c", "a", "b"))
+        #expect(h.viewModel.dockLayout.testShape == ["a", "b", "c"])
+
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+
+        #expect(h.viewModel.dockLayout.testShape == ["c", "a", "b"])
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["c", "a", "b"])
+        // The copy is kept in step, write-only.
+        #expect(h.copyStore.mirroredLayouts.last?.testShape == ["c", "a", "b"])
+    }
+
+    @MainActor @Test func aHostThatHoldsNoLayoutYetLeavesTheDockOnTheCopy() {
+        let h = makeDockHarness(copy: entries("a", "b"), hostLayout: .empty, hostSeeded: false)
+        h.host.connect()
+        #expect(h.viewModel.dockLayout.testShape == ["a", "b"])
+        #expect(h.copyStore.mirroredLayouts.isEmpty)
+    }
+
+    @MainActor @Test func theCopyShowsGroupsExpandedWhileTheMigrationIsOwed() {
+        let collapsed = PickyDockLayout(entries: [.group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["a"], isCollapsed: true))])
+        let h = makeDockHarness(copy: collapsed, needsExpandMigration: true, hostSeeded: false)
+        #expect(h.viewModel.dockLayout.groups.first?.isCollapsed == false)
+    }
+
+    // MARK: Seeding
+
+    @MainActor @Test func theSeedHandsOverTheCopyOnceWithWhatOnlyTheAppKnows() async throws {
+        let archiveStore = FakeArchiveStore()
+        let h = makeDockHarness(
+            copy: PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b"]))]),
+            needsExpandMigration: true,
+            hostLayout: .empty,
+            hostSeeded: false,
+            manualOrder: ["c", "b", "a"],
+            archiveStore: archiveStore
+        )
+        h.host.reply = { _ in .layout(PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b"])), .session(id: "c"), .session(id: "d")])) }
+        h.host.connect()
+        // Newest last: d (newest) is archived, c is active, and neither is in the copy.
+        seedSessions([("a", "A", "2026-05-01T00:00:00.000Z"), ("b", "B", "2026-05-01T00:00:10.000Z"), ("c", "C", "2026-05-01T00:00:20.000Z")], into: h.viewModel)
+        archiveStore.manuallyArchivedSessionIDs = ["d"]
+        h.viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(id: "d", title: "D", status: "completed", summary: "d", createdAt: "2026-05-01T00:00:30.000Z", updatedAt: "2026-05-01T00:00:30.000Z"))))
+
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await wait { h.copyStore.expandMigrationMarkedDone }
+
+        let seeds = h.host.commands(ofType: .seedDockLayout)
+        #expect(seeds.count == 1)
+        let seed = try #require(seeds.first)
+        #expect(seed.layout?.testShape == ["a", "g[b]"])
+        #expect(seed.expandAllGroups == true)
+        #expect(seed.legacyManualOrder == ["c", "b", "a"])
+        #expect(seed.appendOrder == ["c", "d"])
+        // Once the Host holds the layout the dock draws it, and the copy follows.
+        #expect(h.viewModel.dockLayout.testShape == ["a", "g[b]", "c", "d"])
+        #expect(h.copyStore.mirroredLayouts.last?.testShape == ["a", "g[b]", "c", "d"])
+
+        // A second completion on the same connection does not hand over again.
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(h.host.commands(ofType: .seedDockLayout).count == 1)
+    }
+
+    @MainActor @Test func aSeededHostIsNeverSeededAgain() async throws {
+        let h = makeDockHarness(copy: entries("stale"), hostLayout: entries("a", "b", "c"), hostSeeded: true)
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(h.host.commands.isEmpty)
+        #expect(h.viewModel.dockLayout.testShape == ["a", "b", "c"])
+    }
+
+    @MainActor @Test func aSeedTheHostRefusesIsNotRetriedInALoopAndLeavesTheCopyOnScreen() async throws {
+        let h = makeDockHarness(copy: entries("a", "b", "c"), hostLayout: .empty, hostSeeded: false)
+        h.host.reply = { _ in .reject(code: "invalidCommand", message: "no") }
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await wait { h.host.commands.count == 1 }
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(h.host.commands.count == 1)
+        #expect(h.viewModel.dockLayout.testShape == ["a", "b", "c"])
+        #expect(!h.copyStore.expandMigrationMarkedDone)
+    }
+
+    @MainActor @Test func seedingStartsAgainOnTheNextConnection() async throws {
+        let h = makeDockHarness(copy: entries("a"), hostLayout: .empty, hostSeeded: false)
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await wait { h.host.commands.count == 1 }
+        h.host.disconnect()
+        h.host.connect()
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+        try await wait { h.host.commands.count == 2 }
+        #expect(h.host.commands.map(\.type) == [.seedDockLayout, .seedDockLayout])
+    }
+
+    // MARK: Changes need a Host that holds the layout
+
+    @MainActor @Test func changesAreRefusedBeforeASnapshotAndWhileTheHostHoldsNoLayout() async throws {
+        let h = makeDockHarness(copy: entries("a", "b"), hostLayout: entries("a", "b"), hostSeeded: false)
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 1))
+        h.viewModel.renameDockGroup(id: "g", to: "x")
+        #expect(h.viewModel.createDockGroup(name: "G").isEmpty == false)
+        h.host.connect()
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 1))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(h.host.commands.isEmpty)
+        // A refused drop leaves the dock where it was.
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "b"])
+    }
+
+    @MainActor @Test func withoutAConnectionADropGoesBackAndTheCLIGetsTheUnavailableError() async throws {
+        let h = makeDockHarness(hostLayout: entries("a", "b"))
+        h.host.connect()
+        h.host.disconnect()
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 1))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(h.host.commands.isEmpty)
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "b"])
+        await #expect(throws: PickyDockGroupManagementError.layoutUnavailable) {
+            _ = try await h.viewModel.manageDockGroups(.init(action: .create, groupId: nil, name: "Work", sessionIds: []))
+        }
+    }
+
+    // MARK: A drop stays on screen until the Host answers
+
+    private func dockLayoutsPublished(by viewModel: PickySessionListViewModel, during body: () async throws -> Void) async rethrows -> [[String]] {
+        var published: [[String]] = []
+        let cancellable = viewModel.dockState.$snapshot.dropFirst().sink { published.append($0.dockLayout.testShape) }
+        try await body()
+        _ = cancellable
+        return published
+    }
+
+    @MainActor @Test func aDropIsAnAnchoredMoveThatStaysDrawnUntilTheHostEchoesIt() async throws {
+        let h = makeDockHarness(hostLayout: entries("a", "b", "c"))
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+        h.viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
+
+        let published = try await dockLayoutsPublished(by: h.viewModel) {
+            h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 2))
+            // No answer yet: the Host's layout is still the old one and the dock already shows the drop.
+            #expect(h.viewModel.dockLayout.testShape == ["a", "b", "c"])
+            #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["b", "c", "a"])
+            try await wait { h.host.commands.count == 1 }
+            h.host.reply = { _ in .silence }
+        }
+        #expect(published.allSatisfy { $0 != ["a", "b", "c"] }, "the old order was published after the drop: \(published)")
+
+        let move = try #require(h.host.commands(ofType: .moveDockSession).first)
+        #expect(move.sessionId == "a")
+        #expect(move.destination == .topLevel(.end))
+
+        // The Host answers with the same order: the drop ends without a visible change.
+        let echoPublished = try await dockLayoutsPublished(by: h.viewModel) {
+            h.host.publishEcho(entries("b", "c", "a"), for: move)
+            try await wait { h.viewModel.dockCoordinator.pendingMoves.isEmpty }
+        }
+        #expect(echoPublished.allSatisfy { $0 == ["b", "c", "a"] }, "\(echoPublished)")
+        #expect(h.viewModel.dockLayout.testShape == ["b", "c", "a"])
+    }
+
+    @MainActor @Test func anUnrelatedSnapshotDuringTheDropDoesNotEndItOrBringBackTheOldOrder() async throws {
+        let h = makeDockHarness(hostLayout: entries("a", "b", "c"))
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+
+        let published = try await dockLayoutsPublished(by: h.viewModel) {
+            h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 1))
+            try await wait { h.host.commands.count == 1 }
+            // Another client's change, or the Host appending a new Pickle, arrives first.
+            h.host.publish(entries("a", "b", "c", "d"))
+        }
+        // "a" goes after "b" (the entry now at index 1 of what remains is "c": before "c").
+        #expect(published.allSatisfy { $0.first != "a" }, "\(published)")
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["b", "a", "c", "d"])
+        #expect(h.viewModel.dockCoordinator.pendingMoves.count == 1)
+    }
+
+    @MainActor @Test func aRefusedDropReturnsToTheHostsLayoutWithoutAnErrorBanner() async throws {
+        let h = makeDockHarness(hostLayout: entries("a", "b", "c"))
+        h.host.reply = { _ in .reject(code: "dockSessionUnknown", message: "gone") }
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 2))
+        try await wait { h.viewModel.dockCoordinator.pendingMoves.isEmpty && h.host.commands.count == 1 }
+
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "b", "c"])
+        #expect(h.viewModel.lastError == nil)
+    }
+
+    @MainActor @Test func aDropTheHostNeverAnswersEndsAfterTheTimeout() async throws {
+        let h = makeDockHarness(hostLayout: entries("a", "b", "c"))
+        h.viewModel.dockCoordinator.moveEchoTimeout = 0.05
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 2))
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["b", "c", "a"])
+        try await wait { h.viewModel.dockCoordinator.pendingMoves.isEmpty }
+
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "b", "c"])
+    }
+
+    @MainActor @Test func aDropIsGivenUpWhenTheConnectionEnds() async throws {
+        let h = makeDockHarness(hostLayout: entries("a", "b", "c"))
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .topLevel(index: 2))
+        try await wait { h.host.commands.count == 1 }
+
+        h.host.disconnect()
+        try await wait { h.viewModel.dockCoordinator.pendingMoves.isEmpty }
+
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "b", "c"])
+    }
+
+    @MainActor @Test func aGroupDropIsAnchoredAndKeptDrawnTheSameWay() async throws {
+        let h = makeDockHarness(hostLayout: PickyDockLayout(entries: [
+            .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: [])), .session(id: "a"), .session(id: "b"),
+        ]))
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+
+        h.viewModel.moveDockGroup(id: "g", toTopLevelIndex: 1)
+        #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "g[]", "b"])
+        try await wait { h.host.commands.count == 1 }
+        let move = try #require(h.host.commands(ofType: .moveDockGroup).first)
+        #expect(move.groupId == "g")
+        #expect(move.placement == .before(anchorID: "b"))
+    }
+
+    @MainActor @Test func aMoveIntoAGroupAnchorsOnTheMemberAtThatIndexHiddenOnesIncluded() async throws {
+        // "hidden" is archived: not visible, but still a member of the layout and a valid neighbour.
+        let h = makeDockHarness(hostLayout: PickyDockLayout(entries: [
+            .session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["hidden", "b"], isCollapsed: false)),
+        ]))
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .group(id: "g", memberIndex: 1))
+        try await wait { h.host.commands.count == 1 }
+
+        #expect(h.host.commands.first?.destination == .group(id: "g", placement: .before(anchorID: "b")))
+    }
+
+    // MARK: Menus send intents
+
+    @MainActor @Test func theDocksMenusSendIntentsAndDrawTheHostsAnswer() async throws {
+        let h = makeDockHarness(hostLayout: entries("a", "b"))
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+        h.host.reply = { command in
+            switch command.type {
+            case .createDockGroup:
+                .layout(PickyDockLayout(entries: [.group(PickyDockGroup(id: command.groupId ?? "", name: command.name ?? "", memberSessionIDs: command.memberSessionIds ?? [], isCollapsed: false)), .session(id: "b")]))
+            default: .silence
+            }
+        }
+
+        let groupID = h.viewModel.createDockGroup(name: "Active", withMemberIDs: ["a"])
+        try await wait { h.viewModel.dockLayout.group(withID: groupID) != nil }
+
+        let command = try #require(h.host.commands(ofType: .createDockGroup).first)
+        #expect(command.groupId == groupID)
+        #expect(command.name == "Active")
+        #expect(command.memberSessionIds == ["a"])
+        #expect(h.viewModel.dockLayout.testShape == ["\(groupID)[a]", "b"])
+    }
+
+    @MainActor @Test func renamingRecoloringAndUngroupingSendTheirIntents() async throws {
+        let h = makeDockHarness(hostLayout: PickyDockLayout(entries: [.group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["a"]))]))
+        h.host.connect()
+        h.viewModel.renameDockGroup(id: "g", to: "Work")
+        h.viewModel.setDockGroupColor(id: "g", color: .red)
+        h.viewModel.setDockGroupCollapsed(id: "g", collapsed: true)
+        h.viewModel.removeDockGroup(id: "g", keepMembers: true)
+        try await wait { h.host.commands.count == 4 }
+
+        let commands = h.host.commands
+        #expect(commands.map(\.type) == [.renameDockGroup, .setDockGroupColor, .setDockGroupCollapsedDefault, .removeDockGroup])
+        #expect(commands[0].name == "Work")
+        #expect(commands[1].colorRaw == PickyDockGroupColor.red.rawValue)
+        #expect(commands[2].isCollapsed == true)
+        #expect(commands.allSatisfy { $0.groupId == "g" })
+    }
+
+    // MARK: Group archive
+
+    @MainActor @Test func deletingAGroupWithItsPicklesArchivesEachMemberThenRemovesTheGroup() async throws {
+        let archiveStore = FakeArchiveStore()
+        let h = makeDockHarness(
+            hostLayout: PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", color: .red, memberSessionIDs: ["b", "c"]))]),
+            archiveStore: archiveStore
+        )
+        h.host.reply = { command in command.type == .removeDockGroup ? .layout(self.entries("a", "b", "c")) : .silence }
+        h.host.connect()
+        seedSessions(sessionSeedRows, into: h.viewModel)
+
+        h.viewModel.removeDockGroup(id: "g", keepMembers: false)
+        try await wait { h.host.commands(ofType: .removeDockGroup).count == 1 }
+
+        let archived = Set(h.client.sentCommands.filter { $0.type == .setSessionArchived && $0.archived == true }.compactMap(\.sessionId))
+        #expect(archived == ["b", "c"])
+        #expect(archiveStore.manuallyArchivedSessionIDs == ["b", "c"])
+        // The members keep the group's former slot: the Host ungroups, it does not drop them.
+        #expect(h.viewModel.dockLayout.testShape == ["a", "b", "c"])
+    }
+
+    // MARK: Pickles waiting for their group
+
+    @MainActor @Test func aPickleCreatedIntoAGroupIsDrawnInItAndNeverAtTheBottomFirst() async throws {
+        let h = makeDockHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b"], isCollapsed: false))]))
+        h.host.reply = { command in
+            command.type == .addDockGroupMembers
+                ? .layout(PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b", "c"], isCollapsed: false))]))
+                : .silence
+        }
+        h.host.connect()
+        seedSessions([("a", "A", "2026-05-01T00:00:00.000Z"), ("b", "B", "2026-05-01T00:00:10.000Z")], into: h.viewModel)
+
+        let published = try await dockLayoutsPublished(by: h.viewModel) {
+            // The creation call returns the id before the Host has heard of the Pickle.
+            h.viewModel.assignSessionToDockGroup(sessionID: "c", groupID: "g")
+            seedSessions([("c", "C", "2026-05-01T00:00:20.000Z")], into: h.viewModel)
+            #expect(h.host.commands.isEmpty)
+            // The Host appends the new Pickle at the bottom; that snapshot is the only trigger.
+            h.host.publish(PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b"], isCollapsed: false)), .session(id: "c")]))
+            try await wait { h.viewModel.dockLayout.group(withID: "g")?.memberSessionIDs == ["b", "c"] }
+        }
+
+        let add = try #require(h.host.commands(ofType: .addDockGroupMembers).first)
+        #expect(add.groupId == "g")
+        #expect(add.sessionIds == ["c"])
+        for layout in published where layout.contains(where: { $0.contains("c") }) {
+            #expect(layout.contains("g[b,c]"), "a published dock showed the Pickle outside its group: \(published)")
+        }
+        #expect(h.viewModel.dockLayout.testShape == ["a", "g[b,c]"])
+    }
+
+    @MainActor @Test func aPickleAssignedToAGroupByNameJoinsTheExistingGroupAndCreatesOneOnlyOnce() async throws {
+        let h = makeDockHarness(hostLayout: PickyDockLayout(entries: [.group(PickyDockGroup(id: "g", name: "Research", memberSessionIDs: [], isCollapsed: false)), .session(id: "x"), .session(id: "y")]))
+        h.host.connect()
+        h.viewModel.assignSessionToDockGroup(sessionID: "x", groupName: " research ")
+        try await wait { h.host.commands.count == 1 }
+        #expect(h.host.commands.first?.type == .addDockGroupMembers)
+        #expect(h.host.commands.first?.groupId == "g")
+
+        // Two Pickles for a group that does not exist: one create, and the second joins the group being created.
+        h.viewModel.assignSessionToDockGroup(sessionID: "y", groupName: "Fresh")
+        h.host.publish(PickyDockLayout(entries: [.group(PickyDockGroup(id: "g", name: "Research", memberSessionIDs: ["x"], isCollapsed: false)), .session(id: "y"), .session(id: "z")]))
+        h.viewModel.assignSessionToDockGroup(sessionID: "z", groupName: "fresh")
+        try await wait { h.host.commands.count == 3 }
+        let creates = h.host.commands(ofType: .createDockGroup)
+        #expect(creates.count == 1)
+        #expect(creates.first?.memberSessionIds == ["y"])
+        let join = try #require(h.host.commands.last)
+        #expect(join.type == .addDockGroupMembers)
+        #expect(join.groupId == creates.first?.groupId)
+    }
+
+    @MainActor @Test func aGroupThatWasDeletedMeanwhileLeavesThePickleAtTheTopLevel() async throws {
+        let h = makeDockHarness(hostLayout: entries("a"))
+        h.host.connect()
+        h.viewModel.assignSessionToDockGroup(sessionID: "a", groupID: "deleted-group")
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(h.host.commands.isEmpty)
+        #expect(h.viewModel.dockCoordinator.pendingAssignments.isEmpty)
+    }
+
 
     @MainActor @Test func copyTerminalResumeCommandUsesCapturedPiSessionFileAndCwd() {
         let notifications = PickyNoopNotificationCenter()
@@ -5334,8 +5516,11 @@ struct PickySessionViewModelTests {
         viewModel.reportSidePanelHost = host
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "detach-session", title: "Login fix", status: "completed"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "detach-session", messageId: "msg-1", text: "# Cause\n\nCookie name changed.", seq: 1))))
-        let groupID = viewModel.createDockGroup(name: "web", withMemberIDs: ["detach-session"])
-        viewModel.setDockGroupColor(id: groupID, color: .teal)
+        let dockHost = DockHostDouble(layout: PickyDockLayout(entries: [
+            .group(PickyDockGroup(id: "group-web", name: "web", color: .teal, memberSessionIDs: ["detach-session"], isCollapsed: false))
+        ]))
+        dockHost.attach(viewModel)
+        dockHost.connect()
 
         try await viewModel.openReport(sessionID: "detach-session", messageID: "msg-1")
         let document = try #require(host.presented.first)

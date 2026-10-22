@@ -393,6 +393,20 @@ function swiftDecodedEventTypes(source) {
   return types;
 }
 
+// The messages the Host's session endpoint answers itself (step 2e): `type: z.literal(...)` of the dock layout protocol.
+function hostHandledProtocolMessages() {
+  const source = read("agentd/src/host/dock-layout-protocol.ts");
+  const literals = (text) => new Set([...text.matchAll(/type:\s*z\.literal\("([A-Za-z0-9_]+)"\)/g)].map((match) => match[1]));
+  const commandStart = source.indexOf("export const DockLayoutCommandSchema");
+  const eventStart = source.indexOf("export const DockLayoutSnapshotEventSchema");
+  if (commandStart === -1 || eventStart === -1 || eventStart < commandStart) {
+    addError("Could not locate DockLayoutCommandSchema/DockLayoutSnapshotEventSchema in agentd/src/host/dock-layout-protocol.ts.");
+    return { commands: new Set(), events: new Set() };
+  }
+  const eventEnd = source.indexOf("export type DockLayoutSnapshotEvent", eventStart);
+  return { commands: literals(source.slice(commandStart, eventStart)), events: literals(source.slice(eventStart, eventEnd === -1 ? undefined : eventEnd)) };
+}
+
 function checkProtocolMessageSetParity() {
   const ts = read("agentd/src/protocol.ts");
   const swift = read("Picky/Protocol/PickyAgentProtocol.swift");
@@ -405,9 +419,9 @@ function checkProtocolMessageSetParity() {
   if (!swiftCommands || !swiftEvents) addError("Could not locate PickyCommandType or the PickyEvent decoder in Picky/Protocol/PickyAgentProtocol.swift.");
   if (!tsCommands || !tsEvents || !swiftCommands || !swiftEvents) return;
 
-  const compare = (kind, tsSet, swiftSet, externalOnly) => {
+  const compare = (kind, tsSet, swiftSet, externalOnly, hostSet) => {
     for (const type of swiftSet) {
-      if (!tsSet.has(type)) addError(`Swift ${kind} "${type}" has no TypeScript schema in agentd/src/protocol.ts. Add both sides and a contracts/protocol fixture in the same change.`);
+      if (!tsSet.has(type) && !hostSet.has(type)) addError(`Swift ${kind} "${type}" has no TypeScript schema in agentd/src/protocol.ts. Add both sides and a contracts/protocol fixture in the same change.`);
       if (externalOnly.has(type)) addError(`Protocol ${kind} "${type}" is listed as external-only but Picky.app defines it; remove it from the external-only allowlist.`);
     }
     for (const type of tsSet) {
@@ -417,8 +431,12 @@ function checkProtocolMessageSetParity() {
       if (!tsSet.has(type)) addError(`External-only ${kind} "${type}" no longer exists in agentd/src/protocol.ts; remove it from the allowlist.`);
     }
   };
-  compare("command", tsCommands, swiftCommands, EXTERNAL_ONLY_PROTOCOL_COMMANDS);
-  compare("event", tsEvents, swiftEvents, EXTERNAL_ONLY_PROTOCOL_EVENTS);
+  // The dock layout messages are the Host's own: its session endpoint answers them and no daemon sees them, so they are
+  // defined in `agentd/src/host/dock-layout-protocol.ts` and not in the daemon union. Swift may use them; the reverse
+  // direction (every daemon message has a Swift side) is unchanged.
+  const hostHandled = hostHandledProtocolMessages();
+  compare("command", tsCommands, swiftCommands, EXTERNAL_ONLY_PROTOCOL_COMMANDS, hostHandled.commands);
+  compare("event", tsEvents, swiftEvents, EXTERNAL_ONLY_PROTOCOL_EVENTS, hostHandled.events);
 }
 
 function checkProtocolMessageSetParityFixtures() {
@@ -1041,12 +1059,12 @@ function checkFileSizeRatchet() {
     ts: 1500,
   };
   const allowlist = new Map([
-    ["Picky/PickySessionViewModel.swift", 2215],
+    ["Picky/PickySessionViewModel.swift", 2183],
     ["Picky/Companion/CompanionManager.swift", 2370],
     ["Picky/Interaction/PickyInteractionReducer.swift", 1370],
     ["Picky/Hub/Settings/CompanionPanelSettingsView.swift", 1790],
     ["Picky/Overlay/BlueCursorView.swift", 1700],
-    ["Picky/Protocol/PickyAgentProtocol.swift", 1289],
+    ["Picky/Protocol/PickyAgentProtocol.swift", 1279],
     ["agentd/src/session-supervisor.ts", 1990],
     // `agentd/src/runtime/pi-sdk-runtime.ts` kept a 1539 pin until its adapters
     // moved out; at 301 lines it is back under the plain threshold, so the
@@ -1085,7 +1103,7 @@ function swiftTypeGroupStem(relativePath) {
 
 const SWIFT_TYPE_GROUP_RATCHET = new Map([
   ["CompanionManager", 3817],
-  ["PickySessionViewModel", 2950],
+  ["PickySessionViewModel", 2781],
   ["PickyHUDOverlayManager", 2442],
   ["PickyHUDDockRailView", 1553],
   // Already under the 1500 group threshold. The pin stays so the group cannot

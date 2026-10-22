@@ -37,3 +37,16 @@ struct PickySlashCommandsSnapshotPayload: Decodable { let sessionId: String; let
 struct PickyRewindTargetsSnapshotPayload: Decodable { let sessionId: String; let requestId: String?; let targets: [PickyRewindTarget] }
 struct PickySessionRewoundPayload: Decodable { let sessionId: String; let editorText: String?; let removedIds: [String] }
 struct PickyDockGroupsRequestedPayload: Decodable { let requestId: String }
+
+struct PickyErrorEvent: Decodable, Equatable {
+    let code: String
+    let message: String
+    let commandId: String?
+}
+
+/// Positive per-command acknowledgement unicast by agentd after a command
+/// handler resolves. Races against `error` in `sendAwaitingError` so callers
+/// settle as soon as the daemon confirms instead of waiting out the timeout.
+struct PickyAckEvent: Decodable, Equatable {
+    let commandId: String
+}

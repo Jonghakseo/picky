@@ -251,8 +251,17 @@ enum PickyDockDropResolver {
         nonEmptyGroupCandidates: [EmptyGroupCandidate] = [],
         layout: PickyDockLayout,
         slotPitch: CGFloat,
-        groupDropHalfExtent: CGFloat? = nil
+        groupDropHalfExtent: CGFloat? = nil,
+        visibleSessionIDs: Set<String>? = nil
     ) -> PickyDockContainer? {
+        // Archived Pickles keep their place in the layout, so the first or last stored entry can be one the dock does
+        // not draw. The edges the pointer can reach are the first and last visible entries.
+        let visibleEntries = layout.entries.filter { entry in
+            guard let visibleSessionIDs, case .session(let id) = entry else { return true }
+            return visibleSessionIDs.contains(id)
+        }
+        let firstEntry = visibleEntries.first
+        let lastEntry = visibleEntries.last
         var nearest: PickyDockContainer?
         var minDistance = CGFloat.infinity
         let groupCandidates = emptyGroupCandidates + nonEmptyGroupCandidates
@@ -303,6 +312,8 @@ enum PickyDockDropResolver {
             cursorAxis: cursorAxis,
             slotCandidates: slotCandidates,
             layout: layout,
+            firstEntry: firstEntry,
+            lastEntry: lastEntry,
             edgeMargin: slotPitch * 0.4
         ) {
             nearest = edgeInsertion
@@ -313,7 +324,7 @@ enum PickyDockDropResolver {
         let maxCenter = realCenters.max()
         let escapeMargin = slotPitch * 0.6
 
-        switch layout.entries.first {
+        switch firstEntry {
         case .group(let group):
             if let candidate = groupCandidates.first(where: { $0.groupID == group.id }),
                cursorAxis < candidate.center - halfExtent(for: candidate) {
@@ -321,18 +332,18 @@ enum PickyDockDropResolver {
             } else if groupCandidates.first(where: { $0.groupID == group.id }) == nil,
                       let minCenter,
                       cursorAxis < minCenter - escapeMargin,
-                      canEscapePastEdge(layout.entries.first, draggedSessionID: draggedSessionID) {
+                      canEscapePastEdge(firstEntry, draggedSessionID: draggedSessionID) {
                 nearest = .topLevel(index: 0)
             }
         case .session, nil:
             if let minCenter,
                cursorAxis < minCenter - escapeMargin,
-               canEscapePastEdge(layout.entries.first, draggedSessionID: draggedSessionID) {
+               canEscapePastEdge(firstEntry, draggedSessionID: draggedSessionID) {
                 nearest = .topLevel(index: 0)
             }
         }
 
-        switch layout.entries.last {
+        switch lastEntry {
         case .group(let group):
             if let candidate = groupCandidates.first(where: { $0.groupID == group.id }),
                cursorAxis > candidate.center + halfExtent(for: candidate) {
@@ -340,13 +351,13 @@ enum PickyDockDropResolver {
             } else if groupCandidates.first(where: { $0.groupID == group.id }) == nil,
                       let maxCenter,
                       cursorAxis > maxCenter + escapeMargin,
-                      canEscapePastEdge(layout.entries.last, draggedSessionID: draggedSessionID) {
+                      canEscapePastEdge(lastEntry, draggedSessionID: draggedSessionID) {
                 nearest = .topLevel(index: layout.entries.count)
             }
         case .session, nil:
             if let maxCenter,
                cursorAxis > maxCenter + escapeMargin,
-               canEscapePastEdge(layout.entries.last, draggedSessionID: draggedSessionID) {
+               canEscapePastEdge(lastEntry, draggedSessionID: draggedSessionID) {
                 nearest = .topLevel(index: layout.entries.count)
             }
         }
@@ -359,6 +370,8 @@ enum PickyDockDropResolver {
         cursorAxis: CGFloat,
         slotCandidates: [SlotCandidate],
         layout: PickyDockLayout,
+        firstEntry: PickyDockEntry?,
+        lastEntry: PickyDockEntry?,
         edgeMargin: CGFloat
     ) -> PickyDockContainer? {
         struct GroupSlot {
@@ -388,8 +401,8 @@ enum PickyDockDropResolver {
             let sorted = slots.sorted { $0.center < $1.center }
             guard let first = sorted.first, let last = sorted.last else { continue }
             let isDraggedMember = group.memberSessionIDs.contains(draggedSessionID)
-            let isFirstEntry = isGroup(layout.entries.first, id: groupID)
-            let isLastEntry = isGroup(layout.entries.last, id: groupID)
+            let isFirstEntry = isGroup(firstEntry, id: groupID)
+            let isLastEntry = isGroup(lastEntry, id: groupID)
 
             if cursorAxis < first.center,
                cursorAxis >= first.center - edgeMargin || (isFirstEntry && !isDraggedMember) {

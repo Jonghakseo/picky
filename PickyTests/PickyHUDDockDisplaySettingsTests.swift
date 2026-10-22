@@ -79,8 +79,11 @@ struct PickyHUDDockDisplaySettingsTests {
         manager.setDockGroupCollapsed(id: "closed", collapsed: false, displayID: 888)
         #expect(manager.projectedDockProjection(for: 888).shortcutSessionIDs == ["a", "b", "c", "d"])
         #expect(manager.projectedDockProjection(for: 777).shortcutSessionIDs == ["c"])
-        fixture.viewModel.renameDockGroup(id: "group", to: "Renamed")
-        fixture.viewModel.moveSessionInDock(sessionID: "c", to: .group(id: "group", memberIndex: 2))
+        // The shared layout is the Host's: a rename and a move reach every display as one new snapshot.
+        fixture.host.publish(PickyDockLayout(entries: [
+            .group(.init(id: "group", name: "Renamed", memberSessionIDs: ["a", "b", "c"], isCollapsed: false)),
+            .group(.init(id: "closed", memberSessionIDs: ["d"], isCollapsed: true))
+        ]))
         #expect(manager.projectedDockProjection(for: 777).shortcutSessionIDs.isEmpty)
         #expect(manager.projectedDockProjection(for: 888).shortcutSessionIDs == ["a", "b", "c", "d"])
         await fixture.flush()
@@ -167,6 +170,7 @@ struct PickyHUDDockDisplaySettingsTests {
         let store: PickySettingsStore
         let initial: PickySettings
         let viewModel: PickySessionListViewModel
+        let host: DockHostDouble
         private var panels: [PickyHUDPanel] = []
 
         init() throws {
@@ -193,6 +197,9 @@ struct PickyHUDDockDisplaySettingsTests {
                 dockLayoutStore: PickySettingsDockLayoutStore(settingsStore: store),
                 pickleRuntimeDefaultsStore: store
             )
+            host = DockHostDouble(layout: settings.dockLayout)
+            host.attach(viewModel)
+            host.connect()
             let events = PickyProjectionEventFixtures()
             for id in ["a", "b", "c", "d"] {
                 viewModel.apply(.protocolEvent(events.snapshotEnvelope(session: PickyAgentSession(

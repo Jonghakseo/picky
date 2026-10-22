@@ -2,6 +2,10 @@
 //  PickySessionViewModelDockGroupCLITests.swift
 //  PickyTests
 //
+//  Group commands from the CLI and the main agent, and Pickles created into a group. The Host keeps the layout and
+//  is the only writer: each command here is an intent sent to it, and succeeds only once the Host's answer is on
+//  screen, which is after it has written the layout. The Host's own rules are tested in agentd/src/host.
+//
 
 import Foundation
 import Testing
@@ -10,6 +14,8 @@ import Testing
 private final class CLIGroupFakePickyAgentClient: PickyAgentClient {
     private let continuation: AsyncStream<PickyClientEvent>.Continuation
     let events: AsyncStream<PickyClientEvent>
+    /// Every dock command goes to the Host double.
+    @MainActor var dockHost: DockHostDouble?
 
     init() {
         var continuation: AsyncStream<PickyClientEvent>.Continuation!
@@ -25,7 +31,9 @@ private final class CLIGroupFakePickyAgentClient: PickyAgentClient {
 
     var rejectedSessionID: String?
     private(set) var archivedSessionIDs: [String] = []
-    func send(_ command: PickyCommandEnvelope) async throws {}
+    func send(_ command: PickyCommandEnvelope) async throws {
+        await MainActor.run { dockHost?.receive(command) }
+    }
     func sendAwaitingError(_ command: PickyCommandEnvelope, timeout: TimeInterval, requireAcknowledgement: Bool) async throws -> PickyErrorEvent? {
         if command.sessionId == rejectedSessionID { throw PickyAsyncControlError.outcome(.blocked_cleanup, reason: "cleanup incomplete") }
         if command.type == .setSessionArchived, command.archived == true, let id = command.sessionId { archivedSessionIDs.append(id) }
@@ -39,54 +47,41 @@ private final class CLIGroupArchiveStore: PickySessionArchiveStoring {
     var manuallyArchivedSessionIDs = Set<String>()
 }
 
-private final class CLIGroupDockLayoutStore: PickyDockLayoutStoring {
-    enum SaveError: Error { case failed }
-
-    private var storedLayout: PickyDockLayout
-    private(set) var savedLayouts: [PickyDockLayout] = []
-    var errorToThrow: Error?
-
-    init(layout: PickyDockLayout = .empty) {
-        self.storedLayout = layout
-    }
-
-    func load() -> PickyDockLayout { storedLayout }
-
-    func enqueueSave(
-        _ layout: PickyDockLayout,
-        completion: @escaping @MainActor (Result<Void, Error>) -> Void
-    ) {
-        if let errorToThrow {
-            completion(.failure(errorToThrow))
-            return
-        }
-        storedLayout = layout
-        savedLayouts.append(layout)
-        completion(.success(()))
-    }
-}
-
-private extension PickyDockLayout {
-    var cliGroupTestEntryDescriptions: [String] {
-        entries.map { entry in
-            switch entry {
-            case .session(let id): "session:\(id)"
-            case .group(let group): "group:\(group.id)[\(group.memberSessionIDs.joined(separator: ","))]"
-            }
-        }
-    }
-}
-
 @MainActor
 struct PickySessionViewModelDockGroupCLITests {
     private let events = PickyProjectionEventFixtures()
 
-    private static func decodeEnvelope(_ json: String) throws -> PickyEventEnvelope {
-        try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(json.utf8))
+    private struct Harness {
+        let viewModel: PickySessionListViewModel
+        let host: DockHostDouble
+        let client: CLIGroupFakePickyAgentClient
     }
 
-    /// Bootstraps the dock with one v2 projection snapshot per session, in the
-    /// order the daemon sends them.
+    private func makeHarness(
+        hostLayout: PickyDockLayout,
+        archive: Bool = false,
+        reply: @escaping (PickyCommandEnvelope) -> DockHostDouble.Reply = { _ in .silence }
+    ) -> Harness {
+        let client = CLIGroupFakePickyAgentClient()
+        let host = DockHostDouble(layout: hostLayout)
+        host.reply = reply
+        client.dockHost = host
+        let viewModel = PickySessionListViewModel(
+            client: client,
+            notificationCenter: PickyNoopNotificationCenter(),
+            archiveStore: CLIGroupArchiveStore(),
+            archiveCommitDelayNanoseconds: archive ? 60_000_000_000 : PickyHUDArchiveUndoToastPolicy.durationNanoseconds
+        )
+        host.attach(viewModel)
+        host.connect()
+        return Harness(viewModel: viewModel, host: host, client: client)
+    }
+
+    private func group(_ id: String, _ name: String, _ members: [String], color: PickyDockGroupColor = .teal) -> PickyDockEntry {
+        .group(PickyDockGroup(id: id, name: name, color: color, memberSessionIDs: members, isCollapsed: false))
+    }
+
+    /// Bootstraps the dock with one v2 projection snapshot per session, in the order the daemon sends them.
     private func applySessions(_ ids: [String], to viewModel: PickySessionListViewModel) {
         for (index, id) in ids.enumerated() {
             let session = PickyAgentSession(
@@ -100,347 +95,193 @@ struct PickySessionViewModelDockGroupCLITests {
                 artifacts: [],
                 changedFiles: []
             )
-            viewModel.apply(.protocolEvent(events.snapshotEnvelope(
-                id: "snapshot-group-management-\(id)",
-                session: session
-            )))
+            viewModel.apply(.protocolEvent(events.snapshotEnvelope(id: "snapshot-group-management-\(id)", session: session)))
         }
-        // A v2 bootstrap is a per-session snapshot wave closed by a membership
-        // completion. Dock ordering is reconciled there, not per snapshot.
         viewModel.apply(.sessionProjectionBootstrapCompletion(removedSessionIDs: []))
     }
 
-    @MainActor @Test func dockLayoutStoreSeedsInitialPublishedLayout() {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(
-                id: "g",
-                name: "G",
-                color: .teal,
-                memberSessionIDs: ["b"]
-            ))
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
-
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["session:a", "group:g[b]"])
-        #expect(dockLayoutStore.savedLayouts.isEmpty)
+    private func request(_ action: PickyDockGroupManagementAction, groupId: String? = nil, name: String? = nil, sessionIds: [String] = []) -> PickyDockGroupManagementRequest {
+        PickyDockGroupManagementRequest(action: action, groupId: groupId, name: name, sessionIds: sessionIds)
     }
 
-    @MainActor @Test func moveSessionInDockPublishesControllerLayoutAndPersists() {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(
-                id: "g",
-                name: "G",
-                color: .teal,
-                memberSessionIDs: ["b"]
-            )),
-            .session(id: "c")
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
+    @MainActor @Test func dockDropIntoAGroupIsSentAsAnAnchoredMoveAndDrawnFromTheHostsAnswer() async throws {
+        let answer = PickyDockLayout(entries: [group("g", "G", ["b", "a"]), .session(id: "c")])
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), group("g", "G", ["b"]), .session(id: "c")])) { _ in .layout(answer) }
+        applySessions(["c", "b", "a"], to: h.viewModel)
 
-        viewModel.moveSessionInDock(sessionID: "a", to: .group(id: "g", memberIndex: 1))
+        h.viewModel.moveSessionInDock(sessionID: "a", to: .group(id: "g", memberIndex: 1))
+        try await wait { h.viewModel.dockLayout == answer }
 
-        let expectedLayout = ["group:g[b,a]", "session:c"]
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == expectedLayout)
-        #expect(dockLayoutStore.savedLayouts.map(\.cliGroupTestEntryDescriptions) == [expectedLayout])
+        let move = try #require(h.host.commands(ofType: .moveDockSession).first)
+        #expect(move.sessionId == "a")
+        #expect(move.destination == .group(id: "g", placement: .end))
+        #expect(h.viewModel.dockLayout.testShape == ["g[b,a]", "c"])
     }
 
-    @MainActor @Test func createsMissingGroupAfterReconcile() throws {
-        let dockLayoutStore = CLIGroupDockLayoutStore()
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
+    @MainActor @Test func aPickleForAGroupThatDoesNotExistCreatesItWithThePickleInIt() async throws {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a")]))
+        h.viewModel.assignSessionToDockGroup(sessionID: "a", groupName: "Research")
+        applySessions(["a"], to: h.viewModel)
 
-        viewModel.assignSessionToDockGroup(sessionID: "a", groupName: "Research")
-        viewModel.apply(.protocolEvent(try Self.decodeEnvelope("""
-        {
-          "id": "snapshot-cli-group",
-          "protocolVersion": "2026-08-25",
-          "timestamp": "2026-05-01T00:00:30.000Z",
-          "type": "sessionProjectionSnapshot",
-          "sessionId": "a",
-          "epoch": "epoch-cli",
-          "revision": 1,
-          "complete": true,
-          "omittedFields": [],
-          "projection": {
-            "id": "a",
-            "title": "A",
-            "status": "running",
-            "cwd": "/tmp/ws",
-            "createdAt": "2026-05-01T00:00:00.000Z",
-            "updatedAt": "2026-05-01T00:00:00.000Z",
-            "lastSummary": "a",
-            "logs": [],
-            "tools": [],
-            "artifacts": [],
-            "changedFiles": []
-          }
+        try await wait { h.host.commands.count == 1 }
+        let create = try #require(h.host.commands.first)
+        #expect(create.type == .createDockGroup)
+        #expect(create.name == "Research")
+        #expect(create.memberSessionIds == ["a"])
+    }
+
+    @MainActor @Test func aPickleGoesToTheExactGroupIDEvenWhenNamesRepeat() async throws {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [
+            group("g1", "Research", [], color: .teal), group("g2", "Research", [], color: .amber), .session(id: "new-pickle"),
+        ]))
+        applySessions(["new-pickle"], to: h.viewModel)
+
+        h.viewModel.assignSessionToDockGroup(sessionID: "new-pickle", groupID: "g2")
+        try await wait { h.host.commands.count == 1 }
+
+        #expect(h.host.commands.first?.type == .addDockGroupMembers)
+        #expect(h.host.commands.first?.groupId == "g2")
+        #expect(h.host.commands.first?.sessionIds == ["new-pickle"])
+    }
+
+    @MainActor @Test func aNameMatchesTheFirstGroupIgnoringCase() async throws {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [
+            group("g1", "Research", ["b"]), group("g2", "research", []), .session(id: "a"),
+        ]))
+        h.viewModel.assignSessionToDockGroup(sessionID: "a", groupName: "research")
+        try await wait { h.host.commands.count == 1 }
+        #expect(h.host.commands.first?.groupId == "g1")
+    }
+
+    @MainActor @Test func mainAgentCreatesGroupWithKnownMembersOnlyAfterTheHostAnswers() async throws {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), .session(id: "b")])) { command in
+            .layout(PickyDockLayout(entries: [self.group(command.groupId ?? "", command.name ?? "", command.memberSessionIds ?? [])]))
         }
-        """)))
+        applySessions(["b", "a"], to: h.viewModel)
 
-        let group = viewModel.dockLayout.groups.first
-        #expect(viewModel.dockLayout.entries.count == 1)
-        #expect(group?.name == "Research")
-        #expect(group?.memberSessionIDs == ["a"])
+        let groups = try await h.viewModel.manageDockGroups(request(.create, name: "  Research  ", sessionIds: ["b", "a"]))
+
+        let created = try #require(groups.first)
+        #expect(created.name == "Research")
+        #expect(created.memberSessionIds == ["b", "a"])
+        let command = try #require(h.host.commands.first)
+        #expect(command.type == .createDockGroup)
+        #expect(command.groupId == created.id)
+        #expect(command.memberSessionIds == ["b", "a"])
     }
 
-    @MainActor @Test func assignsPendingSessionToExactGroupIDAfterReconcile() throws {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .group(PickyDockGroup(id: "g1", name: "Research", color: .teal, memberSessionIDs: [])),
-            .group(PickyDockGroup(id: "g2", name: "Research", color: .amber, memberSessionIDs: []))
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
-
-        viewModel.assignSessionToDockGroup(sessionID: "new-pickle", groupID: "g2")
-        viewModel.apply(.protocolEvent(try Self.decodeEnvelope("""
-        {
-          "id": "snapshot-created-pickle",
-          "protocolVersion": "2026-08-25",
-          "timestamp": "2026-05-01T00:00:30.000Z",
-          "type": "sessionProjectionSnapshot",
-          "sessionId": "new-pickle",
-          "epoch": "epoch-cli",
-          "revision": 1,
-          "complete": true,
-          "omittedFields": [],
-          "projection": {
-            "id": "new-pickle",
-            "title": "New Pickle",
-            "status": "running",
-            "cwd": "/tmp/ws",
-            "createdAt": "2026-05-01T00:00:00.000Z",
-            "updatedAt": "2026-05-01T00:00:00.000Z",
-            "lastSummary": "",
-            "logs": [],
-            "tools": [],
-            "artifacts": [],
-            "changedFiles": []
-          }
+    @MainActor @Test func mainAgentAddsAndRemovesMembersThroughTheHost() async throws {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), group("g", "Research", ["b"]), .session(id: "c")])) { command in
+            switch command.type {
+            case .addDockGroupMembers: .layout(PickyDockLayout(entries: [self.group("g", "Research", ["b", "a", "c"])]))
+            case .removeDockGroupMembers: .layout(PickyDockLayout(entries: [self.group("g", "Research", ["c"]), .session(id: "a"), .session(id: "b")]))
+            default: .silence
+            }
         }
-        """)))
+        applySessions(["c", "b", "a"], to: h.viewModel)
 
-        #expect(viewModel.dockLayout.group(withID: "g1")?.memberSessionIDs == [])
-        #expect(viewModel.dockLayout.group(withID: "g2")?.memberSessionIDs == ["new-pickle"])
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["group:g1[]", "group:g2[new-pickle]"])
-    }
+        _ = try await h.viewModel.manageDockGroups(request(.addMembers, groupId: "g", sessionIds: ["a", "c"]))
+        #expect(h.viewModel.dockLayout.testShape == ["g[b,a,c]"])
+        _ = try await h.viewModel.manageDockGroups(request(.removeMembers, groupId: "g", sessionIds: ["a", "b"]))
+        #expect(h.viewModel.dockLayout.testShape == ["g[c]", "a", "b"])
 
-    @MainActor @Test func mainAgentCreatesGroupWithKnownMembersAndPersists() async throws {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .session(id: "b")
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
-        applySessions(["b", "a"], to: viewModel)
-
-        let groups = try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-            action: .create,
-            groupId: nil,
-            name: "  Research  ",
-            sessionIds: ["b", "a"]
-        ))
-
-        let group = try #require(groups.first)
-        #expect(group.name == "Research")
-        #expect(group.memberSessionIds == ["b", "a"])
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["group:\(group.id)[b,a]"])
-        #expect(dockLayoutStore.savedLayouts.count == 1)
-    }
-
-    @MainActor @Test func mainAgentAddsAndRemovesMembersThroughPersistedDockLayout() async throws {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g", name: "Research", color: .teal, memberSessionIDs: ["b"])),
-            .session(id: "c")
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
-        applySessions(["c", "b", "a"], to: viewModel)
-
-        _ = try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-            action: .addMembers,
-            groupId: "g",
-            name: nil,
-            sessionIds: ["a", "c"]
-        ))
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["group:g[b,a,c]"])
-
-        _ = try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-            action: .removeMembers,
-            groupId: "g",
-            name: nil,
-            sessionIds: ["a", "b"]
-        ))
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["group:g[c]", "session:a", "session:b"])
-        #expect(dockLayoutStore.savedLayouts.map(\.cliGroupTestEntryDescriptions) == [
-            ["group:g[b,a,c]"],
-            ["group:g[c]", "session:a", "session:b"]
-        ])
+        #expect(h.host.commands.map(\.type) == [.addDockGroupMembers, .removeDockGroupMembers])
+        #expect(h.host.commands[0].sessionIds == ["a", "c"])
+        #expect(h.host.commands[1].sessionIds == ["a", "b"])
     }
 
     @MainActor @Test func mainAgentRemovesGroupWhileKeepingMembersActive() async throws {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g", name: "Research", color: .teal, memberSessionIDs: ["b", "c"]))
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
-        applySessions(["c", "b", "a"], to: viewModel)
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), group("g", "Research", ["b", "c"])])) { command in
+            command.type == .removeDockGroup ? .layout(PickyDockLayout(entries: [.session(id: "a"), .session(id: "b"), .session(id: "c")])) : .silence
+        }
+        applySessions(["c", "b", "a"], to: h.viewModel)
 
-        _ = try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-            action: .removeGroup,
-            groupId: "g",
-            name: nil,
-            sessionIds: []
-        ))
+        _ = try await h.viewModel.manageDockGroups(request(.removeGroup, groupId: "g"))
 
-        #expect(viewModel.sessions.map(\.id) == ["a", "b", "c"])
-        #expect(viewModel.archivedSessions.isEmpty)
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["session:a", "session:b", "session:c"])
-        #expect(dockLayoutStore.savedLayouts.map(\.cliGroupTestEntryDescriptions) == [["session:a", "session:b", "session:c"]])
+        #expect(h.viewModel.sessions.map(\.id) == ["a", "b", "c"])
+        #expect(h.viewModel.archivedSessions.isEmpty)
+        #expect(h.viewModel.dockLayout.testShape == ["a", "b", "c"])
     }
 
-    @MainActor @Test func mainAgentDeletesGroupByArchivingMembers() async throws {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g", name: "Research", color: .teal, memberSessionIDs: ["b", "c"]))
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            archiveStore: CLIGroupArchiveStore(),
-            dockLayoutStore: dockLayoutStore,
-            archiveCommitDelayNanoseconds: 60_000_000_000
-        )
-        applySessions(["c", "b", "a"], to: viewModel)
+    @MainActor @Test func mainAgentDeletesGroupByArchivingMembersThenRemovingTheGroup() async throws {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), group("g", "Research", ["b", "c"])]), archive: true) { command in
+            // The members keep the group's former slot.
+            command.type == .removeDockGroup ? .layout(PickyDockLayout(entries: [.session(id: "a"), .session(id: "b"), .session(id: "c")])) : .silence
+        }
+        applySessions(["c", "b", "a"], to: h.viewModel)
 
-        _ = try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-            action: .archiveGroup,
-            groupId: "g",
-            name: nil,
-            sessionIds: []
-        ))
+        _ = try await h.viewModel.manageDockGroups(request(.archiveGroup, groupId: "g"))
 
-        #expect(viewModel.sessions.map(\.id) == ["a"])
-        #expect(Set(viewModel.archivedSessions.map(\.id)) == Set(["b", "c"]))
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["session:a"])
-        #expect(dockLayoutStore.savedLayouts.map(\.cliGroupTestEntryDescriptions) == [["session:a"]])
+        #expect(h.viewModel.sessions.map(\.id) == ["a"])
+        #expect(Set(h.viewModel.archivedSessions.map(\.id)) == Set(["b", "c"]))
+        #expect(h.host.commands.map(\.type) == [.removeDockGroup])
+        #expect(h.viewModel.dockLayout.testShape == ["a", "b", "c"])
     }
 
-    @MainActor @Test func groupArchiveSaveFailurePreservesSettledOwnerChangesAndGroup() async {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g", name: "Research", color: .teal, memberSessionIDs: ["b", "c"]))
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            archiveStore: CLIGroupArchiveStore(),
-            dockLayoutStore: dockLayoutStore,
-            archiveCommitDelayNanoseconds: 60_000_000_000
-        )
-        applySessions(["c", "b", "a"], to: viewModel)
-        dockLayoutStore.errorToThrow = CLIGroupDockLayoutStore.SaveError.failed
+    @MainActor @Test func aRefusedGroupRemovalAfterTheArchivesKeepsTheSettledOwnerChangesAndTheGroup() async {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), group("g", "Research", ["b", "c"])]), archive: true) { _ in
+            .reject(code: "dockGroupNotFound", message: "Dock group g does not exist.")
+        }
+        applySessions(["c", "b", "a"], to: h.viewModel)
 
-        await #expect(throws: CLIGroupDockLayoutStore.SaveError.self) {
-            try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-                action: .archiveGroup,
-                groupId: "g",
-                name: nil,
-                sessionIds: []
-            ))
+        await #expect(throws: PickyDockGroupManagementError.layoutRejected("Dock group g does not exist.")) {
+            try await h.viewModel.manageDockGroups(request(.archiveGroup, groupId: "g"))
         }
 
-        #expect(Set(viewModel.archivedSessions.map(\.id)) == Set(["b", "c"]))
-        #expect(viewModel.sessions.map(\.id) == ["a"])
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["session:a", "group:g[b,c]"])
+        #expect(Set(h.viewModel.archivedSessions.map(\.id)) == Set(["b", "c"]))
+        #expect(h.viewModel.sessions.map(\.id) == ["a"])
+        #expect(h.viewModel.dockLayout.testShape == ["a", "g[b,c]"])
     }
 
-    @MainActor @Test func groupArchivePartialOwnerFailureKeepsRemainingMembersAndGroup() async throws {
-        let client = CLIGroupFakePickyAgentClient()
-        client.rejectedSessionID = "c"
-        let store = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .group(PickyDockGroup(id: "g", name: "Research", color: .teal, memberSessionIDs: ["b", "c"]))
-        ]))
-        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter(),
-            archiveStore: CLIGroupArchiveStore(), dockLayoutStore: store, archiveCommitDelayNanoseconds: 60_000_000_000)
-        applySessions(["c", "b"], to: viewModel)
+    @MainActor @Test func aMemberArchiveThatFailsSendsNoGroupRemovalAndKeepsTheGroup() async throws {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [group("g", "Research", ["b", "c"])]), archive: true) { command in
+            command.type == .removeDockGroup ? .layout(PickyDockLayout(entries: [.session(id: "b"), .session(id: "c")])) : .silence
+        }
+        h.client.rejectedSessionID = "c"
+        applySessions(["c", "b"], to: h.viewModel)
+
         await #expect(throws: PickyAsyncControlError.self) {
-            try await viewModel.manageDockGroups(.init(action: .archiveGroup, groupId: "g", name: nil, sessionIds: []))
+            try await h.viewModel.manageDockGroups(request(.archiveGroup, groupId: "g"))
         }
-        #expect(viewModel.archivedSessions.map(\.id) == ["b"])
-        #expect(viewModel.sessions.map(\.id) == ["c"])
-        #expect(viewModel.dockLayout.group(withID: "g")?.memberSessionIDs == ["b", "c"])
-        #expect(client.archivedSessionIDs == ["b"])
-        client.rejectedSessionID = nil
-        _ = try await viewModel.manageDockGroups(.init(action: .archiveGroup, groupId: "g", name: nil, sessionIds: []))
-        #expect(viewModel.dockLayout.group(withID: "g") == nil)
-        #expect(client.archivedSessionIDs == ["b", "c"])
+        #expect(h.viewModel.archivedSessions.map(\.id) == ["b"])
+        #expect(h.viewModel.sessions.map(\.id) == ["c"])
+        #expect(h.viewModel.dockLayout.group(withID: "g")?.memberSessionIDs == ["b", "c"])
+        #expect(h.client.archivedSessionIDs == ["b"])
+        #expect(h.host.commands.isEmpty)
+
+        h.client.rejectedSessionID = nil
+        _ = try await h.viewModel.manageDockGroups(request(.archiveGroup, groupId: "g"))
+        #expect(h.viewModel.dockLayout.group(withID: "g") == nil)
+        #expect(h.client.archivedSessionIDs == ["b", "c"])
+        #expect(h.host.commands.map(\.type) == [.removeDockGroup])
     }
 
-    @MainActor @Test func mainAgentRejectsUnknownSessionsBeforeMutatingLayout() async {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .session(id: "a"),
-            .group(PickyDockGroup(id: "g", name: "Research", color: .teal, memberSessionIDs: ["b"]))
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
-        applySessions(["b", "a"], to: viewModel)
+    @MainActor @Test func mainAgentRejectsUnknownSessionsBeforeAskingTheHost() async {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), group("g", "Research", ["b"])]))
+        applySessions(["b", "a"], to: h.viewModel)
 
         await #expect(throws: PickyDockGroupManagementError.sessionNotFound("missing")) {
-            try await viewModel.manageDockGroups(PickyDockGroupManagementRequest(
-                action: .addMembers,
-                groupId: "g",
-                name: nil,
-                sessionIds: ["a", "missing"]
-            ))
+            try await h.viewModel.manageDockGroups(request(.addMembers, groupId: "g", sessionIds: ["a", "missing"]))
         }
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["session:a", "group:g[b]"])
-        #expect(dockLayoutStore.savedLayouts.isEmpty)
+        #expect(h.host.commands.isEmpty)
+        #expect(h.viewModel.dockLayout.testShape == ["a", "g[b]"])
     }
 
-    @MainActor @Test func usesFirstCaseInsensitiveNameMatch() {
-        let dockLayoutStore = CLIGroupDockLayoutStore(layout: PickyDockLayout(entries: [
-            .group(PickyDockGroup(id: "g1", name: "Research", color: .teal, memberSessionIDs: ["b"])),
-            .group(PickyDockGroup(id: "g2", name: "research", color: .amber, memberSessionIDs: [])),
-            .session(id: "a")
-        ]))
-        let viewModel = PickySessionListViewModel(
-            client: CLIGroupFakePickyAgentClient(),
-            notificationCenter: PickyNoopNotificationCenter(),
-            dockLayoutStore: dockLayoutStore
-        )
+    @MainActor @Test func aCommandTheHostNeverAnswersFailsAsUnavailable() async {
+        let h = makeHarness(hostLayout: PickyDockLayout(entries: [group("g", "Research", [])]))
+        h.viewModel.dockCoordinator.intentEchoTimeout = 0.05
+        await #expect(throws: PickyDockGroupManagementError.layoutUnavailable) {
+            try await h.viewModel.manageDockGroups(request(.removeGroup, groupId: "g"))
+        }
+    }
+}
 
-        viewModel.assignSessionToDockGroup(sessionID: "a", groupName: "research")
-
-        #expect(viewModel.dockLayout.cliGroupTestEntryDescriptions == ["group:g1[b,a]", "group:g2[]"])
+/// Polls until `predicate` holds or the deadline passes; a timeout returns so the caller's `#expect` reports it.
+@MainActor
+private func wait(until predicate: () -> Bool, deadline: Duration = .milliseconds(1500), poll: Duration = .milliseconds(2)) async throws {
+    let start = ContinuousClock.now
+    while !predicate() {
+        if ContinuousClock.now - start >= deadline { return }
+        try await Task.sleep(for: poll)
     }
 }

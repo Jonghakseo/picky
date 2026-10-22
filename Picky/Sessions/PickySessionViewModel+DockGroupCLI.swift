@@ -2,7 +2,7 @@
 //  PickySessionViewModel+DockGroupCLI.swift
 //  Picky
 //
-//  CLI group mutation orchestration over the app-owned dock layout.
+//  CLI group mutation orchestration over the Host's dock layout.
 //
 
 import Foundation
@@ -13,8 +13,8 @@ extension PickySessionListViewModel {
         PickyDockGroupCLIPolicy.snapshot(for: dockLayout)
     }
 
-    /// Applies main-agent group operations through the same controller used by
-    /// dock drag/drop, so there is one persisted layout source of truth.
+    /// Applies main-agent group operations as intents to the Host, the same writer the dock's drags and menus use. Each
+    /// reports success only once the Host's answer is on screen, which is after it has written the layout.
     func manageDockGroups(_ request: PickyDockGroupManagementRequest) async throws -> [PickyDockGroupPayload] {
         switch request.action {
         case .list:
@@ -26,8 +26,7 @@ extension PickySessionListViewModel {
                 activeSessionIDs: sessions.map(\.id),
                 archivedSessionIDs: archivedSessions.map(\.id)
             )
-            _ = try await dockLayoutController.createGroupPersisting(name: name, withMemberIDs: request.sessionIds)
-            dockLayout = dockLayoutController.layout
+            try await dockCoordinator.perform(.createGroup(groupID: UUID().uuidString, name: name, memberSessionIDs: request.sessionIds))
         case .addMembers:
             let group = try PickyDockGroupCLIPolicy.validatedGroup(id: request.groupId, in: dockLayout)
             try PickyDockGroupCLIPolicy.validateKnownSessionIDs(
@@ -36,33 +35,24 @@ extension PickySessionListViewModel {
                 archivedSessionIDs: archivedSessions.map(\.id)
             )
             guard !request.sessionIds.isEmpty else { throw PickyDockGroupManagementError.emptySessionIDs }
-            guard try await dockLayoutController.addSessionsPersisting(request.sessionIds, toGroup: group.id) else { break }
-            dockLayout = dockLayoutController.layout
+            try await dockCoordinator.perform(.addGroupMembers(groupID: group.id, sessionIDs: request.sessionIds))
         case .removeMembers:
             let group = try PickyDockGroupCLIPolicy.validatedGroup(id: request.groupId, in: dockLayout)
             try PickyDockGroupCLIPolicy.validateMembers(request.sessionIds, in: group)
-            guard try await dockLayoutController.removeSessionsFromGroupPersisting(request.sessionIds) else { break }
-            dockLayout = dockLayoutController.layout
+            try await dockCoordinator.perform(.removeGroupMembers(sessionIDs: request.sessionIds))
         case .removeGroup:
             let group = try PickyDockGroupCLIPolicy.validatedGroup(id: request.groupId, in: dockLayout)
-            _ = try await dockLayoutController.removeGroupPersisting(id: group.id, keepMembers: true)
-            dockLayout = dockLayoutController.layout
+            try await dockCoordinator.perform(.removeGroup(groupID: group.id))
         case .archiveGroup:
             let group = try PickyDockGroupCLIPolicy.validatedGroup(id: request.groupId, in: dockLayout)
             beginDockStateMutation()
             defer { endDockStateMutation() }
-            dockLayoutReconciliationSuspensionDepth += 1
-            defer {
-                dockLayoutReconciliationSuspensionDepth -= 1
-                reconcileDockLayout()
-            }
-            // Owner changes are not reversible by a failed local save. Keep the
-            // group until every member has settled and the layout save succeeds.
+            // Owner changes are not reversible by a failed layout change. Keep the group until every member has
+            // settled; the archived members then keep the group's former slot, where restoring one puts it back.
             for sessionID in group.memberSessionIDs where !archivedSessions.contains(where: { $0.id == sessionID }) {
                 try await archiveSessionConfirmed(sessionID: sessionID, mode: request.archiveMode)
             }
-            _ = try await dockLayoutController.removeGroupPersisting(id: group.id, keepMembers: false)
-            dockLayout = dockLayoutController.layout
+            try await dockCoordinator.perform(.removeGroup(groupID: group.id))
         }
         return dockGroupsSnapshotForCLI()
     }

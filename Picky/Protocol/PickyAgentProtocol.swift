@@ -143,6 +143,9 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var releaseToken: String?
     var daemonInstanceId: String?
     var runtimeInstanceId: String?
+    /// Dock layout commands, answered by the Host itself (PickyDockLayoutProtocol.swift); `sessionId`, `groupId`, `name`, `sessionIds` are shared.
+    var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
+    var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -408,6 +411,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case notifyMainOfPickleCompletion
     case setDisabledBuiltinTools, setMainAgentTTSEnabled
     case getCoreSettings, seedCoreSettings, updateCoreSettings
+    case seedDockLayout, createDockGroup, renameDockGroup, setDockGroupColor, setDockGroupCollapsedDefault, removeDockGroup, addDockGroupMembers, removeDockGroupMembers, moveDockSession, moveDockGroup // Host-handled
     case installPackage
     case removePackage
     case checkPackageUpdates
@@ -508,6 +512,7 @@ enum PickyEvent: Equatable {
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
     case pickySettingsRequested(PickySettingsRequest)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
+    case dockLayoutSnapshot(PickyDockLayoutSnapshot) // the Host's dock layout, to a client that registered `dockLayout`
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
     /// `debugAppResult` / `debugTrace` replies go to the CLI socket, not here.
     case debugAppRequested(PickyDebugAppRequest)
@@ -701,6 +706,7 @@ enum PickyEvent: Equatable {
         case "pickySettingsRequested":
             return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
+        case "dockLayoutSnapshot": return .dockLayoutSnapshot(try PickyDockLayoutSnapshot(from: decoder))
         case "debugAppRequested":
             return .debugAppRequested(try PickyDebugAppRequest(from: decoder))
         default: return nil
@@ -813,19 +819,6 @@ struct PickyMainNarrationChunkEvent: Decodable, Equatable {
     let sessionId: String?
 
     private enum CodingKeys: String, CodingKey { case contextId, text, originSource, replyKind, sessionId }
-}
-
-struct PickyErrorEvent: Decodable, Equatable {
-    let code: String
-    let message: String
-    let commandId: String?
-}
-
-/// Positive per-command acknowledgement unicast by agentd after a command
-/// handler resolves. Races against `error` in `sendAwaitingError` so callers
-/// settle as soon as the daemon confirms instead of waiting out the timeout.
-struct PickyAckEvent: Decodable, Equatable {
-    let commandId: String
 }
 
 /// How many daemons a Host delivered `commandId` to, and so how many replies to expect.

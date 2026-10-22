@@ -92,7 +92,7 @@ extension PickySessionListViewModel {
         )
         let isActive = storage.registry.activeSessionIDs.contains(snapshot.sessionId)
         if !wasActive && isActive {
-            admitActiveSessionToDockLayout(snapshot.sessionId)
+            drainPendingDockGroupAssignments()
         }
         // Every snapshot carries the daemon's unread mark, bootstrap included.
         syncUnreadMark(for: card, archived: shouldArchive)

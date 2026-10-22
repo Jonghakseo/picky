@@ -2,12 +2,13 @@
 //  PickyDockLayout.swift
 //  Picky
 //
-//  Persisted model for user-created Pickle groups in the dock.
+//  Model for user-created Pickle groups in the dock.
 //
 //  Source-of-truth ordering for the dock is `PickyDockLayout.entries`, which
 //  interleaves ungrouped session refs and group definitions top-to-bottom.
-//  Each group owns its own ordered `memberSessionIDs`. These types are
-//  persisted and mutated by the Picky CLI, so they live outside the HUD.
+//  Each group owns its own ordered `memberSessionIDs`. The Host stores the layout
+//  and applies every change to it; these types decode its snapshots (and the
+//  `settings.json` copy the app hands over once) and are read by the HUD.
 //  `Picky/HUD/Dock/PickyDockGrouping.swift` projects this layout into the rendered
 //  dock tree.
 //
@@ -172,8 +173,10 @@ struct PickyDockLayout: Codable, Equatable {
     }
 }
 
-// MARK: - Mutation helpers
+// MARK: - Reading
 
+/// The layout is read here and nowhere changed: the Host owns every rule that changes it
+/// (docs/multi-platform-plan.md step 2e), and the app sends it intents.
 extension PickyDockLayout {
     /// All groups present in the layout, in top-to-bottom order.
     var groups: [PickyDockGroup] {
@@ -244,177 +247,5 @@ extension PickyDockLayout {
             next.entries[index] = .group(group)
         }
         return next
-    }
-
-    /// Drop any session id no longer present in `universe` from both
-    /// top-level entries and every group's member list. Returns `true`
-    /// when any change was applied.
-    ///
-    /// `retainedGroupMemberIDs` are kept inside their groups even when absent
-    /// from `universe`. This preserves group membership for archived Pickles
-    /// (which leave the active session universe) so restoring one returns it
-    /// to its original group/position instead of leaking out to the top
-    /// level. Retention applies to group members only — a top-level archived
-    /// Pickle still follows the existing prune-and-reappend behavior.
-    @discardableResult
-    mutating func pruneUnknownSessions(
-        universe: Set<String>,
-        retainedGroupMemberIDs: Set<String> = []
-    ) -> Bool {
-        var changed = false
-        var newEntries: [PickyDockEntry] = []
-        newEntries.reserveCapacity(entries.count)
-        for entry in entries {
-            switch entry {
-            case .session(let id):
-                if universe.contains(id) {
-                    newEntries.append(entry)
-                } else {
-                    changed = true
-                }
-            case .group(var g):
-                let before = g.memberSessionIDs.count
-                g.memberSessionIDs.removeAll {
-                    !universe.contains($0) && !retainedGroupMemberIDs.contains($0)
-                }
-                if g.memberSessionIDs.count != before { changed = true }
-                newEntries.append(.group(g))
-            }
-        }
-        if changed { entries = newEntries }
-        return changed
-    }
-
-    /// Append a brand-new session at the bottom of the dock (= end of the
-    /// top-level entries array). No-op when already known.
-    @discardableResult
-    mutating func appendNewSessionIfMissing(_ id: String) -> Bool {
-        if allKnownSessionIDs.contains(id) { return false }
-        entries.append(.session(id: id))
-        return true
-    }
-
-    /// Remove a session from wherever it lives (top-level or group). When
-    /// the session sits inside a group, the group is preserved even if it
-    /// becomes empty — empty groups remain visible so the user can still
-    /// drop more pickles into them, or delete them explicitly.
-    @discardableResult
-    mutating func removeSession(_ id: String) -> PickyDockContainer? {
-        for (idx, entry) in entries.enumerated() {
-            switch entry {
-            case .session(let sid) where sid == id:
-                entries.remove(at: idx)
-                return .topLevel(index: idx)
-            case .group(var g):
-                if let memberIdx = g.memberSessionIDs.firstIndex(of: id) {
-                    g.memberSessionIDs.remove(at: memberIdx)
-                    entries[idx] = .group(g)
-                    return .group(id: g.id, memberIndex: memberIdx)
-                }
-            default: break
-            }
-        }
-        return nil
-    }
-
-    /// Insert a session at the given container/position. Caller is
-    /// responsible for removing the session from its previous location
-    /// first (use `move(session:to:)` for safe atomic moves).
-    mutating func insertSession(_ id: String, into destination: PickyDockContainer) {
-        switch destination {
-        case .topLevel(let index):
-            let clamped = max(0, min(entries.count, index))
-            entries.insert(.session(id: id), at: clamped)
-        case .group(let groupID, let memberIndex):
-            for (idx, entry) in entries.enumerated() {
-                if case .group(var g) = entry, g.id == groupID {
-                    let clamped = max(0, min(g.memberSessionIDs.count, memberIndex))
-                    g.memberSessionIDs.insert(id, at: clamped)
-                    entries[idx] = .group(g)
-                    return
-                }
-            }
-            // Unknown group id → fall back to top-level append so the
-            // session is not silently lost.
-            entries.append(.session(id: id))
-        }
-    }
-
-    /// Atomic move of a session from its current container to `destination`.
-    /// `destination` is interpreted as the desired *final* address inside
-    /// the post-move layout, matching the drag UX expectation "drop where
-    /// the cursor points". When source and target containers are the same
-    /// and the source sits above the target, the index is bumped by one
-    /// so the post-remove insertion still lands on the requested slot.
-    mutating func move(session id: String, to destination: PickyDockContainer) {
-        let origin = container(forSessionID: id)
-        _ = removeSession(id)
-        let adjusted: PickyDockContainer = {
-            guard let origin else { return destination }
-            switch (origin, destination) {
-            case (.topLevel(let from), .topLevel(let to)) where from <= to:
-                return .topLevel(index: to)
-            case (.group(let oid, let from), .group(let did, let to))
-                where oid == did && from <= to:
-                return .group(id: did, memberIndex: to)
-            default:
-                return destination
-            }
-        }()
-        insertSession(id, into: adjusted)
-    }
-
-    /// Update a single group in place by id. No-op when not found.
-    mutating func updateGroup(id: String, transform: (inout PickyDockGroup) -> Void) {
-        for (idx, entry) in entries.enumerated() {
-            if case .group(var g) = entry, g.id == id {
-                transform(&g)
-                entries[idx] = .group(g)
-                return
-            }
-        }
-    }
-
-    /// Remove the group with the given id. When `keepMembers` is true the
-    /// members are spliced back into the top-level layout at the group's
-    /// previous position (the "Ungroup" action). When false, members are
-    /// also removed and the caller is expected to archive the underlying
-    /// sessions ("Delete group + archive pickles").
-    @discardableResult
-    mutating func removeGroup(id: String, keepMembers: Bool) -> [String] {
-        for (idx, entry) in entries.enumerated() {
-            if case .group(let g) = entry, g.id == id {
-                entries.remove(at: idx)
-                if keepMembers {
-                    let inserts = g.memberSessionIDs.map { PickyDockEntry.session(id: $0) }
-                    entries.insert(contentsOf: inserts, at: idx)
-                    return []
-                } else {
-                    return g.memberSessionIDs
-                }
-            }
-        }
-        return []
-    }
-
-    /// Reorder a group within the top-level entries. `target` is the
-    /// desired *final* position of the group in `entries`, matching the
-    /// header-drag UX ("drop where my cursor points"). The model removes
-    /// the group from its current slot first, then inserts at `target`
-    /// clamped to the post-removal bounds, so the final array length is
-    /// preserved and the group lands at the requested visual position
-    /// regardless of move direction. No-op when the group does not exist.
-    mutating func moveGroup(id: String, toTopLevelIndex target: Int) {
-        var removedEntry: PickyDockEntry?
-        for (idx, entry) in entries.enumerated() {
-            if case .group(let g) = entry, g.id == id {
-                removedEntry = entry
-                entries.remove(at: idx)
-                break
-            }
-        }
-        guard let removedEntry else { return }
-        let clamped = max(0, min(entries.count, target))
-        entries.insert(removedEntry, at: clamped)
     }
 }

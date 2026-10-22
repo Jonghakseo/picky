@@ -740,7 +740,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         // `debugControl` carries `picky-debug` app actions and trace publication.
         var capabilities = ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
         if supportsSessionProjectionV2 {
-            capabilities.append("sessionProjectionV2")
+            capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout"]) // the Host sends the dock layout before the first session frame, to a client that asks
         }
         // Declaring the profile explicitly keeps the daemon's macOS-only
         // broadcast gate off capability inference, which exists only for app

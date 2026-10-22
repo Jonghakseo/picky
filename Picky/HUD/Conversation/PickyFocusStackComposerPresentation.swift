@@ -57,6 +57,11 @@ enum PickyConversationComposerUpArrowKeyAction: Equatable {
     case recallPreviousMessage
 }
 
+enum PickyConversationComposerDownArrowKeyAction: Equatable {
+    case navigateAutocomplete
+    case recallNextMessage
+}
+
 /// Mirrors agentd's `parseUserBashInput` (session-supervisor.ts): `!` invokes
 /// bash with the command's output added to Pi's context on the next turn,
 /// `!!` invokes bash with the output excluded. The composer uses this state

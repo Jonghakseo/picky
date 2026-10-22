@@ -54,6 +54,7 @@ struct PickyConversationComposerView: View {
     @State private var keyDownMonitor: Any?
     @State private var measuredEditorContentHeight: CGFloat = PickyComposerEditorHeightPolicy.minimumHeight
     @State private var isFocused: Bool = false
+    @State private var historyPosition: PickyComposerHistoryPosition?
     @State private var isRestoringQueue = false
     @StateObject private var scheduled = PickyComposerScheduledModel()
     @State private var localStopError: String?
@@ -257,6 +258,7 @@ struct PickyConversationComposerView: View {
                 .map { PickyComposerAttachment(path: $0) }
             measuredEditorContentHeight = PickyComposerEditorHeightPolicy.minimumHeight
             onTransientHeightChange(0)
+            historyPosition = nil
             resetAutocompleteState()
             synchronizeAutocompleteInput(text: draft)
             requestAutocompleteCapabilities()
@@ -525,7 +527,7 @@ struct PickyConversationComposerView: View {
                 routesMarkedTextReturnToReturnHandler: true,
                 onReturn: handleComposerReturnKey,
                 onUpArrow: handleComposerUpArrowKey,
-                onDownArrow: { moveAutocompleteSelection(.down) },
+                onDownArrow: handleComposerDownArrowKey,
                 onTab: handleComposerTabKey,
                 onEscape: handleComposerEscapeKey,
                 onControlP: { shiftPressed in runtimeControls.cycleModel(direction: shiftPressed ? .backward : .forward, commands: commands, sessionID: session.id) },
@@ -794,7 +796,17 @@ struct PickyConversationComposerView: View {
             return moveAutocompleteSelection(.up)
         case .recallPreviousMessage:
             if moveAutocompleteSelection(.up) { return true }
-            return recallPreviousSubmittedMessage()
+            return stepThroughSubmittedMessages(.older)
+        }
+    }
+
+    private func handleComposerDownArrowKey(_ modifiers: NSEvent.ModifierFlags) -> Bool {
+        switch Self.downArrowKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
+        case .navigateAutocomplete:
+            return moveAutocompleteSelection(.down)
+        case .recallNextMessage:
+            if moveAutocompleteSelection(.down) { return true }
+            return stepThroughSubmittedMessages(.newer)
         }
     }
 
@@ -1285,11 +1297,17 @@ struct PickyConversationComposerView: View {
     }
 
     @discardableResult
-    private func recallPreviousSubmittedMessage() -> Bool {
-        guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        guard let previousText = Self.previousUserMessageText(in: session.messageContext) else { return false }
-        draft = previousText
-        synchronizeAutocompleteInput(text: previousText)
+    private func stepThroughSubmittedMessages(_ direction: PickyComposerHistoryDirection) -> Bool {
+        guard let step = PickyComposerHistoryNavigationPolicy.step(
+            direction,
+            in: session.messageContext,
+            draft: draft,
+            caretLocation: autocompleteInput.text == draft ? autocompleteInput.cursorLocation : nil,
+            position: historyPosition
+        ) else { return false }
+        historyPosition = step.position
+        draft = step.draft
+        synchronizeAutocompleteInput(text: step.draft)
         isFocused = true
         return true
     }

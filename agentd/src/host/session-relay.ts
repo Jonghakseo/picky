@@ -264,8 +264,16 @@ export class SessionRelay {
     this.options.pickleFolders?.detach(this.pickleFoldersClient);
     for (const entry of this.links.values()) entry.link.stop();
     this.links.clear();
-    for (const item of this.held) if (item.timer) clearTimeout(item.timer);
+    const dropped = this.held;
     this.held = [];
+    for (const item of dropped) if (item.timer) clearTimeout(item.timer);
+    // A creation held for its child's start has nobody left to deliver it to, so it ends as a hold that expired: the child that
+    // never reported is stopped and the id is free again. A creation that reached its child is not held and stays as it is.
+    for (const item of dropped) {
+      if (item.kind !== "childStarting" || commandClass(item.frame) !== "creation") continue;
+      const sessionId = commandSessionId(item.frame);
+      if (sessionId !== undefined) this.options.topology.commandHoldExpired(sessionId);
+    }
     if (this.fanout?.timer) clearTimeout(this.fanout.timer);
     this.pendingAcks.clear();
     this.pendingDeletions.clear();

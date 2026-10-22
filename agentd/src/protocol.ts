@@ -730,7 +730,6 @@ export type PickyPreparedVisualNarrationVisual = z.infer<typeof PickyPreparedVis
 
 // App-owned Pickle dock group snapshot for CLI commands.
 export const PickyAppCapabilitySchema = z.enum([
-  "pickleHandoff",
   "pickleBridge",
   "externalEntry",
   "pushToTalkControl",
@@ -781,7 +780,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   // `sessionId` names the Pickle being created, as on createEmptyPickleSession; the Pi handoff extension sends none to the primary.
   CommandBaseSchema.extend({ type: z.literal("createPickleFromHandoff"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
-  CommandBaseSchema.extend({ type: z.literal("completePickleHandoff"), requestId: z.string().min(1), sessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), errorMessage: z.string().min(1).optional() }),
   // The holder of `pickleCreation` answers `pickleCreationRequested`: the session the Host created in a child, or why it could not.
   // `session` is what the child reported for a Pickle it created from instructions (id, title, status are enough for a caller).
   CommandBaseSchema.extend({ type: z.literal("completePickleCreation"), requestId: z.string().min(1), createdSessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), session: PickyAgentSessionSchema.optional(), errorMessage: z.string().min(1).optional() }),
@@ -1112,16 +1110,6 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({ type: z.literal("extensionUiRequest"), request: PickyExtensionUiRequestSchema }),
   EventBaseSchema.extend({ type: z.literal("pointerOverlayRequested"), request: PickyPointerOverlayRequestSchema }),
   EventBaseSchema.extend({ type: z.literal("annotationOverlayRequested"), request: PickyAnnotationOverlayRequestSchema }),
-  EventBaseSchema.extend({
-    type: z.literal("pickleHandoffRequested"),
-    requestId: z.string().min(1),
-    context: PickyContextPacketSchema,
-    title: z.string().min(1).optional(),
-    instructions: z.string().min(1).optional(),
-    /** A blank Pickle that waits for the first message: no title or instructions, nothing is run. */
-    empty: z.boolean().optional(),
-    cwd: z.string().min(1),
-  }),
   // To the holder of `pickleCreation` (the Host): create a Pickle in a child daemon of its own. The primary resolved the context,
   // the folder, and the notification defaults; the Host mints the session id. `empty` is a blank Pickle that waits for a first message.
   EventBaseSchema.extend({

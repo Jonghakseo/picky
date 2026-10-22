@@ -505,11 +505,11 @@ describe("session endpoint command routing", () => {
     const child = h.readyChild("c1");
     const { send } = h.connect();
     await h.quiesce();
-    h.primary.current.emit({ type: "pickleHandoffRequested", requestId: "r1" });
+    h.primary.current.emit({ type: "pickleBridgeRequested", requestId: "r1" });
     await h.quiesce();
-    send({ id: "k1", protocolVersion: "x", type: "completePickleHandoff", requestId: "r1", sessionId: "c1" });
+    send({ id: "k1", protocolVersion: "x", type: "completePickleBridgeRequest", requestId: "r1", sessionId: "c1" });
     // An unknown request falls back to the primary, still not the owner of the carried sessionId.
-    send({ id: "k2", protocolVersion: "x", type: "completePickleHandoff", requestId: "unknown", sessionId: "c1" });
+    send({ id: "k2", protocolVersion: "x", type: "completePickleBridgeRequest", requestId: "unknown", sessionId: "c1" });
     await h.quiesce();
     expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["k1", "k2"]);
     expect(child.current.received).toEqual([]);

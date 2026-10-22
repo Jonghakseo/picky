@@ -48,7 +48,7 @@ struct PickyDaemonStatusSnapshot: Codable, Equatable {
     /// PID of the agentd child, when one is alive.
     var pid: Int32?
     /// Daemon role: `primary` for the app-wide daemon, `child(sessionId)`
-    /// for per-Pickle daemons spawned by the pool.
+    /// for per-Pickle daemons the Host started.
     var role: String
     /// TCP port the launcher tried to bind. `0` for child daemons that use a
     /// random port.

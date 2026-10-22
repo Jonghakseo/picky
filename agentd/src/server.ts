@@ -10,8 +10,8 @@ import { isAuthorized } from "./auth.js";
 import { validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
-import { deliverPickleCompletion, PickleBridgeRequestCoordinator, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult, type PickleCreationRequest, type PickleCreationResult } from "./application/pickle-completion-bridge.js";
-export type { AppPickleBridgeRequest, AppPickleBridgeResult, AppPickleHandoffRequest, AppPickleHandoffResult, PickleCreationRequest, PickleCreationResult } from "./application/pickle-completion-bridge.js";
+import { deliverPickleCompletion, PickleBridgeRequestCoordinator, type AppPickleBridgeRequest, type AppPickleBridgeResult, type PickleCreationRequest, type PickleCreationResult } from "./application/pickle-completion-bridge.js";
+export type { AppPickleBridgeRequest, AppPickleBridgeResult, PickleCreationRequest, PickleCreationResult } from "./application/pickle-completion-bridge.js";
 import { ProjectionRecoveryRequestGate } from "./application/session-projection-recovery.js";
 import { SessionProjectionV2Broadcaster } from "./application/session-projection-v2-broadcaster.js";
 import { assertProtocolVersion } from "./application/protocol-version-guard.js";
@@ -104,7 +104,9 @@ export interface AgentdServerOptions {
   /** Primary daemon with Tasks only: the per-tier model settings and what automatic means. */
   mainTaskModels?: MainTaskModelsPort;
 }
+// The messages of the app-owned Pickle bridge (the CLI and main-agent Pickle operations the app answers).
 export const APP_PICKLE_HANDOFF_UNAVAILABLE = "Picky app handoff unavailable";
+const APP_PICKLE_HANDOFF_TIMEOUT = "Picky app handoff timed out";
 export const PICKLE_CREATION_UNAVAILABLE = "The Host that creates new Pickles is not connected";
 const PICKLE_CREATION_TIMEOUT = "Creating the Pickle timed out";
 /**
@@ -114,7 +116,6 @@ const PICKLE_CREATION_TIMEOUT = "Creating the Pickle timed out";
  */
 export const PICKLE_CREATION_TIMEOUT_MS = 60_000;
 export const MAIN_CLI_PICKLE_CREATE_REDIRECT = "The Picky main agent creates Pickles with the pickle_delegation tool (action create), not the picky CLI, so the request stays in the conversation.";
-const APP_PICKLE_HANDOFF_TIMEOUT = "Picky app handoff timed out";
 export const APP_EXTERNAL_ENTRY_UNAVAILABLE = "Picky app external entry unavailable";
 const APP_EXTERNAL_ENTRY_TIMEOUT = "Picky app external entry timed out";
 const EXTERNAL_ENTRY_TIMEOUT_MS = 10_000;
@@ -143,7 +144,6 @@ export class AgentdServer {
   private readonly projectionSubscribers = new Set<WebSocket>();
   private readonly projectionRecoveryRequestGate = new ProjectionRecoveryRequestGate();
   private readonly v2ProjectionBroadcaster = new SessionProjectionV2Broadcaster<WebSocket>({ sockets: () => this.clients, isSubscribed: (socket) => this.projectionSubscribers.has(socket), send: (socket, payload) => { this.send(socket, payload); }, close: (socket) => socket.close(1011, "Session projection bootstrap failed") });
-  private pendingPickleHandoffs = new Map<string, { resolve: (result: AppPickleHandoffResult) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   /** Creations asked of the Host, by request id: the socket that holds `pickleCreation` answers them, and its loss fails them. */
   private readonly pendingPickleCreations = new Map<string, { resolve: (result: PickleCreationResult) => void; reject: (error: Error) => void; timer: NodeJS.Timeout; holder: WebSocket }>();
   /** Requests that arrived before any socket registered `pickleCreation` (startup, a reconnect of the Host's link). */
@@ -296,20 +296,6 @@ export class AgentdServer {
     return boundPort;
   }
 
-  async requestPickleHandoffFromApp(request: AppPickleHandoffRequest, timeoutMs = 5_000): Promise<AppPickleHandoffResult> {
-    const client = this.firstClientWithCapability("pickleHandoff");
-    if (!client) throw new Error(APP_PICKLE_HANDOFF_UNAVAILABLE);
-    const requestId = `handoff-${randomUUID()}`;
-    return await new Promise<AppPickleHandoffResult>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingPickleHandoffs.delete(requestId);
-        reject(new Error(APP_PICKLE_HANDOFF_TIMEOUT));
-      }, timeoutMs);
-      this.pendingPickleHandoffs.set(requestId, { resolve, reject, timer });
-      this.send(client, { type: "pickleHandoffRequested", requestId, ...request });
-    });
-  }
-
   /**
    * Asks the Host to create a Pickle in a child daemon of its own and waits for its answer, at most `timeoutMs` in all, also while
    * no Host has connected yet. The primary never creates a Pickle for a client: it resolves the folder and the notification
@@ -396,11 +382,6 @@ export class AgentdServer {
   }
 
   async stop(): Promise<void> {
-    for (const pending of this.pendingPickleHandoffs.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error(APP_PICKLE_HANDOFF_UNAVAILABLE));
-    }
-    this.pendingPickleHandoffs.clear();
     this.pickleBridgeRequests.rejectAll(APP_PICKLE_HANDOFF_UNAVAILABLE);
     for (const pending of this.pendingPickleCreations.values()) {
       clearTimeout(pending.timer);
@@ -500,10 +481,6 @@ export class AgentdServer {
       const lostCapabilities = this.appCapabilities.get(ws);
       this.appCapabilities.delete(ws);
       this.clientProfiles.delete(ws);
-      // Pickle handoffs are intentionally NOT rejected on socket close: the app
-      // may be mid-creation across a transient ws drop, and its completion send
-      // waits for reconnect and arrives on the new socket (matched by requestId).
-      // The per-request timeout timer still bounds a recipient that never returns.
       this.pickleBridgeRequests.rejectForApp(ws, APP_PICKLE_HANDOFF_UNAVAILABLE);
       // A creation the lost holder was asked for cannot be answered: the Host's link starts over, and it does not know this request.
       for (const [requestId, pending] of this.pendingPickleCreations) {
@@ -747,7 +724,6 @@ export class AgentdServer {
         });
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });
       },
-      completePickleHandoff: (cmd) => this.completePendingPickleHandoff(cmd),
       completePickleCreation: (cmd) => this.completePendingPickleCreation(ws, cmd),
       registerAppCapabilities: (cmd) => this.registerAppCapabilities(ws, cmd.capabilities, cmd.id, cmd.profile),
       ...settingsCommandHandlers({ socket: ws, settingsControl: this.settingsControl, coreSettings: this.coreSettings, send: (socket, event) => { this.send(socket, event); } }),
@@ -1014,22 +990,6 @@ export class AgentdServer {
       if (this.appCapabilities.get(client)?.has(capability)) return client;
     }
     return undefined;
-  }
-
-  private completePendingPickleHandoff(command: Extract<ReturnType<typeof parseCommand>, { type: "completePickleHandoff" }>): void {
-    const pending = this.pendingPickleHandoffs.get(command.requestId);
-    if (!pending) throw new Error(`Unknown Pickle handoff request: ${command.requestId}`);
-    this.pendingPickleHandoffs.delete(command.requestId);
-    clearTimeout(pending.timer);
-    if (command.errorMessage) {
-      pending.reject(new Error(command.errorMessage));
-      return;
-    }
-    if (!command.sessionId) {
-      pending.reject(new Error(`Missing sessionId for Pickle handoff request: ${command.requestId}`));
-      return;
-    }
-    pending.resolve({ sessionId: command.sessionId, title: command.title ?? command.sessionId, cwd: command.cwd });
   }
 
   private requirePickleBridgeClient(ws: WebSocket): void {

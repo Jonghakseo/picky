@@ -24,7 +24,6 @@ export type PickyClientProfile = (typeof PICKY_CLIENT_PROFILES)[number];
  * Used to infer the profile of a client that predates the `profile` field.
  */
 export const DESKTOP_BRIDGE_CAPABILITIES: readonly string[] = [
-  "pickleHandoff",
   "pickleBridge",
   "externalEntry",
   "pushToTalkControl",

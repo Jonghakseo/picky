@@ -650,8 +650,6 @@ private extension PickyEventEnvelope {
             return "type=pointerOverlayRequested id=\(id) request=\(request.id) screen=\(request.screenId ?? "primary")"
         case .annotationOverlayRequested(let request):
             return "type=annotationOverlayRequested id=\(id) request=\(request.id) mode=\(request.mode.rawValue) annotations=\(request.annotations.count)"
-        case .pickleHandoffRequested(let request):
-            return "type=pickleHandoffRequested id=\(id) request=\(request.requestId) context=\(request.context.id) titleChars=\(request.title?.count ?? 0) empty=\(request.isEmpty) cwd=\(request.cwd)"
         case .pickleBridgeRequested(let request):
             return "type=pickleBridgeRequested id=\(id) request=\(request.requestId) operation=\(request.operation.rawValue) session=\(request.sessionId ?? "none")"
         case .externalEntryRequested(let request):

@@ -214,14 +214,10 @@ struct PickyHostIntegrationTests {
             stdoutLineObserver: { recorder.record($0) }
         )
         let hostClient = PickyHostClient(configuration: PickyHostClient.Configuration(token: token))
-        // The production stack: one client to the Host's session endpoint under the router, a pool that
-        // asks the Host for children, and the view model the HUD uses, over isolated stores.
+        // The production stack: one client to the Host's session endpoint under the router, a releaser that
+        // asks the Host to stop children, and the view model the HUD uses, over isolated stores.
         let agentClient = WebSocketPickyAgentClient(configuration: .init(port: configuredPort, token: token))
-        let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: appSupportRoot),
-            factory: PickyHostChildSpawner(client: hostClient)
-        )
-        let router = PickyAgentClientRouter(primaryClient: agentClient, pool: pool, supportsSessionProjectionV2: true)
+        let router = PickyAgentClientRouter(primaryClient: agentClient, childReleaser: PickyHostChildReleaser(client: hostClient), supportsSessionProjectionV2: true)
         let storage = PickyRegistrySessionProjectionStorage()
         let viewModel = PickySessionListViewModel(
             client: router,
@@ -306,14 +302,13 @@ struct PickyHostIntegrationTests {
         // 5. Releasing the child stops that daemon only: the connection and the card stay.
         router.releaseChild(sessionId: sessionID)
         try await waitUntil("the child process is gone", timeout: 30) { !HostIntegrationSupport.isAlive(childPid) }
-        // The Host, not the app's pool, says what still runs.
+        // The Host says what still runs: the app keeps no list of children.
         var stillListed = try await hostClient.listPickleDaemons().children
         for _ in 0..<100 where !stillListed.isEmpty {
             try await Task.sleep(nanoseconds: 100_000_000)
             stillListed = try await hostClient.listPickleDaemons().children
         }
         #expect(stillListed.isEmpty, "the Host lists no child after the release")
-        #expect(pool.endpoint(for: sessionID) == nil)
         #expect(HostIntegrationSupport.isAlive(primaryPid))
         #expect(viewModel.sessions.contains { $0.id == sessionID } || viewModel.archivedSessions.contains { $0.id == sessionID })
 
@@ -344,9 +339,8 @@ struct PickyHostIntegrationTests {
         let secondChildPid = try #require(respawnedProcesses.children[sessionID])
         #expect(secondChildPid != childPid)
         #expect(HostIntegrationSupport.isAlive(secondChildPid))
-        #expect(pool.endpoint(for: sessionID) == nil, "the app's pool did not spawn this child")
 
-        // 7. Releasing that child through the app ends it too, although the pool never saw it start.
+        // 7. Releasing that child through the app ends it too: the Host started it, and the app asks the Host.
         router.releaseChild(sessionId: sessionID)
         try await waitUntil("the respawned child process is gone", timeout: 30) { !HostIntegrationSupport.isAlive(secondChildPid) }
         #expect(HostIntegrationSupport.isAlive(primaryPid))

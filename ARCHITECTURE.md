@@ -118,7 +118,7 @@ Picky/
   PickyAgentClient.swift                 client protocol + WebSocket/stub pieces (deferred split)
   PickyAgentClientRouter.swift           per-Pickle daemon client routing
   PickyAgentDaemonLauncher.swift         child-process daemon launch/stop
-  PickyAgentDaemonPool.swift             per-Pickle daemon pool and ownership
+  PickyHostChildReleaser.swift           asks the Host to release a Pickle's child daemon
   PickyAdvancedContext.swift             browser/window/selection providers
   BuddyDictationManager.swift            audio capture + transcription lifecycle
   PickySessionViewModel.swift            HUD session state facade (deferred rename/split)

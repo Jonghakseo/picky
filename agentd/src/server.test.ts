@@ -1886,83 +1886,6 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
-  it("rejects an app-owned Pickle handoff when no app client is connected", async () => {
-    await expect(server.requestPickleHandoffFromApp({ context: context("app handoff"), title: "App Handoff", instructions: "Do it", cwd: "/tmp/product" })).rejects.toThrow(/handoff unavailable/);
-  });
-
-  it("requests an app-owned Pickle handoff only from a capable app client and resolves from completion command", async () => {
-    const ignored = await connectWithHello();
-    const { ws } = await connectWithHello();
-    ws.send(JSON.stringify({ id: "cmd-register", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleHandoff", "pickleBridge"] }));
-    await waitForRegisteredCapability("pickleHandoff");
-    const pending = server.requestPickleHandoffFromApp({ context: context("app handoff"), title: "App Handoff", instructions: "Do it", cwd: "/tmp/product" });
-    const request = await nextEvent(ws);
-    expect(request.type).toBe("pickleHandoffRequested");
-    if (request.type !== "pickleHandoffRequested") throw new Error("expected handoff request");
-    expect(request.title).toBe("App Handoff");
-    expect(request.cwd).toBe("/tmp/product");
-
-    ws.send(JSON.stringify({ id: "cmd-complete-handoff", protocolVersion: PROTOCOL_VERSION, type: "completePickleHandoff", requestId: request.requestId, sessionId: "session-child", title: "App Handoff", cwd: "/tmp/product" }));
-
-    await expect(pending).resolves.toEqual({ sessionId: "session-child", title: "App Handoff", cwd: "/tmp/product" });
-    await expect(nextEventWithin(ignored.ws, 50)).resolves.toBeUndefined();
-    ws.close();
-    ignored.ws.close();
-  });
-
-  it("rejects app Pickle handoff when connected clients have not registered capability", async () => {
-    const { ws } = await connectWithHello();
-    await expect(server.requestPickleHandoffFromApp({ context: context("app handoff"), title: "App Handoff", instructions: "Do it", cwd: "/tmp/product" })).rejects.toThrow(/handoff unavailable/);
-    ws.close();
-  });
-
-  it("resolves a pending app Pickle handoff completed after its recipient reconnects", async () => {
-    const { ws } = await connectWithHello();
-    ws.send(JSON.stringify({ id: "cmd-register-handoff-reconnect", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleHandoff"] }));
-    await waitForRegisteredCapability("pickleHandoff");
-
-    const pending = server.requestPickleHandoffFromApp({ context: context("app handoff"), title: "App Handoff", instructions: "Do it", cwd: "/tmp/product" }, 5_000);
-    const request = await waitForEvent(ws, "pickleHandoffRequested");
-    if (request.type !== "pickleHandoffRequested") throw new Error("expected handoff request");
-    ws.close();
-    await sleep(50);
-
-    const { ws: reconnected } = await connectWithHello();
-    reconnected.send(JSON.stringify({ id: "cmd-complete-handoff-reconnect", protocolVersion: PROTOCOL_VERSION, type: "completePickleHandoff", requestId: request.requestId, sessionId: "session-child", title: "App Handoff", cwd: "/tmp/product" }));
-
-    await expect(pending).resolves.toEqual({ sessionId: "session-child", title: "App Handoff", cwd: "/tmp/product" });
-    reconnected.close();
-  });
-
-  it("times out a pending app Pickle handoff whose recipient disconnects and never completes", async () => {
-    const { ws } = await connectWithHello();
-    ws.send(JSON.stringify({ id: "cmd-register-handoff-timeout", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleHandoff"] }));
-    await waitForRegisteredCapability("pickleHandoff");
-
-    const pending = server.requestPickleHandoffFromApp({ context: context("app handoff"), title: "App Handoff", instructions: "Do it", cwd: "/tmp/product" }, 200);
-    await waitForEvent(ws, "pickleHandoffRequested");
-    ws.close();
-
-    await expect(pending).rejects.toThrow(/timed out/);
-  });
-
-  it("keeps a pending app Pickle handoff alive when another client disconnects", async () => {
-    const { ws: appWs } = await connectWithHello();
-    appWs.send(JSON.stringify({ id: "cmd-register-handoff-primary", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleHandoff"] }));
-    await waitForRegisteredCapability("pickleHandoff");
-    const { ws: otherWs } = await connectWithHello();
-
-    const pending = server.requestPickleHandoffFromApp({ context: context("app handoff"), title: "App Handoff", instructions: "Do it", cwd: "/tmp/product" });
-    const request = await waitForEvent(appWs, "pickleHandoffRequested");
-    if (request.type !== "pickleHandoffRequested") throw new Error("expected handoff request");
-    otherWs.close();
-    await sleep(50);
-    appWs.send(JSON.stringify({ id: "cmd-complete-handoff-primary", protocolVersion: PROTOCOL_VERSION, type: "completePickleHandoff", requestId: request.requestId, sessionId: "session-child", title: "App Handoff", cwd: "/tmp/product" }));
-
-    await expect(pending).resolves.toEqual({ sessionId: "session-child", title: "App Handoff", cwd: "/tmp/product" });
-    appWs.close();
-  });
-
   it("routes external push-to-talk control through a capable app client and acks the CLI", async () => {
     const ignored = await connectWithHello();
     const app = await connectWithHello();
@@ -2157,16 +2080,17 @@ describe("AgentdServer", () => {
     await expect(outcome).resolves.toMatchObject({ code: "APP_SETTINGS_CONTROL_UNAVAILABLE" });
   });
 
-  it("closes the main-agent CLI route to Pickle creation and never asks the app to create one", async () => {
+  it("closes the main-agent CLI route to Pickle creation and never asks anyone to create one", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({
       id: "cmd-register-main-cli-handoff",
       protocolVersion: PROTOCOL_VERSION,
       type: "registerAppCapabilities",
-      capabilities: ["pickleHandoff", "externalEntry"],
+      capabilities: ["externalEntry"],
     }));
-    await waitForRegisteredCapability("pickleHandoff");
+    await waitForRegisteredCapability("externalEntry");
     trackEvents(app.ws);
+    const host = await withCreationHost();
     vi.spyOn(supervisor, "currentMainContext").mockReturnValue(context("delegate from main context"));
 
     const cli = await connectWithHello();
@@ -2184,7 +2108,8 @@ describe("AgentdServer", () => {
     expect(ack).toMatchObject({ commandId: "cmd-main-cli-create", kind: "createPickle", errorMessage: expect.stringContaining("pickle_delegation") });
     expect(ack).not.toHaveProperty("sessionId");
     await sleep(50);
-    expect(eventBuffers.get(app.ws)?.some((event) => event.type === "pickleHandoffRequested" || event.type === "externalEntryAccepted")).toBe(false);
+    expect(eventBuffers.get(app.ws)?.some((event) => event.type === "externalEntryAccepted")).toBe(false);
+    expect(host.requests).toEqual([]);
     app.ws.close();
     cli.ws.close();
   });
@@ -2201,21 +2126,15 @@ describe("AgentdServer", () => {
     app.ws.close();
   });
 
-  it("asks the app for a blank Pickle without sending a title or instructions", async () => {
-    const { ws } = await connectWithHello();
-    ws.send(JSON.stringify({ id: "cmd-register-empty-handoff", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleHandoff"] }));
-    await waitForRegisteredCapability("pickleHandoff");
+  it("asks the Host for a blank Pickle without a title or instructions, and resolves with what the Host reports", async () => {
+    const host = await withCreationHost({ answer: async () => ({ sessionId: "session-empty", title: "Untitled", cwd: "/tmp/product" }) });
 
-    const pending = server.requestPickleHandoffFromApp({ context: context("empty"), empty: true, cwd: "/tmp/product" });
-    const request = await waitForEvent(ws, "pickleHandoffRequested");
-    if (request.type !== "pickleHandoffRequested") throw new Error("expected handoff request");
-    expect(request).toMatchObject({ empty: true, cwd: "/tmp/product" });
-    expect(request).not.toHaveProperty("title");
-    expect(request).not.toHaveProperty("instructions");
+    const created = await server.requestPickleCreation({ context: context("empty"), empty: true, cwd: "/tmp/product" });
 
-    ws.send(JSON.stringify({ id: "cmd-complete-empty-handoff", protocolVersion: PROTOCOL_VERSION, type: "completePickleHandoff", requestId: request.requestId, sessionId: "session-empty", cwd: "/tmp/product" }));
-    await expect(pending).resolves.toMatchObject({ sessionId: "session-empty" });
-    ws.close();
+    expect(created).toEqual({ sessionId: "session-empty", title: "Untitled", cwd: "/tmp/product" });
+    expect(host.requests).toMatchObject([{ empty: true, cwd: "/tmp/product", notifyMainOnCompletion: false, notifyMacOSOnCompletion: false }]);
+    expect(host.requests[0]).not.toHaveProperty("title");
+    expect(host.requests[0]).not.toHaveProperty("instructions");
   });
 
   it("requests child-aware Pickle bridge operations from a capable app client", async () => {
@@ -3171,7 +3090,7 @@ async function registerV2(ws: WebSocket, id: string): Promise<void> {
 }
 
 /** The capability set Picky.app registers today, which the daemon classifies as the desktop profile. */
-const PICKY_APP_CAPABILITIES = ["pickleHandoff", "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl"];
+const PICKY_APP_CAPABILITIES = ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl"];
 
 async function registerDesktopApp(
   ws: WebSocket,

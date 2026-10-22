@@ -3,17 +3,16 @@
 //  Picky
 //
 //  Serializes the per-session operations the app itself starts that must never
-//  interleave for one session id: spawning its child daemon, deleting it, and
-//  renaming a Pickle.
+//  interleave for one session id: deleting it and renaming a Pickle.
 //
 //  The Host and the daemon that holds a session's write lease order what reaches
-//  the session's files. This gate orders what the app sends. A spawn or a delete
-//  that starts while a rename is in flight could resurrect or revive state the
-//  rename was based on, and a rename whose outcome is unknown (the owner never
-//  answered) must not be followed by another operation on that session. The gate
-//  refuses the second operation outright instead of queueing it: a rename that
-//  silently waits behind a spawn would report success against an owner that has
-//  changed underneath it.
+//  the session's files (the Host also orders a new Pickle's creation against every
+//  other command for it). This gate orders what the app sends. A delete that starts
+//  while a rename is in flight could resurrect or revive state the rename was based
+//  on, and a rename whose outcome is unknown (the owner never answered) must not be
+//  followed by another operation on that session. The gate refuses the second
+//  operation outright instead of queueing it: a rename that silently waits behind a
+//  delete would report success against an owner that has changed underneath it.
 //
 
 import Foundation
@@ -21,7 +20,6 @@ import Foundation
 @MainActor
 final class PickySessionExclusiveOperationGate {
     enum Operation: String, Equatable {
-        case spawnChild
         case delete
         case rename
     }

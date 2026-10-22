@@ -53,7 +53,9 @@ export class FakeTopology implements SessionTopology {
 
   noteProjectionFrame(_daemon: DaemonId, _sessionId: string): void {}
 
-  noteReleaseAcknowledged(_sessionId: string, _generation: number): void {}
+  noteReleaseCommitSent(_sessionId: string, _generation: number): void {}
+
+  noteReleaseCommitEnded(_sessionId: string, _generation: number): void {}
 
   commandHoldExpired(sessionId: string): void {
     this.expiredHolds.push(sessionId);

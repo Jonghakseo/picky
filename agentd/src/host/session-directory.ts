@@ -41,8 +41,13 @@ export interface SessionTopology {
    * session; the primary's first one after it took the lease back means it reports the session again.
    */
   noteProjectionFrame(daemon: DaemonId, sessionId: string): void;
-  /** The child acknowledged `commitRuntimeRelease`: it is exiting by itself. */
-  noteReleaseAcknowledged(sessionId: string, generation: number): void;
+  /**
+   * The Host forwarded `commitRuntimeRelease` to the child. From now on the child is leaving: it disposes its runtime, then
+   * acks and exits, and refuses commands meanwhile, so no command for the session is placed on it.
+   */
+  noteReleaseCommitSent(sessionId: string, generation: number): void;
+  /** A commit ended without the child leaving (it rejected the commit, its link dropped, or the Host stopped tracking it): the child takes commands again. */
+  noteReleaseCommitEnded(sessionId: string, generation: number): void;
   /** A command held for this session ran out of time waiting for its child. */
   commandHoldExpired(sessionId: string): void;
   /** A daemon acknowledged the deletion of this session: no child is started for it again. */

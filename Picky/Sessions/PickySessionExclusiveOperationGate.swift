@@ -2,16 +2,18 @@
 //  PickySessionExclusiveOperationGate.swift
 //  Picky
 //
-//  Serializes the per-session operations that must never interleave for one
-//  session id: spawning its child daemon, deleting it, and renaming a Pickle
-//  whose daemon is already gone.
+//  Serializes the per-session operations the app itself starts that must never
+//  interleave for one session id: spawning its child daemon, deleting it, and
+//  renaming a Pickle.
 //
-//  The offline rename is the reason this exists. It asks the primary daemon to
-//  rewrite stored metadata for a session no live daemon owns, so a child spawn
-//  or a delete starting mid-write could resurrect or revive state the write was
-//  based on. The gate refuses the second operation outright instead of queueing
-//  it: a rename that silently waits behind a spawn would report success against
-//  an owner that has changed underneath it.
+//  The Host and the daemon that holds a session's write lease order what reaches
+//  the session's files. This gate orders what the app sends. A spawn or a delete
+//  that starts while a rename is in flight could resurrect or revive state the
+//  rename was based on, and a rename whose outcome is unknown (the owner never
+//  answered) must not be followed by another operation on that session. The gate
+//  refuses the second operation outright instead of queueing it: a rename that
+//  silently waits behind a spawn would report success against an owner that has
+//  changed underneath it.
 //
 
 import Foundation
@@ -21,7 +23,7 @@ final class PickySessionExclusiveOperationGate {
     enum Operation: String, Equatable {
         case spawnChild
         case delete
-        case offlineRename
+        case rename
     }
 
     private var active: [String: Operation] = [:]

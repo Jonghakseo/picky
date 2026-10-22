@@ -3244,6 +3244,37 @@ struct PickySessionViewModelTests {
         #expect(releaser.releasedSessionIDs.isEmpty)
     }
 
+    /// The release decision is made when the undo window expires, not when the archive was requested: a Pickle
+    /// that started running again during the window keeps its child.
+    @Test func archiveKeepsTheChildOfAPickleThatStartedRunningDuringTheUndoWindow() async throws {
+        let client = FakePickyAgentClient()
+        let archiveStore = FakeArchiveStore()
+        let releaser = FakeChildSessionReleaser()
+        let viewModel = PickySessionListViewModel(
+            client: client,
+            notificationCenter: PickyNoopNotificationCenter(),
+            archiveStore: archiveStore,
+            childSessionReleaser: releaser,
+            archiveCommitDelayNanoseconds: 150_000_000
+        )
+        viewModel.start()
+        client.emit(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed"))))
+        try await settle()
+
+        viewModel.archive(sessionID: "pickle-1")
+        client.emit(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(
+            id: "pickle-1",
+            title: "Pickle",
+            status: "running",
+            updatedAt: "2026-05-01T00:00:05.000Z"
+        ))))
+
+        // Past the 150ms commit delay, so the commit really ran and chose not to release.
+        try await settle()
+        try await settle()
+        #expect(releaser.releasedSessionIDs.isEmpty)
+    }
+
     @Test func archiveReleasesRunningChildWhenItCompletesAfterUndoWindowExpires() async throws {
         let client = FakePickyAgentClient()
         let archiveStore = FakeArchiveStore()

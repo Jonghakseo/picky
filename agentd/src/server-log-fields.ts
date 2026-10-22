@@ -43,7 +43,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, afterSequence: command.afterSequence, limit: command.limit };
     case "whoami": case "validateCliCaller":
       return { commandId: command.id, type: command.type, sessionId: command.callerContext.sessionId };
-    case "renamePickle": case "renameSession": case "renameStoredPickle":
+    case "renamePickle": case "renameSession":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, titleChars: command.title.length };
     case "completePickleBridgeRequest":
       return { commandId: command.id, type: command.type, requestId: command.requestId, sessions: command.sessions?.length, sessionId: command.session?.id, delivered: command.delivered === undefined ? undefined : command.delivered ? 1 : 0, errorChars: command.errorMessage?.length };

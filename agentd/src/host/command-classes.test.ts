@@ -16,7 +16,7 @@ describe("command classes", () => {
   it("classifies every command that names a session, and nothing else", () => {
     const named = protocolCommands().filter((command) => command.hasSessionId).map((command) => command.type).sort();
     expect(Object.keys(SESSION_COMMAND_CLASSES).sort()).toEqual(named);
-    // The table is exactly the routing table's keys: 44 owner-routed commands first, then the primary-routed ones.
+    // The table is exactly the routing table's keys: 43 owner-routed commands first, then the primary-routed ones.
     expect(Object.keys(SESSION_COMMAND_CLASSES).sort()).toEqual(Object.keys(SESSION_COMMAND_ROUTES).sort());
   });
 
@@ -30,11 +30,11 @@ describe("command classes", () => {
     for (const type of Object.keys(SESSION_COMMAND_CLASSES) as SessionCommandType[]) expect(classAgreesWithRoute(type), type).toBe(true);
   });
 
-  it("covers the 44 owner-routed commands (43 with a session id and the nested asyncTaskCommand) and the 9 primary-routed session commands, plus the 2 lease commands", () => {
+  it("covers the 43 owner-routed commands (42 with a session id and the nested asyncTaskCommand) and the 9 primary-routed session commands, plus the 2 lease commands", () => {
     const owner = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "owner").map(([type]) => type);
     const primary = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "primary").map(([type]) => type);
-    // `duplicatePickleSession` left the owner list (the primary builds the copy) and `renameStoredPickle` joined it (the holder renames live).
-    expect(owner).toHaveLength(43);
+    // `duplicatePickleSession` left the owner list (the primary builds the copy).
+    expect(owner).toHaveLength(42);
     expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(1);
     expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(9);
     expect(primary.filter((type) => HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(2);

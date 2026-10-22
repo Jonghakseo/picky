@@ -826,11 +826,6 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   renamePickleSession(sessionId: string, title: string, validateCaller?: () => void): Promise<PickyAgentSession> { return this.sessionRename.renameOwnedSession(sessionId, title, validateCaller); }
-  /** `renameStoredPickle`: the daemon holding the session's write lease renames it live; a lease holder always has the session in memory. */
-  async renameStoredPickleSession(sessionId: string, title: string): Promise<PickyAgentSession> {
-    if (!this.sessions.has(sessionId)) throw new Error(`Stored Pickle not found: ${sessionId}`);
-    return this.sessionRename.renameLiveSession(sessionId, title);
-  }
   async setNotifyMainOnCompletion(sessionId: string, enabled: boolean): Promise<PickyAgentSession> {
     if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
     await this.patch(sessionId, { notifyMainOnCompletion: enabled });

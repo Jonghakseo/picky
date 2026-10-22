@@ -839,7 +839,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("validateCliCaller"), callerContext: PickyCliCallerContextSchema }),
   CommandBaseSchema.extend({ type: z.literal("renamePickle"), sessionId: z.string().min(1), title: PickyRenameTitleSchema, callerContext: PickyCliCallerContextSchema.optional() }),
   CommandBaseSchema.extend({ type: z.literal("renameSession"), sessionId: z.string().min(1), title: PickyRenameTitleSchema, callerContext: PickyCliCallerContextSchema.optional() }),
-  CommandBaseSchema.extend({ type: z.literal("renameStoredPickle"), sessionId: z.string().min(1), title: PickyRenameTitleSchema }),
   CommandBaseSchema.extend({ type: z.literal("setNotifyMainOnCompletion"), sessionId: z.string(), enabled: z.boolean() }),
   CommandBaseSchema.extend({ type: z.literal("setNotifyMacOSOnCompletion"), sessionId: z.string(), enabled: z.boolean() }),
   // The user looked at the session: clears its unread mark on the owning daemon.

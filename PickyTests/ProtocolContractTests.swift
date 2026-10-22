@@ -553,12 +553,6 @@ struct ProtocolContractTests {
         // The app-owned live rename carries no identity of its own.
         #expect(renameSession.callerContext == nil)
 
-        let renameStored = try command("rename-stored-pickle.request.json")
-        #expect(renameStored.type == .renameStoredPickle)
-        #expect(renameStored.sessionId == "session-001")
-        #expect(renameStored.title == "Research results")
-        #expect(renameStored.callerContext == nil)
-
         // CLI-originated commands reach the app only as bridge requests, but
         // they share the command table, so they must still decode here.
         let whoami = try command("whoami.request.json")
@@ -570,7 +564,7 @@ struct ProtocolContractTests {
         #expect(renamePickle.callerContext?.generation == 1)
 
         // Re-encoding must preserve every field the daemon validates.
-        for envelope in [validate, renameSession, renameStored, whoami, renamePickle] {
+        for envelope in [validate, renameSession, whoami, renamePickle] {
             #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder().encode(envelope)) == envelope)
         }
     }

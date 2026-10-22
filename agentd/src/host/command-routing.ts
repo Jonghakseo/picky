@@ -73,8 +73,6 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   answerExtensionUi: owner,
   // Waits on the supervisor that has the session and its projection commits; the primary does not know a child's session.
   awaitPickleSessionTerminal: owner,
-  // The holder of the session's write lease renames it live (it has the session in memory); the primary no longer rewrites a child's stored file.
-  renameStoredPickle: owner,
 
   completePickleHandoff: primary("answers a request the primary raised (routed by requestId); its sessionId is the new Pickle's, which has no owner yet"),
   notifyMainOfPickleCompletion: primary("delivered to the primary's main agent; sessionId names the finished child Pickle"),

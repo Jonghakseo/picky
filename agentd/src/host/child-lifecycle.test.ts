@@ -760,7 +760,7 @@ describe("every way a handover can fail ends with the lease back or the session 
 });
 
 describe("a record command", () => {
-  it.each(["markSessionRead", "renameSession", "renameStoredPickle", "setNotifyMainOnCompletion", "getSessionGitSummary", "getSessionDiff", "getAsyncControlContext", "awaitPickleSessionTerminal", "getSessionProjectionSnapshot", "abort", "answerExtensionUi"])("%s goes to the primary while it holds the lease and starts no child", async (type) => {
+  it.each(["markSessionRead", "renameSession", "setNotifyMainOnCompletion", "getSessionGitSummary", "getSessionDiff", "getAsyncControlContext", "awaitPickleSessionTerminal", "getSessionProjectionSnapshot", "abort", "answerExtensionUi"])("%s goes to the primary while it holds the lease and starts no child", async (type) => {
     const world = new World();
     const { send } = world.connect();
     world.seed("c1");
@@ -800,7 +800,7 @@ describe("a record command", () => {
     send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
     await world.quiesce();
     expect(world.supervisor.childState("c1")?.phase).toBe("starting");
-    send(command("rename", "renameStoredPickle", { sessionId: "c1", title: "A" }));
+    send(command("rename", "renameSession", { sessionId: "c1", title: "A" }));
     await world.quiesce();
     expect(world.primaryArrivals).toEqual([]);
 

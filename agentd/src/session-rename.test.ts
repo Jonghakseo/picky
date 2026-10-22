@@ -267,7 +267,7 @@ describe("Pickle rename while the owning daemon is gone", () => {
     const path = await seedScopedChildSession(dir, id);
     const { supervisor } = await makeSupervisor(dir);
 
-    const renamed = await supervisor.renameStoredPickleSession(id, "보관 피클 새 이름");
+    const renamed = await supervisor.renamePickleSession(id, "보관 피클 새 이름");
 
     expect(renamed.title).toBe("보관 피클 새 이름");
     expect(renamed.titleOrigin).toBe("user");
@@ -334,7 +334,7 @@ describe("Pickle rename while the owning daemon is gone", () => {
     const metaEvents: PickyAgentSession[] = [];
     supervisor.on("sessionMeta", (session: PickyAgentSession) => metaEvents.push(session));
 
-    await supervisor.renameStoredPickleSession(id, "재접속 후에도 보이는 이름");
+    await supervisor.renamePickleSession(id, "재접속 후에도 보이는 이름");
 
     expect(metaEvents.at(-1)?.title).toBe("재접속 후에도 보이는 이름");
     expect(supervisor.get(id)?.title).toBe("재접속 후에도 보이는 이름");
@@ -350,7 +350,7 @@ describe("Pickle rename while the owning daemon is gone", () => {
     const { supervisor } = await makeSupervisor(dir);
     const pickle = await createPickle(supervisor);
 
-    await supervisor.renameStoredPickleSession(pickle.id, "새 이름");
+    await supervisor.renamePickleSession(pickle.id, "새 이름");
     expect(supervisor.get(pickle.id)?.title).toBe("새 이름");
   });
 
@@ -358,7 +358,7 @@ describe("Pickle rename while the owning daemon is gone", () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-rename-offline-missing-"));
     const { supervisor } = await makeSupervisor(dir);
 
-    await expect(supervisor.renameStoredPickleSession("session-unknown", "이름")).rejects.toThrow("Stored Pickle not found: session-unknown");
+    await expect(supervisor.renamePickleSession("session-unknown", "이름")).rejects.toThrow("Unknown Pickle: session-unknown");
   });
 
   it("rejects an invalid name before touching storage", async () => {
@@ -367,7 +367,7 @@ describe("Pickle rename while the owning daemon is gone", () => {
     const path = await seedScopedChildSession(dir, id);
     const { supervisor } = await makeSupervisor(dir);
 
-    await expect(supervisor.renameStoredPickleSession(id, "  ")).rejects.toThrow(/1 to 200 Unicode characters/);
+    await expect(supervisor.renamePickleSession(id, "  ")).rejects.toThrow(/1 to 200 Unicode characters/);
     expect(JSON.parse(await readFile(path, "utf8")).title).toBe("Pi가 지은 이름");
   });
 });

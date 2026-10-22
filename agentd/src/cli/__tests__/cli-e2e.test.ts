@@ -288,7 +288,7 @@ describe("picky CLI against a real agentd server", () => {
       if (event.type === "error") errors.push(event);
     });
     await once(socket, "open");
-    sendAppCommand(socket, { type: "renameStoredPickle", sessionId: "not-owned", title: "Do not write" });
+    sendAppCommand(socket, { type: "renameSession", sessionId: "not-owned", title: "Do not write" });
     await waitUntil(() => errors.length > 0);
     expect(errors[0].message).toContain("app owner connection");
     expect(await new SessionStore(appSupportDir).loadReadOnly("not-owned")).toBeUndefined();

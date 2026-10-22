@@ -38,7 +38,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// The name predates the Host: nothing here is the primary daemon any more.
     let primaryClient: PickyAgentClient
     let childReleaser: any PickyChildDaemonReleasing
-    let permanentDeletionAcknowledgementTimeout: TimeInterval
     /// The router may advertise the v2 socket dialect only when its consumer
     /// is wired to the registry-backed projection storage.
     private let supportsSessionProjectionV2: Bool
@@ -66,7 +65,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     private var pendingFanoutHandlers: [String: (Int) -> Void] = [:]
     /// Keeps a child spawn, a delete, and a rename write from overlapping on
     /// one session id.
-    let sessionOperationGate = PickySessionExclusiveOperationGate()
     /// Per-command resolution callbacks keyed by `PickyCommandEnvelope.id`.
     /// Populated by `sendAwaitingError`; invoked by the event forwarder when
     /// the daemon emits a `type="error"` (rejection, non-nil argument) or
@@ -177,10 +175,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// Applies main-agent group mutations through the app-owned dock layout source of truth.
     var dockGroupsManager: ((PickyDockGroupManagementRequest) async throws -> [PickyDockGroupPayload])?
 
-    /// Finalizes local deletion state after the owning child daemon has acknowledged
-    /// durable deletion. The handler must not send another delete command.
-    var pickleDeletionCleanupHandler: ((String) async throws -> Void)?
-
     /// Test-only observation hook for router acceptance. Production completion
     /// application must use the ordered `events` stream below, never this hook.
     var onSessionProjectionBootstrapCompletion: ((_ removedSessionIDs: Set<String>) -> Void)?
@@ -191,7 +185,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     init(
         primaryClient: PickyAgentClient,
         childReleaser: any PickyChildDaemonReleasing,
-        permanentDeletionAcknowledgementTimeout: TimeInterval = 30,
         supportsSessionProjectionV2: Bool = false,
         capabilityRegistrationTimeoutNanoseconds: UInt64 = 10_000_000_000,
         capabilityRegistrationRetryBackoffNanoseconds: UInt64 = 1_000_000_000,
@@ -204,7 +197,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         self.primaryClient = primaryClient
         self.childReleaser = childReleaser
         self.broadcastFanoutTimeout = broadcastFanoutTimeout
-        self.permanentDeletionAcknowledgementTimeout = permanentDeletionAcknowledgementTimeout
         self.supportsSessionProjectionV2 = supportsSessionProjectionV2
         cliSessions.host = self
     }
@@ -233,8 +225,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
 
     var asyncTaskControl: (any PickyAsyncTaskControlling)? { asyncOwnerControl }
 
-    func renamePickleTitle(sessionId: String, title: String, callerContext: PickyCliCallerContext?) async throws -> PickyAgentSession? {
-        try await cliSessions.renamePickleTitle(sessionId: sessionId, title: title, callerContext: callerContext)
+    func renamePickleTitle(sessionId: String, title: String) async throws -> PickyAgentSession? {
+        try await cliSessions.renamePickleTitle(sessionId: sessionId, title: title)
     }
 
     func send(_ command: PickyCommandEnvelope) async throws {
@@ -348,16 +340,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         timeout: TimeInterval = 1.0,
         requireAcknowledgement: Bool = false
     ) async throws -> PickyErrorEvent? {
-        if command.type == .deleteSession {
-            guard let sessionId = command.sessionId else {
-                return try await asyncOwnerControl.sendDeletion(command, timeout: timeout)
-            }
-            // Deleting a session while the primary is rewriting its stored
-            // metadata would race two writers for the same record.
-            return try await sessionOperationGate.run(.delete, sessionID: sessionId) {
-                try await asyncOwnerControl.sendDeletion(command, timeout: timeout)
-            }
-        }
+        if command.type == .deleteSession { return try await asyncOwnerControl.sendDeletion(command, timeout: timeout) }
         return try await sendAwaitingError(command, timeout: timeout, requireAcknowledgement: requireAcknowledgement, on: nil)
     }
 
@@ -457,10 +440,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         Task { @MainActor in await releaser.releaseChild(sessionId: sessionId) }
     }
 
-    func cachedPickleSessionSummaries() -> [PickyAgentSession] {
-        PickyPickleListProjectionPolicy.summaries(from: pickleSessionSummariesProvider?() ?? [])
-    }
-
     func pickleSessionSummary(id: String) -> PickyAgentSession? {
         pickleSessionSummariesProvider?().first { $0.id == id }
     }
@@ -469,7 +448,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// session identity crosses this boundary, so v2 state application stays
     /// entirely inside `PickyRegistrySessionProjectionStorage`.
     func sessionProjectionStorageDidChange() {
-        asyncOwnerControl.projectionDidChange()
         cliSessions.projectionDidChange()
     }
 

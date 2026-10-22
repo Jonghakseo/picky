@@ -254,7 +254,7 @@ struct PickySessionViewModelTests {
         try await viewModel.renameSession(sessionID: "session-1", title: "Research results")
 
         #expect(client.renameRequests == [
-            FakePickyRenameRequest(sessionId: "session-1", title: "Research results", callerContext: nil),
+            FakePickyRenameRequest(sessionId: "session-1", title: "Research results"),
         ])
         // Renaming is metadata: it must not enter the session's input path.
         #expect(client.sentCommands.isEmpty)
@@ -3244,6 +3244,29 @@ struct PickySessionViewModelTests {
 
         try await wait { releaser.releasedSessionIDs == ["pickle-1"] }
         #expect(releaser.releasedSessionIDs == ["pickle-1"])
+    }
+
+    /// The CLI (or a phone) archives a Pickle without this app's undo window: its projection says archived, the app made no intent
+    /// of its own, and the finished Pickle's child is released as soon as it arrives.
+    @Test func anArchiveAnotherClientMadeReleasesTheFinishedPicklesChildAtOnce() async throws {
+        let client = FakePickyAgentClient()
+        let releaser = FakeChildSessionReleaser()
+        let viewModel = PickySessionListViewModel(
+            client: client,
+            notificationCenter: PickyNoopNotificationCenter(),
+            archiveStore: FakeArchiveStore(),
+            childSessionReleaser: releaser,
+            archiveCommitDelayNanoseconds: 60_000_000_000
+        )
+        viewModel.start()
+        client.emit(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed"))))
+        try await settle()
+        #expect(releaser.releasedSessionIDs.isEmpty)
+
+        client.emit(.protocolEvent(.fixture(eventJSON: events.sessionSnapshot(id: "pickle-1", status: "completed", archived: true))))
+
+        try await wait { releaser.releasedSessionIDs == ["pickle-1"] }
+        #expect(viewModel.archivedSessions.map(\.id) == ["pickle-1"])
     }
 
     @Test func archiveKeepsRunningChildAfterUndoWindowExpires() async throws {

@@ -54,11 +54,6 @@ struct PickyPickleSessionUpdatedPayload: Decodable, Equatable {
 }
 
 enum PickyPickleBridgeOperation: String, Decodable, Equatable {
-    /// `picky pickle-rename`: persist a user-chosen display name through the
-    /// session's owning daemon.
-    case rename
-    case setArchived
-    case delete
     case manageGroups
     case notifyMainOfPickleCompletion
 }
@@ -89,9 +84,6 @@ struct PickyDockGroupManagementRequest: Equatable {
 struct PickyPickleBridgeRequest: Decodable, Equatable {
     let requestId: String
     let operation: PickyPickleBridgeOperation
-    /// Present for a `--self` rename. The app forwards
-    /// it unchanged to the owning daemon instead of trusting it locally.
-    let callerContext: PickyCliCallerContext?
     let sessionId: String?
     let text: String?
     let prompt: String?

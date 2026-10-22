@@ -612,24 +612,6 @@ struct ProtocolContractTests {
         #expect(legacyRevision == nil)
     }
 
-    @Test func decodesRenameBridgeRequestWithCallerContext() throws {
-        let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
-            $0.lastPathComponent == "pickle-rename-bridge.event.json"
-        })
-        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(
-            PickyEventEnvelope.self,
-            from: Data(contentsOf: url)
-        )
-        guard case .pickleBridgeRequested(let request) = envelope.event else {
-            Issue.record("Expected a Pickle bridge request")
-            return
-        }
-        #expect(request.operation == .rename)
-        #expect(request.sessionId == "session-001")
-        #expect(request.title == "Research results")
-        #expect(request.callerContext?.bindingId == "binding-001")
-        #expect(request.callerContext?.piSessionId == "pi-session-001")
-    }
 
     @Test func decodesUserTitleOriginOnSessionWire() throws {
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()

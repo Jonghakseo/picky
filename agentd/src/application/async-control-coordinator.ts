@@ -345,9 +345,9 @@ export class AsyncControlCoordinator {
     const preparedRecord = session.asyncControlJournal?.find((entry) => entry.result.requestId === `${requestId}:prepare`);
     const preparedCommand: Extract<AsyncTaskCommand, { type: "prepareSessionArchive" }> = preparedRecord ? JSON.parse(preparedRecord.fingerprint) : { ...this.commandContext(sessionId, `${requestId}:prepare`), type: "prepareSessionArchive", archiveIntentId: requestId, requireQuiescence: !mode };
     const prepared = await this.execute(preparedCommand);
-    if (prepared.outcome !== "settled") throw new Error(prepared.reason ?? prepared.outcome);
+    if (prepared.outcome !== "settled") throw new ControlFailure(prepared.outcome, prepared.reason ?? prepared.outcome);
     const result = await this.execute({ ...this.commandContext(sessionId, `${requestId}:execute`), workRevision: prepared.workRevision, controlGeneration: prepared.controlGeneration, type: "executeSessionArchive", archiveIntentId: requestId, preparationId: prepared.preparationId!, mode: mode ?? "continue", requireQuiescence: preparedCommand.requireQuiescence });
-    if (result.outcome !== "settled") throw new Error(result.reason ?? result.outcome);
+    if (result.outcome !== "settled") throw new ControlFailure(result.outcome, result.reason ?? result.outcome);
     return this.deps.read(sessionId);
   }
 

@@ -282,7 +282,7 @@ extension PickySessionListViewModel {
                 clearPendingArchiveIntent(sessionID: sessionID)
             }
             if archived { archiveStore.manuallyArchivedSessionIDs.insert(sessionID) }
-            else { archiveStore.manuallyArchivedSessionIDs.remove(sessionID) }
+            else { archiveStore.manuallyArchivedSessionIDs.remove(sessionID); archiveCoordinator.sessionRestored(sessionID: sessionID, client: client) }
             archiveStore.archivedSessionIDs = archiveStore.manuallyArchivedSessionIDs
         }
     }

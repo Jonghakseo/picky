@@ -207,14 +207,9 @@ private func makePickleBridgeRequestEvent(
     groupId: String? = nil,
     name: String? = nil,
     sessionIds: [String]? = nil,
-    archived: Bool? = nil,
-    callerContext: PickyCliCallerContext? = nil
+    archived: Bool? = nil
 ) throws -> PickyEventEnvelope {
     var fields = "\"operation\": \"\(operation)\""
-    if let callerContext {
-        let encoded = try JSONEncoder().encode(callerContext)
-        fields += ", \"callerContext\": \(String(decoding: encoded, as: UTF8.self))"
-    }
     if let sessionId { fields += ", \"sessionId\": \"\(sessionId)\"" }
     if let text { fields += ", \"text\": \"\(text)\"" }
     if let prompt { fields += ", \"prompt\": \"\(prompt)\"" }
@@ -1039,44 +1034,6 @@ struct PickyAgentClientRouterTests {
 
 
 
-    @Test func pickleBridgeRoutesV2ProjectionSessionsForArchiveCommands() async throws {
-        let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let pool = StubChildDaemonSpawner()
-        let session = PickyAgentSession(
-            id: "v2-command-pickle",
-            title: "V2 command",
-            status: .running,
-            cwd: "/tmp/v2",
-            createdAt: Date(),
-            updatedAt: Date(),
-            logs: [],
-            tools: [],
-            artifacts: [],
-            changedFiles: []
-        )
-        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
-        router.pickleSessionSummariesProvider = { [session] }
-        await router.connect()
-
-        primary.onSendInject = { command in
-            if command.type == .setSessionArchived {
-                primary.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-            }
-        }
-
-        for archived in [true, false] {
-            primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-                operation: "setArchived",
-                sessionId: session.id,
-                archived: archived
-            )))
-            try await waitUntil {
-                primary.sentCommands.contains { $0.type == .setSessionArchived && $0.sessionId == session.id && $0.archived == archived }
-                    && primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.delivered == true }
-            }
-        }
-    }
 
 
 
@@ -1116,44 +1073,6 @@ struct PickyAgentClientRouterTests {
         ))
     }
 
-    @Test func pickleBridgeRoutesArchiveAndDeleteThroughTheOwningClient() async throws {
-        let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let pool = StubChildDaemonSpawner()
-        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
-        var deletedSessionIDs: [String] = []
-        router.pickleDeletionCleanupHandler = { deletedSessionIDs.append($0) }
-        primary.onSendInject = { command in
-            if command.type == .deleteSession || command.type == .setSessionArchived {
-                primary.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-            }
-        }
-
-        await router.connect()
-        primary.emit(.protocolEvent(makeSessionUpdatedEvent(id: "pickle-manage")))
-        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "setArchived",
-            sessionId: "pickle-manage",
-            archived: true
-        )))
-        try await waitUntil {
-            primary.sentCommands.contains { $0.type == .setSessionArchived && $0.sessionId == "pickle-manage" && $0.archived == true }
-                && primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.delivered == true }
-        }
-
-        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "delete",
-            sessionId: "pickle-manage"
-        )))
-        try await waitUntil {
-            deletedSessionIDs == ["pickle-manage"]
-                && primary.sentCommands.contains { command in
-                    command.type == .completePickleBridgeRequest
-                        && command.delivered == true
-                        && command.sessions?.contains(where: { $0.id == "pickle-manage" }) == false
-                }
-        }
-    }
 
 
     @Test func explicitArchivedDeletionUsesExistingOwnerWithoutRespawningRetiredRuntime() async throws {
@@ -1175,149 +1094,11 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { setup.pool.endpoint(for: sessionID) == nil }
     }
 
-    @Test func pickleBridgeDoesNotFinalizeDeletionWhenChildRejectsIt() async throws {
-        let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let pool = StubChildDaemonSpawner()
-        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
-        var deletedSessionIDs: [String] = []
-        router.pickleDeletionCleanupHandler = { deletedSessionIDs.append($0) }
-        primary.onSendInject = { command in
-            if command.type == .deleteSession {
-                primary.emit(.protocolEvent(makeErrorEnvelope(commandId: command.id, message: "delete rejected")))
-            }
-        }
 
-        await router.connect()
-        primary.emit(.protocolEvent(makeSessionUpdatedEvent(id: "pickle-rejected")))
-        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "delete",
-            sessionId: "pickle-rejected"
-        )))
 
-        try await waitUntil {
-            primary.sentCommands.contains { command in
-                command.type == .completePickleBridgeRequest
-                    && command.errorMessage?.contains("delete rejected") == true
-            }
-        }
-        #expect(deletedSessionIDs.isEmpty)
-    }
 
-    @Test func pickleBridgeReleasesChildOnlyAfterAcknowledgedAndFinalizedDeletion() async throws {
-        let sessionID = "pickle-delete-success"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
-        let child = try #require(setup.children.first)
-        var finalizedSessionIDs: [String] = []
-        setup.router.pickleDeletionCleanupHandler = { deletedSessionID in
-            #expect(deletedSessionID == sessionID)
-            #expect(setup.pool.endpoint(for: sessionID) != nil)
-            finalizedSessionIDs.append(deletedSessionID)
-        }
-        child.onSendInject = { command in
-            if command.type == .deleteSession {
-                child.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-            }
-        }
 
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "delete", sessionId: sessionID)))
 
-        try await waitUntil {
-            finalizedSessionIDs == [sessionID]
-                && setup.pool.endpoint(for: sessionID) == nil
-                && setup.primary.sentCommands.contains {
-                    $0.type == .completePickleBridgeRequest && $0.delivered == true
-                }
-        }
-    }
-
-    @Test func pickleBridgeKeepsChildWhenPermanentDeletionIsRejected() async throws {
-        let sessionID = "pickle-delete-rejected"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
-        let child = try #require(setup.children.first)
-        var finalizedSessionIDs: [String] = []
-        setup.router.pickleDeletionCleanupHandler = { finalizedSessionIDs.append($0) }
-        child.onSendInject = { command in
-            if command.type == .deleteSession {
-                child.emit(.protocolEvent(makeErrorEnvelope(commandId: command.id, message: "delete rejected")))
-            }
-        }
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "delete", sessionId: sessionID)))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.errorMessage?.contains("delete rejected") == true
-            }
-        }
-        #expect(finalizedSessionIDs.isEmpty)
-        #expect(setup.pool.endpoint(for: sessionID) != nil)
-    }
-
-    @Test func pickleBridgeWaitsBeyondFiveSecondsForStrictDeletionAcknowledgement() async throws {
-        let sessionID = "pickle-delete-slow-ack"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
-        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        let child = try #require(setup.children.first)
-        var finalized = false
-        setup.router.pickleDeletionCleanupHandler = { _ in finalized = true }
-        child.onSendInject = { command in
-            guard command.type == .deleteSession else { return }
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 5_200_000_000)
-                child.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-            }
-        }
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "delete", sessionId: sessionID)))
-        try await waitUntil { child.sentCommands.contains { $0.type == .deleteSession } }
-        #expect(!finalized)
-        try await waitUntil(timeout: 8) {
-            finalized && setup.primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.delivered == true }
-        }
-    }
-
-    @Test func pickleBridgeKeepsChildWhenPermanentDeletionAcknowledgementTimesOut() async throws {
-        let sessionID = "pickle-delete-timeout"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID], permanentDeletionAcknowledgementTimeout: 0.01)
-        let child = try #require(setup.children.first)
-        var finalizedSessionIDs: [String] = []
-        setup.router.pickleDeletionCleanupHandler = { finalizedSessionIDs.append($0) }
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "delete", sessionId: sessionID)))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.errorMessage?.contains("Timed out waiting for child Pickle command acknowledgement") == true
-            }
-        }
-        #expect(finalizedSessionIDs.isEmpty)
-        #expect(setup.pool.endpoint(for: sessionID) != nil)
-    }
-
-    @Test func pickleBridgeKeepsChildWhenPermanentDeletionFinalizationFails() async throws {
-        struct FinalizationFailure: LocalizedError {
-            var errorDescription: String? { "local deletion cleanup failed" }
-        }
-
-        let sessionID = "pickle-delete-finalize-failure"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
-        let child = try #require(setup.children.first)
-        setup.router.pickleDeletionCleanupHandler = { _ in throw FinalizationFailure() }
-        child.onSendInject = { command in
-            if command.type == .deleteSession {
-                child.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-            }
-        }
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(operation: "delete", sessionId: sessionID)))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.errorMessage == "local deletion cleanup failed"
-            }
-        }
-        #expect(setup.pool.endpoint(for: sessionID) != nil)
-    }
 
     @Test func pickleRenameCommitsThroughLiveChildOwnerAndReportsPersistedTitle() async throws {
         let sessionID = "pickle-rename-live"
@@ -1337,24 +1118,13 @@ struct PickyAgentClientRouterTests {
             child.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
         }
 
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Research results",
-            callerContext: makeRouterCallerContext(sessionId: sessionID)
-        )))
+        let renamed = try await setup.router.renamePickleTitle(sessionId: sessionID, title: "Research results")
 
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.session?.title == "Research results"
-            }
-        }
+        #expect(renamed?.title == "Research results")
         let rename = try #require(child.sentCommands.last { $0.type == .renameSession })
         #expect(rename.sessionId == sessionID)
-        #expect(rename.callerContext?.bindingId == "binding-1")
         // A rename is metadata, so it must never reach the session as input.
         #expect(!child.sentCommands.contains { $0.type == .steer || $0.type == .followUp })
-        #expect(setup.primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.errorMessage == nil)
     }
 
     /// The app sends one `renameSession` and the Host decides where it is written: for a Pickle whose child
@@ -1381,19 +1151,10 @@ struct PickyAgentClientRouterTests {
             primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
         }
 
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Archived plan"
-        )))
+        let renamed = try await setup.router.renamePickleTitle(sessionId: sessionID, title: "Archived plan")
 
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.session?.title == "Archived plan"
-            }
-        }
+        #expect(renamed?.title == "Archived plan")
         #expect(setup.primary.sentCommands.filter { $0.type == .renameSession && $0.sessionId == sessionID }.count == 1)
-        #expect(setup.primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.errorMessage == nil)
         // Renaming a Pickle whose child ended must not bring its daemon back.
         #expect(setup.pool.endpoint(for: sessionID) == nil)
         #expect(setup.poolFactory.allRunners.count == runnersBefore)
@@ -1420,17 +1181,9 @@ struct PickyAgentClientRouterTests {
             primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
         }
 
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "From an earlier run"
-        )))
+        let renamed = try await setup.router.renamePickleTitle(sessionId: sessionID, title: "From an earlier run")
 
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.session?.title == "From an earlier run"
-            }
-        }
+        #expect(renamed?.title == "From an earlier run")
         #expect(setup.primary.sentCommands.filter { $0.type == .renameSession && $0.sessionId == sessionID }.count == 1)
         #expect(setup.poolFactory.allRunners.isEmpty)
     }
@@ -1454,58 +1207,12 @@ struct PickyAgentClientRouterTests {
             primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
         }
 
-        let renamed = try await setup.router.renamePickleTitle(sessionId: sessionID, title: "Typed in the HUD", callerContext: nil)
+        let renamed = try await setup.router.renamePickleTitle(sessionId: sessionID, title: "Typed in the HUD")
 
         #expect(renamed?.title == "Typed in the HUD")
         #expect(setup.primary.sentCommands.filter { $0.type == .renameSession }.count == 1)
     }
 
-    @Test func renameRefusesAConcurrentDeleteForTheSameSession() async throws {
-        let sessionID = "pickle-rename-gate"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID])
-        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        let projection = RouterProjectionBox(sessions: [
-            makeProjectedSession(id: sessionID, title: "Old name", status: .completed),
-        ])
-        setup.router.pickleSessionSummariesProvider = { projection.sessions }
-        setup.router.cliSessions.projectedSessionRevisionProvider = { _ in projection.revision }
-        setup.router.releaseChild(sessionId: sessionID)
-        setup.reportChildProcessExit(sessionId: sessionID)
-        let busyProbe = RouterBusyProbe()
-        setup.primary.onSendSuspend = { [weak router = setup.router, weak primary = setup.primary] command in
-            guard command.type == .renameSession, let router else { return }
-            // The Host has not answered yet, so the rename still
-            // holds this session's gate.
-            do {
-                _ = try await router.sendAwaitingError(PickyCommandEnvelope(type: .deleteSession, sessionId: sessionID), timeout: 0.1)
-                busyProbe.succeeded = true
-            } catch {
-                busyProbe.error = error
-            }
-            let committed = makeProjectedSession(id: sessionID, title: command.title ?? "", status: .completed)
-            projection.sessions = [committed]
-            projection.revision = 9
-            router.sessionProjectionStorageDidChange()
-            primary?.emit(.protocolEvent(makePickleSessionUpdatedEnvelope(commandId: command.id, session: committed, revision: 9)))
-            primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-        }
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Renamed while stopped"
-        )))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.session?.title == "Renamed while stopped"
-            }
-        }
-        #expect(!busyProbe.succeeded)
-        #expect(busyProbe.error as? PickyCliSessionError
-            == .sessionOperationBusy(sessionId: sessionID, operation: "rename"))
-        try await waitUntil { setup.pool.endpoint(for: sessionID) == nil }
-    }
 
 
 
@@ -1532,18 +1239,9 @@ struct PickyAgentClientRouterTests {
         }
 
         let startedAt = Date()
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Research results"
-        )))
+        let renamed = try await setup.router.renamePickleTitle(sessionId: sessionID, title: "Research results")
 
-        try await waitUntil {
-            setup.primary.sentCommands.contains { $0.type == .completePickleBridgeRequest }
-        }
-        let completion = try #require(setup.primary.sentCommands.last { $0.type == .completePickleBridgeRequest })
-        #expect(completion.session?.title == "Research results")
-        #expect(completion.errorMessage == nil)
+        #expect(renamed?.title == "Research results")
         // Waiting for text that will never be projected would have cost the
         // full projection timeout instead.
         #expect(Date().timeIntervalSince(startedAt) < 2)
@@ -1558,16 +1256,8 @@ struct PickyAgentClientRouterTests {
         let child = try #require(setup.children.first)
         setup.router.pickleSessionSummariesProvider = { [makeProjectedSession(id: sessionID, title: "Old name")] }
 
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "   "
-        )))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.errorMessage?.isEmpty == false
-            }
+        await #expect(throws: PickyCliSessionError.self) {
+            try await setup.router.renamePickleTitle(sessionId: sessionID, title: "   ")
         }
         #expect(!child.sentCommands.contains { $0.type == .renameSession })
     }
@@ -1614,44 +1304,6 @@ struct PickyAgentClientRouterTests {
         #expect(setup.pool.endpoint(for: sessionID) == nil)
     }
 
-    @Test func selfRenameOfAPrimaryHostedPickleCommitsThroughThePrimaryWithItsCallerContext() async throws {
-        // A Pickle that never got its own child daemon (CLI, handoff, pinned)
-        // is hosted by the primary, so `--self` from inside it must still find
-        // an owner.
-        let sessionID = "pickle-rename-primary-self"
-        let setup = try await setUpRouterWithChildren(sessionIds: [])
-        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        let projection = RouterProjectionBox(sessions: [makeProjectedSession(id: sessionID, title: "Old name")], revision: 2)
-        setup.router.pickleSessionSummariesProvider = { projection.sessions }
-        setup.router.cliSessions.projectedSessionRevisionProvider = { _ in projection.revision }
-        setup.primary.onSendInject = { [weak router = setup.router, weak primary = setup.primary] command in
-            guard command.type == .renameSession else { return }
-            let committed = makeProjectedSession(id: sessionID, title: command.title ?? "", titleOrigin: "user")
-            projection.sessions = [committed]
-            projection.revision = 3
-            router?.sessionProjectionStorageDidChange()
-            primary?.emit(.protocolEvent(makePickleSessionUpdatedEnvelope(commandId: command.id, session: committed, revision: 3)))
-            primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-        }
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Research results",
-            callerContext: makeRouterCallerContext(sessionId: sessionID)
-        )))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.session?.title == "Research results"
-            }
-        }
-        let rename = try #require(setup.primary.sentCommands.last { $0.type == .renameSession })
-        // The owner, not the app, validates the binding, so the context has to
-        // travel with the command.
-        #expect(rename.callerContext == makeRouterCallerContext(sessionId: sessionID))
-        #expect(setup.primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.errorMessage == nil)
-    }
 
     @Test func renameToTheNameAlreadyShownStillCommitsThroughTheOwner() async throws {
         // Confirming the current name is how it becomes user-assigned, and the
@@ -1672,22 +1324,12 @@ struct PickyAgentClientRouterTests {
             child.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
         }
 
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Research results",
-            callerContext: makeRouterCallerContext(sessionId: sessionID)
-        )))
+        let renamed = try await setup.router.renamePickleTitle(sessionId: sessionID, title: "Research results")
 
-        try await waitUntil {
-            setup.primary.sentCommands.contains { $0.type == .completePickleBridgeRequest }
-        }
         #expect(child.sentCommands.contains { $0.type == .renameSession && $0.title == "Research results" })
-        let completion = try #require(setup.primary.sentCommands.last { $0.type == .completePickleBridgeRequest })
-        #expect(completion.errorMessage == nil)
         // The reply reports what the owner committed, including the origin it
         // recorded, not the pre-rename projection.
-        #expect(completion.session?.titleOrigin == "user")
+        #expect(renamed?.titleOrigin == "user")
     }
 
     /// A rename between an async runtime release's prepare and commit would write under a release that is about
@@ -1702,85 +1344,15 @@ struct PickyAgentClientRouterTests {
         let control = try #require(setup.router.asyncTaskControl)
         control.beginDeletion(sessionID: sessionID)
 
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Written too early"
-        )))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.errorMessage?.isEmpty == false
-            }
+        await #expect(throws: PickyCliSessionError.renameOwnerUnavailable(sessionId: sessionID)) {
+            try await setup.router.renamePickleTitle(sessionId: sessionID, title: "Written too early")
         }
         #expect(!setup.primary.sentCommands.contains { $0.type == .renameSession })
-        let error = setup.primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.errorMessage
-        #expect(error == PickyCliSessionError.renameOwnerUnavailable(sessionId: sessionID).errorDescription)
-        // Nothing was dispatched, so the session is not left closed.
+        // Nothing was dispatched, and once the deletion is over the rename goes through again.
         control.endDeletion(sessionID: sessionID)
-        #expect(setup.router.sessionOperationGate.current(for: sessionID) == nil)
+        #expect(!setup.router.asyncOwnerControl.blocksInput(sessionID: sessionID))
     }
 
-    @Test func unansweredRenameKeepsTheSessionLockedUntilTheOwnerFinallyReplies() async throws {
-        let sessionID = "pickle-rename-unanswered"
-        let setup = try await setUpRouterWithChildren(sessionIds: [sessionID], renameAcknowledgementTimeout: 0.2)
-        defer { setup.router.disconnect(); setup.pool.terminateAllChildren() }
-        let projection = RouterProjectionBox(sessions: [
-            makeProjectedSession(id: sessionID, title: "Old name", status: .completed),
-        ])
-        setup.router.pickleSessionSummariesProvider = { projection.sessions }
-        setup.router.cliSessions.projectedSessionRevisionProvider = { _ in projection.revision }
-        setup.router.releaseChild(sessionId: sessionID)
-        setup.reportChildProcessExit(sessionId: sessionID)
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Never acknowledged"
-        )))
-
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.errorMessage?.isEmpty == false
-            }
-        }
-        let unanswered = try #require(setup.primary.sentCommands.last { $0.type == .renameSession })
-        // The owner may still be writing that record, so nothing else may
-        // touch this session yet.
-        let busyProbe = RouterBusyProbe()
-        do {
-            _ = try await setup.router.sendAwaitingError(PickyCommandEnvelope(type: .deleteSession, sessionId: sessionID), timeout: 0.1)
-            busyProbe.succeeded = true
-        } catch {
-            busyProbe.error = error
-        }
-        #expect(!busyProbe.succeeded)
-        #expect(busyProbe.error as? PickyCliSessionError
-            == .sessionOperationBusy(sessionId: sessionID, operation: "rename"))
-
-        // A late reply is still a definitive outcome; it reopens the session.
-        setup.primary.onSendInject = { [weak router = setup.router, weak primary = setup.primary] command in
-            guard command.type == .renameSession else { return }
-            let committed = makeProjectedSession(id: sessionID, title: command.title ?? "", status: .completed)
-            projection.sessions = [committed]
-            projection.revision = 5
-            router?.sessionProjectionStorageDidChange()
-            primary?.emit(.protocolEvent(makePickleSessionUpdatedEnvelope(commandId: command.id, session: committed, revision: 5)))
-            primary?.emit(.protocolEvent(makeAckEnvelope(commandId: command.id)))
-        }
-        setup.primary.emit(.protocolEvent(makeAckEnvelope(commandId: unanswered.id)))
-
-        setup.primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "rename",
-            sessionId: sessionID,
-            title: "Renamed after the late reply"
-        )))
-        try await waitUntil {
-            setup.primary.sentCommands.contains {
-                $0.type == .completePickleBridgeRequest && $0.session?.title == "Renamed after the late reply"
-            }
-        }
-    }
 
 
     @Test func sendAwaitingErrorReturnsRejectionWhenDaemonEmitsMatchingError() async throws {
@@ -2146,9 +1718,7 @@ private struct RouterBroadcastSetup {
 @MainActor
 private func setUpRouterWithChildren(
     sessionIds: [String],
-    permanentDeletionAcknowledgementTimeout: TimeInterval? = nil,
     supportsSessionProjectionV2: Bool = false,
-    renameAcknowledgementTimeout: TimeInterval? = nil,
     broadcastFanoutTimeout: TimeInterval? = nil
 ) async throws -> RouterBroadcastSetup {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
@@ -2160,11 +1730,9 @@ private func setUpRouterWithChildren(
     let router = PickyAgentClientRouter(
         primaryClient: primary,
         childReleaser: pool,
-        permanentDeletionAcknowledgementTimeout: permanentDeletionAcknowledgementTimeout ?? 30,
         supportsSessionProjectionV2: supportsSessionProjectionV2,
         broadcastFanoutTimeout: broadcastFanoutTimeout ?? 10
     )
-    if let renameAcknowledgementTimeout { router.cliSessions.renameAcknowledgementTimeout = renameAcknowledgementTimeout }
     await router.connect()
 
     var children: [StubAgentClient] = []
@@ -2214,12 +1782,6 @@ private final class RouterProjectionBox {
     }
 }
 
-@MainActor
-private final class RouterBusyProbe {
-    var error: Error?
-    var succeeded = false
-}
-
 /// The owner's committed answer to a rename. agentd unicasts this before its
 /// ack, and the router reports that session instead of its own cached copy.
 private func makePickleSessionUpdatedEnvelope(
@@ -2233,15 +1795,6 @@ private func makePickleSessionUpdatedEnvelope(
         timestamp: Date(),
         event: .pickleSessionUpdated(commandId: commandId, session: session, revision: revision)
     )
-}
-
-private func makeRouterCallerContext(
-    sessionId: String,
-    bindingId: String = "binding-1",
-    piSessionId: String = "pi-session-1",
-    generation: Int = 1
-) -> PickyCliCallerContext {
-    PickyCliCallerContext(bindingId: bindingId, sessionId: sessionId, piSessionId: piSessionId, generation: generation)
 }
 
 private func makeAckEnvelope(commandId: String) -> PickyEventEnvelope {
@@ -2812,6 +2365,99 @@ extension PickyAgentClientRouterTests {
         #expect(pool.endpoint(for: "tracked") != nil)
     }
 
+    /// Another client (the CLI, a phone) restores or deletes the Pickle while this app holds a prepared release for it. The release
+    /// describes an archive that no longer stands: it must stop refusing input for the session, and a late commit must retire nothing.
+    @Test(arguments: [false, true]) func aReleaseRetainedForAnArchiveAnotherClientEndedStopsBlockingInput(sessionRemoved: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-release-ended-\(UUID().uuidString)")
+        try makeStubAgentdPackage(at: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let primary = StubAgentClient(id: "primary")
+        let launchers = StubChildDaemonSpawner()
+        let pool = launchers
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
+        defer { router.disconnect(); pool.terminateAllChildren() }
+        await router.connect()
+        let spawning = Task { try await router.spawnChildClient(sessionId: "tracked", cwd: root.path) }
+        let runner = try await launchers.waitForRunner(sessionId: "tracked")
+        launchers.emitReady(for: "tracked")
+        let child = try #require(try await spawning.value as? StubAgentClient)
+        let control = try #require(router.asyncTaskControl)
+        let (releasing, _, commit) = try await releaseUntilCommit(of: "tracked", on: child, control: control)
+        #expect(router.asyncOwnerControl.blocksInput(sessionID: "tracked"))
+
+        control.discardRetainedArchiveState(sessionID: "tracked", sessionRemoved: sessionRemoved)
+
+        #expect(!router.asyncOwnerControl.blocksInput(sessionID: "tracked"))
+        child.emit(.protocolEvent(makeAckEnvelope(commandId: commit.id)))
+        #expect(try await releasing.value == false)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(runner.terminationCount == 0)
+        #expect(pool.endpoint(for: "tracked") != nil)
+    }
+
+    /// This app's own restore settles itself: the projection it causes must not cut it short. Only a deletion ends it.
+    @Test func anotherClientsRestoreLeavesThisAppsOwnRestoreRunning() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let pool = StubChildDaemonSpawner()
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
+        defer { router.disconnect() }
+        await router.connect()
+        let control = try #require(router.asyncTaskControl)
+        control.invalidateAsyncArchiveIntent(sessionID: "tracked")
+        #expect(router.asyncOwnerControl.blocksInput(sessionID: "tracked"))
+
+        control.discardRetainedArchiveState(sessionID: "tracked", sessionRemoved: false)
+        #expect(router.asyncOwnerControl.blocksInput(sessionID: "tracked"))
+
+        control.discardRetainedArchiveState(sessionID: "tracked", sessionRemoved: true)
+        #expect(!router.asyncOwnerControl.blocksInput(sessionID: "tracked"))
+    }
+
+    /// A projection that says another client unarchived the Pickle reaches the same cleanup through the list model.
+    @Test func aRestoreProjectedFromAnotherClientEndsTheRetainedReleaseAndTheUndoCommit() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-release-projected-\(UUID().uuidString)")
+        try makeStubAgentdPackage(at: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let primary = StubAgentClient(id: "primary")
+        let launchers = StubChildDaemonSpawner()
+        let pool = launchers
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool, supportsSessionProjectionV2: true)
+        defer { router.disconnect(); pool.terminateAllChildren() }
+        let storage = PickyRegistrySessionProjectionStorage()
+        let viewModel = PickySessionListViewModel(client: router, notificationCenter: PickyNoopNotificationCenter(),
+            archiveStore: RouterArchiveStore(), archiveCommitDelayNanoseconds: 60_000_000_000, sessionProjectionStorage: storage)
+        router.pickleSessionSummariesProvider = { storage.sessionSummariesForCLI() }
+        viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
+        defer { viewModel.stop() }
+        await router.connect()
+        viewModel.start()
+        let spawning = Task { try await router.spawnChildClient(sessionId: "tracked", cwd: root.path) }
+        _ = try await launchers.waitForRunner(sessionId: "tracked")
+        launchers.emitReady(for: "tracked")
+        let child = try #require(try await spawning.value as? StubAgentClient)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let projection = try JSONSerialization.jsonObject(with: encoder.encode(trackedSession(archived: true)))
+        let snapshot = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionSnapshot.self, from: JSONSerialization.data(
+            withJSONObject: ["sessionId": "tracked", "epoch": "epoch", "revision": 1, "complete": true, "omittedFields": [String](), "projection": projection]))
+        let unarchived = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionTransaction.self,
+            from: Data(#"{"sessionId":"tracked","epoch":"epoch","baseRevision":1,"revision":2,"mutations":[{"type":"metaPatch","patch":{"archived":false}}]}"#.utf8))
+        primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionSnapshot(snapshot))))
+        try await waitUntil { viewModel.archivedSessions.map(\.id) == ["tracked"] }
+        let control = try #require(router.asyncTaskControl)
+        let (releasing, _, commit) = try await releaseUntilCommit(of: "tracked", on: child, control: control)
+        #expect(router.asyncOwnerControl.blocksInput(sessionID: "tracked"))
+
+        primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(unarchived))))
+
+        try await waitUntil { viewModel.sessions.map(\.id) == ["tracked"] }
+        try await waitUntil { !router.asyncOwnerControl.blocksInput(sessionID: "tracked") }
+        child.emit(.protocolEvent(makeAckEnvelope(commandId: commit.id)))
+        #expect(try await releasing.value == false)
+        #expect(!viewModel.archiveCoordinator.hasCommit(sessionID: "tracked"))
+        #expect(pool.endpoint(for: "tracked") != nil)
+    }
+
     /// Starts the release of a Pickle and plays the child through `prepareRuntimeRelease` (it approves; later
     /// contexts carry that approval) until the app sends its `commitRuntimeRelease`.
     private func releaseUntilCommit(of sessionID: String, on child: StubAgentClient, control: any PickyAsyncTaskControlling) async throws
@@ -3218,8 +2864,8 @@ extension PickyAgentClientRouterTests {
 }
 
 extension PickyAgentClientRouterTests {
-    @Test(arguments: [false, true], ["quiescent", "outstanding", "unknown", "incomplete", "stale"])
-    func implicitTrackedArchiveUsesOwnerDecisionAndConfirmedMembership(cli: Bool, scenario: String) async throws {
+    @Test(arguments: ["quiescent", "outstanding", "unknown", "incomplete", "stale"])
+    func implicitTrackedArchiveUsesOwnerDecisionAndConfirmedMembership(scenario: String) async throws {
         let primary = StubAgentClient(id: "primary")
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool,
@@ -3258,13 +2904,8 @@ extension PickyAgentClientRouterTests {
         }
         primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionSnapshot(snapshots[0]))))
         try await waitUntil { viewModel.sessions.contains { $0.id == "tracked" } }
-        if cli {
-            primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-                operation: "setArchived", sessionId: "tracked", archived: true)))
-        } else {
-            let commands: any PickySessionCommands = viewModel
-            commands.archive(sessionID: "tracked")
-        }
+        let commands: any PickySessionCommands = viewModel
+        commands.archive(sessionID: "tracked")
         if scenario == "quiescent" {
             try await waitUntil { primary.sentCommands.contains { $0.command?.type == .executeSessionArchive } }
             let prepare = try #require(primary.sentCommands.first {
@@ -3280,34 +2921,25 @@ extension PickyAgentClientRouterTests {
             #expect(execute.requireQuiescence == true)
             #expect(viewModel.sessions.map(\.id) == ["tracked"])
             #expect(viewModel.archivedSessions.isEmpty)
-            #expect(!primary.sentCommands.contains { $0.type == .completePickleBridgeRequest })
             primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionSnapshot(snapshots[1]))))
             primary.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(execute)))))
             try await waitUntil { viewModel.archivedSessions.map(\.id) == ["tracked"] }
-            if cli {
-                try await waitUntil { primary.sentCommands.contains { $0.type == .completePickleBridgeRequest } }
-                #expect(primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.delivered == true)
-            } else { try await waitUntil { viewModel.archiveCoordinator.states["tracked"] == nil } }
+            try await waitUntil { viewModel.archiveCoordinator.states["tracked"] == nil }
             #expect(viewModel.sessions.isEmpty)
         } else {
-            if cli {
-                try await waitUntil { primary.sentCommands.contains { $0.type == .completePickleBridgeRequest } }
-                #expect(primary.sentCommands.last { $0.type == .completePickleBridgeRequest }?.errorMessage != nil)
-            } else {
-                try await waitUntil {
-                    guard let state = viewModel.archiveCoordinator.states["tracked"] else { return false }
-                    return state != .pending
-                }
-                if scenario == "unknown" || scenario == "outstanding" {
-                    #expect(viewModel.archiveCoordinator.states["tracked"] == .choosingMode)
-                }
+            try await waitUntil {
+                guard let state = viewModel.archiveCoordinator.states["tracked"] else { return false }
+                return state != .pending
+            }
+            if scenario == "unknown" || scenario == "outstanding" {
+                #expect(viewModel.archiveCoordinator.states["tracked"] == .choosingMode)
             }
             #expect(viewModel.sessions.map(\.id) == ["tracked"])
             #expect(viewModel.archivedSessions.isEmpty)
             #expect(!primary.sentCommands.contains { $0.command?.type == .executeSessionArchive })
             if scenario != "stale" { #expect(!primary.sentCommands.contains { $0.type == .asyncTaskCommand }) }
         }
-        #expect(primary.sentCommands.filter { $0.type == .getAsyncControlContext }.count == (cli && scenario == "quiescent" ? 2 : 1))
+        #expect(primary.sentCommands.filter { $0.type == .getAsyncControlContext }.count == 1)
     }
 
     @Test(arguments: [false, true])
@@ -3355,71 +2987,6 @@ extension PickyAgentClientRouterTests {
 }
 
 extension PickyAgentClientRouterTests {
-    @Test(arguments: [false, true], [false, true])
-    func archiveBridgeWaitsForV2Membership(archived: Bool, resultFirst: Bool) async throws {
-        let primary = StubAgentClient(id: "primary")
-        let pool = StubChildDaemonSpawner()
-        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool,
-            supportsSessionProjectionV2: true)
-        let storage = PickyRegistrySessionProjectionStorage()
-        let viewModel = PickySessionListViewModel(client: router, notificationCenter: PickyNoopNotificationCenter(),
-            archiveStore: RouterArchiveStore(), archiveCommitDelayNanoseconds: 60_000_000_000,
-            sessionProjectionStorage: storage)
-        router.pickleSessionSummariesProvider = { storage.sessionSummariesForCLI() }
-        viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
-        defer { viewModel.stop(); router.disconnect() }
-        let snapshots = try [!archived, archived].enumerated().map { revision, membership in
-            let session = trackedSession(archived: membership)
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            let projection = try JSONSerialization.jsonObject(with: encoder.encode(session))
-            let data = try JSONSerialization.data(withJSONObject: ["sessionId": "tracked", "epoch": "epoch",
-                "revision": revision + 1, "complete": true, "omittedFields": [String](), "projection": projection])
-            return try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionSnapshot.self, from: data)
-        }
-        let transactionData = try JSONSerialization.data(withJSONObject: ["sessionId": "tracked", "epoch": "epoch",
-            "baseRevision": 1, "revision": 2, "mutations": [["type": "metaPatch", "patch": ["archived": archived]]]])
-        let transaction = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionTransaction.self, from: transactionData)
-        primary.onSendInject = { envelope in
-            if envelope.type == .getAsyncControlContext {
-                var context = asyncControlContext(requestID: envelope.id)
-                context.requiresArchiveChoice = false
-                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
-            } else if let command = envelope.command, command.type == .prepareSessionArchive {
-                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(command)))))
-            }
-        }
-        viewModel.start()
-        try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
-        primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionSnapshot(snapshots[0]))))
-        try await waitUntil { (viewModel.sessions + viewModel.archivedSessions).contains { $0.id == "tracked" } }
-        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "setArchived", sessionId: "tracked", archived: archived)))
-        try await waitUntil {
-            primary.sentCommands.contains { archived ? $0.command?.type == .executeSessionArchive : $0.type == .setSessionArchived }
-        }
-        let operation = try #require(primary.sentCommands.last {
-            archived ? $0.command?.type == .executeSessionArchive : $0.type == .setSessionArchived
-        })
-        if !resultFirst { primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(transaction)))) }
-        if let command = operation.command {
-            primary.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(command)))))
-        } else { primary.emit(.protocolEvent(makeAckEnvelope(commandId: operation.id))) }
-        if resultFirst {
-            // A real external context round trip lets the owner result travel through
-            // the router while the source deliberately withholds its projection.
-            _ = try await router.asyncTaskControl?.asyncControlContext(sessionID: "tracked")
-            primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(transaction))))
-        }
-        try await waitUntil { primary.sentCommands.contains { $0.type == .completePickleBridgeRequest } }
-        let response = try #require(primary.sentCommands.last { $0.type == .completePickleBridgeRequest })
-        #expect(response.errorMessage == nil)
-        #expect(response.delivered == true)
-        #expect(response.session?.archived == archived)
-        try await waitUntil { storage.sessionSummariesForCLI().first?.archived == archived }
-        #expect(viewModel.archivedSessions.map(\.id) == (archived ? ["tracked"] : []))
-        #expect(viewModel.sessions.map(\.id) == (archived ? [] : ["tracked"]))
-    }
 
     @Test(arguments: [false, true])
     func stopRetryTargetsReplacementOwner(replaceClient: Bool) async throws {
@@ -3549,132 +3116,10 @@ extension PickyAgentClientRouterTests {
 }
 
 extension PickyAgentClientRouterTests {
-    @Test(arguments: [false, true])
-    func archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: Bool) async throws {
-        try await archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: ownerChanged, daemonChanged: false)
-    }
 
-    @Test func archiveBridgeReportsADifferentDaemonInstanceAsAnOwnerChange() async throws {
-        try await archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: true, daemonChanged: true)
-    }
 
-    private func archiveBridgeReportsProjectionTimeoutOrOwnerChange(ownerChanged: Bool, daemonChanged: Bool) async throws {
-        let primary = StubAgentClient(id: "primary")
-        let pool = StubChildDaemonSpawner()
-        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool,
-            supportsSessionProjectionV2: true)
-        let storage = PickyRegistrySessionProjectionStorage()
-        let viewModel = PickySessionListViewModel(client: router, notificationCenter: PickyNoopNotificationCenter(),
-            archiveStore: RouterArchiveStore(), archiveCommitDelayNanoseconds: 60_000_000_000,
-            sessionProjectionStorage: storage)
-        router.pickleSessionSummariesProvider = { storage.sessionSummariesForCLI() }
-        viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
-        defer { viewModel.stop(); router.disconnect() }
-        var runtimeID = "runtime"
-        var daemonID = "daemon"
-        primary.onSendInject = { envelope in
-            if envelope.type == .getAsyncControlContext {
-                var context = asyncControlContext(requestID: envelope.id)
-                context.requiresArchiveChoice = false
-                context.daemonInstanceId = daemonID
-                context.runtimeInstanceId = runtimeID
-                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
-            } else if let command = envelope.command, command.type == .prepareSessionArchive {
-                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(command)))))
-            }
-        }
-        viewModel.start()
-        try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
-        let session = trackedSession()
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let projection = try JSONSerialization.jsonObject(with: encoder.encode(session))
-        let data = try JSONSerialization.data(withJSONObject: ["sessionId": "tracked", "epoch": "epoch",
-            "revision": 1, "complete": true, "omittedFields": [String](), "projection": projection])
-        let snapshot = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionSnapshot.self, from: data)
-        primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionSnapshot(snapshot))))
-        try await waitUntil { viewModel.sessions.map(\.id) == ["tracked"] }
-        router.asyncControlTransport.timeoutNanoseconds = 50_000_000
-        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "setArchived", sessionId: "tracked", archived: true)))
-        try await waitUntil { primary.sentCommands.contains { $0.command?.type == .executeSessionArchive } }
-        let execute = try #require(primary.sentCommands.last { $0.command?.type == .executeSessionArchive }?.command)
-        primary.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(execute)))))
-        if ownerChanged {
-            // A child started again by the Host is another daemon instance; a runtime attached anew is another runtime.
-            if daemonChanged { daemonID = "respawned-daemon" } else { runtimeID = "replacement-runtime" }
-            let transactionData = Data(#"{"sessionId":"tracked","epoch":"epoch","baseRevision":1,"revision":2,"mutations":[{"type":"metaPatch","patch":{"archived":true}}]}"#.utf8)
-            let transaction = try JSONDecoder.pickyAgentProtocolDecoder().decode(
-                PickySessionProjectionTransaction.self, from: transactionData)
-            primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(transaction))))
-        }
-        try await waitUntil { primary.sentCommands.contains { $0.type == .completePickleBridgeRequest } }
-        let response = try #require(primary.sentCommands.last { $0.type == .completePickleBridgeRequest })
-        #expect(response.errorMessage == (ownerChanged ? "archive_projection_owner_changed"
-            : "async_control_pending requestId=\(execute.requestId)"))
-        #expect(response.delivered != true)
-        #expect(response.session == nil)
-        #expect(storage.sessionSummariesForCLI().first?.archived == ownerChanged)
-        #expect(viewModel.archivedSessions.map(\.id) == (ownerChanged ? ["tracked"] : []))
-        #expect(viewModel.sessions.map(\.id) == (ownerChanged ? [] : ["tracked"]))
-    }
 
-    /// A tracked archive with no runtime (released at archive time, or not resumed since a relaunch) gets
-    /// a fresh one when it is restored: unarchive resumes a released owner, and the next context request
-    /// reattaches a detached one. The CLI must report that restore as done, and still report a runtime that
-    /// changes after it.
-    @Test(arguments: [false, true])
-    func restoreBridgeAcceptsTheFreshRuntimeTheRestoreAttaches(replacedAfterRestore: Bool) async throws {
-        let primary = StubAgentClient(id: "primary")
-        let pool = StubChildDaemonSpawner()
-        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool,
-            supportsSessionProjectionV2: true)
-        let storage = PickyRegistrySessionProjectionStorage()
-        let viewModel = PickySessionListViewModel(client: router, notificationCenter: PickyNoopNotificationCenter(),
-            archiveStore: RouterArchiveStore(), archiveCommitDelayNanoseconds: 60_000_000_000,
-            sessionProjectionStorage: storage)
-        router.pickleSessionSummariesProvider = { storage.sessionSummariesForCLI() }
-        viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
-        defer { viewModel.stop(); router.disconnect() }
-        let unarchived = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionTransaction.self,
-            from: Data(#"{"sessionId":"tracked","epoch":"epoch","baseRevision":1,"revision":2,"mutations":[{"type":"metaPatch","patch":{"archived":false}}]}"#.utf8))
-        var restored = false
-        var contextsAfterRestore = 0
-        primary.onSendInject = { envelope in
-            if envelope.type == .getAsyncControlContext {
-                var context = asyncControlContext(requestID: envelope.id)
-                context.requiresArchiveChoice = false
-                context.runtimeInstanceId = nil
-                if restored {
-                    contextsAfterRestore += 1
-                    context.runtimeInstanceId = replacedAfterRestore && contextsAfterRestore > 1 ? "replacement-runtime" : "fresh-runtime"
-                }
-                primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
-            } else if envelope.type == .setSessionArchived, envelope.archived == false {
-                restored = true
-                primary.emit(.protocolEvent(makeAckEnvelope(commandId: envelope.id)))
-                primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(unarchived))))
-            }
-        }
-        viewModel.start()
-        try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let projection = try JSONSerialization.jsonObject(with: encoder.encode(trackedSession(archived: true)))
-        let data = try JSONSerialization.data(withJSONObject: ["sessionId": "tracked", "epoch": "epoch",
-            "revision": 1, "complete": true, "omittedFields": [String](), "projection": projection])
-        let snapshot = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionSnapshot.self, from: data)
-        primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionSnapshot(snapshot))))
-        try await waitUntil { storage.sessionSummariesForCLI().first?.archived == true }
-        router.asyncControlTransport.timeoutNanoseconds = 1_000_000_000
-        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "setArchived", sessionId: "tracked", archived: false)))
-        try await waitUntil { primary.sentCommands.contains { $0.type == .completePickleBridgeRequest } }
-        let response = try #require(primary.sentCommands.last { $0.type == .completePickleBridgeRequest })
-        #expect(response.errorMessage == (replacedAfterRestore ? "archive_projection_owner_changed" : nil))
-        #expect((response.delivered == true) == !replacedAfterRestore)
-        #expect(storage.sessionSummariesForCLI().first?.archived == false)
-    }
+
 }
 
 extension PickyAgentClientRouterTests {

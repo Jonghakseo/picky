@@ -31,28 +31,23 @@ protocol PickyPickleTitleRenaming: AnyObject {
     /// is unavailable, rejects the rename, or the commit cannot be confirmed
     /// in the app's own projection.
     @discardableResult
-    func renamePickleTitle(sessionId: String, title: String, callerContext: PickyCliCallerContext?) async throws -> PickyAgentSession?
+    func renamePickleTitle(sessionId: String, title: String) async throws -> PickyAgentSession?
 }
 
 enum PickyCliSessionError: LocalizedError, Equatable {
     case invalidPickleTitle(reason: String)
-    case renameCallerMismatch(sessionId: String)
     case renameOwnerUnavailable(sessionId: String)
     case renameOutcomeUnconfirmed(sessionId: String)
     case cliCallerNotProjected(sessionId: String)
-    case sessionOperationBusy(sessionId: String, operation: String)
 
     var errorDescription: String? {
         switch self {
         case .invalidPickleTitle(let reason): reason
-        case .renameCallerMismatch(let sessionId): "The calling Pickle does not match session \(sessionId)."
         case .renameOwnerUnavailable(let sessionId):
             "Pickle \(sessionId) is starting or stopping its runtime. Try the rename again in a moment."
         case .renameOutcomeUnconfirmed(let sessionId):
             "The rename result is unconfirmed for Pickle \(sessionId). Check its name before retrying. If session actions remain blocked, reopen Picky."
         case .cliCallerNotProjected(let sessionId): "Picky does not have a Pickle for session \(sessionId) yet."
-        case .sessionOperationBusy(let sessionId, let operation):
-            "Pickle \(sessionId) is busy with another operation (\(operation)). Try again in a moment."
         }
     }
 }
@@ -63,18 +58,11 @@ enum PickyCliSessionError: LocalizedError, Equatable {
 @MainActor
 protocol PickyCliSessionHost: AnyObject {
     var primaryClient: PickyAgentClient { get }
-    var sessionOperationGate: PickySessionExclusiveOperationGate { get }
     var asyncOwnerControl: PickyAsyncOwnerControlCoordinator { get }
-    var permanentDeletionAcknowledgementTimeout: TimeInterval { get }
-    var dockGroupsProvider: (() async -> [PickyDockGroupPayload])? { get }
     var dockGroupsManager: ((PickyDockGroupManagementRequest) async throws -> [PickyDockGroupPayload])? { get }
-    var pickleDeletionCleanupHandler: ((String) async throws -> Void)? { get }
     var completionNotificationCoordinator: PickyCompletionNotificationCoordinator? { get }
 
     func pickleSessionSummary(id: String) -> PickyAgentSession?
-    func cachedPickleSessionSummaries() -> [PickyAgentSession]
-    func releaseChild(sessionId: String)
-    func send(_ command: PickyCommandEnvelope) async throws
     func sendAwaitingError(
         _ command: PickyCommandEnvelope,
         timeout: TimeInterval,
@@ -114,11 +102,6 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// Waiters parked until the app's own projection catches up with a rename
     /// the owner already committed.
     private var renameWaiters: [String: [UUID: (target: PickyRenameCommit, continuation: CheckedContinuation<Void, Never>)]] = [:]
-    /// Renames the owner never answered, keyed by session. Their gate stays
-    /// closed, so spawn and delete keep being refused, until the owner finally
-    /// answers that exact command. Nothing else may unlock it: a reconnect or a
-    /// fresh bootstrap can happen while the same daemon is still writing.
-    private var unsettledRenames: [String: String] = [:]
 
     // MARK: - Bridge requests
 
@@ -126,31 +109,6 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
         do {
             guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
             switch request.operation {
-            case .rename:
-                guard let sessionId = request.sessionId, let title = request.title else {
-                    throw PickyAgentClientRouterError.invalidBridgeRequest
-                }
-                let session = try await renamePickleTitle(sessionId: sessionId, title: title, callerContext: request.callerContext)
-                let groups = await host.dockGroupsProvider?() ?? []
-                await complete(request, on: responseClient, groups: groups, session: session, delivered: true)
-            case .setArchived:
-                guard let sessionId = request.sessionId, let archived = request.archived else { throw PickyAgentClientRouterError.invalidBridgeRequest }
-                try await host.asyncOwnerControl.bridgeArchive(sessionID: sessionId, archived: archived, mode: request.archiveMode,
-                    tracked: host.pickleSessionSummary(id: sessionId)?.hasAsyncTracking == true)
-                await complete(request, on: responseClient, session: host.pickleSessionSummary(id: sessionId), delivered: true)
-            case .delete:
-                guard let sessionId = request.sessionId,
-                      let finalizeDeletion = host.pickleDeletionCleanupHandler else {
-                    throw PickyAgentClientRouterError.invalidBridgeRequest
-                }
-                // Deletion must not interleave with a spawn or a rename write
-                // for the same session, through acknowledgement and cleanup.
-                try await host.sessionOperationGate.run(.delete, sessionID: sessionId) {
-                    try await host.asyncOwnerControl.deleteSession(sessionID: sessionId, timeout: host.permanentDeletionAcknowledgementTimeout)
-                    try await finalizeDeletion(sessionId)
-                    host.releaseChild(sessionId: sessionId)
-                }
-                await complete(request, on: responseClient, sessions: host.cachedPickleSessionSummaries(), delivered: true)
             case .manageGroups:
                 guard let action = request.groupAction,
                       let manager = host.dockGroupsManager else {
@@ -213,21 +171,10 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
 
     // MARK: - Owner replies
 
-    /// Correlated owner traffic. A reply that arrives after its caller gave up
-    /// still settles that session's held gate, which is the only definitive
-    /// answer the app will get.
+    /// Correlated owner traffic: the session a rename committed, as the owner reported it.
     func observe(_ event: PickyEvent) {
-        switch event {
-        case .error(let error):
-            if let commandId = error.commandId { settleRename(commandId: commandId) }
-        case .ack(let ack):
-            settleRename(commandId: ack.commandId)
-        case .pickleSessionUpdated(let commandId, let session, let revision):
-            settleRename(commandId: commandId)
-            pendingRenameCommitHandlers[commandId]?(PickyRenameCommit(session: session, revision: revision))
-        default:
-            break
-        }
+        guard case .pickleSessionUpdated(let commandId, let session, let revision) = event else { return }
+        pendingRenameCommitHandlers[commandId]?(PickyRenameCommit(session: session, revision: revision))
     }
 
     /// Called after the registry committed a projection publication.
@@ -248,32 +195,34 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// Writes a Pickle's display name through its owning daemon and returns the
     /// session exactly as that owner committed it.
     ///
-    /// One route for every Pickle: `renameSession` (with the caller's context for `--self`) goes to the Host, which
-    /// delivers it to whichever daemon holds the session's write lease. That daemon decides whether to write in
-    /// memory or to the stored file, and `renameSession` never starts a child. The app keeps what only it can: the
-    /// per-session gate, so a spawn or a delete cannot overlap the rename and an unanswered rename keeps the session
-    /// closed, and the refusal while an async restore, release, or deletion is in flight.
+    /// One route for every Pickle: `renameSession` goes to the Host, which delivers it to whichever daemon holds the
+    /// session's write lease. That daemon decides whether to write in memory or to the stored file, and
+    /// `renameSession` never starts a child. The daemon is also what orders this write against a delete or a runtime
+    /// release another client sends for the same session, so the app keeps no lock of its own. What it keeps is the
+    /// refusal while its own async restore, release, or deletion is in flight (a rename between
+    /// `prepareRuntimeRelease` and `commitRuntimeRelease` would write under a release that is about to commit).
     ///
     /// There is deliberately no "same name" shortcut. Confirming the current
     /// name is what records it as user-chosen, and only the owner can decide
     /// that nothing needs to be written.
     @discardableResult
-    func renamePickleTitle(sessionId: String, title: String, callerContext: PickyCliCallerContext?) async throws -> PickyAgentSession? {
+    func renamePickleTitle(sessionId: String, title: String) async throws -> PickyAgentSession? {
         guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
         let normalized: String
         switch PickyPickleRenamePolicy.normalizedTitle(title) {
         case .success(let value): normalized = value
         case .failure(let rejection): throw PickyCliSessionError.invalidPickleTitle(reason: rejection.message)
         }
-        if let callerContext, callerContext.sessionId != sessionId {
-            throw PickyCliSessionError.renameCallerMismatch(sessionId: sessionId)
+        guard host.pickleSessionSummary(id: sessionId) != nil else {
+            throw PickyCliSessionError.cliCallerNotProjected(sessionId: sessionId)
         }
-
-        let commit = try await commitRename(
-            PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized, callerContext: callerContext),
-            sessionId: sessionId
+        guard !host.asyncOwnerControl.blocksInput(sessionID: sessionId) else {
+            throw PickyCliSessionError.renameOwnerUnavailable(sessionId: sessionId)
+        }
+        let commit = try await commitRenameThroughOwner(
+            PickyCommandEnvelope(type: .renameSession, sessionId: sessionId, title: normalized),
+            on: host.primaryClient
         )
-
         try await waitForProjectedRename(sessionId: sessionId, commit: commit)
         return cliSessionSummary(commit.session)
     }
@@ -289,7 +238,7 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
         guard let sessionId = command.sessionId,
               let requested = Self.typedRenameArgument(in: command),
               host?.pickleSessionSummary(id: sessionId) != nil else { return false }
-        try await renamePickleTitle(sessionId: sessionId, title: requested, callerContext: nil)
+        try await renamePickleTitle(sessionId: sessionId, title: requested)
         return true
     }
 
@@ -335,56 +284,11 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
         return committed
     }
 
-    /// Sends the rename to the Host under the per-session gate. The gate excludes a concurrent spawn, delete,
-    /// or second rename of the same session. A rename is refused before dispatch while an async restore,
-    /// release, or deletion is in flight (a rename between `prepareRuntimeRelease` and `commitRuntimeRelease`
-    /// would write under a release that is about to commit).
-    ///
-    /// Once the command is dispatched, only a correlated rejection releases the
-    /// gate. Anything else, including a dropped socket or a Host still starting
-    /// the Pickle's child, leaves the write possibly in flight, so the session
-    /// stays closed until the owner answers that command.
-    private func commitRename(
-        _ command: PickyCommandEnvelope,
-        sessionId: String
-    ) async throws -> PickyRenameCommit {
-        guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
-        guard host.pickleSessionSummary(id: sessionId) != nil else {
-            throw PickyCliSessionError.cliCallerNotProjected(sessionId: sessionId)
-        }
-        try host.sessionOperationGate.begin(.rename, sessionID: sessionId)
-        var dispatched = false
-        do {
-            guard !host.asyncOwnerControl.blocksInput(sessionID: sessionId) else {
-                throw PickyCliSessionError.renameOwnerUnavailable(sessionId: sessionId)
-            }
-            dispatched = true
-            let commit = try await commitRenameThroughOwner(command, on: host.primaryClient)
-            host.sessionOperationGate.end(.rename, sessionID: sessionId)
-            return commit
-        } catch {
-            if dispatched, !Self.isDefinitiveRejection(error) {
-                unsettledRenames[sessionId] = command.id
-                pickyAgentRouterLog("rename unresolved session=\(sessionId) command=\(command.id) gate=held")
-            } else {
-                host.sessionOperationGate.end(.rename, sessionID: sessionId)
-            }
-            throw error
-        }
-    }
-
     /// A rejection the owner sent for this exact command is the only definitive
     /// "nothing was written" after dispatch.
     private static func isDefinitiveRejection(_ error: Error) -> Bool {
         if case .bridgeCommandRejected = error as? PickyAgentClientRouterError { return true }
         return false
-    }
-
-    private func settleRename(commandId: String) {
-        guard let sessionId = unsettledRenames.first(where: { $0.value == commandId })?.key else { return }
-        unsettledRenames.removeValue(forKey: sessionId)
-        host?.sessionOperationGate.end(.rename, sessionID: sessionId)
-        pickyAgentRouterLog("rename settled session=\(sessionId) command=\(commandId) gate=released")
     }
 
     /// Sends an owner-local command and requires a positive acknowledgement.

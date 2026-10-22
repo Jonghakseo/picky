@@ -9,6 +9,7 @@ import type { WebSocket } from "ws";
 import { isAuthorized } from "./auth.js";
 import { validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { isAsyncTracked } from "./domain/async-work-aggregate.js";
+import { archivePickleForCli } from "./application/cli-pickle-archive.js";
 import { compareByRecentActivity, pickleListSummary } from "./domain/pickle-list-summary.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
@@ -773,12 +774,14 @@ export class AgentdServer {
         this.requirePickleBridgeClient(ws);
         validatePickyCliContext(cmd.callerContext);
       },
+      // `picky pickle-rename`: the daemon that holds the Pickle writes the name (the same rename the app's title editing sends as `renameSession`).
       renamePickle: async (cmd) => {
         if (cmd.sessionId === "picky") throw new Error("Only Pickle names can be changed");
-        if (cmd.callerContext && cmd.callerContext.sessionId !== cmd.sessionId) throw new Error("Caller does not match the target Pickle");
-        const result = await this.requestPickleBridgeFromApp({ operation: "rename", sessionId: cmd.sessionId, title: cmd.title.trim(), callerContext: cmd.callerContext }, 15_000);
-        if (!result.session) throw new Error("No saved Pickle name returned");
-        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(result.session) });
+        const caller = cmd.callerContext;
+        if (caller && caller.sessionId !== cmd.sessionId) throw new Error("Caller does not match the target Pickle");
+        if (!this.options.supervisor.isPickleSession(cmd.sessionId)) throw new Error(`Picky does not have a Pickle for session ${cmd.sessionId} yet.`);
+        const session = await this.options.supervisor.renamePickleSession(cmd.sessionId, cmd.title.trim(), caller ? () => { validatePickyCliContext(caller); } : undefined);
+        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session)) });
       },
       renameSession: async (cmd) => {
         this.requirePickleBridgeClient(ws);
@@ -811,9 +814,8 @@ export class AgentdServer {
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session)) });
       },
       setPickleArchived: async (cmd) => {
-        const result = await this.requestPickleBridgeFromApp({ operation: "setArchived", sessionId: cmd.sessionId, archived: cmd.archived, archiveMode: cmd.archiveMode });
-        if (!result.session) throw new Error(`No Pickle session returned for setArchived: ${cmd.sessionId}`);
-        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(result.session) });
+        const session = await archivePickleForCli(this.options.supervisor, cmd.sessionId, cmd.archived, cmd.archiveMode, cmd.id);
+        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session)) });
       },
       setPickleNotifications: async (cmd) => {
         if (cmd.notifyMainOnCompletion === undefined && cmd.notifyMacOSOnCompletion === undefined) {
@@ -826,10 +828,8 @@ export class AgentdServer {
         if (cmd.notifyMacOSOnCompletion !== undefined) session = await supervisor.setNotifyMacOSOnCompletion(cmd.sessionId, cmd.notifyMacOSOnCompletion);
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session!)) });
       },
-      deletePickle: async (cmd) => {
-        const result = await this.requestPickleBridgeFromApp({ operation: "delete", sessionId: cmd.sessionId });
-        this.send(ws, { type: "pickleSessionsSnapshot", commandId: cmd.id, sessions: (result.sessions ?? []).map(protocolSession) });
-      },
+      // Deleting is the owner's, and the Host's deletion path (removal frame, child stopped, layout entry dropped) follows its ack, as for `deleteSession`.
+      deletePickle: (cmd) => this.options.supervisor.deleteSession(cmd.sessionId),
       awaitPickleSessionTerminal: (cmd) => awaitPickleSessionTerminal(this.options.supervisor, ws, cmd.sessionId, (session) => { this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) }); }, cmd.id),
       listDockGroups: async () => {
         const groups = await this.requestDockGroups();

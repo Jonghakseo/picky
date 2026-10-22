@@ -956,7 +956,7 @@ final class PickySessionListViewModel: ObservableObject {
         }
         pickySessionLog("rename session=\(sessionID) titleChars=\(title.count)")
         do {
-            try await renamer.renamePickleTitle(sessionId: sessionID, title: title, callerContext: nil)
+            try await renamer.renamePickleTitle(sessionId: sessionID, title: title)
             lastError = nil
         } catch {
             lastError = Self.renameFailureMessage(for: error)
@@ -969,7 +969,7 @@ final class PickySessionListViewModel: ObservableObject {
     /// The cause line of the rename toast; the title already says the rename failed.
     static func renameFailureReason(for error: Error) -> String {
         switch error as? PickyCliSessionError {
-        case .invalidPickleTitle, .renameOwnerUnavailable, .renameOutcomeUnconfirmed, .sessionOperationBusy:
+        case .invalidPickleTitle, .renameOwnerUnavailable, .renameOutcomeUnconfirmed:
             renameFailureMessage(for: error)
         default:
             error.localizedDescription
@@ -991,7 +991,6 @@ final class PickySessionListViewModel: ObservableObject {
         case .invalidPickleTitle: L10n.t("hud.rename.error.invalidName")
         case .renameOwnerUnavailable: L10n.t("hud.rename.error.ownerUnavailable")
         case .renameOutcomeUnconfirmed: L10n.t("hud.rename.error.unconfirmed")
-        case .sessionOperationBusy: L10n.t("hud.rename.error.busy")
         default: L10n.t("hud.rename.error.failed", error.localizedDescription)
         }
     }
@@ -1524,8 +1523,7 @@ final class PickySessionListViewModel: ObservableObject {
             })
     }
 
-    /// Local half of permanent deletion, called after the Settings command is sent
-    /// or after the CLI bridge receives an authoritative child-daemon ack.
+    /// Local half of permanent deletion, called after the owning daemon's acknowledgement.
     func finalizeDeletedArchivedSession(sessionID: String) {
         beginDockStateMutation()
         defer { endDockStateMutation() }
@@ -1601,7 +1599,7 @@ final class PickySessionListViewModel: ObservableObject {
 
     private func clearAuthoritativelyRemovedSessionState(sessionID: String) {
         sessionProjectionTransitions.forgetSessions([sessionID])
-        archiveCoordinator.cancelCommit(sessionID: sessionID)
+        archiveCoordinator.sessionRemoved(sessionID: sessionID, client: client)
         clearPendingArchiveIntent(sessionID: sessionID)
         sessionProjectionRecoveryCoordinator?.remove(sessionID: sessionID)
         archiveStore.archivedSessionIDs.remove(sessionID)

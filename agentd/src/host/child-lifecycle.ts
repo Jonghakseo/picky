@@ -69,6 +69,8 @@ export interface ChildLifecycleOptions {
 
 const DEFAULT_RETURN_RETRY_DELAYS_MS: readonly number[] = [250, 500, 1_000, 2_000, 5_000];
 const DEFAULT_PIN_SAFETY_MS = 10_000;
+/** How many deleted session ids the lifecycle remembers (their children may still be exiting). */
+const MAX_REMEMBERED_DELETED_SESSIONS = 1_024;
 
 type Handover = "lending" | "starting" | "returning";
 
@@ -109,6 +111,8 @@ export class ChildLifecycle implements SessionTopology {
   /** Sessions whose lease is moving while no child process holds them (a child that runs is in the supervisor). */
   private readonly handovers = new Map<string, Handover>();
   private readonly returns = new Map<string, Promise<void>>();
+  /** Sessions a daemon deleted: their child's exit sends the lease back to clean up, but there is no session left to wait for. */
+  private readonly deleted = new Set<string>();
   /** Resolvers of the callers waiting for a session's handover to end (`spawnForApp`). */
   private readonly handoverWaiters = new Map<string, Array<() => void>>();
   /** The lease is back with the primary and its first frame for the session has not arrived: the pin lifts then. */
@@ -208,6 +212,7 @@ export class ChildLifecycle implements SessionTopology {
     if (request.fresh && (state !== undefined || this.creations.has(sessionId) || this.handovers.has(sessionId) || this.hasHome(sessionId))) {
       return { kind: "fail", code: SESSION_ALREADY_EXISTS_CODE, message: SESSION_ALREADY_EXISTS_MESSAGE };
     }
+    if (request.fresh) this.deleted.delete(sessionId);
     if (state) return this.placeWithChild(sessionId, "creation", state);
     const failure = this.failures.get(sessionId);
     if (failure !== undefined) return { kind: "fail", message: failure };
@@ -285,6 +290,7 @@ export class ChildLifecycle implements SessionTopology {
       throw new SessionAlreadyExists();
     }
     this.failures.delete(sessionId);
+    this.deleted.delete(sessionId);
     this.creations.set(sessionId, { spawning: true });
     return this.startCreationChild(sessionId, () => cwd ?? this.defaultFolder());
   }
@@ -475,7 +481,8 @@ export class ChildLifecycle implements SessionTopology {
     const running = this.returns.get(sessionId);
     if (running) return running;
     this.handovers.set(sessionId, "returning");
-    this.options.pins?.pin(sessionId);
+    // A deleted session has nothing to report once the primary forgets it, so nothing waits for it: a list of every Pickle taken now is complete.
+    if (!this.deleted.has(sessionId)) this.options.pins?.pin(sessionId);
     const run = this.giveBackWithRetries(sessionId).finally(() => {
       this.returns.delete(sessionId);
       this.endHandover(sessionId);
@@ -511,6 +518,7 @@ export class ChildLifecycle implements SessionTopology {
   /** The lease is with the primary (or the handover failed): commands for the session are placed afresh. */
   private endHandover(sessionId: string): void {
     this.clearHandover(sessionId);
+    if (this.deleted.has(sessionId)) return;
     if (this.primaryFrameWhileReturning.delete(sessionId)) {
       this.options.pins?.unpin(sessionId);
       return;
@@ -608,6 +616,11 @@ export class ChildLifecycle implements SessionTopology {
    * child ran. Nothing is held and no handover starts for a deleted session.
    */
   noteSessionDeleted(sessionId: string): void {
+    this.deleted.add(sessionId);
+    if (this.deleted.size > MAX_REMEMBERED_DELETED_SESSIONS) {
+      const oldest = this.deleted.values().next().value;
+      if (oldest !== undefined) this.deleted.delete(oldest);
+    }
     const state = this.supervisor.childState(sessionId);
     if (state && state.phase !== "stopping") this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
     this.supervisor.forgetChildSession(sessionId);

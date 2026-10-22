@@ -1131,8 +1131,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({
     type: z.literal("pickleBridgeRequested"),
     requestId: z.string().min(1),
-    operation: z.enum(["rename", "setArchived", "delete", "manageGroups", "notifyMainOfPickleCompletion"]),
-    callerContext: PickyCliCallerContextSchema.optional(),
+    operation: z.enum(["manageGroups", "notifyMainOfPickleCompletion"]),
     sessionId: z.string().optional(),
     text: z.string().optional(),
     prompt: z.string().optional(),

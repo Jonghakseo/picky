@@ -33,6 +33,8 @@ export interface RealHost {
 
 export interface AsyncOwner {
   releasesRuntime?: boolean;
+  /** The intent of the archive that is in force: the id a release prepared for it must carry. */
+  archiveIntentId?: string;
   daemonInstanceId: string;
   runtimeInstanceId: string;
   workRevision: number;
@@ -196,11 +198,11 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
 
 /** The owner an `asyncControlContext` frame describes. */
 function asyncOwner(frame: Frame): AsyncOwner {
-  const { daemonInstanceId, runtimeInstanceId, workRevision, controlGeneration, releasesRuntime } = frame;
+  const { daemonInstanceId, runtimeInstanceId, workRevision, controlGeneration, releasesRuntime, archiveIntentId } = frame;
   if (typeof daemonInstanceId !== "string" || typeof runtimeInstanceId !== "string" || typeof workRevision !== "number" || typeof controlGeneration !== "number") {
     throw new Error(`not an async control context: ${JSON.stringify(frame).slice(0, 200)}`);
   }
-  return { daemonInstanceId, runtimeInstanceId, workRevision, controlGeneration, ...(typeof releasesRuntime === "boolean" ? { releasesRuntime } : {}) };
+  return { daemonInstanceId, runtimeInstanceId, workRevision, controlGeneration, ...(typeof releasesRuntime === "boolean" ? { releasesRuntime } : {}), ...(typeof archiveIntentId === "string" ? { archiveIntentId } : {}) };
 }
 
 /** The context packet a client sends with a creation command. */

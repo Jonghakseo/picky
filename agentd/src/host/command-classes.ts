@@ -39,6 +39,9 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   getSessionDiff: "record",
   getPickle: "record", // `picky pickle-show`: the owner describes its Pickle
   setPickleNotifications: "record",
+  setPickleArchived: "record", // `archived: false` is a restore and is `runtime` (see `commandClass`)
+  deletePickle: "record",
+  renamePickle: "record",
   getSessionGitSummary: "record",
   getSessionProjectionSnapshot: "record",
   awaitPickleSessionTerminal: "record", // the relay re-sends it when the lease moves
@@ -84,9 +87,6 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   // MARK: Primary
   duplicatePickleSession: "creation", // `sessionId` is the copy's: its child is started in the source's folder and builds the copy from the source's stored record
   notifyMainOfPickleCompletion: "primary",
-  setPickleArchived: "primary",
-  deletePickle: "primary",
-  renamePickle: "primary",
 
   // MARK: Host only
   lendSessionLease: "hostOnly",
@@ -134,7 +134,7 @@ export function commandClass(frame: Record<string, unknown>): CommandClass {
   // Validates a binding the caller's runtime issued: it goes to whoever holds the session and never starts a child for it.
   if (type === "validateCliCaller" || type === "whoami") return "record";
   if (type === "controlPickle" && frame.pickleAction === "abort") return "record";
-  if (type === "setSessionArchived" && frame.archived === false) return "runtime";
+  if ((type === "setSessionArchived" || type === "setPickleArchived") && frame.archived === false) return "runtime";
   if (type === "setTerminalSessionTailEnabled" && frame.enabled === false) return "record";
   return (SESSION_COMMAND_CLASSES as Record<string, CommandClass | undefined>)[type] ?? "record";
 }

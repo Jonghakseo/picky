@@ -77,10 +77,10 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   notifyMainOfPickleCompletion: primary("delivered to the primary's main agent; sessionId names the finished child Pickle"),
   getPickle: owner,
   controlPickle: owner,
-  setPickleArchived: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),
+  setPickleArchived: owner,
   setPickleNotifications: owner,
-  deletePickle: primary("CLI entry: the primary's bridge asks the app, which deletes through the owner with deleteSession"),
-  renamePickle: primary("CLI entry: the primary's bridge asks the app to rename"),
+  deletePickle: owner,
+  renamePickle: owner,
   lendSessionLease: primary("Host-only lease command: the Host sends it on its own connection to the primary; a client's copy is rejected by the Host's session endpoint"),
   returnSessionLease: primary("Host-only lease command, as lendSessionLease"),
 };

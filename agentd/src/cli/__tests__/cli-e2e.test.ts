@@ -140,24 +140,6 @@ function context(text: string): PickyContextPacket {
 }
 
 describe("picky CLI against a real agentd server", () => {
-  it("reports an unconfirmed result without retrying when the app disconnects after durable rename", async () => {
-    const created = await supervisor.createEmptyPickleSession(context("lost-rename"));
-    let renameRequests = 0;
-    await connectApp(["pickleBridge"], (event, socket) => {
-      if (event.type === "pickleBridgeRequested" && event.operation === "rename") {
-        renameRequests += 1;
-        sendAppCommand(socket, { id: "rename-before-disconnect", type: "renameSession", sessionId: event.sessionId, title: event.title });
-      }
-      if (event.type === "pickleSessionUpdated" && event.commandId === "rename-before-disconnect") socket.close();
-    });
-    const result = await runCli(["pickle-rename", created.id, "Persisted without reply", "--json"]);
-    expect(result.code).toBe(1);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("result is unconfirmed");
-    expect(renameRequests).toBe(1);
-    expect((await new SessionStore(appSupportDir).loadReadOnly(created.id))?.title).toBe("Persisted without reply");
-  });
-
   it("changes one Pickle's completion notifications through the owner and reads back the persisted state", async () => {
     const created = await supervisor.createEmptyPickleSession(context("notify"));
 
@@ -204,34 +186,23 @@ describe("picky CLI against a real agentd server", () => {
     expect(stale.stderr).toContain("replaced");
   });
 
-  it("renames an empty Pickle through the owner command and durable v2 projection without starting work", async () => {
+  it("renames an empty Pickle through the daemon that holds it and the durable v2 projection without starting work", async () => {
     const created = await supervisor.createEmptyPickleSession(context("rename empty"));
     const before = supervisor.get(created.id)!;
     const binding = createPickyCliCallerBinding(created.id);
     callerBindings.push(binding);
     binding.bindPiSession("pi-rename");
     let projection = emptySessionProjectionState(created.id);
-    const pending = new Map<string, string>();
-    await connectApp(["pickleBridge", "sessionProjectionV2"], (event, socket) => {
+    await connectApp(["sessionProjectionV2"], (event) => {
       if (event.type === "sessionProjectionSnapshot" && event.sessionId === created.id) projection = applySessionProjectionSnapshot(projection, event);
       if (event.type === "sessionProjectionTransaction" && event.sessionId === created.id) projection = applySessionProjectionTransaction(projection, event) ?? projection;
-      if (event.type === "pickleBridgeRequested" && event.operation === "rename") {
-        const ownerId = `owner-${event.requestId}`;
-        pending.set(ownerId, event.requestId);
-        sendAppCommand(socket, { id: ownerId, type: "renameSession", sessionId: event.sessionId, title: event.title, callerContext: event.callerContext });
-      }
-      if ((event.type === "ack" || event.type === "error") && event.commandId && pending.has(event.commandId)) {
-        sendAppCommand(socket, { type: "completePickleBridgeRequest", requestId: pending.get(event.commandId),
-          ...(event.type === "error" ? { errorMessage: event.message } : { session: materializeSessionProjection(projection), delivered: true }),
-        });
-        pending.delete(event.commandId);
-      }
     });
     await waitUntil(() => Boolean(materializeSessionProjection(projection)));
 
     const result = await runCli(["pickle-rename", "--self", "Saved label", "--json"], { PICKY_CLI_CONTEXT: JSON.stringify(binding.current()), PI_SESSION_ID: "pi-rename" });
     expect(result, result.stderr).toMatchObject({ code: 0 });
     const saved = await new SessionStore(appSupportDir).loadReadOnly(created.id);
+    await waitUntil(() => materializeSessionProjection(projection)?.title === "Saved label");
     const rendered = materializeSessionProjection(projection)!;
     expect(saved).toMatchObject({ title: "Saved label", titleOrigin: "user", status: before.status });
     expect(saved?.archived).toBe(before.archived);
@@ -249,6 +220,35 @@ describe("picky CLI against a real agentd server", () => {
     expect(staleNoOp.code).toBe(1);
     expect(staleNoOp.stderr).toContain("replaced");
     expect((await new SessionStore(appSupportDir).loadReadOnly(created.id))?.revision).toBe(saved!.revision);
+  });
+
+  it("refuses to rename an unknown Pickle and the main agent, and a Pickle on behalf of another caller", async () => {
+    const created = await supervisor.createEmptyPickleSession(context("rename refused"));
+    const other = await supervisor.createEmptyPickleSession(context("rename other"));
+    const binding = createPickyCliCallerBinding(other.id);
+    callerBindings.push(binding);
+    binding.bindPiSession("pi-other");
+    const socket = new WebSocket(`ws://127.0.0.1:${port}?token=cli-e2e-token`);
+    appSockets.push(socket);
+    const errors: Array<Extract<EventEnvelope, { type: "error" }>> = [];
+    socket.on("message", (data) => {
+      const event = JSON.parse(data.toString()) as EventEnvelope;
+      if (event.type === "error") errors.push(event);
+    });
+    await once(socket, "open");
+
+    // The CLI sends the caller's context only for `--self`; a client that sends another Pickle's context is refused, and nothing is written.
+    sendAppCommand(socket, { type: "renamePickle", sessionId: created.id, title: "Taken over", callerContext: binding.current() });
+    await waitUntil(() => errors.length > 0);
+    expect(errors[0].message).toBe("Caller does not match the target Pickle");
+    expect((await new SessionStore(appSupportDir).loadReadOnly(created.id))?.title).not.toBe("Taken over");
+
+    const unknown = await runCli(["pickle-rename", "pickle-missing", "Nothing", "--json"]);
+    const main = await runCli(["pickle-rename", "picky", "Not a Pickle", "--json"]);
+    expect(unknown).toMatchObject({ code: 1, stdout: "" });
+    expect(unknown.stderr).toContain("Picky does not have a Pickle for session pickle-missing yet.");
+    expect(main).toMatchObject({ code: 1, stdout: "" });
+    expect(main.stderr).toContain("Only Pickle names can be changed");
   });
 
   it("does not let an ordinary CLI socket bypass app ownership for a stored rename", async () => {

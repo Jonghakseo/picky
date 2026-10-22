@@ -36,6 +36,9 @@ protocol PickyAsyncTaskControlling: AnyObject {
     func archiveAsyncSession(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?) async throws
     func restoreAsyncSession(sessionID: String) async throws
     func invalidateAsyncArchiveIntent(sessionID: String)
+    /// Another client (the CLI, a phone, the Host's own cleanup) restored or deleted the session: what this app retained
+    /// for an archive of it, a prepared release, or a restore of its own no longer describes the session.
+    func discardRetainedArchiveState(sessionID: String, sessionRemoved: Bool)
     func releaseArchivedAsyncSession(sessionID: String) async throws -> Bool
 }
 

@@ -830,10 +830,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
             return try await self.hudSessionViewModel.manageDockGroups(request)
         }
-        router.pickleDeletionCleanupHandler = { [weak self] sessionID in
-            guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
-            self.hudSessionViewModel.finalizeDeletedArchivedSession(sessionID: sessionID)
-        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

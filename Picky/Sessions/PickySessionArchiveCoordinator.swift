@@ -67,6 +67,18 @@ final class PickySessionArchiveCoordinator: ObservableObject {
         }
     }
     func cancelCommit(sessionID: String) { commits.removeValue(forKey: sessionID)?.cancel() }
+
+    /// Another client (or this app) restored the Pickle: no archive of it is pending any more, so no undo commit or retained release stays.
+    func sessionRestored(sessionID: String, client: any PickyAgentClient) {
+        cancelCommit(sessionID: sessionID)
+        client.asyncTaskControl?.discardRetainedArchiveState(sessionID: sessionID, sessionRemoved: false)
+    }
+
+    /// The Pickle was deleted, by another client or this app: whatever this app retained for archiving or restoring it is over.
+    func sessionRemoved(sessionID: String, client: any PickyAgentClient) {
+        cancelCommit(sessionID: sessionID)
+        client.asyncTaskControl?.discardRetainedArchiveState(sessionID: sessionID, sessionRemoved: true)
+    }
     func hasCommit(sessionID: String) -> Bool { commits[sessionID] != nil }
 
     func archive(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?, client: any PickyAgentClient) async throws {

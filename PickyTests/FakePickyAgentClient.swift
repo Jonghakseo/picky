@@ -75,8 +75,8 @@ final class FakePickyAgentClient: PickyAgentClient {
 /// exercise app-initiated renames record the request here instead.
 extension FakePickyAgentClient: PickyPickleTitleRenaming {
     @MainActor
-    func renamePickleTitle(sessionId: String, title: String, callerContext: PickyCliCallerContext?) async throws -> PickyAgentSession? {
-        renameRequests.append(FakePickyRenameRequest(sessionId: sessionId, title: title, callerContext: callerContext))
+    func renamePickleTitle(sessionId: String, title: String) async throws -> PickyAgentSession? {
+        renameRequests.append(FakePickyRenameRequest(sessionId: sessionId, title: title))
         if let renameError { throw renameError }
         return renameResult
     }
@@ -85,7 +85,6 @@ extension FakePickyAgentClient: PickyPickleTitleRenaming {
 struct FakePickyRenameRequest: Equatable {
     let sessionId: String
     let title: String
-    let callerContext: PickyCliCallerContext?
 }
 
 private enum FakePickyAgentClientError: Error {

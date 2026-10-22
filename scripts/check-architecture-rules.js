@@ -1120,12 +1120,12 @@ function swiftTypeGroupStem(relativePath) {
 
 const SWIFT_TYPE_GROUP_RATCHET = new Map([
   ["CompanionManager", 3817],
-  ["PickySessionViewModel", 2723],
+  ["PickySessionViewModel", 2722],
   ["PickyHUDOverlayManager", 2442],
   ["PickyHUDDockRailView", 1553],
   // Already under the 1500 group threshold. The pin stays so the group cannot
   // drift back up to it.
-  ["PickyAgentClientRouter", 820],
+  ["PickyAgentClientRouter", 795],
 ]);
 
 function swiftExtensionBlockLineCount(source, stem) {

@@ -2247,14 +2247,10 @@ describe("AgentdServer", () => {
     next.ws.close();
   });
 
-  it("answers main-agent CLI list and steer from the daemon, and routes archive and delete to the app, despite retired disabled settings", async () => {
-    await supervisor.setDisabledBuiltinTools(["picky_pickle_sessions", "picky_steer_pickle"]);
-    const app = await connectWithHello();
-    app.ws.send(JSON.stringify({ id: "cmd-register-cli-sessions", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
+  it("answers main-agent CLI list, steer, archive, and delete from the daemon, despite retired disabled settings", async () => {
+    await supervisor.setDisabledBuiltinTools(["picky_pickle_sessions", "picky_steer_pickle", "picky_archive_pickle"]);
     const cli = await connectWithHello();
     const created = await supervisor.createEmptyPickleSession(context("cli list"));
-    const session = makeSession({ id: created.id });
 
     cli.ws.send(JSON.stringify({ id: "cmd-cli-list", protocolVersion: PROTOCOL_VERSION, type: "listPickles", caller: "mainAgent" }));
     await expect(waitForEvent(cli.ws, "pickleSessionsSnapshot")).resolves.toMatchObject({ commandId: "cmd-cli-list", sessions: [expect.objectContaining({ id: created.id, messages: [], messageJournalAvailable: false })] });
@@ -2262,23 +2258,12 @@ describe("AgentdServer", () => {
     cli.ws.send(JSON.stringify({ id: "cmd-cli-steer", protocolVersion: PROTOCOL_VERSION, type: "controlPickle", caller: "mainAgent", pickleAction: "steer", sessionId: created.id, text: "focus" }));
     await expect(waitForEvent(cli.ws, "pickleSessionUpdated")).resolves.toMatchObject({ commandId: "cmd-cli-steer", session: { id: created.id } });
 
-    cli.ws.send(JSON.stringify({ id: "cmd-cli-archive", protocolVersion: PROTOCOL_VERSION, type: "setPickleArchived", caller: "mainAgent", sessionId: "pickle-cli", archived: true }));
-    const archiveRequest = await waitForEvent(app.ws, "pickleBridgeRequested");
-    expect(archiveRequest).toMatchObject({ operation: "setArchived", sessionId: "pickle-cli", archived: true });
-    if (archiveRequest.type !== "pickleBridgeRequested") throw new Error("expected archive bridge request");
-    const archiveAck = waitForEvent(cli.ws, "pickleSessionUpdated");
-    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-archive", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: archiveRequest.requestId, session: { ...session, id: "pickle-cli", archived: true }, delivered: true }));
-    await expect(archiveAck).resolves.toMatchObject({ commandId: "cmd-cli-archive", session: { id: "pickle-cli", archived: true } });
+    cli.ws.send(JSON.stringify({ id: "cmd-cli-archive", protocolVersion: PROTOCOL_VERSION, type: "setPickleArchived", caller: "mainAgent", sessionId: created.id, archived: true }));
+    await expect(waitForEvent(cli.ws, "pickleSessionUpdated")).resolves.toMatchObject({ commandId: "cmd-cli-archive", session: { id: created.id, archived: true } });
 
-    cli.ws.send(JSON.stringify({ id: "cmd-cli-delete", protocolVersion: PROTOCOL_VERSION, type: "deletePickle", caller: "mainAgent", sessionId: "pickle-cli" }));
-    const deleteRequest = await waitForEvent(app.ws, "pickleBridgeRequested");
-    expect(deleteRequest).toMatchObject({ operation: "delete", sessionId: "pickle-cli" });
-    if (deleteRequest.type !== "pickleBridgeRequested") throw new Error("expected delete bridge request");
-    const deleteSnapshot = waitForEvent(cli.ws, "pickleSessionsSnapshot");
-    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-delete", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: deleteRequest.requestId, sessions: [], delivered: true }));
-    await expect(deleteSnapshot).resolves.toMatchObject({ commandId: "cmd-cli-delete", sessions: [] });
+    cli.ws.send(JSON.stringify({ id: "cmd-cli-delete", protocolVersion: PROTOCOL_VERSION, type: "deletePickle", caller: "mainAgent", sessionId: created.id }));
+    await waitUntil(() => supervisor.get(created.id) === undefined);
 
-    app.ws.close();
     cli.ws.close();
   });
 
@@ -3167,19 +3152,3 @@ function context(text: string): PickyContextPacket {
   warnings: [],
   };
 }
-
-it.each(["delivery-only", "unconfirmed-state", "wrong-owner"])("rejects %s as an owner archive result instead of manufacturing archived state", async (caseName) => {
-  const app = await connectWithHello();
-  app.ws.send(JSON.stringify({ id: "register-w5-bridge", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-  await waitForRegisteredCapability("pickleBridge");
-  const cli = await connectWithHello();
-  cli.ws.send(JSON.stringify({ id: "w5-archive", protocolVersion: PROTOCOL_VERSION, type: "setPickleArchived", sessionId: "child", archived: true, archiveMode: "stopThenArchive" }));
-  const request = await waitForEvent(app.ws, "pickleBridgeRequested");
-  expect(request).toMatchObject({ operation: "setArchived", archiveMode: "stopThenArchive" });
-  if (request.type !== "pickleBridgeRequested") throw new Error("expected bridge request");
-  const rejected = waitForEvent(cli.ws, "error");
-  app.ws.send(JSON.stringify({ id: "complete-w5-bridge", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, delivered: true,
-    ...(caseName === "delivery-only" ? {} : { session: makeSession({ id: caseName === "wrong-owner" ? "another-child" : "child", archived: caseName === "wrong-owner" }) }) }));
-  await expect(rejected).resolves.toMatchObject({ commandId: "w5-archive" });
-  app.ws.close(); cli.ws.close();
-});

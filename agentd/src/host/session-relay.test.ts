@@ -666,8 +666,6 @@ function command(id: string, type: string, fields: object = {}): object {
 describe("session endpoint commands that name a session but belong to the primary", () => {
   it.each([
     ["notifyMainOfPickleCompletion", { sessionId: "c1", prompt: "done" }],
-    ["setPickleArchived", { sessionId: "c1", archived: true }],
-    ["deletePickle", { sessionId: "c1" }],
   ])("sends %s to the primary even though a child owns the session", async (type, fields) => {
     const h = new Harness();
     const child = h.readyChild("c1");

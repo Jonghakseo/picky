@@ -67,7 +67,8 @@ export const MEMBERSHIP_CHANGED_CLOSE_CODE = 4000;
 export const MEMBERSHIP_CHANGED_REASON = "membership-changed";
 const BACKPRESSURE_CLOSE_CODE = 1013;
 const MAX_REMEMBERED_REQUESTS = 1_024;
-const SESSION_DELETE_COMMAND = "deleteSession";
+/** The commands that delete a session for good: `deletePickle` is the CLI's name for `deleteSession`, answered by the same daemon. */
+const SESSION_DELETE_COMMANDS: ReadonlySet<string> = new Set(["deleteSession", "deletePickle"]);
 /** The registered capability that says a client keeps a projection view of the sessions. */
 const PROJECTION_V2_CAPABILITY = "sessionProjectionV2";
 const RELEASE_COMMIT_COMMAND = "commitRuntimeRelease";
@@ -1035,7 +1036,7 @@ export class SessionRelay {
   // MARK: Deleted sessions
 
   private rememberDeletion(frame: Frame, entry: LinkEntry): void {
-    if (frame.type !== SESSION_DELETE_COMMAND || typeof frame.id !== "string" || typeof frame.sessionId !== "string") return;
+    if (typeof frame.type !== "string" || !SESSION_DELETE_COMMANDS.has(frame.type) || typeof frame.id !== "string" || typeof frame.sessionId !== "string") return;
     this.pendingDeletions.set(frame.id, { sessionId: frame.sessionId, daemon: entry.link.daemon });
     if (this.pendingDeletions.size > MAX_REMEMBERED_REQUESTS) {
       const oldest = this.pendingDeletions.keys().next().value;

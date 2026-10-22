@@ -24,12 +24,6 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
     private weak var router: PickyAgentClientRouter?
     private let asyncControlTransport: PickyAsyncControlTransport
     private let asyncControlState = PickyAsyncSessionControlState()
-    private var projectionWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
-
-    func projectionDidChange() {
-        for waiter in projectionWaiters.values { waiter.yield(()) }
-    }
-
     init(router: PickyAgentClientRouter, transport: PickyAsyncControlTransport) {
         self.router = router
         self.asyncControlTransport = transport
@@ -224,6 +218,30 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         asyncControlState.archiveChoices[sessionID] = nil
     }
 
+    /// The session was restored or deleted by a client other than this app, which is not the only actor on a Pickle. A
+    /// prepared release, an archive in flight, a retained choice, and a restore's leftovers describe an archive that no longer
+    /// stands, and a retained release would refuse input for the session for good. Dropping them also bumps the intent
+    /// generation, so a release or archive this app has in flight stops at its next check instead of committing.
+    ///
+    /// This app's own restore is the exception for a restore (`sessionRemoved == false`): it settles itself, and the
+    /// projection it causes arrives while it still runs. A removal ends it too.
+    func discardRetainedArchiveState(sessionID: String, sessionRemoved: Bool) {
+        if !sessionRemoved, asyncControlState.restoring.contains(sessionID) { return }
+        let retained = asyncControlState.releases[sessionID] != nil || asyncControlState.archiveIntents[sessionID] != nil
+            || asyncControlState.commands["archive-prepare:\(sessionID)"] != nil || asyncControlState.commands["archive-execute:\(sessionID)"] != nil
+            || asyncControlState.commands["release-cancel:\(sessionID)"] != nil || asyncControlState.restores[sessionID] != nil
+            || asyncControlState.archiveChoices[sessionID] != nil || asyncControlState.restoring.contains(sessionID)
+        guard retained else { return }
+        asyncControlState.intentGenerations[sessionID, default: 0] += 1
+        asyncControlState.releases[sessionID] = nil
+        asyncControlState.archiveIntents[sessionID] = nil
+        asyncControlState.archiveModes[sessionID] = nil
+        asyncControlState.archiveChoices[sessionID] = nil
+        asyncControlState.restores[sessionID] = nil
+        for key in ["archive-prepare", "archive-execute", "release-cancel"] { asyncControlState.commands["\(key):\(sessionID)"] = nil }
+        asyncControlState.restoring.remove(sessionID)
+    }
+
     func restoreAsyncSession(sessionID: String) async throws {
         _ = try await restoreSession(sessionID: sessionID)
     }
@@ -356,62 +374,6 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         return true
     }
 
-    func bridgeArchive(sessionID: String, archived: Bool, mode: PickyAsyncTaskCommand.ArchiveMode?, tracked: Bool) async throws {
-        if tracked {
-            guard let router else { throw PickyAgentClientRouterError.routerUnavailable }
-            let source = router.connectedClient(for: sessionID)
-            let owner: (daemon: String, runtime: String?, request: String)
-            if archived {
-                let archivedBy = try await archiveSession(sessionID: sessionID, mode: mode)
-                owner = (archivedBy.daemonInstanceId, archivedBy.runtimeInstanceId, archivedBy.requestId)
-            } else {
-                invalidateAsyncArchiveIntent(sessionID: sessionID)
-                let requestID = try await restoreSession(sessionID: sessionID)
-                // Restoring attaches a runtime to an archive that had none: unarchive resumes a released owner,
-                // and the first context request after it reattaches a detached one. That owner, not the one read
-                // before restoring, is the one this restore must still find once the projection settles.
-                let restoredBy = try await context(sessionID: sessionID, on: source)
-                owner = (restoredBy.daemonInstanceId, restoredBy.runtimeInstanceId, requestID)
-            }
-            try await waitForArchiveProjection(sessionID: sessionID, archived: archived, requestID: owner.request)
-            let current = try await context(sessionID: sessionID, on: source)
-            guard current.daemonInstanceId == owner.daemon, current.runtimeInstanceId == owner.runtime else {
-                throw PickyAsyncControlError.outcome(.stale, reason: "archive_projection_owner_changed")
-            }
-            guard router.pickleSessionSummary(id: sessionID)?.archived == archived else {
-                throw PickyAsyncControlError.outcome(.stale, reason: "archive_projection_changed")
-            }
-        } else {
-            try await legacyCommand(PickyCommandEnvelope(type: .setSessionArchived, sessionId: sessionID, archiveMode: mode, archived: archived))
-        }
-    }
-
-    /// Owner settlement and registry publication have independent consumers.
-    /// Wait for the real publication; never manufacture an archived summary.
-    private func waitForArchiveProjection(sessionID: String, archived: Bool, requestID: String) async throws {
-        guard let router else { throw PickyAgentClientRouterError.routerUnavailable }
-        let waiterID = UUID()
-        let (updates, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        projectionWaiters[waiterID] = continuation
-        continuation.yield(())
-        defer { projectionWaiters.removeValue(forKey: waiterID)?.finish() }
-        let timeout = asyncControlTransport.timeoutNanoseconds
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor in
-                for await _ in updates {
-                    if router.pickleSessionSummary(id: sessionID)?.archived == archived { return }
-                }
-                throw CancellationError()
-            }
-            group.addTask {
-                try await Task.sleep(nanoseconds: timeout)
-                throw PickyAsyncControlError.pending(requestId: requestID)
-            }
-            defer { group.cancelAll() }
-            _ = try await group.next()
-        }
-    }
-
     func sendDeletion(_ command: PickyCommandEnvelope, timeout: TimeInterval) async throws -> PickyErrorEvent? {
         guard let router, let sessionID = command.sessionId else {
             throw PickyAgentClientRouterError.invalidBridgeRequest
@@ -422,13 +384,6 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         // and the ack answers this command id. Reading the owner's daemon instance first would start that child.
         return try await router.sendAwaitingError(command, timeout: timeout,
             requireAcknowledgement: true, on: router.connectedClient(for: sessionID))
-    }
-
-    func deleteSession(sessionID: String, timeout: TimeInterval) async throws {
-        if let error = try await sendDeletion(PickyCommandEnvelope(type: .deleteSession, sessionId: sessionID),
-            timeout: timeout) {
-            throw PickyAgentClientRouterError.bridgeCommandRejected(error.message)
-        }
     }
 
     private func legacyCommand(_ command: PickyCommandEnvelope, timeout: TimeInterval = 5) async throws {

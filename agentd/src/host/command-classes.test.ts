@@ -30,13 +30,13 @@ describe("command classes", () => {
     for (const type of Object.keys(SESSION_COMMAND_CLASSES) as SessionCommandType[]) expect(classAgreesWithRoute(type), type).toBe(true);
   });
 
-  it("covers the 49 owner-routed commands (46 with a session id and the nested asyncTaskCommand, validateCliCaller, and whoami) and the 4 primary-routed session commands, plus the 2 lease commands", () => {
+  it("covers the 52 owner-routed commands (49 with a session id and the nested asyncTaskCommand, validateCliCaller, and whoami) and the 1 primary-routed session command, plus the 2 lease commands", () => {
     const owner = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "owner").map(([type]) => type);
     const primary = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "primary").map(([type]) => type);
     // `duplicatePickleSession` is owner-routed: its `sessionId` is the copy's, which a child the Host starts creates.
-    expect(owner).toHaveLength(46);
+    expect(owner).toHaveLength(49);
     expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(3);
-    expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(4);
+    expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(1);
     expect(primary.filter((type) => HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(2);
   });
 
@@ -57,6 +57,8 @@ describe("command classes", () => {
   it("classifies by effect where the payload decides", () => {
     expect(commandClass({ type: "setSessionArchived", archived: true })).toBe("record");
     expect(commandClass({ type: "setSessionArchived", archived: false })).toBe("runtime");
+    expect(commandClass({ type: "setPickleArchived", archived: true })).toBe("record");
+    expect(commandClass({ type: "setPickleArchived", archived: false })).toBe("runtime");
     expect(commandClass({ type: "setTerminalSessionTailEnabled", enabled: false })).toBe("record");
     expect(commandClass({ type: "setTerminalSessionTailEnabled", enabled: true })).toBe("runtime");
     expect(commandClass({ type: "asyncTaskCommand", command: { type: "prepareRuntimeRelease" } })).toBe("record");

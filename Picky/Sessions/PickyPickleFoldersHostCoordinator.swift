@@ -49,6 +49,8 @@ final class PickyPickleFoldersHostCoordinator {
     private var lastRevision = -1
     private var seedAttemptedOnThisConnection = false
     private var lastMirrored: PickyPickleFoldersCopy?
+    /// The last command handed to the connection: commands go out one after the other, in the order they were made.
+    private var sendTail: Task<Void, Never> = Task {}
 
     init(store: PickyRecentPickleFolderStoring, environment: Environment) {
         let copy = store.loadCopy()
@@ -117,9 +119,15 @@ final class PickyPickleFoldersHostCoordinator {
 
     private func send(_ intent: PickyPickleFoldersIntent, label: String, reportsFailure: Bool = false) {
         let command = PickyCommandEnvelope.pickleFolders(intent)
-        Task { @MainActor [weak self, send = environment.send] in
+        let previous = sendTail
+        let work = Task { @MainActor [send = environment.send] in
+            await previous.value
+            try await send(command)
+        }
+        sendTail = Task { _ = try? await work.value }
+        Task { @MainActor [weak self] in
             do {
-                try await send(command)
+                try await work.value
             } catch {
                 self?.environment.log("pickle folders \(label) not sent: \(error)")
                 if reportsFailure { self?.environment.didFail(error) }

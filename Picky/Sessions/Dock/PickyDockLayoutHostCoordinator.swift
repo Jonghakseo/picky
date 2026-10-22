@@ -77,6 +77,9 @@ final class PickyDockLayoutHostCoordinator {
     private var inFlightAssignments: [String: String] = [:]
     /// Groups a name-based assignment is creating right now, so a second Pickle for the same name joins it.
     private var inFlightGroupsByName: [String: String] = [:]
+    /// The last command handed to the connection. Commands go out one after the other in the order they were made, so
+    /// the Host applies them in that order too (a rename and the color change after it).
+    private var sendTail: Task<Void, Never> = Task {}
 
     init(store: PickyDockLayoutStoring, environment: Environment) {
         let copy = store.loadCopy()
@@ -152,7 +155,17 @@ final class PickyDockLayoutHostCoordinator {
     /// Sends an intent whether or not the layout can be changed (the seed is how it becomes changeable).
     func send(_ intent: PickyDockLayoutIntent, timeout: TimeInterval) async -> PickyDockEchoOutcome {
         let command = PickyCommandEnvelope.dockLayout(intent)
-        return await link.perform(commandID: command.id, timeout: timeout) { [send = environment.send] in try await send(command) }
+        return await link.perform(commandID: command.id, timeout: timeout) { [weak self] in try await self?.orderedSend(command) }
+    }
+
+    private func orderedSend(_ command: PickyCommandEnvelope) async throws {
+        let previous = sendTail
+        let work = Task { @MainActor [send = environment.send] in
+            await previous.value
+            try await send(command)
+        }
+        sendTail = Task { _ = try? await work.value }
+        try await work.value
     }
 
     /// Sends an intent and returns once the Host's answer is on screen. Throws when the Host cannot be asked (no
@@ -329,7 +342,7 @@ final class PickyDockLayoutHostCoordinator {
         environment.didChange()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let outcome = await self.link.perform(commandID: command.id, timeout: self.moveEchoTimeout) { [send = self.environment.send] in try await send(command) }
+            let outcome = await self.link.perform(commandID: command.id, timeout: self.moveEchoTimeout) { [weak self] in try await self?.orderedSend(command) }
             self.pendingMoves.removeAll { $0.commandID == command.id }
             if outcome != .echoed { self.environment.log("dock layout \(label) not applied: \(outcome)") }
             self.environment.didChange()

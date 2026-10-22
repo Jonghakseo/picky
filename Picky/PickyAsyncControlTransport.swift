@@ -10,6 +10,18 @@ enum PickyAsyncControlError: LocalizedError, Equatable {
     case invalidResponse
     case outcome(PickyAsyncOperationOutcome, reason: String?)
 
+    /// The owner refused a runtime release because the archive it was asked about is gone: the session is no longer
+    /// archived, or its archive intent changed (`stale`, or `rejected` with the owner's "requires archived intent"
+    /// reason; the owner sends no separate code for the second). That is the archive ending, not the archive failing.
+    var archiveNoLongerStands: Bool {
+        guard case .outcome(let outcome, let reason) = self else { return false }
+        switch outcome {
+        case .stale: return true
+        case .rejected: return reason?.hasPrefix("Runtime release requires archived intent") == true
+        default: return false
+        }
+    }
+
     // The presentation layer localizes typed states. CLI errors retain the
     // owner reason or a stable diagnostic code rather than generic NSError text.
     var errorDescription: String? {

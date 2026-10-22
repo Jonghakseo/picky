@@ -23,6 +23,8 @@ final class PickySessionArchiveCoordinator: ObservableObject {
     private var releasing = Set<String>()
     private var deleting = Set<String>()
     private var generations: [String: Int] = [:]
+    /// Bumped when another client restores the Pickle, so a release attempt still in flight does not record its outcome.
+    private var releaseEpochs: [String: Int] = [:]
 
     func setMembership(_ sessionID: String, archived: Bool, store: any PickySessionArchiveStoring) {
         if archived {
@@ -68,9 +70,13 @@ final class PickySessionArchiveCoordinator: ObservableObject {
     }
     func cancelCommit(sessionID: String) { commits.removeValue(forKey: sessionID)?.cancel() }
 
-    /// Another client (or this app) restored the Pickle: no archive of it is pending any more, so no undo commit or retained release stays.
+    /// Another client (or this app) restored the Pickle: no archive of it is pending any more, so no undo commit, retained
+    /// release, or recorded archive outcome stays. A recorded outcome would stop the release of the Pickle's next archive.
+    /// An archive or restore of this app that is still running settles its own state.
     func sessionRestored(sessionID: String, client: any PickyAgentClient) {
         cancelCommit(sessionID: sessionID)
+        releaseEpochs[sessionID, default: 0] += 1
+        if states[sessionID] != .pending { states[sessionID] = nil }
         client.asyncTaskControl?.discardRetainedArchiveState(sessionID: sessionID, sessionRemoved: false)
     }
 
@@ -111,12 +117,19 @@ final class PickySessionArchiveCoordinator: ObservableObject {
                  onReleased: @escaping @MainActor () -> Void) {
         if retry { states[sessionID] = nil }
         guard states[sessionID] == nil, !deleting.contains(sessionID), releasing.insert(sessionID).inserted else { return }
+        let epoch = releaseEpochs[sessionID, default: 0]
         Task { @MainActor in
             defer { self.releasing.remove(sessionID) }
             do {
                 guard let control = client.asyncTaskControl else { throw PickyAsyncControlError.unsupported }
                 if try await control.releaseArchivedAsyncSession(sessionID: sessionID) { onReleased() }
-            } catch { self.record(error, sessionID: sessionID) }
+            } catch {
+                // A release that ends because the archive is gone (restored in the meantime, or its intent changed) is not
+                // an archive failure; recording it would block the release of the Pickle's next archive.
+                guard epoch == self.releaseEpochs[sessionID, default: 0],
+                      (error as? PickyAsyncControlError)?.archiveNoLongerStands != true else { return }
+                self.record(error, sessionID: sessionID)
+            }
         }
     }
 

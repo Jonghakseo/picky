@@ -3162,3 +3162,162 @@ extension PickyAgentClientRouterTests {
         #expect(setup.pool.endpoint(for: "tracked") == nil)
     }
 }
+
+/// After an app restart nothing marks an archived Pickle's child as released, so the archived snapshot of the child the
+/// Host starts for another client's restore makes this app try a release. The owner refuses it (the restore landed
+/// first). That refusal is not an archive failure, and it must not stop the release of the next archive.
+extension PickyAgentClientRouterTests {
+    @MainActor
+    private struct ArchivedReleaseRig {
+        let router: PickyAgentClientRouter
+        let viewModel: PickySessionListViewModel
+        let pool: StubChildDaemonSpawner
+        let primary: StubAgentClient
+        let child: StubAgentClient
+        let runner: StubChildDaemonRunner
+        let root: URL
+
+        func tearDown() {
+            viewModel.stop()
+            router.disconnect()
+            pool.terminateAllChildren()
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        /// The bootstrap snapshot only shows the archived Pickle; the first projection after it is what makes the app
+        /// consider releasing its child (revisions 1 and 2).
+        func showArchivedAndTriggerRelease() async throws {
+            primary.emit(.protocolEvent(makeSessionProjectionSnapshotEvent(trackedSession(archived: true))))
+            try await waitUntil { viewModel.archivedSessions.map(\.id) == ["tracked"] }
+            try emit(archived: true, from: 1)
+        }
+
+        func emit(archived: Bool, from base: Int) throws {
+            let transaction = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionProjectionTransaction.self, from: Data(
+                #"{"sessionId":"tracked","epoch":"router-epoch","baseRevision":\#(base),"revision":\#(base + 1),"mutations":[{"type":"metaPatch","patch":{"archived":\#(archived)}}]}"#.utf8))
+            primary.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(transaction))))
+        }
+    }
+
+    private func makeArchivedReleaseRig() async throws -> ArchivedReleaseRig {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-sticky-release-\(UUID().uuidString)")
+        try makeStubAgentdPackage(at: root)
+        let primary = StubAgentClient(id: "primary")
+        let pool = StubChildDaemonSpawner()
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool, supportsSessionProjectionV2: true)
+        let storage = PickyRegistrySessionProjectionStorage()
+        let viewModel = PickySessionListViewModel(client: router, notificationCenter: PickyNoopNotificationCenter(),
+            archiveStore: RouterArchiveStore(), archiveCommitDelayNanoseconds: 60_000_000_000, sessionProjectionStorage: storage)
+        router.pickleSessionSummariesProvider = { storage.sessionSummariesForCLI() }
+        viewModel.onSessionProjectionStorageChanged = { router.sessionProjectionStorageDidChange() }
+        await router.connect()
+        viewModel.start()
+        let spawning = Task { try await router.spawnChildClient(sessionId: "tracked", cwd: root.path) }
+        let runner = try await pool.waitForRunner(sessionId: "tracked")
+        pool.emitReady(for: "tracked")
+        let child = try #require(try await spawning.value as? StubAgentClient)
+        return .init(router: router, viewModel: viewModel, pool: pool, primary: primary, child: child, runner: runner, root: root)
+    }
+
+    /// Plays the child owner. Each `prepareRuntimeRelease` is answered with what `answer` returns for that attempt
+    /// (`nil` leaves it unanswered); a settled one carries an approval that later contexts report as prepared.
+    private func playReleaseOwner(_ child: StubAgentClient,
+                                  answer: @escaping (_ attempt: Int) -> (PickyAsyncOperationOutcome, String?)?) {
+        var approval: PickyReleaseApproval?
+        var attempts = 0
+        child.onSendInject = { envelope in
+            if envelope.type == .getAsyncControlContext {
+                var context = asyncControlContext(requestID: envelope.id)
+                if let approval {
+                    context.workRevision = approval.workRevision
+                    context.controlGeneration = approval.controlGeneration
+                    context.admissionState = .closed
+                    context.releasePrepared = approval
+                }
+                child.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
+            } else if let command = envelope.command, command.type == .prepareRuntimeRelease {
+                attempts += 1
+                guard let (outcome, reason) = answer(attempts) else { return }
+                var result = asyncControlResult(command, outcome: outcome)
+                result.reason = reason
+                if outcome == .settled {
+                    result.controlGeneration += 1
+                    let granted = PickyReleaseApproval(operationId: result.operationId, releaseToken: "token", sessionId: "tracked",
+                        daemonInstanceId: "daemon", runtimeInstanceId: "runtime", archiveIntentId: "archive",
+                        workRevision: result.workRevision, controlGeneration: result.controlGeneration)
+                    approval = granted
+                    result.releaseApproval = granted
+                }
+                child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(result))))
+            }
+        }
+    }
+
+    private func prepareCount(_ child: StubAgentClient) -> Int {
+        child.sentCommands.filter { $0.command?.type == .prepareRuntimeRelease }.count
+    }
+
+    /// The first snapshot of the restarted child still says archived; the owner refuses the release because the restore
+    /// landed first. The Pickle is restored, then archived again by another client: its child is released.
+    @Test(arguments: [PickyAsyncOperationOutcome.stale, .rejected]) func aReleaseRefusedBecauseTheArchiveNoLongerStandsDoesNotBlockTheNextRelease(
+        outcome: PickyAsyncOperationOutcome
+    ) async throws {
+        let rig = try await makeArchivedReleaseRig()
+        defer { rig.tearDown() }
+        let refusal = outcome == .stale ? "Archive intent was withdrawn" : "Runtime release requires archived intent"
+        playReleaseOwner(rig.child) { $0 == 1 ? (outcome, refusal) : (.settled, nil) }
+
+        try await rig.showArchivedAndTriggerRelease()
+        try await waitUntil { prepareCount(rig.child) == 1 }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        try rig.emit(archived: false, from: 2)
+        try await waitUntil { rig.viewModel.sessions.map(\.id) == ["tracked"] }
+        try rig.emit(archived: true, from: 3)
+
+        try await waitUntil(timeout: 3) { rig.child.sentCommands.contains { $0.type == .commitRuntimeRelease } }
+        let commit = try #require(rig.child.sentCommands.last { $0.type == .commitRuntimeRelease })
+        rig.child.emit(.protocolEvent(makeAckEnvelope(commandId: commit.id)))
+        try await waitUntil { rig.runner.terminationCount == 1 }
+        #expect(prepareCount(rig.child) == 2)
+    }
+
+    /// The refusal can also arrive after the restore projection was applied, whatever its outcome.
+    @Test(arguments: [PickyAsyncOperationOutcome.stale, .blocked_cleanup]) func aReleaseRefusedAfterAnotherClientRestoredThePickleDoesNotBlockTheNextRelease(
+        outcome: PickyAsyncOperationOutcome
+    ) async throws {
+        let rig = try await makeArchivedReleaseRig()
+        defer { rig.tearDown() }
+        playReleaseOwner(rig.child) { $0 == 1 ? nil : (.settled, nil) }
+
+        try await rig.showArchivedAndTriggerRelease()
+        try await waitUntil { prepareCount(rig.child) == 1 }
+        try rig.emit(archived: false, from: 2)
+        try await waitUntil { rig.viewModel.sessions.map(\.id) == ["tracked"] }
+        let prepare = try #require(rig.child.sentCommands.last { $0.command?.type == .prepareRuntimeRelease }?.command)
+        var refusal = asyncControlResult(prepare, outcome: outcome)
+        refusal.reason = "Refused after the restore"
+        rig.child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(refusal))))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        try rig.emit(archived: true, from: 3)
+
+        try await waitUntil(timeout: 3) { rig.child.sentCommands.contains { $0.type == .commitRuntimeRelease } }
+        #expect(prepareCount(rig.child) == 2)
+    }
+
+    /// A refusal while the Pickle is still archived is a real failure: it stays recorded and later archived
+    /// projections do not retry it.
+    @Test func aReleaseRefusedWhileThePickleIsStillArchivedStaysFailed() async throws {
+        let rig = try await makeArchivedReleaseRig()
+        defer { rig.tearDown() }
+        playReleaseOwner(rig.child) { _ in (.blocked_cleanup, "Async task cleanup unconfirmed") }
+
+        try await rig.showArchivedAndTriggerRelease()
+        try await waitUntil { rig.viewModel.archiveCoordinator.states["tracked"] != nil }
+        try rig.emit(archived: true, from: 2)
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(rig.viewModel.archiveCoordinator.states["tracked"]
+            == .failed(.outcome(.blocked_cleanup, reason: "Async task cleanup unconfirmed")))
+        #expect(prepareCount(rig.child) == 1)
+    }
+}

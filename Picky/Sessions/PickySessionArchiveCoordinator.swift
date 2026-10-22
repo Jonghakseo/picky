@@ -124,10 +124,11 @@ final class PickySessionArchiveCoordinator: ObservableObject {
                 guard let control = client.asyncTaskControl else { throw PickyAsyncControlError.unsupported }
                 if try await control.releaseArchivedAsyncSession(sessionID: sessionID) { onReleased() }
             } catch {
-                // A release that ends because the archive is gone (restored in the meantime, or its intent changed) is not
-                // an archive failure; recording it would block the release of the Pickle's next archive.
+                // A recorded outcome stops every later release of this Pickle, so only a real failure of a standing archive
+                // is recorded. Another client's restore since this attempt began bumps the epoch; a restore that lands after
+                // the refusal clears the record (`sessionRestored`). A stale refusal is asked again by the next projection.
                 guard epoch == self.releaseEpochs[sessionID, default: 0],
-                      (error as? PickyAsyncControlError)?.archiveNoLongerStands != true else { return }
+                      (error as? PickyAsyncControlError)?.isStaleRefusal != true else { return }
                 self.record(error, sessionID: sessionID)
             }
         }

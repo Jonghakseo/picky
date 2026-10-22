@@ -1,0 +1,129 @@
+//
+//  PickyPickleFoldersHostCoordinator.swift
+//  Picky
+//
+//  The app's side of the recent and pinned Pickle folders. The Host keeps the
+//  lists and is the only place their rules run (docs/multi-platform-plan.md
+//  step 2e): the app sends an intent and draws the snapshot the Host sends back.
+//
+//  Until the Host holds the lists the app shows the `settings.json` copy read at
+//  launch, and after the first bootstrap completion it hands that copy over once
+//  per connection. Recording a folder stays with the client that creates the Pickle.
+//
+
+import Foundation
+
+@MainActor
+final class PickyPickleFoldersHostCoordinator {
+#if compiler(>=6.2)
+    /// See `PickyCoreSettingsMirror.deinit`: every `@MainActor` class an XCTest suite releases inline opts out of the
+    /// synthesized isolated deinit (swiftlang/swift#87316, #88036).
+    nonisolated deinit {}
+#endif
+
+    struct Environment {
+        /// Sends one command over the connection to the Host.
+        var send: (PickyCommandEnvelope) async throws -> Void
+        /// The lists changed: the dock must be drawn again.
+        var didChange: () -> Void
+        /// A change the user asked for did not happen.
+        var didFail: (Error) -> Void
+        var log: (String) -> Void
+    }
+
+    enum Unavailable: Error, LocalizedError {
+        case hostHoldsNoLists
+        var errorDescription: String? { "The Pickle folder lists are not ready to change yet." }
+    }
+
+    /// In the order the user gave them.
+    private(set) var pinned: [String] { didSet { environment.didChange() } }
+    /// Newest first.
+    private(set) var recent: [String] { didSet { environment.didChange() } }
+
+    private let store: PickyRecentPickleFolderStoring
+    private let environment: Environment
+    private let seedCopy: PickyPickleFoldersCopy
+    private var isLinked = false
+    private var isSeeded = false
+    private var lastRevision = -1
+    private var seedAttemptedOnThisConnection = false
+    private var lastMirrored: PickyPickleFoldersCopy?
+
+    init(store: PickyRecentPickleFolderStoring, environment: Environment) {
+        let copy = store.loadCopy()
+        self.store = store
+        self.environment = environment
+        self.seedCopy = copy
+        self.pinned = copy.pinned
+        self.recent = copy.recent
+    }
+
+    // MARK: - Host connection and snapshots
+
+    func connectionStarted() {
+        isLinked = false
+        isSeeded = false
+        lastRevision = -1
+        seedAttemptedOnThisConnection = false
+    }
+
+    func connectionLost() {
+        isLinked = false
+        lastRevision = -1
+    }
+
+    /// Draws the Host's lists. Until the Host holds the app's lists, a snapshot says only that it has none, and the app
+    /// keeps showing the copy read at launch.
+    func apply(_ snapshot: PickyPickleFoldersSnapshot) {
+        guard snapshot.revision >= lastRevision else { return }
+        lastRevision = snapshot.revision
+        isLinked = true
+        isSeeded = snapshot.seeded
+        guard snapshot.seeded else { return }
+        pinned = snapshot.pinned
+        recent = snapshot.recent
+        let current = PickyPickleFoldersCopy(pinned: snapshot.pinned, recent: snapshot.recent)
+        if lastMirrored != current {
+            lastMirrored = current
+            store.mirror(pinned: current.pinned, recent: current.recent)
+        }
+    }
+
+    /// Hands the app's copy to a Host that holds no lists yet, once per connection, after membership is known.
+    func seedIfNeeded() {
+        guard isLinked, !isSeeded, !seedAttemptedOnThisConnection else { return }
+        seedAttemptedOnThisConnection = true
+        send(.seed(pinned: seedCopy.pinned, recent: seedCopy.recent), label: "seed")
+    }
+
+    // MARK: - Intents
+
+    func record(cwd: String) { submit(.record(cwd: cwd), label: "record folder", reportsFailure: false) }
+    func removeRecent(cwd: String) { submit(.removeRecent(cwd: cwd), label: "remove recent folder", reportsFailure: true) }
+    func pin(cwd: String) { submit(.pin(cwd: cwd), label: "pin folder", reportsFailure: true) }
+    func unpin(cwd: String) { submit(.unpin(cwd: cwd), label: "unpin folder", reportsFailure: true) }
+    func reorderPinned(cwds: [String]) { submit(.reorderPinned(cwds: cwds), label: "reorder pinned folders", reportsFailure: true) }
+
+    /// Changes need a Host that holds the lists. A folder recorded for a Pickle that already started is not worth an error.
+    private func submit(_ intent: PickyPickleFoldersIntent, label: String, reportsFailure: Bool) {
+        guard isLinked, isSeeded else {
+            environment.log("pickle folders \(label) refused: the Host holds no changeable lists right now")
+            if reportsFailure { environment.didFail(Unavailable.hostHoldsNoLists) }
+            return
+        }
+        send(intent, label: label, reportsFailure: reportsFailure)
+    }
+
+    private func send(_ intent: PickyPickleFoldersIntent, label: String, reportsFailure: Bool = false) {
+        let command = PickyCommandEnvelope.pickleFolders(intent)
+        Task { @MainActor [weak self, send = environment.send] in
+            do {
+                try await send(command)
+            } catch {
+                self?.environment.log("pickle folders \(label) not sent: \(error)")
+                if reportsFailure { self?.environment.didFail(error) }
+            }
+        }
+    }
+}

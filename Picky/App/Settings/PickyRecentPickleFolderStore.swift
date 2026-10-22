@@ -1,32 +1,28 @@
 import Foundation
 
+/// The recent and pinned Pickle folders as `settings.json` holds them. The Host keeps the lists now
+/// (docs/multi-platform-plan.md step 2e); this copy is read once at launch to show what the user had until the Host holds
+/// the lists, and to hand it over. Every Host snapshot is written back to it, but nothing reads it again after the seed.
+struct PickyPickleFoldersCopy: Equatable {
+    var pinned: [String]
+    var recent: [String]
+}
+
 @MainActor
 protocol PickyRecentPickleFolderStoring {
-    var recentPickleCwds: [String] { get }
-    var pinnedPickleCwds: [String] { get }
-    func record(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void)
-    func remove(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void)
-    func pin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void)
-    func unpin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void)
-    func reorderPinned(cwds: [String], completion: @escaping @MainActor (Result<[String], Error>) -> Void)
+    func loadCopy() -> PickyPickleFoldersCopy
+    /// Write-only: keeps the copy in step with the Host's lists.
+    func mirror(pinned: [String], recent: [String])
 }
 
 @MainActor
 struct PickyNoopRecentPickleFolderStore: PickyRecentPickleFolderStoring {
     nonisolated init() {}
 
-    var recentPickleCwds: [String] { [] }
-    var pinnedPickleCwds: [String] { [] }
-    func record(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void) { completion(.success([])) }
-    func remove(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void) { completion(.success([])) }
-    func pin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void) { completion(.success(([], []))) }
-    func unpin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void) { completion(.success(([], []))) }
-    func reorderPinned(cwds: [String], completion: @escaping @MainActor (Result<[String], Error>) -> Void) { completion(.success([])) }
+    func loadCopy() -> PickyPickleFoldersCopy { PickyPickleFoldersCopy(pinned: [], recent: []) }
+    func mirror(pinned: [String], recent: [String]) {}
 }
 
-/// Admits every mutation synchronously into the shared settings FIFO. UI state
-/// is updated only from the committed worker snapshot, so rapid actions cannot
-/// project a stale on-disk snapshot while earlier writes are queued.
 @MainActor
 struct PickySettingsRecentPickleFolderStore: PickyRecentPickleFolderStoring {
     var settingsStore: PickySettingsStore = PickySettingsStore()
@@ -35,46 +31,20 @@ struct PickySettingsRecentPickleFolderStore: PickyRecentPickleFolderStoring {
         .shared(for: settingsStore)
     }
 
-    var recentPickleCwds: [String] {
-        settingsStore.load().recentPickleCwds
+    func loadCopy() -> PickyPickleFoldersCopy {
+        let settings = settingsStore.load()
+        return PickyPickleFoldersCopy(pinned: settings.pinnedPickleCwds, recent: settings.recentPickleCwds)
     }
 
-    var pinnedPickleCwds: [String] {
-        settingsStore.load().pinnedPickleCwds
-    }
-
-    func record(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void) {
+    func mirror(pinned: [String], recent: [String]) {
         persistence.enqueue(
-            mutation: { $0.recordRecentPickleCwd(cwd) },
-            completion: { completion($0.map(\.recentPickleCwds)) }
-        )
-    }
-
-    func remove(cwd: String, completion: @escaping @MainActor (Result<[String], Error>) -> Void) {
-        persistence.enqueue(
-            mutation: { $0.removeRecentPickleCwd(cwd) },
-            completion: { completion($0.map(\.recentPickleCwds)) }
-        )
-    }
-
-    func pin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void) {
-        persistence.enqueue(
-            mutation: { $0.pinPickleCwd(cwd) },
-            completion: { completion($0.map { ($0.pinnedPickleCwds, $0.recentPickleCwds) }) }
-        )
-    }
-
-    func unpin(cwd: String, completion: @escaping @MainActor (Result<(pinned: [String], recent: [String]), Error>) -> Void) {
-        persistence.enqueue(
-            mutation: { $0.unpinPickleCwd(cwd) },
-            completion: { completion($0.map { ($0.pinnedPickleCwds, $0.recentPickleCwds) }) }
-        )
-    }
-
-    func reorderPinned(cwds: [String], completion: @escaping @MainActor (Result<[String], Error>) -> Void) {
-        persistence.enqueue(
-            mutation: { $0.reorderPinnedPickleCwds(cwds) },
-            completion: { completion($0.map(\.pinnedPickleCwds)) }
+            mutation: { settings in
+                settings.pinnedPickleCwds = pinned
+                settings.recentPickleCwds = recent
+            },
+            completion: { result in
+                if case .failure(let error) = result { pickySessionLog("pickle folders mirror failed: \(error)") }
+            }
         )
     }
 }

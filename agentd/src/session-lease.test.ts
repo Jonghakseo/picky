@@ -712,7 +712,7 @@ describe("what a lease holder does with a record command", () => {
     const copy = await supervisor.duplicatePickleSession("running-child");
 
     expect(copy.id).not.toBe("running-child");
-    expect(copy.title).toBe("(copy) Child Pickle");
+    expect(copy.title).toBe("Child Pickle");
     expect(runtime.resumeCalls).toHaveLength(1);
     expect(runtime.resumeCalls[0]?.sessionId).toBe(copy.id);
     // The copy is the primary's own Pickle (flat), not a child session.
@@ -736,7 +736,7 @@ describe("what a lease holder does with a record command", () => {
     const copy = await copySupervisor.duplicatePickleSession("source");
 
     expect(copy.id).toBe("copy");
-    expect(copy.title).toBe("(copy) Child Pickle");
+    expect(copy.title).toBe("Child Pickle");
     expect(runtime.resumeCalls).toMatchObject([{ sessionId: "copy" }]);
     // The copy lives in its own child home; the source's record and the flat layout are untouched.
     expect(existsSync(join(root, "sessions", "copy", "copy.json"))).toBe(true);

@@ -14,6 +14,7 @@ import type { Tokens, TokensList, Token } from "marked";
 import type { ComponentChildren, JSX } from "preact";
 
 import { classifyLink } from "../policy/links";
+import { MermaidBlock } from "./MermaidBlock";
 
 export interface MarkdownProps {
   text: string;
@@ -68,6 +69,7 @@ function renderBlock(token: Token, context: RenderContext, key: number): Compone
     }
     case "code": {
       const code = token as Tokens.Code;
+      if (isMermaidFence(code.lang)) return <MermaidBlock key={key} source={code.text} />;
       return (
         // Long lines scroll sideways; a keyboard can only scroll what it can focus.
         <pre key={key} tabIndex={0}>
@@ -108,6 +110,11 @@ function renderBlock(token: Token, context: RenderContext, key: number): Compone
       return raw.trim().length > 0 ? <p key={key}>{raw}</p> : null;
     }
   }
+}
+
+/** A fence whose info string starts with `mermaid`, as the Mac parser reads it. */
+export function isMermaidFence(lang: string | undefined): boolean {
+  return (lang ?? "").trim().split(/\s+/)[0]?.toLowerCase() === "mermaid";
 }
 
 function renderListItem(item: Tokens.ListItem, context: RenderContext, key: number): ComponentChildren {

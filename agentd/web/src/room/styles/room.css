@@ -507,6 +507,112 @@
   color: inherit;
 }
 
+/* ---------- mermaid diagram ----------
+ * Same frame as fenced code; caption and toggle follow
+ * Picky/HUD/Mermaid/PickyMermaidDiagramView.swift (Style.bubble: padding 8,
+ * caption padding 5, meta/medium caption, trailing fade 36). */
+.md-mermaid {
+  margin: 8px 0 0; /* embedded */
+  border-radius: 7px;
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 1px var(--ds-color-border-subtle);
+  max-width: 100%;
+  width: fit-content;
+  min-width: 0;
+}
+
+.md-mermaid-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px;
+  min-height: 24px;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--ds-color-border-subtle) 60%, transparent);
+}
+
+.md-mermaid-kind {
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-mermaid-toggle {
+  /* The visible label is small; the hit area keeps the 44px touch height. */
+  position: relative;
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-secondary);
+  white-space: nowrap;
+  padding: 4px 0;
+}
+
+.md-mermaid-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+
+.md-mermaid-scroll {
+  overflow-x: auto;
+  padding: 4px 8px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.md-mermaid-scroll.is-fading {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 36px);
+  mask-image: linear-gradient(to left, transparent 0, #000 36px);
+}
+
+.md-mermaid-svg {
+  display: block;
+  font-family: var(--hud-font-family-mono);
+  font-size: 12px;
+}
+
+.md-mermaid-source {
+  display: block;
+  white-space: pre;
+  font: var(--hud-type-supporting-monospaced);
+  color: var(--ds-color-code-text);
+  line-height: 1.45;
+}
+
+.md-mermaid-svg .mm-stroke {
+  fill: none;
+  stroke-width: 1;
+}
+
+.md-mermaid-svg .mm-heavy {
+  stroke-width: 2;
+}
+
+.md-mermaid-svg .mm-dashed {
+  stroke-dasharray: 2.5 2;
+}
+
+.md-mermaid-svg .mm-stroke.mm-border {
+  stroke: var(--ds-color-text-tertiary);
+}
+
+.md-mermaid-svg .mm-stroke.mm-edge {
+  stroke: var(--ds-color-text-secondary);
+}
+
+.md-mermaid-svg text.mm-border {
+  fill: var(--ds-color-text-tertiary);
+}
+
+.md-mermaid-svg text.mm-edge {
+  fill: var(--ds-color-text-secondary);
+}
+
+.md-mermaid-svg text.mm-text {
+  fill: var(--ds-color-text-primary);
+  font-weight: 500;
+}
+
 /* ---------- in-place expand control ("더 보기" / "접기") ----------
  * PickyUserBubbleSurfaceView.swift:74-75 expansionSpacing 7, button height 22;
  * title is supporting/medium in textSecondary (line 170-175). */

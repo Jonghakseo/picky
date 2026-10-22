@@ -31,7 +31,7 @@ async function seedFlatPickles(supportDir: string): Promise<void> {
 
 async function app(real: RealHost): Promise<Peer> {
   const client = await real.open();
-  await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "sessionProjectionV2"], profile: "core" }, 60_000);
+  await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
   return client;
 }
 

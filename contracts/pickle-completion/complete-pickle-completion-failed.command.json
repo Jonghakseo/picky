@@ -1,0 +1,7 @@
+{
+  "id": "host-completion-primary-3",
+  "protocolVersion": "2026-08-25",
+  "type": "completePickleCompletion",
+  "requestId": "completion-request-2",
+  "errorMessage": "Main runtime is not configured for Pickle completion delivery"
+}

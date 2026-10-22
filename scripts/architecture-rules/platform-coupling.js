@@ -74,7 +74,6 @@ function checkAgentdMacAssumptions(ctx) {
 
 // `registerAppCapabilities` values: the daemon finds "the app" by capability.
 const APP_CAPABILITY_BASELINE = new Set([
-  "pickleBridge",
   "externalEntry",
   "pushToTalkControl",
   "settingsControl",
@@ -86,27 +85,20 @@ const APP_CAPABILITY_BASELINE = new Set([
 const APP_COMPLETION_COMMAND_BASELINE = new Set([
   "completeDebugApp",
   "completeExternalEntryRequest",
-  "completePickleBridgeRequest",
   "completePickySettingsRequest",
   "completePushToTalkControlRequest",
-]);
-
-// `pickleBridgeRequested.operation`: CLI and main-agent actions the daemon
-// forwards to the app because the app owns the state (dock groups, archive,
-// notification preferences, child daemons).
-const PICKLE_BRIDGE_OPERATION_BASELINE = new Set([
-  "notifyMainOfPickleCompletion",
 ]);
 
 // Reviewed additions that must stay app-owned for now:
 // "<capability|command|operation>:<name>" -> "<reason and the stage that removes it>".
 const APP_ASK_BACK_EXCEPTIONS = new Map([]);
 
-// Held by the Host, which is platform-neutral Node and not Picky.app (docs/multi-platform-plan.md step 2f): the primary asks the
-// Host's client link to create a Pickle in a child, and the link answers with `completePickleCreation`. No app serves either, so
-// neither is an ask-back to the app and neither enters the baselines above.
-const HOST_HELD_CAPABILITIES = new Set(["pickleCreation"]);
-const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation"]);
+// Held by the Host, which is platform-neutral Node and not Picky.app (docs/multi-platform-plan.md steps 2f and 2g): the primary asks the
+// Host's client link to create a Pickle in a child (`completePickleCreation`), and every daemon asks its Host link where a finished
+// Pickle's completion goes (`completePickleCompletion`). No app serves either, so neither is an ask-back to the app and neither
+// enters the baselines above. The app's `pickleBridge` capability and its one operation, `notifyMainOfPickleCompletion`, ended with 2g.
+const HOST_HELD_CAPABILITIES = new Set(["pickleCreation", "pickleCompletion"]);
+const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation", "completePickleCompletion"]);
 
 function zodEnumLiterals(body) {
   return new Set([...body.replace(/\/\/[^\n]*/g, "").matchAll(/"([A-Za-z0-9_]+)"/g)].map((match) => match[1]));
@@ -114,15 +106,6 @@ function zodEnumLiterals(body) {
 
 function appCapabilities(protocolSource) {
   const match = protocolSource.match(/export const PickyAppCapabilitySchema = z\.enum\(\[([\s\S]*?)\]\)/);
-  return match ? zodEnumLiterals(match[1]) : undefined;
-}
-
-function pickleBridgeOperations(protocolSource) {
-  const start = protocolSource.indexOf('type: z.literal("pickleBridgeRequested")');
-  if (start === -1) return undefined;
-  const next = protocolSource.indexOf("EventBaseSchema.extend(", start);
-  const block = protocolSource.slice(start, next === -1 ? undefined : next);
-  const match = block.match(/\boperation:\s*z\.enum\(\[([^\]]*)\]\)/);
   return match ? zodEnumLiterals(match[1]) : undefined;
 }
 
@@ -158,17 +141,14 @@ function reportAskBackDiff(ctx, kind, diff, baselineName, source) {
 function checkAppAskBacks(ctx) {
   const protocolSource = ctx.read("agentd/src/protocol.ts");
   const capabilities = appCapabilities(protocolSource);
-  const operations = pickleBridgeOperations(protocolSource);
   const commandTypes = ctx.zodUnionTypeLiterals(protocolSource, "CommandEnvelopeSchema", ctx.featureSliceSchemaSources());
   if (!capabilities) ctx.addError(`${GUARD_FILE} could not read PickyAppCapabilitySchema from agentd/src/protocol.ts.`);
-  if (!operations) ctx.addError(`${GUARD_FILE} could not read the pickleBridgeRequested operation enum from agentd/src/protocol.ts.`);
   if (!commandTypes) ctx.addError(`${GUARD_FILE} could not read CommandEnvelopeSchema from agentd/src/protocol.ts.`);
-  if (!capabilities || !operations || !commandTypes) return;
+  if (!capabilities || !commandTypes) return;
   const appHeld = new Set([...capabilities].filter((name) => !HOST_HELD_CAPABILITIES.has(name)));
   const appAnswered = new Set([...appCompletionCommands(commandTypes)].filter((name) => !HOST_ANSWERED_COMMANDS.has(name)));
   reportAskBackDiff(ctx, "capability", ratchetDiff(appHeld, APP_CAPABILITY_BASELINE, APP_ASK_BACK_EXCEPTIONS, "capability"), "APP_CAPABILITY_BASELINE", "PickyAppCapabilitySchema");
   reportAskBackDiff(ctx, "command", ratchetDiff(appAnswered, APP_COMPLETION_COMMAND_BASELINE, APP_ASK_BACK_EXCEPTIONS, "command"), "APP_COMPLETION_COMMAND_BASELINE", "CommandEnvelopeSchema");
-  reportAskBackDiff(ctx, "operation", ratchetDiff(operations, PICKLE_BRIDGE_OPERATION_BASELINE, APP_ASK_BACK_EXCEPTIONS, "operation"), "PICKLE_BRIDGE_OPERATION_BASELINE", "pickleBridgeRequested.operation");
 }
 
 // ---------------------------------------------------------------------------
@@ -484,17 +464,8 @@ function checkPlatformCouplingFixtures(ctx) {
     '  // The app answers "commentOnly" requests.',
     '  "beta",',
     "]);",
-    "  EventBaseSchema.extend({",
-    '    type: z.literal("pickleBridgeRequested"),',
-    '    operation: z.enum(["list", "rename"]),',
-    "  }),",
-    "  EventBaseSchema.extend({",
-    '    type: z.literal("otherRequested"),',
-    '    operation: z.enum(["notBridge"]),',
-    "  }),",
   ].join("\n");
   if ([...(appCapabilities(protocolSample) ?? [])].sort().join(",") !== "alpha,beta") fail("capability extraction drifted.");
-  if ([...(pickleBridgeOperations(protocolSample) ?? [])].sort().join(",") !== "list,rename") fail("pickle bridge operation extraction drifted.");
   if ([...appCompletionCommands(new Set(["completeFoo", "complete", "completedTask", "steer"]))].join(",") !== "completeFoo") {
     fail("completion command filter drifted.");
   }
@@ -555,7 +526,6 @@ function printPlatformCoupling(ctx) {
   console.log(JSON.stringify({
     appCapabilities: sorted(appCapabilities(protocolSource)),
     appCompletionCommands: sorted(appCompletionCommands(commandTypes)),
-    pickleBridgeOperations: sorted(pickleBridgeOperations(protocolSource)),
     settingsKeys: sorted(pickySettingsCodingKeys(ctx.read(SETTINGS_FILE), ctx.stripSwiftCommentsAndStrings)),
     settingsKeysByOwner: Object.fromEntries([...SETTINGS_KEY_OWNER_KINDS.keys()].map((owner) => [
       owner,

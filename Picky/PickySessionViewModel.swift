@@ -1738,7 +1738,7 @@ final class PickySessionListViewModel: ObservableObject {
              .mainMessagesSnapshot, .mainMessageAppended, .mainActivityUpdated, .mainExtensionUiRequested, .mainExtensionUiCancelled,
              .mainAgentSessionInfoUpdated, .mainAgentModelsSnapshot, .mainTasksUpdated, .mainTaskModelPresets, .alarmsUpdated, .alarmCommandResult,
              .piOAuthStatus, .piOAuthUrlRequested, .piOAuthPromptRequested, .piAuthenticationReloaded,
-             .pointerOverlayRequested, .annotationOverlayRequested, .pickleBridgeRequested, .externalEntryRequested, .externalEntryAccepted,
+             .pointerOverlayRequested, .annotationOverlayRequested, .pickleCompletionNotice, .externalEntryRequested, .externalEntryAccepted,
              .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .hello,
              .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .memoryList, .memoryOperationCompleted,
              .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown,

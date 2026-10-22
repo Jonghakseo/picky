@@ -1,0 +1,11 @@
+{
+  "id": "event-completion-notice-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-22T10:00:01.000Z",
+  "type": "pickleCompletionNotice",
+  "completionId": "session-001:8",
+  "sessionId": "session-001",
+  "title": "Review billing",
+  "status": "completed",
+  "summary": "The billing review is done."
+}

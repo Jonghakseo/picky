@@ -11,6 +11,8 @@ import { PiModelScopeConflictError } from "./model-scope-errors.js";
 export interface MockRuntimeOptions {
   /** Hand every runtime an async-task owner with no providers: coverage is ready and nothing ever runs. */
   trackAsyncWork?: boolean;
+  /** Every follow-up (and a created Pickle's first prompt) ends its turn with a `completed` status shortly after it, so a process test sees a Pickle finish. */
+  completeTurns?: boolean;
 }
 
 export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
@@ -43,17 +45,18 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
     this.globalModelPatterns = change.mode === "all" ? undefined : validateExactModelScope(change.patterns ?? []);
   }
   async create(prompt: BuiltPrompt, options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
-    const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns);
+    const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
     handle.appendMockTurn(prompt.text, `Mock response to: ${prompt.text}`);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: `mock runtime accepted prompt (${prompt.text.length} chars)` });
       handle.emit({ type: "status", status: "running", summary: "Mock session running" });
     });
+    handle.completeTurnSoon();
     return this.withAsyncTracking(handle, options);
   }
 
   async prewarm(options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
-    const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns);
+    const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: "mock runtime prewarmed" });
     });
@@ -101,7 +104,15 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
   constructor(
     readonly id: string,
     private readonly globalModelPatterns: () => string[] | undefined = () => undefined,
+    private readonly completesTurns = false,
   ) {}
+
+  /** Ends the turn that was just started, when this runtime was built to finish its turns. */
+  completeTurnSoon(): void {
+    if (!this.completesTurns) return;
+    const timer = setTimeout(() => { if (!this.disposed) this.emit({ type: "status", status: "completed", summary: "Mock turn complete" }); }, 50);
+    timer.unref?.();
+  }
 
   async followUp(prompt: BuiltPrompt): Promise<void> {
     this.assertNotDisposed();
@@ -110,6 +121,7 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
     this.emitQueueUpdate();
     this.emit({ type: "log", line: `follow-up queued (${prompt.text.length} chars)` });
     this.emit({ type: "status", status: "running", summary: "Follow-up queued" });
+    this.completeTurnSoon();
   }
 
   async steer(prompt: BuiltPrompt): Promise<RuntimeSteerResult> {

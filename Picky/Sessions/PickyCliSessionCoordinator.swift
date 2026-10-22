@@ -2,11 +2,11 @@
 //  PickyCliSessionCoordinator.swift
 //  Picky
 //
-//  Owns what the `picky` CLI still asks the app to do with a Pickle session:
-//  answering `pickleBridgeRequested`, and routing a display-name change to the
-//  daemon that owns the session. The Pickle commands that do not need the app
-//  (list, show, steer, follow-up, abort, notifications, whoami) are answered by
-//  the daemon that holds the Pickle, through the Host.
+//  Owns what the app still does with a Pickle's display name: routing a change
+//  to the daemon that owns the session and confirming it in the app's own
+//  projection. Every Pickle command (list, show, steer, follow-up, abort,
+//  notifications, whoami, rename, archive, delete) and every completion is
+//  answered by the daemon that holds the Pickle, or by the Host.
 //
 //  It is deliberately not part of `PickyAgentClientRouter`. The router owns
 //  transport, child lifecycle, and projection ownership; this owns the CLI
@@ -59,7 +59,6 @@ enum PickyCliSessionError: LocalizedError, Equatable {
 protocol PickyCliSessionHost: AnyObject {
     var primaryClient: PickyAgentClient { get }
     var asyncOwnerControl: PickyAsyncOwnerControlCoordinator { get }
-    var completionNotificationCoordinator: PickyCompletionNotificationCoordinator? { get }
 
     func pickleSessionSummary(id: String) -> PickyAgentSession?
     func sendAwaitingError(
@@ -68,13 +67,6 @@ protocol PickyCliSessionHost: AnyObject {
         requireAcknowledgement: Bool,
         on targetClient: PickyAgentClient?
     ) async throws -> PickyErrorEvent?
-    func sendAfterCapabilityRegistration(_ command: PickyCommandEnvelope, on client: PickyAgentClient) async throws
-    func completePickleBridge(
-        _ request: PickyPickleBridgeRequest,
-        on responseClient: PickyAgentClient,
-        delivered: Bool?,
-        errorMessage: String?
-    ) async
 }
 
 @MainActor
@@ -87,9 +79,8 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// never be shown.
     var projectedSessionRevisionProvider: ((String) -> Int?)?
 
-    /// Inner budgets for rename. Their sum stays below the daemon's bridge
-    /// request timeout so the app answers before the CLI gives up and the
-    /// caller never sees a bare transport timeout.
+    /// Inner budgets for rename: the owner's acknowledgement, then the app's
+    /// own projection catching up with what the owner committed.
     var renameAcknowledgementTimeout: TimeInterval = 4
     var renameProjectionTimeout: TimeInterval = 3
 
@@ -98,53 +89,6 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// Waiters parked until the app's own projection catches up with a rename
     /// the owner already committed.
     private var renameWaiters: [String: [UUID: (target: PickyRenameCommit, continuation: CheckedContinuation<Void, Never>)]] = [:]
-
-    // MARK: - Bridge requests
-
-    func handleBridgeRequest(_ request: PickyPickleBridgeRequest, responseClient: PickyAgentClient) async {
-        do {
-            guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
-            switch request.operation {
-            case .notifyMainOfPickleCompletion:
-                // New children provide a durable completion envelope. The app
-                // chooses destination before any primary-agent prompt is sent.
-                let projectedSession = request.sessionId.flatMap { host.pickleSessionSummary(id: $0) }
-                if let envelope = request.completionEnvelope(projectedSession: projectedSession),
-                   let coordinator = host.completionNotificationCoordinator {
-                    _ = try await coordinator.route(envelope)
-                    await complete(request, on: responseClient, delivered: true)
-                    return
-                }
-                // Retain a narrow transport fallback for router clients that
-                // predate the app-owned coordinator. Installed apps always
-                // configure it during launch.
-                guard let sessionId = request.sessionId, let prompt = request.prompt else { throw PickyAgentClientRouterError.invalidBridgeRequest }
-                try await host.sendAfterCapabilityRegistration(PickyCommandEnvelope(
-                    type: .notifyMainOfPickleCompletion,
-                    sessionId: sessionId,
-                    cwd: request.cwd,
-                    prompt: prompt
-                ), on: host.primaryClient)
-                await complete(request, on: responseClient, delivered: true)
-            }
-        } catch {
-            await complete(request, on: responseClient, errorMessage: error.localizedDescription)
-        }
-    }
-
-    private func complete(
-        _ request: PickyPickleBridgeRequest,
-        on responseClient: PickyAgentClient,
-        delivered: Bool? = nil,
-        errorMessage: String? = nil
-    ) async {
-        await host?.completePickleBridge(
-            request,
-            on: responseClient,
-            delivered: delivered,
-            errorMessage: errorMessage
-        )
-    }
 
     // MARK: - Owner replies
 

@@ -29,7 +29,7 @@ describe("a Node-only client of the Host", () => {
     host = await startRealHost({ env: { PICKY_AGENTD_MOCK_ASYNC_TRACKING: "1" } });
     const control = await host.open("/host");
     const client = await host.open();
-    await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "sessionProjectionV2"], profile: "core" }, 60_000);
+    await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
     expect(await runningChildren(control)).toEqual([]);
 
     // 1. Create: one command that names the session. No spawnPickleDaemon, no launch values.

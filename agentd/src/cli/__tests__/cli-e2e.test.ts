@@ -85,7 +85,7 @@ async function runExecutable(executable: string, args: string[], env: NodeJS.Pro
 }
 
 async function connectApp(
-  capabilities: Array<"pickleBridge" | "externalEntry" | "sessionProjectionV2">,
+  capabilities: Array<"externalEntry" | "sessionProjectionV2">,
   onEvent: (event: EventEnvelope, socket: WebSocket) => void,
 ): Promise<WebSocket> {
   const socket = new WebSocket(`ws://127.0.0.1:${port}?token=cli-e2e-token`);
@@ -159,7 +159,7 @@ describe("picky CLI against a real agentd server", () => {
     const env = { PICKY_CLI_CONTEXT: JSON.stringify(binding.current()), PI_SESSION_ID: "pi-identity" };
     // The app's rename arrives as a normal command; whoami must report it while the id stays `picky`.
     if (!created) {
-      const app = await connectApp(["pickleBridge"], () => {});
+      const app = await connectApp(["externalEntry"], () => {});
       sendAppCommand(app, { type: "setMainAgentDisplayName", mainAgentDisplayName: "루미" });
       await waitUntil(() => supervisor.mainAgentDisplayName() === "루미");
     }
@@ -244,19 +244,16 @@ describe("picky CLI against a real agentd server", () => {
     expect(main.stderr).toContain("Only Pickle names can be changed");
   });
 
-  it("does not let an ordinary CLI socket bypass app ownership for a stored rename", async () => {
+  it("renames through renameSession on any authenticated socket: the HUD's rename reaches the owner through the Host with no app capability", async () => {
+    const created = await supervisor.createEmptyPickleSession(context("hud rename"));
     const socket = new WebSocket(`ws://127.0.0.1:${port}?token=cli-e2e-token`);
     appSockets.push(socket);
-    const errors: Array<Extract<EventEnvelope, { type: "error" }>> = [];
-    socket.on("message", (data) => {
-      const event = JSON.parse(data.toString()) as EventEnvelope;
-      if (event.type === "error") errors.push(event);
-    });
     await once(socket, "open");
-    sendAppCommand(socket, { type: "renameSession", sessionId: "not-owned", title: "Do not write" });
-    await waitUntil(() => errors.length > 0);
-    expect(errors[0].message).toContain("app owner connection");
-    expect(await new SessionStore(appSupportDir).loadReadOnly("not-owned")).toBeUndefined();
+
+    sendAppCommand(socket, { type: "renameSession", sessionId: created.id, title: "Renamed by the HUD" });
+
+    await waitUntil(() => supervisor.get(created.id)?.title === "Renamed by the HUD");
+    expect((await new SessionStore(appSupportDir).loadReadOnly(created.id))?.title).toBe("Renamed by the HUD");
   });
 
   it("refuses a main-agent Pickle created through the CLI and creates nothing", async () => {

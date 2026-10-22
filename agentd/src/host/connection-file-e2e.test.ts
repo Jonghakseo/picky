@@ -41,7 +41,7 @@ const pickyDebug = (real: RealHost, ...args: string[]) => run(real, "debug-cli.t
 /** The app: it keeps the dock and a projection view, and answers what the daemons ask of it, the way the Mac app does. */
 async function app(real: RealHost): Promise<{ peer: Peer; stop: () => void }> {
   const peer = await real.open();
-  await peer.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout"], profile: "desktop" }, 60_000);
+  await peer.request({ type: "registerAppCapabilities", capabilities: ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout"], profile: "desktop" }, 60_000);
   await peer.request({ type: "seedDockLayout", layout: { entries: [] } }, 60_000);
   let seen = peer.frames.length;
   const timer = setInterval(() => {

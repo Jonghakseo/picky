@@ -731,7 +731,6 @@ export type PickyPreparedVisualNarrationVisual = z.infer<typeof PickyPreparedVis
 
 // App-owned Pickle dock group snapshot for CLI commands.
 export const PickyAppCapabilitySchema = z.enum([
-  "pickleBridge",
   "externalEntry",
   "pushToTalkControl",
   "settingsControl",
@@ -743,6 +742,10 @@ export const PickyAppCapabilitySchema = z.enum([
   // Pickle in a child daemon of its own (`pickleCreationRequested`) and the holder answers with `completePickleCreation`.
   // It is not a desktop bridge capability: no app serves it, so it never makes a client a desktop client.
   "pickleCreation",
+  // The Host's own connection to each daemon (docs/multi-platform-plan.md 6.7, step 2g). A daemon asks its holder to route a finished
+  // Pickle's completion (`pickleCompletionRequested`) and the holder answers with `completePickleCompletion`. Like `pickleCreation` it
+  // is not a desktop bridge capability: no app serves it.
+  "pickleCompletion",
 ]);
 export type PickyAppCapability = z.infer<typeof PickyAppCapabilitySchema>;
 
@@ -784,6 +787,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   // The holder of `pickleCreation` answers `pickleCreationRequested`: the session the Host created in a child, or why it could not.
   // `session` is what the child reported for a Pickle it created from instructions (id, title, status are enough for a caller).
   CommandBaseSchema.extend({ type: z.literal("completePickleCreation"), requestId: z.string().min(1), createdSessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), session: PickyAgentSessionSchema.optional(), errorMessage: z.string().min(1).optional() }),
+  // The holder of `pickleCompletion` answers `pickleCompletionRequested`: the completion was delivered where it was meant to go, or why it was not.
+  CommandBaseSchema.extend({ type: z.literal("completePickleCompletion"), requestId: z.string().min(1), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("registerAppCapabilities"), capabilities: z.array(PickyAppCapabilitySchema).min(1), profile: PickyClientProfileSchema.optional() }),
   ...settingsCommandSchemas,
   ...coreSettingsCommandSchemas,
@@ -813,15 +818,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
     groupId: z.string().min(1).optional(),
     name: z.string().min(1).optional(),
     sessionIds: z.array(z.string().min(1)).max(50).optional(),
-  }),
-  CommandBaseSchema.extend({
-    type: z.literal("completePickleBridgeRequest"),
-    requestId: z.string().min(1),
-    sessions: z.array(PickyAgentSessionSchema).optional(),
-    groups: z.array(DockGroupSchema).optional(),
-    session: PickyAgentSessionSchema.optional(),
-    delivered: z.boolean().optional(),
-    errorMessage: z.string().min(1).optional(),
   }),
   // Legacy senders supply only sessionId/prompt/cwd. New durable child
   // completions add the optional envelope fields below during this epoch.
@@ -1129,26 +1125,30 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     notifyMainOnCompletion: z.boolean(),
     notifyMacOSOnCompletion: z.boolean(),
   }),
+  // To the holder of `pickleCompletion` (the Host): a Pickle finished, and its daemon asks where the completion goes. The daemon
+  // snapshotted the notification channels when the work ended; the Host decides and de-duplicates by `completionId`.
   EventBaseSchema.extend({
-    type: z.literal("pickleBridgeRequested"),
+    type: z.literal("pickleCompletionRequested"),
     requestId: z.string().min(1),
-    operation: z.enum(["notifyMainOfPickleCompletion"]),
-    sessionId: z.string().optional(),
-    text: z.string().optional(),
-    prompt: z.string().optional(),
+    sessionId: z.string().min(1),
+    prompt: z.string(),
     cwd: z.string().optional(),
-    completionId: z.string().min(1).optional(),
-    title: z.string().min(1).optional(),
-    status: SessionStatusSchema.optional(),
+    completionId: z.string().min(1),
+    title: z.string(),
+    status: z.literal("completed"),
     summary: z.string().optional(),
-    notifyMainOnCompletion: z.boolean().optional(),
-    notifyMacOSOnCompletion: z.boolean().optional(),
-    groupAction: z.enum(["list", "create", "addMembers", "removeMembers", "removeGroup", "archiveGroup"]).optional(),
-    groupId: z.string().optional(),
-    name: z.string().optional(),
-    sessionIds: z.array(z.string()).optional(),
-    archived: z.boolean().optional(),
-    archiveMode: z.enum(["continue", "stopThenArchive"]).optional(),
+    notifyMainOnCompletion: z.boolean(),
+    notifyMacOSOnCompletion: z.boolean(),
+  }),
+  // From the Host to each desktop client: show the macOS banner for a completion whose macOS channel is on. Only the app knows whether
+  // the Pickle's card is open (then no banner), so the Host sends the notice and the app decides.
+  EventBaseSchema.extend({
+    type: z.literal("pickleCompletionNotice"),
+    completionId: z.string().min(1),
+    sessionId: z.string().min(1),
+    title: z.string(),
+    status: z.literal("completed"),
+    summary: z.string().optional(),
   }),
   EventBaseSchema.extend({
     type: z.literal("externalEntryRequested"),

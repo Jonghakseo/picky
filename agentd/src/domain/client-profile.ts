@@ -24,7 +24,6 @@ export type PickyClientProfile = (typeof PICKY_CLIENT_PROFILES)[number];
  * Used to infer the profile of a client that predates the `profile` field.
  */
 export const DESKTOP_BRIDGE_CAPABILITIES: readonly string[] = [
-  "pickleBridge",
   "externalEntry",
   "pushToTalkControl",
   "settingsControl",
@@ -58,6 +57,8 @@ export const DESKTOP_ONLY_EVENT_TYPES: ReadonlySet<string> = new Set<string>([
   "mainVisualNarrationSegmentCommitted",
   // Result of syncing the app's embedded SwiftTerm terminal with a Pi session.
   "terminalSessionSyncOutcome",
+  // The macOS banner for a finished Pickle. The Host sends it to desktop clients only; no daemon broadcasts it.
+  "pickleCompletionNotice",
 ] satisfies readonly PickyEventType[]);
 
 /**

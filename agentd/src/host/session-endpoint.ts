@@ -6,6 +6,7 @@ import type { DockLayoutStore } from "./dock-layout-store.js";
 import { PickleFoldersService } from "./pickle-folders-service.js";
 import type { PickleFoldersStore } from "./pickle-folders-store.js";
 import { SessionDirectory, type SessionTopology } from "./session-directory.js";
+import type { PickleCompletionNotice } from "./completion-router.js";
 import { SessionRelay, type RelayClient, type RelayTiming } from "./session-relay.js";
 import type { UpstreamConnector } from "./upstream-link.js";
 
@@ -148,6 +149,13 @@ export class SessionEndpoint {
     const expired = new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); timer.unref?.(); });
     await Promise.race([Promise.all([...this.relays].map((relay) => relay.awaitProjected(sessionId))), expired]);
     if (timer) clearTimeout(timer);
+  }
+
+  /** Sends the completion's macOS banner notice to every connected desktop client, and returns how many it reached. */
+  notifyDesktopClients(notice: PickleCompletionNotice): number {
+    let sent = 0;
+    for (const relay of [...this.relays]) if (relay.sendCompletionNotice(notice)) sent += 1;
+    return sent;
   }
 
   stop(): void {

@@ -1,0 +1,262 @@
+/**
+ * The Host's own connection to every daemon (docs/multi-platform-plan.md 6.7, step 2g): a daemon always has a holder of
+ * `pickleCompletion` to send a finished Pickle to, the Host routes it, and the main agent's share goes to the primary.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CompletionLinks, DEFAULT_MAIN_DELIVERY_TIMEOUT_MS } from "./completion-links.js";
+import type { PickleCompletion } from "./completion-router.js";
+import type { SessionTopology } from "./session-directory.js";
+import type { UpstreamSocketHandlers } from "./upstream-link.js";
+
+type Sent = Record<string, unknown> & { type: string; id: string };
+
+/** One socket the Host opened to a daemon, seen from the daemon's side. */
+interface DaemonConnection {
+  daemon: string;
+  handlers: UpstreamSocketHandlers;
+  sent: Sent[];
+  closed: boolean;
+  /** The daemon's `hello`, which is what makes the link ready. */
+  hello(): void;
+  /** The daemon asks for a completion to be routed. */
+  request(requestId: string, completion?: Partial<PickleCompletion>): void;
+  /** The daemon closes the socket. */
+  drop(): void;
+}
+
+function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number } = {}) {
+  const connections: DaemonConnection[] = [];
+  const topology = {
+    primary: 1000 as number | undefined,
+    children: [] as Array<{ sessionId: string; generation: number; port: number }>,
+    primaryPort() { return this.primary; },
+    liveChildren() { return this.children; },
+    childFor(sessionId: string) { return this.children.find((child) => child.sessionId === sessionId); },
+  };
+  const links = new CompletionLinks({
+    connector: ({ daemon }, handlers) => {
+      const connection: DaemonConnection = {
+        daemon, handlers, sent: [], closed: false,
+        hello: () => handlers.onMessage(JSON.stringify({ type: "hello" })),
+        request: (requestId, completion = {}) => handlers.onMessage(JSON.stringify({
+          type: "pickleCompletionRequested", requestId, sessionId: "s1", prompt: "Pickle finished.", completionId: "s1:4", title: "Audit", status: "completed",
+          notifyMainOnCompletion: true, notifyMacOSOnCompletion: false, ...completion,
+        })),
+        drop: () => { connection.closed = true; handlers.onClose(); },
+      };
+      connections.push(connection);
+      return { send: (text) => { connection.sent.push(JSON.parse(text) as Sent); }, close: () => { connection.closed = true; } };
+    },
+    topology: topology as Pick<SessionTopology, "primaryPort" | "liveChildren" | "childFor">,
+    route,
+    backoff: { initialMs: 10, maxMs: 10 },
+    ...options,
+  });
+  const of = (daemon: string) => connections.filter((connection) => connection.daemon === daemon);
+  return { links, topology, connections, of };
+}
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe("the links to the daemons", () => {
+  it("opens one to the primary and one to every live child, each registering only pickleCompletion as a core client", () => {
+    const { links, topology, connections } = harness();
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }, { sessionId: "s2", generation: 3, port: 2002 }];
+
+    links.sync();
+    for (const connection of connections) connection.hello();
+
+    expect(connections.map((connection) => connection.daemon).sort()).toEqual(["child:s1#1", "child:s2#3", "primary"]);
+    for (const connection of connections) {
+      expect(connection.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion"], profile: "core" }]);
+    }
+    links.stop();
+  });
+
+  it("opens a link when a child starts, closes it when the child exits, and leaves the others alone", () => {
+    const { links, topology, connections, of } = harness();
+    links.sync();
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    links.sync();
+    expect(of("child:s1#1")).toHaveLength(1);
+
+    topology.children = [];
+    links.sync();
+
+    expect(of("child:s1#1")[0]?.closed).toBe(true);
+    expect(of("primary")[0]?.closed).toBe(false);
+    links.stop();
+  });
+
+  it("opens a link to a respawned child as a new daemon", () => {
+    const { links, topology, of } = harness();
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    topology.children = [{ sessionId: "s1", generation: 2, port: 2002 }];
+    links.sync();
+
+    expect(of("child:s1#1")[0]?.closed).toBe(true);
+    expect(of("child:s1#2")).toHaveLength(1);
+    links.stop();
+  });
+
+  it("registers again on a new socket after the daemon's connection drops while the daemon lives, so a daemon is never left without its holder", async () => {
+    const { links, of } = harness();
+    links.sync();
+    of("primary")[0]?.hello();
+
+    of("primary")[0]?.drop();
+    await vi.waitFor(() => expect(of("primary")).toHaveLength(2));
+    of("primary")[1]?.hello();
+
+    expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion"] }]);
+    links.stop();
+  });
+});
+
+describe("a daemon's completion request", () => {
+  it("is routed by the Host, and answered with success once the Host delivered it", async () => {
+    const routed: PickleCompletion[] = [];
+    const { links, topology, of } = harness(async (completion) => { routed.push(completion); });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+
+    child.request("completion-1");
+
+    await vi.waitFor(() => expect(child.sent.map((frame) => frame.type)).toEqual(["registerAppCapabilities", "completePickleCompletion"]));
+    expect(child.sent[1]).toMatchObject({ requestId: "completion-1" });
+    expect(child.sent[1]).not.toHaveProperty("errorMessage");
+    expect(routed).toMatchObject([{ sessionId: "s1", completionId: "s1:4", prompt: "Pickle finished.", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false }]);
+    links.stop();
+  });
+
+  it("is answered with the reason when the Host could not deliver it, and the Host does not try again by itself", async () => {
+    const route = vi.fn(async () => { throw new Error("Main runtime is not configured for Pickle completion delivery"); });
+    const { links, of } = harness(route);
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    primary.request("completion-2");
+
+    await vi.waitFor(() => expect(primary.sent[1]).toMatchObject({ type: "completePickleCompletion", requestId: "completion-2", errorMessage: "Main runtime is not configured for Pickle completion delivery" }));
+    expect(route).toHaveBeenCalledTimes(1);
+    links.stop();
+  });
+
+  it("is refused, not routed, when it is missing what the Host needs", async () => {
+    const route = vi.fn(async () => {});
+    const { links, of } = harness(route);
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    primary.handlers.onMessage(JSON.stringify({ type: "pickleCompletionRequested", requestId: "completion-3", sessionId: "s1" }));
+
+    await vi.waitFor(() => expect(primary.sent[1]).toMatchObject({ type: "completePickleCompletion", requestId: "completion-3", errorMessage: expect.any(String) }));
+    expect(route).not.toHaveBeenCalled();
+    links.stop();
+  });
+
+  it("ignores every other frame a daemon sends on the link", () => {
+    const route = vi.fn(async () => {});
+    const { links, of } = harness(route);
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    primary.handlers.onMessage(JSON.stringify({ type: "sessionProjectionTransaction", sessionId: "s1" }));
+    primary.handlers.onMessage("not json");
+
+    expect(route).not.toHaveBeenCalled();
+    expect(primary.sent).toHaveLength(1);
+    links.stop();
+  });
+});
+
+describe("delivering a completion to the main agent", () => {
+  const completion: PickleCompletion = { sessionId: "s1", prompt: "Pickle finished.", completionId: "s1:4", title: "Audit", status: "completed", summary: "All good", cwd: "/tmp/p", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true };
+
+  it("sends the primary the notify command with everything the main agent needs, and resolves once the primary acknowledged it", async () => {
+    const { links, of } = harness();
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    const delivery = links.deliverMain(completion);
+    await vi.waitFor(() => expect(primary.sent).toHaveLength(2));
+    const command = primary.sent[1]!;
+    primary.handlers.onMessage(JSON.stringify({ type: "ack", commandId: command.id }));
+
+    await expect(delivery).resolves.toBeUndefined();
+    expect(command).toMatchObject({ type: "notifyMainOfPickleCompletion", sessionId: "s1", prompt: "Pickle finished.", completionId: "s1:4", title: "Audit", status: "completed", summary: "All good", cwd: "/tmp/p" });
+    links.stop();
+  });
+
+  it("fails with the primary's own reason when it refuses", async () => {
+    const { links, of } = harness();
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    const delivery = links.deliverMain(completion);
+    await vi.waitFor(() => expect(primary.sent).toHaveLength(2));
+    primary.handlers.onMessage(JSON.stringify({ type: "error", commandId: primary.sent[1]!.id, code: "x", message: "Main runtime is not configured for Pickle completion delivery" }));
+
+    await expect(delivery).rejects.toThrow("Main runtime is not configured for Pickle completion delivery");
+    links.stop();
+  });
+
+  it("fails when the primary does not answer within the bound, and when its connection drops with the command in flight", async () => {
+    vi.useFakeTimers();
+    const { links, of } = harness(async () => {}, { mainDeliveryTimeoutMs: 1_000 });
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    const slow = links.deliverMain(completion);
+    const slowOutcome = slow.then(() => "delivered", (error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(await slowOutcome).toBe("The primary did not answer in time.");
+
+    const interrupted = links.deliverMain({ ...completion, completionId: "s1:5" });
+    const interruptedOutcome = interrupted.then(() => "delivered", (error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(1);
+    primary.drop();
+    expect(await interruptedOutcome).toBe("The Host's connection to the daemon closed.");
+    links.stop();
+  });
+
+  it("waits for the primary's link to be ready instead of failing while the primary starts", async () => {
+    vi.useFakeTimers();
+    const { links, of } = harness();
+    links.sync();
+    const primary = of("primary")[0]!;
+
+    const delivery = links.deliverMain(completion);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(primary.sent).toEqual([]);
+    primary.hello();
+    await vi.advanceTimersByTimeAsync(300);
+    const command = primary.sent.find((frame) => frame.type === "notifyMainOfPickleCompletion")!;
+    primary.handlers.onMessage(JSON.stringify({ type: "ack", commandId: command.id }));
+
+    await expect(delivery).resolves.toBeUndefined();
+    links.stop();
+  });
+
+  it("gives up when the primary's link never becomes ready within the bound", async () => {
+    vi.useFakeTimers();
+    const { links } = harness();
+    links.sync();
+
+    const outcome = links.deliverMain(completion).then(() => "delivered", (error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(DEFAULT_MAIN_DELIVERY_TIMEOUT_MS + 1_000);
+
+    expect(await outcome).toBe("The Host is not connected to the primary.");
+    links.stop();
+  });
+});

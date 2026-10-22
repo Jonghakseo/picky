@@ -63,7 +63,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var profile: PickyClientProfile?
     var sessions: [PickyAgentSession]?
     var session: PickyAgentSession?
-    var delivered: Bool?
     var prompt: String?
     var enabled: Bool?
     /// Optional for compatibility with app/daemon versions predating new-Pickle defaults.
@@ -172,7 +171,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
         profile: PickyClientProfile? = nil,
         sessions: [PickyAgentSession]? = nil,
         session: PickyAgentSession? = nil,
-        delivered: Bool? = nil,
         prompt: String? = nil,
         enabled: Bool? = nil,
         notifyMainOnCompletion: Bool? = nil,
@@ -255,7 +253,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.profile = profile
         self.sessions = sessions
         self.session = session
-        self.delivered = delivered
         self.prompt = prompt
         self.enabled = enabled
         self.notifyMainOnCompletion = notifyMainOnCompletion
@@ -324,7 +321,6 @@ enum PickyCommandType: String, Codable, Equatable {
     case createEmptyPickleSession
     case createPickleFromHandoff
     case registerAppCapabilities
-    case completePickleBridgeRequest
     case completeExternalEntryRequest
     case createPickleFromMain
     case listPickles
@@ -502,7 +498,7 @@ enum PickyEvent: Equatable {
     case extensionUiRequest(PickyExtensionUiRequest)
     case pointerOverlayRequested(PickyPointerOverlayRequest)
     case annotationOverlayRequested(PickyAnnotationOverlayRequest)
-    case pickleBridgeRequested(PickyPickleBridgeRequest)
+    case pickleCompletionNotice(PickyCompletionNotice)
     case externalEntryRequested(PickyExternalEntryRequest)
     case externalEntryAccepted(PickyExternalEntryAcceptedEvent)
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
@@ -688,8 +684,8 @@ enum PickyEvent: Equatable {
         case "annotationOverlayRequested":
             let payload = try PickyAnnotationOverlayRequestedPayload(from: decoder)
             return .annotationOverlayRequested(payload.request)
-        case "pickleBridgeRequested":
-            return .pickleBridgeRequested(try PickyPickleBridgeRequest(from: decoder))
+        case "pickleCompletionNotice":
+            return .pickleCompletionNotice(try PickyCompletionNotice(from: decoder))
         case "externalEntryRequested":
             return .externalEntryRequested(try PickyExternalEntryRequest(from: decoder))
         case "externalEntryAccepted":

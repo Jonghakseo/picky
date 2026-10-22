@@ -192,15 +192,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         supportsSessionProjectionV2: true
     )
     private lazy var hudActualPanelVisibilityStore = PickyHUDActualPanelVisibilityStore()
-    /// Completion effects are app-owned. The durable child envelope already
-    /// contains the selected Main Picky and macOS channels.
+    /// The Host routes a completion to the main agent and sends this app the macOS banner notice; the app
+    /// keeps what only it knows, whether the Pickle's card is open.
     private lazy var completionNotificationCoordinator = PickyCompletionNotificationCoordinator(
         isConversationCardVisible: { [weak self] sessionID in
             self?.hudActualPanelVisibilityStore.isConversationCardVisible(sessionID: sessionID) ?? false
-        },
-        deliverMain: { [weak self] envelope in
-            guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
-            try await self.hudAgentClientRouter.deliverCompletionToPrimary(envelope)
         }
     )
     /// Hoisted out of `hudOverlayManager` so other app-level collaborators can

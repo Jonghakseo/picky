@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoadExtensionsResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, PICKLE_CREATION_UNAVAILABLE, type AppPickleBridgeRequest, type AppPickleBridgeResult, type PickleCreationRequest, type PickleCreationResult } from "./server.js";
+import { AgentdServer, PICKLE_COMPLETION_UNAVAILABLE, PICKLE_CREATION_UNAVAILABLE, type PickleCreationRequest, type PickleCreationResult } from "./server.js";
+import type { PickleCompletionForwardRequest } from "./application/pickle-completion-coordinator.js";
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import type { CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
@@ -66,6 +67,8 @@ export interface AgentdConfig {
    * providers, so archive, release approval, and `commitRuntimeRelease` run for real in a process test.
    */
   mockAsyncTracking?: boolean;
+  /** Mock runtime only (`PICKY_AGENTD_MOCK_COMPLETE_TURNS=1`): every turn of every runtime, the main agent's too, ends `completed` shortly after it starts. */
+  mockCompleteTurns?: boolean;
   asyncTaskRollout?: "on" | "drain";
   /** Auto-delete archived Pickles past the retention window on load. Off only when the app sends "0". */
   purgeStaleArchivedSessions?: boolean;
@@ -142,6 +145,7 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     pickleModelPattern: env.PICKY_PICKLE_MODEL?.trim() || undefined,
     useMockRuntime: env.PICKY_AGENTD_RUNTIME === "mock",
     mockAsyncTracking: env.PICKY_AGENTD_MOCK_ASYNC_TRACKING === "1",
+    mockCompleteTurns: env.PICKY_AGENTD_MOCK_COMPLETE_TURNS === "1",
     asyncTaskRollout: parseAsyncTaskRollout(env.PICKY_ASYNC_TASK_ROLLOUT),
     purgeStaleArchivedSessions: env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE !== "0",
     sessionId,
@@ -266,7 +270,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
 
   const currentDefaultCwd = { value: config.defaultCwd };
   const supervisorRef: { current?: SessionSupervisor } = {};
-  const appPickleBridgeRef: { current?: (request: AppPickleBridgeRequest) => Promise<AppPickleBridgeResult> } = {};
+  const pickleCompletionRef: { current?: (request: PickleCompletionForwardRequest) => Promise<void> } = {};
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const { runtime, hostedAsync } = createPickleRuntime(config, overrides);
 
@@ -286,22 +290,11 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const sessionIdFactory = config.mode === "child" && config.sessionId
     ? createSingleUseSessionIdFactory(config.sessionId)
     : undefined;
-  // Every Pickle completion goes through the app-owned coordinator so its
-  // Main agent/macOS/Both destination is honored. This includes external CLI
-  // Pickles hosted by the primary daemon as well as per-Pickle child daemons.
-  const forwardPickleCompletionToPrimary = async (request: {
-    sessionId: string;
-    prompt: string;
-    cwd?: string;
-    completionId: string;
-    title: string;
-    status: "completed";
-    summary?: string;
-    notifyMainOnCompletion: boolean;
-    notifyMacOSOnCompletion: boolean;
-  }) => {
-    if (!appPickleBridgeRef.current) throw new Error(APP_PICKLE_HANDOFF_UNAVAILABLE);
-    await appPickleBridgeRef.current({ operation: "notifyMainOfPickleCompletion", ...request });
+  // Every Pickle completion, from a child daemon or from a Pickle the primary hosts, goes to the Host, which decides its destination
+  // (the main agent, a macOS banner) and de-duplicates it. The daemon waits for the Host's link when none is connected yet.
+  const forwardPickleCompletionToPrimary = async (request: PickleCompletionForwardRequest): Promise<void> => {
+    if (!pickleCompletionRef.current) throw new Error(PICKLE_COMPLETION_UNAVAILABLE);
+    await pickleCompletionRef.current(request);
   };
   const supervisor = new SessionSupervisor(runtime, store, {
     taskRouter: config.useMockRuntime ? new ConservativeMockTaskRouter() : undefined,
@@ -361,7 +354,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     alarms,
     ...mainTaskServerOptions(mainTaskBundle),
   });
-  appPickleBridgeRef.current = (request) => server.requestPickleBridgeFromApp(request);
+  pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);
   // The Host creates the Pickle in a child daemon of its own and answers once that child has the session.
   pickleCreationRef.current = (request) => server.requestPickleCreation(request);
 
@@ -494,7 +487,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides):
   if (overrides.runtimeFactory) return { runtime: overrides.runtimeFactory(config), hostedAsync };
   if (config.useMockRuntime) {
     const tracked = config.mockAsyncTracking === true;
-    return { runtime: new MockRuntime({ trackAsyncWork: tracked }), hostedAsync: tracked };
+    return { runtime: new MockRuntime({ trackAsyncWork: tracked, completeTurns: config.mockCompleteTurns === true }), hostedAsync: tracked };
   }
   const createPiSdkRuntime = overrides.createPiSdkRuntime ?? ((options: PiSdkRuntimeOptions) => new PiSdkRuntime(options));
   return { runtime: createPiSdkRuntime({

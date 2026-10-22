@@ -191,50 +191,20 @@ private func makeSessionUpdatedEvent(
     )
 }
 
-private func makePickleBridgeRequestEvent(
-    operation: String,
-    sessionId: String? = nil,
-    text: String? = nil,
-    prompt: String? = nil,
-    cwd: String? = nil,
-    completionId: String? = nil,
-    title: String? = nil,
-    status: String? = nil,
-    summary: String? = nil,
-    notifyMainOnCompletion: Bool? = nil,
-    notifyMacOSOnCompletion: Bool? = nil,
-    groupAction: String? = nil,
-    groupId: String? = nil,
-    name: String? = nil,
-    sessionIds: [String]? = nil,
-    archived: Bool? = nil
+private func makePickleCompletionNoticeEvent(
+    sessionId: String,
+    completionId: String,
+    title: String = "Pickle completion",
+    summary: String? = "Finished cleanly"
 ) throws -> PickyEventEnvelope {
-    var fields = "\"operation\": \"\(operation)\""
-    if let sessionId { fields += ", \"sessionId\": \"\(sessionId)\"" }
-    if let text { fields += ", \"text\": \"\(text)\"" }
-    if let prompt { fields += ", \"prompt\": \"\(prompt)\"" }
-    if let cwd { fields += ", \"cwd\": \"\(cwd)\"" }
-    if let completionId { fields += ", \"completionId\": \"\(completionId)\"" }
-    if let title { fields += ", \"title\": \"\(title)\"" }
-    if let status { fields += ", \"status\": \"\(status)\"" }
+    var fields = "\"sessionId\": \"\(sessionId)\", \"completionId\": \"\(completionId)\", \"title\": \"\(title)\", \"status\": \"completed\""
     if let summary { fields += ", \"summary\": \"\(summary)\"" }
-    if let notifyMainOnCompletion { fields += ", \"notifyMainOnCompletion\": \(notifyMainOnCompletion ? "true" : "false")" }
-    if let notifyMacOSOnCompletion { fields += ", \"notifyMacOSOnCompletion\": \(notifyMacOSOnCompletion ? "true" : "false")" }
-    if let groupAction { fields += ", \"groupAction\": \"\(groupAction)\"" }
-    if let groupId { fields += ", \"groupId\": \"\(groupId)\"" }
-    if let name { fields += ", \"name\": \"\(name)\"" }
-    if let sessionIds {
-        let encoded = try JSONEncoder().encode(sessionIds)
-        fields += ", \"sessionIds\": \(String(decoding: encoded, as: UTF8.self))"
-    }
-    if let archived { fields += ", \"archived\": \(archived ? "true" : "false")" }
     let json = """
     {
-      "id": "event-bridge",
+      "id": "event-completion-notice",
       "protocolVersion": "2026-07-23",
       "timestamp": "2026-05-01T00:00:00.000Z",
-      "type": "pickleBridgeRequested",
-      "requestId": "bridge-request-1",
+      "type": "pickleCompletionNotice",
       \(fields)
     }
     """
@@ -492,7 +462,7 @@ struct PickyAgentClientRouterTests {
 
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == registrationsBeforeReconnect + 1)
-        #expect(registrations.last?.capabilities == ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders"])
+        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders"])
     }
 
     /// Starts a v2 router over one stub client and waits for its registration. The returned
@@ -642,7 +612,7 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
 
         let registration = try #require(primary.sentCommands.first { $0.type == .registerAppCapabilities })
-        #expect(registration.capabilities == ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl"])
+        #expect(registration.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl"])
         #expect(!(registration.capabilities?.contains("sessionProjectionV2") ?? false))
     }
 
@@ -872,13 +842,32 @@ struct PickyAgentClientRouterTests {
         try await Task.sleep(nanoseconds: 20_000_000)
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == 1)
-        #expect(registrations.first?.capabilities == ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders"])
+        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders"])
         #expect(registrations.first?.profile == .desktop)
     }
 
-    /// An ask-back request from a child daemon reaches the app over the one connection, and its
-    /// answer goes back over that same client, where the Host routes it by `requestId`.
-    @Test func handlesChildPickleCompletionBridgeRequestByNotifyingMainAndAnsweringOnTheHostClient() async throws {
+    /// The Host routes a completion and sends the app the macOS banner notice over the one connection. The app shows the banner
+    /// itself, and sends the Host nothing back: the main agent's share was the Host's to deliver.
+    @Test func showsTheHostsCompletionNoticeAsABannerAndAnswersNothing() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+        let notifications = PickyNoopNotificationCenter()
+        router.completionNotificationCoordinator = PickyCompletionNotificationCoordinator(notificationCenter: notifications)
+        await router.connect()
+        defer { router.disconnect() }
+        try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
+        let sentBefore = primary.sentCommands.count
+
+        primary.emit(.protocolEvent(try makePickleCompletionNoticeEvent(sessionId: "pickle-completion", completionId: "pickle-completion:12")))
+
+        try await waitUntil { !notifications.delivered.isEmpty }
+        #expect(notifications.delivered.map(\.identifier) == ["pickle-completion:12"])
+        #expect(notifications.delivered.map(\.body) == ["Finished cleanly"])
+        try await Task.sleep(nanoseconds: 30_000_000)
+        #expect(primary.sentCommands.count == sentBefore)
+    }
+
+    @Test func routesANotificationBellUpdateOnTheOneConnectionAndWaitsForItsAcknowledgement() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
@@ -886,10 +875,6 @@ struct PickyAgentClientRouterTests {
         let poolFactory = StubChildDaemonSpawner()
         let pool = poolFactory
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
-        router.completionNotificationCoordinator = PickyCompletionNotificationCoordinator(
-            notificationCenter: PickyNoopNotificationCenter(),
-            deliverMain: { envelope in try await router.deliverCompletionToPrimary(envelope) }
-        )
         await router.connect()
 
         async let spawned: PickyAgentClient = router.spawnChildClient(sessionId: "pickle-completion", cwd: "/tmp/ws")
@@ -897,38 +882,6 @@ struct PickyAgentClientRouterTests {
         poolFactory.emitReady(for: "pickle-completion")
         _ = try await spawned
         let child = primary
-
-        child.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "notifyMainOfPickleCompletion",
-            sessionId: "pickle-completion",
-            prompt: "Pickle finished prompt",
-            cwd: "/tmp/ws",
-            completionId: "pickle-completion:12",
-            title: "Pickle completion",
-            status: "completed",
-            summary: "Finished cleanly",
-            notifyMainOnCompletion: true,
-            notifyMacOSOnCompletion: false
-        )))
-
-        try await waitUntil { primary.sentCommands.contains { $0.type == .notifyMainOfPickleCompletion } }
-        let notify = try #require(primary.sentCommands.first { $0.type == .notifyMainOfPickleCompletion })
-        #expect(notify.sessionId == "pickle-completion")
-        #expect(notify.prompt == "Pickle finished prompt")
-        #expect(notify.cwd == "/tmp/ws")
-        #expect(notify.completionId == "pickle-completion:12")
-        #expect(notify.status == .completed)
-        #expect(notify.summary == "Finished cleanly")
-        #expect(notify.notifyMainOnCompletion == true)
-        #expect(notify.notifyMacOSOnCompletion == false)
-        // The answer waits for the owner's acknowledgement of the delivery.
-        #expect(!primary.sentCommands.contains { $0.type == .completePickleBridgeRequest })
-
-        primary.emit(.protocolEvent(makeAckEnvelope(commandId: notify.id)))
-        try await waitUntil { primary.sentCommands.contains { $0.type == .completePickleBridgeRequest } }
-        let ack = try #require(primary.sentCommands.first { $0.type == .completePickleBridgeRequest })
-        #expect(ack.requestId == "bridge-request-1")
-        #expect(ack.delivered == true)
 
         let bellUpdate = Task { try await router.send(PickyCommandEnvelope(type: .setNotifyMainOnCompletion, sessionId: "pickle-completion", enabled: false)) }
         try await waitUntil {
@@ -942,6 +895,7 @@ struct PickyAgentClientRouterTests {
         child.emit(.protocolEvent(makeAckEnvelope(commandId: childBell.id)))
         try await bellUpdate.value
     }
+
 
     /// Releasing a Pickle's child stops that daemon and nothing else: the one connection to the
     /// Host, which every other Pickle shares, stays up.

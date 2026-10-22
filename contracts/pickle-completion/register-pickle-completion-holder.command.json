@@ -1,0 +1,7 @@
+{
+  "id": "host-completion-primary-1",
+  "protocolVersion": "2026-08-25",
+  "type": "registerAppCapabilities",
+  "capabilities": ["pickleCompletion"],
+  "profile": "core"
+}

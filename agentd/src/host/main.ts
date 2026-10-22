@@ -10,6 +10,8 @@ import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
 import { ChildLifecycle } from "./child-lifecycle.js";
+import { CompletionLinks } from "./completion-links.js";
+import { CompletionRouter } from "./completion-router.js";
 import { HostConnectionFile } from "./connection-file.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
 import { PickleCreator } from "./pickle-creator.js";
@@ -69,6 +71,12 @@ let server: HostServer | undefined;
 let hostUrl: string | undefined;
 let sessions: SessionEndpoint | undefined;
 let lifecycle: ChildLifecycle | undefined;
+/** The daemons or the sessions changed: the clients' relays and the Host's own links to the daemons match them. */
+const topologyChanged = (): void => {
+  sessions?.topologyChanged();
+  completionLinks?.sync();
+};
+let completionLinks: CompletionLinks | undefined;
 const supervisor: HostSupervisor = new HostSupervisor({
   launcher: new NodeDaemonLauncher(daemonEntry),
   baseEnvironment: env,
@@ -87,15 +95,15 @@ const supervisor: HostSupervisor = new HostSupervisor({
     // First: a command held for this session must see the lease moving back, not find no child and go to the primary.
     lifecycle?.noteChildExited(event);
     server?.broadcastChildExit(event);
-    sessions?.topologyChanged();
+    topologyChanged();
   },
   onPrimaryReady: () => {
     pickleAgentSettings.start();
     // The primary's HTTP base (Edge Read Aloud) is known now, and may be another primary than before when the Host adopted one.
     void connectionFile?.publish();
-    sessions?.topologyChanged();
+    topologyChanged();
   },
-  onChildReady: () => sessions?.topologyChanged(),
+  onChildReady: () => topologyChanged(),
   onPrimaryExited: (exit) => {
     // Children stay up and stay registered. Exiting with the primary's own code lets the Swift
     // launcher's restart, backoff, and failure classification apply as they do today.
@@ -122,7 +130,16 @@ const childLifecycle = new ChildLifecycle(supervisor, {
   pins: directory,
 });
 lifecycle = childLifecycle;
-childLifecycle.onChange(() => sessions?.topologyChanged());
+childLifecycle.onChange(() => topologyChanged());
+// A finished Pickle's completion goes to the Host, which decides where it goes (docs/multi-platform-plan.md 6.7, step 2g): the Host holds
+// `pickleCompletion` on its own connection to every daemon, delivers to the main agent over its connection to the primary, and sends the
+// macOS banner notice to the desktop clients.
+const completionRouter = new CompletionRouter({
+  deliverMain: (completion) => completionLinks?.deliverMain(completion) ?? Promise.reject(new Error("The Host is not connected to the primary.")),
+  notifyDesktops: (notice) => sessions?.notifyDesktopClients(notice) ?? 0,
+  log: logHost,
+});
+completionLinks = new CompletionLinks({ connector, topology: childLifecycle, route: (completion) => completionRouter.route(completion), log: logHost });
 // The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.
 const pickleCreator = new PickleCreator({
   lifecycle: childLifecycle,
@@ -230,6 +247,7 @@ async function shutdown(): Promise<void> {
   sessions?.refuseConnections();
   lifecycle?.beginShutdown();
   pickleAgentSettings.stop();
+  completionLinks?.stop();
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
   await connectionFile?.remove();
   await supervisor.shutdown();

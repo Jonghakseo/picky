@@ -37,6 +37,8 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   setSessionArchived: "record", // `archived: false` is a restore and is `runtime` (see `commandClass`)
   deleteSession: "record",
   getSessionDiff: "record",
+  getPickle: "record", // `picky pickle-show`: the owner describes its Pickle
+  setPickleNotifications: "record",
   getSessionGitSummary: "record",
   getSessionProjectionSnapshot: "record",
   awaitPickleSessionTerminal: "record", // the relay re-sends it when the lease moves
@@ -63,6 +65,7 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   setTerminalSessionTailEnabled: "runtime", // `enabled: false` only stops tailing and is `record`
   followUp: "runtime",
   steer: "runtime",
+  controlPickle: "runtime", // `pickleAction: "abort"` stops what runs and is `record` (see `commandClass`)
   listSlashCommands: "runtime",
   getAutocompleteCapabilities: "runtime",
   autocompleteQuery: "runtime",
@@ -81,10 +84,7 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   // MARK: Primary
   duplicatePickleSession: "creation", // `sessionId` is the copy's: its child is started in the source's folder and builds the copy from the source's stored record
   notifyMainOfPickleCompletion: "primary",
-  getPickle: "primary",
-  controlPickle: "primary",
   setPickleArchived: "primary",
-  setPickleNotifications: "primary",
   deletePickle: "primary",
   renamePickle: "primary",
 
@@ -108,12 +108,13 @@ export const ASYNC_TASK_KIND_CLASSES: Record<AsyncTaskCommand["type"], CommandCl
 };
 
 /**
- * The lease commands only the Host may send. `listLentSessionLeases` names no session, so it is not in the
+ * The commands only the Host may send. `listLentSessionLeases` and `listOwnedSessions` name no session, so they are not in the
  * session tables; the lists of classes and routes cover commands with a session id only.
  */
 export const HOST_ONLY_COMMAND_TYPES: ReadonlySet<string> = new Set([
   ...Object.entries(SESSION_COMMAND_CLASSES).filter(([, commandClass]) => commandClass === "hostOnly").map(([type]) => type),
   "listLentSessionLeases",
+  "listOwnedSessions",
 ]);
 
 /** The commands the Host answers itself: the dock layout and Pickle folder protocols (`dock-layout-protocol.ts`, `pickle-folders-protocol.ts`). */
@@ -131,7 +132,8 @@ export function commandClass(frame: Record<string, unknown>): CommandClass {
     return (typeof kind === "string" ? (ASYNC_TASK_KIND_CLASSES as Record<string, CommandClass | undefined>)[kind] : undefined) ?? "record";
   }
   // Validates a binding the caller's runtime issued: it goes to whoever holds the session and never starts a child for it.
-  if (type === "validateCliCaller") return "record";
+  if (type === "validateCliCaller" || type === "whoami") return "record";
+  if (type === "controlPickle" && frame.pickleAction === "abort") return "record";
   if (type === "setSessionArchived" && frame.archived === false) return "runtime";
   if (type === "setTerminalSessionTailEnabled" && frame.enabled === false) return "record";
   return (SESSION_COMMAND_CLASSES as Record<string, CommandClass | undefined>)[type] ?? "record";

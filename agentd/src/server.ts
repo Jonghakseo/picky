@@ -8,6 +8,8 @@ import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { isAuthorized } from "./auth.js";
 import { validatePickyCliContext } from "./runtime/picky-cli-context.js";
+import { isAsyncTracked } from "./domain/async-work-aggregate.js";
+import { compareByRecentActivity, pickleListSummary } from "./domain/pickle-list-summary.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
 import { deliverPickleCompletion, PickleBridgeRequestCoordinator, type AppPickleBridgeRequest, type AppPickleBridgeResult, type PickleCreationRequest, type PickleCreationResult } from "./application/pickle-completion-bridge.js";
@@ -750,22 +752,21 @@ export class AgentdServer {
       submitMainFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "submitMain", { text: cmd.text, captureContext: cmd.captureContext, cwd: cmd.cwd }),
       createPickleFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "createPickle", { title: cmd.title, instructions: cmd.instructions, captureContext: cmd.captureContext, cwd: cmd.cwd, group: cmd.group }),
       createPickleFromMain: (cmd) => this.createPickleFromMainCli(ws, cmd),
-      whoami: async (cmd) => {
-        const result = await this.requestPickleBridgeFromApp({ operation: "resolveCaller", callerContext: cmd.callerContext }, 8_000);
-        const isMain = cmd.callerContext.sessionId === "picky";
-        const session = result.session;
+      // The daemon that holds the caller's session answers; the Host adds the dock group from its layout (`group` is null here).
+      whoami: (cmd) => {
+        const callerId = cmd.callerContext.sessionId;
+        validatePickyCliContext(cmd.callerContext);
+        const supervisor = this.options.supervisor;
+        const isMain = callerId === "picky";
+        const session = isMain || !supervisor.isPickleSession(callerId) ? undefined : supervisor.get(callerId);
         if (!isMain && !session) throw new Error("Caller Pickle is no longer available");
-        const groups = result.groups ?? [];
-        const memberships = isMain ? [] : groups.filter((group) => group.memberSessionIds.includes(cmd.callerContext.sessionId));
-        if (memberships.length > 1) throw new Error("Pickle group membership is ambiguous");
-        const group = memberships[0];
         this.send(ws, { type: "cliIdentity", commandId: cmd.id, identity: {
-          schemaVersion: 1, kind: isMain ? "picky" : "pickle", id: cmd.callerContext.sessionId,
-          name: isMain ? this.options.supervisor.mainAgentDisplayName() : session!.title,
-          status: isMain ? (this.options.supervisor.mainActiveActivity() ? "running" : "idle") : session!.status,
-          cwd: (isMain ? this.options.supervisor.mainAgentSessionInfo().cwd : session!.cwd) ?? null,
+          schemaVersion: 1, kind: isMain ? "picky" : "pickle", id: callerId,
+          name: isMain ? supervisor.mainAgentDisplayName() : session!.title,
+          status: isMain ? (supervisor.mainActiveActivity() ? "running" : "idle") : session!.status,
+          cwd: (isMain ? supervisor.mainAgentSessionInfo().cwd : session!.cwd) ?? null,
           createdAt: isMain ? null : session!.createdAt,
-          group: group ? { id: group.id, name: group.name } : null,
+          group: null,
         } });
       },
       validateCliCaller: (cmd) => {
@@ -788,25 +789,26 @@ export class AgentdServer {
         const session = await this.options.supervisor.renamePickleSession(cmd.sessionId, cmd.title, validateCaller);
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });
       },
-      listPickles: async (cmd) => {
-        const result = await this.requestPickleBridgeFromApp({ operation: "listSessions" });
-        this.send(ws, { type: "pickleSessionsSnapshot", commandId: cmd.id, sessions: (result.sessions ?? []).map(protocolSession) });
+      // Every Pickle, from every daemon, is the Host's to merge (`session-relay.ts`); a primary the Host started answers only for its own.
+      listPickles: (cmd) => {
+        if (this.options.supervisor.hostStartedPrimary()) throw new Error("The list of every Pickle is answered by the Host's session endpoint, not by one daemon");
+        this.sendOwnedSessions(ws, cmd.id);
       },
-      getPickle: async (cmd) => {
-        const result = await this.requestPickleBridgeFromApp({ operation: "listSessions" });
-        const session = result.sessions?.find((candidate) => candidate.id === cmd.sessionId);
+      listOwnedSessions: (cmd) => { this.sendOwnedSessions(ws, cmd.id); },
+      getPickle: (cmd) => {
+        const session = this.options.supervisor.isPickleSession(cmd.sessionId) ? this.options.supervisor.get(cmd.sessionId) : undefined;
         if (!session) throw new Error(`Pickle session not found: ${cmd.sessionId}`);
-        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });
+        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session)) });
       },
       controlPickle: async (cmd) => {
         if ((cmd.pickleAction === "steer" || cmd.pickleAction === "followUp") && !cmd.text) {
           throw new Error(`${cmd.pickleAction} requires text`);
         }
-        const result = await this.requestPickleBridgeFromApp(cmd.pickleAction === "abort"
-          ? { operation: "abort", sessionId: cmd.sessionId }
-          : { operation: cmd.pickleAction, sessionId: cmd.sessionId, text: cmd.text! });
-        if (!result.session) throw new Error(`No Pickle session returned for ${cmd.pickleAction}: ${cmd.sessionId}`);
-        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(result.session) });
+        const { supervisor } = this.options;
+        const session = cmd.pickleAction === "abort" ? await this.abortPickleForCli(cmd.sessionId)
+          : cmd.pickleAction === "steer" ? await supervisor.steer(cmd.sessionId, cmd.text!, undefined, false)
+          : await supervisor.followUp(cmd.sessionId, cmd.text!, undefined, false);
+        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session)) });
       },
       setPickleArchived: async (cmd) => {
         const result = await this.requestPickleBridgeFromApp({ operation: "setArchived", sessionId: cmd.sessionId, archived: cmd.archived, archiveMode: cmd.archiveMode });
@@ -817,16 +819,12 @@ export class AgentdServer {
         if (cmd.notifyMainOnCompletion === undefined && cmd.notifyMacOSOnCompletion === undefined) {
           throw new Error("setPickleNotifications requires notifyMainOnCompletion or notifyMacOSOnCompletion");
         }
-        // The app routes each channel to the session's owning daemon, which may
-        // need to restart a retired child, so allow more than the default budget.
-        const result = await this.requestPickleBridgeFromApp({
-          operation: "setNotifications",
-          sessionId: cmd.sessionId,
-          ...(cmd.notifyMainOnCompletion === undefined ? {} : { notifyMainOnCompletion: cmd.notifyMainOnCompletion }),
-          ...(cmd.notifyMacOSOnCompletion === undefined ? {} : { notifyMacOSOnCompletion: cmd.notifyMacOSOnCompletion }),
-        }, 15_000);
-        if (!result.session) throw new Error(`No Pickle session returned for setNotifications: ${cmd.sessionId}`);
-        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(result.session) });
+        const { supervisor } = this.options;
+        if (!supervisor.isPickleSession(cmd.sessionId)) throw new Error(`Picky does not have a Pickle for session ${cmd.sessionId} yet.`);
+        let session: PickyAgentSession | undefined;
+        if (cmd.notifyMainOnCompletion !== undefined) session = await supervisor.setNotifyMainOnCompletion(cmd.sessionId, cmd.notifyMainOnCompletion);
+        if (cmd.notifyMacOSOnCompletion !== undefined) session = await supervisor.setNotifyMacOSOnCompletion(cmd.sessionId, cmd.notifyMacOSOnCompletion);
+        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session!)) });
       },
       deletePickle: async (cmd) => {
         const result = await this.requestPickleBridgeFromApp({ operation: "delete", sessionId: cmd.sessionId });
@@ -972,6 +970,25 @@ export class AgentdServer {
     const instance = this.options.instance;
     if (instance?.mode !== "child") throw new Error("The primary daemon does not create a Pickle under a client-chosen session id");
     if (instance.sessionId !== requested) throw new Error(`This daemon hosts session ${instance.sessionId ?? "(none)"}, not ${requested}`);
+  }
+  /**
+   * `picky pickle-abort`: stops the Pickle and answers with it. A tracked Pickle with no runtime anywhere has nothing to stop, which is
+   * done, not an error; one with a runtime must settle its stop (`stopAsyncTasks`), or the reason is the error.
+   */
+  private async abortPickleForCli(sessionId: string): Promise<PickyAgentSession> {
+    const { supervisor } = this.options;
+    const session = supervisor.get(sessionId);
+    if (session && isAsyncTracked(session) && !supervisor.runsInChild(sessionId)) {
+      await supervisor.asyncControls.attachDetachedOwner(sessionId);
+      if (!supervisor.asyncControls.context(sessionId).runtimeInstanceId) return supervisor.get(sessionId) ?? session;
+    }
+    return supervisor.abort(sessionId);
+  }
+
+  /** The Pickles this daemon holds, newest activity first, as a `pickleSessionsSnapshot` that answers `commandId`. */
+  private sendOwnedSessions(ws: WebSocket, commandId: string): void {
+    const sessions = this.options.supervisor.listOwnedPickleSessions().sort(compareByRecentActivity).map((session) => protocolSession(pickleListSummary(session)));
+    this.send(ws, { type: "pickleSessionsSnapshot", commandId, sessions });
   }
   private requirePiOAuth(): PiOAuthHandling {
     if (!this.options.piOAuth) throw new Error("Pi OAuth is available only on the primary daemon");

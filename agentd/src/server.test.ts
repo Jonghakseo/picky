@@ -2141,20 +2141,16 @@ describe("AgentdServer", () => {
     const { ws } = await connectWithHello();
     ws.send(JSON.stringify({ id: "cmd-register", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
     await waitForRegisteredCapability("pickleBridge");
-    const pending = server.requestPickleBridgeFromApp({ operation: "listSessions" });
+    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" });
     const request = await nextEvent(ws);
     expect(request.type).toBe("pickleBridgeRequested");
     if (request.type !== "pickleBridgeRequested") throw new Error("expected bridge request");
-    expect(request.operation).toBe("listSessions");
+    expect(request.operation).toBe("notifyMainOfPickleCompletion");
+    expect(request.sessionId).toBe("child-pickle");
 
-    const session = makeSession({ id: "child-pickle" });
-    const groups = [{ id: "research", name: "Research", color: 6, memberSessionIds: ["child-pickle"], collapsed: false }];
-    ws.send(JSON.stringify({ id: "cmd-complete-bridge", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, sessions: [session], groups }));
+    ws.send(JSON.stringify({ id: "cmd-complete-bridge", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, delivered: true }));
 
-    await expect(pending).resolves.toMatchObject({
-      sessions: [expect.objectContaining({ id: "child-pickle" })],
-      groups: [expect.objectContaining({ id: "research", memberSessionIds: ["child-pickle"] })],
-    });
+    await expect(pending).resolves.toMatchObject({ delivered: true });
     ws.close();
   });
 
@@ -2231,58 +2227,47 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
-  it("survives a protocol error on the app socket and fails the pending CLI list instead of crashing", async () => {
+  it("survives a protocol error on the app socket and fails the pending bridge request instead of crashing", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({ id: "cmd-register-bad-frame", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
     await waitForRegisteredCapability("pickleBridge");
-    const cli = await connectWithHello();
 
-    cli.ws.send(JSON.stringify({ id: "cmd-cli-list-bad-frame", protocolVersion: PROTOCOL_VERSION, type: "listPickles", caller: "mainAgent" }));
+    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" });
+    const rejection = pending.then(() => { throw new Error("expected the bridge request to fail"); }, (error: Error) => error);
     await waitForEvent(app.ws, "pickleBridgeRequested");
-    const cliError = waitForEvent(cli.ws, "error");
     const appClosed = once(app.ws, "close");
     // An unmasked client frame is a protocol violation; ws reports it through the
     // same socket "error" path as an oversized reply frame.
     (app.ws as unknown as { _socket: Socket })._socket.write(Buffer.from([0x81, 0x00]));
 
     await appClosed;
-    await expect(cliError).resolves.toMatchObject({ commandId: "cmd-cli-list-bad-frame", message: "Picky app handoff unavailable" });
+    await expect(rejection).resolves.toMatchObject({ message: "Picky app handoff unavailable" });
     const next = await connectWithHello();
     expect(next.hello).toMatchObject({ type: "hello" });
     next.ws.close();
-    cli.ws.close();
   });
 
-  it("routes main-agent CLI session operations despite retired disabled settings", async () => {
+  it("answers main-agent CLI list and steer from the daemon, and routes archive and delete to the app, despite retired disabled settings", async () => {
     await supervisor.setDisabledBuiltinTools(["picky_pickle_sessions", "picky_steer_pickle"]);
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({ id: "cmd-register-cli-sessions", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
     await waitForRegisteredCapability("pickleBridge");
     const cli = await connectWithHello();
-    const session = makeSession({ id: "pickle-cli" });
+    const created = await supervisor.createEmptyPickleSession(context("cli list"));
+    const session = makeSession({ id: created.id });
 
     cli.ws.send(JSON.stringify({ id: "cmd-cli-list", protocolVersion: PROTOCOL_VERSION, type: "listPickles", caller: "mainAgent" }));
-    const listRequest = await waitForEvent(app.ws, "pickleBridgeRequested");
-    expect(listRequest).toMatchObject({ operation: "listSessions" });
-    if (listRequest.type !== "pickleBridgeRequested") throw new Error("expected list bridge request");
-    const listSnapshot = waitForEvent(cli.ws, "pickleSessionsSnapshot");
-    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-list", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: listRequest.requestId, sessions: [session] }));
-    await expect(listSnapshot).resolves.toMatchObject({ commandId: "cmd-cli-list", sessions: [expect.objectContaining({ id: "pickle-cli" })] });
+    await expect(waitForEvent(cli.ws, "pickleSessionsSnapshot")).resolves.toMatchObject({ commandId: "cmd-cli-list", sessions: [expect.objectContaining({ id: created.id, messages: [], messageJournalAvailable: false })] });
 
-    cli.ws.send(JSON.stringify({ id: "cmd-cli-steer", protocolVersion: PROTOCOL_VERSION, type: "controlPickle", caller: "mainAgent", pickleAction: "steer", sessionId: "pickle-cli", text: "focus" }));
-    const steerRequest = await waitForEvent(app.ws, "pickleBridgeRequested");
-    expect(steerRequest).toMatchObject({ operation: "steer", sessionId: "pickle-cli", text: "focus" });
-    if (steerRequest.type !== "pickleBridgeRequested") throw new Error("expected steer bridge request");
-    const steerUpdate = waitForEvent(cli.ws, "pickleSessionUpdated");
-    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-steer", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: steerRequest.requestId, session }));
-    await expect(steerUpdate).resolves.toMatchObject({ commandId: "cmd-cli-steer", session: { id: "pickle-cli" } });
+    cli.ws.send(JSON.stringify({ id: "cmd-cli-steer", protocolVersion: PROTOCOL_VERSION, type: "controlPickle", caller: "mainAgent", pickleAction: "steer", sessionId: created.id, text: "focus" }));
+    await expect(waitForEvent(cli.ws, "pickleSessionUpdated")).resolves.toMatchObject({ commandId: "cmd-cli-steer", session: { id: created.id } });
 
     cli.ws.send(JSON.stringify({ id: "cmd-cli-archive", protocolVersion: PROTOCOL_VERSION, type: "setPickleArchived", caller: "mainAgent", sessionId: "pickle-cli", archived: true }));
     const archiveRequest = await waitForEvent(app.ws, "pickleBridgeRequested");
     expect(archiveRequest).toMatchObject({ operation: "setArchived", sessionId: "pickle-cli", archived: true });
     if (archiveRequest.type !== "pickleBridgeRequested") throw new Error("expected archive bridge request");
     const archiveAck = waitForEvent(cli.ws, "pickleSessionUpdated");
-    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-archive", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: archiveRequest.requestId, session: { ...session, archived: true }, delivered: true }));
+    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-archive", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: archiveRequest.requestId, session: { ...session, id: "pickle-cli", archived: true }, delivered: true }));
     await expect(archiveAck).resolves.toMatchObject({ commandId: "cmd-cli-archive", session: { id: "pickle-cli", archived: true } });
 
     cli.ws.send(JSON.stringify({ id: "cmd-cli-delete", protocolVersion: PROTOCOL_VERSION, type: "deletePickle", caller: "mainAgent", sessionId: "pickle-cli" }));
@@ -2297,43 +2282,25 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
-  it("routes CLI Pickle notification changes to the app owner and rejects unconfirmed results", async () => {
-    const app = await connectWithHello();
-    app.ws.send(JSON.stringify({ id: "cmd-register-cli-notify", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
+  it("changes a Pickle's completion notifications in the daemon that holds it, and rejects a change that names no channel", async () => {
     const cli = await connectWithHello();
-    const session = makeSession({ id: "pickle-notify", notifyMainOnCompletion: false, notifyMacOSOnCompletion: false });
+    const created = await supervisor.createEmptyPickleSession(context("notify"));
 
-    cli.ws.send(JSON.stringify({ id: "cmd-cli-notify-empty", protocolVersion: PROTOCOL_VERSION, type: "setPickleNotifications", sessionId: "pickle-notify" }));
-    await expect(waitForEvent(cli.ws, "error")).resolves.toMatchObject({ commandId: "cmd-cli-notify-empty" });
+    cli.ws.send(JSON.stringify({ id: "cmd-cli-notify-empty", protocolVersion: PROTOCOL_VERSION, type: "setPickleNotifications", sessionId: created.id }));
+    await expect(waitForEvent(cli.ws, "error")).resolves.toMatchObject({ commandId: "cmd-cli-notify-empty", message: expect.stringContaining("requires notifyMainOnCompletion or notifyMacOSOnCompletion") });
 
-    cli.ws.send(JSON.stringify({ id: "cmd-cli-notify", protocolVersion: PROTOCOL_VERSION, type: "setPickleNotifications", caller: "mainAgent", sessionId: "pickle-notify", notifyMacOSOnCompletion: true }));
-    const request = await waitForEvent(app.ws, "pickleBridgeRequested");
-    expect(request).toMatchObject({ operation: "setNotifications", sessionId: "pickle-notify", notifyMacOSOnCompletion: true });
-    expect(request).not.toHaveProperty("notifyMainOnCompletion");
-    if (request.type !== "pickleBridgeRequested") throw new Error("expected notification bridge request");
-    const update = waitForEvent(cli.ws, "pickleSessionUpdated");
-    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-notify", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, session: { ...session, notifyMacOSOnCompletion: true }, delivered: true }));
-    await expect(update).resolves.toMatchObject({ commandId: "cmd-cli-notify", session: { id: "pickle-notify", notifyMainOnCompletion: false, notifyMacOSOnCompletion: true } });
+    cli.ws.send(JSON.stringify({ id: "cmd-cli-notify", protocolVersion: PROTOCOL_VERSION, type: "setPickleNotifications", caller: "mainAgent", sessionId: created.id, notifyMacOSOnCompletion: true }));
+    await expect(waitForEvent(cli.ws, "pickleSessionUpdated")).resolves.toMatchObject({ commandId: "cmd-cli-notify", session: { id: created.id, notifyMainOnCompletion: false, notifyMacOSOnCompletion: true } });
 
-    cli.ws.send(JSON.stringify({ id: "cmd-cli-notify-stale", protocolVersion: PROTOCOL_VERSION, type: "setPickleNotifications", sessionId: "pickle-notify", notifyMainOnCompletion: true }));
-    const staleRequest = await waitForEvent(app.ws, "pickleBridgeRequested");
-    if (staleRequest.type !== "pickleBridgeRequested") throw new Error("expected notification bridge request");
-    const rejection = waitForEvent(cli.ws, "error");
-    app.ws.send(JSON.stringify({ id: "cmd-complete-cli-notify-stale", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: staleRequest.requestId, session, delivered: true }));
-    await expect(rejection).resolves.toMatchObject({ commandId: "cmd-cli-notify-stale", message: expect.stringContaining("do not match") });
-
-    app.ws.close();
+    cli.ws.send(JSON.stringify({ id: "cmd-cli-notify-unknown", protocolVersion: PROTOCOL_VERSION, type: "setPickleNotifications", sessionId: "pickle-missing", notifyMainOnCompletion: true }));
+    await expect(waitForEvent(cli.ws, "error")).resolves.toMatchObject({ commandId: "cmd-cli-notify-unknown", message: "Picky does not have a Pickle for session pickle-missing yet." });
     cli.ws.close();
   });
 
-  it("routes main-agent CLI abort despite a retired disabled setting", async () => {
+  it("answers main-agent CLI abort from the daemon despite a retired disabled setting", async () => {
     await supervisor.setDisabledBuiltinTools(["picky_abort_pickle"]);
-    const app = await connectWithHello();
-    app.ws.send(JSON.stringify({ id: "cmd-register-cli-abort", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
     const cli = await connectWithHello();
-    const session = makeSession({ id: "pickle-1", status: "cancelled" });
+    const created = await supervisor.createEmptyPickleSession(context("abort"));
 
     cli.ws.send(JSON.stringify({
       id: "cmd-main-cli-abort",
@@ -2341,22 +2308,10 @@ describe("AgentdServer", () => {
       type: "controlPickle",
       pickleAction: "abort",
       caller: "mainAgent",
-      sessionId: "pickle-1",
+      sessionId: created.id,
     }));
 
-    const request = await waitForEvent(app.ws, "pickleBridgeRequested");
-    expect(request).toMatchObject({ operation: "abort", sessionId: "pickle-1" });
-    if (request.type !== "pickleBridgeRequested") throw new Error("expected abort bridge request");
-    const update = waitForEvent(cli.ws, "pickleSessionUpdated");
-    app.ws.send(JSON.stringify({
-      id: "cmd-complete-cli-abort",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "completePickleBridgeRequest",
-      requestId: request.requestId,
-      session,
-    }));
-    await expect(update).resolves.toMatchObject({ session: { id: "pickle-1", status: "cancelled" } });
-    app.ws.close();
+    await expect(waitForEvent(cli.ws, "pickleSessionUpdated")).resolves.toMatchObject({ commandId: "cmd-main-cli-abort", session: { id: created.id } });
     cli.ws.close();
   });
 
@@ -2365,7 +2320,7 @@ describe("AgentdServer", () => {
     ws.send(JSON.stringify({ id: "cmd-register-bridge-disconnect", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
     await waitForRegisteredCapability("pickleBridge");
 
-    const pending = server.requestPickleBridgeFromApp({ operation: "listSessions" }, 5_000);
+    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" }, 5_000);
     await waitForEvent(ws, "pickleBridgeRequested");
     const rejection = pending.then(
       () => { throw new Error("expected bridge request to reject"); },
@@ -2385,14 +2340,14 @@ describe("AgentdServer", () => {
     await waitForRegisteredCapability("pickleBridge");
     const { ws: otherWs } = await connectWithHello();
 
-    const pending = server.requestPickleBridgeFromApp({ operation: "listSessions" });
+    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" });
     const request = await waitForEvent(appWs, "pickleBridgeRequested");
     if (request.type !== "pickleBridgeRequested") throw new Error("expected bridge request");
     otherWs.close();
     await sleep(50);
-    appWs.send(JSON.stringify({ id: "cmd-complete-bridge-primary", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, sessions: [] }));
+    appWs.send(JSON.stringify({ id: "cmd-complete-bridge-primary", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, delivered: true }));
 
-    await expect(pending).resolves.toEqual({ sessions: [] });
+    await expect(pending).resolves.toEqual({ sessions: undefined, groups: undefined, session: undefined, delivered: true });
     appWs.close();
   });
 

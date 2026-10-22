@@ -127,6 +127,7 @@ export class SessionDirectory {
   private readonly sessions = new Map<string, SessionRecord>();
   /** Sessions whose write lease is moving (lending, starting, returning): no completion removes them. */
   private readonly pinned = new Set<string>();
+  private handovers = 0;
   /** Sessions deleted for good, newest last and bounded: their late frames are not admitted. */
   private readonly deleted = new Set<string>();
   private readonly presentListeners: Array<(sessionId: string) => void> = [];
@@ -205,6 +206,12 @@ export class SessionDirectory {
   /** A handover of the session's write lease began: no bootstrap completion removes it until `unpin`. */
   pin(sessionId: string): void {
     this.pinned.add(sessionId);
+    this.handovers += 1;
+  }
+
+  /** How many handovers have begun. A list taken while this number moved may have seen a lease in neither daemon. */
+  get handoverCount(): number {
+    return this.handovers;
   }
 
   /** The new lease holder reported the session (or the handover ended without one). */

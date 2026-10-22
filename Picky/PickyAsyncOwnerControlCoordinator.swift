@@ -356,11 +356,6 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         return true
     }
 
-    func bridgeAbort(sessionID: String, tracked: Bool) async throws {
-        if tracked { _ = try await stopAsyncWork(sessionID: sessionID); return }
-        try await legacyCommand(PickyCommandEnvelope(type: .abort, sessionId: sessionID))
-    }
-
     func bridgeArchive(sessionID: String, archived: Bool, mode: PickyAsyncTaskCommand.ArchiveMode?, tracked: Bool) async throws {
         if tracked {
             guard let router else { throw PickyAgentClientRouterError.routerUnavailable }

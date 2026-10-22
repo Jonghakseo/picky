@@ -103,6 +103,13 @@ async function connectApp(
   return socket;
 }
 
+/** An app that answers the dock group list the CLI's `pickle-list` asks for (the Host's layout answers it once step 2f moves it). */
+async function connectAppWithoutGroups(): Promise<WebSocket> {
+  return await connectApp(["pickleBridge", "externalEntry"], (event, socket) => {
+    if (event.type === "dockGroupsRequested") sendAppCommand(socket, { type: "completeDockGroupsRequest", requestId: event.requestId, groups: [] });
+  });
+}
+
 function sendAppCommand(socket: WebSocket, command: Record<string, unknown>): void {
   socket.send(JSON.stringify({
     id: `app-command-${++appCommandSequence}`,
@@ -153,30 +160,6 @@ describe("picky CLI against a real agentd server", () => {
 
   it("changes one Pickle's completion notifications through the owner and reads back the persisted state", async () => {
     const created = await supervisor.createEmptyPickleSession(context("notify"));
-    const pending = new Map<string, { requestId: string; remaining: number }>();
-    await connectApp(["pickleBridge"], (event, socket) => {
-      if (event.type === "pickleBridgeRequested" && event.operation === "listSessions") {
-        sendAppCommand(socket, { type: "completePickleBridgeRequest", requestId: event.requestId, sessions: supervisor.list(), groups: [] });
-      }
-      if (event.type === "pickleBridgeRequested" && event.operation === "setNotifications") {
-        // Mirrors the app router: one owner command per requested channel.
-        const channels = [
-          ...(event.notifyMainOnCompletion === undefined ? [] : [{ type: "setNotifyMainOnCompletion", enabled: event.notifyMainOnCompletion }]),
-          ...(event.notifyMacOSOnCompletion === undefined ? [] : [{ type: "setNotifyMacOSOnCompletion", enabled: event.notifyMacOSOnCompletion }]),
-        ];
-        for (const [index, channel] of channels.entries()) {
-          const ownerId = `owner-${event.requestId}-${index}`;
-          pending.set(ownerId, { requestId: event.requestId, remaining: channels.length });
-          sendAppCommand(socket, { id: ownerId, sessionId: event.sessionId, ...channel });
-        }
-      }
-      if (event.type === "ack" && event.commandId && pending.has(event.commandId)) {
-        const { requestId } = pending.get(event.commandId)!;
-        pending.delete(event.commandId);
-        if ([...pending.values()].some((entry) => entry.requestId === requestId)) return;
-        sendAppCommand(socket, { type: "completePickleBridgeRequest", requestId, delivered: true, session: supervisor.get(created.id) });
-      }
-    });
 
     const before = await runCli(["pickle-notify", created.id, "--json"]);
     expect(before, before.stderr).toMatchObject({ code: 0 });
@@ -198,34 +181,18 @@ describe("picky CLI against a real agentd server", () => {
     const binding = createPickyCliCallerBinding(created?.id ?? "picky");
     callerBindings.push(binding);
     binding.bindPiSession("pi-identity");
-    const pending = new Map<string, string>();
-    const app = await connectApp(["pickleBridge"], (event, socket) => {
-      if (event.type === "pickleBridgeRequested" && event.operation === "resolveCaller") {
-        const ownerId = `validate-${event.requestId}`;
-        pending.set(ownerId, event.requestId);
-        sendAppCommand(socket, { id: ownerId, type: "validateCliCaller", callerContext: event.callerContext });
-      }
-      if ((event.type === "ack" || event.type === "error") && event.commandId && pending.has(event.commandId)) {
-        sendAppCommand(socket, {
-          type: "completePickleBridgeRequest", requestId: pending.get(event.commandId),
-          ...(event.type === "error" ? { errorMessage: event.message } : {
-            delivered: true, session: created ? supervisor.get(created.id) : undefined,
-            groups: created ? [{ id: "group-research", name: "Research", color: 0, collapsed: false, memberSessionIds: [created.id] }] : [],
-          }),
-        });
-        pending.delete(event.commandId);
-      }
-    });
     const env = { PICKY_CLI_CONTEXT: JSON.stringify(binding.current()), PI_SESSION_ID: "pi-identity" };
     // The app's rename arrives as a normal command; whoami must report it while the id stays `picky`.
     if (!created) {
+      const app = await connectApp(["pickleBridge"], () => {});
       sendAppCommand(app, { type: "setMainAgentDisplayName", mainAgentDisplayName: "루미" });
       await waitUntil(() => supervisor.mainAgentDisplayName() === "루미");
     }
     const result = await runCli(["whoami", "--json"], env);
     expect(result, result.stderr).toMatchObject({ code: 0 });
     if (created) {
-      expect(JSON.parse(result.stdout)).toEqual({ schemaVersion: 1, kind: "pickle", id: created.id, name: created.title, status: created.status, cwd: created.cwd, createdAt: created.createdAt, group: { id: "group-research", name: "Research" } });
+      // The dock group is the Host's to add (`host/session-relay-compose.test.ts`): a daemon on its own reports none.
+      expect(JSON.parse(result.stdout)).toEqual({ schemaVersion: 1, kind: "pickle", id: created.id, name: created.title, status: created.status, cwd: created.cwd, createdAt: created.createdAt, group: null });
     } else {
       expect(JSON.parse(result.stdout)).toMatchObject({ schemaVersion: 1, kind: "picky", id: "picky", name: "루미", status: "idle", createdAt: null, group: null });
       expect(supervisor.list()).toEqual([]);
@@ -394,97 +361,33 @@ describe("picky CLI against a real agentd server", () => {
   }, 15_000);
 
   it("reports a missing Pickle from the real getPickle handler", async () => {
-    // Regression: a bad session id must travel through the real bridge/getPickle
+    // Regression: a bad session id must travel through the real getPickle
     // error envelope instead of a CLI process exiting successfully without notice.
-    await connectApp(["pickleBridge"], (event, socket) => {
-      if (event.type !== "pickleBridgeRequested") return;
-      sendAppCommand(socket, {
-        type: "completePickleBridgeRequest",
-        requestId: event.requestId,
-        sessions: [],
-      });
-    });
-
     const result = await runCli(["pickle-steer", "missing-pickle", "focus", "--from-main"]);
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("Pickle session not found: missing-pickle");
   });
 
-  it("prints v2 projection-backed bridge summaries without inventing a message journal", async () => {
-    // Regression: an app registered for the v2 dialect receives bootstrap
-    // snapshots, not v1 sessionUpdated events. Keep this harness state fed by
-    // that actual frame before completing the same bridge request the CLI uses.
-    const created = await supervisor.create(context("v2 bridge summary"));
-    const projectionBackedSessions: PickyAgentSession[] = [];
-    await connectApp(["pickleBridge", "externalEntry", "sessionProjectionV2"], (event, socket) => {
-      if (event.type === "sessionProjectionSnapshot") {
-        projectionBackedSessions.push({
-          ...event.projection,
-          messages: [],
-          messageJournalAvailable: false,
-        });
-      }
-      if (event.type === "pickleBridgeRequested") {
-        sendAppCommand(socket, {
-          type: "completePickleBridgeRequest",
-          requestId: event.requestId,
-          sessions: projectionBackedSessions,
-        });
-      }
-      if (event.type === "dockGroupsRequested") {
-        sendAppCommand(socket, {
-          type: "completeDockGroupsRequest",
-          requestId: event.requestId,
-          groups: [],
-        });
-      }
-    });
-    await waitUntil(() => projectionBackedSessions.some((session) => session.id === created.id));
+  it("prints Pickle summaries without inventing a message journal", async () => {
+    // Regression: a list is made of summaries. Their empty `messages` must say it is not a journal, or a client would show an empty conversation.
+    const created = await supervisor.createEmptyPickleSession(context("summary"));
+    await connectAppWithoutGroups();
 
     const result = await runCli(["pickle-list", "--raw-json"]);
 
     expect(result.code).toBe(0);
     const snapshot = JSON.parse(result.stdout) as { sessions: Array<{ id: string; messages: unknown[]; messageJournalAvailable?: boolean }> };
-    expect(snapshot.sessions).toEqual([expect.objectContaining({
-      id: created.id,
-      messages: [],
-      messageJournalAvailable: false,
-    })]);
+    expect(snapshot.sessions).toEqual([expect.objectContaining({ id: created.id, messages: [], messageJournalAvailable: false })]);
   });
 
-  it("lets the main agent count and page more than 20 bridge Pickles through the daemon", async () => {
-    // 23 active + 2 archived summaries cross the real daemon bridge. Like the
-    // app, the bridge answers in updatedAt desc order and running Pickles move
-    // between calls; the walk must still visit each active Pickle once.
-    const template = await supervisor.create(context("paging template"));
-    const bridgeSessions: PickyAgentSession[] = Array.from({ length: 25 }, (_, index) => ({
-      ...template,
-      id: `bridge-${String(index + 1).padStart(2, "0")}`,
-      title: `Bridge Pickle ${index + 1}`,
-      createdAt: new Date(Date.UTC(2026, 8, 1) - index * 60_000).toISOString(),
-      archived: index >= 23,
-      messages: [],
-      messageJournalAvailable: false,
-    }));
-    let bridgeCalls = 0;
-    await connectApp(["pickleBridge", "externalEntry"], (event, socket) => {
-      if (event.type === "pickleBridgeRequested") {
-        bridgeCalls += 1;
-        const moved = bridgeSessions.map((session, index) => ({
-          ...session,
-          updatedAt: new Date(Date.UTC(2026, 8, 2) + ((index * 7 + bridgeCalls * 5) % 25) * 1_000 + index).toISOString(),
-        }));
-        sendAppCommand(socket, {
-          type: "completePickleBridgeRequest",
-          requestId: event.requestId,
-          sessions: moved.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
-        });
-      }
-      if (event.type === "dockGroupsRequested") {
-        sendAppCommand(socket, { type: "completeDockGroupsRequest", requestId: event.requestId, groups: [] });
-      }
-    });
+  it("lets the main agent count and page more than 20 Pickles through the daemon", async () => {
+    // 23 active + 2 archived Pickles. The daemon answers in recent-activity order and running Pickles
+    // move between calls (here: touched between pages); the walk must still visit each active Pickle once.
+    const ids: string[] = [];
+    for (let index = 0; index < 25; index += 1) ids.push((await supervisor.createEmptyPickleSession(context(`paging ${index}`))).id);
+    for (const id of ids.slice(23)) await supervisor.setSessionArchived(id, true);
+    await connectAppWithoutGroups();
 
     const rows: string[] = [];
     const footers: string[] = [];
@@ -497,11 +400,13 @@ describe("picky CLI against a real agentd server", () => {
       rows.push(...lines.slice(0, -1));
       cursor = lines.at(-1)!.match(/--cursor (\S+)$/)?.[1];
       if (!cursor) break;
+      // Activity between pages moves Pickles that are still unseen to the top of the daemon's order.
+      for (const id of ids.slice(10 + page, 14 + page)) await supervisor.setNotifyMainOnCompletion(id, page % 2 === 0);
     }
 
-    const ids = rows.map((row) => row.split("\t")[0]);
-    expect(ids).toHaveLength(23);
-    expect([...ids].sort()).toEqual(bridgeSessions.slice(0, 23).map((session) => session.id));
+    const listed = rows.map((row) => row.split("\t")[0]);
+    expect(listed).toHaveLength(23);
+    expect([...listed].sort()).toEqual(ids.slice(0, 23).sort());
     expect(footers).toEqual([
       expect.stringMatching(/^# total=23 scope=active \(not archived\) showing=1-10; next: /),
       expect.stringMatching(/^# total=23 scope=active \(not archived\) showing=11-20; next: /),

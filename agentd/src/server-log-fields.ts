@@ -190,6 +190,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "configureHubStatistics":
       return { commandId: command.id, type: command.type, classificationEnabled: command.type === "configureHubStatistics" ? (command.classificationEnabled ? 1 : 0) : undefined };
     case "listPickles":
+    case "listOwnedSessions":
     case "listDockGroups":
     case "listMainMessages":
     case "listMainAgentModels":

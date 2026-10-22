@@ -281,6 +281,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "lendSessionLease",
   "returnSessionLease",
   "listLentSessionLeases",
+  // The Host asks each daemon for the Pickles it holds, to merge the list of every Pickle (step 2f); the app never sends it.
+  "listOwnedSessions",
   // The Host's client link answers the primary's request to create a Pickle in a child (step 2f); the app has no part in it.
   "completePickleCreation",
 ]);

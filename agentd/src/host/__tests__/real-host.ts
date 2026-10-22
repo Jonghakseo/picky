@@ -112,10 +112,13 @@ export class Peer {
 export interface StartRealHostOptions {
   /** Extra environment for the Host (and so for the primary and every child). */
   env?: Record<string, string>;
+  /** Runs in the empty support directory before the Host starts: files the primary loads at start (a Pickle of its own home, for example). */
+  seed?: (supportDir: string) => Promise<void>;
 }
 
 export async function startRealHost(options: StartRealHostOptions = {}): Promise<RealHost> {
   const supportDir = await mkdtemp(join(tmpdir(), "picky-real-host-"));
+  await options.seed?.(supportDir);
   const token = randomBytes(24).toString("base64url");
   const configuredPort = await freePort();
   const peers: Peer[] = [];

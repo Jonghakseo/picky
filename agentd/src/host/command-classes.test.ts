@@ -23,25 +23,25 @@ describe("command classes", () => {
   it("classifies every kind the nested asyncTaskCommand carries, and names every command with a nested session id in the routing table", () => {
     const kinds = AsyncTaskCommandSchema.options.map((option) => String((option.shape as Record<string, { value?: unknown }>).type?.value)).sort();
     expect(Object.keys(ASYNC_TASK_KIND_CLASSES).sort()).toEqual(kinds);
-    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toEqual(["asyncTaskCommand", "validateCliCaller"]);
+    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toEqual(["asyncTaskCommand", "validateCliCaller", "whoami"]);
   });
 
   it("agrees with the routing table: a primary-routed command is primary or host-only, an owner-routed one is neither", () => {
     for (const type of Object.keys(SESSION_COMMAND_CLASSES) as SessionCommandType[]) expect(classAgreesWithRoute(type), type).toBe(true);
   });
 
-  it("covers the 45 owner-routed commands (43 with a session id and the nested asyncTaskCommand and validateCliCaller) and the 7 primary-routed session commands, plus the 2 lease commands", () => {
+  it("covers the 49 owner-routed commands (46 with a session id and the nested asyncTaskCommand, validateCliCaller, and whoami) and the 4 primary-routed session commands, plus the 2 lease commands", () => {
     const owner = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "owner").map(([type]) => type);
     const primary = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "primary").map(([type]) => type);
     // `duplicatePickleSession` is owner-routed: its `sessionId` is the copy's, which a child the Host starts creates.
-    expect(owner).toHaveLength(43);
-    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(2);
-    expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(7);
+    expect(owner).toHaveLength(46);
+    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(3);
+    expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(4);
     expect(primary.filter((type) => HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(2);
   });
 
-  it("makes only the lease commands host-only", () => {
-    expect([...HOST_ONLY_COMMAND_TYPES].sort()).toEqual(["lendSessionLease", "listLentSessionLeases", "returnSessionLease"]);
+  it("makes only the lease commands and the Host's own list request host-only", () => {
+    expect([...HOST_ONLY_COMMAND_TYPES].sort()).toEqual(["lendSessionLease", "listLentSessionLeases", "listOwnedSessions", "returnSessionLease"]);
   });
 
   it("classifies the dock layout and Pickle folder commands as the Host's own, and no daemon schema carries them", () => {
@@ -61,6 +61,10 @@ describe("command classes", () => {
     expect(commandClass({ type: "setTerminalSessionTailEnabled", enabled: true })).toBe("runtime");
     expect(commandClass({ type: "asyncTaskCommand", command: { type: "prepareRuntimeRelease" } })).toBe("record");
     expect(commandClass({ type: "validateCliCaller" })).toBe("record");
+    expect(commandClass({ type: "whoami" })).toBe("record");
+    expect(commandClass({ type: "controlPickle", pickleAction: "abort" })).toBe("record");
+    expect(commandClass({ type: "controlPickle", pickleAction: "steer" })).toBe("runtime");
+    expect(commandClass({ type: "controlPickle", pickleAction: "followUp" })).toBe("runtime");
     expect(commandClass({ type: "followUp" })).toBe("runtime");
     expect(commandClass({ type: "getToolHistoryDetail" })).toBe("neverHeld");
   });
@@ -73,7 +77,7 @@ describe("command classes", () => {
   it("starts a child for exactly the commands that act on a runtime", () => {
     const runtime = Object.entries(SESSION_COMMAND_CLASSES).filter(([, commandClass]) => commandClass === "runtime").map(([type]) => type).sort();
     expect(runtime).toEqual([
-      "autocompleteApply", "autocompleteQuery", "cancelScheduledMessage", "clearQueue", "cycleSessionModel", "cycleSessionThinkingLevel", "editQueuedFollowUp", "editScheduledMessage",
+      "autocompleteApply", "autocompleteQuery", "cancelScheduledMessage", "clearQueue", "controlPickle", "cycleSessionModel", "cycleSessionThinkingLevel", "editQueuedFollowUp", "editScheduledMessage",
       "followUp", "getAutocompleteCapabilities", "listRewindTargets", "listSessionRuntimeOptions", "listSlashCommands", "recoverWorkingDirectory", "removeQueuedInput", "rewindSession",
       "scheduleMessage", "sendQueuedFollowUpNow", "sendScheduledMessageNow", "setSessionFastMode", "setSessionModel", "setSessionThinkingLevel", "setTerminalSessionTailEnabled", "steer", "syncTerminalSession",
     ]);

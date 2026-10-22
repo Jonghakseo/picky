@@ -54,20 +54,10 @@ struct PickyPickleSessionUpdatedPayload: Decodable, Equatable {
 }
 
 enum PickyPickleBridgeOperation: String, Decodable, Equatable {
-    case listSessions
-    /// `picky whoami`: resolve the calling runtime session to a Pickle the app
-    /// already projects. Read-only; it must never spawn or resume a runtime.
-    case resolveCaller
     /// `picky pickle-rename`: persist a user-chosen display name through the
     /// session's owning daemon.
     case rename
-    case steer
-    case followUp
-    case abort
     case setArchived
-    /// `picky pickle-notify`: change a Pickle's completion channels through
-    /// the same owner-routed commands the HUD toggles use.
-    case setNotifications
     case delete
     case manageGroups
     case notifyMainOfPickleCompletion
@@ -99,7 +89,7 @@ struct PickyDockGroupManagementRequest: Equatable {
 struct PickyPickleBridgeRequest: Decodable, Equatable {
     let requestId: String
     let operation: PickyPickleBridgeOperation
-    /// Present for `resolveCaller` and for a `--self` rename. The app forwards
+    /// Present for a `--self` rename. The app forwards
     /// it unchanged to the owning daemon instead of trusting it locally.
     let callerContext: PickyCliCallerContext?
     let sessionId: String?

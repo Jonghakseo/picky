@@ -16,6 +16,7 @@ import {
   renameGroup,
   setGroupCollapsed,
   setGroupColor,
+  type DockGroup,
   type DockLayout,
 } from "./dock-layout-policy.js";
 import type { DockLayoutCommand, DockLayoutErrorCode } from "./dock-layout-protocol.js";
@@ -112,6 +113,11 @@ export class DockLayoutService {
       this.publish(snapshot, { client, commandId: command.id });
       client.ackDockLayoutCommand(command.id);
     });
+  }
+
+  /** The groups that list this session as a member: one, or none; more than one is a layout a CLI caller cannot be placed in. */
+  groupsOfSession(sessionId: string): DockGroup[] {
+    return this.options.store.snapshot().layout.entries.flatMap((entry) => (entry.kind === "group" && entry.group.memberSessionIDs.includes(sessionId) ? [entry.group] : []));
   }
 
   // MARK: What the Host sees

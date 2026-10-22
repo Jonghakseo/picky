@@ -397,6 +397,35 @@ struct PickySessionViewModelTests {
         #expect(h.host.folderCommands.first?.cwd == "/tmp/manual-project")
     }
 
+    @Test func aFolderAddedThroughPrivateEntersTheListsInTheFormTheHandedOverCopyUses() async throws {
+        // The copy the app hands the Host is normalized with `standardizingPath`, which drops a leading `/private` when
+        // the shorter path exists. The Host does not read the disk, so a Pickle started in `/private/var/.../x` must not
+        // add a second entry for the folder the lists already hold as `/var/.../x`.
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("picky-folder-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let shortPath = (folder.path as NSString).standardizingPath
+        try #require(shortPath.hasPrefix("/var/"))
+        let privatePath = "/private" + shortPath
+        let h = makeFolderHarness()
+        h.host.reply(folders: { command in
+            switch command.type {
+            case .recordPickleFolder: .folders(pinned: [], recent: [command.cwd ?? ""])
+            case .pinPickleFolder: .folders(pinned: [command.cwd ?? ""], recent: [])
+            default: .silence
+            }
+        })
+        h.host.connect()
+
+        _ = try await h.viewModel.createEmptyPickleSession(cwd: privatePath)
+        try await wait { h.viewModel.recentPickleCwds == [shortPath] }
+        h.viewModel.pinPickleFolder(privatePath)
+        try await wait { h.viewModel.pinnedPickleCwds == [shortPath] }
+
+        #expect(h.host.folderCommands.map(\.type) == [.recordPickleFolder, .pinPickleFolder])
+        #expect(h.host.folderCommands.map(\.cwd) == [shortPath, shortPath])
+    }
+
     @Test func createEmptyPickleSessionDoesNotRecordCwdWhenSpawnFails() async throws {
         let h = makeFolderHarness(withSpawner: false)
         h.host.connect()

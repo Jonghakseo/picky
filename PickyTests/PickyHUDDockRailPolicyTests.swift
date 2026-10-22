@@ -296,7 +296,8 @@ struct PickyHUDDockRailPolicyTests {
                 .init(groupID: "beta", center: 200, halfExtent: 27),
             ],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         ))
 
         #expect(destination == .topLevel(index: 1))
@@ -330,7 +331,8 @@ struct PickyHUDDockRailPolicyTests {
                 .init(groupID: "beta", center: 200, halfExtent: 27),
             ],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
 
         #expect(destination == .group(id: "alpha", memberIndex: 0))

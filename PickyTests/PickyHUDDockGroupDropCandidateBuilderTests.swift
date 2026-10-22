@@ -81,7 +81,8 @@ struct PickyHUDDockGroupDropCandidateBuilderTests {
             emptyGroupCandidates: [],
             nonEmptyGroupCandidates: candidates,
             layout: layout,
-            slotPitch: PickyHUDDockDragGeometry.slotPitch(orientation: .vertical, metrics: metrics, fontScale: 1)
+            slotPitch: PickyHUDDockDragGeometry.slotPitch(orientation: .vertical, metrics: metrics, fontScale: 1),
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
 
         #expect(candidates.map(\.groupID) == ["filled"])

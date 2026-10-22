@@ -88,7 +88,7 @@ protocol PickyChildDaemonSpawning: AnyObject {
     var onHostConnected: (() -> Void)? { get set }
 
     /// Resolves when the child has reported ready. Throws `PickyChildDaemonSpawnFailure`.
-    func spawnChild(sessionId: String, cwd: String, launch: PickyChildDaemonLaunch) async throws -> PickyChildDaemonSpawnResult
+    func spawnChild(sessionId: String, cwd: String) async throws -> PickyChildDaemonSpawnResult
     /// Compare-and-kill by the Host's generation. Returns once the Host has answered: a daemon that
     /// is already gone, or already replaced, counts as answered. Throws only when the Host could
     /// not be asked or did not answer in time.
@@ -103,7 +103,7 @@ private final class UnavailableChildDaemonSpawner: PickyChildDaemonSpawning {
     var onChildExited: ((PickyChildDaemonExit) -> Void)?
     var onHostConnected: (() -> Void)?
 
-    func spawnChild(sessionId: String, cwd: String, launch: PickyChildDaemonLaunch) async throws -> PickyChildDaemonSpawnResult {
+    func spawnChild(sessionId: String, cwd: String) async throws -> PickyChildDaemonSpawnResult {
         throw PickyChildDaemonSpawnFailure.hostUnavailable("No Host is attached to this pool.")
     }
 
@@ -116,9 +116,6 @@ final class PickyAgentDaemonPool {
     struct Configuration {
         var appSupportRoot: URL
         var spawnTimeout: TimeInterval = 30
-        var environment: [String: String] = ProcessInfo.processInfo.environment
-        var bundleResourceURL: URL? = Bundle.main.resourceURL
-        var settingsProvider: () -> PickySettings = { PickySettings.defaults() }
     }
 
     private final class Child {
@@ -184,8 +181,6 @@ final class PickyAgentDaemonPool {
     func spawnChild(sessionId: String, cwd: String) async throws -> PickyChildDaemonEndpoint {
         if children[sessionId] != nil { throw PickyAgentDaemonPoolError.duplicateSessionId(sessionId) }
 
-        let launch = makeChildLaunch()
-
         // withTaskCancellationHandler so a `Task { try await pool.spawnChild(...) }` cancelled
         // by the caller still tears down the half-booted child instead of letting it linger
         // until the spawnTimeout fires (and blocking the next spawn with duplicateSessionId).
@@ -201,7 +196,7 @@ final class PickyAgentDaemonPool {
                         self.scheduleSpawnTimeout(sessionId: sessionId, timeout: self.configuration.spawnTimeout)
                         let outcome: Result<PickyChildDaemonSpawnResult, PickyChildDaemonSpawnFailure>
                         do {
-                            outcome = .success(try await self.spawner.spawnChild(sessionId: sessionId, cwd: cwd, launch: launch))
+                            outcome = .success(try await self.spawner.spawnChild(sessionId: sessionId, cwd: cwd))
                         } catch let failure as PickyChildDaemonSpawnFailure {
                             outcome = .failure(failure)
                         } catch {
@@ -266,32 +261,6 @@ final class PickyAgentDaemonPool {
     }
 
     // MARK: - Internal
-
-    /// What the Host needs to start a child, read fresh for every spawn from the settings the same
-    /// way the child's launcher environment used to be built: Pi directory and binary as
-    /// `PickyPiInstallation` resolves them, the archived-Pickle deletion flag from the settings
-    /// file, the Pickle model and thinking level from the settings provider.
-    private func makeChildLaunch() -> PickyChildDaemonLaunch {
-        let settings = configuration.settingsProvider().normalizedPaths()
-        var environment = configuration.environment
-        environment["PATH"] = PickyAgentDaemonConfiguration.augmentedExecutablePATH(from: environment)
-        let resolved = PickyPiInstallation.resolve(
-            preferences: PickyPiInstallationPreferences(binaryPath: settings.piBinaryPath, codingAgentDir: settings.piCodingAgentDir),
-            environment: environment
-        )
-        var piBinaryPath: String?
-        if let binaryURL = resolved.binaryURL, PickyAgentDaemonConfiguration.isExecutableRegularFile(atPath: binaryURL.path) {
-            piBinaryPath = binaryURL.path
-        }
-        let model = settings.pickleAgentModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        return PickyChildDaemonLaunch(
-            piCodingAgentDir: resolved.codingAgentDirURL.path,
-            piBinaryPath: piBinaryPath,
-            archivedPickleAutoDelete: PickySettingsStore(appSupportRoot: configuration.appSupportRoot).load().archivedPickleAutoDeleteEnabled,
-            pickleModel: model.isEmpty ? nil : model,
-            pickleThinkingLevel: settings.pickleAgentThinkingLevel.agentdValue
-        )
-    }
 
     /// Removes the child from the pool synchronously and asks the Host to release it (right now when
     /// its generation is known, when the spawn answers otherwise).

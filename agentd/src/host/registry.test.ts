@@ -65,19 +65,26 @@ describe("daemon registry", () => {
     expect(registryEntries(state).filter(isAdoptable)).toHaveLength(2);
   });
 
-  it("keeps the sessions a child was spawned for and the latest launch values, and reads a file written without them", () => {
+  it("keeps the sessions a child was spawned for, and reads a file written without them", () => {
     const file = registryPath(root);
     const store = new RegistryStore(file);
-    const withRecords: RegistryState = { ...state, childSessions: { s1: { cwd: "/work" } }, launch: { piCodingAgentDir: "/pi", archivedPickleAutoDelete: true, pickleThinkingLevel: "high" } };
+    const withRecords: RegistryState = { ...state, childSessions: { s1: { cwd: "/work" } } };
     store.write(withRecords);
     expect(store.read()).toEqual(withRecords);
     writeFileSync(file, JSON.stringify({ version: 1, hostPid: 1, children: [], generations: {} }));
     expect(store.read()).toEqual({ hostPid: 1, children: [], generations: {} });
   });
 
+  it("reads a file an earlier Host wrote with launch values, which the Host no longer records", () => {
+    const file = registryPath(root);
+    new RegistryStore(file).write(state); // creates the folder
+    writeFileSync(file, JSON.stringify({ version: 1, hostPid: 1, children: [], generations: {}, childSessions: { s1: { cwd: "/work" } }, launch: { piCodingAgentDir: "/pi", archivedPickleAutoDelete: true } }));
+    expect(new RegistryStore(file).read()).toEqual({ hostPid: 1, children: [], generations: {}, childSessions: { s1: { cwd: "/work" } } });
+  });
+
   it("offers a restarted Host the spawn records of its own app run only, and none for another run's id, a missing id, or a pid match alone", () => {
-    const withRecords: RegistryState = { ...state, appRunId: "run-a", childSessions: { s1: { cwd: "/work" } }, launch: { piCodingAgentDir: "/pi", archivedPickleAutoDelete: false } };
-    expect(respawnRecordsFor(withRecords, "run-a")).toEqual({ childSessions: withRecords.childSessions, launch: withRecords.launch });
+    const withRecords: RegistryState = { ...state, appRunId: "run-a", childSessions: { s1: { cwd: "/work" } } };
+    expect(respawnRecordsFor(withRecords, "run-a")).toEqual({ childSessions: withRecords.childSessions });
     expect(respawnRecordsFor(withRecords, "run-b")).toEqual({});
     expect(respawnRecordsFor(withRecords, undefined)).toEqual({});
     expect(respawnRecordsFor(undefined, "run-a")).toEqual({});

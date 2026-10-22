@@ -56,14 +56,7 @@ struct PickyHostProtocolContractTests {
         let built: [String: PickyHostCommand] = [
             "spawn-pickle-daemon.command.json": .spawnPickleDaemon(
                 sessionId: "session-1",
-                cwd: "/Users/example/work/picky",
-                launch: PickyChildDaemonLaunch(
-                    piCodingAgentDir: "/Users/example/.pi/agent",
-                    piBinaryPath: "/usr/local/bin/pi",
-                    archivedPickleAutoDelete: false,
-                    pickleModel: "anthropic/claude-sonnet",
-                    pickleThinkingLevel: "high"
-                )
+                cwd: "/Users/example/work/picky"
             ),
             "release-pickle-daemon.command.json": .releasePickleDaemon(sessionId: "session-1", generation: 2),
             "release-all-pickle-daemons.command.json": .releaseAllPickleDaemons,
@@ -76,12 +69,12 @@ struct PickyHostProtocolContractTests {
         }
     }
 
-    @Test func aLaunchWithoutOptionalFieldsOmitsThemFromTheWire() throws {
-        let launch = PickyChildDaemonLaunch(piCodingAgentDir: "/pi", archivedPickleAutoDelete: true)
-        let envelope = PickyHostCommandEnvelope(command: .spawnPickleDaemon(sessionId: "s", cwd: "/w", launch: launch))
+    /// A spawn names the session and the folder and nothing that decides how the child runs: the Host reads
+    /// those itself, so a client cannot hand it a stale copy.
+    @Test func aSpawnCommandCarriesNoLaunchValues() throws {
+        let envelope = PickyHostCommandEnvelope(command: .spawnPickleDaemon(sessionId: "s", cwd: "/w"))
         let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder.pickyAgentProtocolEncoder().encode(envelope)) as? [String: Any])
-        let wireLaunch = try #require(object["launch"] as? [String: Any])
-        #expect(Set(wireLaunch.keys) == ["piCodingAgentDir", "archivedPickleAutoDelete"])
+        #expect(Set(object.keys) == ["id", "protocolVersion", "type", "sessionId", "cwd"])
     }
 
     @Test(arguments: hostEventFixtures)

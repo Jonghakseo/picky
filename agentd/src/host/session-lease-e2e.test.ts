@@ -146,7 +146,7 @@ describe("a child session the primary holds the lease of", () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
     // The app spawns the child, which archives the tracked Pickle and releases itself (`commitRuntimeRelease`).
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
+    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
     const childPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
     const client = await connectClient(hostPort);
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
@@ -172,7 +172,7 @@ describe("a child session the primary holds the lease of", () => {
   it("deletes a Pickle whose child is running: the child is stopped, the primary forgets the session, and the folder is gone", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
+    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
     const childPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
     const client = await connectClient(hostPort);
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
@@ -220,7 +220,7 @@ describe("a child session the primary holds the lease of", () => {
   it("takes in a Pickle its child created after the primary started: it is listed and its toggles work after the child's release", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
+    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
     const client = await connectClient(hostPort);
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
     // The primary never knew this session. Its child goes away: the lease returns and the primary loads the file.
@@ -254,9 +254,6 @@ function context(id: string): Record<string, unknown> {
   return { id, source: "text", capturedAt: new Date().toISOString(), cwd: supportDir, screenshots: [], inkMarks: [], warnings: [] };
 }
 
-function launchOptions() {
-  return { piCodingAgentDir: join(supportDir, "pi-agent"), archivedPickleAutoDelete: false };
-}
 
 interface AsyncOwner { daemonInstanceId: string; runtimeInstanceId: string; workRevision: number; controlGeneration: number }
 

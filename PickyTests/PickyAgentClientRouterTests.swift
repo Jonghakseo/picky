@@ -910,10 +910,7 @@ struct PickyAgentClientRouterTests {
         let primary = StubAgentClient(id: "primary")
         let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
+            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root),
             factory: poolFactory
         )
         let router = PickyAgentClientRouter(
@@ -948,10 +945,7 @@ struct PickyAgentClientRouterTests {
         let primary = StubAgentClient(id: "primary")
         let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
+            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root),
             factory: poolFactory
         )
         let router = PickyAgentClientRouter(
@@ -1016,10 +1010,7 @@ struct PickyAgentClientRouterTests {
         let primary = StubAgentClient(id: "primary")
         let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
+            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root),
             factory: poolFactory
         )
         let router = PickyAgentClientRouter(
@@ -1083,10 +1074,7 @@ struct PickyAgentClientRouterTests {
         let primary = StubAgentClient(id: "primary")
         let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
+            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root),
             factory: poolFactory
         )
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
@@ -1156,10 +1144,7 @@ struct PickyAgentClientRouterTests {
         let primary = StubAgentClient(id: "primary")
         let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
+            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root),
             factory: poolFactory
         )
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
@@ -1182,10 +1167,7 @@ struct PickyAgentClientRouterTests {
         let spawner = StubChildDaemonSpawner()
         func makePool() -> PickyAgentDaemonPool {
             PickyAgentDaemonPool(
-                configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true),
-                    environment: ["PATH": "/usr/bin"],
-                    bundleResourceURL: nil
-                ),
+                configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)),
                 factory: spawner
             )
         }
@@ -2288,10 +2270,7 @@ struct PickyAgentClientRouterTests {
         let primary = StubAgentClient(id: "primary")
         let poolFactory = StubChildDaemonSpawner()
         let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-                environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-                bundleResourceURL: nil
-            ),
+            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root),
             factory: poolFactory
         )
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
@@ -2724,10 +2703,7 @@ private func setUpRouterWithChildren(
     let primary = StubAgentClient(id: "primary")
     let poolFactory = StubChildDaemonSpawner()
     let pool = PickyAgentDaemonPool(
-        configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-            environment: ["PICKY_AGENTD_ROOT": agentd.path, "PATH": "/usr/bin"],
-            bundleResourceURL: nil
-        ),
+        configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root),
         factory: poolFactory
     )
     let router = PickyAgentClientRouter(
@@ -4025,8 +4001,7 @@ extension PickyAgentClientRouterTests {
         try makeStubAgentdPackage(at: root)
         let primary = StubAgentClient(id: "primary")
         let factory = StubChildDaemonSpawner()
-        let pool = PickyAgentDaemonPool(configuration: .init(appSupportRoot: root,
-            environment: ["PICKY_AGENTD_ROOT": root.path, "PATH": "/usr/bin"], bundleResourceURL: nil), factory: factory)
+        let pool = PickyAgentDaemonPool(configuration: .init(appSupportRoot: root), factory: factory)
         let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
         defer { router.disconnect() }
         await router.connect()

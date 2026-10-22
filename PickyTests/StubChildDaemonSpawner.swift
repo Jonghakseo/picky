@@ -22,7 +22,6 @@ final class StubChildDaemonRunner {
     let id: Int
     let sessionId: String
     let cwd: String
-    let launch: PickyChildDaemonLaunch
     fileprivate(set) var generation: Int
     fileprivate(set) var launchCount = 0
     fileprivate(set) var terminationCount = 0
@@ -32,12 +31,11 @@ final class StubChildDaemonRunner {
 
     var port: Int { 49_000 + id }
 
-    fileprivate init(sessionId: String, cwd: String, launch: PickyChildDaemonLaunch, generation: Int, spawner: StubChildDaemonSpawner) {
+    fileprivate init(sessionId: String, cwd: String, generation: Int, spawner: StubChildDaemonSpawner) {
         Self.nextId += 1
         id = Self.nextId
         self.sessionId = sessionId
         self.cwd = cwd
-        self.launch = launch
         self.generation = generation
         self.spawner = spawner
     }
@@ -102,7 +100,7 @@ final class StubChildDaemonSpawner: PickyChildDaemonSpawning {
             if replaced.contains(sessionId) {
                 let generation = (generations[sessionId] ?? 0) + 1
                 generations[sessionId] = generation
-                let newer = StubChildDaemonRunner(sessionId: sessionId, cwd: runner.cwd, launch: runner.launch, generation: generation, spawner: self)
+                let newer = StubChildDaemonRunner(sessionId: sessionId, cwd: runner.cwd, generation: generation, spawner: self)
                 newer.launchCount = 1
                 newer.isReady = true
                 runners[sessionId] = newer
@@ -115,10 +113,10 @@ final class StubChildDaemonSpawner: PickyChildDaemonSpawning {
 
     // MARK: PickyChildDaemonSpawning
 
-    func spawnChild(sessionId: String, cwd: String, launch: PickyChildDaemonLaunch) async throws -> PickyChildDaemonSpawnResult {
+    func spawnChild(sessionId: String, cwd: String) async throws -> PickyChildDaemonSpawnResult {
         let generation = (generations[sessionId] ?? 0) + 1
         generations[sessionId] = generation
-        let runner = StubChildDaemonRunner(sessionId: sessionId, cwd: cwd, launch: launch, generation: generation, spawner: self)
+        let runner = StubChildDaemonRunner(sessionId: sessionId, cwd: cwd, generation: generation, spawner: self)
         runner.launchCount = 1
         runners[sessionId] = runner
         allRunners.append(runner)

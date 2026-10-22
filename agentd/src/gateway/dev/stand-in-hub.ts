@@ -242,7 +242,6 @@ export class StandInHub {
       type: "spawnPickleDaemon",
       sessionId,
       cwd,
-      launch: { piCodingAgentDir: this.options.host.piCodingAgentDir, archivedPickleAutoDelete: false },
     });
     const generation = spawned.generation as number;
     const port = spawned.port as number;

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDaemonLauncher, type FakeDaemonProcess } from "./__tests__/fake-process.js";
 import { HostSupervisor, type LiveChild } from "./supervisor.js";
 
-const launch = { piCodingAgentDir: "/pi", archivedPickleAutoDelete: false };
 
 function harness() {
   const launcher = new FakeDaemonLauncher();
@@ -43,7 +42,7 @@ describe("the supervisor's session routing input", () => {
 
   it("owns nothing for a child that is still starting, owns it once ready, and tells the hook", async () => {
     const h = harness();
-    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     expect(h.supervisor.childState("s1")).toEqual({ generation: 1, phase: "starting" });
     expect(h.supervisor.childFor("s1")).toBeUndefined();
     expect(h.supervisor.liveChildren()).toEqual([]);
@@ -58,7 +57,7 @@ describe("the supervisor's session routing input", () => {
 
   it("keeps owning a stopping child until it has exited, then a respawn is a new generation", async () => {
     const h = harness();
-    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     const child = h.launcher.spawned[0] as FakeDaemonProcess;
     child.ready(5001);
     await first;
@@ -69,7 +68,7 @@ describe("the supervisor's session routing input", () => {
     await release;
     expect(h.supervisor.childFor("s1")).toBeUndefined();
 
-    const second = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const second = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     (h.launcher.spawned[1] as FakeDaemonProcess).ready(5002);
     await second;
     expect(h.supervisor.childFor("s1")).toEqual({ sessionId: "s1", generation: 2, port: 5002 });
@@ -77,7 +76,7 @@ describe("the supervisor's session routing input", () => {
 
   it("does not report a child whose spawn failed, and an adopted child is reported as adopted", async () => {
     const h = harness();
-    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch((error: unknown) => error);
     (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 1, signal: null });
     await failure;
     expect(h.childReady).toEqual([]);

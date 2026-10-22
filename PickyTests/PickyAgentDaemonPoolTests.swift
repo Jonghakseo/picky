@@ -19,17 +19,10 @@ private func tempRoot() -> URL {
 private func makePool(
     root: URL,
     spawner: StubChildDaemonSpawner,
-    spawnTimeout: TimeInterval = 5,
-    environment: [String: String] = ["PATH": "/usr/bin"],
-    settingsProvider: @escaping () -> PickySettings = { PickySettings.defaults() }
+    spawnTimeout: TimeInterval = 5
 ) -> PickyAgentDaemonPool {
     PickyAgentDaemonPool(
-        configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
-            spawnTimeout: spawnTimeout,
-            environment: environment,
-            bundleResourceURL: nil,
-            settingsProvider: settingsProvider
-        ),
+        configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root, spawnTimeout: spawnTimeout),
         factory: spawner
     )
 }
@@ -60,69 +53,6 @@ struct PickyAgentDaemonPoolTests {
         #expect(endpoint.sessionId == "pickle-1")
         #expect(endpoint.port == runner.port)
         #expect(pool.activeChildSessionIds.contains("pickle-1"))
-    }
-
-    @Test func spawnReadsTheLaunchFieldsFromFreshSettingsEveryTime() async throws {
-        let root = tempRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let agentDir = root.appendingPathComponent("pi-agent", isDirectory: true)
-        try FileManager.default.createDirectory(at: agentDir, withIntermediateDirectories: true)
-        let piBinary = root.appendingPathComponent("pi")
-        try "#!/bin/sh\n".write(to: piBinary, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: piBinary.path)
-        var settings = PickySettings.defaults()
-        settings.pickleAgentModelPattern = "  openai/gpt-5.5 "
-        settings.pickleAgentThinkingLevel = .xhigh
-        settings.piCodingAgentDir = agentDir.path
-        settings.piBinaryPath = piBinary.path
-        var current = settings
-        let spawner = StubChildDaemonSpawner()
-        let pool = makePool(root: root, spawner: spawner, settingsProvider: { current })
-
-        let first = Task { try await pool.spawnChild(sessionId: "first", cwd: "/tmp/ws") }
-        let firstRunner = try await spawner.waitForRunner(sessionId: "first")
-        firstRunner.emitReady()
-        _ = try await first.value
-        #expect(firstRunner.launch.pickleModel == "openai/gpt-5.5")
-        #expect(firstRunner.launch.pickleThinkingLevel == "xhigh")
-        #expect(firstRunner.launch.piCodingAgentDir == agentDir.path)
-        #expect(firstRunner.launch.piBinaryPath == piBinary.path)
-
-        // A later settings change reaches the next child without anything restarting.
-        current.pickleAgentModelPattern = ""
-        current.pickleAgentThinkingLevel = .automatic
-        current.piBinaryPath = ""
-        let second = Task { try await pool.spawnChild(sessionId: "second", cwd: "/tmp/ws") }
-        let secondRunner = try await spawner.waitForRunner(sessionId: "second")
-        secondRunner.emitReady()
-        _ = try await second.value
-        #expect(secondRunner.launch.pickleModel == nil)
-        #expect(secondRunner.launch.pickleThinkingLevel == nil)
-        #expect(secondRunner.launch.piBinaryPath != piBinary.path)
-    }
-
-    @Test func spawnPassesTheArchivedPickleDeletionChoiceFromTheSettingsFile() async throws {
-        let root = tempRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let spawner = StubChildDaemonSpawner()
-        let pool = makePool(root: root, spawner: spawner)
-
-        let defaultSpawn = Task { try await pool.spawnChild(sessionId: "default", cwd: "/tmp/ws") }
-        let defaultRunner = try await spawner.waitForRunner(sessionId: "default")
-        #expect(defaultRunner.launch.archivedPickleAutoDelete == PickySettings.defaults().archivedPickleAutoDeleteEnabled)
-        defaultRunner.emitReady()
-        _ = try await defaultSpawn.value
-
-        let settingsDirectory = root.appendingPathComponent("Settings", isDirectory: true)
-        try FileManager.default.createDirectory(at: settingsDirectory, withIntermediateDirectories: true)
-        try #"{"archivedPickleAutoDeleteEnabled": false}"#.write(
-            to: settingsDirectory.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8
-        )
-        let optedOut = Task { try await pool.spawnChild(sessionId: "opted-out", cwd: "/tmp/ws") }
-        let optedOutRunner = try await spawner.waitForRunner(sessionId: "opted-out")
-        #expect(optedOutRunner.launch.archivedPickleAutoDelete == false)
-        optedOutRunner.emitReady()
-        _ = try await optedOut.value
     }
 
     @Test func spawnChildFailsWhenChildExitsBeforeReady() async throws {

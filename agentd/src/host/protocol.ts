@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CommandBaseSchema, EventBaseSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "../protocol-base.js";
+import { CommandBaseSchema, EventBaseSchema, PROTOCOL_VERSION } from "../protocol-base.js";
 
 /**
  * The Host's own wire protocol (docs/multi-platform-plan.md section 6). It shares the envelope with
@@ -9,20 +9,11 @@ import { CommandBaseSchema, EventBaseSchema, PROTOCOL_VERSION, ThinkingLevelSche
  * Fixtures: `contracts/host/*.json`, one per message.
  */
 
-export const PickleDaemonLaunchSchema = z.object({
-  piCodingAgentDir: z.string().min(1),
-  piBinaryPath: z.string().optional(),
-  archivedPickleAutoDelete: z.boolean(),
-  pickleModel: z.string().optional(),
-  pickleThinkingLevel: ThinkingLevelSchema.optional(),
-});
-
 export const HostCommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({
     type: z.literal("spawnPickleDaemon"),
     sessionId: z.string().min(1),
     cwd: z.string().min(1),
-    launch: PickleDaemonLaunchSchema,
   }),
   /** Compare-and-kill: the generation must still be the live one, or nothing is signalled. */
   CommandBaseSchema.extend({

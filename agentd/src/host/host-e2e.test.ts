@@ -60,7 +60,7 @@ describe("Host with real daemons", () => {
     expect(client.hello).toMatchObject({ type: "hello", serverName: "picky-host" });
 
     // 2. Spawn a child: the Host consumes its ready line, and its hello names the process.
-    const spawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
+    const spawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir });
     expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", sessionId: "pickle-1", generation: 1 });
     const childPort = spawned.type === "pickleDaemonSpawned" ? spawned.port : 0;
     const childInstance = await readDaemonInstance(childPort);
@@ -88,7 +88,7 @@ describe("Host with real daemons", () => {
     // 4. Releasing a generation that already exited answers at once and does nothing; spawning again gets the next generation.
     const stale = await client.request({ type: "releasePickleDaemon", sessionId: "pickle-1", generation: 1 });
     expect(stale).toMatchObject({ type: "pickleDaemonReleased", sessionId: "pickle-1", generation: 1 });
-    const respawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
+    const respawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir });
     expect(respawned).toMatchObject({ type: "pickleDaemonSpawned", generation: 2 });
     const secondChildPort = respawned.type === "pickleDaemonSpawned" ? respawned.port : 0;
     const secondChildPid = (await readDaemonInstance(secondChildPort))?.pid ?? 0;
@@ -114,7 +114,7 @@ describe("Host with real daemons", () => {
     const secondHostPort = await second.hostPort;
     // A spawn sent while the Host is still adopting waits for it, then finds the child running.
     const adoptingClient = await connectHost(secondHostPort);
-    const duringAdoption = await adoptingClient.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
+    const duringAdoption = await adoptingClient.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir });
     expect(duringAdoption).toMatchObject({ type: "error", code: "pickleDaemonAlreadyRunning" });
     await second.waitForLine(`picky-agentd listening on 127.0.0.1:${primaryPort}`);
     const list = await adoptingClient.request({ type: "listPickleDaemons" });
@@ -132,7 +132,7 @@ describe("Host with real daemons", () => {
     expect(isPidAlive(secondChildPid)).toBe(false);
 
     // 8. SIGTERM: every process is gone and the registry is empty.
-    const thirdChild = await adoptingClient.request({ type: "spawnPickleDaemon", sessionId: "pickle-2", cwd: supportDir, launch: launchOptions() });
+    const thirdChild = await adoptingClient.request({ type: "spawnPickleDaemon", sessionId: "pickle-2", cwd: supportDir });
     const thirdChildPort = thirdChild.type === "pickleDaemonSpawned" ? thirdChild.port : 0;
     const thirdChildPid = (await readDaemonInstance(thirdChildPort))?.pid ?? 0;
     trackedPids.add(thirdChildPid);
@@ -156,7 +156,7 @@ describe("Host with real daemons", () => {
     const primaryPort = await first.primaryPort();
     const client = await connectHost(firstHostPort);
     // Not awaited: the Host is killed while this child is still starting.
-    client.send({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
+    client.send({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir });
     const startingPid = await waitForRegistryChild();
     trackedPids.add(startingPid);
     first.child.kill("SIGKILL");
@@ -176,7 +176,7 @@ describe("Host with real daemons", () => {
     expect(list).toMatchObject({ type: "pickleDaemonList", primary: { pid: recorded.primary.pid, port: primaryPort }, children: [] });
     expect(isPidAlive(startingPid)).toBe(false);
     // The session starts clean, on the next generation.
-    const respawned = await secondClient.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
+    const respawned = await secondClient.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir });
     expect(respawned).toMatchObject({ type: "pickleDaemonSpawned", generation: 2 });
     const respawnedPort = respawned.type === "pickleDaemonSpawned" ? respawned.port : 0;
     trackedPids.add((await readDaemonInstance(respawnedPort))?.pid ?? 0);
@@ -190,7 +190,7 @@ describe("Host with real daemons", () => {
     const hostPort = await host.hostPort;
     await host.primaryPort();
     const client = await connectHost(hostPort);
-    const spawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: launchOptions() });
+    const spawned = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir });
     const childPort = spawned.type === "pickleDaemonSpawned" ? spawned.port : 0;
     const childPid = (await readDaemonInstance(childPort))?.pid ?? 0;
     trackedPids.add(childPid);
@@ -207,11 +207,74 @@ describe("Host with real daemons", () => {
   }, 300_000);
 });
 
+describe("Host with a real primary, the settings of a new Pickle's child", () => {
+  it("starts each new Pickle's child with the Pickle model and thinking level the primary holds at that moment", async () => {
+    const host = startHost();
+    const hostPort = await host.hostPort;
+    const primaryPort = await host.primaryPort();
+    const client = await connectHost(hostPort);
+
+    // The app edits core settings on the primary after the Host is up; the Host has never been told directly.
+    const edit = await openPrimaryAsApp(primaryPort);
+    await edit.update({ "pickleAgent.model": "provider/e2e-first", "pickleAgent.thinkingLevel": "high" });
+    const first = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir }, 120_000);
+    expect(first.type).toBe("pickleDaemonSpawned");
+    const firstEnv = await childEnvironment(first.type === "pickleDaemonSpawned" ? first.port : 0);
+    expect(firstEnv.PICKY_PICKLE_MODEL).toBe("provider/e2e-first");
+    expect(firstEnv.PICKY_PICKLE_THINKING_LEVEL).toBe("high");
+    expect(firstEnv.PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("0");
+    expect(firstEnv.PI_CODING_AGENT_DIR).toBe(join(supportDir, "pi-agent"));
+
+    // A change made right before the next spawn counts, and automatic means no thinking level at all.
+    await edit.update({ "pickleAgent.model": "provider/e2e-second", "pickleAgent.thinkingLevel": "automatic" });
+    const second = await client.request({ type: "spawnPickleDaemon", sessionId: "pickle-2", cwd: supportDir }, 120_000);
+    const secondEnv = await childEnvironment(second.type === "pickleDaemonSpawned" ? second.port : 0);
+    expect(secondEnv.PICKY_PICKLE_MODEL).toBe("provider/e2e-second");
+    expect(secondEnv.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
+    edit.close();
+  }, 300_000);
+});
+
+/** A client of the primary that registers the way the app does for settings (`settingsControl`), so it may edit core settings. */
+async function openPrimaryAsApp(port: number): Promise<{ update: (value: Record<string, unknown>) => Promise<void>; close: () => void }> {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { Authorization: `Bearer ${token}` } });
+  const frames: Array<Record<string, unknown>> = [];
+  socket.on("message", (data) => frames.push(JSON.parse(data.toString()) as Record<string, unknown>));
+  await new Promise<void>((done, fail) => { socket.once("open", () => done()); socket.once("error", fail); });
+  const send = async (id: string, command: Record<string, unknown>, answered: (frame: Record<string, unknown>) => boolean): Promise<void> => {
+    socket.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, ...command }));
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      if (frames.some(answered)) return;
+      await delay(10);
+    }
+    throw new Error(`the primary did not answer ${String(command.type)}`);
+  };
+  await send("register", { type: "registerAppCapabilities", capabilities: ["settingsControl"] }, (frame) => frame.commandId === "register");
+  return {
+    update: (value) => {
+      const id = `update-${randomBytes(4).toString("hex")}`;
+      return send(id, { type: "updateCoreSettings", value }, (frame) => frame.type === "coreSettingsSnapshot" && frame.commandId === id);
+    },
+    close: () => socket.terminate(),
+  };
+}
+
+/** The environment a running child was started with, read from the OS (macOS `ps -E`, Linux `/proc`). */
+async function childEnvironment(port: number): Promise<Record<string, string>> {
+  const pid = (await readDaemonInstance(port))?.pid;
+  if (pid === undefined) throw new Error(`no daemon answered on port ${port}`);
+  trackedPids.add(pid);
+  const raw = process.platform === "linux"
+    ? readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").join(" ")
+    : execFileSync("ps", ["-Eww", "-p", String(pid), "-o", "command="], { encoding: "utf8" });
+  const environment: Record<string, string> = {};
+  for (const match of raw.matchAll(/(?:^|\s)(PICKY_PICKLE_MODEL|PICKY_PICKLE_THINKING_LEVEL|PICKY_ARCHIVED_PICKLE_AUTO_DELETE|PI_CODING_AGENT_DIR)=(\S+)/g)) environment[match[1] as string] = match[2] as string;
+  return environment;
+}
+
 /* ------------------------------------------------------------------ */
 
-function launchOptions() {
-  return { piCodingAgentDir: join(supportDir, "pi-agent"), archivedPickleAutoDelete: false };
-}
 
 /** Only ever kills a process that is still one of this test's daemons, never a pid the OS reused. */
 function killIfDaemon(pid: number): void {

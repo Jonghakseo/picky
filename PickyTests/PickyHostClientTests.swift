@@ -93,8 +93,6 @@ private func waitUntil(timeout: TimeInterval = 2, _ predicate: @escaping @MainAc
     Issue.record("Timed out waiting for the Host client")
 }
 
-private let launch = PickyChildDaemonLaunch(piCodingAgentDir: "/pi", archivedPickleAutoDelete: false)
-
 @MainActor
 private func makeClient(
     factory: FakeHostSocketFactory,
@@ -118,10 +116,10 @@ struct PickyHostClientTests {
         #expect(factory.requests.first?.token == "host-token")
         socket.deliver(HostJSON.hello)
 
-        let spawn = Task { try await client.spawnPickleDaemon(sessionId: "s1", cwd: "/w", launch: launch) }
+        let spawn = Task { try await client.spawnPickleDaemon(sessionId: "s1", cwd: "/w") }
         try await waitUntil { socket.sent.count == 1 }
         let command = try #require(try socket.sentCommands().first)
-        #expect(command.command == .spawnPickleDaemon(sessionId: "s1", cwd: "/w", launch: launch))
+        #expect(command.command == .spawnPickleDaemon(sessionId: "s1", cwd: "/w"))
 
         // An answer for some other command must not complete this one.
         socket.deliver(HostJSON.spawned(commandId: "someone-else", sessionId: "s1", generation: 9, port: 1))
@@ -197,7 +195,7 @@ struct PickyHostClientTests {
         first.deliver(HostJSON.hello)
         try await waitUntil { connections == 1 }
 
-        let spawn = Task { try await client.spawnPickleDaemon(sessionId: "s1", cwd: "/w", launch: launch) }
+        let spawn = Task { try await client.spawnPickleDaemon(sessionId: "s1", cwd: "/w") }
         try await waitUntil { first.sent.count == 1 }
         first.drop()
         do {
@@ -304,7 +302,7 @@ struct PickyHostChildSpawnerTests {
         let socket = try #require(factory.sockets.first)
         socket.deliver(HostJSON.hello)
 
-        let spawn = Task { try await spawner.spawnChild(sessionId: "s1", cwd: "/w", launch: launch) }
+        let spawn = Task { try await spawner.spawnChild(sessionId: "s1", cwd: "/w") }
         try await waitUntil { socket.sent.count == 1 }
         let command = try #require(try socket.sentCommands().first)
         socket.deliver(HostJSON.event("error", #""commandId":"\#(command.id)","code":"pickleDaemonSpawnFailed","message":"gone","exitCode":9"#))

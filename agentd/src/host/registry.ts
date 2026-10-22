@@ -1,7 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import type { PickleDaemonLaunch } from "./environment.js";
 
 /**
  * `<appSupportDir>/Host/daemons.json`: which daemons this Host started, so a restarted Host can
@@ -9,15 +8,6 @@ import type { PickleDaemonLaunch } from "./environment.js";
  * and ports only, never the token.
  */
 const PositiveInt = z.number().int().positive();
-
-/** The latest spawn's launch values, as `PickleDaemonLaunch`; the thinking level is a string the Host passes on as is. */
-const RecordedLaunchSchema = z.object({
-  piCodingAgentDir: z.string().min(1),
-  piBinaryPath: z.string().optional(),
-  archivedPickleAutoDelete: z.boolean(),
-  pickleModel: z.string().optional(),
-  pickleThinkingLevel: z.string().optional(),
-});
 
 /**
  * Every daemon is recorded as soon as its process exists, so a Host that dies mid-start leaves a
@@ -50,7 +40,7 @@ const RegistryFileSchema = z.object({
   parentPid: PositiveInt.optional(),
   /**
    * The one-time id the app passed for this launch (`PICKY_APP_RUN_ID`). A pid can be reused by a later app run, so
-   * only this id says which run `childSessions` and `launch` belong to.
+   * only this id says which run `childSessions` belongs to.
    */
   appRunId: z.string().min(1).optional(),
   primary: PrimaryEntrySchema.omit({ role: true }).optional(),
@@ -63,8 +53,6 @@ const RegistryFileSchema = z.object({
    * registry written for another app run is not read (see `HostSupervisor`).
    */
   childSessions: z.record(z.string(), z.object({ cwd: z.string() })).optional(),
-  /** The launch values of the latest spawn the app asked for: what a respawn uses. */
-  launch: RecordedLaunchSchema.optional(),
 });
 
 export interface RegistryState {
@@ -75,7 +63,6 @@ export interface RegistryState {
   children: Array<Omit<ChildEntry, "role">>;
   generations: Record<string, number>;
   childSessions?: Record<string, { cwd: string }> | undefined;
-  launch?: PickleDaemonLaunch | undefined;
 }
 
 export const REGISTRY_DIRECTORY = "Host";
@@ -91,8 +78,8 @@ export function registryPath(appSupportDir: string): string {
  * yields nothing, so a session from another run keeps going to the primary. The app pid is not enough: it can be
  * reused, and a dev Host has none.
  */
-export function respawnRecordsFor(state: RegistryState | undefined, appRunId: string | undefined): Pick<RegistryState, "childSessions" | "launch"> {
-  return state && appRunId !== undefined && state.appRunId === appRunId ? { childSessions: state.childSessions, launch: state.launch } : {};
+export function respawnRecordsFor(state: RegistryState | undefined, appRunId: string | undefined): Pick<RegistryState, "childSessions"> {
+  return state && appRunId !== undefined && state.appRunId === appRunId ? { childSessions: state.childSessions } : {};
 }
 
 /** Entries to consider for adoption, primary first. */

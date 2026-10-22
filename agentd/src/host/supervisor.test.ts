@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDaemonLauncher, type FakeDaemonProcess } from "./__tests__/fake-process.js";
+import type { PickleAgentSettings, PickleAgentSettingsSource } from "./pickle-agent-settings.js";
 import type { RegistryState } from "./registry.js";
 import { HostError, HostSupervisor, type ChildExitEvent } from "./supervisor.js";
 
-const launch = { piCodingAgentDir: "/pi", archivedPickleAutoDelete: false };
 const baseEnvironment = { PICKY_AGENTD_TOKEN: "token", PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "17631" };
 
 interface Harness {
@@ -15,7 +15,7 @@ interface Harness {
   snapshots: RegistryState[];
 }
 
-function harness(overrides: { initialGenerations?: Record<string, number>; initialChildSessions?: Record<string, { cwd: string }>; initialLaunch?: typeof launch; appRunId?: string | undefined; baseEnvironment?: NodeJS.ProcessEnv } = {}): Harness {
+function harness(overrides: { initialGenerations?: Record<string, number>; initialChildSessions?: Record<string, { cwd: string }>; pickleAgentSettings?: PickleAgentSettingsSource; appRunId?: string | undefined; baseEnvironment?: NodeJS.ProcessEnv } = {}): Harness {
   const launcher = new FakeDaemonLauncher();
   launcher.exitOnTerm = { code: 0, signal: null };
   const h: Harness = { launcher, announced: [], exits: [], primaryExits: [], snapshots: [], supervisor: undefined as never };
@@ -37,7 +37,7 @@ function harness(overrides: { initialGenerations?: Record<string, number>; initi
 const lastSnapshot = (h: Harness): RegistryState => h.snapshots[h.snapshots.length - 1] as RegistryState;
 
 async function spawnReady(h: Harness, sessionId: string, port = 5000): Promise<{ generation: number; port: number; process: FakeDaemonProcess }> {
-  const pending = h.supervisor.spawnPickleDaemon({ sessionId, cwd: `/work/${sessionId}`, launch });
+  const pending = h.supervisor.spawnPickleDaemon({ sessionId, cwd: `/work/${sessionId}` });
   const process = h.launcher.spawned[h.launcher.spawned.length - 1] as FakeDaemonProcess;
   process.ready(port);
   return { ...(await pending), process };
@@ -49,7 +49,7 @@ afterEach(() => { vi.useRealTimers(); });
 describe("spawning a Pickle daemon", () => {
   it("records the child as soon as its process exists, with no port, and resolves when it reports ready", async () => {
     const h = harness();
-    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/work/s1", launch });
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/work/s1" });
     const child = h.launcher.spawned[0] as FakeDaemonProcess;
     expect(child.env.PICKY_AGENTD_MODE).toBe("child");
     expect(child.env.PICKY_AGENTD_SESSION_ID).toBe("s1");
@@ -64,7 +64,7 @@ describe("spawning a Pickle daemon", () => {
 
   it("keeps a child that fails to start out of the registry once it is gone", async () => {
     const h = harness();
-    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch((error: unknown) => error);
     (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 1, signal: null });
     await failure;
     expect(lastSnapshot(h).children).toEqual([]);
@@ -72,7 +72,7 @@ describe("spawning a Pickle daemon", () => {
 
   it("kills a child that is not ready in 30 seconds and fails with a timeout, once it is really gone", async () => {
     const h = harness();
-    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     const failure = pending.then(() => undefined, (error: unknown) => error);
     const child = h.launcher.spawned[0] as FakeDaemonProcess;
     child.exitOnTerm = undefined;
@@ -95,7 +95,7 @@ describe("spawning a Pickle daemon", () => {
 
   it("fails when the child exits before it is ready", async () => {
     const h = harness();
-    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     const failure = pending.catch((error: unknown) => error);
     (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 3, signal: null });
     expect(await failure).toMatchObject({ code: "pickleDaemonSpawnFailed", details: { exitCode: 3 } });
@@ -104,11 +104,11 @@ describe("spawning a Pickle daemon", () => {
 
   it("allows one live child per session id, while it starts and after it is ready", async () => {
     const h = harness();
-    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
-    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
+    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
     (h.launcher.spawned[0] as FakeDaemonProcess).ready(5000);
     await first;
-    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
     expect(h.launcher.spawned).toHaveLength(1);
     // A different session is independent.
     await expect(spawnReady(h, "s2", 5001)).resolves.toMatchObject({ generation: 1 });
@@ -119,7 +119,7 @@ describe("spawning a Pickle daemon", () => {
     const { generation, process } = await spawnReady(h, "s1");
     process.exitOnTerm = undefined;
     const release = h.supervisor.releasePickleDaemon("s1", generation);
-    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" })).rejects.toMatchObject({ code: "pickleDaemonAlreadyRunning" });
     process.exit();
     await release;
   });
@@ -201,7 +201,7 @@ describe("releasing a Pickle daemon", () => {
 
   it("fails a spawn that is released before it is ready", async () => {
     const h = harness();
-    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     const failure = pending.catch((error: unknown) => error);
     await h.supervisor.releasePickleDaemon("s1", 1);
     // Released, not crashed: no exit code to report.
@@ -289,7 +289,7 @@ describe("a primary started while children are alive", () => {
     const stopping = await spawnReady(h, "stopping", 5003);
     stopping.process.exitOnTerm = undefined;
     void h.supervisor.releasePickleDaemon("stopping", 1);
-    void h.supervisor.spawnPickleDaemon({ sessionId: "starting", cwd: "/w/s", launch }).catch(() => undefined);
+    void h.supervisor.spawnPickleDaemon({ sessionId: "starting", cwd: "/w/s" }).catch(() => undefined);
 
     h.supervisor.startPrimary();
 
@@ -302,7 +302,7 @@ describe("a primary started while children are alive", () => {
     h.supervisor.startPrimary();
     const primary = h.launcher.spawned[0] as FakeDaemonProcess;
 
-    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     // A primary takes about 12 to 15 s to load sessions at launch.
     await vi.advanceTimersByTimeAsync(14_000);
     // No child process yet, no generation used, nothing recorded: the primary is still loading sessions.
@@ -320,7 +320,7 @@ describe("a primary started while children are alive", () => {
   it("counts the hold against the request's 30 s, so a child that starts late still fails before the app's 40 s", async () => {
     const h = harness();
     h.supervisor.startPrimary();
-    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(20_000);
     (h.launcher.spawned[0] as FakeDaemonProcess).ready(53011);
     await vi.advanceTimersByTimeAsync(0);
@@ -335,9 +335,9 @@ describe("a primary started while children are alive", () => {
   it("holds requests in the order they arrived, and refuses a second request for the same session after the first started", async () => {
     const h = harness();
     h.supervisor.startPrimary();
-    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
-    const second = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
-    const other = h.supervisor.spawnPickleDaemon({ sessionId: "s2", cwd: "/w", launch });
+    const first = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
+    const second = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch((error: unknown) => error);
+    const other = h.supervisor.spawnPickleDaemon({ sessionId: "s2", cwd: "/w" });
 
     (h.launcher.spawned[0] as FakeDaemonProcess).ready(53011);
     await vi.advanceTimersByTimeAsync(0);
@@ -352,7 +352,7 @@ describe("a primary started while children are alive", () => {
   it("gives up when the primary is not ready within the request's 30 s, without starting a child", async () => {
     const h = harness();
     h.supervisor.startPrimary();
-    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    const failure = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch((error: unknown) => error);
 
     await vi.advanceTimersByTimeAsync(29_999);
     expect(h.launcher.spawned).toHaveLength(1);
@@ -371,13 +371,13 @@ describe("a primary started while children are alive", () => {
   it("fails a held request when the primary exits before it is ready, and when the Host shuts down", async () => {
     const h = harness();
     h.supervisor.startPrimary();
-    const exited = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    const exited = h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch((error: unknown) => error);
     (h.launcher.spawned[0] as FakeDaemonProcess).exit({ code: 1, signal: null });
     expect(await exited).toMatchObject({ code: "pickleDaemonSpawnFailed" });
 
     const other = harness();
     other.supervisor.startPrimary();
-    const held = other.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch((error: unknown) => error);
+    const held = other.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch((error: unknown) => error);
     void other.supervisor.shutdown();
     expect(await held).toMatchObject({ code: "hostShuttingDown" });
     expect(other.launcher.spawned).toHaveLength(1);
@@ -386,13 +386,13 @@ describe("a primary started while children are alive", () => {
   it("holds nothing for an adopted primary or a Host without one", async () => {
     const adopted = harness();
     adopted.supervisor.adoptPrimary({ pid: 3001, port: 17632 });
-    const first = adopted.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch });
+    const first = adopted.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" });
     expect(adopted.launcher.spawned).toHaveLength(1);
     (adopted.launcher.spawned[0] as FakeDaemonProcess).ready(5001);
     await first;
 
     const none = harness();
-    void none.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch }).catch(() => undefined);
+    void none.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" }).catch(() => undefined);
     expect(none.launcher.spawned).toHaveLength(1);
   });
 });
@@ -540,7 +540,7 @@ describe("shutdown", () => {
   it("refuses new spawns once it has begun", async () => {
     const h = harness();
     void h.supervisor.shutdown();
-    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w", launch })).rejects.toMatchObject({ code: "hostShuttingDown" });
+    await expect(h.supervisor.spawnPickleDaemon({ sessionId: "s1", cwd: "/w" })).rejects.toMatchObject({ code: "hostShuttingDown" });
   });
 });
 
@@ -576,54 +576,42 @@ describe("waiting for and stopping one child generation", () => {
   });
 });
 
-describe("the sessions a child ran for and the launch values for a child the Host starts", () => {
-  it("knows a session once its child was ready, with the folder and the latest launch values, and remembers it across a restart in the same app run", async () => {
+describe("the sessions a child ran for", () => {
+  it("knows a session once its child was ready, with the folder, and remembers it across a restart in the same app run", async () => {
     const h = harness();
     expect(h.supervisor.recordedFolder("s1")).toBeUndefined();
     expect(h.supervisor.childSessionIds()).toEqual([]);
     await spawnReady(h, "s1");
     expect(h.supervisor.recordedFolder("s1")).toBe("/work/s1");
     expect(h.supervisor.childSessionIds()).toEqual(["s1"]);
-    expect(h.supervisor.launchValues()).toEqual(launch);
-    expect(lastSnapshot(h)).toMatchObject({ childSessions: { s1: { cwd: "/work/s1" } }, launch });
+    expect(lastSnapshot(h)).toMatchObject({ childSessions: { s1: { cwd: "/work/s1" } } });
 
     // A Host that restarts in the same app run reads them back.
-    const restarted = harness({ initialChildSessions: lastSnapshot(h).childSessions, initialLaunch: lastSnapshot(h).launch });
+    const restarted = harness({ initialChildSessions: lastSnapshot(h).childSessions });
     expect(restarted.supervisor.recordedFolder("s1")).toBe("/work/s1");
-    expect(restarted.supervisor.launchValues()).toEqual(launch);
     // With nothing recorded (a registry from another app run), the session is not known.
     expect(harness().supervisor.childSessionIds()).toEqual([]);
   });
 
-  it("records the app run id with the sessions, and a clean shutdown leaves no session or launch values behind", async () => {
+  it("records the app run id with the sessions, and a clean shutdown leaves no session behind", async () => {
     const h = harness();
     await spawnReady(h, "s1");
-    expect(lastSnapshot(h)).toMatchObject({ appRunId: "run-1", childSessions: { s1: { cwd: "/work/s1" } }, launch });
+    expect(lastSnapshot(h)).toMatchObject({ appRunId: "run-1", childSessions: { s1: { cwd: "/work/s1" } } });
     const down = h.supervisor.shutdown();
     await vi.advanceTimersByTimeAsync(2_000);
     await down;
     expect(h.supervisor.childSessionIds()).toEqual([]);
     expect(lastSnapshot(h).childSessions).toEqual({});
-    expect(lastSnapshot(h).launch).toBeUndefined();
   });
 
-  it("uses the launch values of the latest spawn request, and does not know a session whose child never became ready", async () => {
+  it("does not know a session whose child never became ready", async () => {
     const h = harness();
     await spawnReady(h, "s1");
-    const newer = { ...launch, pickleModel: "other-model" };
-    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "never-ready", cwd: "/w", launch: newer });
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId: "never-ready", cwd: "/w" });
     const failure = pending.catch((error: unknown) => error);
     (h.launcher.spawned[1] as FakeDaemonProcess).exit({ code: 1, signal: null });
     await failure;
     expect(h.supervisor.childSessionIds()).toEqual(["s1"]);
-    expect(h.supervisor.launchValues()).toEqual(newer);
-  });
-
-  it("takes the launch values from its own environment when this app run has sent none", () => {
-    const withEnvironment = harness({ baseEnvironment: { PI_CODING_AGENT_DIR: "/host/agent", PICKY_PI_BINARY_PATH: "/host/bin/pi", PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "1", PICKY_PICKLE_MODEL: "ignored" } });
-    // The Pi folder and binary come from the Host's environment; a child resumes the Pi session's own model, and never deletes archives on its own authority.
-    expect(withEnvironment.supervisor.launchValues()).toEqual({ piCodingAgentDir: "/host/agent", piBinaryPath: "/host/bin/pi", archivedPickleAutoDelete: false });
-    expect(harness({ baseEnvironment: {} }).supervisor.launchValues()).toEqual({ piCodingAgentDir: expect.stringMatching(/\.pi[\\/]agent$/), archivedPickleAutoDelete: false });
   });
 
   it("knows an adopted child's session, and forgets a session on request", () => {
@@ -634,5 +622,66 @@ describe("the sessions a child ran for and the launch values for a child the Hos
     h.supervisor.forgetChildSession("s1");
     expect(h.supervisor.childSessionIds()).toEqual([]);
     expect(lastSnapshot(h).childSessions).toEqual({});
+  });
+});
+
+describe("what the Host starts a child with", () => {
+  /** A stand-in for the primary's core settings: `value` is the newest the Host has heard, `refresh` may change it. */
+  function settings(initial: PickleAgentSettings | undefined, onRefresh?: () => PickleAgentSettings | undefined): PickleAgentSettingsSource & { value: PickleAgentSettings | undefined } {
+    const source = { value: initial, current: () => source.value, refresh: async () => { if (onRefresh) source.value = onRefresh(); } };
+    return source;
+  }
+  const hostEnvironment = { ...baseEnvironment, PI_CODING_AGENT_DIR: "/host/agent", PICKY_PI_BINARY_PATH: "/host/bin/pi", PICKY_PICKLE_MODEL: "provider/launch", PICKY_PICKLE_THINKING_LEVEL: "low", PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "1" };
+
+  async function childEnvironment(h: Harness, sessionId: string, resume = false): Promise<NodeJS.ProcessEnv> {
+    const pending = h.supervisor.spawnPickleDaemon({ sessionId, cwd: `/work/${sessionId}`, ...(resume ? { resume: true } : {}) });
+    await vi.advanceTimersByTimeAsync(0);
+    const process = h.launcher.spawned[h.launcher.spawned.length - 1] as FakeDaemonProcess;
+    process.ready(5000 + h.launcher.spawned.length);
+    await pending;
+    return process.env;
+  }
+
+  it("takes the model and thinking level of a new Pickle from the newest core settings, including a change after the Host started", async () => {
+    const source = settings({ model: "provider/first", thinkingLevel: "high" });
+    const h = harness({ baseEnvironment: hostEnvironment, pickleAgentSettings: source });
+    const first = await childEnvironment(h, "s1");
+    expect(first).toMatchObject({ PICKY_PICKLE_MODEL: "provider/first", PICKY_PICKLE_THINKING_LEVEL: "high" });
+
+    source.value = { model: "provider/second" }; // the thinking level went back to automatic
+    const second = await childEnvironment(h, "s2");
+    expect(second.PICKY_PICKLE_MODEL).toBe("provider/second");
+    expect(second.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
+  });
+
+  it("asks the primary again before it starts a new Pickle's child, so a change made just before still counts", async () => {
+    const h = harness({ baseEnvironment: hostEnvironment, pickleAgentSettings: settings({ model: "provider/stale" }, () => ({ model: "provider/changed-a-moment-ago" })) });
+    expect((await childEnvironment(h, "s1")).PICKY_PICKLE_MODEL).toBe("provider/changed-a-moment-ago");
+  });
+
+  it("uses the launch environment until the primary has reported its settings, and the settings once it has, even when they are empty", async () => {
+    const source = settings(undefined);
+    const h = harness({ baseEnvironment: hostEnvironment, pickleAgentSettings: source });
+    expect(await childEnvironment(h, "s1")).toMatchObject({ PICKY_PICKLE_MODEL: "provider/launch", PICKY_PICKLE_THINKING_LEVEL: "low" });
+    source.value = {}; // the user chose automatic model and thinking level
+    const automatic = await childEnvironment(h, "s2");
+    expect(automatic.PICKY_PICKLE_MODEL).toBeUndefined();
+    expect(automatic.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
+  });
+
+  it("leaves the model and thinking level out for a child that resumes a session: the Pi session decides", async () => {
+    const h = harness({ baseEnvironment: hostEnvironment, pickleAgentSettings: settings({ model: "provider/first", thinkingLevel: "high" }) });
+    const env = await childEnvironment(h, "s1", true);
+    expect(env.PICKY_PICKLE_MODEL).toBeUndefined();
+    expect(env.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
+  });
+
+  it("takes the Pi folder and binary from its own environment, and never lets a child delete archived Pickles", async () => {
+    const h = harness({ baseEnvironment: hostEnvironment });
+    expect(await childEnvironment(h, "s1")).toMatchObject({ PI_CODING_AGENT_DIR: "/host/agent", PICKY_PI_BINARY_PATH: "/host/bin/pi", PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "0" });
+    const bare = harness({ baseEnvironment });
+    const env = await childEnvironment(bare, "s1");
+    expect(env.PI_CODING_AGENT_DIR).toMatch(/\.pi[\\/]agent$/);
+    expect(env.PICKY_PI_BINARY_PATH).toBeUndefined();
   });
 });

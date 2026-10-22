@@ -24,7 +24,7 @@ const primaryEnvironment: NodeJS.ProcessEnv = {
   PICKY_AGENTD_PRIMARY_URL: "ws://127.0.0.1:1",
 };
 
-const launch = { piCodingAgentDir: "/Users/me/.pi/agent", archivedPickleAutoDelete: false };
+const launch = { piCodingAgentDir: "/Users/me/.pi/agent" };
 
 describe("primary environment", () => {
   it("starts the primary as the primary when the Host was launched from a Pickle's shell", () => {
@@ -64,10 +64,11 @@ describe("child environment", () => {
     expect(primaryEnvironment).toEqual(before);
   });
 
-  it("takes archived-Pickle deletion from the spawn command, never from the launch-time value", () => {
+  it("turns archived-Pickle deletion off whatever the launch-time value was: a child never purges", () => {
     expect(primaryEnvironment.PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("1");
-    expect(buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, archivedPickleAutoDelete: false } }).PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("0");
-    expect(buildChildEnvironment({ ...primaryEnvironment, PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "0" }, { sessionId: "s", cwd: "/w", launch: { ...launch, archivedPickleAutoDelete: true } }).PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("1");
+    expect(buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch }).PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("0");
+    const { PICKY_ARCHIVED_PICKLE_AUTO_DELETE: _flag, ...without } = primaryEnvironment;
+    expect(buildChildEnvironment(without, { sessionId: "s", cwd: "/w", launch }).PICKY_ARCHIVED_PICKLE_AUTO_DELETE).toBe("0");
   });
 
   it("sets or removes the Pickle model and thinking level per spawn", () => {

@@ -218,10 +218,7 @@ struct PickyHostIntegrationTests {
         // asks the Host for children, and the view model the HUD uses, over isolated stores.
         let agentClient = WebSocketPickyAgentClient(configuration: .init(port: configuredPort, token: token))
         let pool = PickyAgentDaemonPool(
-            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: appSupportRoot,
-                environment: environment,
-                bundleResourceURL: nil
-            ),
+            configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: appSupportRoot),
             factory: PickyHostChildSpawner(client: hostClient)
         )
         let router = PickyAgentClientRouter(primaryClient: agentClient, pool: pool, supportsSessionProjectionV2: true)

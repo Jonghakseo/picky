@@ -57,7 +57,7 @@ describe("Host session endpoint with real daemons", () => {
     expect(statusWhileStarting).toEqual({ session: 503, control: 101 });
     expect(await upgradeStatus(hostPort, "/")).toBe(101);
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir, launch: { piCodingAgentDir: join(supportDir, "pi-agent"), archivedPickleAutoDelete: false } }, 120_000);
+    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir }, 120_000);
     expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", sessionId: "pickle-1", generation: 1 });
     const childPort = spawned.port as number;
 

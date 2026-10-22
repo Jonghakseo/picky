@@ -45,9 +45,6 @@ const RESPAWNING_SCENARIOS = [
   "interrupted-child-pickle-gets-a-new-child-on-follow-up-after-restart",
 ];
 
-/** The launch values the app sent with its latest spawn request. */
-const LAUNCH = { piCodingAgentDir: "/tmp/pi-agent", archivedPickleAutoDelete: false };
-
 const root = new URL("../../../contracts/session-routing/", import.meta.url);
 const files = readdirSync(root).filter((name) => name.endsWith(".json")).sort();
 const scenarios: Scenario[] = files.map((file) => JSON.parse(readFileSync(new URL(file, root), "utf8")) as Scenario);
@@ -454,7 +451,7 @@ class World {
     const cwd = step.cwd ?? `/tmp/${sessionId}`;
     this.cwds.set(sessionId, cwd);
     this.childHomes.add(sessionId);
-    this.supervisor.startReady({ sessionId, cwd, launch: LAUNCH }, daemon.process.port);
+    this.supervisor.startReady({ sessionId, cwd }, daemon.process.port);
   }
 
   /**

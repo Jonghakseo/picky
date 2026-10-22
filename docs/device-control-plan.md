@@ -1,6 +1,6 @@
 # Picky 기기 제어(AX) 계획
 
-_상태: 계획, AX PoC, 외부 사례 조사 완료, 제품 구현 전 · 작성일: 2026-10-21_
+_상태: 계획, AX PoC, 외부 사례 조사(Peekaboo 실측 포함) 완료, 제품 구현 전 · 작성일: 2026-10-21 · 갱신: 2026-10-22_
 
 에이전트가 사용자의 Mac 앱을 직접 조작하는 기능의 계획이다. 화면에 그리는 오버레이 DSL과 비슷한
 모양의 전용 DSL로 동작을 적고, 전용 도구 하나가 실행한다. 기본 원칙은 **사용자의 커서와 포커스를
@@ -26,7 +26,9 @@ _상태: 계획, AX PoC, 외부 사례 조사 완료, 제품 구현 전 · 작�
 | 10 | 승인 전 입력 거부는 프롬프트가 아니라 앱의 실행기가 강제한다 | 모델 지시만으로는 막을 수 없다. Clicky는 드라이버 정책 파일을 다시 쓰고 데몬을 재시작해서 막는다 |
 | 11 | 브라우저 작업은 사용자의 기본 브라우저에 피키 전용 창을 새로 열어서 한다. 사용자 탭은 명시적으로 지시받았을 때만 쓴다. 주소창·탭 전환 단축키는 실행기가 거부하고, URL 이동은 전용 창 열기로 한다 | 백그라운드로 보낸 탭 전환 단축키도 사용자 눈앞의 탭을 바꾼다 |
 | 12 | 사용자가 활동 중이라 커서를 가져갈 수 없을 때, 묻기 대신 "보여 드릴게요" 안내 모드를 고를 수 있다. 피키가 대상 위에 `TARGET`을 띄우고 사용자가 직접 누르면 다음 단계로 넘어간다 | 커서를 뺏지 않는 원칙에 가장 잘 맞는다. 화면 그리기 DSL에 붙는 기능이라 기기 제어보다 먼저 만들 수 있다 |
-| 13 | (검토 중) 실행 엔진은 Cua Driver를 임베드하는 안을 먼저 실측한다. DSL, 동의·빼앗기 정책, 마스코트 연출, 승인 UX는 Picky가 소유한다 | Chromium 백그라운드 클릭, 가려진 Electron 트리, 다른 Space 창은 비공개 SPI가 필요하다. 직접 구현하면 같은 SPI를 다시 파야 한다. Clicky가 같은 임베드 방식으로 출시했다(3.3절) |
+| 13 | 실행 엔진의 기본안은 Cua Driver를 앱에 임베드하는 것이다. 우리 픽스처와 Chrome 실측(8절 1번)을 통과하면 확정한다. DSL, 동의·빼앗기 정책, 마스코트 연출, 승인 UX는 Picky가 소유한다 | Chromium 백그라운드 클릭, 가려진 Electron 트리, 다른 Space 창은 비공개 SPI가 필요하다. 직접 구현하면 같은 SPI를 다시 파야 한다. Clicky가 같은 임베드 방식으로 출시했다(3.3절) |
+| 14 | Cua Driver를 Picky 실행기가 감싸고, 실행기가 7절의 계약(스냅샷 영수증, 결과 봉투, 키보드 포커스 확인, 세션 권한 고정, 모호하면 거부)을 강제한다. 모델은 Cua를 직접 호출하지 않는다 | Cua는 조작 수단이고 안전 규칙의 주인은 Picky여야 한다. 이 규칙들은 Peekaboo 4.3이 가장 엄격하게 구현해 두었다(3.4절). Cua 정책 파일은 실행기 아래의 두 번째 잠금으로 쓴다 |
+| 15 | Peekaboo는 제품 의존성으로 쓰지 않고, 개발 중 실행기 결과를 교차 확인하는 기준 도구로 쓴다 | SPM 라이브러리가 `swift-tools-version: 6.2`라 Picky의 Xcode 16.3(Swift 6.1)으로 빌드할 수 없다. CLI는 Homebrew 설치와 별도 권한 승인이 필요해서 추가 설치 없는 제품 원칙과 맞지 않는다 |
 
 ## 2. PoC 결과 (2026-10-21)
 
@@ -126,11 +128,38 @@ _상태: 계획, AX PoC, 외부 사례 조사 완료, 제품 구현 전 · 작�
 - **안내 모드.** `[TARGET:x,y,r:label]`, `[HOVER:x,y,r:label]`을 쓰면 Swift가 그 반경 안의 사용자 클릭이나 호버를 감지하고, 화면을 다시 찍어 다음 단계를 모델에게 묻는다. 최대 라운드, 유휴 시간 초과가 있고, 엉뚱한 곳을 누르면 안내를 조용히 끝낸다. 모델이 생각하는 사이 사용자가 먼저 움직였으면 "새 스크린샷만 믿어라"는 문구를 붙여 다시 묻는다. 그리기 태그로는 `[POINT]`, `[HIGHLIGHT]`, `[SHAPE: line|arrow|circle|curve|polygon]`이 있다.
 - **커서.** 설정에 cua-driver 에이전트 커서의 궤적 값(`arc_size 0.25`, `spring 0.72` 등)과 테마 도구가 있다. 조작은 드라이버 커서가 보여 주고 버디 캐릭터는 따로 있는 것으로 보인다(확정 아님). 버디가 직접 날아가서 누르는 연출은 Picky가 차별화할 수 있는 지점이다.
 
-### 3.4 이 계획에 반영한 것
+### 3.4 Peekaboo 4.3.0 (로컬 설치본, 2026-10-22 실측)
 
-- 결정 9~13을 추가했다.
+Homebrew로 설치된 CLI를 PoC 픽스처(비활성 네이티브 창, WKWebView 창)에만 썼다. 사용자 앱은 조작하지 않았다.
+권한은 Peekaboo 자체 서명 데몬이 쥐고(화면 기록, 손쉬운 사용, 이벤트 합성), CLI는 소켓으로 데몬에 붙는다.
+
+| 동작 | 결과 | 맨 앞 앱 / 커서 |
+|---|---|---|
+| `see` (창 단위 AX 스냅샷) | 요소 ID, 역할, 라벨, 좌표, 값 쓰기 가능 여부. 수집 39ms, CLI 왕복 약 0.3초 | 변화 없음 |
+| `set-value` 한글 | `confirmed` (값을 다시 읽어 확인) | 변화 없음 |
+| `click` 네이티브 버튼·체크박스, WKWebView 버튼 | 실제로 눌렸지만 결과는 `unverifiable`, 다시 관찰하라는 안내(`observe_before_retry`) | 변화 없음 |
+| `type "abc한글"` 네이티브 입력칸 | `confirmed`. 2.2절에서 `postToPid`로는 안 됐던 경우다 | 변화 없음 |
+| `type` 웹 입력칸 | 거부. 그 앱의 키보드 포커스가 다른 창에 있어 엉뚱한 곳에 입력될 수 있다는 이유 | - |
+| `action AXPress` | 거부. 메뉴처럼 화면에 UI를 띄울 수 있으니 `--foreground`가 필요하다는 이유 | - |
+| 같은 스냅샷으로 두 번째 조작 | 거부(`SNAPSHOT_STALE`) | - |
+
+가져올 규칙:
+
+1. **스냅샷 영수증.** 조작은 새로 찍은 정확한 창 스냅샷의 ID에 묶이고, 한 번 조작하면 그 스냅샷은 폐기된다. 오래된 화면을 보고 두 번 누르는 사고를 구조로 막는다.
+2. **결과 봉투.** 모든 응답이 `outcome`에 `dispatch_state`(보냈는지), `effect`(`confirmed`/`unverifiable`/`refused` 등), `evidence`(`verified_change`/`delivery_accepted`/`request_refused`), `requires_fresh_observation`, `escalation`, `retry_safety`를 담는다. 입력이 반쯤 들어간 뒤의 재시도는 안전하지 않다고 명시한다.
+3. **키보드 포커스 확인.** 백그라운드 키 입력은 앱이 가진 키보드 포커스를 따라가므로, 대상 창이 그 포커스를 갖지 않으면 보내지 않는다. 2.2절 PoC가 놓친 위험이다.
+4. **화면에 UI를 띄우는 동작 구분.** `AXPress`, `AXShowMenu`처럼 메뉴나 창을 띄울 수 있는 동작은 상태만 바꾸는 동작(`AXIncrement` 등)과 따로 분류한다. 2.4절 3번(팝업이 실제 메뉴를 연다)과 같은 관찰이다.
+5. **세션 권한 고정.** 에이전트 세션은 시작할 때 "백그라운드 전용" 권한으로 고정되고, 포그라운드 조작은 사람이 새 세션을 열어야만 가능하다. 넓히려는 요청은 실행 전에 거부된다.
+6. **모호하면 거부.** 대상이 여러 개 맞거나, 스냅샷과 창 대상 지정을 섞는 등 해석이 둘이 될 수 있는 요청은 실행하지 않고 고칠 방법(`escalation: correct_request`)을 돌려준다.
+
+제품 의존성으로 쓰지 않는 이유는 결정 15에 있다. 라이브러리 구성(`PeekabooAutomationKit`,
+`PeekabooBridge`, MIT)과 Bridge 호스트 구조는 [peekaboo-pkg], [peekaboo-bridge]에 있다.
+
+### 3.5 이 계획에 반영한 것
+
+- 결정 9~15를 추가했다.
 - 4절 흐름에 조작 승인과 안내 모드를 넣었다.
-- 6절 결과 형식에 결과 등급과 diff 스냅샷을 넣었다.
+- 7절에 실행기 계약을 새로 두고, 6절의 결과 형식을 그쪽으로 옮겼다.
 - 피키 마스코트는 에이전트가 찍는 스크린샷에서 빠져야 한다(5절).
 
 ## 4. 동의와 빼앗기 정책
@@ -190,21 +219,58 @@ flowchart TD
 `TYPE`/`KEY`(포커스된 앱으로 가는 입력), `OPEN`/`ACTIVATE`, 좌표 `CLICK`은 빼앗기 정책을 구현한 뒤에 붙인다.
 변수, 반복, 조건문은 넣지 않는다. 판단은 모델이 한다.
 
-결과는 단계마다 `confirmed / unverifiable / suspected_noop / refused` 중 하나와 걸린 시간을 돌려준다.
-`confirmed`는 AX로 값을 다시 읽어 확인한 경우만이다. 실패하면 그 시점의 스냅샷을 붙이고, 같은 창의
-두 번째 스냅샷부터는 바뀐 부분만 보낸다.
+`ref=`는 그 번호를 낸 SNAPSHOT에 묶인다. 결과 형식과 `ref`의 수명은 7절 실행기 계약을 따른다.
 
 안내 모드의 `TARGET`/`HOVER`는 이 도구가 아니라 기존 화면 그리기 DSL에 추가한다. 사용자의 클릭을 기다리는
 표현이라 실행 결과를 모델에게 돌려줄 필요가 없다.
 
-## 7. 다음 단계
+## 7. 실행기 계약
 
-1. Cua Driver를 `/Applications`에 설치하지 않고 임시 폴더에 받아, `tools/ax-control-poc`의 픽스처와 비활성 Chrome에 같은 시나리오를 돌려 2.2절과 비교한다. 결과로 결정 13(임베드 또는 직접 구현)을 확정한다.
-2. 화면 그리기 DSL에 `TARGET`/`HOVER` 안내 모드를 붙인다. 기기 제어 없이 출시할 수 있는 가장 작은 단계다.
-3. 2.5의 남은 항목을 사용자 확인을 받아 측정한다(다른 Space 앱은 사용자가 그 Space에 있을 때).
-4. 실행기를 앱 쪽 서비스로 두고, agentd 도구와 앱 사이 요청·결과 프로토콜을 정한다. 조작 승인 상태는 실행기가 강제한다.
-5. `PickyInteractionState`에 기기 제어 상태를 추가하고 마스코트 누르기 모션을 만든다.
-6. 동의와 빼앗기 정책(조작 승인 카드, 유휴 감지, 입력 시 즉시 반환)을 붙인다. 카드 문구는 `picky-ux-writing` 스킬로 정한다.
+```mermaid
+flowchart LR
+  M[모델] -->|picky_device_run DSL| A[agentd 도구]
+  A -->|요청| E[Picky 앱 실행기]
+  E -->|허용된 호출만| C[Cua Driver 자식 프로세스]
+  C -->|원시 결과| E
+  E -->|결과 봉투| A --> M
+  E -.-> V[피키 마스코트 연출]
+  E -.-> P[Cua 정책 파일: 두 번째 잠금]
+```
+
+실행기는 Cua Driver의 결과를 그대로 넘기지 않는다. 아래 규칙은 엔진을 바꿔도 유지되는 Picky의 계약이다.
+
+1. **스냅샷 영수증.** SNAPSHOT은 창 하나(CGWindowID)와 그 프로세스 세대에 묶인 ID를 낸다. `ref=`는 그 ID에서 나온 것만 받는다. 입력 동작 하나가 실행되면 그 창의 스냅샷은 폐기되고, 다음 입력 동작 전에 다시 관찰해야 한다. 같은 스크립트 안에서는 실행기가 직전 동작 뒤에 자동으로 다시 찍고, 그 결과를 결과 봉투에 넣는다. 관찰 동작(SNAPSHOT, WAIT_FOR, READ, EXPECT)은 스냅샷을 폐기하지 않는다.
+2. **결과 봉투.** 단계마다 다음 필드를 돌려준다.
+
+   | 필드 | 값 |
+   |---|---|
+   | `dispatched` | 입력을 실제로 보냈는지 |
+   | `effect` | `confirmed`, `unverifiable`, `suspected_noop`, `partial`, `refused` |
+   | `evidence` | `verified_change`(다시 읽어 확인), `delivery_accepted`(보냈지만 확인 못 함), `request_refused` |
+   | `retry_safe` | 그대로 다시 시도해도 되는지. 텍스트가 일부 들어갔을 수 있으면 `false` |
+   | `next` | `none`, `observe_before_retry`, `correct_request`, `needs_takeover`(4절 빼앗기 흐름), `needs_approval` |
+   | `elapsed_ms`, `snapshot` | 걸린 시간, 새 스냅샷(같은 창 두 번째부터는 바뀐 부분만) |
+
+   `confirmed`는 AX로 값을 다시 읽어 확인한 경우에만 쓴다. 성공 코드만 받은 쓰기는 `unverifiable`이다(2.4절 2번).
+3. **키보드 포커스 확인.** TYPE, KEY, 웹 SET_VALUE의 키 입력 경로는 대상 창이 그 앱의 키보드 포커스를 가졌을 때만 보낸다. 아니면 `refused`와 `next: needs_takeover`를 돌려준다.
+4. **UI를 띄우는 동작.** 팝업, 메뉴, 시트를 열 수 있는 동작은 같은 단계 안에서 닫히거나 항목 선택까지 끝나야 한다(SELECT, MENU). 끝내지 못하면 `AXCancel`로 닫고 `partial`로 보고한다.
+5. **세션 권한 고정.** 실행기는 턴마다 `observe_only`, `background`, `takeover_allowed` 중 하나를 쥔다. 처음은 `observe_only`이고, 조작 승인(결정 9)이 `background`로, 빼앗기 흐름(4절)이 그 단계에 한해 `takeover_allowed`로 올린다. 스크립트 인자로는 올릴 수 없다. 같은 범위를 Cua 정책 파일에도 써서 실행기에 버그가 있어도 드라이버가 막게 한다.
+6. **모호하면 거부.** 대상 지정자가 둘 이상의 요소에 맞거나, 스냅샷 이후 창이 사라지거나 다른 세대의 프로세스가 됐으면 실행하지 않고 `effect: refused`, `next: correct_request` 또는 `observe_before_retry`를 돌려준다. 실행기가 비슷한 요소를 골라 추측 실행하지 않는다.
+7. **차단 목록.** 터미널, Picky 자신, 비밀번호 관리자, 시스템 인증·권한 창, Secure Input 입력칸은 조작하지 않는다(3.2절 7번). 주소창·탭 전환 단축키 거부는 결정 11을 따른다.
+
+이 계약은 픽스처 기반 계약 테스트로 지킨다. 각 동작과 대상 종류(네이티브, WKWebView, Chrome, Electron)마다
+"앱 상태가 실제로 바뀌었고, 맨 앞 앱·커서·키보드 포커스는 그대로였는가"를 확인한다. Cua의 검증 방식과 같다
+([cua-how] 마지막 절). 같은 시나리오를 Peekaboo로도 돌려 결과 등급이 어긋나는 곳을 찾는다(결정 15).
+
+## 8. 다음 단계
+
+1. Cua Driver를 `/Applications`에 설치하지 않고 임시 폴더에 받아, `tools/ax-control-poc`의 픽스처와 비활성 Chrome에 같은 시나리오를 돌려 2.2절, 3.4절과 비교한다. 결과로 결정 13을 확정한다.
+2. 7절 계약 테스트의 픽스처 시나리오를 `tools/ax-control-poc`에 정리한다. 엔진과 무관한 기준선이 된다.
+3. 화면 그리기 DSL에 `TARGET`/`HOVER` 안내 모드를 붙인다. 기기 제어 없이 출시할 수 있는 가장 작은 단계다.
+4. 2.5의 남은 항목을 사용자 확인을 받아 측정한다(다른 Space 앱은 사용자가 그 Space에 있을 때).
+5. 실행기를 앱 쪽 서비스로 두고 Cua Driver를 자식 프로세스로 띄운다. agentd 도구와 앱 사이 요청·결과 프로토콜은 7절 결과 봉투를 그대로 쓴다.
+6. `PickyInteractionState`에 기기 제어 상태를 추가하고 마스코트 누르기 모션을 만든다.
+7. 동의와 빼앗기 정책(조작 승인 카드, 유휴 감지, 입력 시 즉시 반환)을 붙인다. 카드 문구는 `picky-ux-writing` 스킬로 정한다.
 
 [cua-how]: https://cua.ai/docs/cua-driver/concepts/how-cua-driver-works
 [cua-platform]: https://cua.ai/docs/cua-driver/concepts/platform-support
@@ -216,3 +282,5 @@ flowchart TD
 [kit]: https://github.com/sur-cai/macos-computer-use-kit
 [pw]: https://playwright.dev/mcp/snapshots
 [codex-cu]: https://developers.openai.com/codex/app/computer-use
+[peekaboo-pkg]: https://github.com/steipete/Peekaboo/blob/main/Package.swift
+[peekaboo-bridge]: https://github.com/steipete/Peekaboo/blob/main/docs/bridge-host.md

@@ -31,6 +31,14 @@ export interface RealHost {
   stop(): Promise<void>;
 }
 
+export interface AsyncOwner {
+  releasesRuntime?: boolean;
+  daemonInstanceId: string;
+  runtimeInstanceId: string;
+  workRevision: number;
+  controlGeneration: number;
+}
+
 /** A WebSocket peer that records every frame it receives. */
 export class Peer {
   readonly frames: Frame[] = [];
@@ -68,6 +76,22 @@ export class Peer {
     const from = this.frames.length;
     const id = this.fire(command);
     return this.waitFor((frame) => frame.commandId === id, from, timeoutMs);
+  }
+
+  /** The async-control owner of a session: which daemon holds it, and whether that daemon releases its own runtime (only a child does). */
+  async asyncContext(sessionId: string): Promise<AsyncOwner> {
+    const from = this.frames.length;
+    const reply = await this.request({ type: "getAsyncControlContext", sessionId });
+    return asyncOwner(await this.waitFor((frame) => frame.type === "asyncControlContext" && frame.requestId === reply.commandId, from, 30_000));
+  }
+
+  /** Runs one async-control command against the owner the context describes; the result carries the owner's outcome. */
+  async asyncCommand(owner: AsyncOwner, sessionId: string, type: string, fields: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const from = this.frames.length;
+    const requestId = `${type}-${randomBytes(4).toString("hex")}`;
+    await this.request({ type: "asyncTaskCommand", command: { type, requestId, sessionId, daemonInstanceId: owner.daemonInstanceId, runtimeInstanceId: owner.runtimeInstanceId, workRevision: owner.workRevision, controlGeneration: owner.controlGeneration, ...fields } });
+    const result = await this.waitFor((frame) => frame.type === "asyncTaskCommandResult" && (frame.result as { requestId: string }).requestId === requestId, from, 30_000);
+    return result.result as Record<string, unknown>;
   }
 
   async waitFor(predicate: (frame: Frame) => boolean, from: number, timeoutMs: number): Promise<Frame & { instance?: { pid: number } }> {
@@ -165,6 +189,15 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
     },
     stop,
   };
+}
+
+/** The owner an `asyncControlContext` frame describes. */
+function asyncOwner(frame: Frame): AsyncOwner {
+  const { daemonInstanceId, runtimeInstanceId, workRevision, controlGeneration, releasesRuntime } = frame;
+  if (typeof daemonInstanceId !== "string" || typeof runtimeInstanceId !== "string" || typeof workRevision !== "number" || typeof controlGeneration !== "number") {
+    throw new Error(`not an async control context: ${JSON.stringify(frame).slice(0, 200)}`);
+  }
+  return { daemonInstanceId, runtimeInstanceId, workRevision, controlGeneration, ...(typeof releasesRuntime === "boolean" ? { releasesRuntime } : {}) };
 }
 
 /** The context packet a client sends with a creation command. */

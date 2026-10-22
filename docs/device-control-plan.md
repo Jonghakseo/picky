@@ -1,6 +1,6 @@
 # Picky 기기 제어(AX) 계획
 
-_상태: 계획과 AX PoC 완료, 제품 구현 전 · 작성일: 2026-10-21_
+_상태: 계획, AX PoC, 외부 사례 조사 완료, 제품 구현 전 · 작성일: 2026-10-21_
 
 에이전트가 사용자의 Mac 앱을 직접 조작하는 기능의 계획이다. 화면에 그리는 오버레이 DSL과 비슷한
 모양의 전용 DSL로 동작을 적고, 전용 도구 하나가 실행한다. 기본 원칙은 **사용자의 커서와 포커스를
@@ -22,6 +22,11 @@ _상태: 계획과 AX PoC 완료, 제품 구현 전 · 작성일: 2026-10-21_
 | 6 | 기기 제어 중에는 커서 표시 설정과 무관하게 피키 마스코트와 "조작 중" 표시를 띄운다 | 보이지 않는 조작은 허용하지 않는다. 커서를 꺼 둔 사용자도 무엇이 움직이는지 알아야 한다 |
 | 7 | 실행 주체는 Swift 앱이다. agentd 도구는 앱에 요청을 보내고 결과를 받는다 | 손쉬운 사용(TCC) 권한, 마스코트 애니메이션, HUD 승인 카드가 모두 앱에 있다. 포인터 오버레이 요청과 같은 방향이다 |
 | 8 | 원격(PWA) 경로에서 시작한 세션은 이 도구를 쓸 수 없다 | `AGENTS.md`의 원격 규칙: 원격 동작은 데스크톱 입력·커서 표현·권한 창을 일으키지 않는다 |
+| 9 | 동의는 두 축으로 나눈다. "내 Mac을 조작해도 되나"는 턴 단위 승인(설정에서 항상 허용 가능), "내 커서를 가져가도 되나"는 결정 3의 30초 규칙이다. 관찰(SNAPSHOT, WAIT_FOR, READ)은 승인 없이 된다 | 백그라운드 AX 조작은 포커스를 뺏지 않지만 사용자 데이터는 바꾼다. Clicky와 Codex 모두 앱 조작 자체에 승인을 받는다(3.3절) |
+| 10 | 승인 전 입력 거부는 프롬프트가 아니라 앱의 실행기가 강제한다 | 모델 지시만으로는 막을 수 없다. Clicky는 드라이버 정책 파일을 다시 쓰고 데몬을 재시작해서 막는다 |
+| 11 | 브라우저 작업은 사용자의 기본 브라우저에 피키 전용 창을 새로 열어서 한다. 사용자 탭은 명시적으로 지시받았을 때만 쓴다. 주소창·탭 전환 단축키는 실행기가 거부하고, URL 이동은 전용 창 열기로 한다 | 백그라운드로 보낸 탭 전환 단축키도 사용자 눈앞의 탭을 바꾼다 |
+| 12 | 사용자가 활동 중이라 커서를 가져갈 수 없을 때, 묻기 대신 "보여 드릴게요" 안내 모드를 고를 수 있다. 피키가 대상 위에 `TARGET`을 띄우고 사용자가 직접 누르면 다음 단계로 넘어간다 | 커서를 뺏지 않는 원칙에 가장 잘 맞는다. 화면 그리기 DSL에 붙는 기능이라 기기 제어보다 먼저 만들 수 있다 |
+| 13 | (검토 중) 실행 엔진은 Cua Driver를 임베드하는 안을 먼저 실측한다. DSL, 동의·빼앗기 정책, 마스코트 연출, 승인 UX는 Picky가 소유한다 | Chromium 백그라운드 클릭, 가려진 Electron 트리, 다른 Space 창은 비공개 SPI가 필요하다. 직접 구현하면 같은 SPI를 다시 파야 한다. Clicky가 같은 임베드 방식으로 출시했다(3.3절) |
 
 ## 2. PoC 결과 (2026-10-21)
 
@@ -65,7 +70,7 @@ _상태: 계획과 AX PoC 완료, 제품 구현 전 · 작성일: 2026-10-21_
 
 ### 2.4 알게 된 제약
 
-1. **AX는 현재 Space의 창(과 최소화된 창)만 본다.** 다른 Space에 있던 Telegram, Zed, KakaoTalk, 캘린더, TextEdit, Safari는 창이 0개로 나왔다. 숨긴 앱도 창이 보이지 않는다. 이런 대상은 "빼앗기" 경로(Space 전환, 숨김 해제)가 필요하다.
+1. **공개 AX API(`kAXWindowsAttribute`)는 현재 Space의 창(과 최소화된 창)만 돌려준다.** 다른 Space에 있던 Telegram, Zed, KakaoTalk, 캘린더, TextEdit, Safari는 창이 0개로 나왔다. 숨긴 앱도 창이 보이지 않는다. 다만 Cua Driver는 AppKit 창을 CGWindowID로 찾아 AX 요소를 복구해서 Space 전환 없이 조작한다(SwiftUI 창은 불가, 3.2절). 공개 API만 쓰면 이런 대상에 "빼앗기" 경로(Space 전환, 숨김 해제)가 필요하다.
 2. **실패를 성공 코드로 돌려주는 경우가 있다.** WKWebView 텍스트 쓰기가 그랬다. 모든 동작은 실행 뒤 값을 다시 읽어 확인한다.
 3. **팝업 `AXPress`는 실제 메뉴를 화면에 연다.** 백그라운드 앱도 메뉴 추적 상태에 들어간다. 항목을 바로 고르거나, 못 찾으면 `AXCancel`로 닫는다. select는 한 프리미티브로 묶는다.
 4. **Chrome 웹 액션은 접근성 모드에 따라 달라진다.** 사용자 Chrome은 처음부터 웹 트리를 보였지만 웹 요소에 `AXShowMenu`만 나열됐다. 새로 띄운 Chrome은 `AXEnhancedUserInterface`를 켜고 1초 넘게 지나야 웹 트리가 생겼고, 그 뒤에는 `AXPress`가 나열되고 동작했다. 이 플래그는 창 관리 도구(Rectangle 등)의 창 이동과 충돌한다고 알려져 있으니, 켤 때는 필요한 동안만 켜고 원래 값으로 되돌린다.
@@ -80,26 +85,82 @@ _상태: 계획과 AX PoC 완료, 제품 구현 전 · 작성일: 2026-10-21_
 - 스크롤 영역 밖 요소에 대한 `AXScrollToVisible`
 - 보안 입력칸(비밀번호), 시스템 설정, 권한 대화상자의 거부 동작
 
-## 3. 빼앗기 정책
+## 3. 외부 사례 조사 (2026-10-21)
+
+### 3.1 지형도
+
+| 계열 | 대표 | 방식 | 이 계획과의 관련 |
+|---|---|---|---|
+| 모델 쪽 API | Anthropic computer tool, OpenAI computer tool, Gemini Computer Use | 스크린샷과 좌표 액션. 실행은 각 하네스가 한다. Gemini는 좌표를 0~999로 정규화한다 | 낮다. 좌표 기반이라 커서를 빼앗는 경로가 기본이다 |
+| macOS 백그라운드 드라이버 | Codex Computer Use(비공개), [Cua Driver][cua-how](MIT), [macos-harness][harness](MIT), [Open Claudex][claudex](MIT, Swift), [macos-computer-use-kit][kit](MIT) | AX 우선, 안 되면 대상 프로세스에 이벤트 직접 전달, 전용 가상 커서 | 높다. 이 계획과 같은 구조다 |
+| 요소 ref 기반 브라우저 | [Playwright MCP][pw], Stagehand | 접근성 스냅샷에 `ref`를 붙이고 그 ref로 액션 | `SNAPSHOT`과 `ref=` 설계의 원형이다 |
+| 비전 중심 에이전트 | UI-TARS-desktop, Agent S3, OmniParser V2, Windows용 UFO² | 화면 이해 모델이나 스크린샷 파서 | AX가 비어 있는 화면(캔버스, 게임, 원격 데스크톱)의 대비책 정도다 |
+| 커서 곁 버디 | Clicky(공개 저장소 MIT, 이후 버전 비공개) | 커서 옆 캐릭터가 화면을 보고 가리키며, 최신 버전은 Cua Driver로 조작까지 한다 | 제품 모양이 같다. 3.3절 |
+| 범용 macOS 자동화 | Peekaboo, AXorcist(Swift AX 래퍼) | 캡처, AX, 입력. 기본이 포그라운드다 | 커서를 빼앗지 않는 원칙과 맞지 않는다 |
+
+### 3.2 백그라운드 드라이버들의 공통 기법
+
+1. **동작 사다리.** Cua Driver 기준으로 ① AX 요소 액션 → ② 같은 창에 좌표 이벤트를 백그라운드 전달 → ③ 브라우저면 CDP로 DOM 조작 → ④ 포그라운드로 실행하고 이전 앱 복원. ④번이 이 문서의 빼앗기 정책 자리다. [cua-how]
+2. **결과 등급.** Cua는 `confirmed / unverifiable / suspected_noop / partial / refused`와 다음 단계 추천(`escalation`)을 돌려준다. "Electron, Catalyst, 웹 콘텐츠는 적용하지 않은 쓰기를 성공으로 돌려준다"고 문서에 적혀 있고, 2.4절 2번의 WKWebView 결과와 같다. macos-computer-use-kit도 `action_sent`와 `verified`를 나눈다.
+3. **다시 읽을 때 diff만 반환.** macos-harness와 macos-computer-use-kit 모두 두 번째 스냅샷부터 바뀐 부분만 보낸다. 2.1절의 Chrome 스냅샷이 약 12.5k 토큰이라 필요하다.
+4. **비공개 SPI.** [cua-blog]
+   - `SLEventPostToPid`(SkyLight): Chromium 렌더러가 버리는 백그라운드 클릭을 통과시킨다. 웹의 사용자 제스처 검사는 `(-1,-1)` 미끼 클릭을 먼저 보내 넘긴다.
+   - `SLPSPostEventRecordTo`: 창을 올리지 않고 입력 라우팅만 바꾼다(yabai의 focus-without-raise).
+   - `_AXObserverAddNotificationAndCheckRemote`: 가려진 Electron 앱의 AX 트리가 멈추지 않게 한다.
+   - 다른 Space의 AppKit 창을 CGWindowID로 찾아 AX 요소를 복구한다. 앱의 앞쪽 AX 요소 id 2,000개까지 탐색하고, SwiftUI 창은 트리를 잃는다. [cua-platform]
+5. **텍스트 입력.** 네이티브는 `AXValue`, 웹과 Electron은 포커스 후 키 이벤트나 클립보드 붙여넣기(원래 클립보드 복원)를 쓴다. IME가 키 이벤트를 가로채서 한중일 문자는 붙여넣기를 권장한다. [claudex-compat]
+6. **사용자 개입 감지.** macos-harness는 사용자가 그 앱을 건드리면 4.75초 멈춘다. Codex의 잠금 상태 사용은 로컬 입력을 감지하면 다시 잠근다. [codex-cu]
+7. **안전장치.** Codex는 앱별 승인과 "항상 허용" 목록을 두고, 터미널, 자기 자신, 관리자 인증·권한 창은 조작하지 않는다. macos-computer-use-kit은 비밀번호 관리자, Secure Input 입력칸, 잠금·로그아웃 단축키를 막는다.
+8. **가상 커서.** Cua는 커서가 대상까지 가는 데 기본 600ms를 쓰고, 여러 단계를 한 번에 실행할 때는 단계당 120ms로 줄인다. macos-harness는 포인터, 대상 번쩍임, 창 테두리, 일시정지 상태를 나눈다. 에이전트가 찍는 스크린샷에서는 자기 커서를 ScreenCaptureKit 필터로 뺀다.
+9. **앱별 요령 파일.** macos-harness는 `instructions/com.tinyspeck.slackmacgap.md`처럼 앱마다 팁 파일을 두고 그 앱을 다룰 때만 모델에게 준다.
+
+### 3.3 Clicky 1.0.50 (로컬 설치본)
+
+소스가 공개되지 않은 버전이라 `/Applications/Clicky.app` 번들 리소스, 설정 파일, 앱 바이너리 문자열로
+확인했다. 일부는 문자열에서 추론한 내용이다.
+
+- **임베드 구조.** `Contents/Helpers/cua-driver`(0.21.0)를 앱이 직접 띄운다. 환경 변수는 `CUA_DRIVER_EMBEDDED=1`, `CUA_DRIVER_HOST_BUNDLE_ID`, `CUA_DRIVER_PARENT_LIVENESS_STDIN`, 텔레메트리·업데이트 확인 끔이고, 소켓은 `/tmp/clicky-cua-driver-*`다. 에이전트는 번들된 Codex 런타임이고, 드라이버는 `computer-use` MCP 서버로 붙는다. Cua의 임베드 문서대로 자식 프로세스가 앱의 손쉬운 사용·화면 기록 권한을 이어받는다. [cua-embed]
+- **턴 단위 동의.** 관찰 도구는 항상 허용하고, 입력 도구는 사용자가 그 턴을 허락할 때까지 거부한다. 모델이 `<COMPUTER_USE_REQUEST>`에 1인칭 요청 문장을 쓰면 HUD에 Allow / Not now 카드가 뜨고 같은 문장을 음성으로 읽는다. 허락한 턴이 끝나면 다시 읽기 전용이 되고, 설정의 "Always allow computer use"가 켜져 있으면 묻지 않는다.
+- **강제 위치.** 앱이 `~/Library/Application Support/Clicky/cua-driver-policy.yaml`(허용 도구 목록)과 `cua-driver-managed-policy.rego`를 다시 쓰고 데몬을 재시작한다. 입력 허용 상태에서도 `click`, `right_click`, `type_text`, `press_key`, `hotkey`, `scroll`은 `delivery_mode: [background]`만 허용해서 포그라운드 조작이 원천적으로 불가능하다. rego는 주소창 단축키와 탭 전환 단축키를 거부한다.
+- **브라우저.** 기본 브라우저에 `--new-window`로 자기 창을 열어 작업하고, URL 이동은 `launch_app`으로만 한다. 스크린샷에 페이지가 보이는 것은 사용자 창에서 작업해도 된다는 허락이 아니라고 지시문에 적혀 있다.
+- **안내 모드.** `[TARGET:x,y,r:label]`, `[HOVER:x,y,r:label]`을 쓰면 Swift가 그 반경 안의 사용자 클릭이나 호버를 감지하고, 화면을 다시 찍어 다음 단계를 모델에게 묻는다. 최대 라운드, 유휴 시간 초과가 있고, 엉뚱한 곳을 누르면 안내를 조용히 끝낸다. 모델이 생각하는 사이 사용자가 먼저 움직였으면 "새 스크린샷만 믿어라"는 문구를 붙여 다시 묻는다. 그리기 태그로는 `[POINT]`, `[HIGHLIGHT]`, `[SHAPE: line|arrow|circle|curve|polygon]`이 있다.
+- **커서.** 설정에 cua-driver 에이전트 커서의 궤적 값(`arc_size 0.25`, `spring 0.72` 등)과 테마 도구가 있다. 조작은 드라이버 커서가 보여 주고 버디 캐릭터는 따로 있는 것으로 보인다(확정 아님). 버디가 직접 날아가서 누르는 연출은 Picky가 차별화할 수 있는 지점이다.
+
+### 3.4 이 계획에 반영한 것
+
+- 결정 9~13을 추가했다.
+- 4절 흐름에 조작 승인과 안내 모드를 넣었다.
+- 6절 결과 형식에 결과 등급과 diff 스냅샷을 넣었다.
+- 피키 마스코트는 에이전트가 찍는 스크린샷에서 빠져야 한다(5절).
+
+## 4. 동의와 빼앗기 정책
 
 ```mermaid
 flowchart TD
-  A[동작 실행] --> B{AX만으로 가능?}
+  A[입력 동작 실행] --> P{이 턴 조작 승인 또는 항상 허용?}
+  P -- 아니오 --> PA[HUD 카드와 음성: 무엇을 할지 묻기]
+  PA -- 거절/무응답 --> F[단계 실패로 모델에 보고]
+  PA -- 허락 --> B
+  P -- 예 --> B{백그라운드로 가능?}
   B -- 예 --> R[실행 후 값 다시 읽기]
   B -- 아니오 --> C{최근 30초 사용자 입력·앱 전환 없음?}
   C -- 예 --> T[제어 가져가기]
-  C -- 아니오 --> Q[HUD 카드: 잠깐 써도 될지, 손을 떼 달라는 안내]
-  Q -- 허락 --> W[사용자 입력이 잠깐 멈추면 시작] --> T
-  Q -- 거절/무응답 --> F[단계 실패로 모델에 보고]
+  C -- 아니오 --> Q[HUD 카드: 잠깐 써도 될지 또는 위치만 보여 줄지]
+  Q -- 써도 됨 --> W[사용자 입력이 잠깐 멈추면 시작] --> T
+  Q -- 보여 주기 --> G[TARGET 안내 모드: 사용자가 직접 누름] --> R
+  Q -- 거절/무응답 --> F
   T --> U{가져간 동안 사용자 입력?}
   U -- 예 --> S[즉시 멈추고 제어 반환, 중단으로 보고]
   U -- 아니오 --> X[실행 후 원래 앱·포커스 복원]
 ```
 
-빼앗기가 필요한 경우: 앱 실행·활성화(OPEN/ACTIVATE), 다른 Space나 숨긴 앱의 창, AX로 넣을 수 없는
-텍스트·키 입력, 좌표 클릭 대체 경로. 30초 기준값은 설정으로 빼지 않고 상수로 시작한다.
+관찰 동작(SNAPSHOT, WAIT_FOR, READ)은 이 흐름을 거치지 않는다. 조작 승인은 턴이 끝나면 풀린다.
 
-## 4. 표현
+빼앗기가 필요한 경우: 앱 실행·활성화(OPEN/ACTIVATE), 다른 Space나 숨긴 앱의 창, AX로 넣을 수 없는
+텍스트·키 입력, 좌표 클릭 대체 경로. 실행 엔진이 백그라운드 경로(3.2절 4번)를 갖추면 다른 Space 창과
+좌표 클릭은 이 목록에서 빠진다. 30초 기준값은 설정으로 빼지 않고 상수로 시작한다.
+
+## 5. 표현
 
 - 피키가 대상 요소의 AX 프레임으로 날아가서(`BlueCursorView`의 기존 `navigatingToTarget` 비행), 도착하면 누르는 모션을 하고, 그 순간 AX 동작을 실행한다. 성공하면 작은 리플, 실패하면 고개를 젓는다.
 - 여러 단계는 커서로 돌아오지 않고 다음 대상으로 바로 이어 간다. 스크립트가 끝나면 커서 곁으로 돌아온다.
@@ -107,8 +168,10 @@ flowchart TD
 - 커서 표시를 꺼 둔 사용자도 제어 중에는 마스코트를 띄운다. Reduce Motion에서는 비행 없이 대상 하이라이트만 보여 준다.
 - 중단은 기존 메인 취소 pill과 esc 두 번을 쓴다.
 - 가려진 창의 요소는 창을 올리지 않고, 그 창의 보이는 가장자리에서 표시한다.
+- 에이전트가 찍는 스크린샷에서는 마스코트와 조작 중 표시를 뺀다(ScreenCaptureKit 필터).
+- 안내 모드(결정 12)에서는 피키가 대상 위에 머물고, 사용자가 반경 안을 누르면 다음 대상으로 옮겨 간다.
 
-## 5. DSL 1차 범위
+## 6. DSL 1차 범위
 
 공통 대상 지정자: `ref=` (SNAPSHOT 번호), `role=` + `title=`/`label=`, `id=` (AXIdentifier·DOM id),
 `app=` (bundle id), `window=`. 모든 동작에 `timeout=`과 `optional=true`가 있고, 대상이 나타날 때까지
@@ -127,9 +190,29 @@ flowchart TD
 `TYPE`/`KEY`(포커스된 앱으로 가는 입력), `OPEN`/`ACTIVATE`, 좌표 `CLICK`은 빼앗기 정책을 구현한 뒤에 붙인다.
 변수, 반복, 조건문은 넣지 않는다. 판단은 모델이 한다.
 
-## 6. 다음 단계
+결과는 단계마다 `confirmed / unverifiable / suspected_noop / refused` 중 하나와 걸린 시간을 돌려준다.
+`confirmed`는 AX로 값을 다시 읽어 확인한 경우만이다. 실패하면 그 시점의 스냅샷을 붙이고, 같은 창의
+두 번째 스냅샷부터는 바뀐 부분만 보낸다.
 
-1. 2.5의 남은 항목을 사용자 확인을 받아 측정한다(다른 Space 앱은 사용자가 그 Space에 있을 때).
-2. Swift 쪽 AX 실행기와 스냅샷 직렬화를 앱 안 서비스로 옮기고, agentd 도구와 앱 사이 요청·결과 프로토콜을 정한다.
-3. `PickyInteractionState`에 기기 제어 상태를 추가하고 마스코트 누르기 모션을 만든다.
-4. 빼앗기 정책(유휴 감지, 묻는 카드, 입력 시 즉시 반환)을 붙인다. 카드 문구는 `picky-ux-writing` 스킬로 정한다.
+안내 모드의 `TARGET`/`HOVER`는 이 도구가 아니라 기존 화면 그리기 DSL에 추가한다. 사용자의 클릭을 기다리는
+표현이라 실행 결과를 모델에게 돌려줄 필요가 없다.
+
+## 7. 다음 단계
+
+1. Cua Driver를 `/Applications`에 설치하지 않고 임시 폴더에 받아, `tools/ax-control-poc`의 픽스처와 비활성 Chrome에 같은 시나리오를 돌려 2.2절과 비교한다. 결과로 결정 13(임베드 또는 직접 구현)을 확정한다.
+2. 화면 그리기 DSL에 `TARGET`/`HOVER` 안내 모드를 붙인다. 기기 제어 없이 출시할 수 있는 가장 작은 단계다.
+3. 2.5의 남은 항목을 사용자 확인을 받아 측정한다(다른 Space 앱은 사용자가 그 Space에 있을 때).
+4. 실행기를 앱 쪽 서비스로 두고, agentd 도구와 앱 사이 요청·결과 프로토콜을 정한다. 조작 승인 상태는 실행기가 강제한다.
+5. `PickyInteractionState`에 기기 제어 상태를 추가하고 마스코트 누르기 모션을 만든다.
+6. 동의와 빼앗기 정책(조작 승인 카드, 유휴 감지, 입력 시 즉시 반환)을 붙인다. 카드 문구는 `picky-ux-writing` 스킬로 정한다.
+
+[cua-how]: https://cua.ai/docs/cua-driver/concepts/how-cua-driver-works
+[cua-platform]: https://cua.ai/docs/cua-driver/concepts/platform-support
+[cua-embed]: https://github.com/trycua/cua/blob/main/libs/cua-driver/rust/Skills/cua-driver/EMBEDDING.md
+[cua-blog]: https://github.com/trycua/cua/blob/main/blog/inside-macos-window-internals.md
+[harness]: https://github.com/browser-use/macos-harness
+[claudex]: https://github.com/OpenCodexLabs/open-codex-computer-use
+[claudex-compat]: https://github.com/OpenCodexLabs/open-codex-computer-use/blob/main/docs/compatibility.md
+[kit]: https://github.com/sur-cai/macos-computer-use-kit
+[pw]: https://playwright.dev/mcp/snapshots
+[codex-cu]: https://developers.openai.com/codex/app/computer-use

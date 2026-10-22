@@ -393,8 +393,8 @@ function swiftDecodedEventTypes(source) {
   return types;
 }
 
-// The messages the Host's session endpoint answers itself (step 2e): the `type: z.literal(...)` of the dock layout and Pickle
-// folder protocols.
+// The messages the Host's session endpoint answers or sends itself (step 2e, 2f): the `type: z.literal(...)` of the dock layout and
+// Pickle folder protocols, and the session removal event (no command schema: the Host only sends it).
 function hostHandledProtocolMessages() {
   const commands = new Set();
   const events = new Set();
@@ -402,16 +402,17 @@ function hostHandledProtocolMessages() {
   for (const [file, commandSchema, eventSchema] of [
     ["agentd/src/host/dock-layout-protocol.ts", "DockLayoutCommandSchema", "DockLayoutSnapshotEventSchema"],
     ["agentd/src/host/pickle-folders-protocol.ts", "PickleFoldersCommandSchema", "PickleFoldersSnapshotEventSchema"],
+    ["agentd/src/host/session-removal-protocol.ts", undefined, "SessionProjectionRemovedEventSchema"],
   ]) {
     const source = read(file);
-    const commandStart = source.indexOf(`export const ${commandSchema}`);
+    const commandStart = commandSchema === undefined ? 0 : source.indexOf(`export const ${commandSchema}`);
     const eventStart = source.indexOf(`export const ${eventSchema}`);
     if (commandStart === -1 || eventStart === -1 || eventStart < commandStart) {
-      addError(`Could not locate ${commandSchema}/${eventSchema} in ${file}.`);
+      addError(`Could not locate ${commandSchema ?? "(no command schema)"}/${eventSchema} in ${file}.`);
       continue;
     }
     const eventEnd = source.indexOf("export type", eventStart);
-    for (const type of literals(source.slice(commandStart, eventStart))) commands.add(type);
+    if (commandSchema !== undefined) for (const type of literals(source.slice(commandStart, eventStart))) commands.add(type);
     for (const type of literals(source.slice(eventStart, eventEnd === -1 ? undefined : eventEnd))) events.add(type);
   }
   return { commands, events };

@@ -90,6 +90,7 @@ export class DaemonPool {
         onSnapshot: (frame) => this.handleSnapshot(link, frame),
         onTransaction: (frame) => this.handleTransaction(link, frame),
         onBootstrapComplete: (frame) => this.handleBootstrapComplete(link, frame),
+        onSessionRemoved: (sessionId) => this.handleSessionRemoved(link, sessionId),
         onEvent: (event) => this.handleEvent(link, event),
         onConnectionChange: (connected) => this.handleConnectionChange(link, connected),
       }, "host");
@@ -201,6 +202,13 @@ export class DaemonPool {
       this.listener.onSessionReset(sessionId);
     }
     if (removed) this.listener.onSessionsChanged();
+  }
+
+  /** Another client deleted the session: its room closes now rather than at the next bootstrap. */
+  private handleSessionRemoved(link: DaemonLink, sessionId: string): void {
+    if (link !== this.link || !this.projections.delete(sessionId)) return;
+    this.listener.onSessionReset(sessionId);
+    this.listener.onSessionsChanged();
   }
 
   private async recoverFrom(sessionId: string, reason: string): Promise<void> {

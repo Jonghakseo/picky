@@ -1367,6 +1367,33 @@ struct PickySessionViewModelTests {
         #expect(draftStore.prunedKnownSessionIDs == ["session-a", "session-c"])
     }
 
+    /// Another client deleted a session and the Host said so without closing this connection (before 2f it closed
+    /// every other client, which bootstrapped again). The card and its draft go; the app's own bootstrap is not over,
+    /// so the loading state stays and nothing is handed to the Host as if the membership were complete.
+    @MainActor @Test func aSessionAnotherClientDeletedLeavesTheViewWithoutEndingTheInitialLoad() {
+        let draftStore = FakeComposerDraftStore()
+        let viewModel = PickySessionListViewModel(
+            client: FakePickyAgentClient(),
+            notificationCenter: PickyNoopNotificationCenter(),
+            composerDraftStore: draftStore
+        )
+        viewModel.apply(.connected)
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "session-a", title: "A", status: "running"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "session-b", title: "B", status: "running"))))
+        draftStore.drafts["session-b"] = "unsent text"
+        viewModel.select(sessionID: "session-b")
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: sessionProjectionRemovedJSON(sessionID: "session-b"))))
+
+        #expect(Set((viewModel.sessions + viewModel.archivedSessions).map(\.id)) == ["session-a"])
+        #expect(draftStore.drafts["session-b"] == nil)
+        #expect(viewModel.selectedSessionID != "session-b")
+        #expect(viewModel.isLoadingInitialSessionSnapshot)
+        // Telling the app about a session it never had changes nothing.
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: sessionProjectionRemovedJSON(sessionID: "never-heard-of"))))
+        #expect(Set((viewModel.sessions + viewModel.archivedSessions).map(\.id)) == ["session-a"])
+    }
+
     @MainActor @Test func askUserQuestionRequestStoresQuestionsAndSendsCompositeAnswer() async throws {
         let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
@@ -6721,6 +6748,10 @@ private extension PickySessionListViewModel.SessionCard {
             pinned: false, archived: false
         )
     }
+}
+
+private func sessionProjectionRemovedJSON(sessionID: String) -> String {
+    #"{"id":"host-event-removed","protocolVersion":"\#(pickyAgentProtocolVersion)","timestamp":"2026-10-22T12:00:00.000Z","type":"sessionProjectionRemoved","sessionId":"\#(sessionID)"}"#
 }
 
 private extension PickyEventEnvelope {

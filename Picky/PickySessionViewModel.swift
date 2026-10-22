@@ -49,7 +49,6 @@ final class PickySessionListViewModel: ObservableObject {
     /// terminal view. Multiple HUD panels can exist, but a single NSView cannot be
     /// attached to multiple parents at the same time.
     let shellTerminalAttachmentStore = PickyTerminalAttachmentStore()
-    var activeShellTerminalAttachmentSessionID: String? { shellTerminalAttachmentStore.activeSessionID }
     /// Long-lived local shell terminals keyed by Pickle session ID. Hiding the
     /// add-on intentionally keeps the shell process alive so reopening resumes the
     /// same terminal session.
@@ -81,7 +80,6 @@ final class PickySessionListViewModel: ObservableObject {
 
     /// Archive-membership boundary, stable across the future storage cutover.
     var archivedSessionIDsPublisher: AnyPublisher<Set<String>, Never> { $archivedSessions.map { Set($0.map(\.id)) }.removeDuplicates().eraseToAnyPublisher() }
-    func isSessionArchived(_ sessionID: String) -> Bool { archivedSessions.contains { $0.id == sessionID } }
 
     let client: any PickyAgentClient
     /// Invoked after the composer installs the delayed-action plugin so the app
@@ -1564,10 +1562,10 @@ final class PickySessionListViewModel: ObservableObject {
         applyManualOrder()
     }
 
-    /// Applies a router-validated v2 membership cutover. This is intentionally
-    /// not fed through the source-free client event reducer: the router owns
-    /// registration, epoch, bootstrap-ID, and partial-completion validation.
-    func applySessionProjectionBootstrapCompletion(removedSessionIDs: Set<String>) {
+    /// Applies a router-validated v2 membership cutover (not fed through the source-free client event reducer: the
+    /// router owns registration, epoch, bootstrap-ID, and partial-completion validation). A removal the Host announced
+    /// has `completesBootstrap` false: the rest of the list is as known, so no seed and no end of the initial load.
+    func applySessionProjectionBootstrapCompletion(removedSessionIDs: Set<String>, completesBootstrap: Bool = true) {
         beginDockStateMutation()
         defer { endDockStateMutation() }
 
@@ -1592,6 +1590,7 @@ final class PickySessionListViewModel: ObservableObject {
         applyManualOrder()
         syncSelectionAfterSessionListChange()
         syncScreenContextTargetAfterSessionListChange()
+        guard completesBootstrap else { return }
         // Membership is authoritative only here, so this is the point where the app can say which sessions its layout
         // copy lacks and hand the copy to a Host that does not hold one yet.
         dockCoordinator.seedIfNeeded()
@@ -1730,6 +1729,7 @@ final class PickySessionListViewModel: ObservableObject {
             applySessionAutoRetry(sessionID: sessionId, retry: retry)
         case .terminalSessionSyncOutcome(let outcome):
             applyTerminalSessionSyncOutcome(outcome)
+        case .sessionProjectionRemoved(let sessionId): applySessionProjectionBootstrapCompletion(removedSessionIDs: [sessionId], completesBootstrap: false)
         case .dockLayoutSnapshot(let snapshot):
             dockCoordinator.apply(snapshot)
         case .pickleFoldersSnapshot(let snapshot):

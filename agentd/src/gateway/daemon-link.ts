@@ -69,6 +69,8 @@ export interface DaemonLinkHandlers {
    * other id (an earlier registration, another subscriber) never reaches the handler.
    */
   onBootstrapComplete?: (frame: DaemonBootstrapCompleteFrame) => void;
+  /** Another client deleted this session for good; the Host keeps the connection and says so. */
+  onSessionRemoved?: (sessionId: string) => void;
   onEvent: (event: DaemonEvent) => void;
   onConnectionChange: (connected: boolean) => void;
 }
@@ -247,6 +249,10 @@ export class DaemonLink {
     }
     if (event.type === "sessionProjectionTransaction") {
       this.handlers.onTransaction(event as DaemonTransactionFrame);
+      return;
+    }
+    if (event.type === "sessionProjectionRemoved") {
+      if (typeof event.sessionId === "string") this.handlers.onSessionRemoved?.(event.sessionId);
       return;
     }
     if (event.type === "sessionProjectionBootstrapComplete") {

@@ -83,21 +83,20 @@ enum PickyHUDDockAlarmLayout {
 
 // MARK: - Shared pieces
 
-/// Amber alarm glyph. It waves and pulses while ringing and rests for a missed alarm.
+/// Amber alarm glyph without a backdrop, like the Pickle status glyphs, so its
+/// sound waves never meet an edge. It pulses while ringing; a missed alarm
+/// rests as an outlined clock.
 struct PickyHUDDockAlarmGlyph: View {
     let isRinging: Bool
     let side: CGFloat
 
     var body: some View {
-        ZStack {
-            Circle().fill(DS.Colors.warning.opacity(isRinging ? 0.22 : 0.10))
-            Image(systemName: isRinging ? "alarm.waves.left.and.right.fill" : "alarm")
-                .font(.system(size: (side * 0.48).rounded(), weight: .semibold)) // design-token-exception: glyph sized to its circle, like the Pickle status glyphs, not the app font scale.
-                .foregroundStyle(DS.Colors.warningText)
-                .pickyRepeatingPulse(isActive: isRinging, dimmedOpacity: 0.45, halfPeriod: 0.7)
-        }
-        .frame(width: side, height: side)
-        .accessibilityHidden(true)
+        Image(systemName: isRinging ? "alarm.waves.left.and.right.fill" : "alarm")
+            .font(.system(size: (side * 0.64).rounded(), weight: .semibold)) // design-token-exception: glyph sized to the status-glyph slot, like the Pickle status glyphs, not the app font scale.
+            .foregroundStyle(DS.Colors.warningText)
+            .pickyRepeatingPulse(isActive: isRinging, dimmedOpacity: 0.45, halfPeriod: 0.7)
+            .frame(height: side)
+            .accessibilityHidden(true)
     }
 }
 
@@ -225,14 +224,36 @@ struct PickyHUDDockAlarmLead<List: View>: View {
                 VStack(spacing: metrics.chromeSpacing) {
                     PickyHUDDockAlarmRow(presentation: presentation, metrics: metrics)
                         .frame(width: crossSize)
-                    Rectangle().fill(DS.Colors.borderSubtle)
-                        .frame(height: metrics.chromeSeparatorThickness)
-                        .padding(.horizontal, DS.Spacing.space2)
+                    PickyHUDDockAlarmSeparator(thickness: metrics.chromeSeparatorThickness)
+                        .frame(width: crossSize)
                     list()
                 }
             }
         } else {
             list()
+        }
+    }
+}
+
+/// The rule under the vertical alarm row, inset the same on both sides of
+/// whatever is visible: the icon lane while the dock rests, the full width once
+/// it expands. A single full-width rule would be clipped to the resting lane
+/// and look cut off on one side.
+struct PickyHUDDockAlarmSeparator: View {
+    let thickness: CGFloat
+    @Environment(\.pickyDockCompactLayout) private var compactLayout
+
+    var body: some View {
+        let rule = Rectangle().fill(DS.Colors.borderSubtle).frame(height: thickness)
+        if let layout = compactLayout, !layout.showsLabels {
+            HStack(spacing: 0) {
+                if !layout.iconOnLeadingEdge { Spacer(minLength: 0) }
+                rule.padding(.horizontal, DS.Spacing.space2)
+                    .frame(width: PickyHUDDockCompactLayout.iconColumnWidth)
+                if layout.iconOnLeadingEdge { Spacer(minLength: 0) }
+            }
+        } else {
+            rule.padding(.horizontal, DS.Spacing.space2)
         }
     }
 }
@@ -259,7 +280,7 @@ struct PickyHUDDockAlarmRow: View {
         PickyHUDDockCompactLanes(layout: layout) {
             PickyHUDDockAlarmGlyph(isRinging: presentation.isRinging, side: metrics.rowGlyphSide + 7)
                 .overlay(alignment: layout.badgeAlignment) {
-                    PickyHUDDockAlarmOthersBadge(count: presentation.othersCount).offset(layout.badgeOffset(7))
+                    PickyHUDDockAlarmOthersBadge(count: presentation.othersCount).offset(layout.badgeOffset(1))
                 }
         } label: {
             ZStack(alignment: .leading) {
@@ -311,7 +332,7 @@ struct PickyHUDDockAlarmCell: View {
     let side: CGFloat
 
     var body: some View {
-        PickyHUDDockAlarmGlyph(isRinging: presentation.isRinging, side: (side * 0.62).rounded())
+        PickyHUDDockAlarmGlyph(isRinging: presentation.isRinging, side: (side * 0.6).rounded())
             .overlay(alignment: PickyHUDDockHorizontalCompactLayout.badgeAlignment) {
                 PickyHUDDockAlarmOthersBadge(count: presentation.othersCount)
                     .offset(PickyHUDDockHorizontalCompactLayout.badgeOffset(6))

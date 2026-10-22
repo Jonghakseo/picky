@@ -323,7 +323,7 @@ flowchart LR
 1. **자리 표.** Host는 세션마다 자리를 안다. primary 세션인지, child 세션이면 child가 실행 중인지, primary가 맡아 두었는지, 넘기는 중인지다. child 세션인지는 child 파일이 있는지로 안다(Host가 시작할 때 훑고, 만들고 지울 때 고친다). 저장 위치가 이미 그 사실을 기록하므로 목록 파일을 따로 두지 않는다. 세대는 지금처럼 레지스트리에 둔다.
 2. **맡아 두기(쓰기 임대).** primary는 실행 중인 child의 세션을 뺀 모든 child 세션을 기억하고 화면에 보고한다. 런타임은 어떤 경로로도 붙이지 않는다. 비동기 제어 조회와 보관이 부르는 `resumeDetached`, 복원의 `resumeReleased`, 일반 resume, 시작할 때의 재부착이 모두 child 세션이면 거절한다. 그 세션의 런타임은 언제나 child 안에만 있다. 쓰기는 쓰기 권한을 가진 쪽만 한다. child가 실행 중이면 child가, 아니면 primary가 갖는다. flat 저장은 2c-2b-1의 저장 위치 규칙이 막는다. 배경 작업(제목 새로 읽기, 예약 추적)도 권한이 없으면 하지 않는다.
 3. **넘기기.** Host 프로세스에 하나뿐인 세션별 상태기가 쓰기 권한을 옮긴다. 런타임이 필요한 명령이 오면 primary에게서 권한을 거둔다. primary는 그 세션의 쓰기 체인을 비운 뒤 쓰기를 멈추고 답하지만, 세션을 잊지 않고 계속 보고한다. 그다음 Host가 child를 띄운다. child가 끝나면(해제, 충돌, Host가 내려가 있던 사이에 끝난 것 모두) Host는 프로세스가 끝난 것을 확인한 뒤 권한을 primary에 돌려준다. primary는 그 세션을 파일에서 다시 읽는다(처음 보는 세션이면 시작할 때와 같은 세션별 적재 과정을 거친다). 실행 중이던 세션이면 지금과 같은 막힘 상태와 안내를 쓰고, 해제가 끝난 보관 세션은 고치지 않는다. 앱과 폰이 같은 세션에 동시에 명령을 보내도 child는 한 번만 띄우고, 붙잡은 명령은 Host에 도착한 순서대로 보낸다. 넘기는 동안 그 세션은 다른 클라이언트의 bootstrap 결과로 화면에서 지워지지 않는다(Host의 세션 표가 넘기는 세션을 고정한다). 권한을 거두고 돌려주는 명령은 Host만 보내고, 클라이언트가 보내면 거절한다.
-4. **명령 종류.** 명령 이름이 아니라 효과로 나눈다. 소유자로 가는 명령 44개와 primary로 가는 세션 명령 9개, `asyncTaskCommand`의 안쪽 종류를 모두 표에 적고, 표에 없는 명령이 생기면 테스트가 실패한다. 오프라인 이름 바꾸기(`renameStoredPickle`)는 권한을 가진 데몬의 이름 바꾸기가 된다.
+4. **명령 종류.** 명령 이름이 아니라 효과로 나눈다. 소유자로 가는 명령 44개와 primary로 가는 세션 명령 9개, `asyncTaskCommand`의 안쪽 종류를 모두 표에 적고, 표에 없는 명령이 생기면 테스트가 실패한다. 오프라인 이름 바꾸기(`renameStoredPickle`)는 권한을 가진 데몬의 이름 바꾸기가 됐고, `renameSession`과 하는 일이 같아져 2c-3에서 지웠다.
    - 런타임: 맡아 둔 세션이면 child를 띄운다. follow-up, steer, 모델·사고 수준·빠른 모드, 대기열, 예약 메시지, 되감기, slash와 자동 완성, 터미널 동기화, 작업 폴더 복구, 복원(`setSessionArchived` false), 비동기 제어 가운데 새 런타임이 필요한 것이 여기 든다.
    - 기록: 쓰기 권한을 가진 데몬으로 가고 child를 띄우지 않는다. 넘기는 중이면 끝날 때까지 붙잡는다. 붙잡지 않는 것은 도구 기록 읽기, 해제 확정 둘뿐이다. 읽음, 알림 설정, 이름 바꾸기, 보관, 도구 기록·diff·git 요약, 스냅샷, 비동기 제어 조회, 삭제가 여기 든다. 맡아 둔 세션에서 런타임을 전제하는 요청은 child를 띄우지 않고 분명한 결과로 끝낸다. 멈출 것이 없는 중단은 성공이고, 이미 취소된 질문의 답은 만료 오류이며, 소유자가 없는 해제 명령은 오류다. `asyncTaskCommand`는 안쪽 명령 종류별로 나눈다.
    - 생성: 새 Pickle의 생성 명령은 그 child가 준비되면 바로 보낸다. 복제는 child를 띄우지 않고 언제나 primary가 세션 파일을 읽어 새 Pickle로 만든다. child의 세션 id는 한 번만 쓸 수 있어서 지금은 실행 중인 child의 Pickle을 복제하면 실패한다.
@@ -430,6 +430,20 @@ flowchart LR
   - 리뷰 P1 둘을 고쳤다. 돌려받을 때 읽을 수 없는 파일을 "지워진 세션"으로 보고 폴더와 백업을 지우던 경로는 격리 사본을 남기게 했다. Host가 권한을 거둔 뒤 child가 뜨기 전에 죽으면 권한이 영영 돌아오지 않던 경로는 위의 조회와 끝없는 재시도로 막았다. 실행 중이 아닌 추적 Pickle을 멈추면 앱이 30초를 기다리다 실패하던 것은, 앱이 런타임이 없으면 멈춤을 보내지 않고 바로 끝내게 했다.
   - 사용자에게 보이는 변화: 지난 실행의 child Pickle에 이어 말하면 primary가 아니라 child가 뜬다. child가 죽으면 권한이 돌아오는 즉시 카드가 막힘과 안내로 바뀐다. child가 떠 있지 않은 Pickle의 예약 메시지는 다음 런타임 명령까지 발화하지 않는다(알려진 한계). 실행 중인 child의 Pickle도 복제할 수 있게 됐다.
   - 검증: primary, Host, 권한 클라이언트 테스트와 실제 프로세스 테스트(지난 실행 세션에 child가 뜸, 기록 명령은 child를 띄우지 않음, 지운 Pickle의 폴더가 사라짐, 앱식 복원이 새 child의 소유자를 읽음, Host를 죽여도 거둔 권한이 돌아옴), 가드마다 대조 실행. agentd `test:ci`(2,755개와 483개), `PickyTests` 전체(3,535개, 멈춤 처리 변경 전)와 그 뒤 라우터 스위트(108개)가 통과했다.
+- 2c-2b-2 실사용 확인 (2026-10-22, 빌드 2343·2345): 재실행 뒤 Pickle 27개 중 19개가 막힘으로 보였다. 모두 끝난 child Pickle이었고, 답과 기록은 남아 있었다. primary는 시작할 때 추적 세션을 일단 막힘으로 바꾸고 런타임을 다시 붙여 되돌렸는데, 2c-2b-2가 child 세션에 런타임 붙이기를 막자 되돌릴 쪽이 없어졌다. 작업이 실제로 끊긴 경우에만 막힘으로 표시하게 고쳤다(`03f8b1ffb`). 빌드 2345에서 막힘 0개를 확인했다.
+  - Host가 다시 띄운 child에 보낸 첫 메시지가 "Async input admission is fenced"로 거절됐다. child는 준비를 알린 뒤 시작 시 입력 재개를 뒤에서 돌리는데, Host는 준비 직후(42~316 ms) 메시지를 넘긴다. 입력이 데몬 자신의 재개 작업을 기다리게 했다(`e90acb129`, 재시작 뒤 실사용 확인 전).
+  - Pickle 셸에서 돌린 `test:ci`에서 실제 프로세스 테스트 8개가 실패했다. Host가 자기를 띄운 셸의 `PICKY_AGENTD_MODE=child`를 primary에 그대로 넘겼다. 이제 Host가 primary의 역할을 직접 정한다(`8cc907a0c`). Mac 앱이 아닌 셸이 Host를 띄울 때도 필요한 일이다.
+  - 셋 모두 지운 코드나 다른 쪽이 우연히 덮어 주던 가정에서 나왔다(primary의 런타임 다시 붙이기, primary가 시작할 때 미리 입력을 열어 두던 순서, 앱의 환경 정리). 2c-3 명세의 반대 검토에 이 유형을 먼저 찾게 했다.
+- 2c-3 (`558fbee49`~`884d19ec1`, 커밋 8개): Swift에 남은 child 상태를 지웠다. 읽기 전용 조사로 남은 조각을 분류하고, 반대 검토를 거친 명세로 진행했다. 반대 검토가 막는 결함 둘을 찾았다(아래 풀과 `childGeneration` 항목).
+  - 이름 바꾸기 경로가 하나다. 앱은 언제나 `renameSession`(`--self`면 caller context 포함)을 Host로 보내고, Host는 쓰기 권한을 가진 데몬에 넘기며, 그 데몬이 live 경로와 저장 경로를 고른다. 앱의 child 판정(`liveChildClient`, `isChildOwnedSession`, `requireNoChildRuntime`, 프로세스 종료 대기)과 `renameStoredPickle` 명령을 지웠다. 세션 작업 게이트와 결과를 모르는 이름 바꾸기의 잠금(위험 4)은 모든 이름 바꾸기에 그대로 두고, 작업 이름만 `offlineRename`에서 `rename`으로 바꿨다. 복원·해제·삭제 중 거절(`blocksInput`)은 child 상태가 아니라 비동기 제어 규칙이라 남겼다.
+  - 그 전에, child가 런타임 없이 자기 세션의 이름을 바꾸면 파일을 기준으로 메모리를 덮어쓰던 문제를 고쳤다(`b8c06d055`).
+  - `releaseChild`는 언제나 풀을 거쳐 Host에 묻는다. 전에는 앱이 이번 실행에서 띄우지 않은 child(예: 지난 실행 Pickle에 Host가 다시 띄운 child)에는 보관·삭제 때 해제를 요청하지 않았다.
+  - 플러그인 재로드는 Host가 알려 준 데몬 수를 받은 뒤에만 끝난다(`4c42bc841`). 라우터가 풀 기록으로 세던 수(`broadcastTargetCount`)는 지웠다.
+  - 풀에는 앱이 직접 띄우는 child(수동 Pickle, 핸드오프)의 기록만 남았다. 죽은 child를 지우는 처리와 Host 재연결 뒤 대조는 남겼다. 처음 명세는 이것까지 지워, 그 세션에 다시 띄우기가 앱을 끌 때까지 `duplicateSessionId`로 막힐 뻔했다. 풀의 `activeChildSessionIds`와 `PickyChildDaemonExit`의 종료 코드 필드는 이제 테스트만 읽는다. 풀은 생성이 Host로 가는 2f에서 함께 지운다. 라우터는 Host 연결 하나를 감싼 클라이언트로 남았다(940줄). 2단계 종료 기준의 "풀·라우터가 빠진다"는 2f 뒤에 다시 본다.
+  - `childGeneration`을 지웠다. 이 값은 해제 근거(`asyncControl.releasePrepared`)와 비동기 제어 기록(`asyncControlJournal`)에 저장되어 있어, 읽을 때 마이그레이션으로 벗긴다. 실제 세션 파일 36개 중 해제 근거에 6개, 기록에 7개가 있었다. 처음 명세는 해제 근거만 벗겨 7개가 다음 실행 때 격리될 뻔했다. 디스크의 세션 파일을 읽는 모든 경로를 같은 마이그레이션 함수로 모았다. Hub 통계는 마이그레이션 없이 읽고 있었다(`ab452921e`). 실제 세션 폴더의 사본에서 36개를 모두 읽었고 새 격리 파일은 없었다. 구버전 앱은 새 파일을 읽지 못한다(downgrade는 보장하지 않는다).
+  - 사용자에게 보이는 변화: CLI의 작업 중 오류가 `(offlineRename)` 대신 `(rename)`으로 나온다. `--self` 이름 바꾸기도 같은 세션의 생성·삭제·미확정 이름 바꾸기 중에는 `sessionOperationBusy`를 받는다. 비동기 복원·해제·삭제 중에도 `picky whoami`가 거절되지 않는다. 지난 실행 Pickle의 child도 보관·삭제 때 끝난다.
+  - 알려진 한계: child가 뜨는 중에 온 이름 바꾸기는 Host가 최대 40초 붙잡는다. 앱은 4초 뒤 결과 미확정으로 보고하고, Host가 답할 때까지 그 세션의 생성·삭제·이름 바꾸기를 막는다. 느린 child 시작은 실측하지 않았다. child 폴더의 세션 파일은 다음 저장 전까지 읽을 때마다 메모리에서만 벗긴다.
+  - 검증: 새 테스트는 모두 변경 전 코드에서 실패했다. agentd `test:ci`(2,764개와 483개), `PickyTests` 전체(3,535개), 실제 Host 통합 테스트, 아키텍처 가드가 통과했다. 라우터 줄 수 상한은 999에서 941로 낮췄다. 커밋 리뷰는 막는 결함 없이 지운 확인을 전제로 쓴 주석 하나를 고치게 했다.
 - 중간 회고 (2026-10-21, 2d-2a 뒤): 방향은 맞다. Swift가 아닌 클라이언트인 폰 PWA가 이미 Host 연결 지점 하나만 쓰고, 사용자가 실제 폰에서 Pickle 생성과 메시지를 확인했다. Host는 Swift 없이 Node만으로도 뜬다(개발 하네스, 테스트). 동작 계약은 언어에 묶이지 않은 시나리오로 Swift와 TS 양쪽에서 돈다. 커밋 전 리뷰와 실사용 확인이 매번 실제 버그를 찾았다. 하지만 2단계 종료 기준 4개 가운데 충족한 것은 아직 없다. 지금까지는 거의 더하기였다. 2단계 커밋 13개에서 Swift 앱 코드가 752줄 늘었고, 지울 Swift 파일은 줄지 않았으며, 되묻기 기준선(7·7·11)도 그대로다. 그래서 다음을 정했다.
   - 이 절의 2d 설명이 풀과 라우터까지 2d에서 지운다고 적었는데, 2d-2b-2의 실제 설계는 child 재생성 판단과 해제 승인을 2c까지 Swift에 둔다. 2d는 원장과 child 직접 연결을 지우고, 풀과 라우터의 child 로직은 2c에서 Host로 옮기며 지우도록 6.5를 고쳤다. 2d-2b-2에서 재생성까지 옮기면 가장 위험한 변경이 더 커진다(사용자 결정).
   - 2d를 마치면 push하고 베타로 내서 하루 쓴 뒤 2c로 넘어간다. 2d-2b-2는 앱의 주 연결을 바꾸는데, 2단계 커밋이 그때까지 사용자에게 하나도 나가지 않기 때문이다(사용자 결정).
@@ -438,18 +452,18 @@ flowchart LR
   - Host는 `ps`, SIGTERM/SIGKILL, fd 3 파이프를 쓴다. 다른 OS에서 돌아야 하는 부품인데, Linux 컨테이너 확인(4.3)은 Host가 생기기 전에 마지막으로 돌렸다. 2d-2b-1 뒤에 Host를 포함해 다시 돌리고, Windows 항목은 7절에 적었다.
   - 하위 단계마다 줄이거나 지울 Swift 파일의 줄 수를 아래 표에 적는다. 2d-2b-2 뒤에도 Swift가 줄지 않으면 Host가 기존 코드를 대신한 것이 아니라 얹힌 것이므로 설계를 다시 본다.
 
-  | Swift 파일 | 기준 `df0e75f9d` | 2d-2a `16e252a7c` | 2d-2b-2 `e0897d269` | 줄이는 하위 단계 |
-  |---|---|---|---|---|
-  | `PickyAgentClientRouter.swift` | 1,285 | 1,286 | 1,218 | 2d, 2c |
-  | `PickyAgentDaemonPool.swift` | 451 | 588 | 593 | 2c |
-  | `Sessions/Projection/PickyProjectionOwnershipLedger.swift` | 201 | 201 | 삭제 | 2d |
-  | `Sessions/PickyCliSessionCoordinator.swift` | 576 | 576 | 577 | 2f |
-  | `PickyCompletionNotificationCoordinator.swift` | 103 | 103 | 103 | 2g |
-  | 합계 | 2,616 | 2,754 | 2,491 | |
-  | Host 연결용 새 파일(`PickyHostClient`, `PickyHostChildSpawner`, `PickyHostProtocol`) | 0 | 627 | 627 | |
-  | 원장 대신 남은 `Sessions/Projection/PickyProjectionBootstrapTracker.swift` | 0 | 0 | 91 | |
+  | Swift 파일 | 기준 `df0e75f9d` | 2d-2a `16e252a7c` | 2d-2b-2 `e0897d269` | 2c-3 전 `e90acb129` | 2c-3 `884d19ec1` | 줄이는 하위 단계 |
+  |---|---|---|---|---|---|---|
+  | `PickyAgentClientRouter.swift` | 1,285 | 1,286 | 1,218 | 998 | 940 | 2d, 2c |
+  | `PickyAgentDaemonPool.swift` | 451 | 588 | 593 | 508 | 414 | 2c, 2f |
+  | `Sessions/Projection/PickyProjectionOwnershipLedger.swift` | 201 | 201 | 삭제 | 삭제 | 삭제 | 2d |
+  | `Sessions/PickyCliSessionCoordinator.swift` | 576 | 576 | 577 | 585 | 520 | 2c, 2f |
+  | `PickyCompletionNotificationCoordinator.swift` | 103 | 103 | 103 | 103 | 103 | 2g |
+  | 합계 | 2,616 | 2,754 | 2,491 | 2,194 | 1,977 | |
+  | Host 연결용 새 파일(`PickyHostClient`, `PickyHostChildSpawner`, `PickyHostProtocol`) | 0 | 627 | 627 | 627 | 627 | |
+  | 원장 대신 남은 `Sessions/Projection/PickyProjectionBootstrapTracker.swift` | 0 | 0 | 91 | 91 | 91 | |
 
-  같은 기간 Host(`agentd/src/host`, 테스트 제외)는 2d-2a에서 2,604줄, 2d-2b-2에서 2,641줄이 됐다.
+  같은 기간 Host(`agentd/src/host`, 테스트 제외)는 2d-2a에서 2,604줄, 2d-2b-2에서 2,641줄, 2c-3 전에 3,900줄, 2c-3에서 3,897줄이 됐다. 기준과 비교해 Swift 다섯 파일은 639줄(24%) 줄었고, 2c에서 Host는 1,256줄 늘었다. 늘어난 코드는 대부분 child 수명주기 상태기(`child-lifecycle.ts`), 쓰기 임대, child가 세션을 보고할 때까지 명령을 붙잡는 처리다. 앱에 없던 보장이라 Swift에서 옮긴 양보다 많고, 다른 셸은 이것을 다시 만들지 않고 Host에서 얻는다.
 
 ### 6.8 2단계에서 하지 않는 것
 

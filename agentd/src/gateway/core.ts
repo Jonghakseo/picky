@@ -19,10 +19,11 @@ import { UploadStore } from "./uploads.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { buildRoomList, type RoomListResult } from "./rooms.js";
+import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
 import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
-import type { PickyAgentSession } from "../protocol.js";
+import type { PickyAgentSession, PickySessionProjectionMutation } from "../protocol.js";
 import type { RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { CommandContext } from "./command-executor.js";
@@ -427,9 +428,11 @@ export class GatewayCore {
           if (client.openRooms.has(sessionId)) this.sendSessionSnapshot(client, sessionId);
         }
       },
-      onSessionTransaction: (frame: { sessionId: string; epoch: string; baseRevision: number; revision: number; mutations: unknown[] }) => {
+      onSessionTransaction: (frame: { sessionId: string; epoch: string; baseRevision: number; revision: number; mutations: PickySessionProjectionMutation[] }) => {
+        let mutations: PickySessionProjectionMutation[] | undefined;
         for (const client of this.clients) {
           if (!client.openRooms.has(frame.sessionId)) continue;
+          mutations ??= remoteTransactionMutations(frame.mutations);
           // Field by field, not a spread: the daemon frame carries its own
           // `type` (`sessionProjectionTransaction`), which would overwrite the
           // remote message type and leave the phone unable to apply the diff.
@@ -439,7 +442,7 @@ export class GatewayCore {
             epoch: frame.epoch,
             baseRevision: frame.baseRevision,
             revision: frame.revision,
-            mutations: frame.mutations,
+            mutations,
           } as RemoteServerMessage);
         }
       },
@@ -499,8 +502,8 @@ export class GatewayCore {
       epoch: entry.epoch,
       revision: entry.revision,
       complete: entry.complete,
-      omittedFields: [],
-      projection,
+      omittedFields: [...REMOTE_OMITTED_FIELDS],
+      projection: remoteSnapshotProjection(projection),
     });
   }
 }

@@ -108,6 +108,9 @@ export class SessionSupervisor extends EventEmitter {
     ], timeoutMs);
   }
 
+  /** True only in the child daemon that owns this session: it alone approves and commits the session's runtime release. */
+  releasesRuntime(sessionId: string): boolean { return this.options.childSessionId === sessionId; }
+
   /**
    * Child daemons: the last step of releasing an archived tracked Pickle. `beginReleaseCommit` checks the approval
    * this process issued and fences the session in one synchronous turn; after that nothing starts work for the

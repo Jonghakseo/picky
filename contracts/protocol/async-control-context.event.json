@@ -4,6 +4,7 @@
   "timestamp": "2026-09-25T12:00:00Z",
   "type": "asyncControlContext",
   "requiresArchiveChoice": false,
+  "releasesRuntime": true,
   "requestId": "client-context-1",
   "sessionId": "pickle-1",
   "daemonInstanceId": "daemon-1",

@@ -2834,7 +2834,7 @@ private func asyncControlContext(requestID: String, sessionID: String = "tracked
     .init(requestId: requestID, sessionId: sessionID, daemonInstanceId: "daemon", runtimeInstanceId: "runtime",
           workRevision: 4, controlGeneration: 1, admissionState: .open, tracking: ready ? .ready : .reconciling,
           expectedProviders: ["subagent", "bash-async"], readyProviders: ready ? ["subagent", "bash-async"] : [],
-          archiveIntentId: "archive")
+          releasesRuntime: true, archiveIntentId: "archive")
 }
 
 private func asyncControlResult(_ command: PickyAsyncTaskCommand, outcome: PickyAsyncOperationOutcome = .settled) -> PickyAsyncTaskCommandResult {
@@ -2981,6 +2981,32 @@ extension PickyAgentClientRouterTests {
         // Nothing runs without a runtime, so the child is released without an owner approval.
         #expect(try await control.releaseArchivedAsyncSession(sessionID: "tracked"))
         #expect(!primary.sentCommands.contains { $0.command?.type == .prepareRuntimeRelease })
+    }
+
+    /// Regression (2c-1, seen on build 2367): archiving a tracked Pickle the primary runs left a release pending, because
+    /// the app asked the primary to prepare and commit a release that only a child commits. The pending release then
+    /// refused input and renames until a restore or a relaunch. The primary says it does not release, so nothing is sent.
+    @Test func archivingATrackedPickleThePrimaryRunsReleasesNothingAndLeavesNoPendingRelease() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let pool = PickyAgentDaemonPool(configuration: .init(appSupportRoot: FileManager.default.temporaryDirectory))
+        let router = PickyAgentClientRouter(primaryClient: primary, pool: pool)
+        defer { router.disconnect() }
+        await router.connect()
+        let control = try #require(router.asyncTaskControl)
+        primary.onSendInject = { envelope in
+            guard envelope.type == .getAsyncControlContext else { return }
+            var context = asyncControlContext(requestID: envelope.id)
+            context.releasesRuntime = false
+            primary.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
+        }
+
+        // True stops the HUD from asking again on every projection update of the archived card.
+        #expect(try await control.releaseArchivedAsyncSession(sessionID: "tracked"))
+
+        #expect(!primary.sentCommands.contains { $0.command?.type == .prepareRuntimeRelease })
+        #expect(!primary.sentCommands.contains { $0.type == .commitRuntimeRelease })
+        try await router.send(PickyCommandEnvelope(type: .followUp, sessionId: "tracked", text: "still accepted"))
+        #expect(primary.sentCommands.contains { $0.type == .followUp })
     }
 
     @Test func incompleteAsyncCoverageOffersRetainedArchiveAndMovesDockOnlyAfterSettlement() async throws {

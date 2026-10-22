@@ -25,6 +25,12 @@ struct ProtocolContractTests {
         #expect(context.requestId == contextCommand.id)
         #expect(context.hasCompleteCoverage)
         #expect(context.requiresArchiveChoice == false)
+        #expect(context.releasesRuntime == true)
+        #expect(!context.runtimeReleaseIsNotHere)
+        let primaryEvent = try decoder.decode(PickyEventEnvelope.self, from: data("async-control-context-primary.event.json"))
+        guard case .asyncControlContext(let primaryContext) = primaryEvent.event else { Issue.record("Missing primary context decoder"); return }
+        #expect(primaryContext.releasesRuntime == false)
+        #expect(primaryContext.runtimeReleaseIsNotHere)
         let resultEvent = try decoder.decode(PickyEventEnvelope.self, from: data("async-task-command-result.event.json"))
         guard case .asyncTaskCommandResult(let result) = resultEvent.event else { Issue.record("Missing nested result decoder"); return }
         #expect(result.requestId == nested.requestId)

@@ -299,6 +299,15 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
                 router.releaseChild(sessionId: sessionID)
                 return true
             }
+            // A Pickle the primary runs has no child to release, and the primary rejects a release commit (only
+            // the child that owns a session commits it). Before 2c-1 the pool found no child here and the app sent
+            // nothing; sending prepare and commit would leave a release the primary never settles, and a pending
+            // release refuses renames. Nothing is left to release, so this counts as released and the HUD stops asking.
+            if context.runtimeReleaseIsNotHere {
+                guard !asyncControlState.restoring.contains(sessionID), asyncControlState.deletions[sessionID] == nil,
+                      generation == asyncControlState.intentGenerations[sessionID, default: 0] else { return false }
+                return true
+            }
             guard context.hasCompleteCoverage, let intent = context.archiveIntentId,
                   generation == asyncControlState.intentGenerations[sessionID, default: 0] else {
                 throw PickyAsyncControlError.unsupported

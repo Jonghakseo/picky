@@ -65,6 +65,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
 
     // Archive the tracked Pickle and have the child approve its own release, as the app does.
     const owner = await client.asyncContext();
+    expect(owner.releasesRuntime).toBe(true); // the app releases a runtime only when its owner says it does
     const prepared = await client.asyncCommand(owner, "prepareSessionArchive", { archiveIntentId: "intent-1" });
     const archived = await client.asyncCommand(await client.asyncContext(), "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "continue" });
     expect(archived.outcome).toBe("settled");
@@ -146,7 +147,7 @@ function launchOptions() {
   return { piCodingAgentDir: join(supportDir, "pi-agent"), archivedPickleAutoDelete: false };
 }
 
-interface AsyncOwner { daemonInstanceId: string; runtimeInstanceId: string; workRevision: number; controlGeneration: number }
+interface AsyncOwner { releasesRuntime?: boolean; daemonInstanceId: string; runtimeInstanceId: string; workRevision: number; controlGeneration: number }
 
 /** A WebSocket peer that records every frame it receives. */
 class Peer {

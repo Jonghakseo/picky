@@ -49,10 +49,9 @@ struct PickyHubMcpServersTests {
 
     // MARK: - Managing servers through agentd
 
-    @Test func changingScopeUpdatesTheServerAndAsksForAPluginReload() async {
+    @Test func changingScopeUpdatesTheServer() async {
         let client = McpServerFakeClient(servers: [Self.server(name: "sentry", scope: .all)])
-        var reloadRequests = 0
-        let model = PickyHubMcpServersViewModel(client: client, onSessionConfigChanged: { reloadRequests += 1 })
+        let model = PickyHubMcpServersViewModel(client: client)
         await model.refresh()
 
         await model.setScope(.main, for: model.servers[0])
@@ -63,27 +62,58 @@ struct PickyHubMcpServersTests {
         #expect(update?.pickyScope == .main)
         #expect(update?.enabled == nil)
         #expect(model.servers.map(\.pickyScope) == [.main])
-        #expect(reloadRequests == 1)
         #expect(model.feedback == nil)
     }
 
-    @Test func rejectedAddKeepsTheDialogErrorAndDoesNotAskForReload() async {
+    @Test func serverAddedOutsideTheHubAppearsWithoutARefresh() async throws {
+        let client = McpServerFakeClient(servers: [Self.server(name: "sentry", scope: .all)])
+        let model = PickyHubMcpServersViewModel(client: client)
+        await model.refresh()
+
+        // `picky mcp-add`, an editor, or `pi mcp add` changed mcp.json; the daemon announces it.
+        client.servers.append(Self.server(name: "context7", scope: .all))
+        client.announceConfigChange()
+
+        try await waitUntil { model.servers.map(\.name) == ["sentry", "context7"] }
+    }
+
+    @Test func configChangeBeforeTheFirstLoadLeavesLoadingToThePage() async throws {
+        let client = McpServerFakeClient(servers: [])
+        let model = PickyHubMcpServersViewModel(client: client)
+
+        client.announceConfigChange()
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(client.sent.isEmpty)
+        #expect(model.hasLoaded == false)
+    }
+
+    @Test func rejectedAddKeepsTheDialogError() async {
         let client = McpServerFakeClient(servers: [])
         client.rejectAdd = ("duplicate", "MCP server \"sentry\" already exists")
-        var reloadRequests = 0
-        let model = PickyHubMcpServersViewModel(client: client, onSessionConfigChanged: { reloadRequests += 1 })
+        let model = PickyHubMcpServersViewModel(client: client)
 
         let error = await model.add([PickyMcpServerDraft(name: "sentry", configJson: #"{"url":"https://mcp.sentry.dev/mcp"}"#)], scope: .main)
 
         #expect(error == L10n.t("hub.mcp.add.error.duplicate", "sentry"))
         #expect(client.sent.map(\.type) == [.addMcpServer])
         #expect(client.sent.first?.pickyScope == .main)
-        #expect(reloadRequests == 0)
     }
 
     @Test func decodesPiConnectionStatesIncludingFutureOnes() {
         #expect(Self.server(name: "a", scope: .all, state: "needs-auth").state == .needsAuth)
         #expect(Self.server(name: "a", scope: .all, state: "rate-limited").state == .failed)
+    }
+
+    private func waitUntil(timeoutMs: Int = 2_000, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1_000)
+        while !condition() {
+            if Date() > deadline {
+                Issue.record("Timed out waiting for condition")
+                return
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
     }
 
     private static func server(name: String, scope: PickyMcpScope, state: String = "connected") -> PickyMcpServer {
@@ -99,7 +129,7 @@ struct PickyHubMcpServersTests {
 private final class McpServerFakeClient: PickyAgentClient {
     private(set) var sent: [PickyCommandEnvelope] = []
     var rejectAdd: (code: String, message: String)?
-    private let servers: [PickyMcpServer]
+    var servers: [PickyMcpServer]
     private var continuations: [AsyncStream<PickyClientEvent>.Continuation] = []
 
     init(servers: [PickyMcpServer]) {
@@ -127,6 +157,14 @@ private final class McpServerFakeClient: PickyAgentClient {
         default:
             event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .update, name: command.name ?? "", ok: true, errorCode: nil, errorMessage: nil))
         }
+        yield(event)
+    }
+
+    func announceConfigChange() {
+        yield(.mcpServersChanged)
+    }
+
+    private func yield(_ event: PickyEvent) {
         let envelope = PickyEventEnvelope(id: UUID().uuidString, protocolVersion: pickyAgentProtocolVersion, timestamp: Date(), event: event)
         for continuation in continuations { continuation.yield(.protocolEvent(envelope)) }
     }

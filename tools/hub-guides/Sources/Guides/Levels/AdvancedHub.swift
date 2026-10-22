@@ -115,7 +115,7 @@ enum AdvHub {
     /// while the synchronous layer pass holds the main thread. So the first stored property (the
     /// `@Published servers`) is replaced in place. The checks below fail loudly when the model changes.
     static func loadedModel(_ servers: [PickyMcpServer]) throws -> PickyHubMcpServersViewModel {
-        let model = PickyHubMcpServersViewModel(client: AdvMcpClient(servers: servers), onSessionConfigChanged: {})
+        let model = PickyHubMcpServersViewModel(client: AdvMcpClient(servers: servers))
         guard let first = Mirror(reflecting: model).children.first, first.label == "_servers",
               first.value is Published<[PickyMcpServer]> else {
             throw StageError.bitmap("PickyHubMcpServersViewModel no longer starts with @Published servers")

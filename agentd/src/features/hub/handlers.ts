@@ -54,12 +54,18 @@ export interface HubFeatureContext {
   mcpServers: McpServerAdminPort;
   statistics: Pick<HubStatisticsBroker, "sendSnapshot" | "configure">;
   send: (socket: WebSocket, event: EventPayload) => void;
+  /**
+   * Called after a successful change to `mcp.json` and before the reply, so the change is
+   * announced (`mcpServersChanged`) without waiting for the file system watcher.
+   */
+  mcpConfigWritten?: () => void;
 }
 
 export function hubCommandHandlers(ctx: HubFeatureContext): CommandHandlersFor<HubCommandType> {
   const runMcpOperation = async (requestId: string, operation: McpServerOperation, name: string, run: () => Promise<void>) => {
     try {
       await run();
+      if (operation === "add" || operation === "update" || operation === "remove") ctx.mcpConfigWritten?.();
       ctx.send(ctx.socket, { type: "mcpServerOperationCompleted", requestId, operation, name, ok: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -636,6 +636,8 @@ private extension PickyEventEnvelope {
             return "type=memoryOperationCompleted id=\(id) command=\(result.commandId) operation=\(result.operation.rawValue) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
         case .mcpServerList(let result):
             return "type=mcpServerList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) servers=\(result.servers.count) configErrors=\(result.configErrors.count)"
+        case .mcpServersChanged:
+            return "type=mcpServersChanged id=\(id)"
         case .mcpServerOperationCompleted(let result):
             return "type=mcpServerOperationCompleted id=\(id) request=\(result.requestId) operation=\(result.operation.rawValue) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
         case .pluginResourceList(let result):

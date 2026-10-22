@@ -2,9 +2,13 @@
 //  PickyHubMcpServersViewModel.swift
 //  Picky
 //
-//  State for the MCP servers section of the Hub Plugins page. Changes that
-//  alter which servers sessions connect to mark the plugin reload banner, the
-//  same way plugin installs do; sign-in applies on the next turn without one.
+//  State for the MCP servers section of the Hub Plugins page. The primary
+//  daemon announces every change to Pi's mcp.json (`mcpServersChanged`),
+//  whether it came from this page, `picky mcp-add`, or an edit outside Picky.
+//  The list refreshes on that announcement, and the plugin reload controller
+//  applies the same announcement to running sessions, so this page neither
+//  reloads sessions itself nor refreshes after its own edits. Sign-in does not
+//  touch mcp.json and refreshes here directly.
 //
 
 import Combine
@@ -29,12 +33,29 @@ final class PickyHubMcpServersViewModel: ObservableObject {
     @Published var feedback: Feedback?
 
     private let client: any PickyAgentClient
-    private let onSessionConfigChanged: () -> Void
     private var refreshGeneration = 0
+    private var eventTask: Task<Void, Never>?
 
-    init(client: any PickyAgentClient, onSessionConfigChanged: @escaping () -> Void) {
+    init(client: any PickyAgentClient) {
         self.client = client
-        self.onSessionConfigChanged = onSessionConfigChanged
+        let stream = client.events
+        eventTask = Task { [weak self] in
+            for await event in stream {
+                guard case .protocolEvent(let envelope) = event, case .mcpServersChanged = envelope.event else { continue }
+                self?.configChanged()
+            }
+        }
+    }
+
+    deinit {
+        eventTask?.cancel()
+    }
+
+    /// Before the first load the page's own `.task` loads the list. A later
+    /// refresh supersedes an earlier one, so overlapping changes publish once.
+    private func configChanged() {
+        guard hasLoaded else { return }
+        Task { await refresh() }
     }
 
     func refresh() async {
@@ -59,22 +80,12 @@ final class PickyHubMcpServersViewModel: ObservableObject {
 
     /// Adds every draft. Returns the first failure's message, or nil when all were added.
     func add(_ drafts: [PickyMcpServerDraft], scope: PickyMcpScope) async -> String? {
-        var added = 0
-        var failure: String?
         for draft in drafts {
-            switch await PickyMcpServerClient.add(name: draft.name, configJson: draft.configJson, scope: scope, client: client) {
-            case .success:
-                added += 1
-            case .failure(let error):
-                failure = Self.addMessage(for: error, name: draft.name)
+            if case .failure(let error) = await PickyMcpServerClient.add(name: draft.name, configJson: draft.configJson, scope: scope, client: client) {
+                return Self.addMessage(for: error, name: draft.name)
             }
-            if failure != nil { break }
         }
-        if added > 0 {
-            onSessionConfigChanged()
-            await refresh()
-        }
-        return failure
+        return nil
     }
 
     func setScope(_ scope: PickyMcpScope, for server: PickyMcpServer) async {
@@ -91,7 +102,6 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         await change(server) {
             await PickyMcpServerClient.update(name: server.name, enabled: enabled, client: self.client)
         } onSuccess: {}
-        await refresh()
     }
 
     func remove(_ server: PickyMcpServer) async {
@@ -133,7 +143,7 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         await refresh()
     }
 
-    /// Runs a config change. Success marks sessions as needing a plugin reload.
+    /// Runs a config change. The daemon's `mcpServersChanged` refreshes the list and reloads sessions.
     private func change(
         _ server: PickyMcpServer,
         run: () async -> Result<Void, PickyMcpServerClient.Failure>,
@@ -146,7 +156,6 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         switch result {
         case .success:
             onSuccess()
-            onSessionConfigChanged()
         case .failure(let failure):
             feedback = Feedback(message: L10n.t("hub.mcp.error.operation", server.name, Self.message(for: failure)), isError: true)
         }

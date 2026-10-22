@@ -498,7 +498,7 @@ enum PickyEvent: Equatable {
     case packageConflicts(PickyPackageConflictsEvent)
     case packageOperationProgress(PickyPackageOperationProgressEvent)
     case packageOperationCompleted(PickyPackageOperationCompletedEvent)
-    case mcpServerList(PickyMcpServerListEvent)
+    case mcpServerList(PickyMcpServerListEvent), mcpServersChanged
     case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent), memoryList(PickyMemoryListEvent), memoryOperationCompleted(PickyMemoryOperationCompletedEvent)
     case pluginResourceList(PickyPluginResourceListEvent)
     case pluginResourceOperationCompleted(PickyPluginResourceOperationCompletedEvent)
@@ -675,8 +675,8 @@ enum PickyEvent: Equatable {
         case "packageOperationCompleted":
             return .packageOperationCompleted(try PickyPackageOperationCompletedEvent(from: decoder))
         case "mcpServerList": return .mcpServerList(try PickyMcpServerListEvent(from: decoder))
-        case "mcpServerOperationCompleted":
-            return .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
+        case "mcpServersChanged": return .mcpServersChanged
+        case "mcpServerOperationCompleted": return .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
         case "memoryList", "memoryOperationCompleted": return try Self.decodeMemoryEvent(type: type, decoder: decoder)
         case "pluginResourceList":
             return .pluginResourceList(try PickyPluginResourceListEvent(from: decoder))

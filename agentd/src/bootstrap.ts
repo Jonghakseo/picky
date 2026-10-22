@@ -335,6 +335,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     // connection token is published to the Settings client.
     edgeTTS: config.mode === "primary" ? new EdgeTTSService() : undefined,
     piOAuth: config.mode === "primary" ? new PiOAuthService() : undefined,
+    watchMcpConfig: config.mode === "primary",
     hubStatistics,
     pickleClassifier,
     usageLimits: createUsageLimitsService(config),

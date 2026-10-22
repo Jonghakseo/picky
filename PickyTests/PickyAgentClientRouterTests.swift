@@ -938,7 +938,7 @@ struct PickyAgentClientRouterTests {
         #expect(registrations.first?.profile == .desktop)
     }
 
-    @Test func handlesPrimaryPickleHandoffRequestBySpawningChildAndCompletingPrimaryRequest() async throws {
+    @Test func handlesPrimaryPickleHandoffRequestByNamingThePickleForTheHostAndCompletingPrimaryRequest() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let agentd = root.appendingPathComponent("agentd", isDirectory: true)
         try makeStubAgentdPackage(at: agentd)
@@ -965,14 +965,13 @@ struct PickyAgentClientRouterTests {
         try await waitUntil {
             primary.sentCommands.contains { $0.type == .registerAppCapabilities && $0.capabilities?.contains("sessionProjectionV2") == true }
         }
-        async let runner = poolFactory.waitForRunner(sessionId: "pickle-handoff")
         primary.emit(.protocolEvent(try makePickleHandoffRequestEvent()))
-        _ = try await runner
-        poolFactory.emitReady(for: "pickle-handoff")
         try await waitUntil { primary.sentCommands.contains(where: { $0.type == .createPickleFromHandoff }) }
         try await Task.sleep(nanoseconds: 50_000_000)
         #expect(!primary.sentCommands.contains(where: { $0.type == .completePickleHandoff }))
 
+        // The app spawns nothing: the command names the Pickle, and the Host starts the daemon that runs it.
+        #expect(poolFactory.allRunners.isEmpty)
         let childCommand = try #require(primary.sentCommands.first { $0.type == .createPickleFromHandoff })
         #expect(childCommand.sessionId == "pickle-handoff")
         #expect(childCommand.context?.id == "context-handoff")
@@ -1030,10 +1029,7 @@ struct PickyAgentClientRouterTests {
         try await waitUntil {
             primary.sentCommands.contains { $0.type == .registerAppCapabilities && $0.capabilities?.contains("sessionProjectionV2") == true }
         }
-        async let runner = poolFactory.waitForRunner(sessionId: "pickle-blank")
         primary.emit(.protocolEvent(try makePickleHandoffRequestEvent(empty: true)))
-        _ = try await runner
-        poolFactory.emitReady(for: "pickle-blank")
         try await waitUntil { primary.sentCommands.contains(where: { $0.type == .createEmptyPickleSession }) }
 
         let childCommands = primary.sentCommands

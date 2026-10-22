@@ -58,6 +58,7 @@ const NESTED_SESSION_IDS_NOT_ROUTING: Array<{ type: string; prefix: string; why:
   { type: "completePickleBridgeRequest", prefix: "sessions[].", why: "reply payload to a primary request, routed by requestId" },
   { type: "completePickleBridgeRequest", prefix: "session.", why: "reply payload to a primary request, routed by requestId" },
   { type: "completePickleBridgeRequest", prefix: "groups[].", why: "reply payload to a primary request, routed by requestId" },
+  { type: "completePickleCreation", prefix: "session.", why: "the session the Host's client link reports for a Pickle it created: reply payload to a primary request, sent on that link's own connection and never relayed" },
   { type: "publishDebugTrace", prefix: "records[].", why: "trace records the app publishes into the primary's ring; they are data, not a target" },
 ];
 
@@ -99,10 +100,10 @@ describe("command routing table", () => {
   });
 
   it("sends the CLI-entry commands and the completion delivery to the primary, and a session's own commands to its owner", () => {
-    for (const type of ["notifyMainOfPickleCompletion", "controlPickle", "setPickleArchived", "deletePickle", "getPickle", "setPickleNotifications", "renamePickle", "duplicatePickleSession", "completePickleHandoff", "lendSessionLease", "returnSessionLease"]) {
+    for (const type of ["notifyMainOfPickleCompletion", "controlPickle", "setPickleArchived", "deletePickle", "getPickle", "setPickleNotifications", "renamePickle", "completePickleHandoff", "lendSessionLease", "returnSessionLease"]) {
       expect(routesToPrimary(type), type).toBe(true);
     }
-    for (const type of ["followUp", "steer", "abort", "deleteSession", "setSessionArchived", "createEmptyPickleSession", "renameSession"]) {
+    for (const type of ["followUp", "steer", "abort", "deleteSession", "setSessionArchived", "createEmptyPickleSession", "duplicatePickleSession", "renameSession"]) {
       expect(routesToPrimary(type), type).toBe(false);
     }
   });

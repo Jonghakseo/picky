@@ -281,6 +281,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "lendSessionLease",
   "returnSessionLease",
   "listLentSessionLeases",
+  // The Host's client link answers the primary's request to create a Pickle in a child (step 2f); the app has no part in it.
+  "completePickleCreation",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "dockGroupsSnapshot",
@@ -296,6 +298,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "debugTrace",
   // The Host's reply to its own lease command (`listLentSessionLeases`); only the Host's connection to the primary receives it.
   "lentSessionLeases",
+  // The primary's request to the Host's client link to create a Pickle in a child (step 2f); only the Host's connection receives it.
+  "pickleCreationRequested",
 ]);
 
 // Reads the `type: z.literal("...")` discriminators of a `const <name> = [ ... ]`

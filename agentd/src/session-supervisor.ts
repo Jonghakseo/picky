@@ -693,7 +693,7 @@ export class SessionSupervisor extends EventEmitter {
   async duplicatePickleSession(sourceSessionId: string): Promise<PickyAgentSession> {
     if (!this.runtime.resume) throw new Error("Runtime cannot duplicate sessions");
     // A child session is copied from its own file: it is the child's truth, and the primary may not know the session at all.
-    const stored = this.childSessionIds.has(sourceSessionId) || !this.sessions.has(sourceSessionId) ? await this.store.loadReadOnly(sourceSessionId) : undefined;
+    const stored = this.childSessionIds.has(sourceSessionId) || !this.sessions.has(sourceSessionId) ? await this.store.loadAnyReadOnly(sourceSessionId) : undefined;
     const source = stored ?? this.mustGet(sourceSessionId);
     const sourceFilePath = this.resolveSourcePiSessionFile(source);
     if (!sourceFilePath) throw new Error(`Session has no Pi session file to duplicate: ${sourceSessionId}`);
@@ -765,6 +765,13 @@ export class SessionSupervisor extends EventEmitter {
       artifacts: extractSessionLinkArtifacts(context.transcript ?? "", now),
     });
     this.pickleSessionIds.add(id);
+    // A pin makes no runtime and starts no process. Under a Host it still lives where every new Pickle lives: in a child home. The
+    // primary holds the lease of every session no child runs, so it writes this one in place, never attaches a runtime to it, and
+    // the first runtime command for it makes the Host lend the lease to a child like it does for any idle child Pickle.
+    if (this.options.childSessionId === undefined && this.options.liveChildSessionIds !== undefined) {
+      await this.store.createChildHome(id);
+      this.childSessionIds.add(id);
+    }
     logAgentd("pickle session pinned", { sessionId: id, titleChars: session.title.length, cwd: context.cwd, contextId: context.id });
     await this.upsert(session);
 

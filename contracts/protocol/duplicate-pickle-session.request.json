@@ -2,5 +2,6 @@
   "id": "cmd-duplicate-pickle-session-001",
   "protocolVersion": "2026-08-25",
   "type": "duplicatePickleSession",
-  "sessionId": "session-source-001"
+  "sessionId": "session-copy-001",
+  "sourceSessionId": "session-source-001"
 }

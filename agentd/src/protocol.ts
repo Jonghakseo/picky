@@ -739,6 +739,10 @@ export const PickyAppCapabilitySchema = z.enum([
   "debugControl",
   // Accepted but not emitted by Picky until the atomic v2 protocol cutover.
   "sessionProjectionV2",
+  // The Host's own connection to the primary (docs/multi-platform-plan.md 6.7, step 2f). The primary asks its holder to create a
+  // Pickle in a child daemon of its own (`pickleCreationRequested`) and the holder answers with `completePickleCreation`.
+  // It is not a desktop bridge capability: no app serves it, so it never makes a client a desktop client.
+  "pickleCreation",
 ]);
 export type PickyAppCapability = z.infer<typeof PickyAppCapabilitySchema>;
 
@@ -778,6 +782,9 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   // `sessionId` names the Pickle being created, as on createEmptyPickleSession; the Pi handoff extension sends none to the primary.
   CommandBaseSchema.extend({ type: z.literal("createPickleFromHandoff"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   CommandBaseSchema.extend({ type: z.literal("completePickleHandoff"), requestId: z.string().min(1), sessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), errorMessage: z.string().min(1).optional() }),
+  // The holder of `pickleCreation` answers `pickleCreationRequested`: the session the Host created in a child, or why it could not.
+  // `session` is what the child reported for a Pickle it created from instructions (id, title, status are enough for a caller).
+  CommandBaseSchema.extend({ type: z.literal("completePickleCreation"), requestId: z.string().min(1), createdSessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), session: PickyAgentSessionSchema.optional(), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("registerAppCapabilities"), capabilities: z.array(PickyAppCapabilitySchema).min(1), profile: PickyClientProfileSchema.optional() }),
   ...settingsCommandSchemas,
   ...coreSettingsCommandSchemas,
@@ -830,7 +837,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
     notifyMainOnCompletion: z.boolean().optional(),
     notifyMacOSOnCompletion: z.boolean().optional(),
   }),
-  CommandBaseSchema.extend({ type: z.literal("duplicatePickleSession"), sessionId: z.string() }),
+  // `sessionId` names the copy, so a Host can start its child daemon; `sourceSessionId` is the Pickle copied. The primary never creates under a client-chosen id.
+  CommandBaseSchema.extend({ type: z.literal("duplicatePickleSession"), sessionId: z.string().min(1), sourceSessionId: z.string().min(1) }),
   // Continues a Pickle whose working folder is gone. Without `cwd` the folder is recreated empty
   // at its stored path; with `cwd` the Pickle moves to that existing folder.
   CommandBaseSchema.extend({ type: z.literal("recoverWorkingDirectory"), sessionId: z.string().min(1), cwd: z.string().min(1).optional() }),
@@ -1113,6 +1121,19 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     /** A blank Pickle that waits for the first message: no title or instructions, nothing is run. */
     empty: z.boolean().optional(),
     cwd: z.string().min(1),
+  }),
+  // To the holder of `pickleCreation` (the Host): create a Pickle in a child daemon of its own. The primary resolved the context,
+  // the folder, and the notification defaults; the Host mints the session id. `empty` is a blank Pickle that waits for a first message.
+  EventBaseSchema.extend({
+    type: z.literal("pickleCreationRequested"),
+    requestId: z.string().min(1),
+    context: PickyContextPacketSchema,
+    title: z.string().min(1).optional(),
+    instructions: z.string().min(1).optional(),
+    empty: z.boolean().optional(),
+    cwd: z.string().min(1).optional(),
+    notifyMainOnCompletion: z.boolean(),
+    notifyMacOSOnCompletion: z.boolean(),
   }),
   EventBaseSchema.extend({
     type: z.literal("pickleBridgeRequested"),

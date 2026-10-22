@@ -32,8 +32,8 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   createEmptyPickleSession: owner,
   // Without a `sessionId` (the Pi handoff extension) the primary creates the Pickle; named, the Pickle's child does.
   createPickleFromHandoff: owner,
-  // Always the primary: it builds the copy from the session's Pi file, so a Pickle whose child is running can be duplicated too.
-  duplicatePickleSession: primary("builds the copy from the session file, whoever holds the session's write lease"),
+  // `sessionId` is the copy's, so it goes to the copy's own child, which the Host starts; the child reads the source's stored record itself.
+  duplicatePickleSession: owner,
   recoverWorkingDirectory: owner,
   renameSession: owner,
   setNotifyMainOnCompletion: owner,

@@ -48,6 +48,11 @@ export interface SessionTopology {
   /** A daemon acknowledged the deletion of this session: no child is started for it again. */
   noteSessionDeleted(sessionId: string): void;
   /**
+   * The child a creation command went to answered it with an error. A session the child never reported leaves nothing
+   * behind: its child is stopped. One it created and then marked failed stays, as a failed session.
+   */
+  noteCreationFailed(sessionId: string): void;
+  /**
    * False while the Host, restarted within an app run, has not yet started the return of every session the primary still has
    * lent: a view of the sessions taken meanwhile is not complete. Absent means the topology has no such phase.
    */
@@ -62,8 +67,8 @@ export type CommandPlacement =
   | { kind: "wait" }
   /** No child serves this session: the primary does. */
   | { kind: "primary" }
-  /** The child could not be started; fail the command. */
-  | { kind: "fail"; message: string };
+  /** The command cannot be served; fail it. `code` is the error code the client sees (`sessionOwnerUnavailable` when absent). */
+  | { kind: "fail"; message: string; code?: string };
 
 /** `owner(S)`: the child the supervisor holds for S, otherwise the primary. */
 export function ownerOf(topology: SessionTopology, sessionId: string): DaemonId {

@@ -14,11 +14,6 @@
 
 import Foundation
 
-@MainActor
-protocol PickyManualPickleChildSpawning: AnyObject {
-    func spawnManualPickleChildClient(sessionId: String, cwd: String) async throws -> any PickyAgentClient
-}
-
 /// Lets non-router collaborators (e.g. `PickySessionListViewModel`) release a child daemon
 /// without depending on the concrete router type.
 @MainActor
@@ -34,10 +29,10 @@ protocol PickyProjectionOwnerReconnecting: AnyObject {
 }
 
 /// Routes Picky commands through the app's one connection to the Host. The Host owns ownership,
-/// routing, and when a Pickle's child starts again; this class keeps the policy the app still owns:
-/// which Pickle children the app asked the pool to start and release.
+/// routing, and when a Pickle's child starts, including for a new Pickle; this class keeps the policy the app still owns:
+/// when a Pickle's child is released.
 @MainActor
-final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpawning, PickyChildSessionReleasing, PickyProjectionOwnerReconnecting, PickyPickleTitleRenaming, PickyCliSessionHost {
+final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing, PickyProjectionOwnerReconnecting, PickyPickleTitleRenaming, PickyCliSessionHost {
     /// The app's one client. It connects to the Host's session endpoint (the port the app has always
     /// configured for the daemon), so every command, event, and ask-back request travels over it.
     /// The name predates the Host: nothing here is the primary daemon any more.
@@ -461,7 +456,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
 
     /// Asks the pool (and so the Host) for a child daemon for `sessionId` rooted at `cwd`, then
     /// returns the Host client, which reaches that child through the Host's routing. A child that is
-    /// already running is not spawned again.
+    /// already running is not spawned again. No production path creates a Pickle this way any more (the Host
+    /// starts the child for a creation command); the router's tests still use it to stand a child up.
     func spawnChildClient(sessionId: String, cwd: String) async throws -> PickyAgentClient {
         if pool.endpoint(for: sessionId) != nil { return primaryClient }
         // A spawn must not start while the primary is writing this session's
@@ -470,10 +466,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         defer { sessionOperationGate.end(.spawnChild, sessionID: sessionId) }
         _ = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
         return primaryClient
-    }
-
-    func spawnManualPickleChildClient(sessionId: String, cwd: String) async throws -> any PickyAgentClient {
-        try await spawnChildClient(sessionId: sessionId, cwd: cwd)
     }
 
     private func handlePickleHandoffRequest(_ request: PickyPickleHandoffRequest) async {
@@ -486,13 +478,13 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
                 notifyMainOnCompletion: preferences.notifyMainOnCompletionForNewPickles,
                 notifyMacOSOnCompletion: preferences.notifyMacOSOnCompletionForNewPickles
             )
-            let hostClient = try await spawnChildClient(sessionId: sessionId, cwd: request.cwd)
+            // The command names the Pickle, so the Host starts its daemon and delivers the command there; the app spawns nothing.
             let sessionCreated = Task { @MainActor [weak self] in
                 guard let self else { throw PickyAgentClientRouterError.routerUnavailable }
                 try await self.waitForSessionUpdated(sessionId: sessionId, timeoutNanoseconds: 5_000_000_000)
             }
             do {
-                try await sendAfterCapabilityRegistration(command, on: hostClient)
+                try await sendAfterCapabilityRegistration(command, on: primaryClient)
                 try await sessionCreated.value
                 await completePickleHandoff(request, sessionId: sessionId)
             } catch {
@@ -500,7 +492,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
                 throw error
             }
         } catch {
-            releaseChild(sessionId: sessionId)
+            // A creation that failed leaves no daemon behind: the Host stops the child it started for it.
             await completePickleHandoff(request, errorMessage: error.localizedDescription)
         }
     }

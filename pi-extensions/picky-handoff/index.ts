@@ -5,6 +5,11 @@ import { join } from "node:path";
 const DEFAULT_PROTOCOL_VERSION = "2026-08-25";
 const DEFAULT_CONNECTION_FILE = join(homedir(), "Library", "Application Support", "Picky", "agentd-connection.json");
 const DEFAULT_WAIT_FOR_IDLE_TIMEOUT_MS = 10_000;
+/**
+ * How long a command waits for picky-agentd's reply. A new Pickle is created by the Host in a child daemon of its own, which takes a
+ * process start and the child's own setup; this is the bound picky-agentd gives that creation (`PICKLE_CREATION_TIMEOUT_MS`).
+ */
+const AGENTD_REPLY_TIMEOUT_MS = 60_000;
 const MAX_BRANCH_ENTRIES = 16;
 const MAX_BRANCH_CHARS = 12_000;
 
@@ -184,7 +189,7 @@ async function sendPickyCommand(
     const timeout = setTimeout(() => {
       ws.close();
       reject(new Error("Timed out waiting for picky-agentd."));
-    }, 10_000);
+    }, AGENTD_REPLY_TIMEOUT_MS);
 
     ws.addEventListener("open", () => {
       ws.send(JSON.stringify(command));

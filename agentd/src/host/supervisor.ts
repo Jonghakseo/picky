@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import path from "node:path";
 import { buildChildEnvironment, buildPrimaryEnvironment, type PickleDaemonLaunch } from "./environment.js";
-import type { PickleAgentSettingsSource } from "./pickle-agent-settings.js";
+import type { PickleAgentSettingsSource } from "./primary-client-link.js";
 import type { LogField } from "../local-log.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
 import type { RegistryEntry, RegistryState } from "./registry.js";

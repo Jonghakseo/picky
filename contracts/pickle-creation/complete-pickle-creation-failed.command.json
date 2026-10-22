@@ -1,0 +1,7 @@
+{
+  "id": "host-link-4",
+  "protocolVersion": "2026-08-25",
+  "type": "completePickleCreation",
+  "requestId": "creation-request-2",
+  "errorMessage": "The daemon for this session could not be started: exited before it was ready"
+}

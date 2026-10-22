@@ -39,8 +39,6 @@ export class StandInHub {
   private readonly archived = new Set<string>();
   /** The hub's own subscriber on the Host's session endpoint; the Host routes each command by session. */
   private readonly daemon: DaemonLink;
-  /** The live generation of every Pickle daemon this hub spawned, needed to release it. */
-  private readonly generations = new Map<string, number>();
   private control?: HostControl;
   private overlayTimer?: NodeJS.Timeout;
   private localOpenWaiters: Array<(url: string) => void> = [];
@@ -230,37 +228,27 @@ export class StandInHub {
   }
 
   /**
-   * The app's order: pick the id, spawn the child on the Host's lifecycle socket, then create the
-   * empty Pickle inside it. The command names its session, so the Host's session endpoint hands it
-   * to that child (waiting for it if it is still starting) like every command after it.
+   * The app's order: pick the id and send the creation command, which names its session. The Host starts that session's
+   * child, holds the command until the child is ready, and delivers it there; nobody spawns anything first.
    */
   private async createPickle(cwd: string): Promise<string> {
-    const control = this.control;
-    if (!control) throw new Error("the Host control socket is not connected");
     const sessionId = `session-${randomUUID()}`;
-    const spawned = await control.request({
-      type: "spawnPickleDaemon",
-      sessionId,
-      cwd,
-    });
-    const generation = spawned.generation as number;
-    const port = spawned.port as number;
-    this.generations.set(sessionId, generation);
-
     await this.waitForDaemonLink();
     await this.daemon.send({ type: "createEmptyPickleSession", sessionId, context: this.context(undefined, cwd) });
     this.sessionIds.add(sessionId);
     this.sendOverlay();
-    this.options.print(`stand-in hub: ${sessionId} runs in a child daemon on port ${port}`);
+    this.options.print(`stand-in hub: ${sessionId} runs in a child daemon the Host started`);
     return sessionId;
   }
 
-  /** Mirrors the app: the Host kills the child and answers once the process is gone. */
+  /** Mirrors the app: ask the Host which generation of the child runs, kill it, and the Host answers once the process is gone. */
   private async releaseChild(sessionId: string): Promise<void> {
-    const generation = this.generations.get(sessionId);
-    if (generation === undefined || !this.control) return;
-    this.generations.delete(sessionId);
-    await this.control.request({ type: "releasePickleDaemon", sessionId, generation });
+    const control = this.control;
+    if (!control) return;
+    const listed = await control.request({ type: "listPickleDaemons" });
+    const running = (listed.children as Array<{ sessionId: string; generation: number }> | undefined)?.find((child) => child.sessionId === sessionId);
+    if (!running) return;
+    await control.request({ type: "releasePickleDaemon", sessionId, generation: running.generation });
     this.options.print(`stand-in hub: released the child daemon of ${sessionId}`);
   }
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { LoadExtensionsResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult } from "./server.js";
+import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, PICKLE_CREATION_UNAVAILABLE, type AppPickleBridgeRequest, type AppPickleBridgeResult, type PickleCreationRequest, type PickleCreationResult } from "./server.js";
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import type { CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
@@ -251,12 +251,12 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const currentDefaultCwd = { value: config.defaultCwd };
   const supervisorRef: { current?: SessionSupervisor } = {};
   const appPickleBridgeRef: { current?: (request: AppPickleBridgeRequest) => Promise<AppPickleBridgeResult> } = {};
-  const appPickleHandoffRef: { current?: (request: MainPickleHandoffRequest) => Promise<AppPickleHandoffResult> } = {};
+  const pickleCreationRef: { current?: (request: MainPickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const { runtime, hostedAsync } = createPickleRuntime(config, overrides);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
   // Child daemons run one Pickle session and never receive that primary-only CLI environment.
-  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, appPickleHandoffRef);
+  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef);
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
     ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle)
@@ -329,6 +329,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     supervisor,
     onRuntimeReleaseReplied: (committed) => { for (const listener of releaseRepliedListeners) listener(committed); },
     setDefaultCwd,
+    defaultCwd: () => currentDefaultCwd.value,
     coreSettingsTargets,
     // Edge Read Aloud is a primary-only opt-in adapter. A child daemon must
     // never expose this route because it is not the app-owned daemon whose
@@ -343,9 +344,9 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     ...mainTaskServerOptions(mainTaskBundle),
   });
   appPickleBridgeRef.current = (request) => server.requestPickleBridgeFromApp(request);
-  // Creating the Pickle may spawn its daemon; allow longer than a CLI round-trip.
-  appPickleHandoffRef.current = async ({ group, ...request }) => {
-    const result = await server.requestPickleHandoffFromApp(request, 20_000);
+  // The Host creates the Pickle in a child daemon of its own and answers once that child has the session.
+  pickleCreationRef.current = async ({ group, ...request }) => {
+    const result = await server.requestPickleCreation(request);
     if (group) server.announceMainPickleGroup(result.sessionId, request.context.id, group);
     return result;
   };
@@ -382,7 +383,7 @@ function createCoreSettingsTargets(supervisor: SessionSupervisor, setDefaultCwd:
 }
 
 /** An app handoff plus the dock group the main agent asked for, which the app places after creation. */
-type MainPickleHandoffRequest = AppPickleHandoffRequest & { group?: string };
+type MainPickleCreationRequest = PickleCreationRequest & { group?: string };
 
 interface MainTaskBundle {
   service: MainTaskService;
@@ -402,7 +403,7 @@ function createMainTaskBundle(
   config: AgentdConfig,
   overrides: ComposeOverrides,
   currentDefaultCwd: { value: string },
-  appPickleHandoffRef: { current?: (request: MainPickleHandoffRequest) => Promise<AppPickleHandoffResult> },
+  pickleCreationRef: { current?: (request: MainPickleCreationRequest) => Promise<PickleCreationResult> },
 ): MainTaskBundle | undefined {
   if (config.mode !== "primary" || config.useMockRuntime || overrides.mainRuntimeFactory) return undefined;
   const evaluation = new MainTaskEvaluationContext();
@@ -413,9 +414,9 @@ function createMainTaskBundle(
     createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin") }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     createPickle: async (request) => {
-      if (!appPickleHandoffRef.current) throw new Error(APP_PICKLE_HANDOFF_UNAVAILABLE);
+      if (!pickleCreationRef.current) throw new Error(PICKLE_CREATION_UNAVAILABLE);
       const cwd = request.cwd ?? currentDefaultCwd.value;
-      const result = await appPickleHandoffRef.current({
+      const result = await pickleCreationRef.current({
         // Without a request context nothing from the desktop reaches the Pickle.
         context: request.context ?? neutralHandoffContext(cwd),
         ...(request.title ? { title: request.title } : {}),

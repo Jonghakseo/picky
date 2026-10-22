@@ -227,7 +227,6 @@ struct PickyHostIntegrationTests {
             client: router,
             notificationCenter: PickyNoopNotificationCenter(),
             archiveStore: IntegrationArchiveStore(),
-            manualPickleChildSpawner: router,
             childSessionReleaser: router,
             projectionOwnerReconnector: router,
             sessionProjectionStorage: storage,
@@ -278,8 +277,8 @@ struct PickyHostIntegrationTests {
             viewModel.sessions.contains { $0.id == earlierRunID }
         }
 
-        // 3. Create a Pickle the way the HUD does: spawn its child through the Host, then send
-        // `createEmptyPickleSession` through the same Host client.
+        // 3. Create a Pickle the way the HUD does: send `createEmptyPickleSession` naming the new session through the Host
+        // client. The app spawns nothing; the Host starts the Pickle's child and delivers the command there.
         let sessionID = try await viewModel.createEmptyPickleSession(cwd: childCwd.path)
         try await waitUntil("the new Pickle appears in the list", timeout: 60) {
             viewModel.sessions.contains { $0.id == sessionID }

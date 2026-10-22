@@ -17,21 +17,6 @@ private let testProjectCwd: String = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .path
 
-private final class FakeManualPickleChildSpawner: PickyManualPickleChildSpawning {
-    struct Call: Equatable {
-        let sessionId: String
-        let cwd: String
-    }
-
-    private(set) var calls: [Call] = []
-    let childClient = FakePickyAgentClient()
-
-    func spawnManualPickleChildClient(sessionId: String, cwd: String) async throws -> any PickyAgentClient {
-        calls.append(Call(sessionId: sessionId, cwd: cwd))
-        return childClient
-    }
-}
-
 /// The `settings.json` copy of the folder lists: served once at launch, written to on every Host snapshot.
 @MainActor
 private final class FakeRecentPickleFolderStore: PickyRecentPickleFolderStoring {
@@ -302,19 +287,16 @@ struct PickySessionViewModelTests {
 
     @Test func createEmptyPickleSessionSendsSystemContextWithSelectedCwd() async throws {
         let client = FakePickyAgentClient()
-        let childSpawner = FakeManualPickleChildSpawner()
         let viewModel = PickySessionListViewModel(
             client: client,
-            notificationCenter: PickyNoopNotificationCenter(),
-            manualPickleChildSpawner: childSpawner
+            notificationCenter: PickyNoopNotificationCenter()
         )
 
         let sessionID = try await viewModel.createEmptyPickleSession(cwd: "  /tmp/manual-project  ")
 
         #expect(sessionID.hasPrefix("session-"))
-        #expect(client.sentCommands.isEmpty)
-        #expect(childSpawner.childClient.sentCommands.count == 1)
-        let command = try #require(childSpawner.childClient.sentCommands.first)
+        #expect(client.sentCommands.count == 1)
+        let command = try #require(client.sentCommands.first)
         #expect(command.type == .createEmptyPickleSession)
         #expect(command.context?.source == "system")
         #expect(command.context?.cwd == "/tmp/manual-project")
@@ -324,43 +306,40 @@ struct PickySessionViewModelTests {
     }
 
     @Test func createEmptyPickleSessionSnapshotsBothCompletionDefaults() async throws {
-        let childSpawner = FakeManualPickleChildSpawner()
+        let client = FakePickyAgentClient()
         let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(
             notifyMainOnCompletionForNewPickles: true,
             notifyMacOSOnCompletionForNewPickles: true
         ))
         let viewModel = PickySessionListViewModel(
-            client: FakePickyAgentClient(),
+            client: client,
             notificationCenter: PickyNoopNotificationCenter(),
-            notificationPreferencesProvider: preferences,
-            manualPickleChildSpawner: childSpawner
+            notificationPreferencesProvider: preferences
         )
 
         _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
 
-        #expect(childSpawner.childClient.sentCommands.first?.notifyMainOnCompletion == true)
-        #expect(childSpawner.childClient.sentCommands.first?.notifyMacOSOnCompletion == true)
+        #expect(client.sentCommands.first?.notifyMainOnCompletion == true)
+        #expect(client.sentCommands.first?.notifyMacOSOnCompletion == true)
     }
 
-    @Test func createEmptyPickleSessionAlwaysSpawnsChild() async throws {
-        let primaryClient = FakePickyAgentClient()
-        let childSpawner = FakeManualPickleChildSpawner()
+    @Test func createEmptyPickleSessionNamesThePickleAndWaitsForTheHostsAnswer() async throws {
+        let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(
-            client: primaryClient,
+            client: client,
             notificationCenter: PickyNoopNotificationCenter(),
-            manualPickleChildSpawner: childSpawner,
             manualPickleSessionIdFactory: { "manual-pickle-1" }
         )
 
         let sessionID = try await viewModel.createEmptyPickleSession(cwd: "  /tmp/manual-project  ")
 
         #expect(sessionID == "manual-pickle-1")
-        #expect(primaryClient.sentCommands.isEmpty)
-        #expect(childSpawner.calls == [FakeManualPickleChildSpawner.Call(sessionId: "manual-pickle-1", cwd: "/tmp/manual-project")])
-        #expect(childSpawner.childClient.sentCommands.count == 1)
-        let command = try #require(childSpawner.childClient.sentCommands.first)
+        #expect(client.sentCommands.count == 1)
+        // The Host starts the Pickle's daemon, so the app waits for its answer: a failed start has to reach the user.
+        #expect(client.acknowledgementRequirements == [true])
+        let command = try #require(client.sentCommands.first)
         #expect(command.type == .createEmptyPickleSession)
-        // The command names the Pickle, so a Host can route it to that Pickle's daemon.
+        // The command names the Pickle, so the Host can start its daemon and deliver the command there.
         #expect(command.sessionId == "manual-pickle-1")
         #expect(command.context?.source == "system")
         #expect(command.context?.cwd == "/tmp/manual-project")
@@ -369,13 +348,12 @@ struct PickySessionViewModelTests {
         #expect(command.context?.warnings == ["manualPickle=true"])
     }
 
-    private func makeFolderHarness(copy: FakeRecentPickleFolderStore? = nil, withSpawner: Bool = true) -> (viewModel: PickySessionListViewModel, host: DockHostDouble, client: FakePickyAgentClient) {
+    private func makeFolderHarness(copy: FakeRecentPickleFolderStore? = nil) -> (viewModel: PickySessionListViewModel, host: DockHostDouble, client: FakePickyAgentClient) {
         let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(
             client: client,
             notificationCenter: PickyNoopNotificationCenter(),
-            recentPickleFolderStore: copy ?? FakeRecentPickleFolderStore(),
-            manualPickleChildSpawner: withSpawner ? FakeManualPickleChildSpawner() : nil
+            recentPickleFolderStore: copy ?? FakeRecentPickleFolderStore()
         )
         let host = DockHostDouble()
         host.attach(viewModel)
@@ -426,16 +404,18 @@ struct PickySessionViewModelTests {
         #expect(h.host.folderCommands.map(\.cwd) == [shortPath, shortPath])
     }
 
-    @Test func createEmptyPickleSessionDoesNotRecordCwdWhenSpawnFails() async throws {
-        let h = makeFolderHarness(withSpawner: false)
+    @Test func createEmptyPickleSessionDoesNotRecordCwdWhenTheHostCannotStartThePickle() async throws {
+        let h = makeFolderHarness()
         h.host.connect()
+        h.client.sendAwaitingErrorResult = PickyErrorEvent(code: "sessionOwnerUnavailable", message: "The daemon for this session did not become ready in time.", commandId: nil)
         var failures: [PickySessionActionFailure] = []
         let subscription = h.viewModel.actionFailures.sink { failures.append($0) }
         defer { subscription.cancel() }
 
-        await #expect(throws: PickySessionListViewModelError.pickleRuntimeUnavailable) {
+        await #expect(throws: PickyCommandRejection.self) {
             _ = try await h.viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
         }
+        #expect(h.viewModel.lastError == "The daemon for this session did not become ready in time.")
         // Hub Quick Start and the phone call this too and show their own errors;
         // a remote action must not pop a toast on the Mac.
         #expect(failures.isEmpty)
@@ -576,17 +556,33 @@ struct PickySessionViewModelTests {
         #expect(visibleRecent == ["/tmp/p1", "/tmp/p2", "/tmp/p3"])
     }
 
-    @Test func duplicateSendsDuplicateSessionCommandWithSourceID() async throws {
+    @Test func duplicateNamesTheCopyAndTheSourceAndWaitsForTheHostsAnswer() async throws {
         let client = FakePickyAgentClient()
-        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter(), manualPickleSessionIdFactory: { "pickle-copy" })
 
         try await viewModel.duplicate(sessionID: "pickle-source")
 
         #expect(client.sentCommands.count == 1)
+        #expect(client.acknowledgementRequirements == [true])
         let command = try #require(client.sentCommands.first)
         #expect(command.type == .duplicatePickleSession)
-        #expect(command.sessionId == "pickle-source")
+        // The copy is a new Pickle: the Host starts its daemon from the name the command carries.
+        #expect(command.sessionId == "pickle-copy")
+        #expect(command.sourceSessionId == "pickle-source")
         #expect(viewModel.lastError == nil)
+    }
+
+    @Test func duplicateReportsTheHostsRejectionAsAnActionFailure() async throws {
+        let client = FakePickyAgentClient()
+        client.sendAwaitingErrorResult = PickyErrorEvent(code: "bad_message", message: "Runtime cannot duplicate sessions", commandId: nil)
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        var failures: [PickySessionActionFailure] = []
+        let subscription = viewModel.actionFailures.sink { failures.append($0) }
+        defer { subscription.cancel() }
+
+        await #expect(throws: PickyCommandRejection.self) { try await viewModel.duplicate(sessionID: "pickle-source") }
+
+        #expect(failures.map(\.action) == [.duplicate])
     }
 
     @MainActor @Test func eventSequenceKeepsWaitingAlertButNeverEmitsCompletedBanner() {

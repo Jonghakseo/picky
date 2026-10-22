@@ -3,6 +3,7 @@
  * the real `ChildLifecycle` and `SessionDirectory`, fake daemons, a fake supervisor that records the spawns it is asked for,
  * and a fake primary lease that records the order of lend, spawn, exit, and return.
  */
+import { homedir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, FakeNetwork, FakeSupervisor, registrationCommand, snapshotFrame, completionFrame, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { SESSION_NOT_FOUND_MESSAGE, ChildLifecycle } from "./child-lifecycle.js";
@@ -72,6 +73,8 @@ class World {
   /** Sessions with a child home (`sessions/<id>/`) and, for those, the file the Host reads before it starts a child. */
   readonly homes = new Set<string>();
   readonly files = new Map<string, { cwd?: string }>();
+  /** The stored files of sessions in either home, which a duplicate reads for the folder to start in. */
+  readonly sources = new Map<string, { cwd?: string }>();
   readonly lease = new FakeLease((event) => this.events.push(event));
   readonly directory = new SessionDirectory("host-test");
   readonly lifecycle: ChildLifecycle;
@@ -92,6 +95,7 @@ class World {
       lease: this.lease,
       isChildSession: (sessionId) => this.homes.has(sessionId),
       readSession: async (sessionId) => this.files.get(sessionId),
+      readSourceSession: async (sessionId) => this.sources.get(sessionId),
       pins: this.directory,
       returnRetryDelaysMs,
       log: () => {},
@@ -339,17 +343,18 @@ describe("a runtime command for a child session whose child is not running", () 
     const world = new World();
     world.reportOnRegistration = false;
     const { send } = world.connect();
+    world.homes.add("n1");
     const child = world.appSpawns("n1");
     await world.quiesce();
 
-    send(command("create", "createEmptyPickleSession", { sessionId: "n1" }));
+    // The command that makes the session reaches a ready child before it has reported anything; a later one waits for the report.
     send(command("early", "followUp", { sessionId: "n1", text: "typed before the session exists" }));
     await world.quiesce();
-    expect(child.arrivals).toEqual(["create"]);
+    expect(child.arrivals).toEqual([]);
 
     world.report(child, "n1");
     await world.quiesce();
-    expect(child.arrivals).toEqual(["create", "early"]);
+    expect(child.arrivals).toEqual(["early"]);
   });
 
   it("fails the held commands after the bound and stops a child that never reported, and a later command starts it again", async () => {
@@ -383,6 +388,162 @@ describe("a runtime command for a child session whose child is not running", () 
     await vi.advanceTimersByTimeAsync(100);
     expect(world.supervisor.spawnRequests).toHaveLength(2);
     expect(world.latest().arrivals).toEqual(["c"]);
+  });
+});
+
+describe("a creation command", () => {
+  const folderOf = (cwd: string) => ({ context: { id: "context-1", cwd } });
+
+  it("makes the Host start the session's child in the command's folder, holds the command until it is ready, and delivers it there, never to the primary", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    await world.quiesce();
+
+    send(command("create", "createEmptyPickleSession", { sessionId: "n1", ...folderOf("/work/new") }));
+    await world.quiesce();
+
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "n1", cwd: "/work/new" }]);
+    expect(world.latest().arrivals).toEqual(["create"]);
+    expect(world.primaryArrivals).toEqual([]);
+    expect(world.lease.calls).toEqual([]);
+  });
+
+  it("starts a handoff's child in the folder the command names, before the context's, and the default folder when it names none", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    await world.quiesce();
+
+    send(command("named", "createPickleFromHandoff", { sessionId: "h1", ...folderOf("/from/context"), cwd: "/from/handoff", title: "T", instructions: "I" }));
+    send(command("bare", "createPickleFromHandoff", { sessionId: "h2", context: { id: "context-2" }, title: "T", instructions: "I" }));
+    await world.quiesce();
+
+    expect(world.supervisor.spawnRequests.map((request) => request.cwd)).toEqual(["/from/handoff", homedir()]);
+  });
+
+  it("refuses an id that is taken (a home, a running child, or a creation in progress) and starts nothing", async () => {
+    const world = new World();
+    world.reportOnRegistration = false;
+    const { client, send } = world.connect();
+    world.seed("home");
+    world.appSpawns("running");
+    await world.quiesce();
+
+    send(command("a", "createEmptyPickleSession", { sessionId: "home", ...folderOf("/w") }));
+    send(command("b", "createEmptyPickleSession", { sessionId: "running", ...folderOf("/w") }));
+    send(command("c", "createEmptyPickleSession", { sessionId: "fresh", ...folderOf("/w") }));
+    send(command("d", "createEmptyPickleSession", { sessionId: "fresh", ...folderOf("/w") }));
+    await world.quiesce();
+
+    expect(client.framesOfType("error")).toMatchObject([
+      { commandId: "a", code: "sessionAlreadyExists" },
+      { commandId: "b", code: "sessionAlreadyExists" },
+      { commandId: "d", code: "sessionAlreadyExists" },
+    ]);
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "fresh", cwd: "/w" }]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("holds a follow-up and a rename that arrive meanwhile and delivers them behind the creation, once the child reported", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    await world.quiesce();
+
+    send(command("create", "createEmptyPickleSession", { sessionId: "n1", ...folderOf("/w") }));
+    send(command("early", "followUp", { sessionId: "n1", text: "x" }));
+    send(command("name", "renameSession", { sessionId: "n1", title: "N" }));
+    await world.quiesce();
+
+    expect(world.latest().arrivals).toEqual(["create", "early", "name"]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("fails the command and starts no second child when the child cannot be started, and remembers nothing about the session", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    world.failNextSpawn = new Error("exited before it was ready");
+    await world.quiesce();
+
+    send(command("create", "createEmptyPickleSession", { sessionId: "n1", ...folderOf("/w") }));
+    await world.quiesce();
+
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "create", code: "sessionOwnerUnavailable", message: expect.stringContaining("could not be started") }]);
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+    expect(world.supervisor.forgotten).toEqual(["n1"]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("fails the commands held for a session whose child exits before it created it", async () => {
+    const world = new World();
+    world.reportOnRegistration = false;
+    const { client, send } = world.connect();
+    await world.quiesce();
+
+    send(command("create", "createEmptyPickleSession", { sessionId: "n1", ...folderOf("/w") }));
+    send(command("early", "followUp", { sessionId: "n1", text: "x" }));
+    await world.quiesce();
+    world.supervisor.exitChild("n1");
+    await world.quiesce();
+
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "early", message: expect.stringContaining("exited before it created the session") }]);
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+  });
+
+  it("stops the child when it answers the creation with an error before it reported a session, and leaves it when it reported one that failed", async () => {
+    const world = new World();
+    world.reportOnRegistration = false;
+    const { client, send } = world.connect();
+    await world.quiesce();
+
+    send(command("never", "createEmptyPickleSession", { sessionId: "n1", ...folderOf("/w") }));
+    await world.quiesce();
+    world.latest().daemon.current.emit({ type: "error", commandId: "never", code: "bad_message", message: "Failed to start runtime" });
+    await world.quiesce();
+    expect(world.supervisor.stops).toEqual([{ sessionId: "n1", generation: 1, killGraceMs: 10_000 }]);
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "never", message: "Failed to start runtime" }]);
+
+    // A failed prewarm: the child made the session, reported it, and then answered the command with the error.
+    send(command("failed", "createEmptyPickleSession", { sessionId: "n2", ...folderOf("/w") }));
+    await world.quiesce();
+    const second = world.latest();
+    world.report(second, "n2");
+    second.daemon.current.emit({ type: "error", commandId: "failed", code: "bad_message", message: "Failed to start runtime" });
+    await world.quiesce();
+    expect(world.supervisor.stops).toHaveLength(1);
+  });
+
+  it("starts a duplicate's child in the source's folder, read from its stored file, and fails when the source is gone", async () => {
+    const world = new World();
+    const { client, send } = world.connect();
+    world.sources.set("src", { cwd: "/work/source" });
+    await world.quiesce();
+
+    send(command("dup", "duplicatePickleSession", { sessionId: "copy", sourceSessionId: "src" }));
+    send(command("lost", "duplicatePickleSession", { sessionId: "copy-2", sourceSessionId: "gone" }));
+    await world.quiesce();
+
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "copy", cwd: "/work/source" }]);
+    expect(world.latest().arrivals).toEqual(["dup"]);
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "lost", message: SESSION_NOT_FOUND_MESSAGE }]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("lets the Host create a session itself: it starts the child, refuses a taken id, and commands pass once it noted the session created", async () => {
+    const world = new World();
+    world.reportOnRegistration = false;
+    const { send } = world.connect();
+    await world.quiesce();
+
+    const started = await world.lifecycle.createForHost("h1", "/work/host");
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "h1", cwd: "/work/host" }]);
+    await expect(world.lifecycle.createForHost("h1", "/work/host")).rejects.toThrow("already exists");
+
+    // Nothing reported the session through a relay, so a command waits until the Host says the child created it.
+    send(command("early", "followUp", { sessionId: "h1", text: "x" }));
+    await world.quiesce();
+    expect(world.latest().arrivals).toEqual([]);
+    world.lifecycle.noteCreated("h1", started.generation);
+    await world.quiesce();
+    expect(world.latest().arrivals).toEqual(["early"]);
   });
 });
 
@@ -942,17 +1103,6 @@ describe("a record command", () => {
     await world.quiesce();
     expect(world.primaryArrivals).toEqual(["k1"]);
     expect(world.lease.calls).toEqual([{ op: "lend", sessionId: "c1" }]);
-  });
-
-  it("sends duplicatePickleSession to the primary whoever holds the lease, also while a child runs the session", async () => {
-    const world = new World();
-    const { send } = world.connect();
-    world.appSpawns("c1");
-    await world.quiesce();
-    send(command("dup", "duplicatePickleSession", { sessionId: "c1" }));
-    await world.quiesce();
-    expect(world.primaryArrivals).toEqual(["dup"]);
-    expect(world.latest().arrivals).toEqual([]);
   });
 });
 

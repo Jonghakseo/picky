@@ -52,16 +52,14 @@ describe("releasing a Pickle's child with writes in flight", () => {
   it("acks a committed release only after the child's process is gone, and the last write is on disk", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
-    expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", generation: 1 });
-    const childPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
-    expect(isPidAlive(childPid)).toBe(true);
-
     const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
     // Registered the way the app does: the Host holds a session's commands until its child has reported the session, and
     // the child reports it to a client that asked for projections. Renames need the app's capability.
     await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "sessionProjectionV2"] });
-    await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
+    // The Host starts the Pickle's child for the creation command; nobody spawns it.
+    await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") }, 120_000);
+    const childPid = await runningChildPid(control);
+    expect(isPidAlive(childPid)).toBe(true);
 
     // Archive the tracked Pickle and have the child approve its own release, as the app does.
     const owner = await client.asyncContext();
@@ -94,11 +92,10 @@ describe("releasing a Pickle's child with writes in flight", () => {
   it("rejects a release commit that does not match the approval, and the child keeps running", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
-    const childPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
     const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
     await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
-    await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
+    await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") }, 120_000);
+    const childPid = await runningChildPid(control);
     const prepared = await client.asyncCommand(await client.asyncContext(), "prepareSessionArchive", { archiveIntentId: "intent-1" });
     await client.asyncCommand(await client.asyncContext(), "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "continue" });
     const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1" });
@@ -137,6 +134,12 @@ describe("releasing a Pickle's child with writes in flight", () => {
 
 function readSession(): Record<string, unknown> {
   return JSON.parse(readFileSync(join(supportDir, "sessions", SESSION_ID, `${SESSION_ID}.json`), "utf8")) as Record<string, unknown>;
+}
+
+/** The pid of the one child the Host runs: a Host client cannot spawn one, so this is the child the Host started for a creation. */
+async function runningChildPid(control: Peer): Promise<number> {
+  const listed = (await control.request({ type: "listPickleDaemons" })).children as Array<{ port: number }>;
+  return (await Peer.open(`ws://127.0.0.1:${listed[0]!.port}`)).hello.instance?.pid as number;
 }
 
 function context(id: string): Record<string, unknown> {

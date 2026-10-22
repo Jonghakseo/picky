@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type EventEnvelope, type PickyAgentSession, type PickyContextPacket, type PickyExtensionUiRequest } from "./protocol.js";
 import { MockRuntime, type MockRuntimeSession } from "./runtime/mock-runtime.js";
 import { PI_MODEL_SCOPE_CONFLICT_CODE, PiModelScopeConflictError } from "./runtime/model-scope-errors.js";
-import { AgentdServer, createDefaultPackageManager } from "./server.js";
+import { AgentdServer, createDefaultPackageManager, PICKLE_CREATION_UNAVAILABLE } from "./server.js";
 import { commandLogFields } from "./server-log-fields.js";
 import { sanitizeForJson } from "./domain/sanitize-for-json.js";
 import { EdgeTTSService, type EdgeTTSClient } from "./edge-tts-service.js";
@@ -18,6 +18,7 @@ import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import type { PiOAuthHandling } from "./runtime/pi-oauth-service.js";
 import type { PickleClassifier } from "./application/pickle-classifier.js";
+import { attachCreationHost, type CreationHost, type CreationHostOptions } from "./__tests__/creation-host.js";
 
 let server: AgentdServer;
 let port: number;
@@ -56,8 +57,18 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await Promise.all(creationHosts.splice(0).map((host) => host.close()));
   await server.stop();
 });
+
+/** The stand-in for the Host that creates the Pickles the primary asks for (see `__tests__/creation-host.ts`). */
+const creationHosts: CreationHost[] = [];
+async function withCreationHost(options: Partial<CreationHostOptions> = {}): Promise<Awaited<ReturnType<typeof attachCreationHost>>> {
+  const host = await attachCreationHost({ url: `ws://127.0.0.1:${port}?token=test-token`, supervisor, ...options });
+  creationHosts.push(host);
+  if (!options.deferRegistration) await waitForRegisteredCapability("pickleCreation");
+  return host;
+}
 
 describe("AgentdServer", () => {
   it("rejects unauthorized connections", async () => {
@@ -1758,11 +1769,11 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
-  it("routes Pickle session command names to the supervisor", async () => {
+  it("sends the creations it receives to the Host, and keeps a pin on its own supervisor", async () => {
+    const host = await withCreationHost();
     const createEmptyPickleSession = vi.spyOn(supervisor, "createEmptyPickleSession");
     const createPickleFromHandoff = vi.spyOn(supervisor, "createPickleFromHandoff");
     const pinPickleSession = vi.spyOn(supervisor, "pinPickleSession");
-    const duplicatePickleSession = vi.spyOn(supervisor, "duplicatePickleSession").mockResolvedValue(makeSession({ id: "session-copy" }));
     const { ws } = await connectWithHello();
     trackEvents(ws);
 
@@ -1772,17 +1783,44 @@ describe("AgentdServer", () => {
     await waitUntil(() => createPickleFromHandoff.mock.calls.length === 1);
     ws.send(JSON.stringify({ id: "cmd-pin-pickle", protocolVersion: PROTOCOL_VERSION, type: "pinPickleSession", context: context("pin pickle") }));
     await waitUntil(() => pinPickleSession.mock.calls.length === 1);
-    ws.send(JSON.stringify({ id: "cmd-duplicate-pickle", protocolVersion: PROTOCOL_VERSION, type: "duplicatePickleSession", sessionId: "session-source" }));
-    await waitUntil(() => duplicatePickleSession.mock.calls.length === 1);
 
-    // The four commands settle independently, so pick the reply by command id instead of arrival order.
+    // The three commands settle independently, so pick the reply by command id instead of arrival order.
     await waitUntil(() => eventBuffers.get(ws)?.some((event) => event.type === "pickleSessionUpdated" && (event as { commandId?: string }).commandId === "cmd-handoff-pickle") === true);
     const handoffReply = eventBuffers.get(ws)?.find((event) => event.type === "pickleSessionUpdated" && (event as { commandId?: string }).commandId === "cmd-handoff-pickle");
     expect(handoffReply).toMatchObject({ commandId: "cmd-handoff-pickle", session: { title: "Handoff" } });
 
+    // The Host got both creations with the client's own notification choices; the stand-in made them on the supervisor.
+    expect(host.requests).toMatchObject([
+      { context: { id: "context-manual pickle" }, empty: true, notifyMainOnCompletion: true, notifyMacOSOnCompletion: true },
+      { context: { id: "context-handoff pickle" }, title: "Handoff", instructions: "Do it", cwd: "/tmp/product", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true },
+    ]);
     expect(createEmptyPickleSession).toHaveBeenCalledWith(expect.objectContaining({ id: "context-manual pickle" }), true, true);
     expect(createPickleFromHandoff).toHaveBeenCalledWith(expect.objectContaining({ id: "context-handoff pickle" }), { title: "Handoff", instructions: "Do it", cwd: "/tmp/product", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true });
     expect(pinPickleSession).toHaveBeenCalledWith(expect.objectContaining({ id: "context-pin pickle" }), undefined);
+    ws.close();
+  });
+
+  it("builds a duplicate under the child's own session id from the named source, and refuses a copy named for another session or sent to the primary", async () => {
+    const duplicatePickleSession = vi.spyOn(supervisor, "duplicatePickleSession").mockResolvedValue(makeSession({ id: "session-copy" }));
+    const { ws: primaryWs } = await connectWithHello();
+    trackEvents(primaryWs);
+    primaryWs.send(JSON.stringify({ id: "cmd-primary", protocolVersion: PROTOCOL_VERSION, type: "duplicatePickleSession", sessionId: "session-copy", sourceSessionId: "session-source" }));
+    await waitUntil(() => eventBuffers.get(primaryWs)?.some((event) => (event as { commandId?: string }).commandId === "cmd-primary") === true);
+    expect(eventBuffers.get(primaryWs)?.find((event) => (event as { commandId?: string }).commandId === "cmd-primary")).toMatchObject({ type: "error", message: expect.stringContaining("client-chosen") });
+    primaryWs.close();
+
+    await server.stop();
+    server = new AgentdServer({ port: 0, token: "test-token", supervisor, instance: { pid: 4242, mode: "child", sessionId: "session-copy" } });
+    port = await server.start();
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    ws.send(JSON.stringify({ id: "cmd-other", protocolVersion: PROTOCOL_VERSION, type: "duplicatePickleSession", sessionId: "session-other", sourceSessionId: "session-source" }));
+    await waitUntil(() => eventBuffers.get(ws)?.some((event) => (event as { commandId?: string }).commandId === "cmd-other") === true);
+    expect(eventBuffers.get(ws)?.find((event) => (event as { commandId?: string }).commandId === "cmd-other")).toMatchObject({ type: "error", message: expect.stringContaining("session-copy") });
+    expect(duplicatePickleSession).not.toHaveBeenCalled();
+
+    ws.send(JSON.stringify({ id: "cmd-own", protocolVersion: PROTOCOL_VERSION, type: "duplicatePickleSession", sessionId: "session-copy", sourceSessionId: "session-source" }));
+    await waitUntil(() => duplicatePickleSession.mock.calls.length === 1);
     expect(duplicatePickleSession).toHaveBeenCalledWith("session-source");
     ws.close();
   });
@@ -2574,7 +2612,8 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
-  it("createPickleFromExternal with captureContext=false creates a Pickle session and acks with sessionId", async () => {
+  it("createPickleFromExternal with captureContext=false has the Host create the Pickle and acks with its sessionId", async () => {
+    const host = await withCreationHost();
     const runtimeCreate = vi.spyOn(runtime, "create");
     const create = vi.spyOn(supervisor, "createPickleFromHandoff");
     const { ws } = await connectWithHello();
@@ -2590,6 +2629,8 @@ describe("AgentdServer", () => {
     const ack = await waitForEvent(ws, "externalEntryAck");
     expect(ack).toMatchObject({ commandId: "cmd-cli-pickle", kind: "createPickle" });
     if (ack.type === "externalEntryAck") expect(ack.sessionId).toBeDefined();
+    expect(host.requests).toMatchObject([{ context: { source: "cli", cwd: tmpdir() }, title: "CLI pickle", instructions: "do the thing", cwd: tmpdir(), notifyMainOnCompletion: false, notifyMacOSOnCompletion: false }]);
+    expect(host.requests[0]?.empty).toBeUndefined();
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ source: "cli", cwd: tmpdir() }),
       expect.objectContaining({ title: "CLI pickle", instructions: "do the thing", cwd: tmpdir(), notifyMainOnCompletion: false, notifyMacOSOnCompletion: false }),
@@ -2639,28 +2680,26 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
-  it("creates external Pickles with current app defaults on every request", async () => {
-    const create = vi.spyOn(runtime, "create");
+  it("asks the Host with the new-Pickle notification defaults as they are at that request, every time", async () => {
+    const host = await withCreationHost();
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({ id: "register-defaults", protocolVersion: PROTOCOL_VERSION,
       type: "registerAppCapabilities", capabilities: ["settingsControl"] }));
     await waitForRegisteredCapability("settingsControl");
     const cli = await connectWithHello();
     const cases = [
-      { model: "openai-codex/gpt-6-astra", thinking: "max", expected: { modelPattern: "openai-codex/gpt-6-astra", thinkingLevel: "max" } },
-      { model: "", thinking: "automatic", expected: { modelPattern: null, thinkingLevel: null } },
-      { model: 42, thinking: "invalid", expected: {} },
+      { main: true, macOS: false },
+      { main: false, macOS: true },
+      { main: "not a boolean", macOS: 42 },
     ];
     for (const [index, scenario] of cases.entries()) {
       cli.ws.send(JSON.stringify({ id: `create-${index}`, protocolVersion: PROTOCOL_VERSION,
         type: "createPickleFromExternal", title: `Configured ${index}`, instructions: "do the thing", captureContext: false }));
       const values: Record<string, unknown> = {
-        "notifications.newPicklesNotifyMainOnCompletion": true,
-        "notifications.newPicklesNotifyMacOSOnCompletion": false,
-        "pickleAgent.model": scenario.model,
-        "pickleAgent.thinkingLevel": scenario.thinking,
+        "notifications.newPicklesNotifyMainOnCompletion": scenario.main,
+        "notifications.newPicklesNotifyMacOSOnCompletion": scenario.macOS,
       };
-      for (let requestIndex = 0; requestIndex < 4; requestIndex++) {
+      for (let requestIndex = 0; requestIndex < 2; requestIndex++) {
         const request = await waitForEvent(app.ws, "pickySettingsRequested");
         if (request.type !== "pickySettingsRequested") throw new Error("expected settings request");
         app.ws.send(JSON.stringify({ id: `reply-${index}-${requestIndex}`, protocolVersion: PROTOCOL_VERSION,
@@ -2670,13 +2709,54 @@ describe("AgentdServer", () => {
       const ack = await waitForEvent(cli.ws, "externalEntryAck");
       expect(ack).toMatchObject({ commandId: `create-${index}`, kind: "createPickle", sessionId: expect.any(String) });
       if (ack.type !== "externalEntryAck") throw new Error("expected external ack");
-      expect((create.mock.calls as unknown[][])[index]?.[1]).toEqual({ ...scenario.expected, sessionId: ack.sessionId, sessionName: `Configured ${index}` });
+      // A value that is not a boolean is not a choice: the Pickle is created with the notification off.
+      expect(host.requests[index]).toMatchObject({ title: `Configured ${index}`, notifyMainOnCompletion: scenario.main === true, notifyMacOSOnCompletion: scenario.macOS === true });
       expect((await store.loadAll()).find((session) => session.id === ack.sessionId)).toMatchObject({
-        id: ack.sessionId, title: `Configured ${index}`, notifyMainOnCompletion: true, notifyMacOSOnCompletion: false,
+        id: ack.sessionId, title: `Configured ${index}`, notifyMainOnCompletion: scenario.main === true, notifyMacOSOnCompletion: scenario.macOS === true,
       });
     }
     app.ws.close();
     cli.ws.close();
+  });
+
+  it("holds a creation that arrives before the Host has connected, and delivers it once the Host registers", async () => {
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    ws.send(JSON.stringify({ id: "cmd-early", protocolVersion: PROTOCOL_VERSION, type: "createPickleFromExternal", title: "Early", instructions: "go", captureContext: false }));
+    await sleep(100);
+
+    const host = await withCreationHost();
+
+    const ack = await waitForEvent(ws, "externalEntryAck");
+    expect(ack).toMatchObject({ commandId: "cmd-early", kind: "createPickle", sessionId: expect.any(String) });
+    expect(host.requests).toMatchObject([{ title: "Early" }]);
+    ws.close();
+  });
+
+  it("fails a creation at once when the Host that was asked disconnects before it answers", async () => {
+    const host = await withCreationHost({ answer: () => new Promise(() => {}) });
+    const { ws } = await connectWithHello();
+    ws.send(JSON.stringify({ id: "cmd-lost", protocolVersion: PROTOCOL_VERSION, type: "createPickleFromExternal", title: "Lost", instructions: "go", captureContext: false }));
+    await waitUntil(() => host.requests.length === 1);
+
+    await host.close();
+
+    const failure = await waitForEvent(ws, "externalEntryAck");
+    expect(failure).toMatchObject({ commandId: "cmd-lost", kind: "createPickle", errorMessage: PICKLE_CREATION_UNAVAILABLE });
+    ws.close();
+  });
+
+  it("accepts the answer to a creation only from the socket that was asked", async () => {
+    const asked = await withCreationHost({ answer: () => new Promise(() => {}) });
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    ws.send(JSON.stringify({ id: "cmd-guarded", protocolVersion: PROTOCOL_VERSION, type: "createPickleFromExternal", title: "Guarded", instructions: "go", captureContext: false }));
+    await waitUntil(() => asked.requests.length === 1);
+    ws.send(JSON.stringify({ id: "cmd-forged", protocolVersion: PROTOCOL_VERSION, type: "completePickleCreation", requestId: asked.requests[0]!.requestId, createdSessionId: "session-forged" }));
+
+    const rejection = await waitForMatchingEvent(ws, (event) => event.type === "error" && event.commandId === "cmd-forged");
+    expect(rejection).toMatchObject({ type: "error", message: expect.stringContaining("Unknown Pickle creation request") });
+    ws.close();
   });
 
   it("submitMainFromExternal with captureContext=true acks with error when no app is registered", async () => {
@@ -2698,6 +2778,7 @@ describe("AgentdServer", () => {
   });
 
   it("createPickleFromExternal with captureContext=true round-trips context through the registered app", async () => {
+    const host = await withCreationHost();
     const create = vi.spyOn(supervisor, "createPickleFromHandoff");
     const { ws: appWs } = await connectWithHello();
     appWs.send(JSON.stringify({
@@ -2758,14 +2839,6 @@ describe("AgentdServer", () => {
       result: { key: "notifications.newPicklesNotifyMacOSOnCompletion", value: true },
     }));
 
-    for (let index = 0; index < 2; index++) {
-      const request = await waitForEvent(appWs, "pickySettingsRequested");
-      if (request.type !== "pickySettingsRequested") throw new Error("expected runtime default request");
-      appWs.send(JSON.stringify({ id: `runtime-default-${index}`, protocolVersion: PROTOCOL_VERSION,
-        type: "completePickySettingsRequest", requestId: request.requestId,
-        result: { key: request.key, value: request.key === "pickleAgent.model" ? "" : "automatic" } }));
-    }
-
     const accepted = await waitForEvent(appWs, "externalEntryAccepted");
     expect(accepted).toMatchObject({ commandId: "cmd-cli-pickle-bridge", kind: "createPickle", contextId: "context-cli-bridge", group: "Research" });
     if (accepted.type === "externalEntryAccepted") expect(accepted.sessionId).toBeDefined();
@@ -2773,6 +2846,8 @@ describe("AgentdServer", () => {
     const ack = await waitForEvent(cliWs, "externalEntryAck");
     expect(ack).toMatchObject({ commandId: "cmd-cli-pickle-bridge", kind: "createPickle" });
     if (ack.type === "externalEntryAck") expect(ack.sessionId).toBeDefined();
+    // The Host is asked with the context the app captured and the defaults the app answered.
+    expect(host.requests).toMatchObject([{ context: { id: "context-cli-bridge", source: "cli", cwd: "/tmp/captured" }, title: "Bridge pickle", instructions: "do the bridged thing", cwd: "/tmp/captured", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true }]);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ id: "context-cli-bridge", source: "cli", cwd: "/tmp/captured" }),
       expect.objectContaining({ title: "Bridge pickle", instructions: "do the bridged thing", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true }),
@@ -2910,6 +2985,7 @@ describe("AgentdServer", () => {
     // Same FIFO guarantee but for the captureContext=true path — the app's context
     // capture round-trip can take hundreds of ms and is the most likely place for a
     // parallel implementation to surface as out-of-order acks.
+    await withCreationHost();
     const create = vi.spyOn(supervisor, "createPickleFromHandoff");
     const { ws: appWs } = await connectWithHello();
     appWs.send(JSON.stringify({ id: "cmd-register", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["externalEntry"] }));

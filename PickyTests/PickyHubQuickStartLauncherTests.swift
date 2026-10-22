@@ -34,8 +34,18 @@ private final class QuickStartClient: PickyAgentClient {
         PickyAgentSubmissionReceipt(sessionID: "unused", message: "unused")
     }
 
+    /// The Pickle creations the app asked the Host for: the Host starts the Pickle's daemon, so they are not instructions.
+    private(set) var creations: [PickyCommandEnvelope] = []
+    var creationCalls: [QuickStartCreation] {
+        creations.map { QuickStartCreation(sessionID: $0.sessionId ?? "", cwd: $0.context?.cwd ?? "") }
+    }
+
     func send(_ command: PickyCommandEnvelope) async throws {
-        sentCommands.append(command)
+        if command.type == .createEmptyPickleSession {
+            creations.append(command)
+        } else {
+            sentCommands.append(command)
+        }
     }
 
     func sendAwaitingError(
@@ -44,6 +54,7 @@ private final class QuickStartClient: PickyAgentClient {
         requireAcknowledgement: Bool
     ) async throws -> PickyErrorEvent? {
         try await send(command)
+        guard command.type != .createEmptyPickleSession else { return nil }
         guard requireAcknowledgement else { return nil }
         switch strictResponse {
         case .acknowledged:
@@ -85,20 +96,9 @@ private final class SendOnlyQuickStartClient: PickyAgentClient {
     func disconnect() { continuation.yield(.disconnected) }
 }
 
-@MainActor
-private final class QuickStartChildSpawner: PickyManualPickleChildSpawning {
-    struct Call: Equatable {
-        let sessionID: String
-        let cwd: String
-    }
-
-    let childClient = QuickStartClient()
-    private(set) var calls: [Call] = []
-
-    func spawnManualPickleChildClient(sessionId: String, cwd: String) async throws -> any PickyAgentClient {
-        calls.append(Call(sessionID: sessionId, cwd: cwd))
-        return childClient
-    }
+private struct QuickStartCreation: Equatable {
+    let sessionID: String
+    let cwd: String
 }
 
 @MainActor
@@ -198,7 +198,7 @@ struct PickyHubQuickStartLauncherTests {
         #expect(fixture.rootClient.sentCommands.count == 1)
         #expect(fixture.rootClient.sentCommands.first?.type == .followUp)
         #expect(fixture.rootClient.sentCommands.first?.sessionId == "quick-1")
-        #expect(fixture.childSpawner.calls == [.init(sessionID: "quick-1", cwd: "/tmp/quick-start")])
+        #expect(fixture.rootClient.creationCalls == [.init(sessionID: "quick-1", cwd: "/tmp/quick-start")])
         #expect(fixture.launcher.lastRecord?.deliveryState == .accepted)
         #expect(fixture.sessions.sessions.first?.lastRequestText?.contains("Start the interview now") == true)
         #expect(fixture.launcher.phase == .started(workflowID: "landing", sessionID: "quick-1"))
@@ -219,7 +219,7 @@ struct PickyHubQuickStartLauncherTests {
         #expect(sentToMain.first?.hasPrefix("# Quick start: App guide") == true)
         #expect(sentToMain.first?.contains("Start the interview now") == true)
         #expect(openedConversation == 1)
-        #expect(fixture.childSpawner.calls.isEmpty)
+        #expect(fixture.rootClient.creationCalls.isEmpty)
         #expect(fixture.rootClient.sentCommands.isEmpty)
         #expect(fixture.launcher.lastRecord == nil)
         #expect(fixture.launcher.phase == .idle)
@@ -249,7 +249,7 @@ struct PickyHubQuickStartLauncherTests {
         #expect(attempts == 2)
         #expect(openedConversation == 1)
         #expect(fixture.launcher.phase == .idle)
-        #expect(fixture.childSpawner.calls.isEmpty)
+        #expect(fixture.rootClient.creationCalls.isEmpty)
         #expect(fixture.launcher.lastRecord == nil)
     }
 
@@ -259,7 +259,7 @@ struct PickyHubQuickStartLauncherTests {
             await fixture.launcher.start(.landingPage, cwd: "/tmp/quick-start")
         }
 
-        try await waitUntil { fixture.childSpawner.calls.count == 1 }
+        try await waitUntil { fixture.rootClient.creationCalls.count == 1 }
         #expect(fixture.rootClient.sentCommands.isEmpty)
 
         project("quick-1", into: fixture.sessions)
@@ -291,7 +291,7 @@ struct PickyHubQuickStartLauncherTests {
         fixture.rootClient.strictResponse = .acknowledged
         await fixture.launcher.retry()
 
-        #expect(fixture.childSpawner.calls == [.init(sessionID: "quick-1", cwd: "/tmp/chosen-folder")])
+        #expect(fixture.rootClient.creationCalls == [.init(sessionID: "quick-1", cwd: "/tmp/chosen-folder")])
         #expect(fixture.rootClient.sentCommands.map(\.sessionId) == ["quick-1"])
         #expect(fixture.launcher.lastRecord?.cwd == "/tmp/chosen-folder")
         #expect(fixture.launcher.lastRecord?.deliveryState == .rejected)
@@ -311,7 +311,7 @@ struct PickyHubQuickStartLauncherTests {
         fixture.rootClient.strictResponse = .acknowledged
         await fixture.launcher.retry()
 
-        #expect(fixture.childSpawner.calls.count == 1)
+        #expect(fixture.rootClient.creationCalls.count == 1)
         #expect(fixture.rootClient.sentCommands.count == 1)
         #expect(fixture.launcher.lastRecord?.sessionID == "quick-1")
     }
@@ -422,14 +422,12 @@ struct PickyHubQuickStartLauncherTests {
     ) -> QuickStartFixture {
         var remainingSessionIDs = sessionIDs
         let rootClient = QuickStartClient()
-        let childSpawner = QuickStartChildSpawner()
         let sessions = PickySessionListViewModel(
             client: rootClient,
             notificationCenter: PickyNoopNotificationCenter(),
             selectionStore: QuickStartSelectionStore(),
             archiveStore: QuickStartArchiveStore(),
             manualOrderStore: QuickStartManualOrderStore(),
-            manualPickleChildSpawner: childSpawner,
             manualPickleSessionIdFactory: {
                 precondition(!remainingSessionIDs.isEmpty)
                 return remainingSessionIDs.removeFirst()
@@ -453,8 +451,7 @@ struct PickyHubQuickStartLauncherTests {
         return QuickStartFixture(
             sessions: sessions,
             launcher: launcher,
-            rootClient: rootClient,
-            childSpawner: childSpawner
+            rootClient: rootClient
         )
     }
 
@@ -540,5 +537,4 @@ private struct QuickStartFixture {
     let sessions: PickySessionListViewModel
     let launcher: PickyHubQuickStartLauncher
     let rootClient: QuickStartClient
-    let childSpawner: QuickStartChildSpawner
 }

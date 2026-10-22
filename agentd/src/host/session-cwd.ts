@@ -44,6 +44,23 @@ export async function readStoredSessionFile(appSupportDir: string, sessionId: st
   }
 }
 
+/**
+ * A session's stored file in whichever home it has: the child home, otherwise the flat file the primary writes for a session
+ * it runs itself. Read to learn where a copy of the session starts; a missing or unreadable file resolves to nothing.
+ */
+export async function readAnyStoredSessionFile(appSupportDir: string, sessionId: string): Promise<StoredSessionFile | undefined> {
+  const scoped = await readStoredSessionFile(appSupportDir, sessionId);
+  if (scoped || !addressable(sessionId)) return scoped;
+  try {
+    const parsed: unknown = JSON.parse(await readFile(path.join(appSupportDir, "sessions", `${sessionId}.json`), "utf8"));
+    if (typeof parsed !== "object" || parsed === null || (parsed as { id?: unknown }).id !== sessionId) return undefined;
+    const cwd = (parsed as { cwd?: unknown }).cwd;
+    return typeof cwd === "string" && cwd.trim() !== "" ? { cwd } : {};
+  } catch {
+    return undefined;
+  }
+}
+
 /** The working folder stored in a Pickle's own session file, or nothing when the file is missing, unreadable, or names none. */
 export async function readStoredSessionCwd(appSupportDir: string, sessionId: string): Promise<string | undefined> {
   return (await readStoredSessionFile(appSupportDir, sessionId))?.cwd;

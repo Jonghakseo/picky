@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDaemonLauncher, type FakeDaemonProcess } from "./__tests__/fake-process.js";
-import type { PickleAgentSettings, PickleAgentSettingsSource } from "./pickle-agent-settings.js";
+import type { PickleAgentSettings, PickleAgentSettingsSource } from "./primary-client-link.js";
 import type { RegistryState } from "./registry.js";
 import { HostError, HostSupervisor, type ChildExitEvent } from "./supervisor.js";
 

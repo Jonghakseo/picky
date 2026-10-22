@@ -10,8 +10,8 @@ import { isAuthorized } from "./auth.js";
 import { validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
-import { deliverPickleCompletion, PickleBridgeRequestCoordinator, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult } from "./application/pickle-completion-bridge.js";
-export type { AppPickleBridgeRequest, AppPickleBridgeResult, AppPickleHandoffRequest, AppPickleHandoffResult } from "./application/pickle-completion-bridge.js";
+import { deliverPickleCompletion, PickleBridgeRequestCoordinator, type AppPickleBridgeRequest, type AppPickleBridgeResult, type AppPickleHandoffRequest, type AppPickleHandoffResult, type PickleCreationRequest, type PickleCreationResult } from "./application/pickle-completion-bridge.js";
+export type { AppPickleBridgeRequest, AppPickleBridgeResult, AppPickleHandoffRequest, AppPickleHandoffResult, PickleCreationRequest, PickleCreationResult } from "./application/pickle-completion-bridge.js";
 import { ProjectionRecoveryRequestGate } from "./application/session-projection-recovery.js";
 import { SessionProjectionV2Broadcaster } from "./application/session-projection-v2-broadcaster.js";
 import { assertProtocolVersion } from "./application/protocol-version-guard.js";
@@ -31,7 +31,6 @@ import { PackageOperations, type CronPackageLifecycleLike, type PackageManager, 
 export { createDefaultPackageManager, type DefaultPackageManagerDependencies } from "./runtime/package-operations.js";
 import type { PiOAuthHandling } from "./runtime/pi-oauth-service.js";
 import type { RuntimeAutoRetry } from "./runtime/types.js";
-import { readNewPickleRuntimeDefaults } from "./application/new-pickle-runtime-defaults.js";
 import { SettingsControlBroker, SettingsControlError } from "./features/settings/settings-control-broker.js";
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
@@ -98,12 +97,22 @@ export interface AgentdServerOptions {
   coreSettings?: CoreSettingsStore;
   /** What the core settings drive; defaults to the supervisor's main agent alone. */
   coreSettingsTargets?: CoreSettingsTargets;
+  /** The folder a Pickle created through the Host starts in when its request names none. */
+  defaultCwd?: () => string;
   /** Primary-only main-agent Tasks and Pickle delegation decisions; absent with the mock runtime. */
   mainTasks?: MainTasksPort;
   /** Primary daemon with Tasks only: the per-tier model settings and what automatic means. */
   mainTaskModels?: MainTaskModelsPort;
 }
 export const APP_PICKLE_HANDOFF_UNAVAILABLE = "Picky app handoff unavailable";
+export const PICKLE_CREATION_UNAVAILABLE = "The Host that creates new Pickles is not connected";
+const PICKLE_CREATION_TIMEOUT = "Creating the Pickle timed out";
+/**
+ * One bound for every creation the primary asks the Host for: the Host's start of the child (30 s, which includes waiting for a
+ * primary that is still loading), the child's own creation (20 s), and the wait for clients to see the session (5 s), with margin.
+ * The main agent waited 20 s for the app to do the same work; the Pi handoff extension waits this long too.
+ */
+export const PICKLE_CREATION_TIMEOUT_MS = 60_000;
 export const MAIN_CLI_PICKLE_CREATE_REDIRECT = "The Picky main agent creates Pickles with the pickle_delegation tool (action create), not the picky CLI, so the request stays in the conversation.";
 const APP_PICKLE_HANDOFF_TIMEOUT = "Picky app handoff timed out";
 export const APP_EXTERNAL_ENTRY_UNAVAILABLE = "Picky app external entry unavailable";
@@ -135,6 +144,10 @@ export class AgentdServer {
   private readonly projectionRecoveryRequestGate = new ProjectionRecoveryRequestGate();
   private readonly v2ProjectionBroadcaster = new SessionProjectionV2Broadcaster<WebSocket>({ sockets: () => this.clients, isSubscribed: (socket) => this.projectionSubscribers.has(socket), send: (socket, payload) => { this.send(socket, payload); }, close: (socket) => socket.close(1011, "Session projection bootstrap failed") });
   private pendingPickleHandoffs = new Map<string, { resolve: (result: AppPickleHandoffResult) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+  /** Creations asked of the Host, by request id: the socket that holds `pickleCreation` answers them, and its loss fails them. */
+  private readonly pendingPickleCreations = new Map<string, { resolve: (result: PickleCreationResult) => void; reject: (error: Error) => void; timer: NodeJS.Timeout; holder: WebSocket }>();
+  /** Requests that arrived before any socket registered `pickleCreation` (startup, a reconnect of the Host's link). */
+  private readonly pickleCreationHolderWaiters = new Set<{ resolve: (holder: WebSocket) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   private readonly pickleBridgeRequests: PickleBridgeRequestCoordinator<WebSocket>;
   /** Work to do once the reply to this command id is on the wire, registered by the command's handler. */
   private readonly afterReply = new Map<string, () => void>();
@@ -297,6 +310,87 @@ export class AgentdServer {
     });
   }
 
+  /**
+   * Asks the Host to create a Pickle in a child daemon of its own and waits for its answer, at most `timeoutMs` in all, also while
+   * no Host has connected yet. The primary never creates a Pickle for a client: it resolves the folder and the notification
+   * defaults from its own core settings, and the Host makes the session, so every new Pickle lives in a child home.
+   */
+  async requestPickleCreation(request: PickleCreationRequest, timeoutMs = PICKLE_CREATION_TIMEOUT_MS): Promise<PickleCreationResult> {
+    const deadline = Date.now() + timeoutMs;
+    const [notifyMainOnCompletion, notifyMacOSOnCompletion] = await Promise.all([
+      request.notifyMainOnCompletion ?? this.newPicklesCompletionDefault("notifications.newPicklesNotifyMainOnCompletion", "Main agent"),
+      request.notifyMacOSOnCompletion ?? this.newPicklesCompletionDefault("notifications.newPicklesNotifyMacOSOnCompletion", "macOS"),
+    ]);
+    const holder = await this.waitForPickleCreationHolder(deadline);
+    const requestId = `creation-${randomUUID()}`;
+    return await new Promise<PickleCreationResult>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingPickleCreations.delete(requestId);
+        reject(new Error(PICKLE_CREATION_TIMEOUT));
+      }, Math.max(0, deadline - Date.now()));
+      this.pendingPickleCreations.set(requestId, { resolve, reject, timer, holder });
+      this.send(holder, {
+        type: "pickleCreationRequested",
+        requestId,
+        context: request.context,
+        ...(request.title ? { title: request.title } : {}),
+        ...(request.instructions ? { instructions: request.instructions } : {}),
+        ...(request.empty ? { empty: true } : {}),
+        ...(request.cwd ? { cwd: request.cwd } : {}),
+        notifyMainOnCompletion,
+        notifyMacOSOnCompletion,
+      });
+    });
+  }
+
+  private waitForPickleCreationHolder(deadline: number): Promise<WebSocket> {
+    const existing = this.firstClientWithCapability("pickleCreation");
+    if (existing) return Promise.resolve(existing);
+    return new Promise<WebSocket>((resolve, reject) => {
+      const waiter = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          this.pickleCreationHolderWaiters.delete(waiter);
+          reject(new Error(PICKLE_CREATION_UNAVAILABLE));
+        }, Math.max(0, deadline - Date.now())),
+      };
+      this.pickleCreationHolderWaiters.add(waiter);
+    });
+  }
+
+  private completePendingPickleCreation(ws: WebSocket, command: Extract<ReturnType<typeof parseCommand>, { type: "completePickleCreation" }>): void {
+    const pending = this.pendingPickleCreations.get(command.requestId);
+    // Only the socket that was asked can answer.
+    if (!pending || pending.holder !== ws) throw new Error(`Unknown Pickle creation request: ${command.requestId}`);
+    this.pendingPickleCreations.delete(command.requestId);
+    clearTimeout(pending.timer);
+    if (command.errorMessage) {
+      pending.reject(new Error(command.errorMessage));
+      return;
+    }
+    if (!command.createdSessionId) {
+      pending.reject(new Error(`Missing session id for Pickle creation request: ${command.requestId}`));
+      return;
+    }
+    pending.resolve({
+      sessionId: command.createdSessionId,
+      title: command.title ?? command.session?.title ?? command.createdSessionId,
+      ...(command.cwd ? { cwd: command.cwd } : {}),
+      ...(command.session ? { session: command.session } : {}),
+    });
+  }
+
+  /**
+   * A Pickle a client asked the primary to create (`createPickleFromExternal`, an unnamed `createEmptyPickleSession` or
+   * `createPickleFromHandoff`): the Host creates it in a child.
+   */
+  private async createPickleThroughHost(context: PickyContextPacket, fields: { title?: string; instructions?: string; empty?: true; cwd?: string; notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean }): Promise<PickleCreationResult> {
+    const { cwd: requestedCwd, ...rest } = fields;
+    const cwd = requestedCwd ?? context.cwd ?? this.options.defaultCwd?.();
+    return this.requestPickleCreation({ context, ...rest, ...(cwd ? { cwd } : {}) });
+  }
+
   async requestPickleBridgeFromApp(request: AppPickleBridgeRequest, timeoutMs = 5_000): Promise<AppPickleBridgeResult> {
     return this.pickleBridgeRequests.request(request, APP_PICKLE_HANDOFF_UNAVAILABLE, APP_PICKLE_HANDOFF_TIMEOUT, timeoutMs);
   }
@@ -308,6 +402,16 @@ export class AgentdServer {
     }
     this.pendingPickleHandoffs.clear();
     this.pickleBridgeRequests.rejectAll(APP_PICKLE_HANDOFF_UNAVAILABLE);
+    for (const pending of this.pendingPickleCreations.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error(PICKLE_CREATION_UNAVAILABLE));
+    }
+    this.pendingPickleCreations.clear();
+    for (const waiter of this.pickleCreationHolderWaiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error(PICKLE_CREATION_UNAVAILABLE));
+    }
+    this.pickleCreationHolderWaiters.clear();
     this.externalEntryStopping = true;
     for (const pending of this.pendingExternalEntries.values()) {
       clearTimeout(pending.timer);
@@ -401,6 +505,13 @@ export class AgentdServer {
       // waits for reconnect and arrives on the new socket (matched by requestId).
       // The per-request timeout timer still bounds a recipient that never returns.
       this.pickleBridgeRequests.rejectForApp(ws, APP_PICKLE_HANDOFF_UNAVAILABLE);
+      // A creation the lost holder was asked for cannot be answered: the Host's link starts over, and it does not know this request.
+      for (const [requestId, pending] of this.pendingPickleCreations) {
+        if (pending.holder !== ws) continue;
+        clearTimeout(pending.timer);
+        pending.reject(new Error(PICKLE_CREATION_UNAVAILABLE));
+        this.pendingPickleCreations.delete(requestId);
+      }
       if (lostCapabilities?.has("externalEntry")) {
         for (const [requestId, pending] of this.pendingExternalEntries) {
           clearTimeout(pending.timer);
@@ -607,9 +718,13 @@ export class AgentdServer {
       },
       routeTask: (cmd) => this.options.supervisor.route(cmd.context),
       createTask: (cmd) => this.options.supervisor.create(cmd.context),
-      createEmptyPickleSession: (cmd) => {
+      createEmptyPickleSession: async (cmd) => {
         this.requireOwnNamedPickleSessionId(cmd.sessionId);
-        return this.options.supervisor.createEmptyPickleSession(
+        if (this.createsThroughHost) {
+          await this.createPickleThroughHost(cmd.context, { empty: true, ...(cmd.notifyMainOnCompletion !== undefined ? { notifyMainOnCompletion: cmd.notifyMainOnCompletion } : {}), ...(cmd.notifyMacOSOnCompletion !== undefined ? { notifyMacOSOnCompletion: cmd.notifyMacOSOnCompletion } : {}) });
+          return;
+        }
+        await this.options.supervisor.createEmptyPickleSession(
           cmd.context,
           cmd.notifyMainOnCompletion ?? false,
           cmd.notifyMacOSOnCompletion ?? false,
@@ -617,6 +732,12 @@ export class AgentdServer {
       },
       createPickleFromHandoff: async (cmd) => {
         this.requireOwnNamedPickleSessionId(cmd.sessionId);
+        if (this.createsThroughHost) {
+          const created = await this.createPickleThroughHost(cmd.context, { title: cmd.title, instructions: cmd.instructions, ...(cmd.cwd ? { cwd: cmd.cwd } : {}), ...(cmd.notifyMainOnCompletion !== undefined ? { notifyMainOnCompletion: cmd.notifyMainOnCompletion } : {}), ...(cmd.notifyMacOSOnCompletion !== undefined ? { notifyMacOSOnCompletion: cmd.notifyMacOSOnCompletion } : {}) });
+          if (!created.session) throw new Error("The Host did not report the Pickle it created");
+          this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(created.session) });
+          return;
+        }
         const session = await this.options.supervisor.createPickleFromHandoff(cmd.context, {
           title: cmd.title,
           instructions: cmd.instructions,
@@ -627,6 +748,7 @@ export class AgentdServer {
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });
       },
       completePickleHandoff: (cmd) => this.completePendingPickleHandoff(cmd),
+      completePickleCreation: (cmd) => this.completePendingPickleCreation(ws, cmd),
       registerAppCapabilities: (cmd) => this.registerAppCapabilities(ws, cmd.capabilities, cmd.id, cmd.profile),
       ...settingsCommandHandlers({ socket: ws, settingsControl: this.settingsControl, coreSettings: this.coreSettings, send: (socket, event) => { this.send(socket, event); } }),
       ...coreSettingsCommandHandlers({
@@ -751,7 +873,10 @@ export class AgentdServer {
       },
       completePushToTalkControlRequest: (cmd) => this.completePendingPushToTalkControl(cmd),
       completeExternalEntryRequest: (cmd) => this.completePendingExternalEntry(cmd),
-      duplicatePickleSession: (cmd) => this.options.supervisor.duplicatePickleSession(cmd.sessionId),
+      duplicatePickleSession: (cmd) => {
+        this.requireOwnNamedPickleSessionId(cmd.sessionId);
+        return this.options.supervisor.duplicatePickleSession(cmd.sourceSessionId);
+      },
       recoverWorkingDirectory: (cmd) => this.options.supervisor.recoverWorkingDirectory(cmd.sessionId, cmd.cwd),
       pinPickleSession: async (cmd) => {
         const session = await this.options.supervisor.pinPickleSession(cmd.context, cmd.title);
@@ -850,6 +975,11 @@ export class AgentdServer {
    * The child already has its one session id from its configuration; the name must be that id. The
    * primary generates its own ids and never creates a Pickle under one a client chose.
    */
+  /** Only a child daemon creates a Pickle itself, and only its own; the primary asks the Host to create every other. */
+  private get createsThroughHost(): boolean {
+    return this.options.instance?.mode !== "child";
+  }
+
   private requireOwnNamedPickleSessionId(requested: string | undefined): void {
     if (requested === undefined) return;
     const instance = this.options.instance;
@@ -870,6 +1000,11 @@ export class AgentdServer {
     const profile = resolveClientProfile({ declaredProfile, capabilities });
     this.clientProfiles.set(ws, profile);
     this.appCapabilities.set(ws, new Set(capabilities)); logAgentd("app capabilities registered", { capabilities: capabilities.join(","), profile, projection: subscribes ? 1 : 0 });
+    if (capabilities.includes("pickleCreation")) for (const waiter of [...this.pickleCreationHolderWaiters]) {
+      clearTimeout(waiter.timer);
+      this.pickleCreationHolderWaiters.delete(waiter);
+      waiter.resolve(ws);
+    }
     if (!subscribes || wasSubscribed) return;
     this.projectionSubscribers.add(ws);
     await this.v2ProjectionBroadcaster.register(ws, this.options.supervisor, bootstrapId);
@@ -1019,30 +1154,14 @@ export class AgentdServer {
           ...(session ? { sessionId: session.id } : {}),
         });
       } else {
-        const [notifyMainOnCompletion, notifyMacOSOnCompletion, runtimeDefaults] = await Promise.all([
-          this.newPicklesCompletionDefault(
-            "notifications.newPicklesNotifyMainOnCompletion",
-            "Main agent",
-          ),
-          this.newPicklesCompletionDefault(
-            "notifications.newPicklesNotifyMacOSOnCompletion",
-            "macOS",
-          ),
-          readNewPickleRuntimeDefaults((key) => this.readSettingValue(key)),
-        ]);
-        const session = await this.options.supervisor.createPickleFromHandoff(finalContext, {
-          title: payload.title!,
-          runtimeDefaults,
-          instructions: payload.instructions!,
-          ...(payload.cwd ? { cwd: payload.cwd } : {}),
-          notifyMainOnCompletion,
-          notifyMacOSOnCompletion,
-        });
+        // The Host creates the Pickle in a child daemon, with the notification defaults the primary reads from its core settings and the
+        // model and thinking level the Host reads from the same settings for the child.
+        const session = await this.createPickleThroughHost(finalContext, { title: payload.title!, instructions: payload.instructions!, ...(payload.cwd ? { cwd: payload.cwd } : {}) });
         this.broadcastToCapability("externalEntry", {
           type: "externalEntryAccepted",
           commandId,
           kind,
-          sessionId: session.id,
+          sessionId: session.sessionId,
           contextId: finalContext.id,
           ...(payload.group ? { group: payload.group } : {}),
         });
@@ -1050,7 +1169,7 @@ export class AgentdServer {
           type: "externalEntryAck",
           commandId,
           kind,
-          sessionId: session.id,
+          sessionId: session.sessionId,
           contextId: finalContext.id,
         });
       }

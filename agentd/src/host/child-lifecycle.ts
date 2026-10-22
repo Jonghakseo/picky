@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import type { LogField } from "../local-log.js";
 import { commandClass, type CommandClass } from "./command-classes.js";
 import type { LeaseClient } from "./lease-client.js";
@@ -6,6 +7,10 @@ import { DEFAULT_CHILD_KILL_GRACE_MS, type ChildExitEvent, type ChildState, type
 
 /** Creation commands name a session the child makes itself, so they go to a ready child before it has reported anything. */
 export const CREATION_COMMANDS: ReadonlySet<string> = new Set(["createEmptyPickleSession", "createPickleFromHandoff"]);
+
+/** The error code, and message, a creation command gets when its session id is already taken (a home, a running child, or a creation in progress). */
+export const SESSION_ALREADY_EXISTS_CODE = "sessionAlreadyExists";
+export const SESSION_ALREADY_EXISTS_MESSAGE = "A session with this id already exists, so it cannot be created again.";
 
 /** What a runtime command for a session that is gone gets, and what the Host does with the session: it forgets it. */
 export const SESSION_NOT_FOUND_MESSAGE = "Session not found: its stored file is gone, so no daemon can be started for it.";
@@ -41,6 +46,13 @@ export interface ChildLifecycleOptions {
    * moves a Pickle by patching its folder in the lease holder, so the file is the place to read it.
    */
   readSession?: (sessionId: string) => Promise<{ cwd?: string } | undefined>;
+  /**
+   * The stored file of a session in either home (a child home or the flat file), read to learn the folder a duplicate
+   * starts in. Resolves to nothing when the session is gone or unreadable.
+   */
+  readSourceSession?: (sessionId: string) => Promise<{ cwd?: string } | undefined>;
+  /** The folder a new Pickle's child starts in when its creation command names none. */
+  defaultFolder?: () => string;
   /** The Host's session table: a session whose lease is moving is pinned, so no bootstrap completion removes it. */
   pins?: { pin(sessionId: string): void; unpin(sessionId: string): void };
   /**
@@ -59,6 +71,14 @@ const DEFAULT_PIN_SAFETY_MS = 10_000;
 type Handover = "lending" | "starting" | "returning";
 
 class SessionGone extends Error {}
+
+/** `createForHost` found the id taken. */
+export class SessionAlreadyExists extends Error {
+  constructor() {
+    super(SESSION_ALREADY_EXISTS_MESSAGE);
+    this.name = "SessionAlreadyExists";
+  }
+}
 
 /**
  * The Host's one state machine per Pickle session (docs/multi-platform-plan.md 6.5, step 2c-2b-2): who holds the session's
@@ -91,6 +111,11 @@ export class ChildLifecycle implements SessionTopology {
   private readonly primaryFrameWhileReturning = new Set<string>();
   /** A handover or a report that failed. Cleared by the next command that arrives, so a failure is not retried in a loop. */
   private readonly failures = new Map<string, string>();
+  /**
+   * Sessions being created: from the creation command's arrival (or `createForHost`) until the child reports the session or
+   * the creation fails. A second creation for the id is refused, and every other command for it waits.
+   */
+  private readonly creations = new Map<string, { spawning: boolean }>();
   private changeListener?: () => void;
   /** False from the start of `reconcileAfterRestart` until it has started a return for every session the primary still has lent. */
   private restartReconciliationDone = true;
@@ -140,10 +165,13 @@ export class ChildLifecycle implements SessionTopology {
     const kind = commandClass(request.command ?? { type: request.type });
     if (request.fresh) this.failures.delete(sessionId);
     const state = this.supervisor.childState(sessionId);
+    if (kind === "creation") return this.placeCreation(request, state);
     if (state) return this.placeWithChild(sessionId, kind, state);
     // First, because these never wait for a handover or fail with its error: a release commit would otherwise be held
     // for, and delivered to, a child that did not issue the approval.
     if (kind === "neverHeld") return { kind: "primary" };
+    // The session is being created and its child does not exist yet: nothing can reach it, and the primary does not know it.
+    if (this.creations.has(sessionId)) return { kind: "wait" };
     // The lease is moving (the primary is lending it, the child is about to exist, or it is coming back): nothing for
     // this session reaches the daemon that is giving it up, or one that does not hold it yet.
     if (this.handovers.has(sessionId)) return { kind: "wait" };
@@ -162,6 +190,95 @@ export class ChildLifecycle implements SessionTopology {
     const hasSession = this.reported.get(sessionId) === state.generation || kind === "creation";
     if (!exiting && !hasSession) return { kind: "wait" };
     return { kind: "child", child: { sessionId, generation: state.generation, port: state.port } };
+  }
+
+  /**
+   * A creation names a session that does not exist yet, so it never goes to the primary: the Host starts the session's child,
+   * holds the command until that child is ready, and delivers it there. An id that is already taken is refused (nothing is
+   * overwritten); a held creation that is tried again goes on to the child it started, or fails with what went wrong.
+   */
+  private placeCreation(request: { sessionId: string; fresh: boolean; command?: Record<string, unknown> }, state: ChildState | undefined): CommandPlacement {
+    const { sessionId } = request;
+    if (request.fresh && (state !== undefined || this.creations.has(sessionId) || this.handovers.has(sessionId) || this.options.isChildSession?.(sessionId) === true)) {
+      return { kind: "fail", code: SESSION_ALREADY_EXISTS_CODE, message: SESSION_ALREADY_EXISTS_MESSAGE };
+    }
+    if (state) return this.placeWithChild(sessionId, "creation", state);
+    const failure = this.failures.get(sessionId);
+    if (failure !== undefined) return { kind: "fail", message: failure };
+    if (this.creations.has(sessionId)) return { kind: "wait" };
+    // A held creation whose child is gone without a record of why: it is not started a second time.
+    if (!request.fresh) return { kind: "fail", message: "The daemon for this session is gone." };
+    const command = request.command ?? {};
+    this.creations.set(sessionId, { spawning: true });
+    void this.startCreationChild(sessionId, () => this.creationFolder(command)).catch(() => {});
+    return { kind: "wait" };
+  }
+
+  /** The folder the child of a new session starts in: the one the command names, the source's for a duplicate, otherwise the default. */
+  private async creationFolder(command: Record<string, unknown>): Promise<string> {
+    if (command.type === "duplicatePickleSession") {
+      const sourceId = typeof command.sourceSessionId === "string" ? command.sourceSessionId : undefined;
+      const source = sourceId === undefined ? undefined : await this.options.readSourceSession?.(sourceId);
+      if (!source) throw new SessionGone();
+      return source.cwd ?? (sourceId === undefined ? undefined : this.supervisor.recordedFolder(sourceId)) ?? this.defaultFolder();
+    }
+    const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
+    return text(command.cwd) ?? text((command.context as { cwd?: unknown } | undefined)?.cwd) ?? this.defaultFolder();
+  }
+
+  private defaultFolder(): string {
+    return this.options.defaultFolder?.() ?? homedir();
+  }
+
+  /**
+   * Starts the child of a session being created and resolves when it is ready. A failure leaves the creation marker gone and the
+   * reason recorded for the creation command that waits; the child's exit sends the lease back, which makes the primary delete
+   * whatever home the child had made without a session file.
+   */
+  private async startCreationChild(sessionId: string, folder: () => Promise<string> | string): Promise<{ generation: number; port: number }> {
+    try {
+      const cwd = await folder();
+      this.options.log?.("child start for creation", { sessionId, cwd });
+      const spawned = await this.supervisor.spawnPickleDaemon({ sessionId, cwd });
+      const creation = this.creations.get(sessionId);
+      if (creation) creation.spawning = false;
+      return spawned;
+    } catch (error) {
+      const gone = error instanceof SessionGone;
+      const message = error instanceof Error ? error.message : String(error);
+      this.options.log?.(gone ? "creation source session gone" : "child start for creation failed", { sessionId, ...(gone ? {} : { error: message }) });
+      this.creations.delete(sessionId);
+      this.failures.set(sessionId, gone ? SESSION_NOT_FOUND_MESSAGE : `The daemon for this session could not be started: ${message}`);
+      this.supervisor.forgetChildSession(sessionId);
+      throw error;
+    } finally {
+      this.changeListener?.();
+    }
+  }
+
+  /**
+   * The Host creates a session on its own behalf (a Pickle the primary asked for): starts its child, as a creation command from
+   * a client does, and resolves when the child is ready. The caller sends the command itself and then calls `noteCreated`.
+   * Rejects when the id is taken.
+   */
+  async createForHost(sessionId: string, cwd: string | undefined): Promise<{ generation: number; port: number }> {
+    if (this.supervisor.childState(sessionId) || this.creations.has(sessionId) || this.handovers.has(sessionId) || this.options.isChildSession?.(sessionId) === true) {
+      throw new SessionAlreadyExists();
+    }
+    this.failures.delete(sessionId);
+    this.creations.set(sessionId, { spawning: true });
+    return this.startCreationChild(sessionId, () => cwd ?? this.defaultFolder());
+  }
+
+  /** The child answered the creation command the Host sent: it has the session, so commands for it need not wait for a report. */
+  noteCreated(sessionId: string, generation: number): void {
+    const state = this.supervisor.childState(sessionId);
+    if (!state || state.generation !== generation) return;
+    this.creations.delete(sessionId);
+    this.reported.set(sessionId, generation);
+    this.failures.delete(sessionId);
+    this.options.pins?.unpin(sessionId);
+    this.changeListener?.();
   }
 
   private canHandOver(sessionId: string): boolean {
@@ -272,6 +389,13 @@ export class ChildLifecycle implements SessionTopology {
    */
   noteChildExited(event: Pick<ChildExitEvent, "sessionId" | "generation">): void {
     const { sessionId, generation } = event;
+    // A child that exits after it was ready and before it reported its session never created one: the command that waits for it
+    // fails. A child that exits while it is still starting is the start's own failure, which says why.
+    const creation = this.creations.get(sessionId);
+    if (creation && !creation.spawning && this.reported.get(sessionId) !== generation) {
+      this.creations.delete(sessionId);
+      this.failures.set(sessionId, "The daemon for this session exited before it created the session.");
+    }
     if (this.reported.get(sessionId) === generation) this.reported.delete(sessionId);
     if (this.releasing.get(sessionId) === generation) this.releasing.delete(sessionId);
     if (this.options.lease === undefined || this.stopping) return;
@@ -407,6 +531,7 @@ export class ChildLifecycle implements SessionTopology {
     if (!state || daemon !== childDaemonId(sessionId, state.generation)) return;
     if (this.reported.get(sessionId) === state.generation) return;
     this.reported.set(sessionId, state.generation);
+    this.creations.delete(sessionId);
     this.failures.delete(sessionId);
     this.options.pins?.unpin(sessionId);
     this.changeListener?.();
@@ -425,10 +550,25 @@ export class ChildLifecycle implements SessionTopology {
     // A handover still in flight (the lend, the child's own start with its deadline, a return) ends on its own terms:
     // nothing is stopped for a command that gave up waiting for it.
     if (this.handovers.has(sessionId)) return;
+    this.creations.delete(sessionId);
     const state = this.supervisor.childState(sessionId);
     if (!state || state.phase === "stopping" || this.reported.get(sessionId) === state.generation) return;
     this.failures.set(sessionId, "The daemon for this session did not become ready in time.");
     this.options.log?.("child never reported its session", { sessionId, generation: state.generation });
+    this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
+  }
+
+  /**
+   * The child answered a creation command with an error. A child that never reported the session is stopped: its exit sends the
+   * lease back, and the primary deletes the home it may have made without a session file. A child that did report it created the
+   * session and then marked it failed (a failed prewarm): the session stays, visible as failed, and so does its child.
+   */
+  noteCreationFailed(sessionId: string): void {
+    this.creations.delete(sessionId);
+    const state = this.supervisor.childState(sessionId);
+    if (!state || state.phase === "stopping" || this.reported.get(sessionId) === state.generation) return;
+    this.failures.set(sessionId, "The session could not be created.");
+    this.options.log?.("creation failed before the child reported the session", { sessionId, generation: state.generation });
     this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
   }
 

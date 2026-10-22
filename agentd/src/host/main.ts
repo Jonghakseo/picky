@@ -11,8 +11,9 @@ import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
 import { ChildLifecycle } from "./child-lifecycle.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
-import { PrimaryPickleAgentSettings } from "./pickle-agent-settings.js";
-import { hasChildHome, readStoredSessionFile } from "./session-cwd.js";
+import { PickleCreator } from "./pickle-creator.js";
+import { PrimaryClientLink } from "./primary-client-link.js";
+import { hasChildHome, readAnyStoredSessionFile, readStoredSessionFile } from "./session-cwd.js";
 import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { HostServer } from "./server.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -50,9 +51,14 @@ const registry = new RegistryStore(registryPath(appSupportDir));
 const recorded = registry.read();
 const recordedForThisApp = respawnRecordsFor(recorded, appRunId);
 
-// The primary's core settings for a new Pickle's model and thinking level, read on the Host's own connection to it.
+// The Host's one client connection to the primary: it holds `pickleCreation` (the primary asks the Host to create Pickles) and reads the
+// core settings that decide a new Pickle's model and thinking level.
 const connector = createWsUpstreamConnector(token);
-const pickleAgentSettings: PrimaryPickleAgentSettings = new PrimaryPickleAgentSettings({ connector, primaryPort: () => supervisor.primaryPort() });
+const pickleAgentSettings: PrimaryClientLink = new PrimaryClientLink({
+  connector,
+  primaryPort: () => supervisor.primaryPort(),
+  createPickle: (request) => pickleCreator.create(request),
+});
 let server: HostServer | undefined;
 let sessions: SessionEndpoint | undefined;
 let lifecycle: ChildLifecycle | undefined;
@@ -101,10 +107,19 @@ const childLifecycle = new ChildLifecycle(supervisor, {
   lease: new PrimaryLeaseClient({ connector, primaryPort: () => supervisor.primaryPort() }),
   isChildSession: (sessionId) => hasChildHome(appSupportDir, sessionId),
   readSession: (sessionId) => readStoredSessionFile(appSupportDir, sessionId),
+  readSourceSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
   pins: directory,
 });
 lifecycle = childLifecycle;
 childLifecycle.onChange(() => sessions?.topologyChanged());
+// The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.
+const pickleCreator = new PickleCreator({
+  lifecycle: childLifecycle,
+  topology: childLifecycle,
+  connector,
+  awaitProjected: (sessionId, timeoutMs) => sessions?.awaitSessionProjected(sessionId, timeoutMs) ?? Promise.resolve(),
+  log: logHost,
+});
 // The dock layout and the Pickle folders are the user's own data: sessions are served only once they are loaded, so the first snapshots are the stored ones.
 const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
 const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDir));

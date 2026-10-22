@@ -63,6 +63,13 @@ export class FakeTopology implements SessionTopology {
     this.deletedSessions.push(sessionId);
   }
 
+  /** Every `noteCreationFailed` the relay reported. */
+  readonly failedCreations: string[] = [];
+
+  noteCreationFailed(sessionId: string): void {
+    this.failedCreations.push(sessionId);
+  }
+
   /** Per child generation: resolves when the test says its process exited. */
   private readonly exits = new Map<string, { promise: Promise<void>; resolve: () => void }>();
   /** Every `stopChild` the relay asked for. */

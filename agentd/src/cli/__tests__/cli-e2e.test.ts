@@ -15,6 +15,7 @@ import { AgentdServer } from "../../server.js";
 import { SessionStore } from "../../session-store.js";
 import { SessionSupervisor } from "../../session-supervisor.js";
 import { createPickyCliCallerBinding, type PickyCliCallerBinding } from "../../runtime/picky-cli-context.js";
+import { attachCreationHost, type CreationHost } from "../../__tests__/creation-host.js";
 import { applySessionProjectionSnapshot, applySessionProjectionTransaction, emptySessionProjectionState, materializeSessionProjection } from "../../domain/session-projection-reducer.js";
 
 const execFileAsync = promisify(execFile);
@@ -30,6 +31,8 @@ let port: number;
 let appSupportDir: string;
 let appSockets: WebSocket[];
 let appCommandSequence = 0;
+/** The stand-in for the Host, which creates the Pickles the primary asks for (the CLI's `pickle-create`). */
+let creationHost: CreationHost;
 const callerBindings: PickyCliCallerBinding[] = [];
 
 beforeEach(async () => {
@@ -38,6 +41,7 @@ beforeEach(async () => {
   await supervisor.load();
   server = new AgentdServer({ port: 0, token: "cli-e2e-token", supervisor });
   port = await server.start();
+  creationHost = await attachCreationHost({ url: `ws://127.0.0.1:${port}?token=cli-e2e-token`, supervisor });
   appSockets = [];
   appCommandSequence = 0;
   await writeConnectionInfo(appSupportDir, {
@@ -58,6 +62,7 @@ afterEach(async () => {
   await Promise.all(appSockets.map(async (socket) => {
     if (socket.readyState !== WebSocket.CLOSED) await once(socket, "close");
   }));
+  await creationHost.close();
   await server.stop();
 });
 

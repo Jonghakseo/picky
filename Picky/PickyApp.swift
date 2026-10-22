@@ -222,7 +222,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         notificationPreferencesProvider: notificationPreferencesStore,
         recentPickleFolderStore: PickySettingsRecentPickleFolderStore(settingsStore: settingsStore),
         dockLayoutStore: PickySettingsDockLayoutStore(settingsStore: settingsStore),
-        manualPickleChildSpawner: hudAgentClientRouter,
         childSessionReleaser: hudAgentClientRouter,
         projectionOwnerReconnector: hudAgentClientRouter
     )

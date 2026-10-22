@@ -79,7 +79,7 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   createPickleFromHandoff: "creation",
 
   // MARK: Primary
-  duplicatePickleSession: "primary", // built from the session file, so a running child's Pickle can be duplicated
+  duplicatePickleSession: "creation", // `sessionId` is the copy's: its child is started in the source's folder and builds the copy from the source's stored record
   completePickleHandoff: "primary",
   notifyMainOfPickleCompletion: "primary",
   getPickle: "primary",

@@ -356,6 +356,45 @@ describe("lendSessionLease", () => {
   });
 });
 
+describe("a Pickle pinned under a Host", () => {
+  const pinContext = { id: "context-pin", source: "cli" as const, capturedAt: "2026-10-22T00:00:00.000Z", transcript: "Finished the report", cwd: "/tmp/project", screenshots: [], inkMarks: [], warnings: [] };
+
+  it("is written into a child home from its first write, gets no runtime, and its lease can be lent and returned like any idle child Pickle's", async () => {
+    const root = await tmpRoot();
+    const { supervisor, runtime } = await startPrimary(root);
+
+    const pinned = await supervisor.pinPickleSession(pinContext, "Report");
+
+    expect(existsSync(join(root, "sessions", pinned.id, `${pinned.id}.json`))).toBe(true);
+    expect(existsSync(join(root, "sessions", `${pinned.id}.json`))).toBe(false);
+    expect(supervisor.runsInChild(pinned.id)).toBe(true);
+    // The primary runs nothing for it: a runtime command is refused here, so the Host sends it to a child.
+    await expect(supervisor.followUp(pinned.id, "continue")).rejects.toMatchObject({ code: "session_runs_in_child" });
+    expect(runtime.resumeCalls).toEqual([]);
+
+    // The first runtime command lends the lease: from then on every write is refused, and the file is the child's alone.
+    await supervisor.lendSessionLease(pinned.id);
+    const before = await readFile(join(root, "sessions", pinned.id, `${pinned.id}.json`), "utf8");
+    await expect(supervisor.setNotifyMainOnCompletion(pinned.id, true)).rejects.toMatchObject({ code: "session_lease_lent" });
+    expect(await readFile(join(root, "sessions", pinned.id, `${pinned.id}.json`), "utf8")).toBe(before);
+    await supervisor.returnSessionLease(pinned.id);
+    await supervisor.setNotifyMainOnCompletion(pinned.id, true);
+    expect((await readChildFile(root, pinned.id)).notifyMainOnCompletion).toBe(true);
+  });
+
+  it("is a flat session in a primary no Host started, where nothing could lend it to a child", async () => {
+    const root = await tmpRoot();
+    const supervisor = new SessionSupervisor(new RecordingRuntime(), new SessionStore(root), { purgeStaleArchivedSessions: false });
+    await supervisor.load();
+
+    const pinned = await supervisor.pinPickleSession(pinContext, "Report");
+
+    expect(existsSync(join(root, "sessions", `${pinned.id}.json`))).toBe(true);
+    expect(existsSync(join(root, "sessions", pinned.id))).toBe(false);
+    expect(supervisor.runsInChild(pinned.id)).toBe(false);
+  });
+});
+
 describe("returnSessionLease", () => {
   const ID = "child-1";
 
@@ -681,5 +720,28 @@ describe("what a lease holder does with a record command", () => {
     expect(existsSync(join(root, "sessions", `${copy.id}.json`))).toBe(true);
     // The source is untouched.
     expect((await readChildFile(root, "running-child")).status).toBe("running");
+  });
+
+  it.each(["child home", "flat file"])("lets a child build the copy of another Pickle from that Pickle's stored record (%s), writing only its own session", async (home) => {
+    const root = await tmpRoot();
+    const piFile = join(root, "source.jsonl");
+    await writeFile(piFile, `${JSON.stringify({ type: "session", id: "pi-1", cwd: "/tmp/project" })}\n${JSON.stringify({ type: "message", id: "e1" })}\n`);
+    const source = makeSession({ id: "source", status: "completed", logs: ["Picky handoff: investigate", `pi session: ${piFile}`] });
+    if (home === "child home") await childWrites(root, source);
+    else await new SessionStore(root).save(source);
+    const runtime = new RecordingRuntime();
+    const copySupervisor = new SessionSupervisor(runtime, new SessionStore(root, { scopeSessionId: "copy" }), { childSessionId: "copy", sessionIdFactory: () => "copy" });
+    await copySupervisor.load();
+
+    const copy = await copySupervisor.duplicatePickleSession("source");
+
+    expect(copy.id).toBe("copy");
+    expect(copy.title).toBe("(copy) Child Pickle");
+    expect(runtime.resumeCalls).toMatchObject([{ sessionId: "copy" }]);
+    // The copy lives in its own child home; the source's record and the flat layout are untouched.
+    expect(existsSync(join(root, "sessions", "copy", "copy.json"))).toBe(true);
+    expect(existsSync(join(root, "sessions", "copy.json"))).toBe(false);
+    expect((await new SessionStore(root).loadReadOnly("source"))?.status).toBe("completed");
+    expect(copySupervisor.get("source")).toBeUndefined();
   });
 });

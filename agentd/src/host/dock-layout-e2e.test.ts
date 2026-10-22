@@ -151,6 +151,9 @@ describe("Host Pickle folders with a real primary", () => {
 
     const app = await Peer.open(url);
     await app.request({ ...REGISTER_WITH_LAYOUT, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders"] }, 60_000);
+    // The Pickle lives in its own child, whose snapshot comes over another upstream link and can arrive after the
+    // registration's ack; the folders must still come before it.
+    await eventually(() => expect(app.frames.some((frame) => frame.type === "sessionProjectionSnapshot")).toBe(true));
     const types = app.frames.map((frame) => frame.type);
     expect(types.indexOf("pickleFoldersSnapshot")).toBeGreaterThan(-1);
     expect(types.indexOf("pickleFoldersSnapshot")).toBeLessThan(types.indexOf("sessionProjectionSnapshot"));

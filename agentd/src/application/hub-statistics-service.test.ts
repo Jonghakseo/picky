@@ -59,6 +59,22 @@ describe("HubStatisticsService", () => {
     expect(snapshot.pendingClassificationCount).toBe(1);
   });
 
+  it("counts a session file written in a legacy shape that the session store migrates on load", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-statistics-legacy-"));
+    const sessions = join(root, "sessions");
+    await mkdir(sessions, { recursive: true });
+    // Older builds wrote `agent_report` messages and no revision; the store reads them as `agent_text` and revision 0.
+    const { revision: _revision, ...legacy } = session("legacy-1", 0, { title: "Legacy Pickle" });
+    await writeFile(join(sessions, "legacy-1.json"), JSON.stringify({
+      ...legacy,
+      messages: [{ id: "m1", kind: "agent_report", createdAt: "2026-09-02T00:00:00.000Z", text: "Done" }],
+    }));
+
+    const snapshot = await new HubStatisticsService(root).snapshot();
+
+    expect(snapshot.records.map((record) => record.id)).toEqual(["legacy-1"]);
+  });
+
   it("counts each stable Pi message ID once across shared paths, fork copies, and the main agent", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-dedup-"));
     const sessions = join(root, "sessions");

@@ -52,7 +52,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
   it("acks a committed release only after the child's process is gone, and the last write is on disk", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
+    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
     expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", generation: 1 });
     const childPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
     expect(isPidAlive(childPid)).toBe(true);
@@ -94,7 +94,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
   it("rejects a release commit that does not match the approval, and the child keeps running", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
+    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
     const childPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
     const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
     await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
@@ -116,7 +116,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
   it("leaves the last write on disk when a child with writes in flight gets a SIGTERM", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
+    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
     const child = await Peer.open(`ws://127.0.0.1:${spawned.port as number}`);
     const childPid = child.hello.instance?.pid as number;
     await child.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
@@ -143,9 +143,6 @@ function context(id: string): Record<string, unknown> {
   return { id, source: "text", capturedAt: new Date().toISOString(), cwd: supportDir, screenshots: [], inkMarks: [], warnings: [] };
 }
 
-function launchOptions() {
-  return { piCodingAgentDir: join(supportDir, "pi-agent"), archivedPickleAutoDelete: false };
-}
 
 interface AsyncOwner { releasesRuntime?: boolean; daemonInstanceId: string; runtimeInstanceId: string; workRevision: number; controlGeneration: number }
 

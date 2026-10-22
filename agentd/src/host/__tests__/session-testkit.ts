@@ -4,7 +4,6 @@
  * over a socket (never inside the call that sent them), and `quiesce` waits until nothing is in flight.
  */
 import type { LifecycleSupervisor } from "../child-lifecycle.js";
-import type { PickleDaemonLaunch } from "../environment.js";
 import type { CommandPlacement, DaemonId, SessionTopology } from "../session-directory.js";
 import type { ChildState, SpawnPickleDaemonRequest } from "../supervisor.js";
 import type { RelayClient } from "../session-relay.js";
@@ -288,7 +287,7 @@ export function registrationCommand(id: string, profile: "core" | "desktop" = "c
 
 /**
  * A supervisor the tests drive: children are spawned and exit when the test says so. It records what the real one
- * records for a respawn (the folder and the latest launch values of a child spawned in this app run) and
+ * records for a respawn (the folder of a child spawned in this app run) and
  * starts a child on `spawnPickleDaemon` through `onSpawn`, which makes the daemon and says when it is ready.
  */
 export class FakeSupervisor implements LifecycleSupervisor {
@@ -296,7 +295,6 @@ export class FakeSupervisor implements LifecycleSupervisor {
   private readonly children = new Map<string, { generation: number; port?: number; phase: ChildState["phase"] }>();
   private readonly generations = new Map<string, number>();
   private readonly spawned = new Map<string, { cwd: string }>();
-  private latestLaunch?: PickleDaemonLaunch;
   private readonly exits = new Map<string, { promise: Promise<void>; resolve: () => void }>();
   /** Every spawn the lifecycle asked for (not the ones the test made with `startReady`). */
   readonly spawnRequests: SpawnPickleDaemonRequest[] = [];
@@ -331,10 +329,6 @@ export class FakeSupervisor implements LifecycleSupervisor {
     return child ? { generation: child.generation, phase: child.phase, ...(child.port !== undefined ? { port: child.port } : {}) } : undefined;
   }
 
-  launchValues(): PickleDaemonLaunch {
-    return this.latestLaunch ?? { piCodingAgentDir: "/host/pi-agent", archivedPickleAutoDelete: false };
-  }
-
   recordedFolder(sessionId: string): string | undefined {
     return this.spawned.get(sessionId)?.cwd;
   }
@@ -357,7 +351,6 @@ export class FakeSupervisor implements LifecycleSupervisor {
   async spawnPickleDaemon(request: SpawnPickleDaemonRequest): Promise<{ generation: number; port: number }> {
     if (this.children.has(request.sessionId)) throw new Error(`Child daemon for ${request.sessionId} is already running.`);
     this.spawnRequests.push(request);
-    this.latestLaunch = request.launch;
     const generation = this.nextGeneration(request.sessionId);
     this.children.set(request.sessionId, { generation, phase: "starting" });
     let port: number;
@@ -376,7 +369,6 @@ export class FakeSupervisor implements LifecycleSupervisor {
 
   /** The app spawned a child that is ready at once (the Host's `spawnPickleDaemon` command): the session now qualifies for a respawn. */
   startReady(request: SpawnPickleDaemonRequest, port: number): number {
-    this.latestLaunch = request.launch;
     const generation = this.nextGeneration(request.sessionId);
     this.children.set(request.sessionId, { generation, phase: "starting" });
     this.markReady(request, generation, port);

@@ -165,7 +165,7 @@ export class HostServer {
     const { supervisor } = this.options;
     switch (command.type) {
       case "spawnPickleDaemon": {
-        const { generation, port } = await supervisor.spawnPickleDaemon({ sessionId: command.sessionId, cwd: command.cwd, launch: command.launch });
+        const { generation, port } = await supervisor.spawnPickleDaemon({ sessionId: command.sessionId, cwd: command.cwd });
         this.send(ws, { type: "pickleDaemonSpawned", commandId: command.id, sessionId: command.sessionId, generation, port });
         return;
       }

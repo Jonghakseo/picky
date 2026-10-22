@@ -48,7 +48,7 @@ afterEach(async () => {
 async function startWithPickle(): Promise<{ hostPort: number; control: Peer; client: Peer; firstPid: number }> {
   const hostPort = await startHost();
   const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-  const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir, launch: launchOptions() }, 120_000);
+  const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
   expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", generation: 1 });
   const firstPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
   const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
@@ -111,9 +111,6 @@ describe("the Host starts a Pickle's child again", () => {
   }, 300_000);
 });
 
-function launchOptions() {
-  return { piCodingAgentDir: join(supportDir, "pi-agent"), archivedPickleAutoDelete: false };
-}
 
 function registryChildSessions(): Record<string, { cwd: string }> | undefined {
   return (JSON.parse(readFileSync(registryPath(supportDir), "utf8")) as { childSessions?: Record<string, { cwd: string }> }).childSessions;

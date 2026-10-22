@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import path from "node:path";
 import { buildChildEnvironment, buildPrimaryEnvironment, type PickleDaemonLaunch } from "./environment.js";
+import type { PickleAgentSettingsSource } from "./pickle-agent-settings.js";
 import type { LogField } from "../local-log.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
 import type { RegistryEntry, RegistryState } from "./registry.js";
@@ -43,7 +44,12 @@ export interface ChildExitEvent {
 export interface SpawnPickleDaemonRequest {
   sessionId: string;
   cwd: string;
-  launch: PickleDaemonLaunch;
+  /**
+   * The session already has a Pi session that this child resumes. Its model and thinking level come from there, so
+   * the child gets neither from the core settings; only a new Pickle does. The wire command never says so: the Host
+   * sets it for a session that has a child home.
+   */
+  resume?: boolean;
 }
 
 /** A child the supervisor holds with a port: ready or adopted, including one that is stopping. */
@@ -80,17 +86,18 @@ export interface HostSupervisorOptions {
   hostPid: number;
   parentPid?: number | undefined;
   /**
-   * The id the app made once for this launch. It is recorded with `childSessions` and `launch` so a restarted Host of the
-   * same run can tell them from an earlier run's (a restarted Host returns the write leases of this run's children).
+   * The id the app made once for this launch. It is recorded with `childSessions` so a restarted Host of the same run
+   * can tell them from an earlier run's (a restarted Host returns the write leases of this run's children).
    */
   appRunId?: string | undefined;
   initialGenerations?: Record<string, number>;
   /**
-   * What an earlier Host of this same app run recorded (`RegistryState.childSessions`, `launch`). The caller passes
-   * them only when the registry was written for this app run id.
+   * What an earlier Host of this same app run recorded (`RegistryState.childSessions`). The caller passes it
+   * only when the registry was written for this app run id.
    */
   initialChildSessions?: Record<string, { cwd: string }> | undefined;
-  initialLaunch?: PickleDaemonLaunch | undefined;
+  /** The Pickle model and thinking level of the user's core settings, for a new Pickle's child. Without it the launch environment decides. */
+  pickleAgentSettings?: PickleAgentSettingsSource | undefined;
   spawnTimeoutMs?: number;
   childKillGraceMs?: number;
   primaryKillGraceMs?: number;
@@ -146,8 +153,6 @@ export class HostSupervisor {
   private readonly generations: Record<string, number>;
   /** Sessions a child was spawned or adopted for in this app run, with the folder it started in. */
   private readonly childSessions = new Map<string, { cwd: string }>();
-  /** The launch values of the latest spawn request. */
-  private latestLaunch?: PickleDaemonLaunch;
   private shuttingDown = false;
   private shutdownPromise?: Promise<void>;
   private readonly spawnTimeoutMs: number;
@@ -160,7 +165,6 @@ export class HostSupervisor {
   constructor(private readonly options: HostSupervisorOptions) {
     this.generations = { ...options.initialGenerations };
     for (const [sessionId, entry] of Object.entries(options.initialChildSessions ?? {})) this.childSessions.set(sessionId, { ...entry });
-    this.latestLaunch = options.initialLaunch;
     this.spawnTimeoutMs = options.spawnTimeoutMs ?? DEFAULT_SPAWN_TIMEOUT_MS;
     this.childKillGraceMs = options.childKillGraceMs ?? DEFAULT_CHILD_KILL_GRACE_MS;
     this.primaryKillGraceMs = options.primaryKillGraceMs ?? DEFAULT_PRIMARY_KILL_GRACE_MS;
@@ -278,10 +282,13 @@ export class HostSupervisor {
   spawnPickleDaemon(request: SpawnPickleDaemonRequest): Promise<{ generation: number; port: number }> {
     const deadline = Date.now() + this.spawnTimeoutMs;
     const primary = this.primary;
-    if (!this.shuttingDown && primary && !primary.ready) {
-      return this.holdForPrimaryLoad(primary, deadline).then(() => this.startChild(request, deadline));
-    }
-    return this.startChild(request, deadline);
+    // A new Pickle starts with the settings as they are now: a change made just before is in the primary, and the
+    // broadcast that carries it to the Host may still be on its way (and right after launch the Host has not asked yet).
+    const source = request.resume === true ? undefined : this.options.pickleAgentSettings;
+    const start = (): Promise<{ generation: number; port: number }> =>
+      source ? source.refresh().then(() => this.startChild(request, deadline)) : this.startChild(request, deadline);
+    if (!this.shuttingDown && primary && !primary.ready) return this.holdForPrimaryLoad(primary, deadline).then(start);
+    return start();
   }
 
   private async holdForPrimaryLoad(primary: PrimaryRecord, deadline: number): Promise<void> {
@@ -303,8 +310,7 @@ export class HostSupervisor {
     }
     const generation = (this.generations[request.sessionId] ?? 0) + 1;
     this.generations[request.sessionId] = generation;
-    this.latestLaunch = request.launch;
-    const env = this.daemonEnvironment(buildChildEnvironment(this.options.baseEnvironment, request));
+    const env = this.daemonEnvironment(buildChildEnvironment(this.options.baseEnvironment, { sessionId: request.sessionId, cwd: request.cwd, launch: this.launchValues(request.resume === true) }));
     const record = this.makeChild(request.sessionId, request.cwd, generation, this.options.launcher.spawn({ env }));
     this.persist();
     this.options.log?.("child spawned", { sessionId: request.sessionId, generation, pid: record.process.pid });
@@ -401,21 +407,24 @@ export class HostSupervisor {
   }
 
   /**
-   * The launch values for a child the Host starts without a request from the app (a runtime command for a session whose
-   * child is gone): the values of the latest spawn request, or, when this app run has sent none, the Host's own
-   * environment (design item 8: the Pi folder and binary come from there). A child that resumes a session takes its model
-   * and thinking level from the Pi session, so those are left out, and a child never purges archived Pickles on its own
-   * authority, so a start with values the app did not send turns that off.
+   * What the Host starts a child with, decided here and never taken from a request. The Pi folder and binary come from
+   * the environment the Host was launched with (design item 8). A child never purges archived Pickles on its own
+   * authority, so that flag is not a launch value. A new Pickle takes its model and thinking level from the user's core
+   * settings, the newest the primary reported, or from the launch environment while it has reported none; a child that
+   * resumes a session takes them from the Pi session, so they are left out.
    */
-  launchValues(): PickleDaemonLaunch {
-    if (this.latestLaunch) return this.latestLaunch;
+  private launchValues(resume: boolean): PickleDaemonLaunch {
     const environment = this.options.baseEnvironment;
     const piBinaryPath = environment.PICKY_PI_BINARY_PATH?.trim();
-    return {
+    const launch: PickleDaemonLaunch = {
       piCodingAgentDir: environment.PI_CODING_AGENT_DIR?.trim() || path.join(homedir(), ".pi", "agent"),
       ...(piBinaryPath ? { piBinaryPath } : {}),
-      archivedPickleAutoDelete: false,
     };
+    if (resume) return launch;
+    const settings = this.options.pickleAgentSettings?.current();
+    const model = settings ? settings.model : environment.PICKY_PICKLE_MODEL?.trim();
+    const thinking = settings ? settings.thinkingLevel : environment.PICKY_PICKLE_THINKING_LEVEL?.trim();
+    return { ...launch, ...(model ? { pickleModel: model } : {}), ...(thinking ? { pickleThinkingLevel: thinking } : {}) };
   }
 
   /** The folder the supervisor's own record has for a session a child ran for in this app run, if there is one. */
@@ -469,7 +478,6 @@ export class HostSupervisor {
     await Promise.all(pending);
     // A clean shutdown ends the app run these records were valid for: nothing that survives it may qualify again.
     this.childSessions.clear();
-    this.latestLaunch = undefined;
     this.persist();
   }
 
@@ -566,7 +574,6 @@ export class HostSupervisor {
       })),
       generations: { ...this.generations },
       childSessions: Object.fromEntries(this.childSessions),
-      ...(this.latestLaunch ? { launch: this.latestLaunch } : {}),
     };
     try {
       this.options.persist(state);

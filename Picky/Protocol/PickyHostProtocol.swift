@@ -10,19 +10,10 @@
 
 import Foundation
 
-/// The per-spawn values a Pickle child needs that the Host cannot know on its own: they are read
-/// from fresh settings for every spawn, so a settings change reaches the next child without
-/// restarting the Host.
-struct PickyChildDaemonLaunch: Codable, Equatable {
-    var piCodingAgentDir: String
-    var piBinaryPath: String?
-    var archivedPickleAutoDelete: Bool
-    var pickleModel: String?
-    var pickleThinkingLevel: String?
-}
-
 enum PickyHostCommand: Equatable {
-    case spawnPickleDaemon(sessionId: String, cwd: String, launch: PickyChildDaemonLaunch)
+    /// Carries no launch values: the Host reads the Pi folder and binary from its own environment and the Pickle
+    /// model and thinking level from the primary's core settings.
+    case spawnPickleDaemon(sessionId: String, cwd: String)
     case releasePickleDaemon(sessionId: String, generation: Int)
     case releaseAllPickleDaemons
     case listPickleDaemons
@@ -40,7 +31,7 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, protocolVersion, type, sessionId, cwd, launch, generation
+        case id, protocolVersion, type, sessionId, cwd, generation
     }
 
     init(from decoder: Decoder) throws {
@@ -51,8 +42,7 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
         case "spawnPickleDaemon":
             command = .spawnPickleDaemon(
                 sessionId: try container.decode(String.self, forKey: .sessionId),
-                cwd: try container.decode(String.self, forKey: .cwd),
-                launch: try container.decode(PickyChildDaemonLaunch.self, forKey: .launch)
+                cwd: try container.decode(String.self, forKey: .cwd)
             )
         case "releasePickleDaemon":
             command = .releasePickleDaemon(
@@ -73,11 +63,10 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
         try container.encode(id, forKey: .id)
         try container.encode(protocolVersion, forKey: .protocolVersion)
         switch command {
-        case .spawnPickleDaemon(let sessionId, let cwd, let launch):
+        case .spawnPickleDaemon(let sessionId, let cwd):
             try container.encode("spawnPickleDaemon", forKey: .type)
             try container.encode(sessionId, forKey: .sessionId)
             try container.encode(cwd, forKey: .cwd)
-            try container.encode(launch, forKey: .launch)
         case .releasePickleDaemon(let sessionId, let generation):
             try container.encode("releasePickleDaemon", forKey: .type)
             try container.encode(sessionId, forKey: .sessionId)

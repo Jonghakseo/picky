@@ -197,8 +197,8 @@ final class PickyHostClient {
 
     // MARK: Commands
 
-    func spawnPickleDaemon(sessionId: String, cwd: String, launch: PickyChildDaemonLaunch) async throws -> PickyHostSpawnedEvent {
-        let event = try await request(.spawnPickleDaemon(sessionId: sessionId, cwd: cwd, launch: launch), timeout: configuration.spawnTimeout)
+    func spawnPickleDaemon(sessionId: String, cwd: String) async throws -> PickyHostSpawnedEvent {
+        let event = try await request(.spawnPickleDaemon(sessionId: sessionId, cwd: cwd), timeout: configuration.spawnTimeout)
         guard case .pickleDaemonSpawned(let spawned) = event else { throw PickyHostClientError.malformedResponse("spawn was answered with \(event)") }
         return spawned
     }

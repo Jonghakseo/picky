@@ -11,6 +11,7 @@ import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
 import { ChildLifecycle } from "./child-lifecycle.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
+import { PrimaryPickleAgentSettings } from "./pickle-agent-settings.js";
 import { hasChildHome, readStoredSessionFile } from "./session-cwd.js";
 import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { HostServer } from "./server.js";
@@ -49,10 +50,13 @@ const registry = new RegistryStore(registryPath(appSupportDir));
 const recorded = registry.read();
 const recordedForThisApp = respawnRecordsFor(recorded, appRunId);
 
+// The primary's core settings for a new Pickle's model and thinking level, read on the Host's own connection to it.
+const connector = createWsUpstreamConnector(token);
+const pickleAgentSettings: PrimaryPickleAgentSettings = new PrimaryPickleAgentSettings({ connector, primaryPort: () => supervisor.primaryPort() });
 let server: HostServer | undefined;
 let sessions: SessionEndpoint | undefined;
 let lifecycle: ChildLifecycle | undefined;
-const supervisor = new HostSupervisor({
+const supervisor: HostSupervisor = new HostSupervisor({
   launcher: new NodeDaemonLauncher(daemonEntry),
   baseEnvironment: env,
   persist: (state) => registry.write(state),
@@ -62,16 +66,19 @@ const supervisor = new HostSupervisor({
   parentPid,
   appRunId,
   initialGenerations: recorded?.generations,
-  // The sessions a child was spawned for, and the launch values, are valid for the app run they were recorded in.
+  // The sessions a child was spawned for are valid for the app run they were recorded in.
   initialChildSessions: recordedForThisApp.childSessions,
-  initialLaunch: recordedForThisApp.launch,
+  pickleAgentSettings,
   onChildExited: (event) => {
     // First: a command held for this session must see the lease moving back, not find no child and go to the primary.
     lifecycle?.noteChildExited(event);
     server?.broadcastChildExit(event);
     sessions?.topologyChanged();
   },
-  onPrimaryReady: () => sessions?.topologyChanged(),
+  onPrimaryReady: () => {
+    pickleAgentSettings.start();
+    sessions?.topologyChanged();
+  },
   onChildReady: () => sessions?.topologyChanged(),
   onPrimaryExited: (exit) => {
     // Children stay up and stay registered. Exiting with the primary's own code lets the Swift
@@ -87,7 +94,6 @@ let finishAdoption!: () => void;
 const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; });
 // The session endpoint (the root path) is the one place clients see sessions: it relays to every daemon
 // and takes ownership from the supervisor alone.
-const connector = createWsUpstreamConnector(token);
 const directory = new SessionDirectory();
 const childLifecycle = new ChildLifecycle(supervisor, {
   log: logHost,
@@ -179,6 +185,7 @@ async function shutdown(): Promise<void> {
   logHost("shutting down");
   sessions?.refuseConnections();
   lifecycle?.beginShutdown();
+  pickleAgentSettings.stop();
   await supervisor.shutdown();
   await server?.stop();
   process.exit(0);

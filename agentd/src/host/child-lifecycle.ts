@@ -1,6 +1,5 @@
 import type { LogField } from "../local-log.js";
 import { commandClass, type CommandClass } from "./command-classes.js";
-import type { PickleDaemonLaunch } from "./environment.js";
 import type { LeaseClient } from "./lease-client.js";
 import { childDaemonId, PRIMARY_DAEMON, type CommandPlacement, type DaemonId, type SessionTopology } from "./session-directory.js";
 import { DEFAULT_CHILD_KILL_GRACE_MS, type ChildExitEvent, type ChildState, type SpawnPickleDaemonRequest } from "./supervisor.js";
@@ -19,8 +18,6 @@ export interface LifecycleSupervisor {
   childExited(sessionId: string, generation: number): Promise<void>;
   stopChild(sessionId: string, generation: number, killGraceMs: number): void;
   childState(sessionId: string): ChildState | undefined;
-  /** The launch values for a child the Host starts itself: the latest spawn request's, or the Host's own environment. */
-  launchValues(): PickleDaemonLaunch;
   /** The folder the supervisor recorded for a child of this app run, used when the session file names none. */
   recordedFolder(sessionId: string): string | undefined;
   spawnPickleDaemon(request: SpawnPickleDaemonRequest): Promise<{ generation: number; port: number }>;
@@ -193,7 +190,7 @@ export class ChildLifecycle implements SessionTopology {
       if (!cwd) throw new Error("the session file names no working folder");
       this.handovers.set(sessionId, "starting");
       this.options.log?.("child start for lease", { sessionId, cwd });
-      await this.supervisor.spawnPickleDaemon({ sessionId, cwd, launch: this.supervisor.launchValues() });
+      await this.supervisor.spawnPickleDaemon({ sessionId, cwd, resume: true });
       // The child exists and the supervisor holds its state; the pin lifts when it reports the session.
       if (this.handovers.get(sessionId) === "starting") this.clearHandover(sessionId);
     } catch (error) {
@@ -219,13 +216,13 @@ export class ChildLifecycle implements SessionTopology {
     // lend, and a return would then write blocked state over that child's file.
     while (this.handovers.has(sessionId)) await this.handoverEnded(sessionId);
     // No await between the last check and the marker below, so two waiting requests never both lend.
-    if (!this.canHandOver(sessionId) || this.supervisor.childState(sessionId)) return this.supervisor.spawnPickleDaemon(request);
+    if (!this.canHandOver(sessionId) || this.supervisor.childState(sessionId)) return this.supervisor.spawnPickleDaemon(this.withResume(request));
     this.handovers.set(sessionId, "lending");
     this.options.pins?.pin(sessionId);
     try {
       await this.lease().lend(sessionId);
       this.handovers.set(sessionId, "starting");
-      const spawned = await this.supervisor.spawnPickleDaemon(request);
+      const spawned = await this.supervisor.spawnPickleDaemon({ ...request, resume: true });
       if (this.handovers.get(sessionId) === "starting") this.clearHandover(sessionId);
       return spawned;
     } catch (error) {
@@ -234,6 +231,11 @@ export class ChildLifecycle implements SessionTopology {
     } finally {
       this.changeListener?.();
     }
+  }
+
+  /** A session that already has a home is resumed, not new: its model and thinking level come from its Pi session. */
+  private withResume(request: SpawnPickleDaemonRequest): SpawnPickleDaemonRequest {
+    return this.options.isChildSession?.(request.sessionId) === true ? { ...request, resume: true } : request;
   }
 
   /** Resolves when the session's current handover ends (or at once when none runs). */

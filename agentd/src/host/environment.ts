@@ -1,15 +1,13 @@
 import path from "node:path";
 
 /**
- * Per-spawn values the Swift pool used to read fresh for every child
- * (`PickyAgentDaemonPool.spawnChild` reading settings). They travel on the spawn command so the
- * Host never falls back to its launch-time copy: `archivedPickleAutoDelete` in particular enables
- * irreversible deletion, so a stale "1" must not survive a settings change.
+ * What the Host decides for a child it starts (`HostSupervisor.launchValues`): the Pi folder and binary from its own
+ * launch environment, the Pickle model and thinking level from the primary's core settings. A spawn request carries
+ * none of it. The archived-Pickle auto-delete flag is not a launch value: a child never purges, so its flag is always off.
  */
 export interface PickleDaemonLaunch {
   piCodingAgentDir: string;
   piBinaryPath?: string | undefined;
-  archivedPickleAutoDelete: boolean;
   pickleModel?: string | undefined;
   pickleThinkingLevel?: string | undefined;
 }
@@ -80,7 +78,8 @@ export function buildChildEnvironment(base: NodeJS.ProcessEnv, request: ChildEnv
   if (piBinaryPath) env.PICKY_PI_BINARY_PATH = piBinaryPath;
   else delete env.PICKY_PI_BINARY_PATH;
 
-  env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE = launch.archivedPickleAutoDelete ? "1" : "0";
+  // A child holds one session, so there is nothing for it to purge; the primary cleans up archived Pickles at startup.
+  env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE = "0";
 
   const launchTimeAgentDir = base.PI_CODING_AGENT_DIR?.trim();
   env.PI_CODING_AGENT_DIR = launch.piCodingAgentDir;

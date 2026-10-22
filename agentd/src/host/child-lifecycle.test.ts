@@ -12,7 +12,6 @@ import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 import { DEFAULT_RELAY_TIMING, type RelayTiming } from "./session-relay.js";
 
-const LAUNCH = { piCodingAgentDir: "/tmp/pi-agent", archivedPickleAutoDelete: true, pickleModel: "model-a" };
 
 interface ChildProcess {
   daemon: FakeDaemon;
@@ -138,7 +137,7 @@ class World {
     this.homes.add(sessionId);
     this.files.set(sessionId, { cwd });
     const daemon = this.nextDaemon();
-    const generation = this.supervisor.startReady({ sessionId, cwd, launch: LAUNCH }, daemon.port);
+    const generation = this.supervisor.startReady({ sessionId, cwd }, daemon.port);
     return this.attach(sessionId, generation, daemon);
   }
 
@@ -221,7 +220,7 @@ describe("a runtime command for a child session whose child is not running", () 
     await world.quiesce();
 
     expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
-    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/moved", launch: { piCodingAgentDir: "/host/pi-agent", archivedPickleAutoDelete: false } }]);
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/moved", resume: true }]);
     expect(world.latest().arrivals).toEqual(["wake"]);
     expect(world.primaryArrivals).toEqual([]);
   });
@@ -241,16 +240,6 @@ describe("a runtime command for a child session whose child is not running", () 
     await world.quiesce();
     expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
     expect(world.latest().arrivals).toEqual(["wake"]);
-  });
-
-  it("uses the launch values of the latest spawn request when the app run has sent one", async () => {
-    const world = new World();
-    const { send } = world.connect();
-    world.appSpawns("other", "/work/other");
-    world.seed("c1", "/work/c1");
-    send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
-    await world.quiesce();
-    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH }]);
   });
 
   it("starts one child for two clients sending at once and delivers both in the order they reached the Host", async () => {
@@ -578,12 +567,12 @@ describe("the lease goes back when a child's process is gone", () => {
       world.events.push(`spawn:${request.sessionId}`);
       return world.makeChild(request.sessionId, generation).daemon.port;
     };
-    await world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH });
+    await world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1" });
     expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
 
     // A brand-new session has no home: nothing to lend.
     world.events.length = 0;
-    await world.lifecycle.spawnForApp({ sessionId: "fresh", cwd: "/work/fresh", launch: LAUNCH });
+    await world.lifecycle.spawnForApp({ sessionId: "fresh", cwd: "/work/fresh" });
     expect(world.events).toEqual(["spawn:fresh"]);
   });
 
@@ -591,7 +580,7 @@ describe("the lease goes back when a child's process is gone", () => {
     const world = new World();
     world.seed("c1");
     world.failNextSpawn = new Error("exited before it was ready (code 1)");
-    await expect(world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH })).rejects.toThrow("exited before it was ready");
+    await expect(world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1" })).rejects.toThrow("exited before it was ready");
     await world.quiesce();
     expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1", "exit:c1", "giveBack:c1", "returned:c1"]);
   });
@@ -606,7 +595,7 @@ describe("the app starts a child while a handover is in flight", () => {
     void world.lifecycle.reconcileAfterRestart(["c1"]);
     await world.quiesce();
 
-    const started = world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1", launch: LAUNCH });
+    const started = world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/c1" });
     await world.quiesce();
     // Nothing is lent and nothing starts while the primary is still reloading the session.
     expect(world.events).toEqual(["giveBack:c1"]);
@@ -626,7 +615,7 @@ describe("the app starts a child while a handover is in flight", () => {
     send(command("wake", "followUp", { sessionId: "c1", text: "x" }));
     await world.quiesce();
 
-    const request = world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project", launch: LAUNCH });
+    const request = world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project" });
     const outcome = request.then(() => "started", (error: Error) => error.message);
     await world.quiesce();
     expect(world.supervisor.spawnRequests).toEqual([]);
@@ -643,8 +632,8 @@ describe("the app starts a child while a handover is in flight", () => {
     const world = new World();
     world.seed("c1");
     const outcomes = await Promise.allSettled([
-      world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project", launch: LAUNCH }),
-      world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project", launch: LAUNCH }),
+      world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project" }),
+      world.lifecycle.spawnForApp({ sessionId: "c1", cwd: "/work/project" }),
     ]);
     expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "rejected"]);
     expect(world.lease.calls.filter((call) => call.op === "lend")).toHaveLength(1);

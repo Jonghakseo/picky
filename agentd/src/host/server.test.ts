@@ -6,7 +6,6 @@ import { FakeDaemonLauncher } from "./__tests__/fake-process.js";
 import { HostError, HostSupervisor } from "./supervisor.js";
 
 const token = "host-test-token";
-const launch = { piCodingAgentDir: "/pi", archivedPickleAutoDelete: false };
 
 let server: HostServer;
 let port: number;
@@ -117,7 +116,7 @@ describe("Host server", () => {
 
   it("answers each command with the matching event and the command id", async () => {
     const client = await connect();
-    client.send({ id: "c1", type: "spawnPickleDaemon", sessionId: "s1", cwd: "/w", launch });
+    client.send({ id: "c1", type: "spawnPickleDaemon", sessionId: "s1", cwd: "/w" });
     expect(await client.next((event) => event.type === "pickleDaemonSpawned")).toMatchObject({ commandId: "c1", sessionId: "s1", generation: 2, port: 5001 });
     client.send({ id: "c2", type: "releasePickleDaemon", sessionId: "s1", generation: 2 });
     expect(await client.next((event) => event.type === "pickleDaemonReleased")).toMatchObject({ commandId: "c2", sessionId: "s1", generation: 2 });
@@ -129,7 +128,7 @@ describe("Host server", () => {
 
   it("turns supervisor failures into error events with their code", async () => {
     const client = await connect();
-    client.send({ id: "e1", type: "spawnPickleDaemon", sessionId: "dup", cwd: "/w", launch });
+    client.send({ id: "e1", type: "spawnPickleDaemon", sessionId: "dup", cwd: "/w" });
     expect(await client.next((event) => event.type === "error" && event.commandId === "e1")).toMatchObject({ code: "pickleDaemonAlreadyRunning" });
     client.send({ id: "e2", type: "releasePickleDaemon", sessionId: "s1", generation: 1 });
     expect(await client.next((event) => event.type === "error" && event.commandId === "e2")).toMatchObject({ code: "pickleDaemonGenerationMismatch" });
@@ -137,9 +136,9 @@ describe("Host server", () => {
 
   it("sends the structured exit code and timeout of a spawn failure next to its message", async () => {
     const client = await connect();
-    client.send({ id: "x1", type: "spawnPickleDaemon", sessionId: "crashed", cwd: "/w", launch });
+    client.send({ id: "x1", type: "spawnPickleDaemon", sessionId: "crashed", cwd: "/w" });
     expect(await client.next((event) => event.type === "error" && event.commandId === "x1")).toMatchObject({ code: "pickleDaemonSpawnFailed", exitCode: 7 });
-    client.send({ id: "x2", type: "spawnPickleDaemon", sessionId: "slow", cwd: "/w", launch });
+    client.send({ id: "x2", type: "spawnPickleDaemon", sessionId: "slow", cwd: "/w" });
     const timeout = await client.next((event) => event.type === "error" && event.commandId === "x2");
     expect(timeout).toMatchObject({ code: "pickleDaemonSpawnTimeout", timeoutSeconds: 30 });
     expect(timeout).not.toHaveProperty("exitCode");
@@ -189,7 +188,7 @@ describe("Host server while adoption is still running", () => {
       const events: HostEventEnvelope[] = [];
       socket.on("message", (data) => events.push(HostEventEnvelopeSchema.parse(JSON.parse(data.toString()))));
       await new Promise<void>((resolve, reject) => { socket.once("open", () => resolve()); socket.once("error", reject); });
-      socket.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "during", type: "spawnPickleDaemon", sessionId: "s1", cwd: "/w", launch }));
+      socket.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "during", type: "spawnPickleDaemon", sessionId: "s1", cwd: "/w" }));
       socket.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "list", type: "listPickleDaemons" }));
 
       await new Promise((resolve) => setTimeout(resolve, 100));

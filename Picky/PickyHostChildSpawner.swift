@@ -29,9 +29,9 @@ final class PickyHostChildSpawner: PickyChildDaemonSpawning {
         client.onConnected = { [weak self] in self?.onHostConnected?() }
     }
 
-    func spawnChild(sessionId: String, cwd: String, launch: PickyChildDaemonLaunch) async throws -> PickyChildDaemonSpawnResult {
+    func spawnChild(sessionId: String, cwd: String) async throws -> PickyChildDaemonSpawnResult {
         do {
-            let spawned = try await client.spawnPickleDaemon(sessionId: sessionId, cwd: cwd, launch: launch)
+            let spawned = try await client.spawnPickleDaemon(sessionId: sessionId, cwd: cwd)
             return PickyChildDaemonSpawnResult(generation: spawned.generation, port: spawned.port)
         } catch let error as PickyHostClientError {
             throw Self.spawnFailure(for: error)

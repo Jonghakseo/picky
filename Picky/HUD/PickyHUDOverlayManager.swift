@@ -156,6 +156,7 @@ final class PickyHUDOverlayManager {
         entry.panel.minimizeDockInput()
         panelsByDisplayID[displayID] = entry
         entry.placement.isMinimized = true
+        noticePanels.sync()
     }
 
     /// Get the live position for a display. Returns defaults for unknown displays.
@@ -245,7 +246,8 @@ final class PickyHUDOverlayManager {
             activeSessionIDs: Set(viewModel.dockState.snapshot.activeSessions.map(\.id)),
             dockSide: dockSide,
             metrics: metrics,
-            fontScale: fontScaleStore.cgValue
+            fontScale: fontScaleStore.cgValue,
+            hasAlarm: noticePanels.dockAlarmState.isActive
         )
         return PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength,
@@ -257,7 +259,8 @@ final class PickyHUDOverlayManager {
             fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
                 dockSide: dockSide,
                 metrics: metrics,
-                hasDockAddUtility: !projection.items.isEmpty
+                hasDockAddUtility: !projection.items.isEmpty,
+                hasAlarm: noticePanels.dockAlarmState.isActive
             )
         ).railLength
     }
@@ -586,7 +589,7 @@ final class PickyHUDOverlayManager {
                 self?.handleDockHandleDoubleClick(displayID: displayID)
             },
             onDockMinimize: { [weak self] in self?.minimizeDock(displayID: displayID) },
-            onDockRestore: { [weak hudPanel] in hudPanel?.isDockMinimized = false },
+            onDockRestore: { [weak self, weak hudPanel] in hudPanel?.isDockMinimized = false; self?.noticePanels.sync() },
             onCardMeasuredSize: { [weak self] size in
                 self?.handleCardMeasuredSize(displayID: displayID, size: size)
             },
@@ -596,7 +599,6 @@ final class PickyHUDOverlayManager {
             onConversationCardFrameChange: { [weak self] frame in
                 self?.handleConversationCardFrameChange(displayID: displayID, frame: frame)
             },
-            onDockRailFrameChange: { [weak self] in self?.noticePanels.setDockRailFrame($0, displayID: displayID) },
             onCardResizeDragChanged: { [weak self] delta in
                 self?.handleCardResizeChanged(displayID: displayID, delta: delta)
             },
@@ -625,7 +627,8 @@ final class PickyHUDOverlayManager {
         )
             .environmentObject(appearanceStore).environment(\.pickyUsageLimitsStore, usageLimitsStore)
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
-        let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) { hudRoot }
+        let dockAlarmState = noticePanels.dockAlarmState
+        let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) { PickyHUDDockAlarmEnvironment(state: dockAlarmState) { hudRoot } }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { scaledHudRoot })
         hostingView.frame = NSRect(x: 0, y: 0, width: initialPanelWidth, height: collapsedHeight)
         hostingView.autoresizingMask = [.width, .height]

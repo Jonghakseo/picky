@@ -54,12 +54,11 @@ final class PickyHUDNoticePanelsController {
         let onShowHealthDetails: () -> Void
     }
 
-    /// What the alarm card needs from the HUD, set by `attachAlarms`.
+    /// What the alarm needs from the HUD, set by `attachAlarms`.
     struct AlarmHooks {
         let store: PickyAlarmStore
-        /// The display's HUD panel frame while it shows the dock, nil while hidden or minimized.
-        let hudPanelFrame: (CGDirectDisplayID) -> CGRect?
-        let dockSide: (CGDirectDisplayID) -> PickyHUDDockSide
+        /// True while the display shows its dock: visible and not minimized.
+        let isDockShown: (CGDirectDisplayID) -> Bool
     }
 
     static let errorToastDurationNanoseconds = PickyHUDArchiveUndoToastPolicy.durationNanoseconds
@@ -80,13 +79,12 @@ final class PickyHUDNoticePanelsController {
     /// restarting after failure) shows again; the Hub card keeps showing it.
     private var dismissedHealthPresentation: PickyDaemonHealthPresentation?
     private var alarmPanelsByDisplayID: [CGDirectDisplayID: PickyHUDPanel] = [:]
-    /// Ringing and missed alarms, oldest first. The card shows the first.
+    /// Ringing and missed alarms, oldest first. The dock and the panel show the first.
     private var activeAlarms: [PickyAlarm] = []
-    /// Dock rail frames in each HUD root's SwiftUI space, as the HUD reports them.
-    private var dockRailFramesByDisplayID: [CGDirectDisplayID: CGRect] = [:]
     private var alarmHooks: AlarmHooks?
     private var alarmsCancellable: AnyCancellable?
-    private var hudFrameObservers: [NSObjectProtocol] = []
+    /// What every display's dock shows, injected into each HUD root.
+    let dockAlarmState = PickyHUDDockAlarmState()
 
     init(environment: Environment) {
         self.environment = environment
@@ -200,43 +198,15 @@ final class PickyHUDNoticePanelsController {
         sync()
     }
 
-    // MARK: - Alarm panel
+    // MARK: - Alarm
 
-    /// Shows the store's ringing or missed alarm next to the dock until the user acts on it.
+    /// Shows the store's oldest ringing or missed alarm inside every visible
+    /// dock, or in this panel while no dock is on screen, until the user acts.
     func attachAlarms(_ hooks: AlarmHooks) {
         alarmHooks = hooks
-        // The store refuses a second click while one is in flight, so the card never rebuilds for it.
         alarmsCancellable = hooks.store.$alarms
             .receive(on: DispatchQueue.main)
             .sink { [weak self] alarms in self?.setAlarms(alarms.filter { $0.state == .ringing || $0.state == .missed }) }
-        // The card follows the dock when its panel moves (a dock drag) or resizes.
-        guard hudFrameObservers.isEmpty else { return }
-        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
-            hudFrameObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
-                MainActor.assumeIsolated {
-                    guard let self, !self.activeAlarms.isEmpty,
-                          let window = notification.object as? NSWindow,
-                          !self.alarmPanelsByDisplayID.values.contains(where: { $0 === window })
-                    else { return }
-                    self.positionAlarmPanels()
-                }
-            })
-        }
-    }
-
-    func setDockRailFrame(_ frame: CGRect, displayID: CGDirectDisplayID) {
-        let next = frame.isEmpty ? nil : frame
-        guard dockRailFramesByDisplayID[displayID] != next else { return }
-        dockRailFramesByDisplayID[displayID] = next
-        if !activeAlarms.isEmpty { positionAlarmPanels() }
-    }
-
-    private func dockRailScreenFrame(displayID: CGDirectDisplayID) -> CGRect? {
-        guard environment.isDockVisible(displayID),
-              let railFrame = dockRailFramesByDisplayID[displayID],
-              let panelFrame = alarmHooks?.hudPanelFrame(displayID)
-        else { return nil }
-        return PickyHUDInkPassThroughPolicy.screenRects(swiftUIFrames: [railFrame], panelFrame: panelFrame).first
     }
 
     private func performAlarmAction(alarmID: String, action: PickyHUDAlarmPanelAction) {
@@ -252,7 +222,20 @@ final class PickyHUDNoticePanelsController {
     func setAlarms(_ alarms: [PickyAlarm]) {
         guard alarms != activeAlarms else { return }
         activeAlarms = alarms
+        dockAlarmState.presentation = alarms.first.map { alarm in
+            PickyHUDDockAlarmPresentation(alarm: alarm, othersCount: alarms.count - 1) { [weak self] in
+                self?.performAlarmAction(alarmID: alarm.id, action: $0)
+            }
+        }
         rebuildAlarmPanels()
+    }
+
+    /// The panel stands in for the dock: it shows only while no display shows one.
+    private func alarmPanelDisplayIDs() -> [CGDirectDisplayID] {
+        guard !activeAlarms.isEmpty else { return [] }
+        let displays = environment.hudDisplayIDs()
+        if let hooks = alarmHooks, displays.contains(where: hooks.isDockShown) { return [] }
+        return noticeDisplayIDs()
     }
 
     private func rebuildAlarmPanels() {
@@ -261,13 +244,13 @@ final class PickyHUDNoticePanelsController {
             panel.contentView = nil
         }
         alarmPanelsByDisplayID.removeAll()
-        guard let alarm = activeAlarms.first else { return }
-        for displayID in noticeDisplayIDs() {
+        guard let presentation = dockAlarmState.presentation else { return }
+        for displayID in alarmPanelDisplayIDs() {
             let panel = PickyHUDArchiveUndoToastPanelFactory.makePanel()
             let content = PickyHUDAlarmPanelRoot(
-                alarm: alarm,
-                othersCount: activeAlarms.count - 1,
-                onAction: { [weak self] in self?.performAlarmAction(alarmID: alarm.id, action: $0) }
+                alarm: presentation.alarm,
+                othersCount: presentation.othersCount,
+                onAction: presentation.onAction
             )
             let hostingView = environment.makeHostingView(AnyView(content))
             let size = CGSize(width: PickyHUDAlarmPanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
@@ -280,18 +263,15 @@ final class PickyHUDNoticePanelsController {
     }
 
     private func positionAlarmPanels() {
-        if !activeAlarms.isEmpty, Set(alarmPanelsByDisplayID.keys) != Set(noticeDisplayIDs()) {
+        if Set(alarmPanelsByDisplayID.keys) != Set(alarmPanelDisplayIDs()) {
             rebuildAlarmPanels()
             return
         }
         for (displayID, panel) in alarmPanelsByDisplayID {
             guard let screen = environment.screen(displayID) else { continue }
-            let railFrame = dockRailScreenFrame(displayID: displayID)
-            // In the corner it goes below the daemon notice instead of covering it.
+            // Below the daemon notice in the same corner instead of covering it.
             let healthHeight = healthPanelsByDisplayID[displayID].flatMap { $0.isVisible ? $0.frame.height : nil } ?? 0
             let frame = PickyHUDAlarmPanelLayout.panelFrame(
-                railFrame: railFrame,
-                dockSide: alarmHooks?.dockSide(displayID) ?? .right,
                 visibleFrame: screen.visibleFrame,
                 panelSize: panel.contentView?.frame.size ?? panel.frame.size,
                 cornerTopOffset: healthHeight

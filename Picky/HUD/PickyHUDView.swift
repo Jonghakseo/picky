@@ -46,9 +46,6 @@ struct PickyHUDView: View {
     /// root's coordinate space, or nil without a card. The report side panel
     /// attaches to it.
     var onConversationCardFrameChange: (CGRect?) -> Void = { _ in }
-    /// Frame of the dock rail in the HUD root's coordinate space (`.zero` when
-    /// none is drawn). The alarm card attaches to it.
-    var onDockRailFrameChange: (CGRect) -> Void = { _ in }
     var onCardResizeDragChanged: (CGPoint) -> Void = { _ in }
     var onCardResizeDragEnded: () -> Void = { }
     var onCardResizeReset: () -> Void = { }
@@ -222,9 +219,6 @@ struct PickyHUDView: View {
             }
             .onPreferenceChange(PickyHUDConversationCardFramePreferenceKey.self) { frame in
                 onConversationCardFrameChange(frame)
-            }
-            .onPreferenceChange(PickyHUDDockRailFramePreferenceKey.self) { frame in
-                onDockRailFrameChange(frame)
             }
             .onChange(of: placement.isMinimized) { _, isMinimized in
                 if isMinimized { clearMinimizedDockTransientState() }

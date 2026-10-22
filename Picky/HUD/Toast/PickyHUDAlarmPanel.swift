@@ -2,10 +2,10 @@
 //  PickyHUDAlarmPanel.swift
 //  Picky
 //
-//  The card a ringing or missed alarm shows next to the dock. It stays until
-//  the user dismisses or snoozes it, which is the point: a cursor bubble and a
-//  spoken line are gone the moment the user looks away. With no visible dock
-//  the card falls back to the top-right corner, below the daemon notice.
+//  The card a ringing or missed alarm shows while no dock is on screen (hidden
+//  or minimized); a visible dock shows the alarm itself (PickyHUDDockAlarmViews).
+//  It stays until the user dismisses or snoozes it, which is the point: a
+//  cursor bubble and a spoken line are gone the moment the user looks away.
 //
 
 import AppKit
@@ -14,8 +14,6 @@ import SwiftUI
 enum PickyHUDAlarmPanelPolicy {
     static let contentWidth: CGFloat = 248
     static let inset: CGFloat = 16
-    /// Space between the dock shell and the card.
-    static let dockGap: CGFloat = 8
     static let screenMargin: CGFloat = 18
     static var panelWidth: CGFloat { contentWidth + inset * 2 }
 }
@@ -25,48 +23,19 @@ enum PickyHUDAlarmPanelAction: Equatable {
 }
 
 enum PickyHUDAlarmPanelLayout {
-    /// Panel frame in AppKit screen coordinates (`maxY` is the top edge).
-    ///
-    /// The card sits just outside the dock's far end from the screen edge it
-    /// is pinned to: above a bottom dock, below a top dock, and above a side
-    /// dock (below it when there is no room above), lined up with the dock's
-    /// screen-facing edge. Without a dock it takes the top-right corner,
-    /// `cornerTopOffset` below the top so it clears the daemon notice there.
-    static func panelFrame(
-        railFrame: CGRect?,
-        dockSide: PickyHUDDockSide,
-        visibleFrame: CGRect,
-        panelSize: CGSize,
-        cornerTopOffset: CGFloat = 0
-    ) -> CGRect {
+    /// Top-right corner of the visible frame (AppKit `maxY` is the top edge),
+    /// `cornerTopOffset` lower so it clears the daemon notice in that corner.
+    /// The transparent inset around the card may overhang the margin.
+    static func panelFrame(visibleFrame: CGRect, panelSize: CGSize, cornerTopOffset: CGFloat = 0) -> CGRect {
         let inset = PickyHUDAlarmPanelPolicy.inset
-        let gap = PickyHUDAlarmPanelPolicy.dockGap
-        let card = CGSize(width: max(0, panelSize.width - inset * 2), height: max(0, panelSize.height - inset * 2))
-        var cardOrigin: CGPoint
-        if let rail = railFrame, !rail.isEmpty {
-            let above = rail.maxY + gap
-            let below = rail.minY - gap - card.height
-            switch dockSide {
-            case .bottom:
-                cardOrigin = CGPoint(x: rail.minX, y: above)
-            case .top:
-                cardOrigin = CGPoint(x: rail.minX, y: below)
-            case .left, .right:
-                let x = dockSide == .left ? rail.minX : rail.maxX - card.width
-                let fitsAbove = above + card.height <= visibleFrame.maxY
-                cardOrigin = CGPoint(x: x, y: fitsAbove ? above : below)
-            }
-        } else {
-            let margin = PickyHUDAlarmPanelPolicy.screenMargin
-            cardOrigin = CGPoint(
-                x: visibleFrame.maxX - margin - card.width,
-                y: visibleFrame.maxY - margin - cornerTopOffset - card.height
-            )
-        }
-        var frame = CGRect(origin: cardOrigin, size: card).insetBy(dx: -inset, dy: -inset)
-        // Keep the visible card on screen; the transparent inset may overhang.
-        frame.origin.x = min(max(frame.origin.x, visibleFrame.minX - inset), visibleFrame.maxX - frame.width + inset)
-        frame.origin.y = min(max(frame.origin.y, visibleFrame.minY - inset), visibleFrame.maxY - frame.height + inset)
+        let margin = PickyHUDAlarmPanelPolicy.screenMargin
+        var frame = CGRect(
+            x: visibleFrame.maxX - margin - panelSize.width + inset,
+            y: visibleFrame.maxY - margin - cornerTopOffset - panelSize.height + inset,
+            width: panelSize.width,
+            height: panelSize.height
+        )
+        frame.origin.y = max(frame.origin.y, visibleFrame.minY - inset)
         return frame
     }
 }
@@ -93,10 +62,10 @@ struct PickyHUDAlarmCardView: View {
                 .help(alarm.message)
             HStack(spacing: DS.Spacing.space1) {
                 if isRinging {
-                    button(L10n.t("alarm.card.snooze"), prominent: false, action: .snooze)
+                    button(L10n.t("alarm.card.snooze"), symbol: "clock.arrow.circlepath", prominent: false, action: .snooze)
                         .help(L10n.t("alarm.card.snooze.help"))
                 }
-                button(L10n.t("alarm.card.dismiss"), prominent: true, action: .dismiss)
+                button(L10n.t("alarm.card.dismiss"), symbol: nil, prominent: true, action: .dismiss)
             }
         }
         .padding(.horizontal, PickyHUDNoticeMetrics.horizontalInset)
@@ -148,9 +117,12 @@ struct PickyHUDAlarmCardView: View {
         return Text(alarm.fireAt, format: format)
     }
 
-    private func button(_ title: String, prominent: Bool, action: PickyHUDAlarmPanelAction) -> some View {
+    private func button(_ title: String, symbol: String?, prominent: Bool, action: PickyHUDAlarmPanelAction) -> some View {
         Button { onAction(action) } label: {
-            Text(verbatim: title)
+            HStack(spacing: 4) {
+                if let symbol { Image(systemName: symbol).pickyFont(size: 10.5, weight: .semibold) }
+                Text(verbatim: title)
+            }
                 .pickyFont(size: 11.5, weight: .semibold, design: .rounded)
                 .foregroundColor(prominent ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: 24)

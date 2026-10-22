@@ -127,47 +127,36 @@ struct PickyAlarmStoreTests {
 struct PickyHUDAlarmPanelLayoutTests {
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     private let panel = CGSize(width: PickyHUDAlarmPanelPolicy.panelWidth, height: 140)
-    private let inset = PickyHUDAlarmPanelPolicy.inset
-    private let gap = PickyHUDAlarmPanelPolicy.dockGap
 
-    private func card(_ frame: CGRect) -> CGRect { frame.insetBy(dx: inset, dy: inset) }
-
-    @Test func sitsAboveABottomDockFromItsStart() {
-        let rail = CGRect(x: 400, y: 4, width: 420, height: 72)
-        let frame = card(PickyHUDAlarmPanelLayout.panelFrame(railFrame: rail, dockSide: .bottom, visibleFrame: screen, panelSize: panel))
-        #expect(frame.minX == rail.minX)
-        #expect(frame.minY == rail.maxY + gap)
+    private func card(_ frame: CGRect) -> CGRect {
+        frame.insetBy(dx: PickyHUDAlarmPanelPolicy.inset, dy: PickyHUDAlarmPanelPolicy.inset)
     }
 
-    @Test func sitsBelowATopDock() {
-        let rail = CGRect(x: 400, y: 820, width: 420, height: 72)
-        let frame = card(PickyHUDAlarmPanelLayout.panelFrame(railFrame: rail, dockSide: .top, visibleFrame: screen, panelSize: panel))
-        #expect(frame.maxY == rail.minY - gap)
-    }
-
-    @Test func linesUpWithASideDockEdgeAndGoesBelowWhenThereIsNoRoomAbove() {
-        let low = CGRect(x: 1268, y: 200, width: 168, height: 300)
-        let right = card(PickyHUDAlarmPanelLayout.panelFrame(railFrame: low, dockSide: .right, visibleFrame: screen, panelSize: panel))
-        #expect(right.maxX == low.maxX)
-        #expect(right.minY == low.maxY + gap)
-
-        let tall = CGRect(x: 4, y: 300, width: 168, height: 590)
-        let left = card(PickyHUDAlarmPanelLayout.panelFrame(railFrame: tall, dockSide: .left, visibleFrame: screen, panelSize: panel))
-        #expect(left.minX == tall.minX)
-        #expect(left.maxY == tall.minY - gap)
-    }
-
-    @Test func takesTheTopRightCornerBelowTheDaemonNoticeWithoutADock() {
-        let frame = card(PickyHUDAlarmPanelLayout.panelFrame(railFrame: nil, dockSide: .right, visibleFrame: screen, panelSize: panel, cornerTopOffset: 100))
+    @Test func takesTheTopRightCornerBelowTheDaemonNotice() {
         let margin = PickyHUDAlarmPanelPolicy.screenMargin
-        #expect(frame.maxX == screen.maxX - margin)
-        #expect(frame.maxY == screen.maxY - margin - 100)
-    }
+        let alone = card(PickyHUDAlarmPanelLayout.panelFrame(visibleFrame: screen, panelSize: panel))
+        #expect(alone.maxX == screen.maxX - margin)
+        #expect(alone.maxY == screen.maxY - margin)
 
-    @Test func keepsTheCardOnScreen() {
-        let rail = CGRect(x: 1300, y: 4, width: 420, height: 72)
-        let frame = card(PickyHUDAlarmPanelLayout.panelFrame(railFrame: rail, dockSide: .bottom, visibleFrame: screen, panelSize: panel))
-        #expect(frame.maxX <= screen.maxX)
+        let belowNotice = card(PickyHUDAlarmPanelLayout.panelFrame(visibleFrame: screen, panelSize: panel, cornerTopOffset: 100))
+        #expect(belowNotice.maxY == screen.maxY - margin - 100)
+    }
+}
+
+/// The alarm is fixed chrome: the rail reserves its length so it never pushes
+/// the last Pickle out of view or scrolls away with the list.
+@MainActor
+struct PickyHUDDockAlarmRailLengthTests {
+    @Test func reservesTheAlarmRowInAVerticalRailAndItsCellInAHorizontalRail() {
+        let metrics = PickyHUDDockMetrics.medium
+        for side in [PickyHUDDockSide.right, .bottom] {
+            let without = PickyHUDDockRailLayoutPolicy.fixedChromeLength(dockSide: side, metrics: metrics, hasDockAddUtility: true, fontScale: 1)
+            let with = PickyHUDDockRailLayoutPolicy.fixedChromeLength(dockSide: side, metrics: metrics, hasDockAddUtility: true, fontScale: 1, hasAlarm: true)
+            let expected = side.orientation == .horizontal
+                ? metrics.horizontalCompactCellSide(fontScale: 1) + metrics.horizontalCompactSeparatorWidth
+                : metrics.rowHeight(fontScale: 1) + metrics.chromeSpacing * 2 + metrics.chromeSeparatorThickness
+            #expect(with - without == expected, "\(side)")
+        }
     }
 }
 
@@ -210,5 +199,16 @@ private final class ReminderTicks: @unchecked Sendable {
             return waiters
         }
         ready.forEach { $0.resume() }
+    }
+}
+
+struct PickyHUDDockPreviewTargetPolicyTests {
+    @Test func anAlarmOwnsTheNameRowUntilAnotherCellIsHovered() {
+        let resolve = PickyHUDDockPreviewTargetPolicy.resolve
+        #expect(resolve(false, true, "s1", .session("s2")) == .alarm)
+        #expect(resolve(true, true, "s1", .session("s2")) == .session("s2"))
+        #expect(resolve(true, true, nil, nil) == .alarm)
+        #expect(resolve(false, false, "s1", nil) == .session("s1"))
+        #expect(resolve(true, false, nil, nil) == .newPickle)
     }
 }

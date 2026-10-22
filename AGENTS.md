@@ -60,7 +60,7 @@ local ~/.pi/agent skills/extensions/MCP/tools
 
 The optional remote path is `phone PWA -> user-managed Tailscale/Cloudflare -> local gateway`. The gateway connects to the Host's session endpoint, which relays to the session-owning daemons, for session state and commands, and to the app's remote hub for app-owned actions. It does not host Pi sessions. Remote actions must not implicitly capture the Mac screen, change its selected conversation, or trigger desktop voice, cursor presentation, or permission prompts. Mac and phone share session semantics while adapting input and presentation to their platform.
 
-The Host listens on `127.0.0.1:17631`, the port the app has always used. The primary and the Pickle children bind random ports; the primary publishes its own in `agentd-connection.json`, which the CLI, `picky-debug`, and the Pi handoff extension read. Mock runtime is available via `PICKY_AGENTD_RUNTIME=mock`.
+The Host listens on `127.0.0.1:17631`, the port the app has always used. The primary and the Pickle children bind random ports. The Host writes `agentd-connection.json` with its own endpoint (and the primary's HTTP base for Edge Read Aloud, since the Host answers plain HTTP with 426), which the CLI, `picky-debug`, the Pi handoff extension, and Edge TTS read. A primary no Host started writes the file itself. Mock runtime is available via `PICKY_AGENTD_RUNTIME=mock`.
 
 Packaged Picky.app bundles an arm64 Node runtime under `Contents/Resources/agentd-runtime/bin/node` and its npm CLI under `Contents/Resources/agentd-runtime/lib/node_modules/npm`; only Node is signed separately with `Picky/NodeRuntime.entitlements` for V8 JIT. The exact bundled version is pinned by `agentd/package.json#engines.node`. The launcher (`Picky/PickyAgentDaemonLauncher.swift`) resolves Node in this order:
 
@@ -76,7 +76,7 @@ Picky is proprietary and the repository is private. Builds update from `https://
 
 ## Optional Pi handoff command
 
-Picky writes a local capability file for Pi extensions while `picky-agentd` is running:
+Picky's Host writes a local capability file for Pi extensions while it runs, and removes it when it stops:
 
 ```text
 ~/Library/Application Support/Picky/agentd-connection.json

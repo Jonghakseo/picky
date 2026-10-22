@@ -28,9 +28,13 @@ tests), starts the primary with the same environment except `PICKY_AGENTD_PORT=0
 builds each child's from it (`agentd/src/host/environment.ts`). The app does not launch
 daemons itself (since step 2b) and does not connect to them (since step 2d-2b-2): its
 one daemon client reaches the Host's session endpoint on 17631, and `PickyHostClient`
-reaches the Host's lifecycle protocol at `/host`. The primary still publishes its own
-port in `agentd-connection.json`, so the CLI, `picky-debug`, the Pi handoff extension,
-and the app's Edge TTS requests reach the primary directly until step 2f.
+reaches the Host's lifecycle protocol at `/host`. The Host writes
+`agentd-connection.json` (step 2f, F10): `url` is the Host's session endpoint, which the
+CLI, `picky-debug`, and the Pi handoff extension use for everything, and `primaryHttpUrl`
+is the primary's HTTP base, which the app's Edge TTS requests use because the Host answers
+plain HTTP with 426. `defaultCwd` follows the user's setting. The primary a Host started
+never writes the file; one no Host started (a test, a standalone daemon) writes it with its
+own endpoint and no `primaryHttpUrl`.
 
 | Env var | Primary | Child |
 |---|---|---|

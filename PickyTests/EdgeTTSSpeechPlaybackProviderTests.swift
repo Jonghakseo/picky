@@ -146,6 +146,30 @@ struct EdgeTTSSpeechPlaybackProviderTests {
         #expect(try connection.httpURL(path: "/v1/edge-tts/voices").absoluteString == "http://127.0.0.1:17631/v1/edge-tts/voices")
     }
 
+    /// Under a Host `url` is the Host, which answers plain HTTP with 426: the primary's own base is where the Edge routes are.
+    @Test func connectionInfoReachesTheEdgeRoutesAtThePrimarysHttpBaseWhenTheHostNamesOne() throws {
+        let connection = PickyAgentdConnectionInfo(url: "ws://127.0.0.1:17631", token: "secret", primaryHttpUrl: "http://127.0.0.1:50123")
+        #expect(try connection.httpURL(path: "/v1/edge-tts/speech").absoluteString == "http://127.0.0.1:50123/v1/edge-tts/speech")
+    }
+
+    @Test func connectionInfoReadsThePrimaryBaseFromTheFileAndFallsBackToTheEndpointWithoutOne() throws {
+        let withBase = #"{"url":"ws://127.0.0.1:17631","token":"t","primaryHttpUrl":"http://127.0.0.1:50123","port":17631}"#
+        let withoutBase = #"{"url":"ws://127.0.0.1:50123","token":"t","port":50123}"#
+
+        let host = try JSONDecoder().decode(PickyAgentdConnectionInfo.self, from: Data(withBase.utf8))
+        let standalone = try JSONDecoder().decode(PickyAgentdConnectionInfo.self, from: Data(withoutBase.utf8))
+
+        #expect(try host.httpURL(path: "/v1/edge-tts/voices").port == 50123)
+        #expect(try standalone.httpURL(path: "/v1/edge-tts/voices").port == 50123)
+    }
+
+    @Test func connectionInfoRejectsANonLoopbackPrimaryBase() {
+        let connection = PickyAgentdConnectionInfo(url: "ws://127.0.0.1:17631", token: "secret", primaryHttpUrl: "http://example.com:50123")
+        #expect(throws: EdgeTTSError.self) {
+            _ = try connection.httpURL(path: "/v1/edge-tts/voices")
+        }
+    }
+
     @Test func connectionInfoRejectsNonLoopbackDaemonURL() {
         let connection = PickyAgentdConnectionInfo(url: "ws://example.com:17631", token: "secret")
         #expect(throws: EdgeTTSError.self) {

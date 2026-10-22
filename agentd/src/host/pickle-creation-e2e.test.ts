@@ -265,10 +265,10 @@ describe("`picky pickle-create --wait` for a Pickle that lives in a child", () =
     expect(sessionId).toBeDefined();
     await client.request({ type: "abort", sessionId }, 60_000);
 
-    // The file names the Host as well as the primary, and `--wait` went through the Host: the primary alone cannot answer for a Pickle in a child.
-    const info = JSON.parse(await readFile(join(host.supportDir, "agentd-connection.json"), "utf8")) as { url: string; hostUrl?: string };
-    expect(info.hostUrl).toBe(`ws://127.0.0.1:${host.port}`);
-    expect(info.url).not.toBe(info.hostUrl);
+    // The file names the Host, and `--wait` went through the Host: the primary alone cannot answer for a Pickle in a child.
+    const info = JSON.parse(await readFile(join(host.supportDir, "agentd-connection.json"), "utf8")) as { url: string; primaryHttpUrl?: string };
+    expect(info.url).toBe(`ws://127.0.0.1:${host.port}`);
+    expect(info.primaryHttpUrl).not.toContain(String(host.port));
 
     const result = await cli;
     expect(result.stderr).toBe("");

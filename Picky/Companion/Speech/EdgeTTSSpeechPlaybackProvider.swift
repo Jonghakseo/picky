@@ -2,8 +2,8 @@
 //  EdgeTTSSpeechPlaybackProvider.swift
 //  Picky
 //
-//  Explicit opt-in playback through the authenticated local primary agentd.
-//  agentd, rather than the app, owns the unofficial Edge Read Aloud adapter.
+//  Explicit opt-in playback through the authenticated local primary agentd (reached at the HTTP base the Host
+//  names in the connection file). agentd, rather than the app, owns the unofficial Edge Read Aloud adapter.
 //
 
 import AVFoundation
@@ -13,16 +13,19 @@ import Foundation
 struct PickyAgentdConnectionInfo: Decodable, Equatable {
     let url: String
     let token: String
+    /// The primary's own HTTP base. The Host writes the file with its own endpoint in `url`, and answers plain HTTP with 426,
+    /// so the Edge Read Aloud routes, which only the primary serves, are reached here. Absent when `url` is the primary.
+    var primaryHttpUrl: String? = nil
 
     func httpURL(path: String) throws -> URL {
-        guard var components = URLComponents(string: url),
+        guard var components = URLComponents(string: primaryHttpUrl ?? url),
               let host = components.host,
               ["127.0.0.1", "::1"].contains(host.lowercased()) else {
             throw EdgeTTSError.invalidConnectionInfo
         }
         switch components.scheme?.lowercased() {
-        case "ws": components.scheme = "http"
-        case "wss": components.scheme = "https"
+        case "ws", "http": components.scheme = "http"
+        case "wss", "https": components.scheme = "https"
         default: throw EdgeTTSError.invalidConnectionInfo
         }
         components.path = path

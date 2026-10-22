@@ -36,6 +36,8 @@ export interface PrimaryClientLinkOptions {
   primaryPort: () => number | undefined;
   /** Creates a Pickle the primary asked for. Without it the link registers no creation capability. */
   createPickle?: PickleCreationHandler;
+  /** The user's default Pickle folder (`pickleAgent.defaultCwd`) changed, or was reported for the first time. */
+  onDefaultCwd?: (cwd: string) => void;
   refreshTimeoutMs?: number;
   backoff?: BackoffOptions;
 }
@@ -51,6 +53,7 @@ export interface PrimaryClientLinkOptions {
 export class PrimaryClientLink implements PickleAgentSettingsSource {
   private readonly link: UpstreamLink;
   private latest: PickleAgentSettings | undefined;
+  private defaultCwd: string | undefined;
   private waiters: Array<() => void> = [];
   private commandCount = 0;
 
@@ -127,6 +130,11 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       return;
     }
     if (frame.type !== "coreSettingsSnapshot" || typeof frame.settings !== "object" || frame.settings === null) return;
+    const cwd = frame.settings["pickleAgent.defaultCwd"];
+    if (typeof cwd === "string" && cwd.trim() !== "" && cwd !== this.defaultCwd) {
+      this.defaultCwd = cwd;
+      this.options.onDefaultCwd?.(cwd);
+    }
     const model = frame.settings["pickleAgent.model"];
     const thinking = frame.settings["pickleAgent.thinkingLevel"];
     if (typeof model !== "string" || typeof thinking !== "string") return;

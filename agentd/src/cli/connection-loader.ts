@@ -2,7 +2,7 @@ import { readConnectionInfo } from "../connection-info-store.js";
 import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 
 export interface PickyCliConnection {
-  /** The Host's session endpoint when a Host started the primary (it reaches a Pickle in any daemon), otherwise the primary. */
+  /** The Host's session endpoint, which reaches a Pickle in any daemon, or the primary itself when no Host started it. */
   url: string;
   token: string;
   port: number;
@@ -37,7 +37,7 @@ export class PickyCliDaemonNotRunningError extends Error {
 export async function loadCliConnection(appSupportDir = defaultAppSupportDir()): Promise<PickyCliConnection> {
   try {
     const info = await readConnectionInfo(appSupportDir);
-    return { url: info.hostUrl ?? info.url, token: info.token, port: info.port, appSupportDir };
+    return { url: info.url, token: info.token, port: info.port, appSupportDir };
   } catch (error) {
     throw new PickyCliDaemonNotRunningError(appSupportDir, error);
   }

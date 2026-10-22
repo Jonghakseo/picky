@@ -29,6 +29,12 @@ export interface RealHost {
   open(path?: string): Promise<Peer>;
   /** Stops the Host, reaps every daemon it started, and deletes the support directory. */
   stop(): Promise<void>;
+  /** The Host's process id. */
+  pid: number;
+  /** Everything the Host and the daemons it started wrote to stdout so far, one string. */
+  output(): string;
+  /** Asks the Host to shut down the way the app does (SIGTERM) and resolves once it has exited, leaving the support directory in place for `stop`. */
+  terminate(): Promise<void>;
 }
 
 export interface AsyncOwner {
@@ -184,6 +190,14 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
   }
   const hostPort = port;
   return {
+    pid: child.pid as number,
+    output: () => `${lines.join("\n")}\n${buffer}`,
+    terminate: async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const exited = new Promise<void>((done) => child.once("exit", () => done()));
+      child.kill("SIGTERM");
+      await Promise.race([exited, delay(20_000)]);
+    },
     port: hostPort,
     supportDir,
     token,

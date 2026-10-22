@@ -189,3 +189,28 @@ describe("the Host's client link to the primary", () => {
     expect(connections[0]?.sent.at(-1)).not.toHaveProperty("createdSessionId");
   });
 });
+
+describe("the user's default Pickle folder", () => {
+  const withFolder = (folder: unknown): string => JSON.stringify({ id: "event", protocolVersion: "x", type: "coreSettingsSnapshot", settings: { "pickleAgent.model": "", "pickleAgent.thinkingLevel": "automatic", "pickleAgent.defaultCwd": folder }, unsetKeys: [], revision: 1 });
+
+  it("is reported the first time it is read and whenever it changes, and not again while it stays the same", () => {
+    const folders: string[] = [];
+    const connections: Array<{ onMessage: (text: string) => void }> = [];
+    const link = new PrimaryClientLink({
+      connector: (_target, handlers) => { connections.push(handlers); return { send: () => {}, close: () => {} }; },
+      primaryPort: () => 1000,
+      onDefaultCwd: (cwd) => { folders.push(cwd); },
+    });
+    link.start();
+    connections[0]!.onMessage(JSON.stringify({ type: "hello" }));
+
+    connections[0]!.onMessage(withFolder("/work/one"));
+    connections[0]!.onMessage(withFolder("/work/one"));
+    connections[0]!.onMessage(withFolder("/work/two"));
+    // A snapshot with no usable folder changes nothing.
+    connections[0]!.onMessage(withFolder("  "));
+    connections[0]!.onMessage(withFolder(7));
+
+    expect(folders).toEqual(["/work/one", "/work/two"]);
+  });
+});

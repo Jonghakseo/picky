@@ -209,7 +209,8 @@ final class PickyDockGroupingTests: XCTestCase {
             slotCandidates: slotCandidates,
             emptyGroupCandidates: [groupCandidate],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
 
         XCTAssertEqual(destination, .group(id: "g", memberIndex: 1))
@@ -234,7 +235,8 @@ final class PickyDockGroupingTests: XCTestCase {
             slotCandidates: slotCandidates,
             emptyGroupCandidates: [.init(groupID: "empty", center: 100, halfExtent: 27)],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
 
         XCTAssertEqual(destination, .group(id: "empty", memberIndex: 0))
@@ -252,7 +254,8 @@ final class PickyDockGroupingTests: XCTestCase {
             slotCandidates: [.init(container: .topLevel(index: 0), center: 0)],
             emptyGroupCandidates: [.init(groupID: "empty", center: 100, halfExtent: 27)],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
 
         XCTAssertEqual(destination, .topLevel(index: 2))
@@ -274,7 +277,8 @@ final class PickyDockGroupingTests: XCTestCase {
             ],
             emptyGroupCandidates: [],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
         XCTAssertEqual(result, .topLevel(index: 2))
     }
@@ -290,7 +294,8 @@ final class PickyDockGroupingTests: XCTestCase {
             slotCandidates: [.init(container: .topLevel(index: 1), center: 100)],
             emptyGroupCandidates: [.init(groupID: "g", center: 0, halfExtent: 27)],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
         XCTAssertEqual(result, .topLevel(index: 0))
     }
@@ -310,7 +315,8 @@ final class PickyDockGroupingTests: XCTestCase {
             ],
             emptyGroupCandidates: [],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
         XCTAssertEqual(result, .topLevel(index: 0))
     }

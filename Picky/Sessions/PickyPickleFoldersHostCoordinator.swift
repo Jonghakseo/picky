@@ -101,11 +101,18 @@ final class PickyPickleFoldersHostCoordinator {
 
     // MARK: - Intents
 
-    func record(cwd: String) { submit(.record(cwd: cwd), label: "record folder", reportsFailure: false) }
+    func record(cwd: String) { submit(.record(cwd: Self.canonical(cwd)), label: "record folder", reportsFailure: false) }
     func removeRecent(cwd: String) { submit(.removeRecent(cwd: cwd), label: "remove recent folder", reportsFailure: true) }
-    func pin(cwd: String) { submit(.pin(cwd: cwd), label: "pin folder", reportsFailure: true) }
+    func pin(cwd: String) { submit(.pin(cwd: Self.canonical(cwd)), label: "pin folder", reportsFailure: true) }
     func unpin(cwd: String) { submit(.unpin(cwd: cwd), label: "unpin folder", reportsFailure: true) }
     func reorderPinned(cwds: [String]) { submit(.reorderPinned(cwds: cwds), label: "reorder pinned folders", reportsFailure: true) }
+
+    /// A folder the app adds enters the lists in the form its copy was normalized to: `standardizingPath` drops a
+    /// leading `/private` when the shorter path exists, which the Host cannot check because it does not read the disk.
+    /// Unpin, remove, and reorder name entries already in the lists and go as they are, so they match the Host's entry.
+    private static func canonical(_ cwd: String) -> String {
+        PickySettings.normalizedRecentPickleCwd(cwd) ?? cwd
+    }
 
     /// Changes need a Host that holds the lists. A folder recorded for a Pickle that already started is not worth an error.
     private func submit(_ intent: PickyPickleFoldersIntent, label: String, reportsFailure: Bool) {

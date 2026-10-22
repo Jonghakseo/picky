@@ -252,12 +252,12 @@ enum PickyDockDropResolver {
         layout: PickyDockLayout,
         slotPitch: CGFloat,
         groupDropHalfExtent: CGFloat? = nil,
-        visibleSessionIDs: Set<String>? = nil
+        visibleSessionIDs: Set<String>
     ) -> PickyDockContainer? {
         // Archived Pickles keep their place in the layout, so the first or last stored entry can be one the dock does
         // not draw. The edges the pointer can reach are the first and last visible entries.
         let visibleEntries = layout.entries.filter { entry in
-            guard let visibleSessionIDs, case .session(let id) = entry else { return true }
+            guard case .session(let id) = entry else { return true }
             return visibleSessionIDs.contains(id)
         }
         let firstEntry = visibleEntries.first

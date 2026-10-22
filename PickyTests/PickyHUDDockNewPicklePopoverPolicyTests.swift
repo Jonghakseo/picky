@@ -71,7 +71,8 @@ struct PickyHUDDockNewPicklePopoverPolicyTests {
             slotCandidates: slots,
             emptyGroupCandidates: [.init(groupID: "empty", center: 100)],
             layout: layout,
-            slotPitch: 100
+            slotPitch: 100,
+            visibleSessionIDs: layout.allKnownSessionIDs
         )
 
         #expect(destination == .group(id: "empty", memberIndex: 0))

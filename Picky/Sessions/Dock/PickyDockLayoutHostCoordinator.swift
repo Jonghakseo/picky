@@ -60,8 +60,10 @@ final class PickyDockLayoutHostCoordinator {
     var pendingAssignments: [String: PendingGroupAssignment] = [:]
     /// How long a drop stays drawn without the Host's answer before the dock goes back to the Host's layout.
     var moveEchoTimeout: TimeInterval = 2
-    /// How long a CLI or main-agent group command waits for the Host's answer.
-    var intentEchoTimeout: TimeInterval = 5
+    /// How long a CLI or main-agent group command waits for the Host's answer. It must stay under the daemon's wait for
+    /// the app (`requestPickleBridgeFromApp`, 5 s, in `agentd/src/server.ts`), so the CLI gets this answer rather than a
+    /// bridge timeout for a change the Host may still apply.
+    var intentEchoTimeout: TimeInterval = 3
 
     private let store: PickyDockLayoutStoring
     private let environment: Environment

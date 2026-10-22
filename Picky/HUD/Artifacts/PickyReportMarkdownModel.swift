@@ -89,6 +89,9 @@ struct PickyReportMarkdownRenderer {
         /// `alignments` has one entry per column.
         case table(headers: [String], rows: [[String]], alignments: [PickyMarkdownTableAlignment])
         case codeBlock(String)
+        /// A fence whose info string starts with `mermaid`. Renderers draw it as
+        /// a diagram when the layout engine can, and as a code block otherwise.
+        case mermaid(String)
     }
 
     func blocks(from markdown: String) -> [Block] {
@@ -115,8 +118,14 @@ struct PickyReportMarkdownRenderer {
         var paragraphLines: [String] = []
         var codeLines: [String] = []
         var openingFenceLength: Int?
+        var openingFenceIsMermaid = false
         let lines = markdown.components(separatedBy: .newlines)
         var index = 0
+
+        func fencedBlock() -> Block {
+            let body = codeLines.joined(separator: "\n")
+            return openingFenceIsMermaid ? .mermaid(body) : .codeBlock(body)
+        }
 
         func flushParagraph() {
             let text = paragraphLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -129,7 +138,7 @@ struct PickyReportMarkdownRenderer {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if let requiredFenceLength = openingFenceLength {
                 if line.allSatisfy({ $0 == "`" }), line.count >= requiredFenceLength {
-                    blocks.append(.codeBlock(codeLines.joined(separator: "\n")))
+                    blocks.append(fencedBlock())
                     codeLines.removeAll()
                     openingFenceLength = nil
                 } else {
@@ -143,6 +152,8 @@ struct PickyReportMarkdownRenderer {
             if fenceLength >= 3 {
                 flushParagraph()
                 openingFenceLength = fenceLength
+                let info = line.dropFirst(fenceLength).trimmingCharacters(in: .whitespaces)
+                openingFenceIsMermaid = info.split(separator: " ").first?.lowercased() == "mermaid"
                 index += 1
                 continue
             }
@@ -179,7 +190,7 @@ struct PickyReportMarkdownRenderer {
         }
 
         if openingFenceLength != nil {
-            blocks.append(.codeBlock(codeLines.joined(separator: "\n")))
+            blocks.append(fencedBlock())
         }
         flushParagraph()
         return blocks
@@ -362,6 +373,7 @@ struct PickyReportBlockPresentation: Identifiable, Equatable {
         case .bullet(let text): "bullet|\(text)"
         case .table(let headers, let rows, _): "table|\(headers.joined(separator: "|"))|\(rows.map { $0.joined(separator: "|") }.joined(separator: "\\n"))"
         case .codeBlock(let text): "code|\(text)"
+        case .mermaid(let text): "mermaid|\(text)"
         }
     }
 
@@ -371,7 +383,7 @@ struct PickyReportBlockPresentation: Identifiable, Equatable {
         }
 
         switch block {
-        case .heading(_, let text), .paragraph(let text), .bullet(let text), .codeBlock(let text):
+        case .heading(_, let text), .paragraph(let text), .bullet(let text), .codeBlock(let text), .mermaid(let text):
             return rendered(text)
         case .table(let headers, let rows, _):
             return ([headers] + rows).flatMap { $0 }.map(rendered).joined(separator: " ")

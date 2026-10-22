@@ -46,6 +46,12 @@ Syntax highlighting in the review window (local package `Packages/PickySyntax`, 
 
 The vendored grammar sources, query files, and their commits are listed in `Packages/PickySyntax/PROVENANCE.md`.
 
+Mermaid diagrams in conversation bubbles and the report viewer (bundled as `Contents/Resources/picky-mermaid.js`, run in JavaScriptCore; built by `agentd/scripts/build-mermaid-bundle.mjs`):
+
+| Component | Version | License | Copyright | Full text |
+| --- | --- | --- | --- | --- |
+| [grok-mermaid](https://github.com/xl0/grok-mermaid) | 0.2.3 | Apache-2.0 | SpaceXAI; Alexey Zaytsev | `licenses/grok-mermaid-LICENSE.txt` |
+
 `swift-argument-parser` 1.7.1 (Apache-2.0) appears in `Package.resolved` only because SwiftTerm's `Termcast` executable uses it. Picky links neither that executable nor the library, so it is not distributed.
 
 ## 2. Bundled font

@@ -24,6 +24,9 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
     /// Where the report opens, which picks the open button's icon.
     var reportPanelSide: PickyReportSidePanelSide? = nil
     var reportDocumentID: String? = nil
+    /// Mermaid sources the user switched to source text, owned by the bubble.
+    var revealedDiagramSources: Set<String> = []
+    var onToggleDiagramSource: ((String) -> Void)? = nil
     /// Declared so SwiftUI knows this representable depends on the global app
     /// font scale. Without this, when only the env value changes (no other
     /// input changes), SwiftUI short-circuits and never calls `updateNSView`,
@@ -51,7 +54,9 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
             onCopyText: onCopyText,
             timestamp: timestamp,
             reportPanelSide: reportPanelSide,
-            reportDocumentID: reportDocumentID
+            reportDocumentID: reportDocumentID,
+            revealedDiagramSources: revealedDiagramSources,
+            onToggleDiagramSource: onToggleDiagramSource
         )
     }
 
@@ -205,7 +210,9 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
         onCopyText: (() -> Void)?,
         timestamp: PickyBubbleTimestamp? = nil,
         reportPanelSide: PickyReportSidePanelSide? = nil,
-        reportDocumentID: String? = nil
+        reportDocumentID: String? = nil,
+        revealedDiagramSources: Set<String> = [],
+        onToggleDiagramSource: ((String) -> Void)? = nil
     ) {
         timestampAccessory.configure(timestamp)
         let symbolName = PickyReportOpenSymbol.name(for: reportPanelSide)
@@ -226,7 +233,9 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
             codeBlockMaxLines: codeBlockMaxLines,
             onOpenAsReport: onOpenAsReport,
             onCopyText: { [weak self] in self?.copyTextClicked() },
-            onEditText: nil
+            onEditText: nil,
+            revealedDiagramSources: revealedDiagramSources,
+            onToggleDiagramSource: onToggleDiagramSource
         )
 
         self.maxBubbleWidth = max(0, maxBubbleWidth)

@@ -5,13 +5,17 @@ struct PickyBubbleMeasurementCacheKey: Hashable {
     private let effectiveWidthBitPattern: UInt64
     private let fontScaleBitPattern: UInt64
     let codeBlockMaxLines: Int
+    /// Mermaid blocks shown as source measure differently from their diagrams.
+    let revealedDiagramSources: Set<String>
 
     init(
         markdown: String,
         effectiveWidth: CGFloat,
         fontScale: CGFloat,
-        codeBlockMaxLines: Int
+        codeBlockMaxLines: Int,
+        revealedDiagramSources: Set<String> = []
     ) {
+        self.revealedDiagramSources = revealedDiagramSources
         self.markdown = markdown
         effectiveWidthBitPattern = Double(effectiveWidth).bitPattern
         fontScaleBitPattern = Double(fontScale).bitPattern

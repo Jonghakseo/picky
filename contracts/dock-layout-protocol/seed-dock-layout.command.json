@@ -1,0 +1,20 @@
+{
+  "id": "dock-cmd-seed-001",
+  "protocolVersion": "2026-08-25",
+  "type": "seedDockLayout",
+  "layout": {
+    "entries": [
+      { "kind": "session", "id": "session-1" },
+      {
+        "kind": "group",
+        "group": {
+          "id": "7B1D2C3E-0000-4000-8000-000000000001",
+          "name": "Release work",
+          "colorRaw": 2,
+          "memberSessionIDs": ["session-2", "session-3"],
+          "isCollapsed": false
+        }
+      }
+    ]
+  }
+}

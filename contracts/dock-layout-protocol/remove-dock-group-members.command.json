@@ -1,0 +1,6 @@
+{
+  "id": "dock-cmd-ungroup-001",
+  "protocolVersion": "2026-08-25",
+  "type": "removeDockGroupMembers",
+  "sessionIds": ["session-2"]
+}

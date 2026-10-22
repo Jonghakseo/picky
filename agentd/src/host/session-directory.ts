@@ -115,6 +115,7 @@ export class SessionDirectory {
   private readonly sessions = new Map<string, SessionRecord>();
   /** Sessions whose write lease is moving (lending, starting, returning): no completion removes them. */
   private readonly pinned = new Set<string>();
+  private readonly presentListeners: Array<(sessionId: string) => void> = [];
 
   constructor(hostEpoch: string = `host-${randomUUID()}`) {
     this.hostEpoch = hostEpoch;
@@ -138,7 +139,9 @@ export class SessionDirectory {
     const offset = record.offset;
     const revision = frame.revision + offset;
     record.maxRevision = Math.max(record.maxRevision, revision);
+    const first = !record.present;
     record.present = true;
+    if (first) for (const listener of this.presentListeners) listener(frame.sessionId);
     return frame.baseRevision === undefined ? { revision } : { revision, baseRevision: frame.baseRevision + offset };
   }
 
@@ -184,6 +187,23 @@ export class SessionDirectory {
 
   isPinned(sessionId: string): boolean {
     return this.pinned.has(sessionId);
+  }
+
+  /**
+   * Runs the first time clients are given a frame for a session, and again if the session left the table and came
+   * back. The dock layout appends a session to itself from this.
+   */
+  onSessionPresent(listener: (sessionId: string) => void): void {
+    this.presentListeners.push(listener);
+  }
+
+  isPresent(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.present === true;
+  }
+
+  /** A handover is in flight for some session: the table is not a stable picture of who has what. */
+  hasPinned(): boolean {
+    return this.pinned.size > 0;
   }
 
   /** Every session clients know and that has not been removed. */

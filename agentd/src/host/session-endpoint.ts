@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { DockLayoutService } from "./dock-layout-service.js";
+import type { DockLayoutStore } from "./dock-layout-store.js";
 import { SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { SessionRelay, type RelayClient, type RelayTiming } from "./session-relay.js";
 import type { UpstreamConnector } from "./upstream-link.js";
@@ -21,6 +23,11 @@ export interface SessionEndpointOptions {
   directory?: SessionDirectory;
   /** Settles once the Host knows which daemons are running: before that, ownership is not known. */
   ready?: Promise<void>;
+  /**
+   * The Host's dock layout file. The endpoint serves the dock layout protocol to clients that register `dockLayout`
+   * when it is given. The store must be loaded before the first connection is served: fold `store.ready` into `ready`.
+   */
+  dockLayoutStore?: DockLayoutStore;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -39,6 +46,7 @@ export interface SessionConnection {
  */
 export class SessionEndpoint {
   readonly directory: SessionDirectory;
+  readonly dockLayout?: DockLayoutService;
   private readonly relays = new Set<SessionRelay>();
   /** The Host knows which daemons are running (adoption is over, or there is nothing to adopt). */
   private adopted: boolean;
@@ -46,6 +54,14 @@ export class SessionEndpoint {
 
   constructor(private readonly options: SessionEndpointOptions) {
     this.directory = options.directory ?? new SessionDirectory();
+    if (options.dockLayoutStore) {
+      this.dockLayout = new DockLayoutService({
+        store: options.dockLayoutStore,
+        directory: this.directory,
+        topology: options.topology,
+        ...(options.log ? { log: options.log } : {}),
+      });
+    }
     this.adopted = options.ready === undefined;
     if (options.ready) void options.ready.then(() => { this.adopted = true; }, () => { this.adopted = true; });
   }
@@ -125,6 +141,7 @@ export class SessionEndpoint {
       directory: this.directory,
       topology: this.options.topology,
       connector: this.options.connector,
+      ...(this.dockLayout ? { dockLayout: this.dockLayout } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

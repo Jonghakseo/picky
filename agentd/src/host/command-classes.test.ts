@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AsyncTaskCommandSchema } from "../domain/async-task-contract.js";
 import { CommandEnvelopeSchema } from "../protocol.js";
-import { ASYNC_TASK_KIND_CLASSES, HOST_ONLY_COMMAND_TYPES, SESSION_COMMAND_CLASSES, classAgreesWithRoute, commandClass } from "./command-classes.js";
+import { ASYNC_TASK_KIND_CLASSES, HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES, SESSION_COMMAND_CLASSES, classAgreesWithRoute, commandClass } from "./command-classes.js";
 import { NESTED_SESSION_COMMAND_ROUTES, SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routing.js";
 
 /** Every command the protocol has, with whether it names a session at the top level. */
@@ -42,6 +42,16 @@ describe("command classes", () => {
 
   it("makes only the lease commands host-only", () => {
     expect([...HOST_ONLY_COMMAND_TYPES].sort()).toEqual(["lendSessionLease", "listLentSessionLeases", "returnSessionLease"]);
+  });
+
+  it("classifies the dock layout commands as the Host's own, and no daemon schema carries them", () => {
+    const daemonTypes = new Set(protocolCommands().map((command) => command.type));
+    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(10);
+    for (const type of HOST_HANDLED_COMMAND_TYPES) {
+      expect(commandClass({ type }), type).toBe("hostHandled");
+      expect(daemonTypes.has(type), type).toBe(false);
+      expect(Object.keys(SESSION_COMMAND_CLASSES), type).not.toContain(type);
+    }
   });
 
   it("classifies by effect where the payload decides", () => {

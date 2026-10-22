@@ -1,0 +1,10 @@
+{
+  "id": "dock-event-snapshot-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:01.000Z",
+  "type": "dockLayoutSnapshot",
+  "commandId": "dock-cmd-create-001",
+  "revision": 0,
+  "seeded": false,
+  "layout": { "entries": [] }
+}

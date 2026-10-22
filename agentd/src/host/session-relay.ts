@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
-import { HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
+import { HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
+import type { DockLayoutClient, DockLayoutService } from "./dock-layout-service.js";
+import { DOCK_LAYOUT_CAPABILITY, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
 import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
 import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { FANOUT_COMMAND_TYPES, commandSessionId, routesToPrimary } from "./command-routing.js";
@@ -81,6 +83,8 @@ export interface SessionRelayOptions {
   topology: SessionTopology;
   connector: UpstreamConnector;
   hooks: RelayHooks;
+  /** The Host's dock layout keeper. Without it the relay serves no dock layout, whatever a client registers. */
+  dockLayout?: DockLayoutService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -205,6 +209,19 @@ export class SessionRelay {
   private readonly waits = new Map<string, PendingWait>();
   private held: HeldCommand[] = [];
   private stopped = false;
+  /** The client's latest registration named `dockLayout`. */
+  private dockLayoutOptedIn = false;
+  private readonly dockClient: DockLayoutClient = {
+    sendDockLayoutSnapshot: (snapshot, commandId) => this.sendToClient(hostEvent({
+      type: "dockLayoutSnapshot",
+      ...(commandId ? { commandId } : {}),
+      revision: snapshot.revision,
+      seeded: snapshot.seeded,
+      layout: snapshot.layout,
+    })),
+    ackDockLayoutCommand: (commandId) => this.sendToClient(hostEvent({ type: "ack", commandId })),
+    failDockLayoutCommand: (commandId, code, message) => this.sendError(commandId, code, message),
+  };
 
   constructor(private readonly options: SessionRelayOptions) {
     this.timing = { ...DEFAULT_RELAY_TIMING, ...options.timing };
@@ -218,6 +235,7 @@ export class SessionRelay {
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.options.dockLayout?.detach(this.dockClient);
     for (const entry of this.links.values()) entry.link.stop();
     this.links.clear();
     for (const item of this.held) if (item.timer) clearTimeout(item.timer);
@@ -276,12 +294,35 @@ export class SessionRelay {
   }
 
   private dispatch(frame: Frame, text: string): void {
+    if (HOST_HANDLED_COMMAND_TYPES.has(frame.type as string)) {
+      this.handleHostCommand(frame);
+      return;
+    }
     if (HOST_ONLY_COMMAND_TYPES.has(frame.type as string)) {
       // Lease commands are the Host's own. A client that could send them could make the primary stop writing a session.
       this.sendError(typeof frame.id === "string" ? frame.id : undefined, HOST_ONLY_COMMAND_CODE, `${String(frame.type)} is sent by the Host only.`);
       return;
     }
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
+  }
+
+  /**
+   * A command the Host answers itself (the dock layout protocol): it never reaches a daemon. Only a client that
+   * registered `dockLayout` may send one, and that client has been given the current snapshot by then.
+   */
+  private handleHostCommand(frame: Frame): void {
+    const commandId = typeof frame.id === "string" ? frame.id : undefined;
+    const { dockLayout } = this.options;
+    if (!dockLayout || !this.dockLayoutOptedIn) {
+      this.sendError(commandId, "dockLayoutNotRegistered", `${String(frame.type)} needs a registration with the ${DOCK_LAYOUT_CAPABILITY} capability.`);
+      return;
+    }
+    const parsed = DockLayoutCommandSchema.safeParse(frame);
+    if (!parsed.success) {
+      this.sendError(commandId, "invalidCommand", `${String(frame.type)} is not a valid command: ${parsed.error.issues[0]?.message ?? "invalid"}.`);
+      return;
+    }
+    void dockLayout.handle(this.dockClient, parsed.data);
   }
 
   /** Resolves where a command goes and delivers it, holds it, or fails it. */
@@ -500,7 +541,24 @@ export class SessionRelay {
 
   // MARK: Registration and bootstrap merge
 
-  private register(frame: Frame & { id: string }, text: string): void {
+  private register(clientFrame: Frame & { id: string }, clientText: string): void {
+    // `dockLayout` is the Host's own capability: a daemon rejects a name it does not know, so the daemons never see it.
+    const optsIn = Array.isArray(clientFrame.capabilities) && clientFrame.capabilities.includes(DOCK_LAYOUT_CAPABILITY);
+    let frame = clientFrame;
+    let text = clientText;
+    if (optsIn) {
+      const capabilities = (clientFrame.capabilities as unknown[]).filter((capability) => capability !== DOCK_LAYOUT_CAPABILITY);
+      if (capabilities.length === 0) {
+        this.sendError(clientFrame.id, "bad_message", `${DOCK_LAYOUT_CAPABILITY} must be registered together with another capability.`);
+        return;
+      }
+      frame = { ...clientFrame, capabilities };
+      text = JSON.stringify(frame);
+    }
+    this.dockLayoutOptedIn = optsIn && this.options.dockLayout !== undefined;
+    // Before the registration goes upstream, so the layout precedes every session frame of this bootstrap.
+    if (this.dockLayoutOptedIn) this.options.dockLayout?.attach(this.dockClient);
+    else this.options.dockLayout?.detach(this.dockClient);
     const first = this.registration === undefined;
     this.registration = { id: frame.id, frame, text };
     this.registrationIds.add(frame.id);
@@ -657,11 +715,17 @@ export class SessionRelay {
       if (removed.length > 0) this.options.hooks.onMembershipRemoved(ownFanout ? "fanout" : "rebootstrap", this);
       if (this.stopped) return;
     }
+    this.noteBootstrapForDockLayout(daemon, authoritative);
     if (ownFanout && fanout) {
       if (!authoritative) fanout.partial = true;
       fanout.awaiting.delete(daemon);
       this.checkFanout(fanout);
     }
+  }
+
+  /** The dock layout prunes only on a view in which every live daemon completed an authoritative bootstrap. */
+  private noteBootstrapForDockLayout(daemon: DaemonId, authoritative: boolean): void {
+    this.options.dockLayout?.noteBootstrapCompleted(daemon, authoritative);
   }
 
   /**
@@ -836,6 +900,7 @@ export class SessionRelay {
     if (frame.type !== "ack" || this.stopped) return;
     for (const [commandId, wait] of this.waits) if (wait.sessionId === deletion.sessionId) this.waits.delete(commandId);
     this.options.topology.noteSessionDeleted(deletion.sessionId);
+    this.options.dockLayout?.noteSessionDeleted(deletion.sessionId);
     if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this);
   }
 

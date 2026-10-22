@@ -433,6 +433,22 @@ Permanently deleting archives:
 - The list header also has a **Delete all** button (visible only when the archive is non-empty) that opens a confirmation alert and purges every archived Pickle from both Picky and the local agent's session store in one shot. The action cannot be undone.
 - **Delete archived Pickles after 30 days** (Hub → Settings → Pickles and workspace, on by default): each time Picky starts, every Pickle archived more than 30 days ago is permanently deleted, whatever its status. The same setting deletes the records of the main agent Tasks that finished more than 30 days ago and whose result Picky already received; files a Task changed in your folders are not touched. Turn it off to keep archives and Task records until you delete them yourself. The change applies the next time Picky starts.
 
+### 7.6 Alarms
+
+Ask Picky to tell you something at a time, for example "tell me to leave at 6:20" or "remind me to take a break in 45 minutes", and it sets an alarm. You can also set one yourself with `picky alarm-add` (see [CLI](#picky-shell-command-advanced-and-diagnostics)). Picky keeps alarms and rings them on its own clock, so an alarm rings on time even while the main agent is busy.
+
+A ringing alarm stays in the dock until you choose **OK** or **Snooze 5 min**:
+
+- **Vertical dock**: the alarm is the top row, above the Pickles. While the dock is collapsed, only the amber alarm icon shows. Expand the dock to read the message, and point at the row to show the two buttons.
+- **Horizontal dock**: an alarm icon appears before the Pickles, and the name row stays open with the message and both buttons.
+- **Every dock hidden or minimized**: a card shows the alarm at the top right of the screen instead.
+
+When the dock is narrow, the buttons shorten instead of cutting off: **OK** becomes a check mark and **Snooze 5 min** becomes **5 min**. When more than one alarm is waiting, the oldest shows first and a **+N** badge on its icon counts the rest.
+
+When an alarm starts ringing, Picky plays a sound and reads the message aloud once, unless it is in the middle of a reply or voice input. While the alarm is unanswered, the sound repeats every 5 minutes, up to three times. An alarm whose time passed while the Mac slept or Picky was closed shows as **Missed alarm**, without sound, and offers only **OK**.
+
+An alarm only shows a message. When something must run at a time, such as checking a page or sending a report, ask for a scheduled job instead (see [Plugins](#24-plugins)).
+
 ## 8. Pickle conversation card
 
 Click a Pickle dock icon to open its card.
@@ -951,7 +967,7 @@ picky settings-set mainAgent.model "claude*sonnet"
 
 `picky pickle-create --group <name>` places the new Pickle in the named dock group, creating that group when needed. If multiple groups share the same name, Picky uses the first matching group in dock order. `picky pickle-list` includes each grouped Pickle's exact group ID and name. `picky pickle-list --archived` shows Pickles hidden from the dock; add `--query <text>` to search by ID, title, cwd, status, summary, or final answer. `picky pickle-archive` archives a Pickle, and `picky pickle-unarchive` restores it while it remains inside Picky's archived-session retention window. `picky pickle-group-remove` removes only the group and keeps members active, while `picky pickle-group-delete --archive-members --confirm` removes the group and archives its members. `picky pickle-group-list --json` returns group IDs, names, colors, legacy collapsed state, and member session IDs for external scripting. The collapsed field is the fallback for displays without a saved group state, not the state of any specific display. Both `picky pickle-list` and `picky pickle-group-list` hide archived Pickles by default for every caller and output format, including JSON. Pass `--include-archived` to include them. Main-agent group lists use bounded text output.
 
-`picky alarm-add "<message>"` sets an alarm with `--at <HH:MM>` (today, local time), `--at "YYYY-MM-DD HH:MM"`, or `--in <duration>` such as `10m` or `1h30m`, at most 30 days ahead. A time that already passed today is an error rather than tomorrow, so a typo never sets an alarm half a day off. Picky keeps alarms itself and rings them on its own clock, so asking the main agent "tell me when it's 6:20" works the same way. When an alarm rings, it appears in the dock and stays until you choose **OK** or **Snooze 5 min**. A vertical dock shows it as the top row: collapsed, only the amber alarm icon shows; expanded, the row shows the message, and pointing at it reveals the two buttons. A horizontal dock adds an alarm icon before the Pickles and keeps the name row open with the message and the buttons. While every dock is hidden or minimized, a card shows it at the top right of the screen instead. Picky plays a sound, says the message once if it is not in the middle of a reply or voice input, and plays the sound again every 5 minutes, up to three times, while the card is open. An alarm whose time passed while the Mac slept or Picky was closed shows as **Missed alarm** instead, without sound, and offers only **OK**. `picky alarm-list` shows every alarm with its state (`scheduled`, `ringing`, `missed`), `picky alarm-cancel <alarm-id>` or `--label <name>` cancels or dismisses one, and `picky alarm-snooze <alarm-id> [duration]` rings it again later (default 5 minutes). `--json` on each returns `{ schemaVersion: 1, alarm, alarms }`. Invalid times exit with code 64 and an unknown alarm with code 1.
+`picky alarm-add "<message>"` sets an alarm with `--at <HH:MM>` (today, local time), `--at "YYYY-MM-DD HH:MM"`, or `--in <duration>` such as `10m` or `1h30m`, at most 30 days ahead. A time that already passed today is an error rather than tomorrow, so a typo never sets an alarm half a day off. Asking the main agent "tell me when it's 6:20" sets the same kind of alarm. How a ringing or missed alarm looks and sounds is described in [7.6 Alarms](#76-alarms). `picky alarm-list` shows every alarm with its state (`scheduled`, `ringing`, `missed`), `picky alarm-cancel <alarm-id>` or `--label <name>` cancels or dismisses one, and `picky alarm-snooze <alarm-id> [duration]` rings it again later (default 5 minutes). `--json` on each returns `{ schemaVersion: 1, alarm, alarms }`. Invalid times exit with code 64 and an unknown alarm with code 1.
 
 `picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; resolve the request in Picky so the Pickle can continue. This option is unavailable to the Picky main agent.
 
@@ -1286,6 +1302,13 @@ To experiment without touching the default, point **Hub → Settings → Account
 1. Open **Hub → Conversation**.
 2. Click **Copy resume command** and paste `pi --session ...` into your own shell.
 3. Work directly in the Pi TUI. Hub keeps following the same session file.
+
+### 14.9 Get told something at a time
+
+1. Ask Picky by voice or Quick Input, for example "tell me to leave at 6:20" or "remind me to stretch in 45 minutes".
+2. Picky replies with the time it set.
+3. At that time the message appears in the dock with a sound. Choose **OK** to dismiss it or **Snooze 5 min** to hear it again later.
+4. To check or cancel alarms, ask Picky ("what alarms do I have?", "cancel the leave alarm") or run `picky alarm-list` and `picky alarm-cancel`.
 
 ## 15. Web access: this Mac's browser and your phone
 

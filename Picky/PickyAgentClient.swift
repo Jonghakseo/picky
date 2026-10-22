@@ -596,6 +596,10 @@ private extension PickyEventEnvelope {
             return "type=mainTasksUpdated id=\(id) tasks=\(snapshot.tasks.count) decisions=\(snapshot.decisions.count)"
         case .mainTaskModelPresets(let automatic):
             return "type=mainTaskModelPresets id=\(id) automatic=\(automatic == nil ? 0 : 1)"
+        case .alarmsUpdated(let alarms):
+            return "type=alarmsUpdated id=\(id) alarms=\(alarms.count) active=\(alarms.filter { $0.state != .scheduled }.count)"
+        case .alarmCommandResult(let commandId):
+            return "type=alarmCommandResult id=\(id) command=\(commandId)"
         case .sessionRuntimeOptionsSnapshot(let sessionId, let requestId, let models, let allModels, let globalScope, let projectScope, let effectiveScope, let thinkingLevels, let currentModel):
             return "type=sessionRuntimeOptionsSnapshot id=\(id) session=\(sessionId) request=\(requestId) models=\(models.count) allModels=\(allModels?.count ?? models.count) global=\(globalScope?.mode.rawValue ?? "unknown") project=\(projectScope?.mode.rawValue ?? "none") effective=\(effectiveScope?.mode.rawValue ?? "unknown") thinkingLevels=\(thinkingLevels.count) currentModel=\(currentModel?.provider ?? "none")/\(currentModel?.modelId ?? "none")"
         case .piOAuthStatus(let status):

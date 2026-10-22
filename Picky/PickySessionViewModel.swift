@@ -1742,7 +1742,7 @@ final class PickySessionListViewModel: ObservableObject {
              .quickReply, .mainTurnSettled, .mainNarrationChunk,
              .mainVisualNarrationSegmentPrepared, .mainVisualNarrationSegmentSentence, .mainVisualNarrationSegmentCommitted,
              .mainMessagesSnapshot, .mainMessageAppended, .mainActivityUpdated, .mainExtensionUiRequested, .mainExtensionUiCancelled,
-             .mainAgentSessionInfoUpdated, .mainAgentModelsSnapshot, .mainTasksUpdated, .mainTaskModelPresets,
+             .mainAgentSessionInfoUpdated, .mainAgentModelsSnapshot, .mainTasksUpdated, .mainTaskModelPresets, .alarmsUpdated, .alarmCommandResult,
              .piOAuthStatus, .piOAuthUrlRequested, .piOAuthPromptRequested, .piAuthenticationReloaded,
              .pointerOverlayRequested, .annotationOverlayRequested, .pickleBridgeRequested, .externalEntryRequested,
              .dockGroupsRequested, .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .hello,

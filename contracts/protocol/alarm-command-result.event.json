@@ -1,0 +1,25 @@
+{
+  "id": "event-alarm-command-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-23T05:00:00.000Z",
+  "type": "alarmCommandResult",
+  "commandId": "cmd-add-alarm",
+  "alarm": {
+    "id": "alarm-1a2b3c4d",
+    "message": "퇴근 10분 전이에요",
+    "label": "퇴근",
+    "fireAt": "2026-10-23T09:20:00.000Z",
+    "state": "scheduled",
+    "createdAt": "2026-10-23T05:00:00.000Z"
+  },
+  "alarms": [
+    {
+      "id": "alarm-1a2b3c4d",
+      "message": "퇴근 10분 전이에요",
+      "label": "퇴근",
+      "fireAt": "2026-10-23T09:20:00.000Z",
+      "state": "scheduled",
+      "createdAt": "2026-10-23T05:00:00.000Z"
+    }
+  ]
+}

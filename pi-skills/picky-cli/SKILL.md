@@ -61,6 +61,12 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
 
 - `picky pickle-notify <session-id>` shows a Pickle's completion notifications (`main` = report to Main Picky, `macos` = macOS notification). Change them only when asked, with `--main on|off` and/or `--macos on|off`; omitted channels stay unchanged. Add `--json` for `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. New-Pickle defaults in Settings are not affected.
 
+- `picky alarm-add "<message>" --at <HH:MM>` (or `--in <duration>` such as `10m` or `1h30m`) sets an alarm. At that time Picky shows the message next to the dock until it is dismissed, plays a sound, and reads it aloud when idle. Add `--label <name>` to find it again. A time that already passed today is an error; pass `--at "YYYY-MM-DD HH:MM"` for another day. Use it when the user only needs to be told something at a time; an alarm runs no work.
+
+  - `picky alarm-list` lists alarms soonest first (`scheduled`, `ringing`, `missed`).
+  - `picky alarm-cancel <alarm-id>` or `picky alarm-cancel --label <name>` cancels or dismisses one.
+  - `picky alarm-snooze <alarm-id> [duration]` rings it again later (default `5m`).
+
 - `picky pickle-group-list` lists dock groups. Prefer `--json` for programmatic use. Main-agent calls hide archived member IDs by default; pass `--include-archived` only when archived Pickles are relevant.
 
 - `picky pickle-followup <session-id> <text>` sends a follow-up to an existing Pickle.

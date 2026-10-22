@@ -7,6 +7,7 @@ import { AgentdServer, APP_PICKLE_HANDOFF_UNAVAILABLE, PICKLE_CREATION_UNAVAILAB
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import type { CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
+import { AlarmService } from "./features/alarms/alarm-service.js";
 import { defaultCoreSettings } from "./features/core-settings/defaults.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
@@ -103,6 +104,8 @@ interface ComposeResult {
   mainTasks?: MainTaskService;
   /** Primary daemon only: the settings it owns. */
   coreSettings?: CoreSettingsStore;
+  /** Primary daemon only: alarms. Closed on shutdown so its clock check stops. */
+  alarms?: AlarmService;
   /** What the core settings drive, for startup and for every change. */
   coreSettingsTargets: CoreSettingsTargets;
   /** Called after the reply to `commitRuntimeRelease` is written (`committed`), or its error when the release failed after its fence. The child exits then. */
@@ -245,6 +248,11 @@ function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | unde
     : undefined;
 }
 
+/** One writer: child daemons share the app support folder but never own alarms. */
+function createAlarmService(config: AgentdConfig): AlarmService | undefined {
+  return config.mode === "primary" ? new AlarmService(join(config.appSupportDir, "Core", "alarms.json")) : undefined;
+}
+
 /**
  * Only the primary purges, at its own startup. A child's launch values come from the latest spawn request, so a
  * respawned child could still carry "on" after the app turned auto-delete off; it never deletes anything itself.
@@ -321,6 +329,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   void pickleClassifier?.start();
 
   const coreSettings = createCoreSettingsStore(config);
+  const alarms = createAlarmService(config);
   const defaultCwdListeners: Array<(cwd: string) => void> = [];
   const setDefaultCwd = (cwd: string): void => {
     if (cwd === currentDefaultCwd.value) return;
@@ -349,6 +358,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     pickleClassifier,
     usageLimits: createUsageLimitsService(config),
     coreSettings,
+    alarms,
     ...mainTaskServerOptions(mainTaskBundle),
   });
   appPickleBridgeRef.current = (request) => server.requestPickleBridgeFromApp(request);
@@ -364,6 +374,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     supervisor,
     server,
     coreSettings,
+    alarms,
     coreSettingsTargets,
     onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },
     onRuntimeReleaseReplied: (listener) => { releaseRepliedListeners.push(listener); },

@@ -19,7 +19,7 @@ final class PickyHUDOverlayManager {
     let fontScaleStore: PickyAppFontScaleStore
     let visibilityStore: PickyHUDVisibilityStore
     var usageLimitsStore: PickyUsageLimitsStore? // Plan limits for the context popover; set before start(), nil in tests.
-    private let actualPanelVisibilityStore: PickyHUDActualPanelVisibilityStore
+    let actualPanelVisibilityStore: PickyHUDActualPanelVisibilityStore
     private let screenReconfigurationEffectExecutor = PickyHUDScreenReconfigExecutor()
     private let settingsStore: PickySettingsStore
     private let settingsPersistence: PickySettingsPersistenceCoordinator
@@ -61,7 +61,7 @@ final class PickyHUDOverlayManager {
     private var daemonHealthCancellable: AnyCancellable?
     private var daemonHealthStore: PickyDaemonHealthStore?
     private var onShowDaemonHealthDetails: (() -> Void)?
-    private lazy var noticePanels = PickyHUDNoticePanelsController(environment: .init(
+    lazy var noticePanels = PickyHUDNoticePanelsController(environment: .init(
         makeHostingView: { [weak self] content in
             guard let self else { return NSView() }
             let root = PickyAppFontScaleRoot(store: self.fontScaleStore) {
@@ -363,28 +363,6 @@ final class PickyHUDOverlayManager {
 
     // MARK: - Report side panel
 
-    /// Where `sessionID`'s card is on screen, for the report side panel.
-    func reportSidePanelAnchor(for sessionID: String) -> PickyReportSidePanelController.Anchor {
-        for (displayID, entry) in panelsByDisplayID
-        where actualPanelVisibilityStore.openedSessionID(for: displayID) == sessionID {
-            guard entry.panel.isVisible,
-                  !entry.placement.isMinimized,
-                  let cardFrame = entry.conversationCardFrame,
-                  let screen = screen(for: displayID),
-                  let screenCardFrame = PickyHUDInkPassThroughPolicy.screenRects(
-                      swiftUIFrames: [cardFrame],
-                      panelFrame: entry.panel.frame
-                  ).first
-            else { return .hidden }
-            return .visible(
-                cardFrame: screenCardFrame,
-                visibleFrame: screen.visibleFrame,
-                dockSide: position(for: displayID).side
-            )
-        }
-        return .unavailable
-    }
-
     private func handleConversationCardFrameChange(displayID: CGDirectDisplayID, frame: CGRect?) {
         guard var entry = panelsByDisplayID[displayID], entry.conversationCardFrame != frame else { return }
         entry.conversationCardFrame = frame
@@ -618,6 +596,7 @@ final class PickyHUDOverlayManager {
             onConversationCardFrameChange: { [weak self] frame in
                 self?.handleConversationCardFrameChange(displayID: displayID, frame: frame)
             },
+            onDockRailFrameChange: { [weak self] in self?.noticePanels.setDockRailFrame($0, displayID: displayID) },
             onCardResizeDragChanged: { [weak self] delta in
                 self?.handleCardResizeChanged(displayID: displayID, delta: delta)
             },

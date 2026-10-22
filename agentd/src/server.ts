@@ -49,6 +49,8 @@ import { usageLimitsCommandHandlers, type UsageLimitsPort } from "./features/usa
 import { memoryCommandHandlers, type MemoryPort } from "./features/memory/handlers.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { mainTasksCommandHandlers, type MainTaskModelsPort, type MainTasksPort } from "./features/main-tasks/handlers.js";
+import { alarmsCommandHandlers, type AlarmsPort } from "./features/alarms/handlers.js";
+import type { Alarm } from "./features/alarms/schema.js";
 import type { CommandHandlerMap, EventPayload, ParsedCommand } from "./features/slice-contract.js";
 import type { HubStatisticsServiceLike } from "./application/hub-statistics-service.js";
 import type { PickleClassifier } from "./application/pickle-classifier.js";
@@ -103,6 +105,8 @@ export interface AgentdServerOptions {
   mainTasks?: MainTasksPort;
   /** Primary daemon with Tasks only: the per-tier model settings and what automatic means. */
   mainTaskModels?: MainTaskModelsPort;
+  /** Primary daemon only: alarms that ring on the daemon's clock. */
+  alarms?: AlarmsPort & { onChange(listener: (alarms: Alarm[]) => void): () => void };
 }
 // The messages of the app-owned Pickle bridge (the CLI and main-agent Pickle operations the app answers).
 export const APP_PICKLE_HANDOFF_UNAVAILABLE = "Picky app handoff unavailable";
@@ -257,6 +261,7 @@ export class AgentdServer {
     this.options.supervisor.on("mainExtensionUiRequest", (request) => this.broadcast({ type: "mainExtensionUiRequested", request }));
     this.options.supervisor.on("mainExtensionUiCancelled", (requestId) => this.broadcast({ type: "mainExtensionUiCancelled", requestId }));
     this.options.mainTasks?.onChange((snapshot) => this.broadcast({ type: "mainTasksUpdated", ...snapshot }));
+    this.options.alarms?.onChange((alarms) => this.broadcast({ type: "alarmsUpdated", alarms }));
     this.options.supervisor.on("mainAgentSessionInfo", (info: { sessionFilePath?: string; cwd?: string }) => this.broadcast({
       type: "mainAgentSessionInfoUpdated",
       ...(info.sessionFilePath ? { sessionFilePath: info.sessionFilePath } : {}),
@@ -535,6 +540,7 @@ export class AgentdServer {
       this.send(ws, { type: "mainActivityUpdated", activity: activeMainActivity });
     }
     if (this.options.mainTasks) this.send(ws, { type: "mainTasksUpdated", ...this.options.mainTasks.snapshot() });
+    if (this.options.alarms) this.send(ws, { type: "alarmsUpdated", alarms: this.options.alarms.snapshot() });
   }
 
   private async handleMessage(ws: WebSocket, raw: string): Promise<void> {
@@ -939,6 +945,11 @@ export class AgentdServer {
         socket: ws,
         mainTasks: this.options.mainTasks,
         mainTaskModels: this.options.mainTaskModels,
+        send: (socket, event) => { this.send(socket, event); },
+      }),
+      ...alarmsCommandHandlers({
+        socket: ws,
+        alarms: this.options.alarms,
         send: (socket, event) => { this.send(socket, event); },
       }),
     };

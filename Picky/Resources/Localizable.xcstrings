@@ -44602,6 +44602,91 @@
           }
         }
       }
+    },
+    "alarm.card.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알람"
+          }
+        }
+      },
+      "comment": "Accessibility label for the alarm card shown next to the dock."
+    },
+    "alarm.card.missed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missed alarm"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "놓친 알람"
+          }
+        }
+      },
+      "comment": "Header of an alarm whose time passed while the Mac slept or Picky was closed."
+    },
+    "alarm.card.snooze": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze 5 min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5분 뒤"
+          }
+        }
+      },
+      "comment": "Button that rings the alarm again in 5 minutes."
+    },
+    "alarm.card.snooze.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring again in 5 minutes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5분 뒤에 다시 울려요"
+          }
+        }
+      },
+      "comment": "Tooltip for the snooze button on an alarm card."
+    },
+    "alarm.card.dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인"
+          }
+        }
+      },
+      "comment": "Button that turns off a ringing or missed alarm and removes its card."
     }
   },
   "version": "1.0"

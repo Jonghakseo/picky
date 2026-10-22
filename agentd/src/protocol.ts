@@ -13,6 +13,7 @@ import { hubCommandSchemas, hubEventSchemas } from "./features/hub/schema.js";
 import { usageLimitsCommandSchemas, usageLimitsEventSchemas } from "./features/usage-limits/schema.js";
 import { memoryCommandSchemas, memoryEventSchemas } from "./features/memory/schema.js";
 import { mainTasksCommandSchemas, mainTasksEventSchemas } from "./features/main-tasks/schema.js";
+import { alarmsCommandSchemas, alarmsEventSchemas } from "./features/alarms/schema.js";
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
 
 // The envelope primitives live in `protocol-base.ts` so feature slices can
@@ -938,6 +939,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...usageLimitsCommandSchemas,
   ...memoryCommandSchemas,
   ...mainTasksCommandSchemas,
+  ...alarmsCommandSchemas,
   ...debugCommandSchemas,
 ]).superRefine((command, context) => {
   refineDebugCommand(command, context);
@@ -1106,6 +1108,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...usageLimitsEventSchemas,
   ...memoryEventSchemas,
   ...mainTasksEventSchemas,
+  ...alarmsEventSchemas,
   ...packageEventSchemas,
   EventBaseSchema.extend({ type: z.literal("extensionUiRequest"), request: PickyExtensionUiRequestSchema }),
   EventBaseSchema.extend({ type: z.literal("pointerOverlayRequested"), request: PickyPointerOverlayRequestSchema }),

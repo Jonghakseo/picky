@@ -72,11 +72,15 @@ export class AsyncControlCoordinator {
   private readonly queue = new KeyedSerialQueue();
   private readonly inputLeases = new Map<string, number>();
   /**
-   * This daemon's own reconcile-and-reopen runs, per session: the idle reopen after a restart or a plugin reload, and an
-   * input's reopen. Each leaves its reconcile record accepted until it settles, and no client holds that operation to
-   * await, so `input()` waits for these runs instead of failing on the record.
+   * Runs that `input()` waits for, per session, instead of failing on the accepted record each one keeps until it settles:
+   * - This daemon's own reconcile-and-reopen: the idle reopen after a restart or a plugin reload, and another input's reopen.
+   *   No client holds that operation to await.
+   * - A stop (`stopAsyncTasks`, or `cancelAsyncTask` for one task family) that is still settling. The client that sent it
+   *   awaits its result, but an input sent right after it ("stop, then send") comes from the user too and belongs after the
+   *   stop. Once a stop settles, input is admitted as after any stop.
+   * Other accepted operations (archive, runtime release, a replacement) still fence input.
    */
-  private readonly reopening = new Map<string, Set<Promise<boolean>>>();
+  private readonly settling = new Map<string, Set<Promise<unknown>>>();
   /** Sessions whose runtime release was committed in this process: it admits no more work for them and is about to exit. */
   private readonly committedReleases = new Set<string>();
   constructor(private readonly deps: Dependencies) {}
@@ -200,12 +204,16 @@ export class AsyncControlCoordinator {
 
   /** Runs the journaled reconcile, then reopens admission only if the owner is still quiescent. */
   private reopenIfQuiescent(sessionId: string, lease: boolean, deferReopen?: () => boolean): Promise<boolean> {
-    const run = this.reconcileThenReopen(sessionId, lease, deferReopen);
-    const runs = this.reopening.get(sessionId) ?? new Set<Promise<boolean>>();
-    this.reopening.set(sessionId, runs.add(run));
+    return this.settle(sessionId, this.reconcileThenReopen(sessionId, lease, deferReopen));
+  }
+
+  /** Keeps `run` among the session's settling runs until it ends, so an input that arrives meanwhile waits for it. */
+  private settle<T>(sessionId: string, run: Promise<T>): Promise<T> {
+    const runs = this.settling.get(sessionId) ?? new Set<Promise<unknown>>();
+    this.settling.set(sessionId, runs.add(run));
     const forget = () => {
       runs.delete(run);
-      if (runs.size === 0 && this.reopening.get(sessionId) === runs) this.reopening.delete(sessionId);
+      if (runs.size === 0 && this.settling.get(sessionId) === runs) this.settling.delete(sessionId);
     };
     run.then(forget, forget);
     return run;
@@ -237,10 +245,11 @@ export class AsyncControlCoordinator {
     this.assertReleaseNotCommitted(sessionId);
     if (!isAsyncTracked(this.deps.read(sessionId))) return effect();
     await this.attachDetachedOwner(sessionId);
-    // A reopen this daemon runs itself (after a restart or a plugin reload, or for another input) keeps an accepted record
-    // that no client can await, and a child the Host starts for this input reports ready before its startup reopen
-    // settles. Wait for those runs. The checks run in the turn the wait ends, so they see the outcome and nothing between.
-    for (let runs = this.reopening.get(sessionId); runs; runs = this.reopening.get(sessionId)) await Promise.allSettled([...runs]);
+    // A reopen this daemon runs itself (after a restart or a plugin reload, or for another input) and a stop that is still
+    // settling keep an accepted record; a child the Host starts for this input reports ready before its startup reopen
+    // settles. Wait for those runs (`settling`). The checks run in the turn the wait ends, so they see the outcome and
+    // nothing between.
+    for (let runs = this.settling.get(sessionId); runs; runs = this.settling.get(sessionId)) await Promise.allSettled([...runs]);
     const control = this.admittedControl(sessionId);
     let leased = false;
     if (control && control.admissionState !== "open") {
@@ -428,9 +437,9 @@ export class AsyncControlCoordinator {
 
   async execute(command: Command): Promise<AsyncTaskCommandResult> {
     this.assertReleaseNotCommitted(command.sessionId);
-    let result!: AsyncTaskCommandResult;
-    await this.queue.run(command.sessionId, async () => { result = await this.perform(command); });
-    return result;
+    // Registered before the first await, so an input that arrives after this command sees the stop and waits for it.
+    const run = this.queue.run(command.sessionId, () => this.perform(command));
+    return command.type === "stopAsyncTasks" || command.type === "cancelAsyncTask" ? this.settle(command.sessionId, run) : run;
   }
 
   private async perform(command: Command): Promise<AsyncTaskCommandResult> {

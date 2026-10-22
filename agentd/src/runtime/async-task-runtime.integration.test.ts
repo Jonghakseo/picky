@@ -456,6 +456,26 @@ it("delivers a follow-up that arrives while the restarted daemon is still reopen
   expect((await f.store.loadReadOnly("session-sdk"))?.asyncControl?.admissionState).toBe("open");
 }, 20_000);
 
+it("delivers a follow-up sent while a stop of the Pickle is still settling, after the stop", async () => {
+  // "Stop, then send": the app stops a tracked Pickle (`abort`, which this daemon answers with `asyncControls.stop`) and
+  // sends the next message right away. The stop keeps its record accepted until the provider confirms the closed
+  // admission. The message must wait for the stop instead of failing as "Async input admission is fenced", and it must
+  // not reach the model before the stop has settled, or the stop could cancel it.
+  const f = await fixture({ readyOnDiscovery: true, holdCloseAck: true });
+  await f.drainEvents();
+  const requestsBefore = f.requests.length;
+  const stopping = f.supervisor.asyncControls.stop("session-sdk", "stop-then-send");
+  await vi.waitFor(() => expect(f.supervisor.get("session-sdk")?.asyncControl?.operations.some((operation) => operation.outcome === "accepted")).toBe(true), { timeout: 5_000 });
+  const delivered = f.supervisor.followUp("session-sdk", "Sent right after the stop").then(() => "delivered", (error: unknown) => String(error));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(f.requests).toHaveLength(requestsBefore);
+  f.acknowledgeClose();
+  expect((await stopping).outcome).toBe("settled");
+  expect(await delivered).toBe("delivered");
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
+  expect(JSON.stringify(f.requests.at(-1))).toContain("Sent right after the stop");
+}, 20_000);
+
 it("reopens admission for an idle Pickle after a plugin reload so an extension-injected prompt reaches the model", async () => {
   const f = await fixture({ readyOnDiscovery: true });
   await f.drainEvents();

@@ -31,13 +31,8 @@ export interface PickleCreationResult {
 }
 
 export type AppPickleBridgeRequest =
-  | { operation: "listSessions" }
-  | { operation: "resolveCaller"; callerContext: PickyCliCallerContext }
   | { operation: "rename"; sessionId: string; title: string; callerContext?: PickyCliCallerContext }
-  | { operation: "steer" | "followUp"; sessionId: string; text: string }
-  | { operation: "abort"; sessionId: string }
   | { operation: "setArchived"; sessionId: string; archived: boolean; archiveMode?: "continue" | "stopThenArchive" }
-  | { operation: "setNotifications"; sessionId: string; notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean }
   | { operation: "delete"; sessionId: string }
   | { operation: "manageGroups"; groupAction: "list" | "create" | "addMembers" | "removeMembers" | "removeGroup" | "archiveGroup"; groupId?: string; name?: string; sessionIds?: string[]; archiveMode?: "continue" | "stopThenArchive" }
   | ({
@@ -98,10 +93,10 @@ export class PickleBridgeRequestCoordinator<App> {
       pending.reject(new Error(result.errorMessage));
       return;
     }
-    if (["abort", "setArchived"].includes(pending.request.operation) && !result.session) {
+    if (pending.request.operation === "setArchived" && !result.session) {
       pending.reject(new Error("Owner operation result missing; delivery acknowledgement is not settlement")); return;
     }
-    if ((pending.request.operation === "abort" || pending.request.operation === "setArchived") && result.session?.id !== pending.request.sessionId) {
+    if (pending.request.operation === "setArchived" && result.session?.id !== pending.request.sessionId) {
       pending.reject(new Error("Owner operation returned a different session")); return;
     }
     if (pending.request.operation === "setArchived" && result.session?.archived !== pending.request.archived) {
@@ -140,24 +135,6 @@ function cliBridgeResultError(request: AppPickleBridgeRequest, result: AppPickle
   if (request.operation === "rename"
     && (result.session?.id !== request.sessionId || result.session.title !== request.title || result.session.titleOrigin !== "user")) {
     return "Saved Pickle name does not match the requested change";
-  }
-  if (request.operation === "resolveCaller"
-    && (result.delivered !== true || (request.callerContext.sessionId !== "picky" && result.session?.id !== request.callerContext.sessionId) || !result.groups)) {
-    return "Caller identity could not be confirmed";
-  }
-  if (request.operation === "setNotifications") return notificationResultError(request, result.session);
-  return undefined;
-}
-
-function notificationResultError(
-  request: Extract<AppPickleBridgeRequest, { operation: "setNotifications" }>,
-  session: PickyAgentSession | undefined,
-): string | undefined {
-  if (session?.id !== request.sessionId) return "Owner operation returned a different session";
-  const mismatched = (requested: boolean | undefined, saved: boolean | undefined) => requested !== undefined && (saved === true) !== requested;
-  if (mismatched(request.notifyMainOnCompletion, session.notifyMainOnCompletion)
-    || mismatched(request.notifyMacOSOnCompletion, session.notifyMacOSOnCompletion)) {
-    return "Saved notification settings do not match the requested change";
   }
   return undefined;
 }

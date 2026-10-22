@@ -794,6 +794,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("completePushToTalkControlRequest"), requestId: z.string().min(1), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("completeExternalEntryRequest"), requestId: z.string().min(1), context: PickyContextPacketSchema.optional(), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("listPickles") }),
+  // The Host's list of every Pickle asks each daemon for the Pickle sessions whose write lease it holds; the answer is a `pickleSessionsSnapshot` with this command's id.
+  CommandBaseSchema.extend({ type: z.literal("listOwnedSessions") }),
   CommandBaseSchema.extend({ type: z.literal("getPickle"), sessionId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("controlPickle"), pickleAction: z.enum(["steer", "followUp", "abort"]), sessionId: z.string().min(1), text: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("setPickleArchived"), archiveMode: z.enum(["continue", "stopThenArchive"]).optional(), sessionId: z.string().min(1), archived: z.boolean() }),
@@ -1129,7 +1131,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({
     type: z.literal("pickleBridgeRequested"),
     requestId: z.string().min(1),
-    operation: z.enum(["listSessions", "resolveCaller", "rename", "steer", "followUp", "abort", "setArchived", "setNotifications", "delete", "manageGroups", "notifyMainOfPickleCompletion"]),
+    operation: z.enum(["rename", "setArchived", "delete", "manageGroups", "notifyMainOfPickleCompletion"]),
     callerContext: PickyCliCallerContextSchema.optional(),
     sessionId: z.string().optional(),
     text: z.string().optional(),

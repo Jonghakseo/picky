@@ -50,7 +50,7 @@ function nestedSessionIdPaths(node: unknown, path: string, out: string[] = [], s
  */
 const NESTED_SESSION_IDS_NOT_ROUTING: Array<{ type: string; prefix: string; why: string }> = [
   { type: "asyncTaskCommand", prefix: "command.owner.", why: "the async owner record inside the command; the command's own sessionId selects the daemon" },
-  { type: "whoami", prefix: "callerContext.", why: "the CLI caller's identity; the primary answers it from the app's resolved caller and validates no binding itself" },
+  { type: "whoami", prefix: "callerContext.piSessionId", why: "the Pi session the binding was bound to, compared with the binding itself; the daemon is picked by callerContext.sessionId" },
   { type: "validateCliCaller", prefix: "callerContext.piSessionId", why: "the Pi session the binding was bound to, compared with the binding itself; the daemon is picked by callerContext.sessionId" },
   { type: "renamePickle", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "renameSession", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
@@ -100,10 +100,10 @@ describe("command routing table", () => {
   });
 
   it("sends the CLI-entry commands and the completion delivery to the primary, and a session's own commands to its owner", () => {
-    for (const type of ["notifyMainOfPickleCompletion", "controlPickle", "setPickleArchived", "deletePickle", "getPickle", "setPickleNotifications", "renamePickle", "lendSessionLease", "returnSessionLease"]) {
+    for (const type of ["notifyMainOfPickleCompletion", "setPickleArchived", "deletePickle", "renamePickle", "lendSessionLease", "returnSessionLease"]) {
       expect(routesToPrimary(type), type).toBe(true);
     }
-    for (const type of ["followUp", "steer", "abort", "deleteSession", "setSessionArchived", "createEmptyPickleSession", "duplicatePickleSession", "renameSession"]) {
+    for (const type of ["followUp", "steer", "abort", "deleteSession", "setSessionArchived", "createEmptyPickleSession", "duplicatePickleSession", "renameSession", "controlPickle", "getPickle", "setPickleNotifications"]) {
       expect(routesToPrimary(type), type).toBe(false);
     }
   });
@@ -154,7 +154,7 @@ describe("command routing table", () => {
     expect(commandSessionId({ type: "asyncTaskCommand", sessionId: "top", command: {} })).toBeUndefined();
     expect(commandSessionId({ type: "asyncTaskCommand" })).toBeUndefined();
     expect(commandSessionId({ type: "validateCliCaller", callerContext: { sessionId: "s3", bindingId: "b" } })).toBe("s3");
-    expect(commandSessionId({ type: "whoami", callerContext: { sessionId: "s4" } })).toBeUndefined();
+    expect(commandSessionId({ type: "whoami", callerContext: { sessionId: "s4" } })).toBe("s4");
     expect(commandSessionId({ type: "listPickles" })).toBeUndefined();
   });
 });

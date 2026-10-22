@@ -10,6 +10,7 @@ import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders
 import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
 import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { FANOUT_COMMAND_TYPES, commandSessionId, routesToPrimary } from "./command-routing.js";
+import { compareByRecentActivity } from "../domain/pickle-list-summary.js";
 import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
 
@@ -33,6 +34,13 @@ export interface RelayTiming {
   /** An upstream that has not completed a client's bootstrap by now no longer holds it up. */
   bootstrapTimeoutMs: number;
   /**
+   * The list of every Pickle waits at most this long for a view that is complete: no session mid-handover, every daemon
+   * answering, the Host's own start-up reconciliation over. After it the list fails (retryable) instead of coming up short.
+   */
+  listConsistencyMs: number;
+  /** How often a list that found the view incomplete looks again. */
+  listRetryMs: number;
+  /**
    * A child acked `commitRuntimeRelease` and exits by itself. The child's own shutdown after its ack is
    * bounded by its 2 s force-exit (`PARENT_EXIT_FORCE_SHUTDOWN_MS`), so a child still alive after this has
    * missed that bound: the Host sends SIGTERM.
@@ -47,6 +55,8 @@ export const DEFAULT_RELAY_TIMING: RelayTiming = {
   linkDownHoldMs: 10_000,
   childStartingHoldMs: DEFAULT_LEND_TIMEOUT_MS + DEFAULT_SPAWN_TIMEOUT_MS + 5_000,
   bootstrapTimeoutMs: 30_000,
+  listConsistencyMs: 10_000,
+  listRetryMs: 50,
   releaseExitGraceMs: 3_000,
   releaseKillGraceMs: 1_500,
 };
@@ -63,6 +73,12 @@ const PROJECTION_V2_CAPABILITY = "sessionProjectionV2";
 const RELEASE_COMMIT_COMMAND = "commitRuntimeRelease";
 const WAIT_COMMAND = "awaitPickleSessionTerminal";
 const WAIT_ANSWER_EVENT = "pickleSessionUpdated";
+/** `picky pickle-list`: no daemon can answer it alone, so the Host asks each one for what it holds and merges (`collectOwnedSessions`). */
+const LIST_PICKLES_COMMAND = "listPickles";
+const LIST_OWNED_COMMAND = "listOwnedSessions";
+const WHOAMI_COMMAND = "whoami";
+const IDENTITY_EVENT = "cliIdentity";
+export const LIST_UNAVAILABLE_CODE = "pickleListUnavailable";
 /** The error code of a lease command a client sent: only the Host moves a session's write lease. */
 export const HOST_ONLY_COMMAND_CODE = "hostOnlyCommand";
 
@@ -168,6 +184,15 @@ interface PendingWait {
   answered: boolean;
 }
 
+/** A command the Host sent on an upstream for itself, waiting for the daemon's answer. */
+interface InternalRequest {
+  daemon: DaemonId;
+  /** The answer arrived; the ack that follows it is swallowed too. */
+  answered: boolean;
+  resolve(frame: Frame): void;
+  reject(error: Error): void;
+}
+
 /**
  * A client's `commitRuntimeRelease` for a session whose owner is a child, waiting for that child. Its ack
  * is held until the child's process has exited, so the client learns of the release only once nothing of
@@ -216,6 +241,10 @@ export class SessionRelay {
   /** Creation commands sent to a child that have not been answered yet: command id to the session it creates. */
   private readonly pendingCreations = new Map<string, { sessionId: string; daemon: DaemonId }>();
   private readonly waits = new Map<string, PendingWait>();
+  /** Requests the Host made on this relay's upstreams for its own use (the list of every Pickle): their replies never reach the client. */
+  private readonly internalRequests = new Map<string, InternalRequest>();
+  /** `whoami` commands in flight: the daemon that holds the caller describes it, and the Host adds the dock group to its answer. */
+  private readonly whoamis = new Set<string>();
   /** Sessions this relay has forwarded a projection frame of, and the callers waiting for the first one. */
   private readonly projected = new Set<string>();
   private projectionWaiters = new Map<string, Array<() => void>>();
@@ -275,6 +304,8 @@ export class SessionRelay {
       if (sessionId !== undefined) this.options.topology.commandHoldExpired(sessionId);
     }
     if (this.fanout?.timer) clearTimeout(this.fanout.timer);
+    this.failInternalRequests(() => true, "The connection closed.");
+    this.whoamis.clear();
     this.pendingAcks.clear();
     this.pendingDeletions.clear();
     this.pendingCommits.clear();
@@ -374,6 +405,11 @@ export class SessionRelay {
       this.sendError(typeof frame.id === "string" ? frame.id : undefined, HOST_ONLY_COMMAND_CODE, `${String(frame.type)} is sent by the Host only.`);
       return;
     }
+    if (frame.type === LIST_PICKLES_COMMAND) {
+      void this.answerListPickles(frame);
+      return;
+    }
+    if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
   }
 
@@ -599,6 +635,8 @@ export class SessionRelay {
    */
   private linkDown(entry: LinkEntry): void {
     entry.bootstrap = undefined;
+    // The Host's own requests to a daemon whose socket closed can never be answered on it.
+    this.failInternalRequests((request) => request.daemon === entry.link.daemon, "The daemon's connection closed.");
     // An ack for a command sent on the socket that just closed can never come: the deletion is unconfirmed.
     for (const [commandId, deletion] of this.pendingDeletions) if (deletion.daemon === entry.link.daemon) this.pendingDeletions.delete(commandId);
     // The same for a release commit: the daemon went away before it acked, so the client is told. An acked
@@ -730,6 +768,7 @@ export class SessionRelay {
       this.sendToClient(text);
       return;
     }
+    if (this.handleInternalReply(entry, parsed)) return;
     switch (parsed.type) {
       case "sessionProjectionSnapshot":
       case "sessionProjectionTransaction":
@@ -740,12 +779,16 @@ export class SessionRelay {
         return;
       case "ack":
       case "error":
+        this.endWhoamiOnError(parsed);
         if (this.handleCommitReply(entry, parsed, text)) return;
         if (this.handleReply(entry, parsed, text)) return;
         if (this.handleWaitReply(entry, parsed)) return;
         break;
       case WAIT_ANSWER_EVENT:
         if (this.handleWaitAnswer(parsed)) return;
+        break;
+      case IDENTITY_EVENT:
+        if (this.forwardIdentity(parsed)) return;
         break;
     }
     this.rememberRequestOrigin(entry, parsed);
@@ -1016,6 +1059,155 @@ export class SessionRelay {
     this.options.topology.noteSessionDeleted(deletion.sessionId);
     this.options.dockLayout?.noteSessionDeleted(deletion.sessionId);
     if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this, deletion.sessionId);
+  }
+
+  // MARK: Commands the Host composes
+
+  /**
+   * `listPickles`: each daemon answers `listOwnedSessions` with the Pickles whose write lease it holds, and the Host merges them,
+   * recent activity first. The merge is only as complete as the Host's picture of who holds what, so it is taken in a quiet view:
+   * no session mid-handover (its lease is in neither daemon's answer for a moment), every live daemon connected, and the Host's
+   * own start-up reconciliation over. A view that never quiets within `listConsistencyMs` fails with a retryable error: a list
+   * that silently misses a Pickle would be believed.
+   */
+  private async collectOwnedSessions(): Promise<Frame[]> {
+    const { directory, topology } = this.options;
+    const deadline = Date.now() + this.timing.listConsistencyMs;
+    let problem = "the sessions are changing hands";
+    while (!this.stopped) {
+      const view = this.quietView();
+      if (typeof view === "string") {
+        problem = view;
+      } else {
+        const handovers = directory.handoverCount;
+        try {
+          const answers = await Promise.all(view.map((entry) => this.requestDaemon(entry, { type: LIST_OWNED_COMMAND }, Math.max(deadline - Date.now(), 1))));
+          const after = this.quietView();
+          if (typeof after !== "string" && directory.handoverCount === handovers && after.map((entry) => entry.link.daemon).join() === view.map((entry) => entry.link.daemon).join()) {
+            const merged = new Map<string, Frame>();
+            answers.forEach((answer, index) => {
+              const daemon = view[index]!.link.daemon;
+              for (const session of Array.isArray(answer.sessions) ? (answer.sessions as unknown[]) : []) {
+                // A session another daemon holds now is that daemon's to report; an older copy here is not the truth.
+                if (isRecord(session) && typeof session.id === "string" && ownerOf(topology, session.id) === daemon) merged.set(session.id, session);
+              }
+            });
+            return [...merged.values()].sort((left, right) => compareByRecentActivity(left as { updatedAt: string }, right as { updatedAt: string }));
+          }
+          problem = "the sessions changed hands while they were listed";
+        } catch (error) {
+          problem = error instanceof Error ? error.message : String(error);
+        }
+      }
+      if (Date.now() >= deadline) break;
+      await new Promise<void>((resolve) => { const timer = setTimeout(resolve, this.timing.listRetryMs); timer.unref?.(); });
+    }
+    throw new Error(`The list of Pickles is not ready (${problem}). Try again in a moment.`);
+  }
+
+  /** The upstream of every live daemon, when the Host's picture of who holds each session is complete; otherwise why it is not. */
+  private quietView(): LinkEntry[] | string {
+    const { directory, topology } = this.options;
+    if (topology.restartReconciled?.() === false) return "the Host is still reconciling sessions after a restart";
+    if (directory.hasPinned()) return "a session is changing hands";
+    const daemons = [PRIMARY_DAEMON, ...topology.liveChildren().map((child) => childDaemonId(child.sessionId, child.generation))];
+    const entries: LinkEntry[] = [];
+    for (const daemon of daemons) {
+      const entry = this.links.get(daemon);
+      if (!entry?.link.ready) return "a daemon is not reachable yet";
+      entries.push(entry);
+    }
+    return entries;
+  }
+
+  private async answerListPickles(frame: Frame): Promise<void> {
+    const commandId = typeof frame.id === "string" ? frame.id : undefined;
+    try {
+      const sessions = await this.collectOwnedSessions();
+      if (this.stopped) return;
+      this.sendToClient(hostEvent({ type: "pickleSessionsSnapshot", ...(commandId ? { commandId } : {}), sessions }));
+      if (commandId) this.sendToClient(hostEvent({ type: "ack", commandId }));
+    } catch (error) {
+      if (!this.stopped) this.sendError(commandId, LIST_UNAVAILABLE_CODE, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** Sends a command of the Host's own on one upstream and resolves with the daemon's answer (the first frame that is not an ack). */
+  private requestDaemon(entry: LinkEntry, body: Frame, timeoutMs: number): Promise<Frame> {
+    const id = `host-${randomUUID()}`;
+    return new Promise<Frame>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        // A late reply is swallowed with the registrations' stray acks, not forwarded to the client.
+        this.internalRequests.delete(id);
+        this.registrationIds.add(id);
+        reject(new Error("a daemon did not answer in time"));
+      }, timeoutMs);
+      timer.unref?.();
+      this.internalRequests.set(id, {
+        daemon: entry.link.daemon,
+        answered: false,
+        resolve: (frame) => { clearTimeout(timer); resolve(frame); },
+        reject: (error) => { clearTimeout(timer); reject(error); },
+      });
+      entry.link.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, ...body }));
+    });
+  }
+
+  /** The daemon's answer to one of the Host's own requests. Returns true when the frame was one: the client never sees it. */
+  private handleInternalReply(entry: LinkEntry, frame: Frame): boolean {
+    const commandId = frame.commandId;
+    if (typeof commandId !== "string") return false;
+    const request = this.internalRequests.get(commandId);
+    if (!request || request.daemon !== entry.link.daemon) return false;
+    if (frame.type === "error") {
+      this.internalRequests.delete(commandId);
+      request.reject(new Error(typeof frame.message === "string" ? frame.message : "The daemon refused the request."));
+    } else if (frame.type === "ack") {
+      this.internalRequests.delete(commandId);
+      if (!request.answered) request.reject(new Error("The daemon acknowledged the request without answering it."));
+    } else if (!request.answered) {
+      request.answered = true;
+      request.resolve(frame);
+    }
+    return true;
+  }
+
+  private failInternalRequests(matches: (request: InternalRequest) => boolean, message: string): void {
+    for (const [id, request] of [...this.internalRequests]) {
+      if (!matches(request)) continue;
+      this.internalRequests.delete(id);
+      if (!request.answered) request.reject(new Error(message));
+    }
+  }
+
+  private rememberWhoami(commandId: string): void {
+    this.whoamis.add(commandId);
+    if (this.whoamis.size > MAX_REMEMBERED_REQUESTS) {
+      const oldest = this.whoamis.values().next().value;
+      if (oldest !== undefined) this.whoamis.delete(oldest);
+    }
+  }
+
+  /** A refusal ends the `whoami` it answers: no identity will follow. */
+  private endWhoamiOnError(frame: Frame): void {
+    if (frame.type === "error" && typeof frame.commandId === "string") this.whoamis.delete(frame.commandId);
+  }
+
+  /**
+   * The daemon that holds the caller described it, with no group: the dock layout is the Host's. A caller in more than one group
+   * stays an error, as it always was. Returns true when the frame was answered here.
+   */
+  private forwardIdentity(frame: Frame): boolean {
+    const commandId = frame.commandId;
+    if (typeof commandId !== "string" || !this.whoamis.delete(commandId) || !isRecord(frame.identity) || typeof frame.identity.id !== "string") return false;
+    const memberships = frame.identity.kind === "pickle" ? this.options.dockLayout?.groupsOfSession(frame.identity.id) ?? [] : [];
+    if (memberships.length > 1) {
+      this.sendError(commandId, "groupMembershipAmbiguous", "Pickle group membership is ambiguous");
+      return true;
+    }
+    const group = memberships[0];
+    this.sendToClient(JSON.stringify({ ...frame, identity: { ...frame.identity, group: group ? { id: group.id, name: group.name } : null } }));
+    return true;
   }
 
   // MARK: To the client

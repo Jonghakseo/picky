@@ -898,6 +898,10 @@ export class SessionSupervisor extends EventEmitter {
   returnSessionLease(sessionId: string): Promise<void> { return this.lease.giveBack(sessionId); }
   /** `listLentSessionLeases` (Host only): the sessions this primary has lent, which a restarted Host gives back when no child holds them. */
   lentSessionLeases(): string[] { return this.lease.lentSessionIds(); }
+  /** The Pickles whose write lease this daemon holds: what the Host's list of every Pickle is made of. */
+  listOwnedPickleSessions(): PickyAgentSession[] { return this.listPickleSessions().filter((session) => !this.store.isLent(session.id)); }
+  /** A primary the Host started: its children's Pickles are in other daemons, so only the Host can list them all. */
+  hostStartedPrimary(): boolean { return this.options.childSessionId === undefined && this.options.liveChildSessionIds !== undefined; }
   async recoverWorkingDirectory(sessionId: string, targetCwd?: string): Promise<void> { this.refuseChildRuntime(sessionId, "working folder recovery"); await this.workingDirectoryRecovery.recover(sessionId, targetCwd); }
 
   async setSessionArchived(sessionId: string, archived: boolean, archiveMode?: "continue" | "stopThenArchive", requestId?: string): Promise<PickyAgentSession> {

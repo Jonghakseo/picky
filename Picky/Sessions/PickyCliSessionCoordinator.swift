@@ -2,10 +2,11 @@
 //  PickyCliSessionCoordinator.swift
 //  Picky
 //
-//  Owns everything the `picky` CLI asks the app to do with a Pickle session:
-//  answering `pickleBridgeRequested`, confirming which runtime session a CLI
-//  invocation belongs to, and routing a display-name change to the daemon that
-//  owns the session.
+//  Owns what the `picky` CLI still asks the app to do with a Pickle session:
+//  answering `pickleBridgeRequested`, and routing a display-name change to the
+//  daemon that owns the session. The Pickle commands that do not need the app
+//  (list, show, steer, follow-up, abort, notifications, whoami) are answered by
+//  the daemon that holds the Pickle, through the Host.
 //
 //  It is deliberately not part of `PickyAgentClientRouter`. The router owns
 //  transport, child lifecycle, and projection ownership; this owns the CLI
@@ -40,7 +41,6 @@ enum PickyCliSessionError: LocalizedError, Equatable {
     case renameOutcomeUnconfirmed(sessionId: String)
     case cliCallerNotProjected(sessionId: String)
     case sessionOperationBusy(sessionId: String, operation: String)
-    case dockGroupsUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -53,7 +53,6 @@ enum PickyCliSessionError: LocalizedError, Equatable {
         case .cliCallerNotProjected(let sessionId): "Picky does not have a Pickle for session \(sessionId) yet."
         case .sessionOperationBusy(let sessionId, let operation):
             "Pickle \(sessionId) is busy with another operation (\(operation)). Try again in a moment."
-        case .dockGroupsUnavailable: "Picky cannot read Pickle groups right now."
         }
     }
 }
@@ -104,10 +103,9 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
     /// never be shown.
     var projectedSessionRevisionProvider: ((String) -> Int?)?
 
-    /// Inner budgets for CLI identity and rename. Their sum stays below the
-    /// daemon's bridge request timeout so the app answers before the CLI gives
-    /// up and the caller never sees a bare transport timeout.
-    var callerValidationTimeout: TimeInterval = 3
+    /// Inner budgets for rename. Their sum stays below the daemon's bridge
+    /// request timeout so the app answers before the CLI gives up and the
+    /// caller never sees a bare transport timeout.
     var renameAcknowledgementTimeout: TimeInterval = 4
     var renameProjectionTimeout: TimeInterval = 3
 
@@ -128,17 +126,6 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
         do {
             guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
             switch request.operation {
-            case .listSessions:
-                let groups = await host.dockGroupsProvider?() ?? []
-                await complete(request, on: responseClient, sessions: host.cachedPickleSessionSummaries(), groups: groups)
-            case .resolveCaller:
-                guard let callerContext = request.callerContext else { throw PickyAgentClientRouterError.invalidBridgeRequest }
-                let session = try await resolveCliCaller(callerContext)
-                // Group membership is part of the identity answer, so a missing
-                // provider is a failure rather than "this Pickle has no group".
-                guard let dockGroupsProvider = host.dockGroupsProvider else { throw PickyCliSessionError.dockGroupsUnavailable }
-                let groups = await dockGroupsProvider()
-                await complete(request, on: responseClient, groups: groups, session: session, delivered: true)
             case .rename:
                 guard let sessionId = request.sessionId, let title = request.title else {
                     throw PickyAgentClientRouterError.invalidBridgeRequest
@@ -146,41 +133,11 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
                 let session = try await renamePickleTitle(sessionId: sessionId, title: title, callerContext: request.callerContext)
                 let groups = await host.dockGroupsProvider?() ?? []
                 await complete(request, on: responseClient, groups: groups, session: session, delivered: true)
-            case .steer, .followUp:
-                guard let sessionId = request.sessionId, let text = request.text else { throw PickyAgentClientRouterError.invalidBridgeRequest }
-                let commandType: PickyCommandType = request.operation == .steer ? .steer : .followUp
-                try await host.send(PickyCommandEnvelope(type: commandType, sessionId: sessionId, text: text))
-                await complete(request, on: responseClient, session: host.pickleSessionSummary(id: sessionId))
-            case .abort:
-                guard let sessionId = request.sessionId else { throw PickyAgentClientRouterError.invalidBridgeRequest }
-                try await host.asyncOwnerControl.bridgeAbort(sessionID: sessionId, tracked: host.pickleSessionSummary(id: sessionId)?.hasAsyncTracking == true)
-                await complete(request, on: responseClient, session: host.pickleSessionSummary(id: sessionId))
             case .setArchived:
                 guard let sessionId = request.sessionId, let archived = request.archived else { throw PickyAgentClientRouterError.invalidBridgeRequest }
                 try await host.asyncOwnerControl.bridgeArchive(sessionID: sessionId, archived: archived, mode: request.archiveMode,
                     tracked: host.pickleSessionSummary(id: sessionId)?.hasAsyncTracking == true)
                 await complete(request, on: responseClient, session: host.pickleSessionSummary(id: sessionId), delivered: true)
-            case .setNotifications:
-                guard let sessionId = request.sessionId,
-                      request.notifyMainOnCompletion != nil || request.notifyMacOSOnCompletion != nil else {
-                    throw PickyAgentClientRouterError.invalidBridgeRequest
-                }
-                guard var session = host.pickleSessionSummary(id: sessionId) else {
-                    throw PickyCliSessionError.cliCallerNotProjected(sessionId: sessionId)
-                }
-                // Each send waits for the owning daemon to acknowledge the
-                // persisted value, exactly like the HUD toggles. The owner's
-                // meta patch updates the HUD; the reply reports what the owner
-                // confirmed even if that patch has not been applied yet.
-                if let enabled = request.notifyMainOnCompletion {
-                    try await host.send(PickyCommandEnvelope(type: .setNotifyMainOnCompletion, sessionId: sessionId, enabled: enabled))
-                    session.notifyMainOnCompletion = enabled
-                }
-                if let enabled = request.notifyMacOSOnCompletion {
-                    try await host.send(PickyCommandEnvelope(type: .setNotifyMacOSOnCompletion, sessionId: sessionId, enabled: enabled))
-                    session.notifyMacOSOnCompletion = enabled
-                }
-                await complete(request, on: responseClient, session: cliSessionSummary(session), delivered: true)
             case .delete:
                 guard let sessionId = request.sessionId,
                       let finalizeDeletion = host.pickleDeletionCleanupHandler else {
@@ -284,35 +241,6 @@ final class PickyCliSessionCoordinator: PickyPickleTitleRenaming {
             if renameWaiters[sessionId]?.isEmpty == true { renameWaiters[sessionId] = nil }
             for waiter in matched.values { waiter.continuation.resume() }
         }
-    }
-
-    // MARK: - CLI identity
-
-    /// Confirms the calling runtime session with the daemon that owns it and
-    /// returns the Pickle the app already projects for it. Read-only: it never
-    /// spawns a child, resumes a runtime, or infers identity from cwd or paths.
-    /// The main agent has no Pickle record, so it resolves to `nil`.
-    private func resolveCliCaller(_ callerContext: PickyCliCallerContext) async throws -> PickyAgentSession? {
-        guard let host else { throw PickyAgentClientRouterError.routerUnavailable }
-        let sessionId = callerContext.sessionId
-        let command = PickyCommandEnvelope(type: .validateCliCaller, callerContext: callerContext)
-        if sessionId == PickyCliCallerContext.mainAgentSessionID {
-            try await requireOwnerAcknowledgement(command, timeout: callerValidationTimeout, on: host.primaryClient)
-            return nil
-        }
-        // The Host reaches the daemon that holds the binding, and a misrouted validation
-        // is rejected rather than mistaken for another session's identity.
-        guard host.pickleSessionSummary(id: sessionId) != nil else {
-            throw PickyCliSessionError.cliCallerNotProjected(sessionId: sessionId)
-        }
-        try await requireOwnerAcknowledgement(command, timeout: callerValidationTimeout, on: host.primaryClient)
-        // Re-read after validation: the Pickle may have been renamed, archived,
-        // or deleted while the owner answered, and the reply must describe what
-        // Picky shows now rather than the pre-ack snapshot.
-        guard let current = host.pickleSessionSummary(id: sessionId) else {
-            throw PickyCliSessionError.cliCallerNotProjected(sessionId: sessionId)
-        }
-        return cliSessionSummary(current)
     }
 
     // MARK: - Rename

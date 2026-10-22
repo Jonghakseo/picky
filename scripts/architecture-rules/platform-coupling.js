@@ -96,14 +96,8 @@ const APP_COMPLETION_COMMAND_BASELINE = new Set([
 // forwards to the app because the app owns the state (dock groups, archive,
 // notification preferences, child daemons).
 const PICKLE_BRIDGE_OPERATION_BASELINE = new Set([
-  "listSessions",
-  "resolveCaller",
   "rename",
-  "steer",
-  "followUp",
-  "abort",
   "setArchived",
-  "setNotifications",
   "delete",
   "manageGroups",
   "notifyMainOfPickleCompletion",

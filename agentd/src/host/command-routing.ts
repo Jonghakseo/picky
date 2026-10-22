@@ -75,10 +75,10 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   awaitPickleSessionTerminal: owner,
 
   notifyMainOfPickleCompletion: primary("delivered to the primary's main agent; sessionId names the finished child Pickle"),
-  getPickle: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),
-  controlPickle: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),
+  getPickle: owner,
+  controlPickle: owner,
   setPickleArchived: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),
-  setPickleNotifications: primary("CLI entry: the primary's bridge asks the app, which talks to the owner itself"),
+  setPickleNotifications: owner,
   deletePickle: primary("CLI entry: the primary's bridge asks the app, which deletes through the owner with deleteSession"),
   renamePickle: primary("CLI entry: the primary's bridge asks the app to rename"),
   lendSessionLease: primary("Host-only lease command: the Host sends it on its own connection to the primary; a client's copy is rejected by the Host's session endpoint"),
@@ -97,6 +97,8 @@ export const NESTED_SESSION_COMMAND_ROUTES = {
   // A caller binding lives in the process that runs the caller's runtime and only that process can validate it (`runtime/picky-cli-context.ts`).
   // The caller's session is held by its child, otherwise the primary (which also issues the main agent's "picky" binding).
   validateCliCaller: { path: ["callerContext", "sessionId"], route: owner },
+  // `picky whoami`: the daemon that holds the caller's session confirms the binding and describes it (the Host adds the dock group).
+  whoami: { path: ["callerContext", "sessionId"], route: owner },
 } as const satisfies Partial<Record<Command["type"], { path: readonly string[]; route: CommandRoute }>>;
 
 type NestedSessionCommandType = keyof typeof NESTED_SESSION_COMMAND_ROUTES;

@@ -119,6 +119,28 @@ describe("delete from the CLI", () => {
     expect(Date.now() - startedAt).toBeLessThan(3_000);
   }, 300_000);
 
+  it("lists a Pickle at once after its child exits, with no client keeping a projection: the handover's pin lifts on a frame nobody relays", async () => {
+    const { control, app, cli } = await start();
+    await cli.request({ type: "setPickleArchived", sessionId: "s1", archived: true, archiveMode: "stopThenArchive" }, 60_000);
+    // No Mac app and no phone: the Host's links carry no projection frames, so nothing lifts the pin before its safety bound.
+    app.close();
+    const prepared = await prepareRelease(cli);
+    const approval = prepared.releaseApproval as { releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string };
+    expect((await cli.request({ type: "commitRuntimeRelease", sessionId: "s1", ...approval }, 60_000)).type).toBe("ack");
+
+    // Lists taken while the child exits and its lease returns: each answers promptly and holds the Pickle.
+    const deadline = Date.now() + 20_000;
+    do {
+      const startedAt = Date.now();
+      const listed = await cli.requestRaw({ type: "listPickles" }, 60_000);
+      expect(listed).toMatchObject({ type: "pickleSessionsSnapshot" });
+      expect((listed.sessions as Array<{ id: string }>).map((session) => session.id)).toEqual(["s1"]);
+      expect(Date.now() - startedAt).toBeLessThan(5_000);
+      await new Promise((done) => setTimeout(done, 100));
+    } while (Date.now() < deadline && (await children(control)).length > 0);
+    expect(await children(control)).toEqual([]);
+  }, 300_000);
+
   it("ends a prepared release when another client deletes the Pickle: the late commit is refused and nothing is released twice", async () => {
     const { control, app, cli } = await start();
     await cli.request({ type: "setPickleArchived", sessionId: "s1", archived: true, archiveMode: "stopThenArchive" }, 60_000);

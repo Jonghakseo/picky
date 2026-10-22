@@ -240,6 +240,11 @@ export class SessionDirectory {
     return this.pinned.size > 0;
   }
 
+  /** The sessions whose write lease is moving right now. */
+  pinnedSessionIds(): string[] {
+    return [...this.pinned];
+  }
+
   /** Every session clients know and that has not been removed. */
   presentSessionIds(): string[] {
     return [...this.sessions].flatMap(([sessionId, record]) => (record.present ? [sessionId] : []));

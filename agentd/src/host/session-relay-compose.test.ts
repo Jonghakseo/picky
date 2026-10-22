@@ -108,7 +108,7 @@ describe("listPickles", () => {
   });
 
   it("waits while a session's lease is changing hands, then answers with the session in the daemon that holds it", async () => {
-    const holder = answersLists(primary, () => [session("s1", "2026-05-01T00:00:00.000Z")]);
+    answersLists(primary, () => [session("s1", "2026-05-01T00:00:00.000Z")]);
     const { client, send } = connect();
     await network.quiesce();
     directory.pin("c1");
@@ -116,13 +116,24 @@ describe("listPickles", () => {
     send(listCommand("l1"));
     await network.quiesce();
     await new Promise((done) => setTimeout(done, 120));
+    // c1 is in no daemon's answer: a list now would be short by it.
     expect(client.framesOfType("pickleSessionsSnapshot")).toEqual([]);
-    // Nothing was asked of any daemon while the answer could be short by a session.
-    expect(holder.asked()).toBe(0);
 
     directory.unpin("c1");
     await vi.waitFor(() => expect(client.framesOfType("pickleSessionsSnapshot")).toHaveLength(1));
     expect(client.framesOfType("pickleSessionsSnapshot")[0]!.sessions).toMatchObject([{ id: "s1" }]);
+  });
+
+  it("does not wait for a pin on a session a daemon's answer already holds: the pin lifts on a frame only a projection client relays", async () => {
+    answersLists(primary, () => [session("c1", "2026-05-01T00:00:00.000Z")]);
+    const { client, send } = connect();
+    await network.quiesce();
+    directory.pin("c1");
+
+    send(listCommand("l1"));
+
+    await vi.waitFor(() => expect(client.framesOfType("pickleSessionsSnapshot")).toHaveLength(1));
+    expect(client.framesOfType("pickleSessionsSnapshot")[0]!.sessions).toMatchObject([{ id: "c1" }]);
   });
 
   it("asks again when a handover began and ended while it was asking, instead of answering with a list that may miss that session", async () => {

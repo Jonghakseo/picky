@@ -86,8 +86,8 @@ extension PickyConversationComposerView {
         return .navigateAutocomplete
     }
 
-    static func previousUserMessageText(in context: PickyComposerMessageContext) -> String? {
-        context.submittedUserMessages.last?.text
+    static func downArrowKeyAction(for modifiers: EventModifiers) -> PickyConversationComposerDownArrowKeyAction {
+        modifiers.isEmpty ? .recallNextMessage : .navigateAutocomplete
     }
 
     static func draftRestoringQueuedMessages(

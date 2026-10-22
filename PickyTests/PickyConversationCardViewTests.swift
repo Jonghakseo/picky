@@ -1414,19 +1414,101 @@ struct PickyConversationCardViewTests {
         #expect(PickyConversationComposerView.upArrowKeyAction(for: [.option, .shift]) == .restoreQueue)
     }
 
-    @Test func composerPreviousUserMessageSkipsEmptyAndNonUserMessages() {
-        let messages = [
+    @Test func composerDownArrowMappingRecallsNextMessageOnlyWithoutModifiers() {
+        #expect(PickyConversationComposerView.downArrowKeyAction(for: []) == .recallNextMessage)
+        #expect(PickyConversationComposerView.downArrowKeyAction(for: [.shift]) == .navigateAutocomplete)
+        #expect(PickyConversationComposerView.downArrowKeyAction(for: [.option]) == .navigateAutocomplete)
+    }
+
+    @Test func composerHistorySkipsEmptyAndNonUserMessages() {
+        let context = PickyComposerMessageContext(messages: [
             message("m-agent", kind: .agentText, text: "assistant"),
             message("m-empty", kind: .userText, text: "   \n"),
             message("m-user", kind: .userText, text: "last request")
-        ]
+        ])
 
-        #expect(PickyConversationComposerView.previousUserMessageText(
-            in: PickyComposerMessageContext(messages: messages)
-        ) == "last request")
-        #expect(PickyConversationComposerView.previousUserMessageText(
-            in: PickyComposerMessageContext(messages: [message("m-agent", kind: .agentText, text: "assistant")])
+        let step = PickyComposerHistoryNavigationPolicy.step(
+            .older, in: context, draft: "", caretLocation: nil, position: nil
+        )
+        #expect(step?.draft == "last request")
+        #expect(PickyComposerHistoryNavigationPolicy.step(
+            .older,
+            in: PickyComposerMessageContext(messages: [message("m-agent", kind: .agentText, text: "assistant")]),
+            draft: "",
+            caretLocation: nil,
+            position: nil
         ) == nil)
+    }
+
+    @Test func composerHistoryWalksBackThroughEveryMessageAndStopsAtTheOldest() throws {
+        let context = composerHistoryContext(["first", "second", "third"])
+
+        let third = try #require(historyStep(.older, context, draft: "", position: nil))
+        let second = try #require(historyStep(.older, context, draft: third.draft, position: third.position))
+        let first = try #require(historyStep(.older, context, draft: second.draft, position: second.position))
+
+        #expect([third.draft, second.draft, first.draft] == ["third", "second", "first"])
+        #expect(historyStep(.older, context, draft: first.draft, position: first.position) == nil)
+    }
+
+    @Test func composerHistoryWalksForwardAndRestoresTheDraftPastTheNewest() throws {
+        let context = composerHistoryContext(["first", "second"])
+        let second = try #require(historyStep(.older, context, draft: " ", position: nil))
+        let first = try #require(historyStep(.older, context, draft: second.draft, position: second.position))
+
+        let forward = try #require(historyStep(.newer, context, draft: first.draft, position: first.position))
+        #expect(forward.draft == "second")
+        let restored = try #require(historyStep(.newer, context, draft: forward.draft, position: forward.position))
+        #expect(restored.draft == " ")
+        #expect(restored.position == nil)
+        #expect(historyStep(.newer, context, draft: restored.draft, position: restored.position) == nil)
+    }
+
+    @Test func composerHistoryLeavesTypedTextAndEditedRecallsAlone() throws {
+        let context = composerHistoryContext(["first", "second"])
+
+        #expect(historyStep(.older, context, draft: "typing", position: nil) == nil)
+        #expect(historyStep(.newer, context, draft: "", position: nil) == nil)
+
+        let recalled = try #require(historyStep(.older, context, draft: "", position: nil))
+        #expect(historyStep(.older, context, draft: recalled.draft + "!", position: recalled.position) == nil)
+        #expect(historyStep(.newer, context, draft: recalled.draft + "!", position: recalled.position) == nil)
+    }
+
+    @Test func composerHistoryKeepsArrowKeysForCaretMovementInsideMultilineRecalls() throws {
+        let context = composerHistoryContext(["older", "line one\nline two"])
+        let recalled = try #require(historyStep(.older, context, draft: "", position: nil))
+        let firstLineEnd = "line one".utf16.count
+
+        #expect(PickyComposerHistoryNavigationPolicy.step(
+            .older, in: context, draft: recalled.draft, caretLocation: recalled.draft.utf16.count, position: recalled.position
+        ) == nil)
+        #expect(PickyComposerHistoryNavigationPolicy.step(
+            .older, in: context, draft: recalled.draft, caretLocation: firstLineEnd, position: recalled.position
+        )?.draft == "older")
+        #expect(PickyComposerHistoryNavigationPolicy.step(
+            .newer, in: context, draft: recalled.draft, caretLocation: firstLineEnd, position: recalled.position
+        ) == nil)
+        #expect(PickyComposerHistoryNavigationPolicy.step(
+            .newer, in: context, draft: recalled.draft, caretLocation: recalled.draft.utf16.count, position: recalled.position
+        )?.draft == "")
+    }
+
+    private func composerHistoryContext(_ texts: [String]) -> PickyComposerMessageContext {
+        PickyComposerMessageContext(messages: texts.enumerated().map { index, text in
+            message("m-\(index)", kind: .userText, text: text)
+        })
+    }
+
+    private func historyStep(
+        _ direction: PickyComposerHistoryDirection,
+        _ context: PickyComposerMessageContext,
+        draft: String,
+        position: PickyComposerHistoryPosition?
+    ) -> PickyComposerHistoryStep? {
+        PickyComposerHistoryNavigationPolicy.step(
+            direction, in: context, draft: draft, caretLocation: nil, position: position
+        )
     }
 
     @Test func composerEditorHeightReservesTwoLinesAndCapsAtFourLines() {

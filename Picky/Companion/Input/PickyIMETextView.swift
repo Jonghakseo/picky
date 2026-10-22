@@ -54,7 +54,7 @@ struct PickyIMETextView: NSViewRepresentable {
     var routesMarkedTextReturnToReturnHandler: Bool = false
     var onReturn: ((NSEvent.ModifierFlags) -> Bool)?
     var onUpArrow: ((NSEvent.ModifierFlags) -> Bool)?
-    var onDownArrow: (() -> Bool)?
+    var onDownArrow: ((NSEvent.ModifierFlags) -> Bool)?
     var onTab: ((NSEvent.ModifierFlags) -> Bool)?
     var onEscape: (() -> Bool)?
     var onControlP: ((_ shiftPressed: Bool) -> Void)?
@@ -303,7 +303,7 @@ final class PickyIMENSTextView: NSTextView {
     var onNativeInputStateChange: ((PickyIMENSTextView) -> Void)?
     var onReturn: ((NSEvent.ModifierFlags) -> Bool)?
     var onUpArrow: ((NSEvent.ModifierFlags) -> Bool)?
-    var onDownArrow: (() -> Bool)?
+    var onDownArrow: ((NSEvent.ModifierFlags) -> Bool)?
     var onTab: ((NSEvent.ModifierFlags) -> Bool)?
     var onEscape: (() -> Bool)?
     var onControlP: ((_ shiftPressed: Bool) -> Void)?
@@ -496,7 +496,7 @@ final class PickyIMENSTextView: NSTextView {
         case Self.upArrowKeyCode:
             if onUpArrow?(event.modifierFlags) == true { return }
         case Self.downArrowKeyCode:
-            if onDownArrow?() == true { return }
+            if onDownArrow?(event.modifierFlags) == true { return }
         case Self.tabKeyCode:
             if onTab?(event.modifierFlags) == true { return }
         case Self.escapeKeyCode:

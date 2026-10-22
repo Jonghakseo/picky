@@ -21,6 +21,7 @@ Picky는 보고 있는 화면에서 바로 묻는 Mac 앱이에요. 궁금한 �
 - [Dock 정리하기](dock-organize.md): Pickle을 그룹으로 묶고, 필요 없는 Pickle은 꾹 눌러 보관해요. 실수하면 바로 되돌릴 수 있어요.
 - [단축키로 빠르게 이동](shortcuts.md): Command를 길게 누르면 Dock에 번호가 떠요. 번호로 Pickle을 열고, 안 읽은 Pickle은 단축키 하나로 열어요.
 - [끝나면 알림 받기](notify-done.md): 다른 일을 하다가도 끝난 때를 알 수 있어요. Pickle마다 완료 알림을 켜 두면 macOS 알림으로 알려줘요.
+- [정한 시간에 알람 받기](alarm.md): 정한 시간에 들어야 할 말을 Picky에게 맡겨요. 알람은 확인할 때까지 Dock에 남아 있어요.
 
 ## 중급
 

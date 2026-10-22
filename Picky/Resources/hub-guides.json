@@ -966,5 +966,51 @@
       "en" : "Hand a Pi session to Picky",
       "ko" : "Pi에서 Picky로 넘기기"
     }
+  },
+  {
+    "id" : "alarm",
+    "kind" : "guide",
+    "level" : "beginner",
+    "publishedOn" : "2026-10-23",
+    "steps" : [
+      {
+        "caption" : {
+          "en" : "Ask by voice or text, for example \"Tell me to leave at 6:20\". Picky replies with the time it set.",
+          "ko" : "\"6시 20분에 퇴근하라고 알려줘\"처럼 말이나 글로 부탁하세요. Picky가 알람을 맞춘 시간을 알려줘요."
+        },
+        "media" : {
+          "en" : "guide-alarm-1-en.gif",
+          "ko" : "guide-alarm-1-ko.gif"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "At that time the alarm appears at the top of the Dock with a sound. Expand the Dock to read the message, then point at the alarm row and choose OK or Snooze 5 min. If you don't, the sound repeats every 5 minutes, up to three times.",
+          "ko" : "그 시간이 되면 소리와 함께 Dock 맨 위에 알람이 떠요. Dock을 펼쳐 메시지를 읽고, 알람 줄에 포인터를 올려 '확인'이나 '5분 뒤'를 누르세요. 누르지 않으면 5분마다 소리가 다시 나요(최대 세 번)."
+        },
+        "media" : {
+          "en" : "guide-alarm-2-en.gif",
+          "ko" : "guide-alarm-2-ko.gif"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "An alarm whose time passed while the Mac slept or Picky was closed stays as Missed alarm, without sound. Point at the alarm row and choose OK to dismiss it.",
+          "ko" : "Mac이 잠자거나 Picky가 꺼져 있는 동안 시간이 지난 알람은 소리 없이 '놓친 알람'으로 남아요. 알람 줄에 포인터를 올려 '확인'을 누르면 닫혀요."
+        },
+        "media" : {
+          "en" : "guide-alarm-3-en.gif",
+          "ko" : "guide-alarm-3-ko.gif"
+        }
+      }
+    ],
+    "summary" : {
+      "en" : "Ask Picky to tell you something at a set time. The alarm stays in the Dock until you answer it.",
+      "ko" : "정한 시간에 들어야 할 말을 Picky에게 맡겨요. 알람은 확인할 때까지 Dock에 남아 있어요."
+    },
+    "title" : {
+      "en" : "Get an alarm at a set time",
+      "ko" : "정한 시간에 알람 받기"
+    }
   }
 ]

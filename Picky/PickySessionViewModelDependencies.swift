@@ -52,7 +52,6 @@ enum PickySessionListViewModelError: LocalizedError, Equatable {
     case emptyFollowUp
     case noSessionSelected
     case archivedSession
-    case pickleRuntimeUnavailable
     case missingReport
     case missingPiSessionFile
 
@@ -61,7 +60,6 @@ enum PickySessionListViewModelError: LocalizedError, Equatable {
         case .emptyFollowUp: "Steer message cannot be empty"
         case .noSessionSelected: "No session selected for steering"
         case .archivedSession: "Cannot steer an archived Pickle session"
-        case .pickleRuntimeUnavailable: "Pickle runtime is unavailable"
         case .missingReport: "Report is not available yet"
         case .missingPiSessionFile: "Pi session file is not available yet"
         }

@@ -1,0 +1,21 @@
+{
+  "id": "event-creation-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-22T10:00:00.000Z",
+  "type": "pickleCreationRequested",
+  "requestId": "creation-request-1",
+  "context": {
+    "id": "context-cli-1",
+    "source": "cli",
+    "capturedAt": "2026-10-22T10:00:00.000Z",
+    "cwd": "/tmp/product/backend",
+    "screenshots": [],
+    "inkMarks": [],
+    "warnings": []
+  },
+  "title": "Review billing",
+  "instructions": "Review the billing changes",
+  "cwd": "/tmp/product/backend",
+  "notifyMainOnCompletion": true,
+  "notifyMacOSOnCompletion": false
+}

@@ -1,0 +1,21 @@
+{
+  "id": "host-link-3",
+  "protocolVersion": "2026-08-25",
+  "type": "completePickleCreation",
+  "requestId": "creation-request-1",
+  "createdSessionId": "session-new-001",
+  "title": "Review billing",
+  "cwd": "/tmp/product/backend",
+  "session": {
+    "id": "session-new-001",
+    "title": "Review billing",
+    "status": "running",
+    "cwd": "/tmp/product/backend",
+    "createdAt": "2026-10-22T10:00:01.000Z",
+    "updatedAt": "2026-10-22T10:00:02.000Z",
+    "logs": [],
+    "tools": [],
+    "artifacts": [],
+    "changedFiles": []
+  }
+}

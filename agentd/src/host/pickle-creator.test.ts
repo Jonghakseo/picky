@@ -1,0 +1,157 @@
+/**
+ * The Host creates the Pickles the primary asks for (step 2f): it starts the session's child through the lifecycle, sends that child
+ * the creation command on its own connection, and answers once the child created the session and clients can see it.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FakeNetwork, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
+import { PickleCreator, type CreationLifecycle } from "./pickle-creator.js";
+
+class FakeLifecycle implements CreationLifecycle {
+  readonly started: Array<{ sessionId: string; cwd: string | undefined }> = [];
+  readonly created: Array<{ sessionId: string; generation: number }> = [];
+  readonly failed: string[] = [];
+  startFailure?: Error;
+
+  async createForHost(sessionId: string, cwd: string | undefined): Promise<{ generation: number; port: number }> {
+    this.started.push({ sessionId, cwd });
+    if (this.startFailure) throw this.startFailure;
+    return { generation: 1, port: 2000 };
+  }
+
+  noteCreated(sessionId: string, generation: number): void {
+    this.created.push({ sessionId, generation });
+  }
+
+  noteCreationFailed(sessionId: string): void {
+    this.failed.push(sessionId);
+  }
+}
+
+const context = { id: "context-1", source: "text", capturedAt: "2026-10-22T00:00:00.000Z", cwd: "/work", screenshots: [], inkMarks: [], warnings: [] } as never;
+const request = { context, title: "Review", instructions: "Look at it", cwd: "/work", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false };
+
+function setup(options: { projectionWait?: (sessionId: string, timeoutMs: number) => Promise<void>; commandTimeoutMs?: number } = {}) {
+  const network = new FakeNetwork();
+  const child: FakeDaemon = network.addDaemon(2000);
+  const lifecycle = new FakeLifecycle();
+  const received: Array<Record<string, unknown>> = [];
+  const projectionWaits: Array<{ sessionId: string; timeoutMs: number }> = [];
+  /** What the child does with the creation command. */
+  const behavior: { react: (connection: FakeConnection, frame: Record<string, unknown>) => void } = {
+    react: (connection, frame) => connection.emit({ type: "ack", commandId: frame.id }),
+  };
+  child.onReceive = (connection, frame) => {
+    received.push(frame);
+    behavior.react(connection, frame);
+  };
+  const creator = new PickleCreator({
+    lifecycle,
+    topology: { childFor: (sessionId) => ({ sessionId, generation: 1, port: 2000 }) },
+    connector: network.connector,
+    awaitProjected: async (sessionId, timeoutMs) => {
+      projectionWaits.push({ sessionId, timeoutMs });
+      await options.projectionWait?.(sessionId, timeoutMs);
+    },
+    mintSessionId: () => "session-minted",
+    ...(options.commandTimeoutMs ? { commandTimeoutMs: options.commandTimeoutMs } : {}),
+    log: () => {},
+  });
+  return { creator, lifecycle, network, child, received, projectionWaits, behavior };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("a Pickle the primary asked the Host to create", () => {
+  it("starts the child for the session it names, and sends it the creation command with the notification choices", async () => {
+    const { creator, lifecycle, received, behavior } = setup();
+    behavior.react = (connection, frame) => {
+      connection.emit({ type: "pickleSessionUpdated", commandId: frame.id, session: { id: "session-minted", title: "Review", status: "running", cwd: "/work" } });
+      connection.emit({ type: "ack", commandId: frame.id });
+    };
+
+    const result = await creator.create(request);
+
+    expect(lifecycle.started).toEqual([{ sessionId: "session-minted", cwd: "/work" }]);
+    expect(received).toMatchObject([{ type: "createPickleFromHandoff", sessionId: "session-minted", title: "Review", instructions: "Look at it", cwd: "/work", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false, context: { id: "context-1" } }]);
+    expect(result).toMatchObject({ sessionId: "session-minted", title: "Review", cwd: "/work", session: { id: "session-minted", status: "running" } });
+    expect(lifecycle.created).toEqual([{ sessionId: "session-minted", generation: 1 }]);
+    expect(lifecycle.failed).toEqual([]);
+  });
+
+  it("sends a blank Pickle as createEmptyPickleSession and names it by its id when the child reports no session", async () => {
+    const { creator, received } = setup();
+
+    const result = await creator.create({ context, empty: true, notifyMainOnCompletion: false, notifyMacOSOnCompletion: true });
+
+    expect(received).toMatchObject([{ type: "createEmptyPickleSession", sessionId: "session-minted", notifyMainOnCompletion: false, notifyMacOSOnCompletion: true }]);
+    expect(received[0]).not.toHaveProperty("title");
+    expect(result).toEqual({ sessionId: "session-minted", title: "session-minted" });
+  });
+
+  it("answers only after the clients that keep a session view were given the session, and gives them a bound", async () => {
+    let release!: () => void;
+    const { creator, projectionWaits, lifecycle } = setup({ projectionWait: () => new Promise<void>((resolve) => { release = resolve; }) });
+    let answered = false;
+    const pending = creator.create(request).then((result) => { answered = true; return result; });
+
+    await vi.waitFor(() => expect(projectionWaits).toEqual([{ sessionId: "session-minted", timeoutMs: 5_000 }]));
+    expect(answered).toBe(false);
+    // The child already has the session by then: commands for it need not wait for a report.
+    expect(lifecycle.created).toHaveLength(1);
+
+    release();
+    await expect(pending).resolves.toMatchObject({ sessionId: "session-minted" });
+  });
+
+  it("fails with the child's reason when the child rejects the creation, and tells the lifecycle so it stops a child that never had the session", async () => {
+    const { creator, lifecycle, behavior, projectionWaits } = setup();
+    behavior.react = (connection, frame) => connection.emit({ type: "error", commandId: frame.id, code: "bad_message", message: "Failed to start runtime: boom" });
+
+    await expect(creator.create(request)).rejects.toThrow("Failed to start runtime: boom");
+
+    expect(lifecycle.failed).toEqual(["session-minted"]);
+    expect(lifecycle.created).toEqual([]);
+    expect(projectionWaits).toEqual([]);
+  });
+
+  it("fails when the child does not answer in time", async () => {
+    vi.useFakeTimers();
+    const { creator, lifecycle, behavior } = setup({ commandTimeoutMs: 20_000 });
+    behavior.react = () => {};
+    const outcome = creator.create(request).catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(await outcome).toMatchObject({ message: expect.stringContaining("did not create the session in time") });
+    expect(lifecycle.failed).toEqual(["session-minted"]);
+  });
+
+  it("fails when the child's connection closes before it answers", async () => {
+    const { creator, behavior } = setup();
+    behavior.react = (connection) => connection.drop();
+
+    await expect(creator.create(request)).rejects.toThrow("closed the connection");
+  });
+
+  it("sends nothing and fails when the child cannot be started: the lifecycle already cleaned up after the start", async () => {
+    const { creator, lifecycle, received } = setup();
+    lifecycle.startFailure = new Error("The daemon for this session could not be started: exited before it was ready");
+
+    await expect(creator.create(request)).rejects.toThrow("could not be started");
+
+    expect(received).toEqual([]);
+    expect(lifecycle.failed).toEqual([]);
+  });
+
+  it("refuses a request that is not blank and has no instructions before it starts a child", async () => {
+    const { creator, lifecycle, received } = setup();
+
+    await expect(creator.create({ context, notifyMainOnCompletion: false, notifyMacOSOnCompletion: false })).rejects.toThrow("no title or instructions");
+
+    expect(received).toEqual([]);
+    expect(lifecycle.started).toEqual([]);
+    expect(lifecycle.failed).toEqual([]);
+  });
+});

@@ -44,16 +44,17 @@ afterEach(async () => {
   await rm(supportDir, { recursive: true, force: true }).catch(() => {});
 });
 
-/** A Host with a primary and a Pickle whose child the app spawned and registered a client for, as the app does. */
+/** A Host with a primary and a Pickle whose child the Host started for the creation command a registered client sent, as the app does. */
 async function startWithPickle(): Promise<{ hostPort: number; control: Peer; client: Peer; firstPid: number }> {
   const hostPort = await startHost();
   const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-  const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: SESSION_ID, cwd: supportDir }, 120_000);
-  expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", generation: 1 });
-  const firstPid = (await Peer.open(`ws://127.0.0.1:${spawned.port as number}`)).hello.instance?.pid as number;
   const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
   await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
-  expect((await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") })).type).toBe("ack");
+  // The Host starts the Pickle's child for the creation command: nobody spawns it.
+  expect((await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") }, 120_000)).type).toBe("ack");
+  const listed = (await control.request({ type: "listPickleDaemons" })).children as Array<{ generation: number; port: number }>;
+  expect(listed).toMatchObject([{ generation: 1 }]);
+  const firstPid = (await Peer.open(`ws://127.0.0.1:${listed[0]!.port}`)).hello.instance?.pid as number;
   return { hostPort, control, client, firstPid };
 }
 

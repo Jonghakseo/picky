@@ -213,7 +213,12 @@ export class SessionRelay {
   private readonly requestOrigins = new Map<string, DaemonId>();
   private readonly pendingDeletions = new Map<string, PendingDeletion>();
   private readonly pendingCommits = new Map<string, PendingCommit>();
+  /** Creation commands sent to a child that have not been answered yet: command id to the session it creates. */
+  private readonly pendingCreations = new Map<string, { sessionId: string; daemon: DaemonId }>();
   private readonly waits = new Map<string, PendingWait>();
+  /** Sessions this relay has forwarded a projection frame of, and the callers waiting for the first one. */
+  private readonly projected = new Set<string>();
+  private projectionWaiters = new Map<string, Array<() => void>>();
   private held: HeldCommand[] = [];
   private stopped = false;
   /** The client's latest registration named `dockLayout`, or `pickleFolders`. */
@@ -265,7 +270,34 @@ export class SessionRelay {
     this.pendingAcks.clear();
     this.pendingDeletions.clear();
     this.pendingCommits.clear();
+    this.pendingCreations.clear();
     this.waits.clear();
+    this.releaseProjectionWaiters();
+  }
+
+  /**
+   * Resolves once this relay has forwarded a projection frame for the session to its client, and at once when the client holds
+   * no projection view (it sees no frames) or the relay has stopped.
+   */
+  awaitProjected(sessionId: string): Promise<void> {
+    if (this.stopped || !this.holdsProjectionView() || this.projected.has(sessionId)) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const waiting = this.projectionWaiters.get(sessionId) ?? [];
+      waiting.push(resolve);
+      this.projectionWaiters.set(sessionId, waiting);
+    });
+  }
+
+  private holdsProjectionView(): boolean {
+    const capabilities = this.registration?.frame.capabilities;
+    return Array.isArray(capabilities) && capabilities.includes(PROJECTION_V2_CAPABILITY);
+  }
+
+  private releaseProjectionWaiters(sessionId?: string): void {
+    const settled = sessionId === undefined ? [...this.projectionWaiters.values()].flat() : this.projectionWaiters.get(sessionId) ?? [];
+    if (sessionId === undefined) this.projectionWaiters.clear();
+    else this.projectionWaiters.delete(sessionId);
+    for (const resolve of settled) resolve();
   }
 
   /**
@@ -388,7 +420,10 @@ export class SessionRelay {
     }
     // Creating a session under an id the Host remembers as deleted makes it a live session again.
     const created = commandClass(frame) === "creation" ? commandSessionId(frame) : undefined;
-    if (created !== undefined) this.options.directory.noteSessionCreated(created);
+    if (created !== undefined) {
+      this.options.directory.noteSessionCreated(created);
+      this.rememberCreation(frame, created, route.entry);
+    }
     this.rememberDeletion(frame, route.entry);
     this.rememberCommit(frame, route.entry);
     this.rememberWait(frame, text, route.entry);
@@ -436,7 +471,7 @@ export class SessionRelay {
       // A child that is starting, or has not reported the session yet, or is exiting and will be started again: the
       // session's commands must not reach the primary meanwhile.
       case "wait": return { kind: "wait", hold: "childStarting" };
-      case "fail": return { kind: "fail", code: HOLD_ERRORS.childStarting.code, message: placement.message };
+      case "fail": return { kind: "fail", code: placement.code ?? HOLD_ERRORS.childStarting.code, message: placement.message };
       case "primary": return this.primaryRoute(true);
     }
   }
@@ -708,6 +743,7 @@ export class SessionRelay {
     this.rememberRequestOrigin(entry, parsed);
     this.sendToClient(text);
     this.settleDeletion(entry, parsed);
+    this.settleCreation(entry, parsed);
   }
 
   private forwardProjection(entry: LinkEntry, frame: Frame): void {
@@ -732,6 +768,7 @@ export class SessionRelay {
     frame.revision = admitted.revision;
     if (admitted.baseRevision !== undefined) frame.baseRevision = admitted.baseRevision;
     this.sendToClient(JSON.stringify(frame));
+    this.noteProjected(sessionId);
     // After the client has the frame: a command held until the child has the session goes out behind it, and a
     // session whose lease moved is no longer pinned once its new holder (the child, or the primary again) reports it.
     topology.noteProjectionFrame(entry.link.daemon, sessionId);
@@ -919,6 +956,31 @@ export class SessionRelay {
     this.reconcile();
   }
 
+  // MARK: Created sessions
+
+  private rememberCreation(frame: Frame, sessionId: string, entry: LinkEntry): void {
+    if (typeof frame.id !== "string") return;
+    this.pendingCreations.set(frame.id, { sessionId, daemon: entry.link.daemon });
+    if (this.pendingCreations.size > MAX_REMEMBERED_REQUESTS) {
+      const oldest = this.pendingCreations.keys().next().value;
+      if (oldest !== undefined) this.pendingCreations.delete(oldest);
+    }
+  }
+
+  /** The child's answer to a creation command. An error tells the topology, which stops a child that never had the session. */
+  private settleCreation(entry: LinkEntry, frame: Frame): void {
+    if ((frame.type !== "ack" && frame.type !== "error") || typeof frame.commandId !== "string") return;
+    const creation = this.pendingCreations.get(frame.commandId);
+    if (!creation || creation.daemon !== entry.link.daemon) return;
+    this.pendingCreations.delete(frame.commandId);
+    if (frame.type === "error" && !this.stopped) this.options.topology.noteCreationFailed(creation.sessionId);
+  }
+
+  private noteProjected(sessionId: string): void {
+    this.projected.add(sessionId);
+    this.releaseProjectionWaiters(sessionId);
+  }
+
   // MARK: Deleted sessions
 
   private rememberDeletion(frame: Frame, entry: LinkEntry): void {
@@ -942,6 +1004,7 @@ export class SessionRelay {
     this.pendingDeletions.delete(frame.commandId);
     if (frame.type !== "ack" || this.stopped) return;
     for (const [commandId, wait] of this.waits) if (wait.sessionId === deletion.sessionId) this.waits.delete(commandId);
+    this.projected.delete(deletion.sessionId);
     this.options.topology.noteSessionDeleted(deletion.sessionId);
     this.options.dockLayout?.noteSessionDeleted(deletion.sessionId);
     if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this, deletion.sessionId);

@@ -138,6 +138,18 @@ export class SessionEndpoint {
     this.dockLayout?.reevaluate();
   }
 
+  /**
+   * Resolves once every connection that keeps a projection view has been sent a frame for the session, or after `timeoutMs`
+   * (a client that cannot be reached does not hold the answer up). A session whose frames reached the clients before it is
+   * announced elsewhere cannot be overtaken by that announcement.
+   */
+  async awaitSessionProjected(sessionId: string, timeoutMs: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); timer.unref?.(); });
+    await Promise.race([Promise.all([...this.relays].map((relay) => relay.awaitProjected(sessionId))), expired]);
+    if (timer) clearTimeout(timer);
+  }
+
   stop(): void {
     this.refusing = true;
     for (const relay of [...this.relays]) relay.close(HOST_STOPPING_CLOSE_CODE, "host-stopping");

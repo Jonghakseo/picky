@@ -49,29 +49,46 @@ second create throws, so a child can never grow a second session.
 
 ## 2. Lifecycle
 
-1. The HUD asks `PickySessionListViewModel` to create a manual Pickle. The view
-   model calls `PickyManualPickleChildSpawning.spawnManualPickleChild` on the
-   router.
-2. `PickyAgentDaemonPool.spawnChild` asks the Host (`spawnPickleDaemon`, through
-   `PickyHostClient`) with the launch values it reads fresh from settings. The Host
-   starts `picky-agentd` in child mode, waits for its ready line on fd 3 (30 s), and
-   answers with the port and a per-session generation. It allows one live daemon per
-   session, so the pool waits for an earlier released child of the same session to
-   exit first. The pool does not retry.
-3. `PickyAgentClientRouter.spawnChildClient` returns the app's one Host client; no
-   socket is opened per child. The Host links to the new child and relays its
-   sessions to every client.
+1. Every new Pickle gets its own child, started by the Host. A client names the new
+   session (the HUD's `createEmptyPickleSession`, the phone's `pickle.create`, a
+   `duplicatePickleSession` whose `sessionId` is the copy and `sourceSessionId` the
+   Pickle copied) and sends the creation command through the app's one Host client.
+   The Host (`ChildLifecycle.placeCreation`) refuses an id that already has a home,
+   a running child, or a creation in progress; otherwise it starts the session's
+   child in the folder the command names (the source's folder for a duplicate),
+   holds the command until the child is ready (30 s start deadline, `fail` after
+   it), and delivers it there. A creation the child rejects, or a child that exits
+   before it reported the session, leaves no child and no home without a session
+   file; a session the child created and then marked failed stays, as failed.
+2. The primary never creates a Pickle for a client. The main agent's delegation,
+   `picky pickle-create`, and the Pi handoff's busy case ask the Host instead: the
+   primary resolves the context, the folder, and the notification defaults, and sends
+   `pickleCreationRequested` to the holder of the `pickleCreation` capability, which is
+   the Host's own client link (`host/primary-client-link.ts`). `PickleCreator` mints the
+   id, starts the child through the same lifecycle, sends it the creation command on its
+   own connection, and answers (`completePickleCreation`) once the child has the session
+   and every client that keeps a projection view has been sent its first frame (5 s
+   bound), so a group broadcast the primary sends afterwards never overtakes the card. One
+   60 s bound covers a request: the child's start (30 s), its creation (20 s), the wait.
+   The Pi handoff's idle pin is the one creation the primary writes itself: it makes the
+   session's child home first and starts no process (`pinPickleSession`); the first runtime
+   command lends the lease to a child like it does for any idle child Pickle.
+3. The Host starts `picky-agentd` in child mode with the launch values it reads itself
+   (the Pi folder and binary from its own environment, the new-Pickle model and
+   thinking level from the primary's core settings), waits for its ready line on fd 3
+   (30 s), and gives it a per-session generation. It allows one live daemon per
+   session. The app opens no socket per child: the Host links to the new child and
+   relays its sessions to every client.
 4. Every command goes through that client. The Host sends a command with a session
    id to the session's owner and everything else to the primary
    (`agentd/src/host/command-routing.ts`). A command for a child that is starting or
    between sockets is held for it (35 s and 10 s), never sent elsewhere.
 5. `releaseChild` asks the Host to release that generation (`releasePickleDaemon`:
    the Host checks the generation and signals in one turn, then answers after the
-   real exit) and marks the id retired. A follow-up to a retired or exited child,
-   when the caller allows it (`connectedClient(for:allowRespawn:)`), first respawns
-   the child with the same id (same cwd); ownership returns to the child only once
-   it is ready. Until step 2c this respawn decision and the release approval stay in
-   the router and `PickyAgentDaemonPool`.
+   real exit) and marks the id retired. A follow-up to a retired or exited child
+   makes the Host start the child again with the same id (same cwd); ownership
+   returns to the child only once it is ready. The decision when to release an
+   archived child stays with the app (the undo toast).
 
 Pickle completion notifications never originate in the app, but the app routes
 them. Every daemon (the primary for CLI and handoff Pickles, each child for its

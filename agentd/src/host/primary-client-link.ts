@@ -1,0 +1,176 @@
+import { PROTOCOL_VERSION } from "../protocol-base.js";
+import type { PickleCreationRequest, PickleCreationResult } from "../application/pickle-completion-bridge.js";
+import type { PickyAgentSession } from "../protocol.js";
+import { PRIMARY_DAEMON } from "./session-directory.js";
+import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
+
+/** What new Pickles get from the user's core settings (`pickleAgent.model`, `pickleAgent.thinkingLevel`). */
+export interface PickleAgentSettings {
+  /** Unset when the setting is empty (the model is chosen automatically). */
+  model?: string;
+  /** Unset when the setting is "automatic". */
+  thinkingLevel?: string;
+}
+
+/** Where the supervisor reads the settings a new Pickle's child starts with. */
+export interface PickleAgentSettingsSource {
+  /** The newest settings the primary reported, or nothing until it has reported once. */
+  current(): PickleAgentSettings | undefined;
+  /**
+   * Asks the primary again and resolves once it has answered, or after a short bound; at once when there is no
+   * connection to it. It never rejects: a primary that does not answer leaves `current()` as it was, which is what a
+   * spawn then uses.
+   */
+  refresh(): Promise<void>;
+}
+
+/** A local round trip. Bounded so that a primary that is busy cannot hold a Pickle's creation for long. */
+export const DEFAULT_SETTINGS_REFRESH_MS = 1_000;
+
+/** What the primary asks the Host for through `pickleCreationRequested`, without the request id the link answers by. */
+export type PickleCreationHandler = (request: PickleCreationRequest & { notifyMainOnCompletion: boolean; notifyMacOSOnCompletion: boolean }) => Promise<PickleCreationResult>;
+
+export interface PrimaryClientLinkOptions {
+  connector: UpstreamConnector;
+  /** The primary's port while it is ready. */
+  primaryPort: () => number | undefined;
+  /** Creates a Pickle the primary asked for. Without it the link registers no creation capability. */
+  createPickle?: PickleCreationHandler;
+  refreshTimeoutMs?: number;
+  backoff?: BackoffOptions;
+}
+
+/**
+ * The Host's one client connection to the primary (docs/multi-platform-plan.md 6.7, step 2f). On every connection it registers as
+ * a core client holding `pickleCreation` (the primary asks this holder to create a Pickle in a child daemon of its own and gets the
+ * answer back as `completePickleCreation`), and it keeps the core settings that decide how a new Pickle's child starts: it asks for
+ * the current snapshot and then keeps the newest broadcast, so a change made after the Host started reaches the next child. It
+ * ignores every other frame the primary broadcasts. The link reconnects by itself while the primary is alive; a primary that
+ * restarts is asked again on its new connection. The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
+ */
+export class PrimaryClientLink implements PickleAgentSettingsSource {
+  private readonly link: UpstreamLink;
+  private latest: PickleAgentSettings | undefined;
+  private waiters: Array<() => void> = [];
+  private commandCount = 0;
+
+  constructor(private readonly options: PrimaryClientLinkOptions) {
+    this.link = new UpstreamLink({
+      daemon: PRIMARY_DAEMON,
+      connector: options.connector,
+      resolvePort: options.primaryPort,
+      ...(options.backoff ? { backoff: options.backoff } : {}),
+      onReady: () => {
+        if (this.options.createPickle) this.register();
+        this.ask();
+      },
+      onMessage: (text) => this.read(text),
+      onDown: () => this.release(),
+    });
+  }
+
+  /** Opens the connection. Call when the primary is ready; calling it again changes nothing. */
+  start(): void {
+    this.link.start();
+  }
+
+  stop(): void {
+    this.link.stop();
+    this.release();
+  }
+
+  current(): PickleAgentSettings | undefined {
+    return this.latest;
+  }
+
+  refresh(): Promise<void> {
+    // A connection that is still opening answers once it is up (the link asks on `hello`); with none there is nothing to wait for.
+    if (!this.link.hasSocket) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(done, this.options.refreshTimeoutMs ?? DEFAULT_SETTINGS_REFRESH_MS);
+      timer.unref?.();
+      function done(): void {
+        clearTimeout(timer);
+        resolve();
+      }
+      this.waiters.push(done);
+      this.ask();
+    });
+  }
+
+  private register(): void {
+    this.sendCommand({ type: "registerAppCapabilities", capabilities: ["pickleCreation"], profile: "core" });
+  }
+
+  private ask(): void {
+    this.sendCommand({ type: "getCoreSettings" });
+  }
+
+  private sendCommand(body: Record<string, unknown>): string {
+    this.commandCount += 1;
+    const id = `host-link-${this.commandCount}`;
+    this.link.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, ...body }));
+    return id;
+  }
+
+  private read(text: string): void {
+    // The primary broadcasts every projection to this connection too; skip those without parsing them.
+    if (text.includes('"type":"coreSettingsSnapshot"')) this.readSettings(text);
+    else if (text.includes('"type":"pickleCreationRequested"')) this.readCreationRequest(text);
+  }
+
+  private readSettings(text: string): void {
+    let frame: { type?: unknown; settings?: Record<string, unknown> };
+    try {
+      frame = JSON.parse(text) as typeof frame;
+    } catch {
+      return;
+    }
+    if (frame.type !== "coreSettingsSnapshot" || typeof frame.settings !== "object" || frame.settings === null) return;
+    const model = frame.settings["pickleAgent.model"];
+    const thinking = frame.settings["pickleAgent.thinkingLevel"];
+    if (typeof model !== "string" || typeof thinking !== "string") return;
+    const trimmed = model.trim();
+    this.latest = {
+      ...(trimmed ? { model: trimmed } : {}),
+      ...(thinking !== "automatic" ? { thinkingLevel: thinking } : {}),
+    };
+    this.release();
+  }
+
+  private readCreationRequest(text: string): void {
+    const createPickle = this.options.createPickle;
+    if (!createPickle) return;
+    let frame: { type?: unknown; requestId?: unknown } & Record<string, unknown>;
+    try {
+      frame = JSON.parse(text) as typeof frame;
+    } catch {
+      return;
+    }
+    if (frame.type !== "pickleCreationRequested" || typeof frame.requestId !== "string") return;
+    const requestId = frame.requestId;
+    const request = {
+      context: frame.context as PickleCreationRequest["context"],
+      ...(typeof frame.title === "string" ? { title: frame.title } : {}),
+      ...(typeof frame.instructions === "string" ? { instructions: frame.instructions } : {}),
+      ...(frame.empty === true ? { empty: true as const } : {}),
+      ...(typeof frame.cwd === "string" ? { cwd: frame.cwd } : {}),
+      notifyMainOnCompletion: frame.notifyMainOnCompletion === true,
+      notifyMacOSOnCompletion: frame.notifyMacOSOnCompletion === true,
+    };
+    void createPickle(request).then(
+      (result) => this.complete(requestId, { createdSessionId: result.sessionId, title: result.title, ...(result.cwd ? { cwd: result.cwd } : {}), ...(result.session ? { session: result.session } : {}) }),
+      (error: unknown) => this.complete(requestId, { errorMessage: error instanceof Error && error.message ? error.message : "The Pickle could not be created" }),
+    );
+  }
+
+  private complete(requestId: string, fields: { createdSessionId?: string; title?: string; cwd?: string; session?: PickyAgentSession; errorMessage?: string }): void {
+    this.sendCommand({ type: "completePickleCreation", requestId, ...fields });
+  }
+
+  private release(): void {
+    const waiting = this.waiters;
+    this.waiters = [];
+    for (const resolve of waiting) resolve();
+  }
+}

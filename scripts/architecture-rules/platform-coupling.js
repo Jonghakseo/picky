@@ -115,6 +115,12 @@ const PICKLE_BRIDGE_OPERATION_BASELINE = new Set([
 // "<capability|command|operation>:<name>" -> "<reason and the stage that removes it>".
 const APP_ASK_BACK_EXCEPTIONS = new Map([]);
 
+// Held by the Host, which is platform-neutral Node and not Picky.app (docs/multi-platform-plan.md step 2f): the primary asks the
+// Host's client link to create a Pickle in a child, and the link answers with `completePickleCreation`. No app serves either, so
+// neither is an ask-back to the app and neither enters the baselines above.
+const HOST_HELD_CAPABILITIES = new Set(["pickleCreation"]);
+const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation"]);
+
 function zodEnumLiterals(body) {
   return new Set([...body.replace(/\/\/[^\n]*/g, "").matchAll(/"([A-Za-z0-9_]+)"/g)].map((match) => match[1]));
 }
@@ -171,8 +177,10 @@ function checkAppAskBacks(ctx) {
   if (!operations) ctx.addError(`${GUARD_FILE} could not read the pickleBridgeRequested operation enum from agentd/src/protocol.ts.`);
   if (!commandTypes) ctx.addError(`${GUARD_FILE} could not read CommandEnvelopeSchema from agentd/src/protocol.ts.`);
   if (!capabilities || !operations || !commandTypes) return;
-  reportAskBackDiff(ctx, "capability", ratchetDiff(capabilities, APP_CAPABILITY_BASELINE, APP_ASK_BACK_EXCEPTIONS, "capability"), "APP_CAPABILITY_BASELINE", "PickyAppCapabilitySchema");
-  reportAskBackDiff(ctx, "command", ratchetDiff(appCompletionCommands(commandTypes), APP_COMPLETION_COMMAND_BASELINE, APP_ASK_BACK_EXCEPTIONS, "command"), "APP_COMPLETION_COMMAND_BASELINE", "CommandEnvelopeSchema");
+  const appHeld = new Set([...capabilities].filter((name) => !HOST_HELD_CAPABILITIES.has(name)));
+  const appAnswered = new Set([...appCompletionCommands(commandTypes)].filter((name) => !HOST_ANSWERED_COMMANDS.has(name)));
+  reportAskBackDiff(ctx, "capability", ratchetDiff(appHeld, APP_CAPABILITY_BASELINE, APP_ASK_BACK_EXCEPTIONS, "capability"), "APP_CAPABILITY_BASELINE", "PickyAppCapabilitySchema");
+  reportAskBackDiff(ctx, "command", ratchetDiff(appAnswered, APP_COMPLETION_COMMAND_BASELINE, APP_ASK_BACK_EXCEPTIONS, "command"), "APP_COMPLETION_COMMAND_BASELINE", "CommandEnvelopeSchema");
   reportAskBackDiff(ctx, "operation", ratchetDiff(operations, PICKLE_BRIDGE_OPERATION_BASELINE, APP_ASK_BACK_EXCEPTIONS, "operation"), "PICKLE_BRIDGE_OPERATION_BASELINE", "pickleBridgeRequested.operation");
 }
 

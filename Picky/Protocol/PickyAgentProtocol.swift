@@ -138,7 +138,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var records: [PickyDebugTraceRecord]?
     /// `setPluginResourceEnabled` target. `listPluginResources` reuses `cwd` for the project folder.
     var resourceKind: PickyPluginResourceKind?
-    var resourceId: String?, memoryDraft: PickyMemoryDraft?, memoryId: String? // memory*: PickyAgentMemoryProtocol.swift
+    var resourceId: String?, memoryDraft: PickyMemoryDraft?, memoryId: String?, sourceSessionId: String? // memory*: PickyAgentMemoryProtocol.swift; sourceSessionId: `duplicatePickleSession` copies it into the new `sessionId`
     /// `commitRuntimeRelease` carries the approval's token and the daemon and runtime it was issued by.
     var releaseToken: String?
     var daemonInstanceId: String?
@@ -229,7 +229,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil,
         releaseToken: String? = nil,
         daemonInstanceId: String? = nil,
-        runtimeInstanceId: String? = nil
+        runtimeInstanceId: String? = nil, sourceSessionId: String? = nil
     ) {
         self.id = id
         self.protocolVersion = pickyAgentProtocolVersion
@@ -313,7 +313,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         (self.resourceId, self.memoryDraft, self.memoryId) = (resourceId, memoryDraft, memoryId)
         self.releaseToken = releaseToken
         self.daemonInstanceId = daemonInstanceId
-        self.runtimeInstanceId = runtimeInstanceId
+        (self.runtimeInstanceId, self.sourceSessionId) = (runtimeInstanceId, sourceSessionId)
     }
 }
 

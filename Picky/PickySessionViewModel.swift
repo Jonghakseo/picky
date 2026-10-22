@@ -125,7 +125,6 @@ final class PickySessionListViewModel: ObservableObject {
         set { reportRouter.sidePanelHost = newValue }
     }
     private let toolHistoryPresenter: PickyToolHistoryPresenting
-    private let manualPickleChildSpawner: (any PickyManualPickleChildSpawning)?
     private let childSessionReleaser: (any PickyChildSessionReleasing)?
     let projectionOwnerReconnector: (any PickyProjectionOwnerReconnecting)?
     private let archiveCommitDelayNanoseconds: UInt64
@@ -182,7 +181,6 @@ final class PickySessionListViewModel: ObservableObject {
         reportPresenter: PickyReportPresenting? = nil,
         toolHistoryPresenter: PickyToolHistoryPresenting? = nil,
         generatedReportDirectory: URL = PickyAppSupport.defaultRoot().appendingPathComponent("GeneratedReports", isDirectory: true),
-        manualPickleChildSpawner: (any PickyManualPickleChildSpawning)? = nil,
         childSessionReleaser: (any PickyChildSessionReleasing)? = nil,
         projectionOwnerReconnector: (any PickyProjectionOwnerReconnecting)? = nil,
         archiveCommitDelayNanoseconds: UInt64 = PickyHUDArchiveUndoToastPolicy.durationNanoseconds,
@@ -218,7 +216,6 @@ final class PickySessionListViewModel: ObservableObject {
             directory: generatedReportDirectory
         )
         self.toolHistoryPresenter = toolHistoryPresenter ?? PickyToolHistoryPresenter.shared
-        self.manualPickleChildSpawner = manualPickleChildSpawner
         self.childSessionReleaser = childSessionReleaser
         self.projectionOwnerReconnector = projectionOwnerReconnector
         self.archiveCommitDelayNanoseconds = archiveCommitDelayNanoseconds
@@ -447,13 +444,9 @@ final class PickySessionListViewModel: ObservableObject {
         )
         pickySessionLog("create empty Pickle session context=\(context.id) cwd=\(context.cwd ?? "none")")
         do {
-            guard let manualPickleChildSpawner else {
-                lastError = PickySessionListViewModelError.pickleRuntimeUnavailable.localizedDescription
-                throw PickySessionListViewModelError.pickleRuntimeUnavailable
-            }
-            let childCwd = context.cwd ?? FileManager.default.homeDirectoryForCurrentUser.path
             let sessionID = manualPickleSessionIdFactory()
-            // The command names the Pickle it creates, so a Host can route it to that Pickle's daemon.
+            // The command names the Pickle it creates. The Host starts that Pickle's daemon, holds the command until it is
+            // ready, and delivers it there, so nothing is spawned here; a failed start comes back as the command's error.
             let command = PickyCommandEnvelope(
                 type: .createEmptyPickleSession,
                 context: context,
@@ -461,11 +454,7 @@ final class PickySessionListViewModel: ObservableObject {
                 notifyMainOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMainOnCompletionForNewPickles,
                 notifyMacOSOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMacOSOnCompletionForNewPickles
             )
-            let childClient = try await manualPickleChildSpawner.spawnManualPickleChildClient(
-                sessionId: sessionID,
-                cwd: childCwd
-            )
-            try await childClient.send(command)
+            try await sendCreation(command)
             lastError = nil
             if let cwd = context.cwd {
                 foldersCoordinator.record(cwd: cwd)
@@ -476,6 +465,16 @@ final class PickySessionListViewModel: ObservableObject {
             throw error
         }
     }
+
+    /// Waits for the daemon's answer to a creation command: the Host answers once the new Pickle's daemon has started and
+    /// handled it, and fails it after its own start bound, so the window is longer than for any other command.
+    private func sendCreation(_ command: PickyCommandEnvelope) async throws {
+        if let rejection = try await client.sendAwaitingError(command, timeout: Self.creationAcknowledgementTimeout, requireAcknowledgement: true) {
+            throw PickyCommandRejection(event: rejection)
+        }
+    }
+
+    private static let creationAcknowledgementTimeout: TimeInterval = 60
 
     func removeRecentPickleFolder(_ cwd: String) { foldersCoordinator.removeRecent(cwd: cwd) }
     func pinPickleFolder(_ cwd: String) { foldersCoordinator.pin(cwd: cwd) }
@@ -489,7 +488,8 @@ final class PickySessionListViewModel: ObservableObject {
     func duplicate(sessionID: String) async throws {
         pickySessionLog("duplicate session=\(sessionID)")
         do {
-            try await client.send(PickyCommandEnvelope(type: .duplicatePickleSession, sessionId: sessionID))
+            // The copy is a new Pickle: the command names it (`sessionId`) and the source, and the Host starts the copy's daemon.
+            try await sendCreation(PickyCommandEnvelope(type: .duplicatePickleSession, sessionId: manualPickleSessionIdFactory(), sourceSessionId: sessionID))
             lastError = nil
         } catch {
             // Both callers (conversation menu, runtime recovery banner) are HUD controls.

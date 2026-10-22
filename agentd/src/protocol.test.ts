@@ -490,7 +490,7 @@ describe("protocol contract fixtures", () => {
       { type: "createPickleFromHandoff", context: contextFixture(), title: "Handoff", instructions: "Continue", notifyMainOnCompletion: true, notifyMacOSOnCompletion: true },
       { type: "setNotifyMacOSOnCompletion", sessionId: "session-source", enabled: true },
       { type: "pinPickleSession", context: contextFixture(), title: "Pinned Pi session" },
-      { type: "duplicatePickleSession", sessionId: "session-source" },
+      { type: "duplicatePickleSession", sessionId: "session-copy", sourceSessionId: "session-source" },
     ]) {
       expect(() =>
         CommandEnvelopeSchema.parse({

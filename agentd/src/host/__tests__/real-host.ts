@@ -1,0 +1,208 @@
+/**
+ * A real Host for end-to-end tests (mock runtime): its primary and Pickle children are real processes, started on free ports
+ * in a temporary support directory, with `PICKY_AGENTD_PARENT_PID` set to the test process. It never touches the user's Picky
+ * (17631, 17640) or its support folder. Used by the tests that need no Swift: a Node client that talks to the Host the way the
+ * app does.
+ */
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import WebSocket from "ws";
+import { PROTOCOL_VERSION } from "../../protocol-base.js";
+import { registryPath } from "../registry.js";
+
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+export type Frame = Record<string, unknown> & { type: string };
+
+export interface RealHost {
+  /** The port clients connect to: its root path is the session endpoint, `/host` the lifecycle socket. */
+  port: number;
+  supportDir: string;
+  token: string;
+  /** Opens a connection to the session endpoint (`path` empty) or the lifecycle socket (`/host`). */
+  open(path?: string): Promise<Peer>;
+  /** Stops the Host, reaps every daemon it started, and deletes the support directory. */
+  stop(): Promise<void>;
+}
+
+/** A WebSocket peer that records every frame it receives. */
+export class Peer {
+  readonly frames: Frame[] = [];
+  hello!: Frame & { instance?: { pid: number } };
+  closeCode?: number;
+
+  private constructor(private readonly socket: WebSocket) {}
+
+  static async open(url: string, token: string): Promise<Peer> {
+    const socket = new WebSocket(url, { headers: { Authorization: `Bearer ${token}` } });
+    const peer = new Peer(socket);
+    socket.on("message", (data) => peer.frames.push(JSON.parse(data.toString()) as Frame));
+    socket.on("close", (code) => { peer.closeCode = code; });
+    await new Promise<void>((done, fail) => { socket.once("open", () => done()); socket.once("error", fail); });
+    peer.hello = await peer.waitFor((frame) => frame.type === "hello", 0, 60_000);
+    return peer;
+  }
+
+  /** Sends a command without waiting; returns its id. */
+  fire(command: Record<string, unknown>): string {
+    const id = `cmd-${randomBytes(6).toString("hex")}`;
+    this.socket.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, ...command }));
+    return id;
+  }
+
+  /** Resolves with the first frame that carries the command's id (an `ack`, or a Host reply), or throws on its `error`. */
+  async request(command: Record<string, unknown>, timeoutMs = 60_000): Promise<Frame> {
+    const reply = await this.requestRaw(command, timeoutMs);
+    if (reply.type === "error") throw new Error(`${String(command.type)} failed: ${String(reply.message)}`);
+    return reply;
+  }
+
+  /** Like `request`, but an `error` is returned instead of thrown. */
+  async requestRaw(command: Record<string, unknown>, timeoutMs = 60_000): Promise<Frame> {
+    const from = this.frames.length;
+    const id = this.fire(command);
+    return this.waitFor((frame) => frame.commandId === id, from, timeoutMs);
+  }
+
+  async waitFor(predicate: (frame: Frame) => boolean, from: number, timeoutMs: number): Promise<Frame & { instance?: { pid: number } }> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const match = this.frames.slice(from).find(predicate);
+      if (match) return match;
+      await delay(10);
+    }
+    throw new Error(`no matching frame (saw ${this.frames.slice(from).slice(-8).map((frame) => frame.type).join(", ")})`);
+  }
+
+  close(): void {
+    this.socket.terminate();
+  }
+}
+
+export interface StartRealHostOptions {
+  /** Extra environment for the Host (and so for the primary and every child). */
+  env?: Record<string, string>;
+}
+
+export async function startRealHost(options: StartRealHostOptions = {}): Promise<RealHost> {
+  const supportDir = await mkdtemp(join(tmpdir(), "picky-real-host-"));
+  const token = randomBytes(24).toString("base64url");
+  const configuredPort = await freePort();
+  const peers: Peer[] = [];
+  const child: ChildProcess = spawn("node", ["--import", "tsx", join(packageRoot, "src", "host", "index.ts")], {
+    cwd: packageRoot,
+    env: {
+      ...process.env,
+      NODE_ENV: "development",
+      PICKY_AGENTD_RUNTIME: "mock",
+      PICKY_AGENTD_PORT: String(configuredPort),
+      PICKY_AGENTD_TOKEN: token,
+      PICKY_APP_SUPPORT_DIR: supportDir,
+      PICKY_DEFAULT_CWD: supportDir,
+      PICKY_MAIN_AGENT_CWD: supportDir,
+      PI_CODING_AGENT_DIR: join(supportDir, "pi-agent"),
+      PICKY_AGENTD_PARENT_PID: String(process.pid),
+      PICKY_APP_RUN_ID: "real-host-run",
+      ...options.env,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const lines: string[] = [];
+  let buffer = "";
+  child.stdout?.setEncoding("utf8");
+  child.stdout?.on("data", (chunk: string) => {
+    buffer += chunk;
+    let index = buffer.indexOf("\n");
+    while (index !== -1) {
+      lines.push(buffer.slice(0, index));
+      buffer = buffer.slice(index + 1);
+      index = buffer.indexOf("\n");
+    }
+  });
+  const stderr: string[] = [];
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (chunk: string) => stderr.push(chunk));
+
+  const stop = async (): Promise<void> => {
+    for (const peer of peers.splice(0)) peer.close();
+    child.kill("SIGKILL");
+    // Daemons outlive a killed Host on purpose, so reap them by the pids the Host recorded.
+    for (const pid of registryPids(supportDir)) killIfDaemon(pid);
+    await rm(supportDir, { recursive: true, force: true }).catch(() => {});
+  };
+
+  const deadline = Date.now() + 120_000;
+  let port: number | undefined;
+  while (Date.now() < deadline) {
+    const hostLine = lines.map((line) => /^picky-host listening on 127\.0\.0\.1:(\d+)$/.exec(line)).find(Boolean);
+    const primaryReady = lines.some((line) => /^picky-agentd listening on 127\.0\.0\.1:\d+$/.test(line));
+    if (hostLine && primaryReady) { port = Number(hostLine[1]); break; }
+    if (child.exitCode !== null) {
+      await stop();
+      throw new Error(`the Host exited (${child.exitCode}) before it was ready\n${stderr.join("")}`);
+    }
+    await delay(50);
+  }
+  if (port === undefined) {
+    await stop();
+    throw new Error(`the Host did not become ready (saw ${lines.slice(-5).join(" | ")})\n${stderr.join("")}`);
+  }
+  const hostPort = port;
+  return {
+    port: hostPort,
+    supportDir,
+    token,
+    open: async (path = "") => {
+      const peer = await Peer.open(`ws://127.0.0.1:${hostPort}${path}`, token);
+      peers.push(peer);
+      return peer;
+    },
+    stop,
+  };
+}
+
+/** The context packet a client sends with a creation command. */
+export function contextPacket(id: string, cwd: string): Record<string, unknown> {
+  return { id, source: "text", capturedAt: new Date().toISOString(), cwd, screenshots: [], inkMarks: [], warnings: [] };
+}
+
+function registryPids(supportDir: string): number[] {
+  try {
+    const parsed = JSON.parse(readFileSync(registryPath(supportDir), "utf8")) as { primary?: { pid: number }; children?: Array<{ pid: number }> };
+    return [...(parsed.primary ? [parsed.primary.pid] : []), ...(parsed.children ?? []).map((entry) => entry.pid)];
+  } catch {
+    return [];
+  }
+}
+
+/** Only ever kills a process that is still one of this test's daemons, never a pid the OS reused. */
+function killIfDaemon(pid: number): void {
+  try {
+    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
+    if (command.includes(join(packageRoot, "src", "index.ts"))) process.kill(pid, "SIGKILL");
+  } catch {
+    // ps found nothing: already gone.
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((done) => setTimeout(done, ms));
+}
+
+async function freePort(): Promise<number> {
+  return new Promise((resolvePort, rejectPort) => {
+    const probe = createServer();
+    probe.once("error", rejectPort);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const found = typeof address === "object" && address ? address.port : 0;
+      probe.close(() => resolvePort(found));
+    });
+  });
+}

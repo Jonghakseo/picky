@@ -57,21 +57,22 @@ describe("Host session endpoint with real daemons", () => {
     expect(statusWhileStarting).toEqual({ session: 503, control: 101 });
     expect(await upgradeStatus(hostPort, "/")).toBe(101);
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
-    const spawned = await control.request({ type: "spawnPickleDaemon", sessionId: "pickle-1", cwd: supportDir }, 120_000);
-    expect(spawned).toMatchObject({ type: "pickleDaemonSpawned", sessionId: "pickle-1", generation: 1 });
-    const childPort = spawned.port as number;
-
-    // A child hosts exactly the session id it was spawned for, and rejects any other name.
-    const child = await Peer.open(`ws://127.0.0.1:${childPort}`);
     const childSessionId = "pickle-1";
-    await expect(child.request({ type: "createEmptyPickleSession", sessionId: "pickle-other", context: context("child-context") })).rejects.toThrow(/pickle-1/);
 
-    // The child's Pickle is created through the Host: the command names its session, so the Host routes it to that child.
+    // The child's Pickle is created through the Host: the command names its session, and the Host starts the child for it.
     const creator = await Peer.open(`ws://127.0.0.1:${hostPort}`);
-    expect((await creator.request({ type: "createEmptyPickleSession", sessionId: childSessionId, context: context("child-context") })).type).toBe("ack");
-    // The primary never creates a Pickle under an id a client chose: a name no child owns reaches it and is refused.
-    await expect(creator.request({ type: "createEmptyPickleSession", sessionId: "pickle-nobody", context: context("nobody-context") })).rejects.toThrow(/client-chosen/);
+    expect((await creator.request({ type: "createEmptyPickleSession", sessionId: childSessionId, context: context("child-context") }, 120_000)).type).toBe("ack");
+    const started = (await control.request({ type: "listPickleDaemons" })).children as Array<{ sessionId: string; generation: number; port: number }>;
+    expect(started).toMatchObject([{ sessionId: childSessionId, generation: 1 }]);
+
+    // A child hosts exactly the session id it was started for, and rejects any other name.
+    const child = await Peer.open(`ws://127.0.0.1:${started[0]!.port}`);
+    await expect(child.request({ type: "createEmptyPickleSession", sessionId: "pickle-other", context: context("child-context") })).rejects.toThrow(/pickle-1/);
+    // The Host never creates a session under an id that is taken.
+    await expect(creator.request({ type: "createEmptyPickleSession", sessionId: childSessionId, context: context("again") })).rejects.toThrow(/already exists/);
+    // The primary never creates a Pickle under an id a client chose, so a creation sent to it directly is refused.
     const primary = await Peer.open(`ws://127.0.0.1:${primaryPort}`);
+    await expect(primary.request({ type: "createEmptyPickleSession", sessionId: "pickle-nobody", context: context("nobody-context") })).rejects.toThrow(/client-chosen/);
     expect((await primary.request({ type: "createEmptyPickleSession", context: context("primary-context") })).type).toBe("ack");
 
     // A client of the Host: the Host answers as a daemon, and registration bootstraps both sessions under one epoch.

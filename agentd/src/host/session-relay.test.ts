@@ -669,7 +669,6 @@ describe("session endpoint commands that name a session but belong to the primar
     ["controlPickle", { sessionId: "c1", pickleAction: "abort" }],
     ["setPickleArchived", { sessionId: "c1", archived: true }],
     ["deletePickle", { sessionId: "c1" }],
-    ["duplicatePickleSession", { sessionId: "c1" }],
   ])("sends %s to the primary even though a child owns the session", async (type, fields) => {
     const h = new Harness();
     const child = h.readyChild("c1");
@@ -1109,5 +1108,80 @@ describe("session endpoint upstream lifecycle", () => {
     connection.closed();
     expect(leavingUpstream.closed).toBe(true);
     expect(keptUpstream.closed).toBe(false);
+  });
+});
+
+describe("awaiting a session's first frame at every client", () => {
+  it("resolves once every client that keeps a session view has been sent a frame for the session, and not before", async () => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const app = h.connect();
+    const phone = h.connect();
+    app.send(registrationCommand("app-reg"));
+    phone.send(registrationCommand("phone-reg"));
+    await h.quiesce();
+
+    let done = false;
+    const projected = h.endpoint.awaitSessionProjected("c1", 5_000).then(() => { done = true; });
+    child.connections.at(-1)?.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
+    await h.quiesce();
+    // Both clients are subscribed to the same child through their own socket: each is given the frame by its own upstream.
+    for (const connection of child.open) connection.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
+    await h.quiesce();
+    await projected;
+
+    expect(done).toBe(true);
+    expect(app.client.framesOfType("sessionProjectionSnapshot").map((frame) => frame.sessionId)).toContain("c1");
+    expect(phone.client.framesOfType("sessionProjectionSnapshot").map((frame) => frame.sessionId)).toContain("c1");
+  });
+
+  it("waits for a subscribed client that has not been sent the session yet, up to its bound", async () => {
+    vi.useFakeTimers();
+    const h = new Harness();
+    h.readyChild("c1");
+    const app = h.connect();
+    app.send(registrationCommand("app-reg"));
+    await vi.advanceTimersByTimeAsync(10);
+
+    let done = false;
+    void h.endpoint.awaitSessionProjected("c1", 5_000).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+  });
+
+  it("does not wait for a connection that keeps no session view", async () => {
+    const h = new Harness();
+    h.readyChild("c1");
+    const bare = h.connect();
+    bare.send({ id: "bridge-only", protocolVersion: "x", type: "registerAppCapabilities", capabilities: ["pickleBridge"], profile: "core" });
+    await h.quiesce();
+
+    await expect(h.endpoint.awaitSessionProjected("c1", 5_000)).resolves.toBeUndefined();
+  });
+});
+
+describe("a creation command a child answers with an error", () => {
+  it("is reported to the topology, so a child that never had the session can be stopped, and an ack is not", async () => {
+    const h = new Harness();
+    const child = h.readyChild("n1");
+    const app = h.connect();
+    app.send(registrationCommand("reg"));
+    await h.quiesce();
+
+    app.send({ id: "create-ok", protocolVersion: "x", type: "createEmptyPickleSession", sessionId: "n1", context: { id: "c" } });
+    await h.quiesce();
+    child.current.emit({ type: "ack", commandId: "create-ok" });
+    await h.quiesce();
+    expect(h.topology.failedCreations).toEqual([]);
+
+    app.send({ id: "create-bad", protocolVersion: "x", type: "createPickleFromHandoff", sessionId: "n1", context: { id: "c" }, title: "T", instructions: "I" });
+    await h.quiesce();
+    child.current.emit({ type: "error", commandId: "create-bad", code: "bad_message", message: "Failed to start runtime" });
+    await h.quiesce();
+
+    expect(h.topology.failedCreations).toEqual(["n1"]);
+    expect(app.client.framesOfType("error")).toMatchObject([{ commandId: "create-bad", message: "Failed to start runtime" }]);
   });
 });

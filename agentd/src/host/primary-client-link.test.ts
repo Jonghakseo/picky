@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PrimaryPickleAgentSettings } from "./pickle-agent-settings.js";
+import { PrimaryClientLink, type PickleCreationHandler } from "./primary-client-link.js";
 import type { UpstreamSocketHandlers } from "./upstream-link.js";
 
 /** The primary's side of one connection: it answers `getCoreSettings` with whatever `settings` holds. */
 interface PrimaryConnection {
   handlers: UpstreamSocketHandlers;
-  sent: Array<{ type: string }>;
+  sent: Array<Record<string, unknown> & { type: string }>;
 }
 
 function snapshot(model: string, thinking: string): string {
@@ -13,18 +13,18 @@ function snapshot(model: string, thinking: string): string {
   return JSON.stringify({ id: "event", protocolVersion: "x", type: "coreSettingsSnapshot", settings, unsetKeys: [], revision: 1 });
 }
 
-function setup(options: { answers?: boolean } = {}) {
+function setup(options: { answers?: boolean; createPickle?: PickleCreationHandler } = {}) {
   const connections: PrimaryConnection[] = [];
   let model = "provider/first";
   let thinking = "high";
   let port: number | undefined = 1000;
-  const settings = new PrimaryPickleAgentSettings({
+  const settings = new PrimaryClientLink({
     connector: (_target, handlers) => {
       const connection: PrimaryConnection = { handlers, sent: [] };
       connections.push(connection);
       return {
         send: (text) => {
-          const command = JSON.parse(text) as { type: string };
+          const command = JSON.parse(text) as PrimaryConnection["sent"][number];
           connection.sent.push(command);
           if (command.type === "getCoreSettings" && options.answers !== false) handlers.onMessage(snapshot(model, thinking));
         },
@@ -32,6 +32,7 @@ function setup(options: { answers?: boolean } = {}) {
       };
     },
     primaryPort: () => port,
+    ...(options.createPickle ? { createPickle: options.createPickle } : {}),
     refreshTimeoutMs: 500,
   });
   const hello = JSON.stringify({ type: "hello" });
@@ -128,5 +129,63 @@ describe("the Host's view of the primary's Pickle model and thinking level", () 
     settings.stop();
     connections[0]?.handlers.onMessage(snapshot("provider/late", "low"));
     expect(settings.current()).toEqual({ model: "provider/first", thinkingLevel: "high" });
+  });
+});
+
+describe("the Host's client link to the primary", () => {
+  const creationRequest = (fields: Record<string, unknown> = {}): string => JSON.stringify({
+    id: "event-1", protocolVersion: "x", type: "pickleCreationRequested", requestId: "creation-1",
+    context: { id: "context-1", cwd: "/work" }, title: "Review", instructions: "Look", cwd: "/work", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false,
+    ...fields,
+  });
+
+  it("registers as a core client that holds pickleCreation on every connection, before it asks for the settings", () => {
+    vi.useFakeTimers();
+    const { connections, connectPrimary } = setup({ createPickle: async () => ({ sessionId: "s", title: "t" }) });
+    connectPrimary();
+    expect(connections[0]?.sent.map((command) => command.type)).toEqual(["registerAppCapabilities", "getCoreSettings"]);
+    expect(connections[0]?.sent[0]).toMatchObject({ capabilities: ["pickleCreation"], profile: "core" });
+
+    // A primary that restarted knows nothing of the earlier registration.
+    connections[0]?.handlers.onClose();
+    vi.advanceTimersByTime(100);
+    connections[1]?.handlers.onMessage(JSON.stringify({ type: "hello" }));
+    expect(connections[1]?.sent.map((command) => command.type)).toEqual(["registerAppCapabilities", "getCoreSettings"]);
+  });
+
+  it("registers nothing when it has no way to create a Pickle", () => {
+    const { connections, connectPrimary } = setup();
+    connectPrimary();
+    expect(connections[0]?.sent.map((command) => command.type)).toEqual(["getCoreSettings"]);
+  });
+
+  it("hands the primary's request to the creator and answers it with the session the creator made", async () => {
+    const created: unknown[] = [];
+    const { connections, connectPrimary } = setup({
+      createPickle: async (request) => {
+        created.push(request);
+        return { sessionId: "session-new", title: "Review", cwd: "/work", session: { id: "session-new", title: "Review", status: "running" } as never };
+      },
+    });
+    connectPrimary();
+
+    connections[0]?.handlers.onMessage(creationRequest());
+    await vi.waitFor(() => expect(connections[0]?.sent.at(-1)?.type).toBe("completePickleCreation"));
+
+    expect(created).toEqual([{ context: { id: "context-1", cwd: "/work" }, title: "Review", instructions: "Look", cwd: "/work", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false }]);
+    expect(connections[0]?.sent.at(-1)).toMatchObject({ requestId: "creation-1", createdSessionId: "session-new", title: "Review", cwd: "/work", session: { id: "session-new" } });
+  });
+
+  it("passes a blank Pickle's request on as empty, and answers a creation that failed with its reason", async () => {
+    const created: unknown[] = [];
+    const { connections, connectPrimary } = setup({ createPickle: async (request) => { created.push(request); throw new Error("The daemon for this session could not be started: boom"); } });
+    connectPrimary();
+
+    connections[0]?.handlers.onMessage(creationRequest({ title: undefined, instructions: undefined, empty: true }));
+    await vi.waitFor(() => expect(connections[0]?.sent.at(-1)?.type).toBe("completePickleCreation"));
+
+    expect(created).toMatchObject([{ empty: true }]);
+    expect(connections[0]?.sent.at(-1)).toMatchObject({ requestId: "creation-1", errorMessage: "The daemon for this session could not be started: boom" });
+    expect(connections[0]?.sent.at(-1)).not.toHaveProperty("createdSessionId");
   });
 });

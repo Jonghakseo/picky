@@ -143,6 +143,18 @@ export class SessionStore {
     if (this.lentSessions.has(sessionId)) throw new SessionLeaseLentError(sessionId);
   }
 
+  /**
+   * Makes the session's child home (`sessions/<id>/`) before the session has a file. A write the primary makes for the session
+   * then goes in place, into the scoped file, so a session that no child ever ran is a child session from its first write on.
+   * Only the primary makes one: a scoped store's home is its own and the child's first save creates it.
+   */
+  async createChildHome(sessionId: string): Promise<void> {
+    if (this.scopeSessionId) throw new Error("A child daemon's store has its own home already");
+    const safe = safeName(sessionId);
+    if (!safe || safe === "." || safe === ".." || safe !== sessionId) throw new Error(`Invalid sessionId for a child home: ${JSON.stringify(sessionId)}`);
+    await mkdir(join(this.sessionsDir, safe), { recursive: true });
+  }
+
   /** True when `sessions/<id>/` exists: the session has a child home, so it is a child session. */
   async hasChildHome(sessionId: string): Promise<boolean> {
     const safe = safeName(sessionId);
@@ -300,6 +312,15 @@ export class SessionStore {
   /** Fresh single-session lookup. Never migrates files or applies orphan recovery state. */
   async loadReadOnly(sessionId: string): Promise<PickyAgentSession | undefined> {
     return (await this.readStoredSession(sessionId))?.session;
+  }
+
+  /**
+   * The stored record of any session, in either home, read-only. A scoped (child) store writes only its own session, but a
+   * copy of another Pickle starts from that Pickle's record, so the read is not scoped; nothing is ever written through it.
+   */
+  async loadAnyReadOnly(sessionId: string): Promise<PickyAgentSession | undefined> {
+    if (!this.scopeSessionId) return this.loadReadOnly(sessionId);
+    return (await new SessionStore(this.appSupportDir).readStoredSession(sessionId))?.session;
   }
 
   /**

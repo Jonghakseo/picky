@@ -1,0 +1,19 @@
+{
+  "id": "event-creation-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-22T10:00:00.000Z",
+  "type": "pickleCreationRequested",
+  "requestId": "creation-request-2",
+  "context": {
+    "id": "context-main-1",
+    "source": "system",
+    "capturedAt": "2026-10-22T10:00:00.000Z",
+    "cwd": "/tmp/product/backend",
+    "screenshots": [],
+    "inkMarks": [],
+    "warnings": []
+  },
+  "empty": true,
+  "notifyMainOnCompletion": false,
+  "notifyMacOSOnCompletion": false
+}

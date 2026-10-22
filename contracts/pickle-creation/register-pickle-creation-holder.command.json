@@ -1,0 +1,7 @@
+{
+  "id": "host-link-1",
+  "protocolVersion": "2026-08-25",
+  "type": "registerAppCapabilities",
+  "capabilities": ["pickleCreation"],
+  "profile": "core"
+}

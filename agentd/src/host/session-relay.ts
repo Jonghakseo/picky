@@ -104,6 +104,8 @@ export interface RelayHooks {
    * table dropped it. The client removes it itself; every other connection is told with a removal frame.
    */
   onSessionDeleted(relay: SessionRelay, sessionId: string): void;
+  /** The relay sent its client the end of its bootstrap, so the client holds the sessions view. Optional: a relay without the hook serves the same. */
+  onBootstrapComplete?(relay: SessionRelay): void;
 }
 
 export interface SessionRelayOptions {
@@ -786,6 +788,7 @@ export class SessionRelay {
       sessionIds: this.options.directory.presentSessionIds(),
       ...(fanout.partial ? { partial: true } : {}),
     }));
+    this.options.hooks.onBootstrapComplete?.(this);
   }
 
   /** Acks one pending registration, or every one when no id is given. */

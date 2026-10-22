@@ -47,12 +47,17 @@ export interface TerminalCommitPublication {
  * Runs the terminal transaction in the same journal chain as every message operation, then in
  * the supervisor write chain. The nested order ensures new journal work queues behind terminal
  * persistence instead of retaining a stale pre-terminal journal while its save is in flight.
+ *
+ * The completion is announced after both chains have released, and this function does not wait for
+ * it: the forward can wait a minute for the Host's link, and nothing that writes the Pickle (a
+ * follow-up, a rename, an archive, a lease return) may queue behind that.
  */
 export async function finalizeTerminalOperation(
   dependencies: TerminalDurableCommitDependencies,
   sessionId: string,
   event: Extract<RuntimeEvent, { type: "status" }>,
 ): Promise<void> {
+  let completed: PickyAgentSession | undefined;
   await dependencies.runExclusiveMessageOperation(sessionId, async () => {
     await dependencies.runSessionWrite(sessionId, async () => {
       const before = dependencies.getSession(sessionId);
@@ -121,13 +126,21 @@ export async function finalizeTerminalOperation(
           || after.status !== "completed"
           || (after.notifyMainOnCompletion !== true && after.notifyMacOSOnCompletion !== true)
           || event.noTurnRan === true) return;
-      try {
-        await dependencies.notifyPickleCompletion(sessionId, after);
-      } catch (error) {
-        dependencies.logNotificationFailure(sessionId, error);
-      }
+      completed = after;
     });
   });
+  if (completed) announceCompletion(dependencies, sessionId, completed);
+}
+
+/** Starts the announcement of the committed state, outside every lock. A failure is logged; the commit it follows already stands. */
+function announceCompletion(dependencies: TerminalDurableCommitDependencies, sessionId: string, committed: PickyAgentSession): void {
+  void (async () => {
+    try {
+      await dependencies.notifyPickleCompletion(sessionId, committed);
+    } catch (error) {
+      dependencies.logNotificationFailure(sessionId, error);
+    }
+  })();
 }
 
 function aggregateTerminalCommit(

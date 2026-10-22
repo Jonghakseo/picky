@@ -33,6 +33,11 @@ export interface SessionEndpointOptions {
   dockLayoutStore?: DockLayoutStore;
   /** The Host's recent and pinned Pickle folders, served the same way to clients that register `pickleFolders`. */
   pickleFoldersStore?: PickleFoldersStore;
+  /**
+   * A client registered and was sent the end of its bootstrap. `send` sends it a completion's macOS notice and returns whether it took it (only a desktop client does).
+   * The Host uses this to give a desktop client the banners that had nobody to go to when their Pickle finished.
+   */
+  onClientBootstrapped?: (send: (notice: PickleCompletionNotice) => boolean) => void;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -186,6 +191,7 @@ export class SessionEndpoint {
         onSessionDeleted: (source, sessionId) => {
           for (const relay of [...this.relays]) if (relay !== source) relay.notifySessionRemoved(sessionId);
         },
+        onBootstrapComplete: (relay) => this.options.onClientBootstrapped?.((notice) => relay.sendCompletionNotice(notice)),
       },
     });
   }

@@ -3713,6 +3713,39 @@ describe("SessionSupervisor", () => {
     expect(forwarded).toEqual([{ notifyMainOnCompletion: false, notifyMacOSOnCompletion: true }]);
   });
 
+  it("does not hold the Pickle's writes while the completion waits for a Host link that is not connected", async () => {
+    // The forward can wait up to a minute for the Host's `pickleCompletion` link. The Pickle's own writes (a follow-up, a rename, an
+    // archive, a lease return) must not queue behind that wait, and the completion must still reach the Host once the link is back.
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-completion-wait-"));
+    const sideRuntime = new ManualRuntime();
+    const forwarded: string[] = [];
+    let linkConnected!: () => void;
+    const link = new Promise<void>((resolve) => { linkConnected = resolve; });
+    const supervisor = new SessionSupervisor(sideRuntime, new SessionStore(dir), {
+      forwardPickleCompletionToPrimary: async (request) => {
+        await link;
+        forwarded.push(request.completionId);
+      },
+    });
+    await supervisor.load();
+    const pickle = await supervisor.createPickleFromHandoff(context("waits for the link"), { title: "Waiting", instructions: "Investigate", notifyMacOSOnCompletion: true });
+
+    sideRuntime.handle?.emit({ type: "status", status: "completed", summary: "Completed" });
+    await waitUntil(() => supervisor.get(pickle.id)?.status === "completed");
+    const completedRevision = supervisor.get(pickle.id)?.revision ?? 0;
+    const settled = await Promise.race([
+      supervisor.setNotifyMainOnCompletion(pickle.id, true).then(() => "landed"),
+      new Promise<string>((resolve) => setTimeout(() => resolve("queued behind the completion"), 500)),
+    ]);
+
+    expect(settled).toBe("landed");
+    expect(forwarded).toEqual([]);
+    linkConnected();
+    await waitUntil(() => forwarded.length === 1);
+    // Built from the committed state, not from whatever the write that landed meanwhile changed.
+    expect(forwarded).toEqual([`${pickle.id}:${completedRevision}`]);
+  });
+
   it("forwards Pickle completion through the bridge when the supervisor has no main runtime", async () => {
     // Regression: per-Pickle child daemons removed the in-process mainRuntime, which silently
     // broke the bell-icon "Notify on completion" because `deliverPickleCompletionToMain` would

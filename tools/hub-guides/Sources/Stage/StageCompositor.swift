@@ -273,6 +273,8 @@ struct StageWallpaper: View {
 }
 
 struct StageMenuBar: View {
+    var clock: String = tr("10월 9일 (목) 오후 2:14", "Thu Oct 9  2:14 PM")
+
     var body: some View {
         HStack(spacing: 18) {
             Text(Image(systemName: "apple.logo")).font(.system(size: 14, weight: .medium))
@@ -285,7 +287,7 @@ struct StageMenuBar: View {
             Text(Image(systemName: "wifi")).font(.system(size: 13, weight: .medium))
             Text(Image(systemName: "battery.75percent")).font(.system(size: 14))
             Text(Image(systemName: "magnifyingglass")).font(.system(size: 13, weight: .medium))
-            Text(tr("10월 9일 (목) 오후 2:14", "Thu Oct 9  2:14 PM")).font(.system(size: 13, weight: .medium))
+            Text(clock).font(.system(size: 13, weight: .medium))
         }
         .foregroundStyle(Color.white)
         .padding(.horizontal, 18)

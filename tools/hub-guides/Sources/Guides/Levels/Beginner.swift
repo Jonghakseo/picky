@@ -45,6 +45,7 @@ enum BeginnerGuides {
                 .init(clip: notifyOpenClip),
             ]
         ),
+        alarmGuide,
     ] }
 
     static func renderLayers(hub: StageHubFixture) throws {
@@ -54,6 +55,7 @@ enum BeginnerGuides {
         try renderOrganizeLayers()
         try renderShortcutLayers()
         try renderNotifyLayers()
+        try renderAlarmLayers()
     }
 
     typealias B = BeginnerFixtures

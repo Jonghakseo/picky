@@ -553,7 +553,7 @@ Keyboard behavior inside the composer:
 | Shift + Tab | Cycle thinking level. |
 | Control + P | Cycle model forward. |
 | Control + Shift + P | Cycle model backward. |
-| Up / Down | Navigate autocomplete. |
+| Up / Down | Navigate autocomplete when it is open. Otherwise, Up on an empty draft recalls your earlier messages one at a time and Down walks forward, back to an empty draft. In a multi-line message the arrows move the cursor until it reaches the first or last line. Editing a recalled message stops browsing. |
 | Option + Up | Pull queued messages back into the composer and clear the queue. |
 
 #### Queued steers and scheduled messages

@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { PickyAgentSession } from "../protocol.js";
 import { REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
 import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { parseGatewayConfig } from "./config.js";
@@ -217,6 +218,13 @@ describe("a phone from pairing to revocation", () => {
       const snapshot = await client.waitFor((message) => message.type === "session.snapshot");
       expect(snapshot.sessionId).toBe(seededSessionId);
       expect((snapshot.projection as { id?: string } | undefined)?.id).toBe(seededSessionId);
+      // The phone gets the conversation without the log lines the gateway still holds,
+      // and the snapshot crosses the tunnel compressed.
+      expect(client.extensions).toContain("permessage-deflate");
+      expect(gateway.core.daemons.projection(seededSessionId)?.logs.length).toBeGreaterThan(0);
+      expect(snapshot.omittedFields).toContain("logs");
+      expect((snapshot.projection as PickyAgentSession).logs).toEqual([]);
+      expect((snapshot.projection as PickyAgentSession).messages?.length).toBeGreaterThan(0);
       await client.waitFor(
         (message) => message.type === "rooms"
           && (message.rooms as Array<{ id: string; unread: boolean }>).some((room) => room.id === seededSessionId && !room.unread),
@@ -253,6 +261,8 @@ describe("a phone from pairing to revocation", () => {
           && JSON.stringify(message).includes(probe),
         20_000,
       );
+      expect(client.count((message) => message.type === "session.transaction"
+        && (message.mutations as Array<{ type: string }>).some((mutation) => mutation.type === "logAppend" || mutation.type === "logsSet"))).toBe(0);
 
       // A retry after a dropped socket replays the first answer instead of
       // sending the message twice.
@@ -391,6 +401,8 @@ interface TestClient {
   send: (message: Record<string, unknown>) => void;
   waitFor: (predicate: (message: Message) => boolean, timeoutMs?: number, skip?: number) => Promise<Message>;
   count: (predicate: (message: Message) => boolean) => number;
+  /** The negotiated `Sec-WebSocket-Extensions`. */
+  extensions: string;
   closed: () => Promise<number>;
   close: () => void;
 }
@@ -424,6 +436,7 @@ async function openSocket(options: { cookie?: string; origin: string }): Promise
       throw new Error(`no matching message within ${timeoutMs} ms (saw ${received.map((item) => item.type).join(", ")})`);
     },
     count: (predicate) => received.filter(predicate).length,
+    extensions: socket.extensions,
     closed: () => new Promise<number>((resolveClose) => socket.once("close", (code) => resolveClose(code))),
     close: () => socket.close(),
   };

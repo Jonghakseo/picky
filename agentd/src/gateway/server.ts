@@ -52,7 +52,13 @@ export class GatewayServer {
   readonly core: GatewayCore;
   private readonly api: ApiRouter;
   private readonly site: StaticSite;
-  private readonly clientSockets = new WebSocketServer({ noServer: true, maxPayload: REMOTE_LIMITS.clientMessageBytes });
+  // Session snapshots are large JSON sent over a phone's tunnel, where they shrink four to five
+  // times. Small frames (pings, acks) skip compression. The hub socket is loopback, so it stays plain.
+  private readonly clientSockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: REMOTE_LIMITS.clientMessageBytes,
+    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 1 } },
+  });
   private readonly hubSockets = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
   private httpServer?: Server;
   private boundPort = 0;

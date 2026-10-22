@@ -190,7 +190,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var hostEndpointObservation: AnyCancellable?
     private lazy var agentDaemonPool = PickyAgentDaemonPool(
         configuration: PickyAgentDaemonPool.Configuration(
-            token: daemonConfiguration.token,
             appSupportRoot: daemonConfiguration.appSupportRoot,
             settingsProvider: { PickySettingsStore().load() }
         ),

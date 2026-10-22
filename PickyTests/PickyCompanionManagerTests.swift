@@ -2158,7 +2158,7 @@ struct PickyCompanionManagerTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let router = PickyAgentClientRouter(
             primaryClient: client,
-            pool: PickyAgentDaemonPool(configuration: .init(token: "test", appSupportRoot: root)),
+            pool: PickyAgentDaemonPool(configuration: .init(appSupportRoot: root)),
             supportsSessionProjectionV2: true
         )
         let storage = PickyRegistrySessionProjectionStorage()

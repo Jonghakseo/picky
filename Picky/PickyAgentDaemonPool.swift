@@ -112,9 +112,8 @@ private final class UnavailableChildDaemonSpawner: PickyChildDaemonSpawning {
 }
 
 @MainActor
-final class PickyAgentDaemonPool: ObservableObject {
+final class PickyAgentDaemonPool {
     struct Configuration {
-        var token: String
         var appSupportRoot: URL
         var spawnTimeout: TimeInterval = 30
         var environment: [String: String] = ProcessInfo.processInfo.environment
@@ -150,15 +149,12 @@ final class PickyAgentDaemonPool: ObservableObject {
         }
     }
 
-    /// A child that left the pool but whose daemon the Host has not reported gone yet. Dropping the
-    /// `Child` record is not proof of exit: a terminating Pickle daemon keeps writing its session
-    /// file until the process is really gone, so anything that rewrites that file waits for this.
+    /// A child that left the pool while the Host had not yet answered its spawn. The release goes out
+    /// once, as soon as the Host's generation for it is known.
     private final class RetiringChild {
         /// Unknown while the spawn it belongs to is still unanswered.
         var hostGeneration: Int?
         var releaseSent = false
-        /// The Host reported the exit, or answered the release.
-        var isGone = false
 
         init(hostGeneration: Int?) { self.hostGeneration = hostGeneration }
     }
@@ -166,18 +162,11 @@ final class PickyAgentDaemonPool: ObservableObject {
     private let spawner: PickyChildDaemonSpawning
     private let configuration: Configuration
     private var children: [String: Child] = [:]
-    private var retiringChildren: [String: [RetiringChild]] = [:]
     private var spawnTimeoutTasks: [String: Task<Void, Never>] = [:]
     private var reconcileTask: Task<Void, Never>?
 
-    @Published private(set) var activeChildSessionIds: Set<String> = []
-
-    /// Closure invoked when an already-ready child daemon exits without the pool having released
-    /// it. A post-ready crash invalidates the cached endpoint immediately. The router subscribes to
-    /// this hook so it can disconnect the cached websocket client instead of letting
-    /// `WebSocketPickyAgentClient.receiveLoop` reconnect forever to a dead random port. `exitCode`
-    /// is `nil` when the Host reported no exit status (a daemon it could not wait for).
-    var onChildExitAfterReady: ((_ sessionId: String, _ exitCode: Int32?) -> Void)?
+    /// Sessions whose child is starting or running as far as this pool knows.
+    private(set) var activeChildSessionIds: Set<String> = []
 
     init(
         configuration: Configuration,
@@ -257,25 +246,6 @@ final class PickyAgentDaemonPool: ObservableObject {
         children[sessionId]?.endpoint
     }
 
-    /// True while any daemon for this session may still be alive: the current child, and a child
-    /// that was released but whose exit the Host has not reported or answered yet.
-    func hasLiveChildProcess(sessionId: String) -> Bool {
-        if children[sessionId] != nil { return true }
-        return hasLiveRetiringChild(sessionId: sessionId)
-    }
-
-    /// Waits up to `timeout` for every released daemon of this session to be reported gone. Returns
-    /// false when one is still alive at the deadline, so the caller can refuse to write rather than
-    /// assume the daemon is gone.
-    func awaitChildProcessExit(sessionId: String, timeout: TimeInterval) async -> Bool {
-        let deadline = Date().addingTimeInterval(max(timeout, 0))
-        while hasLiveChildProcess(sessionId: sessionId) {
-            if Date() >= deadline { return false }
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
-        return true
-    }
-
     /// Release every child: each leaves the pool at once and the Host is asked to stop each one.
     func terminateAllChildren() {
         for sessionId in Array(children.keys) {
@@ -323,14 +293,12 @@ final class PickyAgentDaemonPool: ObservableObject {
         )
     }
 
-    /// Removes the child from the pool synchronously. The daemon stays "live" until the Host
-    /// reports it gone, and the Host is asked to release it (right now when its generation is
-    /// known, when the spawn answers otherwise).
+    /// Removes the child from the pool synchronously and asks the Host to release it (right now when
+    /// its generation is known, when the spawn answers otherwise).
     private func retire(sessionId: String, child: Child, releaseFromHost: Bool) {
         child.resolve(.failure(CancellationError()))
         let retiring = RetiringChild(hostGeneration: child.hostGeneration)
         child.retiring = retiring
-        retiringChildren[sessionId, default: []].append(retiring)
         spawnTimeoutTasks[sessionId]?.cancel()
         spawnTimeoutTasks.removeValue(forKey: sessionId)
         children.removeValue(forKey: sessionId)
@@ -339,24 +307,13 @@ final class PickyAgentDaemonPool: ObservableObject {
     }
 
     private func sendRelease(sessionId: String, retiring: RetiringChild) {
-        guard let generation = retiring.hostGeneration, !retiring.releaseSent, !retiring.isGone else { return }
+        guard let generation = retiring.hostGeneration, !retiring.releaseSent else { return }
         retiring.releaseSent = true
         Task { @MainActor [spawner] in
-            do {
-                try await spawner.releaseChild(sessionId: sessionId, generation: generation)
-                retiring.isGone = true
-            } catch {
-                // The Host could not answer. Its exit report, or the listing after the connection
-                // comes back, settles this child.
-            }
+            // The Host answers once the daemon is gone. When it cannot answer, the daemon is the Host's
+            // to stop: the lease it holds is what keeps a still-running child from racing the primary.
+            try? await spawner.releaseChild(sessionId: sessionId, generation: generation)
         }
-    }
-
-    private func hasLiveRetiringChild(sessionId: String) -> Bool {
-        guard let retiring = retiringChildren[sessionId] else { return false }
-        let stillRunning = retiring.filter { !$0.isGone }
-        retiringChildren[sessionId] = stillRunning.isEmpty ? nil : stillRunning
-        return !stillRunning.isEmpty
     }
 
     private func finishSpawn(
@@ -366,12 +323,9 @@ final class PickyAgentDaemonPool: ObservableObject {
         guard children[sessionId] === child else {
             // The child left the pool (cancelled, timed out, released) before the Host answered.
             guard let retiring = child.retiring else { return }
-            switch outcome {
-            case .success(let result):
+            if case .success(let result) = outcome {
                 retiring.hostGeneration = result.generation
                 sendRelease(sessionId: sessionId, retiring: retiring)
-            case .failure:
-                retiring.isGone = true
             }
             return
         }
@@ -418,30 +372,15 @@ final class PickyAgentDaemonPool: ObservableObject {
         children.removeValue(forKey: sessionId)
         activeChildSessionIds.remove(sessionId)
         guard !hostAnswered else { return }
-        let retiring = RetiringChild(hostGeneration: nil)
-        child.retiring = retiring
-        retiringChildren[sessionId, default: []].append(retiring)
+        child.retiring = RetiringChild(hostGeneration: nil)
     }
 
-    /// An exit the Host reports. A daemon the pool released is now gone. A daemon the pool still
-    /// holds that exited ready is a crash (or a Host-initiated stop): the pool forgets it and the
-    /// router drops its client. An exit before ready needs no handling here: the Host answers that
-    /// spawn with an error.
+    /// An exit the Host reports. A daemon the pool still holds that exited ready is a crash (or a
+    /// Host-initiated stop): the pool forgets it, so a later spawn for that session is not refused as a
+    /// duplicate. An exit before ready needs no handling here: the Host answers that spawn with an error.
     private func handleHostChildExit(_ exit: PickyChildDaemonExit) {
-        for retiring in retiringChildren[exit.sessionId] ?? [] where retiring.hostGeneration == exit.generation {
-            retiring.isGone = true
-        }
         guard let child = children[exit.sessionId], child.hostGeneration == exit.generation else { return }
-        handlePostReadyChildExit(sessionId: exit.sessionId, exitCode: Self.exitCode(of: exit))
-    }
-
-    /// `Process.terminationStatus` reported a signal as its number; keep that for the signals a
-    /// daemon realistically dies of. `nil` only when the Host has no status at all.
-    private static func exitCode(of exit: PickyChildDaemonExit) -> Int32? {
-        if let code = exit.exitCode { return code }
-        guard let signal = exit.signal else { return nil }
-        let numbers: [String: Int32] = ["SIGHUP": 1, "SIGINT": 2, "SIGABRT": 6, "SIGKILL": 9, "SIGSEGV": 11, "SIGTERM": 15]
-        return numbers[signal] ?? -1
+        forgetExitedChild(sessionId: exit.sessionId)
     }
 
     /// The Host's connection came up. Exits reported while it was down are lost, so ask what the
@@ -453,34 +392,23 @@ final class PickyAgentDaemonPool: ObservableObject {
         for (sessionId, child) in children {
             if let generation = child.hostGeneration { known.append((sessionId, child, generation)) }
         }
-        var retiring: [(sessionId: String, entry: RetiringChild, generation: Int)] = []
-        for (sessionId, entries) in retiringChildren {
-            for entry in entries where !entry.isGone {
-                if let generation = entry.hostGeneration { retiring.append((sessionId, entry, generation)) }
-            }
-        }
-        guard !known.isEmpty || !retiring.isEmpty else { return }
+        guard !known.isEmpty else { return }
         reconcileTask?.cancel()
         reconcileTask = Task { @MainActor [weak self, spawner] in
             // A failed question means the connection dropped again; the next hello asks again.
             guard let listing = try? await spawner.listChildren(), !Task.isCancelled, let self else { return }
             let running = Set(listing.map { "\($0.sessionId)#\($0.generation)" })
-            for entry in retiring where !running.contains("\(entry.sessionId)#\(entry.generation)") {
-                entry.entry.isGone = true
-            }
             for entry in known where !running.contains("\(entry.sessionId)#\(entry.generation)") {
                 guard self.children[entry.sessionId] === entry.child else { continue }
-                self.handlePostReadyChildExit(sessionId: entry.sessionId, exitCode: nil)
+                self.forgetExitedChild(sessionId: entry.sessionId)
             }
         }
     }
 
-    private func handlePostReadyChildExit(sessionId: String, exitCode: Int32?) {
-        guard children[sessionId] != nil else { return }
+    private func forgetExitedChild(sessionId: String) {
         spawnTimeoutTasks[sessionId]?.cancel()
         spawnTimeoutTasks.removeValue(forKey: sessionId)
         children.removeValue(forKey: sessionId)
         activeChildSessionIds.remove(sessionId)
-        onChildExitAfterReady?(sessionId, exitCode)
     }
 }

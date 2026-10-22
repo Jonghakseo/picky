@@ -24,9 +24,7 @@ private func makePool(
     settingsProvider: @escaping () -> PickySettings = { PickySettings.defaults() }
 ) -> PickyAgentDaemonPool {
     PickyAgentDaemonPool(
-        configuration: PickyAgentDaemonPool.Configuration(
-            token: "shared-token",
-            appSupportRoot: root,
+        configuration: PickyAgentDaemonPool.Configuration(appSupportRoot: root,
             spawnTimeout: spawnTimeout,
             environment: environment,
             bundleResourceURL: nil,
@@ -157,13 +155,12 @@ struct PickyAgentDaemonPoolTests {
         }
         #expect(!pool.activeChildSessionIds.contains("slow"))
         // The Host may still start the daemon the pool gave up on: it is released once it exists.
-        #expect(pool.hasLiveChildProcess(sessionId: "slow"))
         runner.emitReady()
-        try await waitUntil { runner.terminationCount == 1 && !pool.hasLiveChildProcess(sessionId: "slow") }
+        try await waitUntil { runner.terminationCount == 1 }
     }
 
     @Test func spawnChildReportsAHostThatCannotBeReached() async throws {
-        let pool = PickyAgentDaemonPool(configuration: .init(token: "tok", appSupportRoot: tempRoot()))
+        let pool = PickyAgentDaemonPool(configuration: .init(appSupportRoot: tempRoot()))
         do {
             _ = try await pool.spawnChild(sessionId: "no-host", cwd: "/tmp/ws")
             #expect(Bool(false), "spawn should have failed")
@@ -212,14 +209,12 @@ struct PickyAgentDaemonPoolTests {
         // The Host answers the spawn after all; nobody wants that daemon any more.
         runner.emitReady()
         try await waitUntil { runner.terminationCount == 1 }
-        try await waitUntil { !pool.hasLiveChildProcess(sessionId: "pickle-4") }
     }
 
-    @Test func postReadyExitTheHostReportsInvalidatesEndpointAndNotifiesObserver() async throws {
+    /// A child that crashes leaves the pool, so a later spawn for the same Pickle is not refused as a duplicate.
+    @Test func postReadyExitTheHostReportsInvalidatesEndpointAndAllowsANewSpawn() async throws {
         let spawner = StubChildDaemonSpawner()
         let pool = makePool(root: tempRoot(), spawner: spawner)
-        var exited: [(String, Int32?)] = []
-        pool.onChildExitAfterReady = { sessionId, code in exited.append((sessionId, code)) }
 
         let spawnTask = Task { try await pool.spawnChild(sessionId: "pickle-post", cwd: "/tmp/ws") }
         let runner = try await spawner.waitForRunner(sessionId: "pickle-post")
@@ -228,50 +223,17 @@ struct PickyAgentDaemonPoolTests {
         #expect(pool.endpoint(for: "pickle-post") != nil)
 
         runner.emitTermination(exitCode: 11)
-        try await waitUntil { pool.endpoint(for: "pickle-post") == nil && exited.count == 1 }
+        try await waitUntil { pool.endpoint(for: "pickle-post") == nil }
         #expect(!pool.activeChildSessionIds.contains("pickle-post"))
-        #expect(exited.first?.0 == "pickle-post")
-        #expect(exited.first?.1 == 11)
         // A crashed child is not restarted behind the router's back.
         try await Task.sleep(nanoseconds: 50_000_000)
         #expect(spawner.allRunners.count == 1)
-    }
 
-    @Test func aReleasedChildIsNotACrashAndStaysLiveUntilTheHostReportsItsExit() async throws {
-        let spawner = StubChildDaemonSpawner()
-        let pool = makePool(root: tempRoot(), spawner: spawner)
-        var exited: [String] = []
-        pool.onChildExitAfterReady = { sessionId, _ in exited.append(sessionId) }
-        let spawn = Task { try await pool.spawnChild(sessionId: "release", cwd: "/tmp") }
-        let runner = try await spawner.waitForRunner(sessionId: "release")
-        runner.emitReady()
-        _ = try await spawn.value
-
-        pool.terminateChild(sessionId: "release")
-        #expect(pool.endpoint(for: "release") == nil)
-        #expect(pool.hasLiveChildProcess(sessionId: "release"))
-        try await waitUntil { runner.terminationCount == 1 }
-        // Asked to stop, not yet gone.
-        #expect(pool.hasLiveChildProcess(sessionId: "release"))
-        #expect(await pool.awaitChildProcessExit(sessionId: "release", timeout: 0.05) == false)
-
-        runner.emitTermination(exitCode: 0)
-        #expect(await pool.awaitChildProcessExit(sessionId: "release", timeout: 2))
-        #expect(!pool.hasLiveChildProcess(sessionId: "release"))
-        #expect(exited.isEmpty)
-    }
-
-    @Test func aReleasedChildIsGoneOnceTheHostAnswersTheRelease() async throws {
-        let spawner = StubChildDaemonSpawner()
-        spawner.answersReleasesAtOnce = true
-        let pool = makePool(root: tempRoot(), spawner: spawner)
-        let spawn = Task { try await pool.spawnChild(sessionId: "answered", cwd: "/tmp") }
-        let runner = try await spawner.waitForRunner(sessionId: "answered")
-        runner.emitReady()
-        _ = try await spawn.value
-
-        pool.terminateChild(sessionId: "answered")
-        #expect(await pool.awaitChildProcessExit(sessionId: "answered", timeout: 2))
+        let again = Task { try await pool.spawnChild(sessionId: "pickle-post", cwd: "/tmp/ws") }
+        try await waitUntil { spawner.allRunners.count == 2 }
+        try #require(spawner.allRunners.last).emitReady()
+        _ = try await again.value
+        #expect(pool.endpoint(for: "pickle-post") != nil)
     }
 
     @Test func releasingAChildTheHostStartedAgainEndsIt() async throws {
@@ -324,11 +286,9 @@ struct PickyAgentDaemonPoolTests {
         #expect(spawner.allRunners.allSatisfy { $0.terminationCount == 0 })
     }
 
-    @Test func aReconnectingHostThatLostAChildMakesItAPostReadyExit() async throws {
+    @Test func aReconnectingHostThatLostAChildMakesThePoolForgetIt() async throws {
         let spawner = StubChildDaemonSpawner()
         let pool = makePool(root: tempRoot(), spawner: spawner)
-        var exited: [(String, Int32?)] = []
-        pool.onChildExitAfterReady = { sessionId, code in exited.append((sessionId, code)) }
         for sessionId in ["kept", "lost"] {
             let spawn = Task { try await pool.spawnChild(sessionId: sessionId, cwd: "/tmp") }
             let runner = try await spawner.waitForRunner(sessionId: sessionId)
@@ -337,34 +297,27 @@ struct PickyAgentDaemonPoolTests {
         }
 
         spawner.reconnectHost(surviving: ["kept"])
-        try await waitUntil { exited.count == 1 }
-        #expect(exited.first?.0 == "lost")
-        #expect(exited.first?.1 == nil)
+        try await waitUntil { pool.endpoint(for: "lost") == nil }
         #expect(pool.endpoint(for: "lost") == nil)
         #expect(!pool.activeChildSessionIds.contains("lost"))
         #expect(pool.endpoint(for: "kept") != nil)
     }
 
-    @Test func aReconnectingHostThatReplacedAChildMakesTheOldGenerationExited() async throws {
+    @Test func aReconnectingHostThatReplacedAChildMakesThePoolForgetTheOldGeneration() async throws {
         let spawner = StubChildDaemonSpawner()
         let pool = makePool(root: tempRoot(), spawner: spawner)
-        var exited: [String] = []
-        pool.onChildExitAfterReady = { sessionId, _ in exited.append(sessionId) }
         let spawn = Task { try await pool.spawnChild(sessionId: "replaced", cwd: "/tmp") }
         let oldRunner = try await spawner.waitForRunner(sessionId: "replaced")
         oldRunner.emitReady()
         _ = try await spawn.value
         // The new Host runs a newer daemon for the same session; the pool's child is the old one.
         spawner.reconnectHost(replaced: ["replaced"])
-        try await waitUntil { exited == ["replaced"] }
-        #expect(pool.endpoint(for: "replaced") == nil)
+        try await waitUntil { pool.endpoint(for: "replaced") == nil }
     }
 
     @Test func aReconnectWhoseListingFailsChangesNothing() async throws {
         let spawner = StubChildDaemonSpawner()
         let pool = makePool(root: tempRoot(), spawner: spawner)
-        var exited: [String] = []
-        pool.onChildExitAfterReady = { sessionId, _ in exited.append(sessionId) }
         let spawn = Task { try await pool.spawnChild(sessionId: "steady", cwd: "/tmp") }
         let runner = try await spawner.waitForRunner(sessionId: "steady")
         runner.emitReady()
@@ -374,22 +327,6 @@ struct PickyAgentDaemonPoolTests {
         spawner.reconnectHost(surviving: [])
         try await waitUntil { spawner.listCallCount == 1 }
         try await Task.sleep(nanoseconds: 50_000_000)
-        #expect(exited.isEmpty)
         #expect(pool.endpoint(for: "steady") != nil)
-    }
-
-    @Test func aReleasedChildTheNewHostDoesNotKnowIsGoneAfterAReconnect() async throws {
-        let spawner = StubChildDaemonSpawner()
-        let pool = makePool(root: tempRoot(), spawner: spawner)
-        let spawn = Task { try await pool.spawnChild(sessionId: "released", cwd: "/tmp") }
-        let runner = try await spawner.waitForRunner(sessionId: "released")
-        runner.emitReady()
-        _ = try await spawn.value
-        pool.terminateChild(sessionId: "released")
-        try await waitUntil { runner.terminationCount == 1 }
-        #expect(pool.hasLiveChildProcess(sessionId: "released"))
-
-        spawner.reconnectHost(surviving: [])
-        #expect(await pool.awaitChildProcessExit(sessionId: "released", timeout: 2))
     }
 }

@@ -125,10 +125,10 @@ it("does not equate a settled control reply with actual resource exit", async ()
 
 it("binds a zero-root release to the owner and persists prepare/cancel for exact retry", async () => {
   const f = await fixture(); await f.archive();
-  const command = f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 7 });
+  const command = f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" });
   const prepared = await f.supervisor.executeAsyncTaskCommand(command);
   expect(prepared.outcome).toBe("settled");
-  expect(prepared.releaseApproval).toMatchObject({ childGeneration: 7, runtimeInstanceId: f.owner.runtimeInstanceId, archiveIntentId: "intent-1" });
+  expect(prepared.releaseApproval).toMatchObject({ runtimeInstanceId: f.owner.runtimeInstanceId, archiveIntentId: "intent-1" });
   expect(await f.supervisor.executeAsyncTaskCommand(command)).toEqual(prepared);
   const cancel = f.command("cancelRuntimeRelease", { releaseToken: prepared.releaseApproval!.releaseToken });
   const cancelled = await f.supervisor.executeAsyncTaskCommand(cancel);
@@ -142,7 +142,7 @@ it("binds a zero-root release to the owner and persists prepare/cancel for exact
 
 it("denies empty release when an expected provider has not supplied coverage", async () => {
   const f = await fixture({ missing: true }); await f.archive();
-  const result = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 }));
+  const result = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
   expect(result.outcome).toBe("rejected");
   const disk = await f.store.loadReadOnly("session-1");
   expect(disk?.asyncControl?.releasePrepared).toBeUndefined();
@@ -203,7 +203,7 @@ it("cancels one task without cancelling or suppressing an unrelated root", async
 
 it("does not suppress a pending result to manufacture a release approval", async () => {
   const f = await fixture(); await f.addTask(); await f.archive();
-  const result = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 }));
+  const result = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
   expect(result.outcome).toBe("rejected");
   const disk = await f.store.loadReadOnly("session-1");
   expect(disk?.asyncControl?.admissionState).toBe("open");
@@ -215,7 +215,7 @@ it("rechecks local unarchive after provider closure before persisting release au
   const f = await fixture(); await f.archive();
   let resume!: () => void;
   f.holdClose(new Promise<void>((resolve) => { resume = resolve; }));
-  const preparing = f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 }));
+  const preparing = f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
   await vi.waitFor(() => expect(f.persistedAtClose.length).toBe(1), { interval: 1, timeout: 200 });
   await f.supervisor.setSessionArchived("session-1", false);
   resume();
@@ -378,7 +378,7 @@ it("returns owner-scoped task detail without mutating the persisted task family"
 
 it("revokes release on unarchive and reopens only on explicit fresh input", async () => {
   const f = await fixture(); await f.archive();
-  const prepared = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 }));
+  const prepared = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
   expect(prepared.outcome).toBe("settled");
   await expect(f.supervisor.steer("session-1", "must not run")).rejects.toThrow(/archived|fenced/);
   await f.supervisor.setSessionArchived("session-1", false);
@@ -398,7 +398,7 @@ it("does not release across a user input accepted before the admission cut", asy
   vi.spyOn(f.handle, "followUp").mockImplementation(async () => { entered(); await pending; });
   const input = f.supervisor.followUp("session-1", "accepted earlier");
   await started; await f.archive();
-  const release = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 }));
+  const release = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
   expect(release.outcome).toBe("rejected");
   expect((await f.store.loadReadOnly("session-1"))?.asyncControl?.releasePrepared).toBeUndefined();
   resume(); await input;
@@ -431,7 +431,7 @@ it("does not let an older archive intent authorize a later rearchive", async () 
   const f = await fixture(); await f.archive();
   await f.supervisor.setSessionArchived("session-1", false);
   await f.supervisor.setSessionArchived("session-1", true);
-  const release = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 }));
+  const release = await f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
   expect(release.outcome).toBe("stale");
   expect((await f.store.loadReadOnly("session-1"))?.asyncControl?.releasePrepared).toBeUndefined();
 });

@@ -68,7 +68,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     const prepared = await client.asyncCommand(owner, "prepareSessionArchive", { archiveIntentId: "intent-1" });
     const archived = await client.asyncCommand(await client.asyncContext(), "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "continue" });
     expect(archived.outcome).toBe("settled");
-    const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 });
+    const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1" });
     expect(released.outcome).toBe("settled");
     const approval = released.releaseApproval as { releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string };
 
@@ -100,7 +100,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
     const prepared = await client.asyncCommand(await client.asyncContext(), "prepareSessionArchive", { archiveIntentId: "intent-1" });
     await client.asyncCommand(await client.asyncContext(), "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "continue" });
-    const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 });
+    const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1" });
     const approval = released.releaseApproval as { releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string };
 
     await expect(client.request({ type: "commitRuntimeRelease", sessionId: SESSION_ID, releaseToken: "not-the-token", daemonInstanceId: approval.daemonInstanceId, runtimeInstanceId: approval.runtimeInstanceId }, 30_000)).rejects.toThrow(/token/);

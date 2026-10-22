@@ -592,7 +592,7 @@ export class AsyncControlCoordinator {
     const context = this.context(command.sessionId);
     return { releaseApproval: { operationId: this.deps.read(command.sessionId).asyncControlJournal!.find((entry) => entry.result.requestId === command.requestId)!.result.operationId,
       releaseToken: randomUUID(), sessionId: command.sessionId, daemonInstanceId: command.daemonInstanceId,
-      runtimeInstanceId: command.runtimeInstanceId, childGeneration: command.childGeneration, archiveIntentId: command.archiveIntentId,
+      runtimeInstanceId: command.runtimeInstanceId, archiveIntentId: command.archiveIntentId,
       workRevision: context.workRevision + 1, controlGeneration: context.controlGeneration } };
   }
 

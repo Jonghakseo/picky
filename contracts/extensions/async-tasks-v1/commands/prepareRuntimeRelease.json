@@ -6,6 +6,5 @@
   "workRevision": 2,
   "controlGeneration": 1,
   "type": "prepareRuntimeRelease",
-  "archiveIntentId": "archive-1",
-  "childGeneration": 1
+  "archiveIntentId": "archive-1"
 }

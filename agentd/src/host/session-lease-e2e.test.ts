@@ -152,7 +152,7 @@ describe("a child session the primary holds the lease of", () => {
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
     const prepared = await client.asyncCommand(await client.asyncContext(), "prepareSessionArchive", { archiveIntentId: "intent-1" });
     await client.asyncCommand(await client.asyncContext(), "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "continue" });
-    const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1", childGeneration: 1 });
+    const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1" });
     const approval = released.releaseApproval as { releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string };
     expect((await client.request({ type: "commitRuntimeRelease", sessionId: SESSION_ID, ...approval }, 60_000)).type).toBe("ack");
     expect(isPidAlive(childPid)).toBe(false);

@@ -3237,11 +3237,10 @@ extension PickyAgentClientRouterTests {
         let releasing = Task { try await control.releaseArchivedAsyncSession(sessionID: "tracked") }
         try await waitUntil { child.sentCommands.contains { $0.command?.type == .prepareRuntimeRelease } }
         let prepare = try #require(child.sentCommands.last { $0.command?.type == .prepareRuntimeRelease }?.command)
-        #expect(prepare.childGeneration != nil)
         var result = asyncControlResult(prepare)
         result.controlGeneration += 1
         approval = .init(operationId: result.operationId, releaseToken: "token", sessionId: "tracked",
-            daemonInstanceId: "daemon", runtimeInstanceId: "runtime", childGeneration: try #require(prepare.childGeneration),
+            daemonInstanceId: "daemon", runtimeInstanceId: "runtime",
             archiveIntentId: "archive", workRevision: result.workRevision, controlGeneration: result.controlGeneration)
         result.releaseApproval = approval
         if undo {
@@ -3407,7 +3406,7 @@ extension PickyAgentClientRouterTests {
         var result = asyncControlResult(prepare)
         result.controlGeneration += 1
         let granted = PickyReleaseApproval(operationId: result.operationId, releaseToken: "token", sessionId: sessionID,
-            daemonInstanceId: "daemon", runtimeInstanceId: "runtime", childGeneration: try #require(prepare.childGeneration),
+            daemonInstanceId: "daemon", runtimeInstanceId: "runtime",
             archiveIntentId: "archive", workRevision: result.workRevision, controlGeneration: result.controlGeneration)
         approval = granted
         result.releaseApproval = granted
@@ -3440,7 +3439,7 @@ extension PickyAgentClientRouterTests {
             context.tracking = .unsupported
             context.admissionState = .closed
             context.releasePrepared = .init(operationId: "op", releaseToken: "token", sessionId: "tracked",
-                daemonInstanceId: "old-daemon", runtimeInstanceId: "old-runtime", childGeneration: 1,
+                daemonInstanceId: "old-daemon", runtimeInstanceId: "old-runtime",
                 archiveIntentId: "archive", workRevision: 4, controlGeneration: 1)
             child.emit(.protocolEvent(asyncControlEnvelope(.asyncControlContext(context))))
         }
@@ -3469,7 +3468,7 @@ extension PickyAgentClientRouterTests {
         await router.connect()
         primary.onSendInject = { envelope in
             guard envelope.type == .getAsyncControlContext else { return }
-            let json = #"{"id":"e","protocolVersion":"\#(pickyAgentProtocolVersion)","timestamp":"2026-09-28T09:01:09.027Z","type":"asyncControlContext","requestId":"\#(envelope.id)","sessionId":"tracked","requiresArchiveChoice":true,"archiveIntentId":"archive","releasePrepared":{"operationId":"op","releaseToken":"token","sessionId":"tracked","daemonInstanceId":"old-daemon","runtimeInstanceId":"old-runtime","childGeneration":2,"archiveIntentId":"archive","workRevision":60,"controlGeneration":8},"daemonInstanceId":"daemon","workRevision":60,"controlGeneration":8,"admissionState":"closed","tracking":"unsupported","expectedProviders":[],"readyProviders":[]}"#
+            let json = #"{"id":"e","protocolVersion":"\#(pickyAgentProtocolVersion)","timestamp":"2026-09-28T09:01:09.027Z","type":"asyncControlContext","requestId":"\#(envelope.id)","sessionId":"tracked","requiresArchiveChoice":true,"archiveIntentId":"archive","releasePrepared":{"operationId":"op","releaseToken":"token","sessionId":"tracked","daemonInstanceId":"old-daemon","runtimeInstanceId":"old-runtime","archiveIntentId":"archive","workRevision":60,"controlGeneration":8},"daemonInstanceId":"daemon","workRevision":60,"controlGeneration":8,"admissionState":"closed","tracking":"unsupported","expectedProviders":[],"readyProviders":[]}"#
             if let event = try? JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(json.utf8)) {
                 primary.emit(.protocolEvent(event))
             }
@@ -3527,7 +3526,7 @@ extension PickyAgentClientRouterTests {
         var result = asyncControlResult(prepare)
         result.controlGeneration += 1
         approval = .init(operationId: result.operationId, releaseToken: "token", sessionId: "tracked",
-            daemonInstanceId: "daemon", runtimeInstanceId: "runtime", childGeneration: try #require(prepare.childGeneration),
+            daemonInstanceId: "daemon", runtimeInstanceId: "runtime",
             archiveIntentId: "archive", workRevision: result.workRevision, controlGeneration: result.controlGeneration)
         result.releaseApproval = approval
         child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(result))))
@@ -3657,7 +3656,6 @@ extension PickyAgentClientRouterTests {
         child.emit(.protocolEvent(asyncControlEnvelope(.sessionProjectionTransaction(empty))))
         try await waitUntil { child.sentCommands.contains { $0.command?.type == .prepareRuntimeRelease } }
         let prepare = try #require(child.sentCommands.last { $0.command?.type == .prepareRuntimeRelease }?.command)
-        #expect(prepare.childGeneration != nil)
         #expect(runner.terminationCount == 0)
         child.emit(.protocolEvent(makeAckEnvelope(commandId: prepare.requestId)))
         child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(prepare, outcome: .accepted)))))
@@ -3667,7 +3665,7 @@ extension PickyAgentClientRouterTests {
         var result = asyncControlResult(prepare)
         result.controlGeneration += 1
         approval = .init(operationId: result.operationId, releaseToken: "token", sessionId: "tracked",
-            daemonInstanceId: "daemon", runtimeInstanceId: "runtime", childGeneration: try #require(prepare.childGeneration),
+            daemonInstanceId: "daemon", runtimeInstanceId: "runtime",
             archiveIntentId: "archive", workRevision: result.workRevision, controlGeneration: result.controlGeneration)
         result.releaseApproval = approval
         child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(result))))

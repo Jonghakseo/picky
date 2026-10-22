@@ -75,6 +75,21 @@ describe("HubStatisticsService", () => {
     expect(snapshot.records.map((record) => record.id)).toEqual(["legacy-1"]);
   });
 
+  it("counts a session file whose release approval still carries the retired childGeneration", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-statistics-child-generation-"));
+    const sessions = join(root, "sessions");
+    await mkdir(sessions, { recursive: true });
+    const approval = { operationId: "op-1", releaseToken: "token-1", sessionId: "released-1", daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", childGeneration: 2, archiveIntentId: "intent-1", workRevision: 3, controlGeneration: 2 };
+    await writeFile(join(sessions, "released-1.json"), JSON.stringify({
+      ...session("released-1", 1),
+      asyncControl: { controlGeneration: 2, admissionState: "closed", operations: [], releasePrepared: approval },
+    }));
+
+    const snapshot = await new HubStatisticsService(root).snapshot();
+
+    expect(snapshot.records.map((record) => record.id)).toEqual(["released-1"]);
+  });
+
   it("counts each stable Pi message ID once across shared paths, fork copies, and the main agent", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-dedup-"));
     const sessions = join(root, "sessions");

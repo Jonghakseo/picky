@@ -934,7 +934,7 @@ async function verifyQueuedRegistration(mode: "continue" | undefined, f: Awaited
       expect(active?.asyncWorkSummary?.canReleaseRuntime).toBe(false);
     }, { timeout: 7000 });
     const owner = f.supervisor.asyncControls.context("session-sdk");
-    const command: Extract<AsyncTaskCommand, { type: "prepareRuntimeRelease" }> = { type: "prepareRuntimeRelease", requestId: "w5-release", sessionId: "session-sdk", daemonInstanceId: owner.daemonInstanceId, runtimeInstanceId: owner.runtimeInstanceId!, workRevision: owner.workRevision, controlGeneration: owner.controlGeneration, archiveIntentId: requestId, childGeneration: 1 };
+    const command: Extract<AsyncTaskCommand, { type: "prepareRuntimeRelease" }> = { type: "prepareRuntimeRelease", requestId: "w5-release", sessionId: "session-sdk", daemonInstanceId: owner.daemonInstanceId, runtimeInstanceId: owner.runtimeInstanceId!, workRevision: owner.workRevision, controlGeneration: owner.controlGeneration, archiveIntentId: requestId };
     const releaseAttempt = await f.supervisor.executeAsyncTaskCommand(command);
     expect(releaseAttempt.outcome).not.toBe("settled");
     expect(f.supervisor.asyncControls.context("session-sdk").releasePrepared).toBeUndefined();

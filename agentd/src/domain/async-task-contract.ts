@@ -83,7 +83,7 @@ export const AsyncTaskDetailSchema = z.object({
 
 export const ReleaseApprovalSchema = z.object({
   operationId: id, releaseToken: id, sessionId: id, daemonInstanceId: id, runtimeInstanceId: id,
-  childGeneration: revision, archiveIntentId: id, workRevision: revision, controlGeneration: revision,
+  archiveIntentId: id, workRevision: revision, controlGeneration: revision,
 }).strict();
 export const AsyncControlOperationSchema = z.object({
   requestId: id, operationId: id, outcome: AsyncOperationOutcomeSchema,
@@ -139,7 +139,7 @@ export const AsyncTaskCommandSchema = z.discriminatedUnion("type", [
   commandBase.extend({ type: z.literal("cancelAsyncTask"), owner: AsyncTaskOwnerSchema, taskId: id }),
   commandBase.extend({ type: z.literal("prepareSessionArchive"), archiveIntentId: id, requireQuiescence: z.boolean().optional() }),
   commandBase.extend({ type: z.literal("executeSessionArchive"), archiveIntentId: id, mode: z.enum(["continue", "stopThenArchive"]), preparationId: id, requireQuiescence: z.boolean().optional() }),
-  commandBase.extend({ type: z.literal("prepareRuntimeRelease"), archiveIntentId: id, childGeneration: revision }),
+  commandBase.extend({ type: z.literal("prepareRuntimeRelease"), archiveIntentId: id }),
   commandBase.extend({ type: z.literal("cancelRuntimeRelease"), releaseToken: id }),
 ]);
 export const AsyncTaskCommandResultSchema = commandBase.extend({

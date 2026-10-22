@@ -10,7 +10,6 @@
     "runtimeInstanceId": "runtime-1",
     "workRevision": 7,
     "controlGeneration": 2,
-    "archiveIntentId": "archive-intent-1",
-    "childGeneration": 7
+    "archiveIntentId": "archive-intent-1"
   }
 }

@@ -51,7 +51,7 @@ function makeSession(overrides: Partial<PickyAgentSession> = {}): PickyAgentSess
 
 /** Release evidence that `hasQuiescentReleasedAsyncOwner` accepts: an archived Pickle whose child was released. */
 function releasedArchive(id: string, overrides: Partial<PickyAgentSession> = {}): PickyAgentSession {
-  const approval = { operationId: "op-1", releaseToken: "token-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", childGeneration: 1, archiveIntentId: "intent-1", workRevision: 3, controlGeneration: 2 };
+  const approval = { operationId: "op-1", releaseToken: "token-1", sessionId: id, daemonInstanceId: "daemon-1", runtimeInstanceId: "runtime-1", archiveIntentId: "intent-1", workRevision: 3, controlGeneration: 2 };
   const session = makeSession({
     id, status: "completed", archived: true, archivedAt: "2026-05-01T00:00:05.000Z", asyncArchiveIntentId: "intent-1",
     asyncWorkSummary: { tracking: "ready", activeRootCount: 0, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 3, canReleaseRuntime: true },

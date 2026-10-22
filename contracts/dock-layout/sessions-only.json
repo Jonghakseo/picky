@@ -1,0 +1,7 @@
+{
+  "entries": [
+    { "kind": "session", "id": "session-1" },
+    { "kind": "session", "id": "session-2" },
+    { "kind": "session", "id": "session-3" }
+  ]
+}

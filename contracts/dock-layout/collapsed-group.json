@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "kind": "group",
+      "group": {
+        "id": "7B1D2C3E-0000-4000-8000-000000000003",
+        "name": "Archive candidates",
+        "colorRaw": 0,
+        "memberSessionIDs": ["session-5"],
+        "isCollapsed": true
+      }
+    },
+    { "kind": "session", "id": "session-6" }
+  ]
+}

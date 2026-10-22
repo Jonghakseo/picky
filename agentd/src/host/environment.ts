@@ -28,10 +28,9 @@ export interface ChildEnvironmentRequest {
 export const LIVE_CHILD_SESSION_IDS_ENV = "PICKY_AGENTD_LIVE_CHILD_SESSION_IDS";
 
 /**
- * Set by the Host on the primary it starts, never read by a child: the session URL of the Host itself (`ws://127.0.0.1:<port>`),
- * which the primary publishes in `agentd-connection.json` as `hostUrl`. A client that needs the whole session, whichever daemon
- * holds it, connects there instead of to the primary (the token is the one the Host shares with its daemons). Absent for a
- * primary no Host started.
+ * Set by the Host on the primary it starts, never read by a child: the session URL of the Host itself (`ws://127.0.0.1:<port>`).
+ * It tells the primary that a Host started it, so it leaves `agentd-connection.json` to the Host (`host/connection-file.ts`), which
+ * writes its own endpoint in it. Absent for a primary no Host started, which writes the file itself.
  */
 export const HOST_URL_ENV = "PICKY_AGENTD_HOST_URL";
 

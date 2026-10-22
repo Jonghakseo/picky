@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION } from "./protocol.js";
 import { ConnectionInfoPublisher, connectionInfoPath, readConnectionInfo, removeConnectionInfo, writeConnectionInfo } from "./connection-info-store.js";
+import { HostConnectionFile } from "./host/connection-file.js";
 
 describe("connection info store", () => {
   it("writes a 0600 Picky daemon connection file for Pi extensions", async () => {
@@ -69,6 +70,62 @@ describe("connection info store", () => {
     await publisher.remove();
     await expect(late).resolves.toBeUndefined();
     await expect(publisher.publish()).resolves.toBeUndefined();
+    await expect(access(connectionInfoPath(root))).rejects.toThrow();
+  });
+
+  it("keeps the primary's HTTP base apart from the endpoint, and refuses a base that is not a URL", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-connection-info-"));
+    const info = {
+      protocolVersion: PROTOCOL_VERSION,
+      url: "ws://127.0.0.1:17631",
+      primaryHttpUrl: "http://127.0.0.1:50123",
+      token: "secret-token",
+      port: 17631,
+      pid: process.pid,
+      appSupportDir: root,
+      defaultCwd: "/tmp/project",
+      startedAt: "2026-05-02T00:00:00.000Z",
+    } as const;
+
+    await writeConnectionInfo(root, info);
+
+    await expect(readConnectionInfo(root)).resolves.toEqual(info);
+    await expect(writeConnectionInfo(root, { ...info, primaryHttpUrl: "not a url" })).rejects.toThrow();
+  });
+});
+
+describe("the Host's connection file", () => {
+  const options = (root: string, primaryPort: () => number | undefined) => ({ appSupportDir: root, token: "host-token", port: 17631, pid: 4242, startedAt: "2026-05-02T00:00:00.000Z", primaryPort });
+
+  it("names the Host's endpoint, and says where the primary's HTTP is only once the primary is ready", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-host-connection-"));
+    let primaryPort: number | undefined;
+    const file = new HostConnectionFile({ ...options(root, () => primaryPort), fallbackCwd: "/launch/folder" });
+
+    await file.publish();
+    const early = await readConnectionInfo(root);
+    primaryPort = 50123;
+    await file.publish();
+    const ready = await readConnectionInfo(root);
+
+    expect(early).toMatchObject({ url: "ws://127.0.0.1:17631", token: "host-token", port: 17631, pid: 4242, defaultCwd: "/launch/folder" });
+    expect(early).not.toHaveProperty("primaryHttpUrl");
+    expect(ready.primaryHttpUrl).toBe("http://127.0.0.1:50123");
+    expect((await stat(connectionInfoPath(root))).mode & 0o777).toBe(0o600);
+  });
+
+  it("follows the user's default folder, and never writes again once removed", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-host-connection-"));
+    const file = new HostConnectionFile(options(root, () => 50123));
+    await file.publish();
+
+    file.setDefaultCwd("/work/elsewhere");
+    await file.publish();
+    expect((await readConnectionInfo(root)).defaultCwd).toBe("/work/elsewhere");
+
+    await file.remove();
+    file.setDefaultCwd("/work/late");
+    await file.publish();
     await expect(access(connectionInfoPath(root))).rejects.toThrow();
   });
 });

@@ -10,6 +10,7 @@ import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
 import { ChildLifecycle } from "./child-lifecycle.js";
+import { HostConnectionFile } from "./connection-file.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
 import { PickleCreator } from "./pickle-creator.js";
 import { PrimaryClientLink } from "./primary-client-link.js";
@@ -58,7 +59,11 @@ const pickleAgentSettings: PrimaryClientLink = new PrimaryClientLink({
   connector,
   primaryPort: () => supervisor.primaryPort(),
   createPickle: (request) => pickleCreator.create(request),
+  // The default Pickle folder in the connection file follows the user's setting.
+  onDefaultCwd: (cwd) => connectionFile?.setDefaultCwd(cwd),
 });
+/** The file clients find the Host by. Created once the Host listens, written again when the primary is ready or a setting it holds changes. */
+let connectionFile: HostConnectionFile | undefined;
 let server: HostServer | undefined;
 /** Known once the Host listens, which is before it starts a primary. */
 let hostUrl: string | undefined;
@@ -86,6 +91,8 @@ const supervisor: HostSupervisor = new HostSupervisor({
   },
   onPrimaryReady: () => {
     pickleAgentSettings.start();
+    // The primary's HTTP base (Edge Read Aloud) is known now, and may be another primary than before when the Host adopted one.
+    void connectionFile?.publish();
     sessions?.topologyChanged();
   },
   onChildReady: () => sessions?.topologyChanged(),
@@ -94,7 +101,7 @@ const supervisor: HostSupervisor = new HostSupervisor({
     // launcher's restart, backoff, and failure classification apply as they do today.
     const exitCode = exit.code ?? 1;
     logHost("primary exited, host exiting", { exitCode });
-    void server?.stop().finally(() => process.exit(exitCode));
+    void (connectionFile?.remove() ?? Promise.resolve()).then(() => server?.stop()).finally(() => process.exit(exitCode));
   },
 });
 // Commands wait for this: until recorded daemons are adopted (or terminated), the Host does not know
@@ -147,6 +154,18 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => vo
 
 const boundPort = await server.start();
 hostUrl = `ws://127.0.0.1:${boundPort}`;
+// Before the app is told where the Host is: whatever file an earlier run left behind is replaced now, not when the primary is ready.
+connectionFile = new HostConnectionFile({
+  appSupportDir,
+  token,
+  port: boundPort,
+  pid: process.pid,
+  startedAt: new Date().toISOString(),
+  ...(env.PICKY_DEFAULT_CWD?.trim() ? { fallbackCwd: env.PICKY_DEFAULT_CWD.trim() } : {}),
+  primaryPort: () => supervisor.primaryPort(),
+  log: logHost,
+});
+await connectionFile.publish();
 logHost("startup", { port: boundPort, parentPid, appSupportDir });
 // The app reads this line to learn where to reach the Host; the primary's own listening line follows.
 writeHostStdout(`picky-host listening on 127.0.0.1:${boundPort}`);
@@ -211,6 +230,8 @@ async function shutdown(): Promise<void> {
   sessions?.refuseConnections();
   lifecycle?.beginShutdown();
   pickleAgentSettings.stop();
+  // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
+  await connectionFile?.remove();
   await supervisor.shutdown();
   await server?.stop();
   process.exit(0);

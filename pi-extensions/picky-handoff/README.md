@@ -15,7 +15,7 @@ The command reads Picky's local daemon capability file:
 ~/Library/Application Support/Picky/agentd-connection.json
 ```
 
-Picky writes this file when `picky-agentd` starts. It contains the local WebSocket URL and a bearer token, and should be readable only by the current user.
+Picky's Host writes this file when it starts and removes it when it stops. It contains the Host's local WebSocket URL, which reaches a Pickle in whichever daemon holds it, and a bearer token, and should be readable only by the current user.
 
 ## Install
 

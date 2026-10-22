@@ -51,7 +51,7 @@ local Pi environment
   - ~/.pi/agent settings, skills, extensions, MCP bridge, tools, memory
 ```
 
-`picky-agentd` runs under the Host, which `Picky.app` launches. The Host owns the fixed port. The primary daemon owns the main agent and its Task service. Each Task runs in a Picky-owned RPC worker using the bundled Pi CLI; it is not a Pickle or a separate daemon. Each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. The Host decides which daemon owns each session and sends every command to it (`agentd/src/host/session-directory.ts`, `command-routing.ts`); see `docs/per-pickle-daemon-topology.md`. The primary writes connection info with its own port under Picky app support so Pi extensions and the CLI can discover it.
+`picky-agentd` runs under the Host, which `Picky.app` launches. The Host owns the fixed port. The primary daemon owns the main agent and its Task service. Each Task runs in a Picky-owned RPC worker using the bundled Pi CLI; it is not a Pickle or a separate daemon. Each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. The Host decides which daemon owns each session and sends every command to it (`agentd/src/host/session-directory.ts`, `command-routing.ts`); see `docs/per-pickle-daemon-topology.md`. The Host writes connection info with its own endpoint under Picky app support (`agentd/src/host/connection-file.ts`) so Pi extensions and the CLI can discover it; a primary no Host started writes it itself.
 
 ### Optional remote control surface
 

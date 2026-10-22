@@ -8,9 +8,13 @@ const CONNECTION_INFO_FILE_NAME = "agentd-connection.json";
 
 const PickyAgentdConnectionInfoSchema = z.object({
   protocolVersion: z.literal(PROTOCOL_VERSION),
+  /** The endpoint every client connects to: the Host's session endpoint, or the primary itself when no Host started it. */
   url: z.string().url(),
-  /** The Host's session URL, when a Host started this primary. `url` keeps naming the primary. */
-  hostUrl: z.string().url().optional(),
+  /**
+   * The primary's own HTTP base (`http://127.0.0.1:<port>`), for the Edge Read Aloud routes only the primary serves: the Host answers
+   * plain HTTP with 426. Absent when `url` is the primary.
+   */
+  primaryHttpUrl: z.string().url().optional(),
   token: z.string().min(1),
   port: z.number().int().positive(),
   pid: z.number().int().positive(),
@@ -19,7 +23,7 @@ const PickyAgentdConnectionInfoSchema = z.object({
   startedAt: z.string().datetime({ offset: true }),
 });
 
-type PickyAgentdConnectionInfo = z.infer<typeof PickyAgentdConnectionInfoSchema>;
+export type PickyAgentdConnectionInfo = z.infer<typeof PickyAgentdConnectionInfoSchema>;
 
 export function connectionInfoPath(appSupportDir: string): string {
   return join(appSupportDir, CONNECTION_INFO_FILE_NAME);
@@ -46,7 +50,7 @@ export async function removeConnectionInfo(appSupportDir: string): Promise<void>
 }
 
 /**
- * Keeps `agentd-connection.json` current while the primary daemon runs: the
+ * Keeps `agentd-connection.json` current while its writer runs (the Host, or a primary no Host started): the
  * default folder in it can change after startup. Writes run one at a time and
  * each reads the latest values, so the file ends with the newest ones. Once
  * `remove` starts, nothing writes the file again, so a late change cannot

@@ -45,6 +45,8 @@ const services = composeAgentdServices(config);
 let shuttingDown = false;
 /** Primary only, once it is listening; shutdown may run before that. */
 let connectionInfo: ConnectionInfoPublisher | undefined;
+/** A Host started this primary and owns the connection file. */
+const startedByHost = config.hostUrl !== undefined;
 const parentWatcher = startParentExitWatcher({
   parentPid: parseParentPid(process.env.PICKY_AGENTD_PARENT_PID),
   onParentExit: () => {
@@ -63,17 +65,20 @@ await applyStoredCoreSettings(services.coreSettings, services.coreSettingsTarget
 primeSessionIdFactoryForResume(services);
 const boundPort = await services.server.start();
 
-// Only the primary daemon owns the shared `agentd-connection.json`. Child daemons publish their
-// bound port via the ready line (stdout, or the ready fd under the Host), which the parent captures.
+// The primary of an app launch with no Host (tests, a standalone daemon) writes the shared `agentd-connection.json` itself. Under a
+// Host the Host writes it, with its own endpoint in it, and the primary never touches it. Child daemons publish their bound port
+// via the ready line (stdout, or the ready fd under the Host), which the parent captures.
 if (config.mode === "primary" && !shuttingDown) {
-  const publisher = connectionInfoPublisher(boundPort);
-  connectionInfo = publisher;
-  // The default folder in the file is the daemon's current one, not only the one it started with.
-  services.onDefaultCwdChange(() => {
-    publisher.publish().catch((error) => logAgentd("connection info rewrite failed", { error: error instanceof Error ? error.message : String(error) }));
-  });
-  const connectionInfoPath = await publisher.publish();
-  logAgentd("connection info written", { path: connectionInfoPath });
+  if (!startedByHost) {
+    const publisher = connectionInfoPublisher(boundPort);
+    connectionInfo = publisher;
+    // The default folder in the file is the daemon's current one, not only the one it started with.
+    services.onDefaultCwdChange(() => {
+      publisher.publish().catch((error) => logAgentd("connection info rewrite failed", { error: error instanceof Error ? error.message : String(error) }));
+    });
+    const connectionInfoPath = await publisher.publish();
+    logAgentd("connection info written", { path: connectionInfoPath });
+  }
   const cliPath = await installInternalPickyCli({ appSupportDir: config.appSupportDir });
   logAgentd("main-agent picky CLI installed", { path: cliPath });
   try {
@@ -110,7 +115,6 @@ function connectionInfoPublisher(port: number): ConnectionInfoPublisher {
   return new ConnectionInfoPublisher(config.appSupportDir, () => ({
     protocolVersion: PROTOCOL_VERSION,
     url: `ws://127.0.0.1:${port}`,
-    ...(config.hostUrl ? { hostUrl: config.hostUrl } : {}),
     token: config.token,
     port,
     pid: process.pid,
@@ -128,7 +132,7 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     ? setTimeout(() => process.exit(exitCode), options.forceExitAfterMs)
     : undefined;
   forceExitTimer?.unref();
-  if (config.mode === "primary") {
+  if (config.mode === "primary" && !startedByHost) {
     // Before the publisher exists this still clears a file a crashed run left behind.
     await (connectionInfo?.remove() ?? removeConnectionInfo(config.appSupportDir))
       .catch((error) => logAgentd("connection info remove failed", { error: error instanceof Error ? error.message : String(error) }));

@@ -283,50 +283,7 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(viewModel.dockLayout.container(forSessionID: "session-b") == .group(id: "existing-group", memberIndex: 1))
     }
 
-    @Test func pendingExactGroupAssignmentIsSentWhenTheHostsSnapshotShowsTheSession() async throws {
-        let client = FakePickyAgentClient()
-        let target = PickyDockGroup(id: "target-group", name: "Target", color: .teal, memberSessionIDs: [])
-        var joined = target
-        joined.memberSessionIDs = ["new-pickle"]
-        let host = DockHostDouble(layout: PickyDockLayout(entries: [.group(target)]))
-        host.reply = { command in command.type == .addDockGroupMembers ? .layout(PickyDockLayout(entries: [.group(joined)])) : .silence }
-        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage())
-        host.attach(viewModel)
-        host.install(on: client)
-        host.connect()
 
-        viewModel.assignSessionToDockGroup(sessionID: "new-pickle", groupID: "target-group")
-        apply(snapshot(sessionID: "new-pickle", title: "New Pickle", status: .running, revision: 1), to: viewModel)
-        // The projection alone is not a trigger: the Host has not put the Pickle in its layout yet.
-        #expect(host.commands.isEmpty)
-        viewModel.flushDockStateForTesting()
-        #expect(viewModel.dockState.snapshot.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"])
-
-        host.publish(PickyDockLayout(entries: [.group(target), .session(id: "new-pickle")]))
-        await waitUntil { viewModel.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"] }
-
-        #expect(host.commands.map(\.type) == [.addDockGroupMembers])
-        #expect(viewModel.dockLayout.container(forSessionID: "new-pickle") == .group(id: "target-group", memberIndex: 0))
-    }
-
-    @Test func aSessionTheHostAlreadyHoldsIsAssignedToItsGroupAtOnce() async throws {
-        let client = FakePickyAgentClient()
-        let target = PickyDockGroup(id: "target-group", name: "Target", color: .teal, memberSessionIDs: [])
-        var joined = target
-        joined.memberSessionIDs = ["new-pickle"]
-        let host = DockHostDouble(layout: PickyDockLayout(entries: [.group(target), .session(id: "new-pickle")]))
-        host.reply = { command in command.type == .addDockGroupMembers ? .layout(PickyDockLayout(entries: [.group(joined)])) : .silence }
-        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage())
-        host.attach(viewModel)
-        host.install(on: client)
-        host.connect()
-        apply(snapshot(sessionID: "new-pickle", title: "New Pickle", status: .running, revision: 1), to: viewModel)
-
-        viewModel.assignSessionToDockGroup(sessionID: "new-pickle", groupID: "target-group")
-        await waitUntil { viewModel.dockLayout.group(withID: "target-group")?.memberSessionIDs == ["new-pickle"] }
-
-        #expect(viewModel.dockLayout.container(forSessionID: "new-pickle") == .group(id: "target-group", memberIndex: 0))
-    }
 
     @Test func archiveTransactionRemovesSessionFromDockWithoutWaitingForAnotherActivePublication() throws {
         let storage = PickyRegistrySessionProjectionStorage()

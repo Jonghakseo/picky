@@ -103,13 +103,6 @@ async function connectApp(
   return socket;
 }
 
-/** An app that answers the dock group list the CLI's `pickle-list` asks for (the Host's layout answers it once step 2f moves it). */
-async function connectAppWithoutGroups(): Promise<WebSocket> {
-  return await connectApp(["pickleBridge", "externalEntry"], (event, socket) => {
-    if (event.type === "dockGroupsRequested") sendAppCommand(socket, { type: "completeDockGroupsRequest", requestId: event.requestId, groups: [] });
-  });
-}
-
 function sendAppCommand(socket: WebSocket, command: Record<string, unknown>): void {
   socket.send(JSON.stringify({
     id: `app-command-${++appCommandSequence}`,
@@ -372,7 +365,6 @@ describe("picky CLI against a real agentd server", () => {
   it("prints Pickle summaries without inventing a message journal", async () => {
     // Regression: a list is made of summaries. Their empty `messages` must say it is not a journal, or a client would show an empty conversation.
     const created = await supervisor.createEmptyPickleSession(context("summary"));
-    await connectAppWithoutGroups();
 
     const result = await runCli(["pickle-list", "--raw-json"]);
 
@@ -387,7 +379,6 @@ describe("picky CLI against a real agentd server", () => {
     const ids: string[] = [];
     for (let index = 0; index < 25; index += 1) ids.push((await supervisor.createEmptyPickleSession(context(`paging ${index}`))).id);
     for (const id of ids.slice(23)) await supervisor.setSessionArchived(id, true);
-    await connectAppWithoutGroups();
 
     const rows: string[] = [];
     const footers: string[] = [];

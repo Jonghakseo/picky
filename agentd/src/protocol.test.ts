@@ -445,7 +445,7 @@ describe("protocol contract fixtures", () => {
 
   it("lets createEmptyPickleSession name its session, and rejects an empty name", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "create-empty-pickle-session-named.request.json"), "utf8"));
-    expect(CommandEnvelopeSchema.parse(fixture)).toMatchObject({ type: "createEmptyPickleSession", sessionId: "session-manual-pickle-001" });
+    expect(CommandEnvelopeSchema.parse(fixture)).toMatchObject({ type: "createEmptyPickleSession", sessionId: "session-manual-pickle-001", dockGroupId: "group-001" });
     expect(() => CommandEnvelopeSchema.parse({ ...fixture, sessionId: "" })).toThrow();
     const unnamed = JSON.parse(readFileSync(join(contractsRoot, "create-empty-pickle-session.request.json"), "utf8"));
     expect(CommandEnvelopeSchema.parse(unnamed)).not.toHaveProperty("sessionId");

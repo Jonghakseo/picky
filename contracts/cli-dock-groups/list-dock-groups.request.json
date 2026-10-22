@@ -1,0 +1,6 @@
+{
+  "id": "cmd-list-dock-groups-001",
+  "protocolVersion": "2026-08-25",
+  "type": "listDockGroups",
+  "caller": "mainAgent"
+}

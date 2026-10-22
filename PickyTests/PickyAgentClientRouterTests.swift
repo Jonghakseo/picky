@@ -1037,41 +1037,6 @@ struct PickyAgentClientRouterTests {
 
 
 
-    @Test func pickleBridgeRoutesGroupManagementToAppOwnerAndReturnsUpdatedGroups() async throws {
-        let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
-        let pool = StubChildDaemonSpawner()
-        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
-        var received: PickyDockGroupManagementRequest?
-        router.dockGroupsManager = { request in
-            received = request
-            return [PickyDockGroupPayload(
-                id: "research",
-                name: "Research",
-                color: 6,
-                memberSessionIds: request.sessionIds,
-                collapsed: false
-            )]
-        }
-
-        await router.connect()
-        primary.emit(.protocolEvent(try makePickleBridgeRequestEvent(
-            operation: "manageGroups",
-            groupAction: "addMembers",
-            groupId: "research",
-            sessionIds: ["pickle-1", "pickle-2"]
-        )))
-
-        try await waitUntil {
-            primary.sentCommands.contains { $0.type == .completePickleBridgeRequest && $0.groups?.first?.memberSessionIds == ["pickle-1", "pickle-2"] }
-        }
-        #expect(received == PickyDockGroupManagementRequest(
-            action: .addMembers,
-            groupId: "research",
-            name: nil,
-            sessionIds: ["pickle-1", "pickle-2"]
-        ))
-    }
 
 
 

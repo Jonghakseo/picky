@@ -7,15 +7,6 @@
 
 import Foundation
 
-/// App-owned dock group snapshot exchanged with the CLI via agentd.
-struct PickyDockGroupPayload: Codable, Equatable {
-    let id: String
-    let name: String
-    let color: Int
-    let memberSessionIds: [String]
-    let collapsed: Bool
-}
-
 /// Identity a `picky` CLI invocation claims, issued per runtime session by the
 /// owning daemon. The app never interprets it: it only forwards the context to
 /// the owner connection, which revalidates it against its live bindings.
@@ -54,7 +45,6 @@ struct PickyPickleSessionUpdatedPayload: Decodable, Equatable {
 }
 
 enum PickyPickleBridgeOperation: String, Decodable, Equatable {
-    case manageGroups
     case notifyMainOfPickleCompletion
 }
 
@@ -62,23 +52,6 @@ enum PickyPickleCLIAction: String, Codable, Equatable {
     case steer
     case followUp
     case abort
-}
-
-enum PickyDockGroupManagementAction: String, Codable, Equatable {
-    case list
-    case create
-    case addMembers
-    case removeMembers
-    case removeGroup
-    case archiveGroup
-}
-
-struct PickyDockGroupManagementRequest: Equatable {
-    let action: PickyDockGroupManagementAction
-    let groupId: String?
-    let name: String?
-    let sessionIds: [String]
-    var archiveMode: PickyAsyncTaskCommand.ArchiveMode? = nil
 }
 
 struct PickyPickleBridgeRequest: Decodable, Equatable {
@@ -96,12 +69,6 @@ struct PickyPickleBridgeRequest: Decodable, Equatable {
     let summary: String?
     let notifyMainOnCompletion: Bool?
     let notifyMacOSOnCompletion: Bool?
-    let groupAction: PickyDockGroupManagementAction?
-    let groupId: String?
-    let name: String?
-    let sessionIds: [String]?
-    let archived: Bool?
-    var archiveMode: PickyAsyncTaskCommand.ArchiveMode? = nil
 
     /// Builds one app-owned envelope for both durable and legacy bridges.
     /// A legacy bridge receipt is itself proof that its child had completion

@@ -36,7 +36,6 @@ struct PickyAnnotationOverlayRequestedPayload: Decodable { let request: PickyAnn
 struct PickySlashCommandsSnapshotPayload: Decodable { let sessionId: String; let requestId: String?; let commands: [PickySlashCommand] }
 struct PickyRewindTargetsSnapshotPayload: Decodable { let sessionId: String; let requestId: String?; let targets: [PickyRewindTarget] }
 struct PickySessionRewoundPayload: Decodable { let sessionId: String; let editorText: String?; let removedIds: [String] }
-struct PickyDockGroupsRequestedPayload: Decodable { let requestId: String }
 struct PickySessionProjectionRemovedPayload: Decodable { let sessionId: String }
 
 struct PickyErrorEvent: Decodable, Equatable {

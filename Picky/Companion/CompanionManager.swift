@@ -2182,7 +2182,7 @@ final class CompanionManager: ObservableObject {
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
              .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionDiffResult, .sessionRewound, .ack, .commandFanout, .unknown,
              .sessionReplyWritingUpdated, .sessionToolCallPreparingUpdated, .sessionAutoRetryUpdated, .terminalSessionSyncOutcome,
-             .pickleBridgeRequested, .externalEntryRequested, .dockGroupsRequested, .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot:
+             .pickleBridgeRequested, .externalEntryRequested, .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot:
             break
         }
     }

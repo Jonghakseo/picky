@@ -778,7 +778,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("createTask"), context: PickyContextPacketSchema }),
   // `sessionId` names the Pickle being created, so a Host can route the command to its child daemon.
   // A child accepts only its own configured id; the primary never creates a Pickle under a client-chosen id.
-  CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
+  CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, dockGroupId: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   // `sessionId` names the Pickle being created, as on createEmptyPickleSession; the Pi handoff extension sends none to the primary.
   CommandBaseSchema.extend({ type: z.literal("createPickleFromHandoff"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   // The holder of `pickleCreation` answers `pickleCreationRequested`: the session the Host created in a child, or why it could not.
@@ -814,7 +814,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
     name: z.string().min(1).optional(),
     sessionIds: z.array(z.string().min(1)).max(50).optional(),
   }),
-  CommandBaseSchema.extend({ type: z.literal("completeDockGroupsRequest"), requestId: z.string().min(1), groups: z.array(DockGroupSchema).optional(), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({
     type: z.literal("completePickleBridgeRequest"),
     requestId: z.string().min(1),
@@ -1125,13 +1124,15 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     instructions: z.string().min(1).optional(),
     empty: z.boolean().optional(),
     cwd: z.string().min(1).optional(),
+    /** The dock group the Pickle joins by name; the Host places it, creating the group when none has the name. */
+    group: z.string().min(1).optional(),
     notifyMainOnCompletion: z.boolean(),
     notifyMacOSOnCompletion: z.boolean(),
   }),
   EventBaseSchema.extend({
     type: z.literal("pickleBridgeRequested"),
     requestId: z.string().min(1),
-    operation: z.enum(["manageGroups", "notifyMainOfPickleCompletion"]),
+    operation: z.enum(["notifyMainOfPickleCompletion"]),
     sessionId: z.string().optional(),
     text: z.string().optional(),
     prompt: z.string().optional(),
@@ -1177,9 +1178,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     kind: z.enum(["submitMain", "createPickle"]),
     contextId: z.string().min(1),
     sessionId: z.string().min(1).optional(),
-    group: z.string().min(1).optional(),
   }),
-  EventBaseSchema.extend({ type: z.literal("dockGroupsRequested"), requestId: z.string().min(1) }),
   EventBaseSchema.extend({ type: z.literal("dockGroupsSnapshot"), groups: z.array(DockGroupSchema) }),
   ...settingsEventSchemas,
   ...coreSettingsEventSchemas,

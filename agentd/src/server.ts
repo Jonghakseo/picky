@@ -129,9 +129,6 @@ const EXTERNAL_ENTRY_TIMEOUT_MS = 10_000;
 export const APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE = "Picky app push-to-talk control unavailable";
 const APP_PUSH_TO_TALK_CONTROL_TIMEOUT = "Picky app push-to-talk control timed out";
 const PUSH_TO_TALK_CONTROL_TIMEOUT_MS = 2_000;
-export const APP_DOCK_GROUPS_UNAVAILABLE = "Picky app dock groups unavailable";
-const APP_DOCK_GROUPS_TIMEOUT = "Picky app dock groups request timed out";
-const DOCK_GROUPS_TIMEOUT_MS = 4_000;
 /** The error code a failed command reaches the client with: the error's own for the typed failures, `bad_message` for anything else. */
 function protocolErrorCode(error: unknown): string {
   const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof PiModelScopeConflictError
@@ -160,7 +157,6 @@ export class AgentdServer {
   private readonly afterReply = new Map<string, () => void>();
   private pendingExternalEntries = new Map<string, ExternalEntryPending>();
   private pendingPushToTalkControls = new Map<string, PushToTalkControlPending>();
-  private pendingDockGroupsRequests = new Map<string, DockGroupsPending>();
   private readonly settingsControl: SettingsControlBroker;
   private readonly coreSettings?: CoreSettingsService;
   private readonly debugControl: DebugControlBroker;
@@ -331,6 +327,7 @@ export class AgentdServer {
         ...(request.instructions ? { instructions: request.instructions } : {}),
         ...(request.empty ? { empty: true } : {}),
         ...(request.cwd ? { cwd: request.cwd } : {}),
+        ...(request.group ? { group: request.group } : {}),
         notifyMainOnCompletion,
         notifyMacOSOnCompletion,
       });
@@ -379,7 +376,7 @@ export class AgentdServer {
    * A Pickle a client asked the primary to create (`createPickleFromExternal`, an unnamed `createEmptyPickleSession` or
    * `createPickleFromHandoff`): the Host creates it in a child.
    */
-  private async createPickleThroughHost(context: PickyContextPacket, fields: { title?: string; instructions?: string; empty?: true; cwd?: string; notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean }): Promise<PickleCreationResult> {
+  private async createPickleThroughHost(context: PickyContextPacket, fields: { title?: string; instructions?: string; empty?: true; cwd?: string; group?: string; notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean }): Promise<PickleCreationResult> {
     const { cwd: requestedCwd, ...rest } = fields;
     const cwd = requestedCwd ?? context.cwd ?? this.options.defaultCwd?.();
     return this.requestPickleCreation({ context, ...rest, ...(cwd ? { cwd } : {}) });
@@ -412,11 +409,6 @@ export class AgentdServer {
       pending.reject(new Error(APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE));
     }
     this.pendingPushToTalkControls.clear();
-    for (const pending of this.pendingDockGroupsRequests.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error(APP_DOCK_GROUPS_UNAVAILABLE));
-    }
-    this.pendingDockGroupsRequests.clear();
     this.settingsControl.rejectAll();
     this.debugControl.rejectAll();
     for (const client of this.clients) client.close();
@@ -509,14 +501,6 @@ export class AgentdServer {
           clearTimeout(pending.timer);
           pending.reject(new Error(APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE));
           this.pendingPushToTalkControls.delete(requestId);
-        }
-      }
-      if (lostCapabilities?.has("externalEntry")) {
-        for (const [requestId, pending] of this.pendingDockGroupsRequests) {
-          if (pending.app !== ws) continue;
-          clearTimeout(pending.timer);
-          pending.reject(new Error(APP_DOCK_GROUPS_UNAVAILABLE));
-          this.pendingDockGroupsRequests.delete(requestId);
         }
       }
       this.settingsControl.rejectForApp(ws);
@@ -831,22 +815,10 @@ export class AgentdServer {
       // Deleting is the owner's, and the Host's deletion path (removal frame, child stopped, layout entry dropped) follows its ack, as for `deleteSession`.
       deletePickle: (cmd) => this.options.supervisor.deleteSession(cmd.sessionId),
       awaitPickleSessionTerminal: (cmd) => awaitPickleSessionTerminal(this.options.supervisor, ws, cmd.sessionId, (session) => { this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) }); }, cmd.id),
-      listDockGroups: async () => {
-        const groups = await this.requestDockGroups();
-        this.send(ws, { type: "dockGroupsSnapshot", groups });
-      },
-      manageDockGroups: async (cmd) => {
-        const result = await this.requestPickleBridgeFromApp({
-          operation: "manageGroups",
-          groupAction: cmd.groupAction,
-          archiveMode: cmd.archiveMode,
-          ...(cmd.groupId ? { groupId: cmd.groupId } : {}),
-          ...(cmd.name ? { name: cmd.name } : {}),
-          ...(cmd.sessionIds ? { sessionIds: cmd.sessionIds } : {}),
-        });
-        this.send(ws, { type: "dockGroupsSnapshot", groups: result.groups ?? [] });
-      },
-      completeDockGroupsRequest: (cmd) => this.completePendingDockGroupsRequest(cmd),
+      // The Host answers both from its dock layout (`host/session-relay.ts`). A daemon keeps no dock: with no Host there are no groups to list
+      // and none to change.
+      listDockGroups: () => { this.send(ws, { type: "dockGroupsSnapshot", groups: [] }); },
+      manageDockGroups: () => { throw new Error("Pickle groups are changed through the Host, which keeps the dock"); },
       controlPushToTalkFromExternal: async (cmd) => {
         await this.requestPushToTalkControl(cmd.action);
         this.send(ws, { type: "pushToTalkControlAck", commandId: cmd.id, action: cmd.action });
@@ -1046,21 +1018,6 @@ export class AgentdServer {
   }
 
   /**
-   * Tells the app a Pickle the daemon created for the main agent belongs in a dock group. The app
-   * already places externally created Pickles this way; a missing app only leaves it ungrouped.
-   */
-  announceMainPickleGroup(sessionId: string, contextId: string, group: string): void {
-    this.broadcastToCapability("externalEntry", {
-      type: "externalEntryAccepted",
-      commandId: `main-pickle-${randomUUID()}`,
-      kind: "createPickle",
-      sessionId,
-      contextId,
-      group,
-    });
-  }
-
-  /**
    * Enqueue an external CLI submission onto the FIFO chain. Returns immediately;
    * the actual processing (context capture round-trip + supervisor call + ack) runs
    * inside `processExternalEntry` whenever the chain reaches this entry.
@@ -1144,14 +1101,13 @@ export class AgentdServer {
       } else {
         // The Host creates the Pickle in a child daemon, with the notification defaults the primary reads from its core settings and the
         // model and thinking level the Host reads from the same settings for the child.
-        const session = await this.createPickleThroughHost(finalContext, { title: payload.title!, instructions: payload.instructions!, ...(payload.cwd ? { cwd: payload.cwd } : {}) });
+        const session = await this.createPickleThroughHost(finalContext, { title: payload.title!, instructions: payload.instructions!, ...(payload.cwd ? { cwd: payload.cwd } : {}), ...(payload.group ? { group: payload.group } : {}) });
         this.broadcastToCapability("externalEntry", {
           type: "externalEntryAccepted",
           commandId,
           kind,
           sessionId: session.sessionId,
           contextId: finalContext.id,
-          ...(payload.group ? { group: payload.group } : {}),
         });
         this.send(ws, {
           type: "externalEntryAck",
@@ -1253,34 +1209,6 @@ export class AgentdServer {
       this.pendingPushToTalkControls.set(requestId, { resolve, reject, timer });
       this.send(app, { type: "pushToTalkControlRequested", requestId, action });
     });
-  }
-
-  private requestDockGroups(timeoutMs = DOCK_GROUPS_TIMEOUT_MS): Promise<DockGroup[]> {
-    const app = this.firstClientWithCapability("externalEntry");
-    if (!app) return Promise.reject(new Error(APP_DOCK_GROUPS_UNAVAILABLE));
-    const requestId = `dock-groups-${randomUUID()}`;
-    return new Promise<DockGroup[]>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const pending = this.pendingDockGroupsRequests.get(requestId);
-        if (!pending) return;
-        this.pendingDockGroupsRequests.delete(requestId);
-        pending.reject(new Error(APP_DOCK_GROUPS_TIMEOUT));
-      }, timeoutMs);
-      this.pendingDockGroupsRequests.set(requestId, { resolve, reject, timer, app });
-      this.send(app, { type: "dockGroupsRequested", requestId });
-    });
-  }
-
-  private completePendingDockGroupsRequest(command: Extract<ReturnType<typeof parseCommand>, { type: "completeDockGroupsRequest" }>): void {
-    const pending = this.pendingDockGroupsRequests.get(command.requestId);
-    if (!pending) throw new Error(`Unknown dock groups request: ${command.requestId}`);
-    this.pendingDockGroupsRequests.delete(command.requestId);
-    clearTimeout(pending.timer);
-    if (command.errorMessage) {
-      pending.reject(new Error(command.errorMessage));
-      return;
-    }
-    pending.resolve(command.groups ?? []);
   }
 
   private completePendingPushToTalkControl(command: Extract<ReturnType<typeof parseCommand>, { type: "completePushToTalkControlRequest" }>): void {
@@ -1398,13 +1326,6 @@ interface PushToTalkControlPending {
   resolve: () => void;
   reject: (error: Error) => void;
   timer: NodeJS.Timeout;
-}
-
-interface DockGroupsPending {
-  resolve: (groups: DockGroup[]) => void;
-  reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
-  app: WebSocket;
 }
 
 function buildNeutralCliContext(payload: { cwd?: string; transcript?: string }): PickyContextPacket {

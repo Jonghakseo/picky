@@ -27,6 +27,8 @@ export interface CliArchiveOwner {
  */
 export async function archivePickleForCli(owner: CliArchiveOwner, sessionId: string, archived: boolean, mode: ArchiveMode | undefined, requestId: string): Promise<PickyAgentSession> {
   const session = owner.get(sessionId);
+  // Already in the state asked for: nothing to do, and an archive must not move `archivedAt` (the retention clock) or ask for a choice.
+  if (session && (session.archived === true) === archived) return session;
   if (archived && session && isAsyncTracked(session)) await requireChoiceAndCoverage(owner, sessionId, mode);
   for (let attempt = 1; ; attempt += 1) {
     try {

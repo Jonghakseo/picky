@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { commandClass, HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
-import type { DockLayoutClient, DockLayoutService } from "./dock-layout-service.js";
+import { CliGroupError, type CliGroupRequest, type CreationPlacement, type DockLayoutClient, type DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
 import { PICKLE_FOLDERS_CAPABILITY, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
@@ -78,6 +78,11 @@ const WAIT_ANSWER_EVENT = "pickleSessionUpdated";
 const LIST_PICKLES_COMMAND = "listPickles";
 const LIST_OWNED_COMMAND = "listOwnedSessions";
 const WHOAMI_COMMAND = "whoami";
+/** `picky pickle-group-*`: the Host's dock layout answers them, and archives each member through its owner. */
+const LIST_GROUPS_COMMAND = "listDockGroups";
+const MANAGE_GROUPS_COMMAND = "manageDockGroups";
+/** A member's archive can stop work and wait for the owner's cleanup, so the Host allows what the owner needs (the CLI's own wait is its call). */
+const GROUP_MEMBER_ARCHIVE_MS = 120_000;
 const IDENTITY_EVENT = "cliIdentity";
 export const LIST_UNAVAILABLE_CODE = "pickleListUnavailable";
 /** The error code of a lease command a client sent: only the Host moves a session's write lease. */
@@ -217,6 +222,17 @@ function isRecord(value: unknown): value is Frame {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The fields of a `manageDockGroups` frame the layout needs. */
+function groupRequest(frame: Frame): CliGroupRequest {
+  return {
+    groupAction: frame.groupAction as CliGroupRequest["groupAction"],
+    ...(typeof frame.groupId === "string" ? { groupId: frame.groupId } : {}),
+    ...(typeof frame.name === "string" ? { name: frame.name } : {}),
+    ...(Array.isArray(frame.sessionIds) ? { sessionIds: frame.sessionIds.filter((id): id is string => typeof id === "string") } : {}),
+    ...(frame.archiveMode === "continue" || frame.archiveMode === "stopThenArchive" ? { archiveMode: frame.archiveMode } : {}),
+  };
+}
+
 function hostEvent(body: Frame): string {
   return JSON.stringify({ id: `event-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, timestamp: new Date().toISOString(), ...body });
 }
@@ -302,7 +318,10 @@ export class SessionRelay {
     for (const item of dropped) {
       if (item.kind !== "childStarting" || commandClass(item.frame) !== "creation") continue;
       const sessionId = commandSessionId(item.frame);
-      if (sessionId !== undefined) this.options.topology.commandHoldExpired(sessionId);
+      if (sessionId !== undefined) {
+        this.options.topology.commandHoldExpired(sessionId);
+        this.options.dockLayout?.cancelNewSessionPlacement(sessionId);
+      }
     }
     if (this.fanout?.timer) clearTimeout(this.fanout.timer);
     this.failInternalRequests(() => true, "The connection closed.");
@@ -410,6 +429,11 @@ export class SessionRelay {
       void this.answerListPickles(frame);
       return;
     }
+    if (frame.type === LIST_GROUPS_COMMAND || frame.type === MANAGE_GROUPS_COMMAND) {
+      void this.answerGroups(frame);
+      return;
+    }
+    if (commandClass(frame) === "creation" && this.placeCreationInDock(frame, text)) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
   }
@@ -446,6 +470,8 @@ export class SessionRelay {
       return;
     }
     if (route.kind === "fail") {
+      const sessionId = commandClass(item.frame) === "creation" ? commandSessionId(item.frame) : undefined;
+      if (sessionId !== undefined) this.options.dockLayout?.cancelNewSessionPlacement(sessionId);
       this.sendError(typeof item.frame.id === "string" ? item.frame.id : undefined, route.code, route.message);
       return;
     }
@@ -554,6 +580,7 @@ export class SessionRelay {
     if (item.kind === "childStarting") {
       const sessionId = commandSessionId(item.frame);
       if (sessionId !== undefined) this.options.topology.commandHoldExpired(sessionId);
+      if (sessionId !== undefined && commandClass(item.frame) === "creation") this.options.dockLayout?.cancelNewSessionPlacement(sessionId);
     }
     const { code, message } = HOLD_ERRORS[item.kind];
     this.sendError(typeof item.frame.id === "string" ? item.frame.id : undefined, code, message);
@@ -1025,7 +1052,10 @@ export class SessionRelay {
     const creation = this.pendingCreations.get(frame.commandId);
     if (!creation || creation.daemon !== entry.link.daemon) return;
     this.pendingCreations.delete(frame.commandId);
-    if (frame.type === "error" && !this.stopped) this.options.topology.noteCreationFailed(creation.sessionId);
+    if (frame.type === "error" && !this.stopped) {
+      this.options.topology.noteCreationFailed(creation.sessionId);
+      this.options.dockLayout?.cancelNewSessionPlacement(creation.sessionId);
+    }
   }
 
   private noteProjected(sessionId: string): void {
@@ -1208,6 +1238,63 @@ export class SessionRelay {
     }
     const group = memberships[0];
     this.sendToClient(JSON.stringify({ ...frame, identity: { ...frame.identity, group: group ? { id: group.id, name: group.name } : null } }));
+    return true;
+  }
+
+  // MARK: Dock groups and creation placement
+
+  /** `listDockGroups` and `manageDockGroups`: answered from the Host's layout, to this client alone, as a `dockGroupsSnapshot` and then the ack. */
+  private async answerGroups(frame: Frame): Promise<void> {
+    const commandId = typeof frame.id === "string" ? frame.id : undefined;
+    const layout = this.options.dockLayout;
+    try {
+      if (!layout) throw new CliGroupError("The Pickle dock is not available from this connection.");
+      const groups = frame.type === LIST_GROUPS_COMMAND ? layout.cliGroups() : await layout.manageGroups(groupRequest(frame), (sessionId, mode) => this.archiveMemberThroughOwner(sessionId, mode));
+      if (this.stopped) return;
+      this.sendToClient(hostEvent({ type: "dockGroupsSnapshot", groups }));
+      if (commandId) this.sendToClient(hostEvent({ type: "ack", commandId }));
+    } catch (error) {
+      if (!this.stopped) this.sendError(commandId, "bad_message", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** One member of `archiveGroup`, archived the way `picky pickle-archive` archives it: by the daemon that holds the Pickle, which says why when it cannot. */
+  private async archiveMemberThroughOwner(sessionId: string, mode: "continue" | "stopThenArchive" | undefined): Promise<void> {
+    await this.requestOwner(sessionId, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) }, GROUP_MEMBER_ARCHIVE_MS);
+  }
+
+  /**
+   * Sends a command of the Host's own to the daemon that holds the session, waiting while a handover moves its lease, and resolves
+   * with the daemon's answer. It starts no child: only `record` commands go through here.
+   */
+  private async requestOwner(sessionId: string, body: Frame, timeoutMs: number): Promise<Frame> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const route = this.resolveRoute({ id: "host-owner-request", ...body }, true);
+      if (route.kind === "send") return await this.requestDaemon(route.entry, body, Math.max(deadline - Date.now(), 1));
+      if (route.kind === "fail") throw new Error(route.message);
+      if (this.stopped || Date.now() >= deadline) throw new Error(HOLD_ERRORS[route.kind === "wait" ? route.hold : "ownerLinkDown"].message);
+      await new Promise<void>((resolve) => { const timer = setTimeout(resolve, this.timing.listRetryMs); timer.unref?.(); });
+      if (!this.options.directory.isPresent(sessionId)) throw new Error(`Pickle session not found: ${sessionId}`);
+    }
+  }
+
+  /**
+   * A creation that names a dock group (`dockGroupId` on the command, the HUD's "new Pickle in this group") is placed in the layout
+   * first, and goes on to its child once the layout, and every client's snapshot of it, is written. Returns true when the command
+   * was taken here and will be placed afterwards.
+   */
+  private placeCreationInDock(frame: Frame, text: string): boolean {
+    const layout = this.options.dockLayout;
+    const sessionId = commandSessionId(frame);
+    const groupId = typeof frame.dockGroupId === "string" && frame.dockGroupId !== "" ? frame.dockGroupId : undefined;
+    if (!layout || sessionId === undefined || groupId === undefined) return false;
+    const placement: CreationPlacement = { groupId };
+    const item: HeldCommand = { frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" };
+    void layout.placeNewSession(sessionId, placement).then(() => {
+      if (this.stopped) layout.cancelNewSessionPlacement(sessionId);
+      else this.place(item, true);
+    });
     return true;
   }
 

@@ -24,6 +24,8 @@ export interface PickleCreatorOptions {
   connector: UpstreamConnector;
   /** Resolves once every connection that keeps a projection view has been sent a frame for the session, or after the bound. */
   awaitProjected: (sessionId: string, timeoutMs: number) => Promise<void>;
+  /** The dock: where a Pickle that names a group is placed, before its child exists, and what undoes that when the creation fails. */
+  dock?: { place(sessionId: string, groupName: string): Promise<void>; cancel(sessionId: string): void };
   mintSessionId?: () => string;
   commandTimeoutMs?: number;
   projectionWaitMs?: number;
@@ -47,13 +49,16 @@ export class PickleCreator {
     const commandId = `host-create-${randomUUID()}`;
     // Before a child exists: a request that cannot become a command starts nothing.
     const text = JSON.stringify(this.command(commandId, sessionId, request));
-    const started = await this.options.lifecycle.createForHost(sessionId, request.cwd);
+    // The layout has the Pickle in its group, and every client its snapshot, before the child can report a first frame.
+    await this.placeInDock(sessionId, request);
+    const started = await this.startChild(sessionId, request);
     let session: PickyAgentSession | undefined;
     try {
       session = await this.sendCreation(sessionId, started.generation, commandId, text);
     } catch (error) {
       // A child that never had the session is stopped, and the primary removes the home it may have made.
       this.options.lifecycle.noteCreationFailed(sessionId);
+      if (request.group) this.options.dock?.cancel(sessionId);
       this.options.log?.("pickle creation failed", { sessionId, error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
@@ -65,6 +70,20 @@ export class PickleCreator {
       ...(session?.cwd ?? request.cwd ? { cwd: (session?.cwd ?? request.cwd) as string } : {}),
       ...(session ? { session } : {}),
     };
+  }
+
+  private async placeInDock(sessionId: string, request: CreationCommandRequest): Promise<void> {
+    if (request.group) await this.options.dock?.place(sessionId, request.group);
+  }
+
+  /** Starts the session's child; a start that fails takes the Pickle back out of its group. */
+  private async startChild(sessionId: string, request: CreationCommandRequest): Promise<{ generation: number; port: number }> {
+    try {
+      return await this.options.lifecycle.createForHost(sessionId, request.cwd);
+    } catch (error) {
+      if (request.group) this.options.dock?.cancel(sessionId);
+      throw error;
+    }
   }
 
   /** The command a client would send the child: it names the session, which a child accepts only for its own. */

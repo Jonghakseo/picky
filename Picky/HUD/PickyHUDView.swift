@@ -738,19 +738,13 @@ struct PickyHUDView: View {
     private func startEmptyPickle(cwd: String, targetGroupID: String?) {
         Task {
             do {
-                let sessionID = try await viewModel.createEmptyPickleSession(cwd: cwd)
-                await MainActor.run {
-                    if let targetGroupID = PickyHUDWorkingFolderTargetPolicy.resolvedGroupID(
-                        targetGroupID,
-                        in: dockState.snapshot.dockLayout
-                    ) {
-                        viewModel.assignSessionToDockGroup(
-                            sessionID: sessionID,
-                            groupID: targetGroupID
-                        )
-                    }
-                    requestManualAutoOpen(sessionID: sessionID)
+                // The Host places the Pickle in the group before it exists, so it is drawn there from its first frame. A group
+                // the user removed while the folder picker was open is not offered.
+                let groupID = await MainActor.run {
+                    PickyHUDWorkingFolderTargetPolicy.resolvedGroupID(targetGroupID, in: dockState.snapshot.dockLayout)
                 }
+                let sessionID = try await viewModel.createEmptyPickleSession(cwd: cwd, dockGroupID: groupID)
+                await MainActor.run { requestManualAutoOpen(sessionID: sessionID) }
             } catch {
                 // Keep the currently-open card untouched when creation fails. Report here,
                 // not in the view model: Hub Quick Start and remote callers show their own errors.

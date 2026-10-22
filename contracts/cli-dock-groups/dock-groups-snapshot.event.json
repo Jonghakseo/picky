@@ -1,0 +1,9 @@
+{
+  "id": "event-dock-groups-snapshot-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-22T10:00:00.000Z",
+  "type": "dockGroupsSnapshot",
+  "groups": [
+    { "id": "research", "name": "Research", "color": 6, "memberSessionIds": ["pickle-1", "pickle-2"], "collapsed": false }
+  ]
+}

@@ -16,6 +16,8 @@ export interface PickleCreationRequest {
   /** Create a blank Pickle that waits for the user's first message instead of starting work. */
   empty?: true;
   cwd?: string;
+  /** The dock group the Pickle joins, by name, created when no group has it (`picky pickle-create --group`, the main agent's `group`). The Host places it. */
+  group?: string;
   /** When a client chose them for this Pickle; otherwise the primary reads the new-Pickle defaults from its core settings. */
   notifyMainOnCompletion?: boolean;
   notifyMacOSOnCompletion?: boolean;
@@ -30,7 +32,6 @@ export interface PickleCreationResult {
 }
 
 export type AppPickleBridgeRequest =
-  | { operation: "manageGroups"; groupAction: "list" | "create" | "addMembers" | "removeMembers" | "removeGroup" | "archiveGroup"; groupId?: string; name?: string; sessionIds?: string[]; archiveMode?: "continue" | "stopThenArchive" }
   | ({
     operation: "notifyMainOfPickleCompletion";
     status?: "completed" | "failed" | "cancelled" | "queued" | "running" | "waiting_for_input" | "blocked";

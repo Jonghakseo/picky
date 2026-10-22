@@ -275,6 +275,7 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "getPickySettings",
   "setPickySettings",
   "listDockGroups",
+  "manageDockGroups",
   // The remote gateway's work panel; the HUD reads Git state in Swift.
   "getSessionGitSummary",
   // Host-only lease commands: the Host moves a child session's write lease on its own connection to the primary (step 2c-2b-2).
@@ -1081,7 +1082,7 @@ function checkFileSizeRatchet() {
     ["Picky/Interaction/PickyInteractionReducer.swift", 1370],
     ["Picky/Hub/Settings/CompanionPanelSettingsView.swift", 1790],
     ["Picky/Overlay/BlueCursorView.swift", 1700],
-    ["Picky/Protocol/PickyAgentProtocol.swift", 1260],
+    ["Picky/Protocol/PickyAgentProtocol.swift", 1253],
     ["agentd/src/session-supervisor.ts", 1990],
     // `agentd/src/runtime/pi-sdk-runtime.ts` kept a 1539 pin until its adapters
     // moved out; at 301 lines it is back under the plain threshold, so the
@@ -1120,12 +1121,12 @@ function swiftTypeGroupStem(relativePath) {
 
 const SWIFT_TYPE_GROUP_RATCHET = new Map([
   ["CompanionManager", 3817],
-  ["PickySessionViewModel", 2722],
+  ["PickySessionViewModel", 2667],
   ["PickyHUDOverlayManager", 2442],
   ["PickyHUDDockRailView", 1553],
   // Already under the 1500 group threshold. The pin stays so the group cannot
   // drift back up to it.
-  ["PickyAgentClientRouter", 795],
+  ["PickyAgentClientRouter", 764],
 ]);
 
 function swiftExtensionBlockLineCount(source, stem) {

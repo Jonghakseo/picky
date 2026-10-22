@@ -305,6 +305,18 @@ struct PickySessionViewModelTests {
         #expect(command.context?.warnings == ["manualPickle=true"])
     }
 
+    /// The group is part of the creation command, so the Host can place the Pickle before it exists; the app sends nothing else about it.
+    @Test func createEmptyPickleSessionNamesTheDockGroupItJoinsInTheCreationCommand() async throws {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+
+        _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project", dockGroupID: "group-7")
+        _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
+
+        #expect(client.sentCommands.map(\.dockGroupId) == ["group-7", nil])
+        #expect(client.sentCommands.map(\.type) == [.createEmptyPickleSession, .createEmptyPickleSession])
+    }
+
     @Test func createEmptyPickleSessionSnapshotsBothCompletionDefaults() async throws {
         let client = FakePickyAgentClient()
         let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(
@@ -3867,7 +3879,7 @@ struct PickySessionViewModelTests {
         #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "b"])
     }
 
-    @MainActor @Test func withoutAConnectionADropGoesBackAndTheCLIGetsTheUnavailableError() async throws {
+    @MainActor @Test func withoutAConnectionADropGoesBack() async throws {
         let h = makeDockHarness(hostLayout: entries("a", "b"))
         h.host.connect()
         h.host.disconnect()
@@ -3875,9 +3887,6 @@ struct PickySessionViewModelTests {
         try await Task.sleep(for: .milliseconds(30))
         #expect(h.host.commands.isEmpty)
         #expect(h.viewModel.dockState.snapshot.dockLayout.testShape == ["a", "b"])
-        await #expect(throws: PickyDockGroupManagementError.layoutUnavailable) {
-            _ = try await h.viewModel.manageDockGroups(.init(action: .create, groupId: nil, name: "Work", sessionIds: []))
-        }
     }
 
     // MARK: A drop stays on screen until the Host answers
@@ -4069,64 +4078,8 @@ struct PickySessionViewModelTests {
 
     // MARK: Pickles waiting for their group
 
-    @MainActor @Test func aPickleCreatedIntoAGroupIsDrawnInItAndNeverAtTheBottomFirst() async throws {
-        let h = makeDockHarness(hostLayout: PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b"], isCollapsed: false))]))
-        h.host.reply = { command in
-            command.type == .addDockGroupMembers
-                ? .layout(PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b", "c"], isCollapsed: false))]))
-                : .silence
-        }
-        h.host.connect()
-        seedSessions([("a", "A", "2026-05-01T00:00:00.000Z"), ("b", "B", "2026-05-01T00:00:10.000Z")], into: h.viewModel)
 
-        let published = try await dockLayoutsPublished(by: h.viewModel) {
-            // The creation call returns the id before the Host has heard of the Pickle.
-            h.viewModel.assignSessionToDockGroup(sessionID: "c", groupID: "g")
-            seedSessions([("c", "C", "2026-05-01T00:00:20.000Z")], into: h.viewModel)
-            #expect(h.host.commands.isEmpty)
-            // The Host appends the new Pickle at the bottom; that snapshot is the only trigger.
-            h.host.publish(PickyDockLayout(entries: [.session(id: "a"), .group(PickyDockGroup(id: "g", name: "G", memberSessionIDs: ["b"], isCollapsed: false)), .session(id: "c")]))
-            try await wait { h.viewModel.dockLayout.group(withID: "g")?.memberSessionIDs == ["b", "c"] }
-        }
 
-        let add = try #require(h.host.commands(ofType: .addDockGroupMembers).first)
-        #expect(add.groupId == "g")
-        #expect(add.sessionIds == ["c"])
-        for layout in published where layout.contains(where: { $0.contains("c") }) {
-            #expect(layout.contains("g[b,c]"), "a published dock showed the Pickle outside its group: \(published)")
-        }
-        #expect(h.viewModel.dockLayout.testShape == ["a", "g[b,c]"])
-    }
-
-    @MainActor @Test func aPickleAssignedToAGroupByNameJoinsTheExistingGroupAndCreatesOneOnlyOnce() async throws {
-        let h = makeDockHarness(hostLayout: PickyDockLayout(entries: [.group(PickyDockGroup(id: "g", name: "Research", memberSessionIDs: [], isCollapsed: false)), .session(id: "x"), .session(id: "y")]))
-        h.host.connect()
-        h.viewModel.assignSessionToDockGroup(sessionID: "x", groupName: " research ")
-        try await wait { h.host.commands.count == 1 }
-        #expect(h.host.commands.first?.type == .addDockGroupMembers)
-        #expect(h.host.commands.first?.groupId == "g")
-
-        // Two Pickles for a group that does not exist: one create, and the second joins the group being created.
-        h.viewModel.assignSessionToDockGroup(sessionID: "y", groupName: "Fresh")
-        h.host.publish(PickyDockLayout(entries: [.group(PickyDockGroup(id: "g", name: "Research", memberSessionIDs: ["x"], isCollapsed: false)), .session(id: "y"), .session(id: "z")]))
-        h.viewModel.assignSessionToDockGroup(sessionID: "z", groupName: "fresh")
-        try await wait { h.host.commands.count == 3 }
-        let creates = h.host.commands(ofType: .createDockGroup)
-        #expect(creates.count == 1)
-        #expect(creates.first?.memberSessionIds == ["y"])
-        let join = try #require(h.host.commands.last)
-        #expect(join.type == .addDockGroupMembers)
-        #expect(join.groupId == creates.first?.groupId)
-    }
-
-    @MainActor @Test func aGroupThatWasDeletedMeanwhileLeavesThePickleAtTheTopLevel() async throws {
-        let h = makeDockHarness(hostLayout: entries("a"))
-        h.host.connect()
-        h.viewModel.assignSessionToDockGroup(sessionID: "a", groupID: "deleted-group")
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(h.host.commands.isEmpty)
-        #expect(h.viewModel.dockCoordinator.pendingAssignments.isEmpty)
-    }
 
 
     @MainActor @Test func copyTerminalResumeCommandUsesCapturedPiSessionFileAndCwd() {

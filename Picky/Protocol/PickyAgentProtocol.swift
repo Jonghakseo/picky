@@ -62,7 +62,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var capabilities: [String]?
     var profile: PickyClientProfile?
     var sessions: [PickyAgentSession]?
-    var groups: [PickyDockGroupPayload]?
     var session: PickyAgentSession?
     var delivered: Bool?
     var prompt: String?
@@ -98,9 +97,10 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var taskId: String?, decisionId: String?, choice: PickyMainDelegationChoice?
     /// `setMainTaskModelPresets` payload; `removeAlarm` / `snoozeAlarm` target and length (PickyAlarmProtocol.swift).
     var taskModelPresets: PickyMainTaskModelPresets?, alarmId: String?, minutes: Int?
-    var groupAction: PickyDockGroupManagementAction?
     var pickleAction: PickyPickleCLIAction?
     var groupId: String?
+    /// `createEmptyPickleSession`: the dock group the new Pickle joins; the Host places it before the Pickle exists.
+    var dockGroupId: String?
     var name: String?
     var sessionIds: [String]?
     var entryId: String?
@@ -171,7 +171,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
         capabilities: [String]? = nil,
         profile: PickyClientProfile? = nil,
         sessions: [PickyAgentSession]? = nil,
-        groups: [PickyDockGroupPayload]? = nil,
         session: PickyAgentSession? = nil,
         delivered: Bool? = nil,
         prompt: String? = nil,
@@ -195,9 +194,9 @@ struct PickyCommandEnvelope: Codable, Equatable {
         disabledBuiltinTools: [String]? = nil,
         sources: [String]? = nil,
         action: PickyCommandAction? = nil,
-        groupAction: PickyDockGroupManagementAction? = nil,
         pickleAction: PickyPickleCLIAction? = nil,
         groupId: String? = nil,
+        dockGroupId: String? = nil,
         name: String? = nil,
         sessionIds: [String]? = nil,
         entryId: String? = nil,
@@ -255,7 +254,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.capabilities = capabilities
         self.profile = profile
         self.sessions = sessions
-        self.groups = groups
         self.session = session
         self.delivered = delivered
         self.prompt = prompt
@@ -277,9 +275,9 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.delayMs = delayMs
         self.baselinePiMessageId = baselinePiMessageId
         self.action = action
-        self.groupAction = groupAction
         self.pickleAction = pickleAction
         self.groupId = groupId
+        self.dockGroupId = dockGroupId
         self.name = name
         self.sessionIds = sessionIds
         self.entryId = entryId
@@ -328,7 +326,6 @@ enum PickyCommandType: String, Codable, Equatable {
     case registerAppCapabilities
     case completePickleBridgeRequest
     case completeExternalEntryRequest
-    case completeDockGroupsRequest
     case createPickleFromMain
     case listPickles
     case getPickle
@@ -336,7 +333,6 @@ enum PickyCommandType: String, Codable, Equatable {
     case setPickleArchived
     case setPickleNotifications
     case deletePickle
-    case manageDockGroups
     case controlPushToTalkFromExternal
     case completePushToTalkControlRequest
     case completePickySettingsRequest
@@ -509,7 +505,6 @@ enum PickyEvent: Equatable {
     case pickleBridgeRequested(PickyPickleBridgeRequest)
     case externalEntryRequested(PickyExternalEntryRequest)
     case externalEntryAccepted(PickyExternalEntryAcceptedEvent)
-    case dockGroupsRequested(requestId: String)
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
     case pickySettingsRequested(PickySettingsRequest)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
@@ -699,7 +694,6 @@ enum PickyEvent: Equatable {
             return .externalEntryRequested(try PickyExternalEntryRequest(from: decoder))
         case "externalEntryAccepted":
             return .externalEntryAccepted(try PickyExternalEntryAcceptedEvent(from: decoder))
-        case "dockGroupsRequested": return .dockGroupsRequested(requestId: try PickyDockGroupsRequestedPayload(from: decoder).requestId)
         case "pushToTalkControlRequested":
             return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
         case "pickySettingsRequested":
@@ -841,7 +835,6 @@ struct PickyExternalEntryAcceptedEvent: Decodable, Equatable {
     let kind: PickyExternalEntryKind
     let contextId: String
     let sessionId: String?
-    let group: String?
 }
 
 enum PickyPushToTalkControlAction: String, Codable, Equatable {

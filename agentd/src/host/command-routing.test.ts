@@ -54,7 +54,6 @@ const NESTED_SESSION_IDS_NOT_ROUTING: Array<{ type: string; prefix: string; why:
   { type: "validateCliCaller", prefix: "callerContext.piSessionId", why: "the Pi session the binding was bound to, compared with the binding itself; the daemon is picked by callerContext.sessionId" },
   { type: "renamePickle", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "renameSession", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
-  { type: "completeDockGroupsRequest", prefix: "groups[].", why: "reply payload to a primary request, routed by requestId" },
   { type: "completePickleBridgeRequest", prefix: "sessions[].", why: "reply payload to a primary request, routed by requestId" },
   { type: "completePickleBridgeRequest", prefix: "session.", why: "reply payload to a primary request, routed by requestId" },
   { type: "completePickleBridgeRequest", prefix: "groups[].", why: "reply payload to a primary request, routed by requestId" },

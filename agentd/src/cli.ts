@@ -144,6 +144,8 @@ Examples:
   $ picky settings-list
   $ picky settings-set hud.dockVisible toggle
   $ picky settings-set cursor.visible off
+  $ picky mcp-list
+  $ picky mcp-add sentry '{"url":"https://mcp.sentry.dev/mcp"}'
 
 Environment:
   PICKY_APP_SUPPORT_DIR   Override the directory containing agentd-connection.json
@@ -691,6 +693,52 @@ program
   });
 
 program
+  .command("mcp-list")
+  .description("List the MCP servers in Pi's global mcp.json with their connection state. Connecting to every server can take a while.")
+  .option("--json", "Emit the raw listing JSON to stdout")
+  .action(async (options: SharedOptions) => {
+    await runWithErrorHandling(async () => {
+      const connection = await loadCliConnection();
+      const event = await sendCommand(connection, { type: "listMcpServers" }, {
+        timeoutMs: 120_000,
+        matchEvent: (candidate, id) => candidate.type === "mcpServerList" && candidate.commandId === id ? candidate : null,
+      });
+      if (!event.ok) throw new PickyCliServerError("mcp_list_failed", event.errorMessage ?? "Could not list MCP servers");
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify({ configPath: event.configPath, servers: event.servers, configErrors: event.configErrors }, null, 2)}\n`);
+        return;
+      }
+      process.stdout.write(formatMcpServerList(event));
+    });
+  });
+
+program
+  .command("mcp-add <name> <config-json>")
+  .description("Add one MCP server to Pi's global mcp.json. <config-json> is the server's own entry, such as {\"url\":\"https://...\"} or {\"command\":\"npx\",\"args\":[...]}. Running Picky sessions pick it up automatically.")
+  .addOption(new Option("--scope <scope>", "Who may use the server: all (the main agent and every Pickle) or main (the main agent only)").choices(["all", "main"]).default("all"))
+  .option("--json", "Emit the raw result JSON to stdout")
+  .addHelpText("after", `
+Examples:
+  $ picky mcp-add sentry '{"url":"https://mcp.sentry.dev/mcp"}'
+  $ picky mcp-add context7 '{"command":"npx","args":["-y","@upstash/context7-mcp"]}'
+  $ picky mcp-add notes '{"url":"https://notes.example/mcp"}' --scope main
+`)
+  .action(async (name: string, configJson: string, options: SharedOptions & { scope: "all" | "main" }) => {
+    await runWithErrorHandling(async () => {
+      const connection = await loadCliConnection();
+      const event = await sendCommand(connection, { type: "addMcpServer", name, configJson, pickyScope: options.scope }, {
+        timeoutMs: 30_000,
+        matchEvent: (candidate, id) => candidate.type === "mcpServerOperationCompleted" && candidate.requestId === id ? candidate : null,
+      });
+      if (options.json) process.stdout.write(`${JSON.stringify(event, null, 2)}\n`);
+      if (!event.ok) throw new PickyCliServerError(event.errorCode ?? "mcp_add_failed", event.errorMessage ?? `Could not add MCP server "${name}"`);
+      if (!options.json) {
+        process.stdout.write(`Added MCP server "${name}" (scope=${options.scope}). Running sessions reload it automatically; run \`picky mcp-list\` to check the connection.\n`);
+      }
+    });
+  });
+
+program
   .command("pickle-steer <session-id> <text>")
   .description("Steer an existing Pickle at its next steering point.")
   .action(async (sessionId: string, text: string) => {
@@ -1074,6 +1122,19 @@ async function resolveCwdOption(raw: string | undefined): Promise<string | undef
   const problem = await workingDirectoryProblem(cwd);
   if (problem) fail(`--cwd: ${problem}`, 66);
   return cwd;
+}
+
+type McpServerListEvent = Extract<EventEnvelope, { type: "mcpServerList" }>;
+
+function formatMcpServerList(event: McpServerListEvent): string {
+  const lines = [`# config=${event.configPath ?? "unknown"} servers=${event.servers.length}`];
+  for (const server of event.servers) {
+    const state = server.enabled ? server.state : "disabled";
+    lines.push(`${server.name}\tstate=${state}\tscope=${server.pickyScope}\ttools=${server.tools.length}\t${server.transport}`);
+    if (server.error && server.state !== "connected") lines.push(`  error: ${server.error}`);
+  }
+  for (const error of event.configErrors) lines.push(`# config error: ${error}`);
+  return `${lines.join("\n")}\n`;
 }
 
 function fail(message: string, code: number): never {

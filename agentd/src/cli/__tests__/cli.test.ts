@@ -1344,3 +1344,47 @@ describe("picky cli", () => {
     expect(result.stdout.trim()).toBe("0.1.0");
   });
 });
+
+describe("picky mcp commands", () => {
+  it("mcp-add sends the server entry with its scope and exits non-zero when the daemon rejects it", async () => {
+    server.onCommand("addMcpServer", (command, send) => {
+      const cmd = command as { id: string; name: string };
+      if (cmd.name === "sentry") {
+        send({ type: "mcpServerOperationCompleted", requestId: cmd.id, operation: "add", name: cmd.name, ok: false, errorCode: "duplicate", errorMessage: "MCP server \"sentry\" already exists" });
+      } else {
+        send({ type: "mcpServerOperationCompleted", requestId: cmd.id, operation: "add", name: cmd.name, ok: true });
+      }
+    });
+
+    const added = await runCli(["mcp-add", "context7", '{"command":"npx","args":["-y","@upstash/context7-mcp"]}', "--scope", "main"]);
+    const rejected = await runCli(["mcp-add", "sentry", '{"url":"https://mcp.sentry.dev/mcp"}']);
+
+    expect(added.code).toBe(0);
+    expect(added.stdout).toContain('Added MCP server "context7" (scope=main)');
+    expect(rejected.code).toBe(1);
+    expect(rejected.stderr).toContain("already exists");
+    expect(server.received).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "addMcpServer", name: "context7", configJson: '{"command":"npx","args":["-y","@upstash/context7-mcp"]}', pickyScope: "main" }),
+      expect.objectContaining({ type: "addMcpServer", name: "sentry", pickyScope: "all" }),
+    ]));
+  });
+
+  it("mcp-list prints each server's state and the reason a failed one did not connect", async () => {
+    server.onCommand("listMcpServers", (command, send) => {
+      send({
+        type: "mcpServerList", commandId: (command as { id: string }).id, ok: true, configPath: "/home/.pi/agent/mcp.json", configErrors: [],
+        servers: [
+          { name: "docs", pickyScope: "all", enabled: true, exposure: "codemode", transport: "https://docs.example/mcp", state: "connected", tools: ["search", "fetch"], usesOAuth: false },
+          { name: "sentry", pickyScope: "main", enabled: true, exposure: "codemode", transport: "https://mcp.sentry.dev/mcp", state: "needs-auth", tools: [], error: "Sign-in required", usesOAuth: true },
+        ],
+      });
+    });
+
+    const list = await runCli(["mcp-list"]);
+
+    expect(list.code).toBe(0);
+    expect(list.stdout).toContain("docs\tstate=connected\tscope=all\ttools=2");
+    expect(list.stdout).toContain("sentry\tstate=needs-auth\tscope=main\ttools=0");
+    expect(list.stdout).toContain("error: Sign-in required");
+  });
+});

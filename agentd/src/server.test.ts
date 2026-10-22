@@ -219,7 +219,7 @@ describe("AgentdServer", () => {
     const { ws } = await connectWithHello();
     trackEvents(ws);
 
-    ws.send(JSON.stringify({ id: "cmd-register-no-projection", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
+    ws.send(JSON.stringify({ id: "cmd-register-no-projection", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["externalEntry"] }));
     await waitForEvent(ws, "ack");
     await expect(nextEventWithin(ws, 50)).resolves.toBeUndefined();
     expect(eventBuffers.get(ws)?.filter((event) => isProjectionFrame(event))).toEqual([]);
@@ -280,7 +280,7 @@ describe("AgentdServer", () => {
       id: "cmd-reregister-without-projection",
       protocolVersion: PROTOCOL_VERSION,
       type: "registerAppCapabilities",
-      capabilities: ["pickleBridge"],
+      capabilities: ["externalEntry"],
     }));
     await expect(waitForEvent(ws, "error")).resolves.toMatchObject({
       commandId: "cmd-reregister-without-projection",
@@ -2135,41 +2135,107 @@ describe("AgentdServer", () => {
     expect(host.requests[1]).not.toHaveProperty("group");
   });
 
-  it("requests child-aware Pickle bridge operations from a capable app client", async () => {
-    const { ws } = await connectWithHello();
-    ws.send(JSON.stringify({ id: "cmd-register", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
-    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" });
-    const request = await nextEvent(ws);
-    expect(request.type).toBe("pickleBridgeRequested");
-    if (request.type !== "pickleBridgeRequested") throw new Error("expected bridge request");
-    expect(request.operation).toBe("notifyMainOfPickleCompletion");
-    expect(request.sessionId).toBe("child-pickle");
+  const COMPLETION = { sessionId: "child-pickle", prompt: "done", completionId: "child-pickle:3", title: "Child", status: "completed" as const, notifyMainOnCompletion: true, notifyMacOSOnCompletion: false };
 
-    ws.send(JSON.stringify({ id: "cmd-complete-bridge", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, delivered: true }));
+  async function connectCompletionHolder(id: string): Promise<Awaited<ReturnType<typeof connectWithHello>>> {
+    const holder = await connectWithHello();
+    trackEvents(holder.ws); // a request waiting for a holder is sent the moment this socket registers
+    holder.ws.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleCompletion"], profile: "core" }));
+    await waitForRegisteredCapability("pickleCompletion");
+    return holder;
+  }
 
-    await expect(pending).resolves.toMatchObject({ delivered: true });
+  it("hands a finished Pickle's completion to the holder of pickleCompletion and resolves once it answers", async () => {
+    const { ws } = await connectCompletionHolder("cmd-register-completion");
+    const pending = server.requestPickleCompletion(COMPLETION);
+    const request = await waitForEvent(ws, "pickleCompletionRequested");
+    if (request.type !== "pickleCompletionRequested") throw new Error("expected a completion request");
+    expect(request).toMatchObject({ sessionId: "child-pickle", completionId: "child-pickle:3", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false });
+
+    ws.send(JSON.stringify({ id: "cmd-complete", protocolVersion: PROTOCOL_VERSION, type: "completePickleCompletion", requestId: request.requestId }));
+
+    await expect(pending).resolves.toBeUndefined();
     ws.close();
   });
 
-  it("survives a protocol error on the app socket and fails the pending bridge request instead of crashing", async () => {
-    const app = await connectWithHello();
-    app.ws.send(JSON.stringify({ id: "cmd-register-bad-frame", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
+  it("fails the completion with the holder's reason when the Host could not deliver it", async () => {
+    const { ws } = await connectCompletionHolder("cmd-register-completion-refused");
+    const pending = server.requestPickleCompletion(COMPLETION);
+    const request = await waitForEvent(ws, "pickleCompletionRequested");
+    if (request.type !== "pickleCompletionRequested") throw new Error("expected a completion request");
 
-    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" });
-    const rejection = pending.then(() => { throw new Error("expected the bridge request to fail"); }, (error: Error) => error);
-    await waitForEvent(app.ws, "pickleBridgeRequested");
-    const appClosed = once(app.ws, "close");
+    ws.send(JSON.stringify({ id: "cmd-refuse", protocolVersion: PROTOCOL_VERSION, type: "completePickleCompletion", requestId: request.requestId, errorMessage: "Main runtime is not configured for Pickle completion delivery" }));
+
+    await expect(pending).rejects.toThrow("Main runtime is not configured for Pickle completion delivery");
+    ws.close();
+  });
+
+  it("holds a completion that arrives before the Host's link is connected, and sends it once the link registers", async () => {
+    const pending = server.requestPickleCompletion(COMPLETION, 5_000);
+    await sleep(50);
+
+    const { ws } = await connectCompletionHolder("cmd-register-late-completion");
+    const request = await waitForEvent(ws, "pickleCompletionRequested");
+    if (request.type !== "pickleCompletionRequested") throw new Error("expected a completion request");
+    ws.send(JSON.stringify({ id: "cmd-complete-late", protocolVersion: PROTOCOL_VERSION, type: "completePickleCompletion", requestId: request.requestId }));
+
+    await expect(pending).resolves.toBeUndefined();
+    ws.close();
+  });
+
+  it("gives up with a clear reason when the Host's link never connects within the bound", async () => {
+    await expect(server.requestPickleCompletion(COMPLETION, 100)).rejects.toThrow("The Host that routes Pickle completions is not connected");
+  });
+
+  it("sends the request again to the next holder when the Host's link drops with it in flight, so a Host that reconnects loses nothing", async () => {
+    const first = await connectCompletionHolder("cmd-register-completion-first");
+    const pending = server.requestPickleCompletion(COMPLETION, 5_000);
+    await waitForEvent(first.ws, "pickleCompletionRequested");
+    first.ws.close();
+    await sleep(20);
+
+    const second = await connectCompletionHolder("cmd-register-completion-second");
+    const request = await waitForEvent(second.ws, "pickleCompletionRequested");
+    if (request.type !== "pickleCompletionRequested") throw new Error("expected a completion request");
+    expect(request).toMatchObject({ completionId: "child-pickle:3" });
+    second.ws.send(JSON.stringify({ id: "cmd-complete-again", protocolVersion: PROTOCOL_VERSION, type: "completePickleCompletion", requestId: request.requestId }));
+
+    await expect(pending).resolves.toBeUndefined();
+    second.ws.close();
+  });
+
+  it("survives a protocol error on the holder's socket and fails the pending completion at its bound instead of crashing", async () => {
+    const holder = await connectCompletionHolder("cmd-register-bad-frame");
+    const pending = server.requestPickleCompletion(COMPLETION, 300);
+    const rejection = pending.then(() => { throw new Error("expected the completion to fail"); }, (error: Error) => error);
+    await waitForEvent(holder.ws, "pickleCompletionRequested");
+    const holderClosed = once(holder.ws, "close");
     // An unmasked client frame is a protocol violation; ws reports it through the
     // same socket "error" path as an oversized reply frame.
-    (app.ws as unknown as { _socket: Socket })._socket.write(Buffer.from([0x81, 0x00]));
+    (holder.ws as unknown as { _socket: Socket })._socket.write(Buffer.from([0x81, 0x00]));
 
-    await appClosed;
-    await expect(rejection).resolves.toMatchObject({ message: "Picky app handoff unavailable" });
+    await holderClosed;
+    await expect(rejection).resolves.toMatchObject({ message: "The Host that routes Pickle completions is not connected" });
     const next = await connectWithHello();
     expect(next.hello).toMatchObject({ type: "hello" });
     next.ws.close();
+  });
+
+  it("keeps a pending completion alive when another client disconnects, and refuses an answer from a socket that was not asked", async () => {
+    const holder = await connectCompletionHolder("cmd-register-completion-primary");
+    const other = await connectWithHello();
+
+    const pending = server.requestPickleCompletion(COMPLETION);
+    const request = await waitForEvent(holder.ws, "pickleCompletionRequested");
+    if (request.type !== "pickleCompletionRequested") throw new Error("expected a completion request");
+    other.ws.send(JSON.stringify({ id: "cmd-impostor", protocolVersion: PROTOCOL_VERSION, type: "completePickleCompletion", requestId: request.requestId }));
+    await expect(waitForEvent(other.ws, "error")).resolves.toMatchObject({ commandId: "cmd-impostor", message: expect.stringContaining("Unknown Pickle completion request") });
+    other.ws.close();
+    await sleep(50);
+    holder.ws.send(JSON.stringify({ id: "cmd-complete-primary", protocolVersion: PROTOCOL_VERSION, type: "completePickleCompletion", requestId: request.requestId }));
+
+    await expect(pending).resolves.toBeUndefined();
+    holder.ws.close();
   });
 
   it("answers main-agent CLI list, steer, archive, and delete from the daemon, despite retired disabled settings", async () => {
@@ -2223,42 +2289,6 @@ describe("AgentdServer", () => {
 
     await expect(waitForEvent(cli.ws, "pickleSessionUpdated")).resolves.toMatchObject({ commandId: "cmd-main-cli-abort", session: { id: created.id } });
     cli.ws.close();
-  });
-
-  it("rejects a pending Pickle bridge request when its recipient disconnects", async () => {
-    const { ws } = await connectWithHello();
-    ws.send(JSON.stringify({ id: "cmd-register-bridge-disconnect", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
-
-    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" }, 5_000);
-    await waitForEvent(ws, "pickleBridgeRequested");
-    const rejection = pending.then(
-      () => { throw new Error("expected bridge request to reject"); },
-      (error: Error) => error,
-    );
-    ws.close();
-
-    await expect(Promise.race([
-      rejection,
-      sleep(100).then(() => { throw new Error("bridge request did not reject after recipient disconnect"); }),
-    ])).resolves.toMatchObject({ message: expect.stringMatching(/handoff unavailable/) });
-  });
-
-  it("keeps a pending Pickle bridge request alive when another client disconnects", async () => {
-    const { ws: appWs } = await connectWithHello();
-    appWs.send(JSON.stringify({ id: "cmd-register-bridge-primary", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["pickleBridge"] }));
-    await waitForRegisteredCapability("pickleBridge");
-    const { ws: otherWs } = await connectWithHello();
-
-    const pending = server.requestPickleBridgeFromApp({ operation: "notifyMainOfPickleCompletion", sessionId: "child-pickle", prompt: "done" });
-    const request = await waitForEvent(appWs, "pickleBridgeRequested");
-    if (request.type !== "pickleBridgeRequested") throw new Error("expected bridge request");
-    otherWs.close();
-    await sleep(50);
-    appWs.send(JSON.stringify({ id: "cmd-complete-bridge-primary", protocolVersion: PROTOCOL_VERSION, type: "completePickleBridgeRequest", requestId: request.requestId, delivered: true }));
-
-    await expect(pending).resolves.toEqual({ sessions: undefined, groups: undefined, session: undefined, delivered: true });
-    appWs.close();
   });
 
   it("clears a session queue through the supervisor", async () => {
@@ -2871,7 +2901,7 @@ async function registerV2(ws: WebSocket, id: string): Promise<void> {
 }
 
 /** The capability set Picky.app registers today, which the daemon classifies as the desktop profile. */
-const PICKY_APP_CAPABILITIES = ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl"];
+const PICKY_APP_CAPABILITIES = ["externalEntry", "pushToTalkControl", "settingsControl"];
 
 async function registerDesktopApp(
   ws: WebSocket,

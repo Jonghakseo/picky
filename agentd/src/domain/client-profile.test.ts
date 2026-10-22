@@ -3,7 +3,7 @@ import { EventEnvelopeVariantSchema } from "../protocol.js";
 import { canDeliverEventToProfile, DEFAULT_CLIENT_PROFILE, DESKTOP_ONLY_EVENT_TYPES, resolveClientProfile } from "./client-profile.js";
 
 /** The capability set Picky.app registers today (PickyAgentClientRouter.registerAppCapabilities). */
-const PICKY_APP_CAPABILITIES = ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "sessionProjectionV2"];
+const PICKY_APP_CAPABILITIES = ["externalEntry", "pushToTalkControl", "settingsControl", "sessionProjectionV2"];
 
 describe("client profile resolution", () => {
   it("treats a client that never registered as core", () => {

@@ -625,46 +625,23 @@ struct ProtocolContractTests {
         #expect(try decoder.decode(PickyAgentSession.self, from: JSONEncoder.pickyAgentProtocolEncoder().encode(session)) == session)
     }
 
-    @Test func normalizesLegacyCompletionBridgeUsingProjectedSessionMetadata() throws {
-        let request = try JSONDecoder.pickyAgentProtocolDecoder().decode(
-            PickyPickleBridgeRequest.self,
-            from: Data(#"{"requestId":"legacy-bridge-42","operation":"notifyMainOfPickleCompletion","sessionId":"session-legacy","prompt":"done"}"#.utf8)
-        )
-        let projected = PickyAgentSession(
-            id: "session-legacy",
-            title: "Projected Pickle",
-            status: PickySessionStatus.completed,
-            cwd: "/tmp/project",
-            createdAt: Date(),
-            updatedAt: Date(),
-            lastSummary: "Projected summary",
-            logs: [],
-            tools: [],
-            artifacts: [],
-            changedFiles: [],
-            notifyMainOnCompletion: true
-        )
-
-        let envelope = try #require(request.completionEnvelope(projectedSession: projected))
-        #expect(envelope.completionId == "legacy:legacy-bridge-42")
-        #expect(envelope.title == "Projected Pickle")
-        #expect(envelope.summary == "Projected summary")
-        #expect(envelope.notifyMainOnCompletion)
-        #expect(envelope.notifyMacOSOnCompletion == false)
-        #expect(envelope.status == .completed)
-    }
-
-    @Test func normalizesLegacyCompletionBridgeWithoutProjectionAsMainOnly() throws {
-        let request = try JSONDecoder.pickyAgentProtocolDecoder().decode(
-            PickyPickleBridgeRequest.self,
-            from: Data(#"{"requestId":"legacy-missing-projection","operation":"notifyMainOfPickleCompletion","sessionId":"session-legacy","prompt":"done"}"#.utf8)
-        )
-
-        let envelope = try #require(request.completionEnvelope(projectedSession: nil))
-        #expect(envelope.completionId == "legacy:legacy-missing-projection")
-        #expect(envelope.title == "session-legacy")
-        #expect(envelope.notifyMainOnCompletion)
-        #expect(envelope.notifyMacOSOnCompletion == false)
+    /// The Host's macOS banner notice (agentd/src/host/completion-router.ts): the same file the TypeScript contract test pins.
+    @Test func theHostsCompletionNoticeDecodesToTheCompletionItNames() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/pickle-completion").first {
+            $0.lastPathComponent == "pickle-completion-notice.event.json"
+        })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+        guard case .pickleCompletionNotice(let notice) = envelope.event else {
+            Issue.record("Expected a completion notice")
+            return
+        }
+        #expect(notice == PickyCompletionNotice(
+            completionId: "session-001:8",
+            sessionId: "session-001",
+            title: "Review billing",
+            status: .completed,
+            summary: "The billing review is done."
+        ))
     }
 
     @Test func encodesSetupPackageCommand() throws {
@@ -1682,7 +1659,7 @@ struct ProtocolContractTests {
         #expect(fixture.type == .registerAppCapabilities)
         #expect(fixture.profile == .desktop)
         #expect(fixture.capabilities == [
-            "pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2",
+            "externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2",
         ])
 
         let encoder = JSONEncoder.pickyAgentProtocolEncoder()

@@ -1213,8 +1213,8 @@ describe("protocol contract fixtures", () => {
       type: "registerAppCapabilities" as const,
     };
 
-    expect(CommandEnvelopeSchema.parse({ ...base, capabilities: ["pickleBridge"] })).toMatchObject({
-      capabilities: ["pickleBridge"],
+    expect(CommandEnvelopeSchema.parse({ ...base, capabilities: ["externalEntry"] })).toMatchObject({
+      capabilities: ["externalEntry"],
     });
     expect(CommandEnvelopeSchema.parse({ ...base, capabilities: ["sessionProjectionV2"] })).toMatchObject({
       capabilities: ["sessionProjectionV2"],

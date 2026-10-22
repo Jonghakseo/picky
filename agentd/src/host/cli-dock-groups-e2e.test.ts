@@ -19,7 +19,7 @@ const layouts = (peer: Peer): Frame[] => peer.frames.filter((frame) => frame.typ
 /** The app: a client that keeps a projection view and the dock, with its layout handed over to the Host. */
 async function app(real: RealHost, entries: unknown[] = []): Promise<Peer> {
   const client = await real.open();
-  await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "sessionProjectionV2", "dockLayout"], profile: "core" }, 60_000);
+  await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "dockLayout"], profile: "core" }, 60_000);
   await client.request({ type: "seedDockLayout", layout: { entries } }, 60_000);
   return client;
 }

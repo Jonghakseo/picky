@@ -1,0 +1,16 @@
+{
+  "id": "event-completion-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-22T10:00:00.000Z",
+  "type": "pickleCompletionRequested",
+  "requestId": "completion-request-1",
+  "sessionId": "session-001",
+  "prompt": "Pickle finished.",
+  "cwd": "/tmp/product/backend",
+  "completionId": "session-001:8",
+  "title": "Review billing",
+  "status": "completed",
+  "summary": "The billing review is done.",
+  "notifyMainOnCompletion": true,
+  "notifyMacOSOnCompletion": true
+}

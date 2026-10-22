@@ -64,7 +64,7 @@ async function seedChildSession(id: string, overrides: Partial<PickyAgentSession
 /** A client registered the way the app is: projections, and the app capability renames need. */
 async function connectClient(hostPort: number): Promise<Peer> {
   const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
-  await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "sessionProjectionV2"], profile: "core" }, 60_000);
+  await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
   return client;
 }
 

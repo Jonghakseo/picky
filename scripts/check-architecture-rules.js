@@ -286,6 +286,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "listOwnedSessions",
   // The Host's client link answers the primary's request to create a Pickle in a child (step 2f); the app has no part in it.
   "completePickleCreation",
+  // The Host's client link to a daemon answers the daemon's request to route a finished Pickle's completion (step 2g); the app has no part in it.
+  "completePickleCompletion",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "dockGroupsSnapshot",
@@ -303,6 +305,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "lentSessionLeases",
   // The primary's request to the Host's client link to create a Pickle in a child (step 2f); only the Host's connection receives it.
   "pickleCreationRequested",
+  // A daemon's request to the Host's client link to route a finished Pickle's completion (step 2g); only the Host's connection receives it.
+  "pickleCompletionRequested",
 ]);
 
 // Reads the `type: z.literal("...")` discriminators of a `const <name> = [ ... ]`
@@ -1082,7 +1086,7 @@ function checkFileSizeRatchet() {
     ["Picky/Interaction/PickyInteractionReducer.swift", 1370],
     ["Picky/Hub/Settings/CompanionPanelSettingsView.swift", 1790],
     ["Picky/Overlay/BlueCursorView.swift", 1700],
-    ["Picky/Protocol/PickyAgentProtocol.swift", 1253],
+    ["Picky/Protocol/PickyAgentProtocol.swift", 1249],
     ["agentd/src/session-supervisor.ts", 1990],
     // `agentd/src/runtime/pi-sdk-runtime.ts` kept a 1539 pin until its adapters
     // moved out; at 301 lines it is back under the plain threshold, so the

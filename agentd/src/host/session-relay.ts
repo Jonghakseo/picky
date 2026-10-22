@@ -10,7 +10,9 @@ import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders
 import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
 import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { FANOUT_COMMAND_TYPES, commandSessionId, routesToPrimary } from "./command-routing.js";
+import { resolveClientProfile } from "../domain/client-profile.js";
 import { compareByRecentActivity } from "../domain/pickle-list-summary.js";
+import type { PickleCompletionNotice } from "./completion-router.js";
 import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
 
@@ -367,6 +369,20 @@ export class SessionRelay {
     const capabilities = this.registration?.frame.capabilities;
     if (!Array.isArray(capabilities) || !capabilities.includes(PROJECTION_V2_CAPABILITY)) return;
     this.sendToClient(hostEvent({ type: "sessionProjectionRemoved", sessionId }));
+  }
+
+  /**
+   * Sends the macOS banner notice to this client when it registered as a desktop client (a phone, the CLI, and a client that never
+   * registered are core clients and get none). Returns whether it was sent.
+   */
+  sendCompletionNotice(notice: PickleCompletionNotice): boolean {
+    const frame = this.registration?.frame;
+    if (!frame || this.stopped) return false;
+    const capabilities = Array.isArray(frame.capabilities) ? (frame.capabilities as string[]) : [];
+    const declaredProfile = frame.profile === "core" || frame.profile === "desktop" ? frame.profile : undefined;
+    if (resolveClientProfile({ ...(declaredProfile ? { declaredProfile } : {}), capabilities }) !== "desktop") return false;
+    this.sendToClient(hostEvent({ type: "pickleCompletionNotice", ...notice }));
+    return true;
   }
 
   /** Closes the client's connection with the membership-changed code, so it bootstraps again. */

@@ -161,8 +161,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// `picky-debug` transport. Request completion and trace publication are debug-owned.
     private(set) lazy var debugChannel = PickyDebugRouterChannel.primaryConnection(of: self)
 
-    /// The app owns completion presentation policy. The router only supplies
-    /// the child bridge transport and the primary-daemon delivery boundary.
+    /// The app owns the macOS banner for a finished Pickle: only it knows whether the Pickle's card is open.
+    /// The Host decides where a completion goes and sends the notice; the router only passes it on.
     var completionNotificationCoordinator: PickyCompletionNotificationCoordinator?
 
     /// Registry-backed CLI read model. This is intentionally a read-only
@@ -247,31 +247,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
             return
         }
         try await sendAfterCapabilityRegistration(command, on: primaryClient)
-    }
-
-    /// Completion envelopes are always consumed by the primary supervisor,
-    /// even though their `sessionId` belongs to a child daemon.
-    func deliverCompletionToPrimary(_ envelope: PickyCompletionNotificationEnvelope) async throws {
-        let rejection = try await sendAwaitingError(
-            PickyCommandEnvelope(
-                type: .notifyMainOfPickleCompletion,
-                sessionId: envelope.sessionID,
-                title: envelope.title,
-                cwd: envelope.cwd,
-                prompt: envelope.prompt,
-                notifyMainOnCompletion: envelope.notifyMainOnCompletion,
-                notifyMacOSOnCompletion: envelope.notifyMacOSOnCompletion,
-                completionId: envelope.completionId,
-                status: envelope.status,
-                summary: envelope.summary
-            ),
-            timeout: 5,
-            requireAcknowledgement: true,
-            on: primaryClient
-        )
-        if let rejection {
-            throw PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)
-        }
     }
 
     /// Sends a sessionless command once and lets the Host deliver it to every live daemon. Returns
@@ -445,25 +420,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         cliSessions.projectionDidChange()
     }
 
-
-    func completePickleBridge(
-        _ request: PickyPickleBridgeRequest,
-        on responseClient: PickyAgentClient,
-        delivered: Bool?,
-        errorMessage: String?
-    ) async {
-        do {
-            try await sendAfterCapabilityRegistration(PickyCommandEnvelope(
-                type: .completePickleBridgeRequest,
-                requestId: request.requestId,
-                errorMessage: errorMessage,
-                delivered: delivered
-            ), on: responseClient)
-        } catch {
-            broadcast(.recoverableError("Failed to complete Pickle bridge request: \(error.localizedDescription)"))
-        }
-    }
-
     private func startForwardingEvents() {
         guard eventTask == nil else { return }
         eventLoopGeneration += 1
@@ -541,10 +497,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                     case .debugAppRequested(let request):
                         Task { @MainActor [weak self] in await self?.debugChannel.handle(request) }
                         continue
-                    case .pickleBridgeRequested(let request):
-                        Task { @MainActor [weak self, client] in
-                            await self?.cliSessions.handleBridgeRequest(request, responseClient: client)
-                        }
+                    case .pickleCompletionNotice(let notice):
+                        self.completionNotificationCoordinator?.show(notice)
                         continue
                     default:
                         break
@@ -572,7 +526,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     func registerAppCapabilities(on client: PickyAgentClient) async {
         let ownerKey = Self.connectionKey
         // `debugControl` carries `picky-debug` app actions and trace publication.
-        var capabilities = ["pickleBridge", "externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
+        var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
         if supportsSessionProjectionV2 {
             capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks
         }

@@ -45,8 +45,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, sessionId: command.callerContext.sessionId };
     case "renamePickle": case "renameSession":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, titleChars: command.title.length };
-    case "completePickleBridgeRequest":
-      return { commandId: command.id, type: command.type, requestId: command.requestId, sessions: command.sessions?.length, sessionId: command.session?.id, delivered: command.delivered === undefined ? undefined : command.delivered ? 1 : 0, errorChars: command.errorMessage?.length };
+    case "completePickleCompletion":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, errorChars: command.errorMessage?.length };
     case "submitMainFromExternal":
       return { commandId: command.id, type: command.type, textChars: command.text.length, captureContext: command.captureContext ? 1 : 0, cwd: command.cwd };
     case "createPickleFromExternal":
@@ -278,8 +278,9 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId, mode: event.request.mode, annotations: event.request.annotations.length };
     case "pickleCreationRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
-    case "pickleBridgeRequested":
-      return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sessionId: event.sessionId, textChars: event.text?.length, promptChars: event.prompt?.length, cwd: event.cwd };
+    case "pickleCompletionRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, completionId: event.completionId, promptChars: event.prompt.length, cwd: event.cwd };
+    case "pickleCompletionNotice": return { eventId: event.id, type: event.type, sessionId: event.sessionId, completionId: event.completionId };
     case "externalEntryRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, kind: event.kind, textChars: event.text?.length, titleChars: event.title?.length, instructionChars: event.instructions?.length, cwd: event.cwd };
     case "externalEntryAck":

@@ -505,11 +505,11 @@ describe("session endpoint command routing", () => {
     const child = h.readyChild("c1");
     const { send } = h.connect();
     await h.quiesce();
-    h.primary.current.emit({ type: "pickleBridgeRequested", requestId: "r1" });
+    h.primary.current.emit({ type: "externalEntryRequested", requestId: "r1" });
     await h.quiesce();
-    send({ id: "k1", protocolVersion: "x", type: "completePickleBridgeRequest", requestId: "r1", sessionId: "c1" });
+    send({ id: "k1", protocolVersion: "x", type: "completeExternalEntryRequest", requestId: "r1", sessionId: "c1" });
     // An unknown request falls back to the primary, still not the owner of the carried sessionId.
-    send({ id: "k2", protocolVersion: "x", type: "completePickleBridgeRequest", requestId: "unknown", sessionId: "c1" });
+    send({ id: "k2", protocolVersion: "x", type: "completeExternalEntryRequest", requestId: "unknown", sessionId: "c1" });
     await h.quiesce();
     expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["k1", "k2"]);
     expect(child.current.received).toEqual([]);
@@ -520,9 +520,9 @@ describe("session endpoint command routing", () => {
     const child = h.readyChild("c1");
     const { send } = h.connect();
     await h.quiesce();
-    child.current.emit({ type: "pickleBridgeRequested", requestId: "r2" });
+    child.current.emit({ type: "externalEntryRequested", requestId: "r2" });
     await h.quiesce();
-    send({ id: "k3", protocolVersion: "x", type: "completePickleBridge", requestId: "r2" });
+    send({ id: "k3", protocolVersion: "x", type: "completeExternalEntryRequest", requestId: "r2" });
     await h.quiesce();
     expect(child.current.frames.map((frame) => frame.id)).toEqual(["k3"]);
     expect(h.primary.current.received).toEqual([]);
@@ -1152,7 +1152,7 @@ describe("awaiting a session's first frame at every client", () => {
     const h = new Harness();
     h.readyChild("c1");
     const bare = h.connect();
-    bare.send({ id: "bridge-only", protocolVersion: "x", type: "registerAppCapabilities", capabilities: ["pickleBridge"], profile: "core" });
+    bare.send({ id: "bridge-only", protocolVersion: "x", type: "registerAppCapabilities", capabilities: ["externalEntry"], profile: "core" });
     await h.quiesce();
 
     await expect(h.endpoint.awaitSessionProjected("c1", 5_000)).resolves.toBeUndefined();

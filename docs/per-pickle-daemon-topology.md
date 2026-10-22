@@ -94,14 +94,21 @@ second create throws, so a child can never grow a second session.
    returns to the child only once it is ready. The decision when to release an
    archived child stays with the app (the undo toast).
 
-Pickle completion notifications never originate in the app, but the app routes
-them. Every daemon (each child for its own Pickle; the primary only for the flat Pickles
-created before every new Pickle got its own child) asks the app over its own socket with the `notifyMainOfPickleCompletion`
-bridge operation (`forwardPickleCompletionToPrimary` in `agentd/src/bootstrap.ts`,
-which despite its name does not contact the primary). The request reaches the app
-through the Host, which returns the app's answer to the asking daemon by request id. The app-owned coordinator
-honors the user's Main Picky / macOS destination: it posts the macOS notification
-itself and sends the main agent delivery to the primary.
+Pickle completion notifications are routed by the Host, not the app (docs/multi-platform-plan.md, step 2g).
+Every daemon (each child for its own Pickle; the primary only for the flat Pickles created before every new Pickle
+got its own child) sends a finished Pickle's completion to the Host's own connection to it
+(`forwardPickleCompletionToPrimary` in `agentd/src/bootstrap.ts`, which despite its name does not contact the
+primary). The Host keeps one such connection per live daemon, registered as a core client holding
+`pickleCompletion` (`agentd/src/host/completion-links.ts`), so a daemon always has a holder, with or without an
+app or phone connected. A daemon that finds none (the Host is starting, reconnecting, or restarting around a daemon
+that stayed up) waits for one for up to 60 s and then logs the loss. `agentd/src/host/completion-router.ts` honors
+the Pickle's snapshotted Main Picky / macOS destination and de-duplicates by completion id and channel in Host
+memory: the main agent's share goes to the primary over the Host's connection to it
+(`notifyMainOfPickleCompletion`, accepted once, refused with the primary's own reason when it has no main
+runtime), and the macOS banner notice (`pickleCompletionNotice`) goes to every desktop client. The app keeps what
+only it knows: whether the Pickle's card is open (then no banner). A phone never gets the notice. A completion
+announced by a run that loaded an already settled session (a primary start, a lease taken back, a child's own
+load) is not announced again.
 
 Daemons inherit the Host's stdout and stderr, whose read end the app holds, so
 their logs reach `Logs/agentd.stdout.log` and `agentd.stderr.log` as before, also

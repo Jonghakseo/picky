@@ -55,7 +55,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
     // Registered the way the app does: the Host holds a session's commands until its child has reported the session, and
     // the child reports it to a client that asked for projections. Renames need the app's capability.
-    await client.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge", "sessionProjectionV2"] });
+    await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
     // The Host starts the Pickle's child for the creation command; nobody spawns it.
     await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") }, 120_000);
     const childPid = await runningChildPid(control);
@@ -117,7 +117,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     const child = await Peer.open(`ws://127.0.0.1:${spawned.port as number}`);
     const childPid = child.hello.instance?.pid as number;
     await child.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") });
-    await child.request({ type: "registerAppCapabilities", capabilities: ["pickleBridge"] });
+    await child.request({ type: "registerAppCapabilities", capabilities: ["externalEntry"] });
 
     const firstId = child.fire({ type: "renameSession", sessionId: SESSION_ID, title: "title-0" });
     for (let index = 1; index < WRITES; index += 1) child.fire({ type: "renameSession", sessionId: SESSION_ID, title: `title-${index}` });

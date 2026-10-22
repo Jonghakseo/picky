@@ -141,7 +141,9 @@ The **MCP servers** tab on the Plugins page connects [Model Context Protocol](ht
 - Each row shows the connection state and tool count. HTTP servers that use OAuth show **Sign in**, which opens the authorization page in the browser; Pi stores the tokens in `~/.pi/agent/mcp-auth.json`.
 - The **Enabled** switch and **Remove** edit the shared `mcp.json`, so they affect Pi terminals too.
 
-Adding, removing, enabling, or changing a server's scope applies to live sessions through the same automatic reload. MCP tools are reached through Pi's `codemode` tool by default; a server's `exposure` setting in `mcp.json` changes that. Every Pickle starts its own connections to the stdio servers in its scope.
+You can also ask the main agent to install a server: show it the server's docs or settings page and say "install this MCP". It adds the entry with `picky mcp-add` and checks the connection with `picky mcp-list`.
+
+Adding, removing, enabling, or changing a server's scope applies to live sessions through the same automatic reload, whether the change came from Hub, the main agent, `pi mcp add`, or an edit to `mcp.json`. The server list updates on its own, and the new tools reach a busy session after its current turn. MCP tools are reached through Pi's `codemode` tool by default; a server's `exposure` setting in `mcp.json` changes that. Every Pickle starts its own connections to the stdio servers in its scope.
 
 ### 2.5 Settings
 

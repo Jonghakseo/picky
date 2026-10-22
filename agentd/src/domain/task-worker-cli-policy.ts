@@ -11,6 +11,7 @@ const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   "pickle-group-list",
   "settings-list",
   "settings-get",
+  "mcp-list",
 ]);
 
 export function taskWorkerCliRefusal(commandName: string, env: Readonly<Record<string, string | undefined>>): string | undefined {

@@ -3,7 +3,10 @@ import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
 import type { DockLayoutClient, DockLayoutService } from "./dock-layout-service.js";
-import { DOCK_LAYOUT_CAPABILITY, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
+import type { DockLayoutCommand } from "./dock-layout-protocol.js";
+import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
+import { PICKLE_FOLDERS_CAPABILITY, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
+import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
 import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
 import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { FANOUT_COMMAND_TYPES, commandSessionId, routesToPrimary } from "./command-routing.js";
@@ -85,6 +88,8 @@ export interface SessionRelayOptions {
   hooks: RelayHooks;
   /** The Host's dock layout keeper. Without it the relay serves no dock layout, whatever a client registers. */
   dockLayout?: DockLayoutService;
+  /** The Host's keeper of the recent and pinned Pickle folders; likewise optional. */
+  pickleFolders?: PickleFoldersService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -209,8 +214,21 @@ export class SessionRelay {
   private readonly waits = new Map<string, PendingWait>();
   private held: HeldCommand[] = [];
   private stopped = false;
-  /** The client's latest registration named `dockLayout`. */
+  /** The client's latest registration named `dockLayout`, or `pickleFolders`. */
   private dockLayoutOptedIn = false;
+  private pickleFoldersOptedIn = false;
+  private readonly pickleFoldersClient: PickleFoldersClient = {
+    sendPickleFoldersSnapshot: (snapshot, commandId) => this.sendToClient(hostEvent({
+      type: "pickleFoldersSnapshot",
+      ...(commandId ? { commandId } : {}),
+      revision: snapshot.revision,
+      seeded: snapshot.seeded,
+      pinned: snapshot.folders.pinned,
+      recent: snapshot.folders.recent,
+    })),
+    ackPickleFoldersCommand: (commandId) => this.sendToClient(hostEvent({ type: "ack", commandId })),
+    failPickleFoldersCommand: (commandId, code, message) => this.sendError(commandId, code, message),
+  };
   private readonly dockClient: DockLayoutClient = {
     sendDockLayoutSnapshot: (snapshot, commandId) => this.sendToClient(hostEvent({
       type: "dockLayoutSnapshot",
@@ -236,6 +254,7 @@ export class SessionRelay {
     if (this.stopped) return;
     this.stopped = true;
     this.options.dockLayout?.detach(this.dockClient);
+    this.options.pickleFolders?.detach(this.pickleFoldersClient);
     for (const entry of this.links.values()) entry.link.stop();
     this.links.clear();
     for (const item of this.held) if (item.timer) clearTimeout(item.timer);
@@ -307,22 +326,27 @@ export class SessionRelay {
   }
 
   /**
-   * A command the Host answers itself (the dock layout protocol): it never reaches a daemon. Only a client that
-   * registered `dockLayout` may send one, and that client has been given the current snapshot by then.
+   * A command the Host answers itself (the dock layout and Pickle folder protocols): it never reaches a daemon. Only a client
+   * that registered the matching capability may send one, and that client has been given the current snapshot by then.
    */
   private handleHostCommand(frame: Frame): void {
     const commandId = typeof frame.id === "string" ? frame.id : undefined;
-    const { dockLayout } = this.options;
-    if (!dockLayout || !this.dockLayoutOptedIn) {
-      this.sendError(commandId, "dockLayoutNotRegistered", `${String(frame.type)} needs a registration with the ${DOCK_LAYOUT_CAPABILITY} capability.`);
+    const type = String(frame.type);
+    const isDock = DOCK_LAYOUT_COMMAND_TYPES.has(type);
+    const registered = isDock ? this.dockLayoutOptedIn : this.pickleFoldersOptedIn;
+    const service = isDock ? this.options.dockLayout : this.options.pickleFolders;
+    if (!service || !registered) {
+      const capability = isDock ? DOCK_LAYOUT_CAPABILITY : PICKLE_FOLDERS_CAPABILITY;
+      this.sendError(commandId, isDock ? "dockLayoutNotRegistered" : "pickleFoldersNotRegistered", `${type} needs a registration with the ${capability} capability.`);
       return;
     }
-    const parsed = DockLayoutCommandSchema.safeParse(frame);
+    const parsed = isDock ? DockLayoutCommandSchema.safeParse(frame) : PickleFoldersCommandSchema.safeParse(frame);
     if (!parsed.success) {
-      this.sendError(commandId, "invalidCommand", `${String(frame.type)} is not a valid command: ${parsed.error.issues[0]?.message ?? "invalid"}.`);
+      this.sendError(commandId, "invalidCommand", `${type} is not a valid command: ${parsed.error.issues[0]?.message ?? "invalid"}.`);
       return;
     }
-    void dockLayout.handle(this.dockClient, parsed.data);
+    if (isDock) void this.options.dockLayout?.handle(this.dockClient, parsed.data as DockLayoutCommand);
+    else void this.options.pickleFolders?.handle(this.pickleFoldersClient, parsed.data as PickleFoldersCommand);
   }
 
   /** Resolves where a command goes and delivers it, holds it, or fails it. */
@@ -542,23 +566,27 @@ export class SessionRelay {
   // MARK: Registration and bootstrap merge
 
   private register(clientFrame: Frame & { id: string }, clientText: string): void {
-    // `dockLayout` is the Host's own capability: a daemon rejects a name it does not know, so the daemons never see it.
-    const optsIn = Array.isArray(clientFrame.capabilities) && clientFrame.capabilities.includes(DOCK_LAYOUT_CAPABILITY);
+    // `dockLayout` and `pickleFolders` are the Host's own capabilities: a daemon rejects a name it does not know, so the daemons never see them.
+    const requested = Array.isArray(clientFrame.capabilities) ? (clientFrame.capabilities as unknown[]) : [];
+    const optsIn = requested.includes(DOCK_LAYOUT_CAPABILITY) || requested.includes(PICKLE_FOLDERS_CAPABILITY);
     let frame = clientFrame;
     let text = clientText;
     if (optsIn) {
-      const capabilities = (clientFrame.capabilities as unknown[]).filter((capability) => capability !== DOCK_LAYOUT_CAPABILITY);
+      const capabilities = requested.filter((capability) => capability !== DOCK_LAYOUT_CAPABILITY && capability !== PICKLE_FOLDERS_CAPABILITY);
       if (capabilities.length === 0) {
-        this.sendError(clientFrame.id, "bad_message", `${DOCK_LAYOUT_CAPABILITY} must be registered together with another capability.`);
+        this.sendError(clientFrame.id, "bad_message", "dockLayout and pickleFolders must be registered together with another capability.");
         return;
       }
       frame = { ...clientFrame, capabilities };
       text = JSON.stringify(frame);
     }
-    this.dockLayoutOptedIn = optsIn && this.options.dockLayout !== undefined;
-    // Before the registration goes upstream, so the layout precedes every session frame of this bootstrap.
+    this.dockLayoutOptedIn = requested.includes(DOCK_LAYOUT_CAPABILITY) && this.options.dockLayout !== undefined;
+    this.pickleFoldersOptedIn = requested.includes(PICKLE_FOLDERS_CAPABILITY) && this.options.pickleFolders !== undefined;
+    // Before the registration goes upstream, so the Host's snapshots precede every session frame of this bootstrap.
     if (this.dockLayoutOptedIn) this.options.dockLayout?.attach(this.dockClient);
     else this.options.dockLayout?.detach(this.dockClient);
+    if (this.pickleFoldersOptedIn) this.options.pickleFolders?.attach(this.pickleFoldersClient);
+    else this.options.pickleFolders?.detach(this.pickleFoldersClient);
     const first = this.registration === undefined;
     this.registration = { id: frame.id, frame, text };
     this.registrationIds.add(frame.id);

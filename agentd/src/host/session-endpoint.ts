@@ -3,6 +3,8 @@ import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutStore } from "./dock-layout-store.js";
+import { PickleFoldersService } from "./pickle-folders-service.js";
+import type { PickleFoldersStore } from "./pickle-folders-store.js";
 import { SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { SessionRelay, type RelayClient, type RelayTiming } from "./session-relay.js";
 import type { UpstreamConnector } from "./upstream-link.js";
@@ -28,6 +30,8 @@ export interface SessionEndpointOptions {
    * when it is given. The store must be loaded before the first connection is served: fold `store.ready` into `ready`.
    */
   dockLayoutStore?: DockLayoutStore;
+  /** The Host's recent and pinned Pickle folders, served the same way to clients that register `pickleFolders`. */
+  pickleFoldersStore?: PickleFoldersStore;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -47,6 +51,7 @@ export interface SessionConnection {
 export class SessionEndpoint {
   readonly directory: SessionDirectory;
   readonly dockLayout?: DockLayoutService;
+  readonly pickleFolders?: PickleFoldersService;
   private readonly relays = new Set<SessionRelay>();
   /** The Host knows which daemons are running (adoption is over, or there is nothing to adopt). */
   private adopted: boolean;
@@ -54,6 +59,9 @@ export class SessionEndpoint {
 
   constructor(private readonly options: SessionEndpointOptions) {
     this.directory = options.directory ?? new SessionDirectory();
+    if (options.pickleFoldersStore) {
+      this.pickleFolders = new PickleFoldersService({ store: options.pickleFoldersStore, ...(options.log ? { log: options.log } : {}) });
+    }
     if (options.dockLayoutStore) {
       this.dockLayout = new DockLayoutService({
         store: options.dockLayoutStore,
@@ -143,6 +151,7 @@ export class SessionEndpoint {
       topology: this.options.topology,
       connector: this.options.connector,
       ...(this.dockLayout ? { dockLayout: this.dockLayout } : {}),
+      ...(this.pickleFolders ? { pickleFolders: this.pickleFolders } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

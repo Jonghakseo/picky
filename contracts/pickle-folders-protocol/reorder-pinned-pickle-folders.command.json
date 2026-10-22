@@ -1,0 +1,6 @@
+{
+  "id": "folders-cmd-reorder-001",
+  "protocolVersion": "2026-08-25",
+  "type": "reorderPinnedPickleFolders",
+  "cwds": ["/Users/example/work/site", "/Users/example/work/picky"]
+}

@@ -1,5 +1,6 @@
 import type { AsyncTaskCommand } from "../domain/async-task-contract.js";
 import { DOCK_LAYOUT_COMMAND_TYPES } from "./dock-layout-protocol.js";
+import { PICKLE_FOLDERS_COMMAND_TYPES } from "./pickle-folders-protocol.js";
 import { SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routing.js";
 
 /**
@@ -19,7 +20,7 @@ import { SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routi
  * - `creation`: names a session the child makes itself; it goes to a ready child before that child has reported anything.
  * - `primary`: the primary answers it whatever holds the lease.
  * - `hostOnly`: moves the lease. The Host sends it on its own connection; a client's copy is rejected.
- * - `hostHandled`: the Host answers it itself and no daemon ever sees it (the dock layout commands, step 2e). It names no
+ * - `hostHandled`: the Host answers it itself and no daemon ever sees it (the dock layout and Pickle folder commands, step 2e). It names no
  *   session at the top level, so it is in none of the session tables; `HOST_HANDLED_COMMAND_TYPES` lists them and
  *   `command-classes.test.ts` checks that no daemon schema does.
  */
@@ -116,8 +117,8 @@ export const HOST_ONLY_COMMAND_TYPES: ReadonlySet<string> = new Set([
   "listLentSessionLeases",
 ]);
 
-/** The commands the Host answers itself: the dock layout protocol (`dock-layout-protocol.ts`). */
-export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = DOCK_LAYOUT_COMMAND_TYPES;
+/** The commands the Host answers itself: the dock layout and Pickle folder protocols (`dock-layout-protocol.ts`, `pickle-folders-protocol.ts`). */
+export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = new Set([...DOCK_LAYOUT_COMMAND_TYPES, ...PICKLE_FOLDERS_COMMAND_TYPES]);
 
 /**
  * The class of one command. `setSessionArchived` with `archived: false` is a restore and needs a runtime;

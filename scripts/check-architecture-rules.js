@@ -1090,7 +1090,7 @@ const SWIFT_TYPE_GROUP_RATCHET = new Map([
   ["PickyHUDDockRailView", 1553],
   // Already under the 1500 group threshold. The pin stays so the group cannot
   // drift back up to it.
-  ["PickyAgentClientRouter", 982],
+  ["PickyAgentClientRouter", 941],
 ]);
 
 function swiftExtensionBlockLineCount(source, stem) {

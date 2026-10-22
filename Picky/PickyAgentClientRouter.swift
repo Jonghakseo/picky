@@ -66,8 +66,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     private var eventTask: Task<Void, Never>?
     private var eventLoopGeneration = 0
     private var primaryConnectStarted = false
-    private var knownChildSessionIds = Set<String>()
-    private var retiredChildSessionIds = Set<String>()
     /// Bootstrap correlation for the one connection. Pure; this router feeds it
     /// connection facts and applies its decisions.
     private var projectionBootstrap = PickyProjectionBootstrapTracker()
@@ -221,12 +219,6 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         self.notificationPreferencesProvider = notificationPreferencesProvider
         self.supportsSessionProjectionV2 = supportsSessionProjectionV2
         cliSessions.host = self
-        // When the pool learns that a child daemon exited, remember the Pickle as retired. The connection
-        // stays: the Host keeps the card and starts a child again for the next command that needs one.
-        pool.onChildExitAfterReady = { [weak self] sessionId, _ in
-            guard let self else { return }
-            self.markChildSessionRetired(sessionId)
-        }
     }
 
     func connect() async {
@@ -471,16 +463,11 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
     /// returns the Host client, which reaches that child through the Host's routing. A child that is
     /// already running is not spawned again.
     func spawnChildClient(sessionId: String, cwd: String) async throws -> PickyAgentClient {
-        if pool.endpoint(for: sessionId) != nil {
-            knownChildSessionIds.insert(sessionId)
-            return primaryClient
-        }
+        if pool.endpoint(for: sessionId) != nil { return primaryClient }
         // A spawn must not start while the primary is writing this session's
         // stored metadata: the new child would hydrate the pre-rename record.
         try sessionOperationGate.begin(.spawnChild, sessionID: sessionId)
         defer { sessionOperationGate.end(.spawnChild, sessionID: sessionId) }
-        knownChildSessionIds.insert(sessionId)
-        retiredChildSessionIds.remove(sessionId)
         _ = try await pool.spawnChild(sessionId: sessionId, cwd: cwd)
         return primaryClient
     }
@@ -551,43 +538,15 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyManualPickleChildSpaw
         }
     }
 
-    /// Marks the Pickle's child retired and asks the pool (and so the Host) to stop it. Idempotent. The
-    /// child may be one the Host started again for a command, which the pool never saw spawn.
+    /// Asks the pool (and so the Host) to stop the Pickle's child. Idempotent, and always asked: the child may
+    /// be one the Host started for a command (or for an earlier app run), which this app never spawned. The pool
+    /// releases the generation the Host lists when it runs and does nothing when no child runs. Callers re-check
+    /// their own condition first (archive status, restore, deletion), so a child that started afterwards is not
+    /// stopped by a stale decision.
     func releaseChild(sessionId: String) {
-        let wasChildSession = knownChildSessionIds.contains(sessionId) || pool.endpoint(for: sessionId) != nil
-        if wasChildSession { markChildSessionRetired(sessionId) }
-        guard wasChildSession || retiredChildSessionIds.contains(sessionId) || pool.activeChildSessionIds.contains(sessionId) else { return }
         pool.terminateChild(sessionId: sessionId)
     }
 
-    private func markChildSessionRetired(_ sessionId: String) {
-        knownChildSessionIds.remove(sessionId)
-        retiredChildSessionIds.insert(sessionId)
-    }
-
-    /// True when a child daemon owns this session's scope, whether or not that
-    /// child is still running. The primary may only write such a session's
-    /// metadata through the explicit stored-rename command.
-    func isChildOwnedSession(_ sessionId: String) -> Bool {
-        knownChildSessionIds.contains(sessionId) || retiredChildSessionIds.contains(sessionId)
-    }
-
-    /// The client that reaches a session's child, or nil when no child daemon is
-    /// currently running it. Never spawns.
-    func liveChildClient(for sessionId: String) -> PickyAgentClient? {
-        guard pool.endpoint(for: sessionId) != nil, !retiredChildSessionIds.contains(sessionId) else { return nil }
-        return primaryClient
-    }
-
-    /// Fails unless the app knows of no child daemon for this session in any state: booting, ready, or
-    /// terminating. The Host may have started one again meanwhile (it refuses a stored rename then).
-    func requireNoChildRuntime(sessionId: String) throws {
-        guard pool.endpoint(for: sessionId) == nil,
-              !pool.activeChildSessionIds.contains(sessionId),
-              !asyncOwnerControl.blocksInput(sessionID: sessionId) else {
-            throw PickyCliSessionError.renameOwnerUnavailable(sessionId: sessionId)
-        }
-    }
     func cachedPickleSessionSummaries() -> [PickyAgentSession] {
         PickyPickleListProjectionPolicy.summaries(from: pickleSessionSummariesProvider?() ?? [])
     }

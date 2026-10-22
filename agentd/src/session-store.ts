@@ -318,11 +318,10 @@ export class SessionStore {
     // Scoped child metadata is authoritative even when an older flat copy remains.
     for (const path of this.sessionFilePaths(sessionId)) {
       try {
-        const migrated = migrateLegacySession(JSON.parse(await readFile(path, "utf8"))).value;
-        const parsed = PickyAgentSessionSchema.safeParse(migrated);
-        if (!parsed.success || parsed.data.id !== sessionId) return undefined;
-        if (!migrated || typeof migrated !== "object" || Array.isArray(migrated)) return undefined;
-        return { session: parsed.data, raw: migrated as Record<string, unknown>, path };
+        const stored = parseStoredSession(JSON.parse(await readFile(path, "utf8")));
+        if (stored.session.id !== sessionId) return undefined;
+        if (!stored.raw || typeof stored.raw !== "object" || Array.isArray(stored.raw)) return undefined;
+        return { session: stored.session, raw: stored.raw as Record<string, unknown>, path };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined;
       }
@@ -515,9 +514,9 @@ export class SessionStore {
     let migrated: { value: unknown; changed: boolean };
     let session: PickyAgentSession;
     try {
-      const raw = JSON.parse(await readFile(filePath, "utf8"));
-      migrated = migrateLegacySession(raw);
-      session = PickyAgentSessionSchema.parse(migrated.value);
+      const stored = parseStoredSession(JSON.parse(await readFile(filePath, "utf8")));
+      migrated = { value: stored.raw, changed: stored.changed };
+      session = stored.session;
     } catch (error) {
       console.warn(`Skipping unreadable Picky session metadata ${filePath}: ${messageOf(error)}`);
       // Keep the bytes so a bad file does not just vanish from the dock. ENOENT means it was
@@ -644,8 +643,8 @@ async function readSessionCopy(path: string, name: string): Promise<{ session: P
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unreadable";
   }
   try {
-    const parsed = PickyAgentSessionSchema.safeParse(migrateLegacySession(JSON.parse(text)).value);
-    return parsed.success && safeName(parsed.data.id) === name ? { session: parsed.data, text } : "unreadable";
+    const { session } = parseStoredSession(JSON.parse(text));
+    return safeName(session.id) === name ? { session, text } : "unreadable";
   } catch {
     return "unreadable";
   }
@@ -672,6 +671,16 @@ function dedupeLatestSessions(sessions: Array<PickyAgentSession | undefined>): P
 
 function appendUniqueLog(logs: string[], line: string): string[] {
   return logs.includes(line) ? logs : [...logs, line];
+}
+
+/**
+ * The one way to read a session from stored JSON: migrate older shapes, then validate. Throws when the value is not a
+ * session. `raw` is the migrated JSON, which a write back should keep (Zod strips fields a newer client wrote), and
+ * `changed` says the migration altered the file's content.
+ */
+export function parseStoredSession(value: unknown): { session: PickyAgentSession; raw: unknown; changed: boolean } {
+  const migrated = migrateLegacySession(value);
+  return { session: PickyAgentSessionSchema.parse(migrated.value), raw: migrated.value, changed: migrated.changed };
 }
 
 function migrateLegacySession(value: unknown): { value: unknown; changed: boolean } {

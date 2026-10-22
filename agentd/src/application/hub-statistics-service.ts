@@ -5,7 +5,8 @@ import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { PickyAgentSessionSchema, PickyMainAgentStateSchema, type PickyAgentSession } from "../protocol.js";
+import { PickyMainAgentStateSchema, type PickyAgentSession } from "../protocol.js";
+import { parseStoredSession } from "../session-store.js";
 import {
   aggregateUsageSamples,
   mergeUsageSamples,
@@ -351,7 +352,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
 
   private async readSession(filePath: string): Promise<PickyAgentSession | undefined> {
     try {
-      return PickyAgentSessionSchema.parse(JSON.parse(await this.fileSystem.readFile(filePath, "utf8")));
+      return parseStoredSession(JSON.parse(await this.fileSystem.readFile(filePath, "utf8"))).session;
     } catch (error) {
       logAgentd("hub statistics session skipped", { path: filePath, error: messageOf(error) });
       return undefined;

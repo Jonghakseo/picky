@@ -59,11 +59,7 @@ struct PickyHubPluginsPage: View {
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
         _catalog = ObservedObject(wrappedValue: dependencies.pluginCatalog)
-        let reloadController = dependencies.pluginReloadController
-        _mcpServers = StateObject(wrappedValue: PickyHubMcpServersViewModel(
-            client: dependencies.agentClient,
-            onSessionConfigChanged: { reloadController.notePluginsChanged() }
-        ))
+        _mcpServers = StateObject(wrappedValue: PickyHubMcpServersViewModel(client: dependencies.agentClient))
         _memory = StateObject(wrappedValue: PickyHubMemoryViewModel(client: dependencies.agentClient))
     }
 

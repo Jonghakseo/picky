@@ -26,6 +26,7 @@ import { EdgeTTSServiceError } from "./edge-tts-service.js";
 import { workingDirectoryProblem } from "./application/working-directory.js";
 import type { EdgeTTSService } from "./edge-tts-service.js";
 import { McpServerAdmin } from "./runtime/mcp-server-admin.js";
+import { McpConfigWatcher } from "./application/mcp-config-watcher.js";
 import { PackageOperations, type CronPackageLifecycleLike, type PackageManager, type PackageManagerFactoryOptions } from "./runtime/package-operations.js";
 export { createDefaultPackageManager, type DefaultPackageManagerDependencies } from "./runtime/package-operations.js";
 import type { PiOAuthHandling } from "./runtime/pi-oauth-service.js";
@@ -71,6 +72,11 @@ export interface AgentdServerOptions {
   /** Overrides Pi's agent directory for package-manager isolation in tests. */
   getAgentDir?: () => string;
   mcpServerAdmin?: McpServerAdmin;
+  /**
+   * Primary-only: watch Pi's global `mcp.json` and broadcast `mcpServersChanged` when its content
+   * changes. Children skip it so one change is announced once.
+   */
+  watchMcpConfig?: boolean;
   /** Provides a hermetic Cron lifecycle seam for package-operation tests. */
   createCronLifecycle?: (packageManager: PackageManager) => CronPackageLifecycleLike;
   /** Bounds client-visible package operations; the queue remains held until underlying mutation exits. */
@@ -143,6 +149,7 @@ export class AgentdServer {
   private readonly hubStatistics: HubStatisticsBroker;
   private readonly packageOperations: PackageOperations;
   private readonly mcpServers: McpServerAdmin;
+  private readonly mcpConfigWatcher?: McpConfigWatcher;
   private readonly memory: MemoryPort;
   /**
    * FIFO queue of external CLI submissions. Per the agreed Q3 policy, only one
@@ -160,6 +167,12 @@ export class AgentdServer {
 
   constructor(private readonly options: AgentdServerOptions) {
     this.mcpServers = options.mcpServerAdmin ?? new McpServerAdmin({ getAgentDir: options.getAgentDir });
+    if (options.watchMcpConfig) {
+      this.mcpConfigWatcher = new McpConfigWatcher({
+        configPath: () => this.mcpServers.configPath,
+        onChange: () => { this.broadcast({ type: "mcpServersChanged" }); },
+      });
+    }
     // The extension runs in this process, so it resolves the same directory from the same environment.
     this.memory = options.memory ?? new MemoryFileStore();
     this.packageOperations = new PackageOperations({
@@ -198,6 +211,7 @@ export class AgentdServer {
 
   async start(): Promise<number> {
     this.packageOperations.start();
+    this.mcpConfigWatcher?.start();
     this.httpServer = createServer((request, response) => {
       void this.handleHttpRequest(request, response);
     });
@@ -313,6 +327,7 @@ export class AgentdServer {
     this.settingsControl.rejectAll();
     this.debugControl.rejectAll();
     for (const client of this.clients) client.close();
+    this.mcpConfigWatcher?.stop();
     await this.packageOperations.stop();
     this.hubStatistics.abandonPendingConfiguration();
     this.options.pickleClassifier?.stop();
@@ -807,6 +822,7 @@ export class AgentdServer {
         mcpServers: this.mcpServers,
         statistics: this.hubStatistics,
         send: (socket, event) => { this.send(socket, event); },
+        mcpConfigWritten: () => { this.mcpConfigWatcher?.check(); },
       }),
       ...usageLimitsCommandHandlers({
         socket: ws,

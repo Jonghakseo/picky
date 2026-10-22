@@ -3,7 +3,8 @@
 //  Picky
 //
 //  Applies plugin changes as soon as an install, update, removal, or MCP
-//  change succeeds by sending `reloadPlugins` to picky-agentd. The daemons
+//  change succeeds by sending `reloadPlugins` to picky-agentd. MCP changes
+//  arrive as the daemon's `mcpServersChanged` broadcast, whoever made them. The daemons
 //  reload idle sessions right away and busy ones at their next safe point
 //  without interrupting them, so the user never has to reload by hand. Each
 //  daemon answers with a broadcast `pluginsReloaded` event; this controller
@@ -258,6 +259,11 @@ final class PickyPluginReloadController: ObservableObject {
         switch event {
         case .pluginsReloaded(let summary):
             applyReloadedSummary(summary)
+        case .mcpServersChanged:
+            // The primary daemon announces every change to Pi's mcp.json, from the
+            // Hub, `picky mcp-add`, or an edit outside Picky. Sessions read that file
+            // only at startup, so apply it the same way as a plugin change.
+            notePluginsChanged()
         case .error(let errorEvent):
             guard isReloading, errorEvent.commandId == inFlightCommandId else { return }
             cancelWatchdog()

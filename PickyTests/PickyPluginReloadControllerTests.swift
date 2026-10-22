@@ -36,6 +36,18 @@ struct PickyPluginReloadControllerTests {
         #expect(client.sentCommands.filter { $0.type == .reloadPlugins }.count == 1)
     }
 
+    @Test func mcpConfigChangeFromAnywhereAppliesToRunningSessions() async throws {
+        let client = RecordingPickyAgentClient()
+        let controller = PickyPluginReloadController(client: client)
+        let fixture = try #require(try fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "mcp-servers-changed.event.json" })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))
+
+        client.emit(.protocolEvent(envelope))
+
+        try await waitUntil(timeoutMs: 2_000) { client.sentCommands.contains(where: { $0.type == .reloadPlugins }) }
+        #expect(controller.hasPendingChanges)
+    }
+
     @Test func sessionReloadFailureAsksForRetryWithoutLooping() async throws {
         let client = RecordingPickyAgentClient()
         let controller = PickyPluginReloadController(client: client)

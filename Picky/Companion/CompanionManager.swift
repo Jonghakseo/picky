@@ -2099,7 +2099,7 @@ final class CompanionManager: ObservableObject {
             // here as well would be a second, independently-timed consumer.
             break
         case .sessionResourcesReloaded, .pluginsReloaded,
-             .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServerOperationCompleted, .memoryList, .memoryOperationCompleted,
+             .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .memoryList, .memoryOperationCompleted,
              .pluginResourceList, .pluginResourceOperationCompleted:
             // Progress events are already represented in the HUD. They should not
             // replace a cursor bubble that is currently speaking/showing a real

@@ -102,4 +102,9 @@ export const hubEventSchemas = [
     errorCode: z.enum(["duplicate", "invalid", "notFound"]).optional(),
     errorMessage: z.string().optional(),
   }),
+  /**
+   * Broadcast by the primary daemon when the content of Pi's global `mcp.json` changes, whoever
+   * changed it. The app applies it to running sessions with `reloadPlugins` and refreshes the Hub list.
+   */
+  EventBaseSchema.extend({ type: z.literal("mcpServersChanged") }),
 ] as const;

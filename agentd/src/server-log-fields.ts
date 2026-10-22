@@ -204,7 +204,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
   switch (event.type) {
     case "asyncControlContext": return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId };
     case "asyncTaskCommandResult": return { eventId: event.id, type: event.type, requestId: event.result.requestId, sessionId: event.result.sessionId };
-    case "hello": case "coreSettingsSnapshot": case "lentSessionLeases": return { eventId: event.id, type: event.type };
+    case "hello": case "coreSettingsSnapshot": case "lentSessionLeases": case "mcpServersChanged": return { eventId: event.id, type: event.type };
     case "quickReply": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };
     case "mainTurnSettled": return { eventId: event.id, type: event.type, contextId: event.contextId };
     case "mainNarrationChunk": return { eventId: event.id, type: event.type, contextId: event.contextId, textChars: event.text.length, originSource: event.originSource, replyKind: event.replyKind, sessionId: event.sessionId };

@@ -690,6 +690,7 @@ export class SessionRelay {
     for (const [commandId, commit] of this.pendingCommits) {
       if (commit.daemon !== entry.link.daemon || commit.acked) continue;
       this.pendingCommits.delete(commandId);
+      this.endUnackedCommit(commit);
       this.sendError(commandId, "sessionOwnerUnavailable", "The daemon that owns this session exited before it acknowledged the release.");
     }
     // A registration the primary never answered on this socket is settled; its re-registration is acked under a derived id, which nobody awaits.
@@ -995,6 +996,9 @@ export class SessionRelay {
     // Only a child commits a release. A command that reached the primary is rejected there, and answered as usual.
     if (!child || childDaemonId(child.sessionId, child.generation) !== entry.link.daemon) return;
     this.pendingCommits.set(frame.id, { sessionId: child.sessionId, generation: child.generation, daemon: entry.link.daemon, acked: false });
+    // The child is leaving from here on, not from its ack: it acks only after it disposed its runtime and drained its writes, and
+    // refuses every command meanwhile.
+    this.options.topology.noteReleaseCommitSent(child.sessionId, child.generation);
     if (this.pendingCommits.size > MAX_REMEMBERED_REQUESTS) {
       const oldest = this.pendingCommits.keys().next().value;
       if (oldest !== undefined) {
@@ -1003,8 +1007,20 @@ export class SessionRelay {
         // An acked commit is waiting for its exit; its ack would now never be forwarded, so say so instead of
         // leaving the client to its own timeout. An unacked one still gets the child's own answer.
         if (evicted?.acked) this.sendError(oldest, "releaseCommitUntracked", "The Host stopped tracking this release before the daemon exited.");
+        else if (evicted) this.endUnackedCommit(evicted);
       }
     }
+  }
+
+  /**
+   * A commit that ended without an ack: the child stays and takes commands again, unless another commit for it is still on its way
+   * (a rejected one must not undo the mark of a valid one sent before it).
+   */
+  private endUnackedCommit(commit: PendingCommit): void {
+    for (const other of this.pendingCommits.values()) {
+      if (other.sessionId === commit.sessionId && other.generation === commit.generation) return;
+    }
+    this.options.topology.noteReleaseCommitEnded(commit.sessionId, commit.generation);
   }
 
   private commitUsesLink(daemon: DaemonId): boolean {
@@ -1029,7 +1045,6 @@ export class SessionRelay {
     }
     if (commit.acked) return true;
     commit.acked = true;
-    this.options.topology.noteReleaseAcknowledged(commit.sessionId, commit.generation);
     void this.holdAckUntilExit(commandId, commit, text);
     return true;
   }
@@ -1049,7 +1064,12 @@ export class SessionRelay {
 
   /** Answers a commit and lets go of its link if the daemon is no longer live. */
   private settleCommit(commandId: string, replyText: string): void {
-    if (this.stopped || !this.pendingCommits.delete(commandId)) return;
+    if (this.stopped) return;
+    const commit = this.pendingCommits.get(commandId);
+    if (!commit) return;
+    this.pendingCommits.delete(commandId);
+    // An acked commit ends with the child's exit, which the topology notes itself; an error before the ack is a child that stays.
+    if (!commit.acked) this.endUnackedCommit(commit);
     this.sendToClient(replyText);
     this.reconcile();
   }

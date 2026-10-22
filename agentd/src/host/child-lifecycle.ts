@@ -569,8 +569,15 @@ export class ChildLifecycle implements SessionTopology {
     this.changeListener?.();
   }
 
-  noteReleaseAcknowledged(sessionId: string, generation: number): void {
+  noteReleaseCommitSent(sessionId: string, generation: number): void {
     this.releasing.set(sessionId, generation);
+  }
+
+  noteReleaseCommitEnded(sessionId: string, generation: number): void {
+    if (this.releasing.get(sessionId) !== generation) return;
+    this.releasing.delete(sessionId);
+    // Commands held while the child was leaving go to it now.
+    this.changeListener?.();
   }
 
   /**

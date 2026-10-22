@@ -110,6 +110,52 @@ describe("releasing a Pickle's child with writes in flight", () => {
     expect(isPidAlive(childPid)).toBe(false);
   }, 300_000);
 
+  it("holds a command that arrives while the child commits its release, then runs it on a new child, not the one that is leaving", async () => {
+    const hostPort = await startHost();
+    const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
+    const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    const other = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
+    await other.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
+    await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") }, 120_000);
+    const childPid = await runningChildPid(control);
+    const approval = await archiveAndApproveRelease(client);
+
+    // Writes queued ahead of the commit keep the child busy, so it acks well after the Host forwarded the commit.
+    for (let index = 0; index < WRITES; index += 1) client.fire({ type: "renameSession", sessionId: SESSION_ID, title: `title-${index}` });
+    const commitId = client.fire({ type: "commitRuntimeRelease", sessionId: SESSION_ID, ...approval });
+    await delay(100);
+    // The CLI's restore, sent by another client while the child is disposing its runtime.
+    const restored = await other.requestRaw({ type: "setPickleArchived", sessionId: SESSION_ID, archived: false }, 120_000);
+    expect((await client.waitFor((frame) => frame.commandId === commitId, 0, 60_000)).type).toBe("ack");
+    expect(isPidAlive(childPid)).toBe(false);
+    // The restore was not refused by the child that was leaving: it waited for the exit and ran on a new child. The mock runtime
+    // cannot resume a released tracked Pickle (see cli-pickle-archive-e2e), so that new child answers with its own reason.
+    expect(restored).toMatchObject({ type: "error", message: "Fresh async runtime owner unavailable; retained for reconciliation" });
+    expect(readSession().archived).toBe(true);
+    const listed = (await control.request({ type: "listPickleDaemons" })).children as Array<{ generation: number }>;
+    expect(listed.map((entry) => entry.generation)).toEqual([2]);
+  }, 300_000);
+
+  it("keeps commands going to the child when its release commit is rejected", async () => {
+    const hostPort = await startHost();
+    const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
+    const client = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    const other = await Peer.open(`ws://127.0.0.1:${hostPort}`);
+    await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
+    await other.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] });
+    await client.request({ type: "createEmptyPickleSession", sessionId: SESSION_ID, context: context("context-1") }, 120_000);
+    const childPid = await runningChildPid(control);
+    const approval = await archiveAndApproveRelease(client);
+
+    await expect(client.request({ type: "commitRuntimeRelease", sessionId: SESSION_ID, ...approval, releaseToken: "not-the-token" }, 30_000)).rejects.toThrow();
+    // The child refused the commit and lives on, so another client's command is answered by it at once.
+    await other.request({ type: "renameSession", sessionId: SESSION_ID, title: "after-rejection" }, 15_000); // throws on an error reply
+    expect(isPidAlive(childPid)).toBe(true);
+    const listed = (await control.request({ type: "listPickleDaemons" })).children as Array<{ generation: number }>;
+    expect(listed.map((entry) => entry.generation)).toEqual([1]);
+  }, 300_000);
+
   it("leaves the last write on disk when a child with writes in flight gets a SIGTERM", async () => {
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
@@ -140,6 +186,14 @@ function readSession(): Record<string, unknown> {
 async function runningChildPid(control: Peer): Promise<number> {
   const listed = (await control.request({ type: "listPickleDaemons" })).children as Array<{ port: number }>;
   return (await Peer.open(`ws://127.0.0.1:${listed[0]!.port}`)).hello.instance?.pid as number;
+}
+
+/** Archives the Pickle the way the app does and returns the child's release approval, which the caller commits. */
+async function archiveAndApproveRelease(client: Peer): Promise<{ releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string }> {
+  const prepared = await client.asyncCommand(await client.asyncContext(), "prepareSessionArchive", { archiveIntentId: "intent-1" });
+  await client.asyncCommand(await client.asyncContext(), "executeSessionArchive", { archiveIntentId: "intent-1", preparationId: prepared.preparationId, mode: "continue" });
+  const released = await client.asyncCommand(await client.asyncContext(), "prepareRuntimeRelease", { archiveIntentId: "intent-1" });
+  return released.releaseApproval as { releaseToken: string; daemonInstanceId: string; runtimeInstanceId: string };
 }
 
 function context(id: string): Record<string, unknown> {
@@ -180,6 +234,13 @@ class Peer {
     const reply = await this.waitFor((frame) => frame.commandId === id, from, timeoutMs);
     if (reply.type === "error") throw new Error(`${String(command.type)} failed: ${String(reply.message)}`);
     return reply;
+  }
+
+  /** Like `request`, but an `error` reply is returned instead of thrown. */
+  async requestRaw(command: Record<string, unknown>, timeoutMs = 60_000): Promise<Frame> {
+    const from = this.frames.length;
+    const id = this.fire(command);
+    return await this.waitFor((frame) => frame.commandId === id, from, timeoutMs);
   }
 
   async asyncContext(): Promise<AsyncOwner> {

@@ -1,0 +1,26 @@
+{
+  "entries": [
+    { "kind": "session", "id": "session-1" },
+    {
+      "kind": "group",
+      "group": {
+        "id": "7B1D2C3E-0000-4000-8000-000000000001",
+        "name": "Release work",
+        "colorRaw": 2,
+        "memberSessionIDs": ["session-2", "session-3"],
+        "isCollapsed": false
+      }
+    },
+    { "kind": "session", "id": "session-4" },
+    {
+      "kind": "group",
+      "group": {
+        "id": "7B1D2C3E-0000-4000-8000-000000000002",
+        "name": "",
+        "colorRaw": 6,
+        "memberSessionIDs": [],
+        "isCollapsed": false
+      }
+    }
+  ]
+}

@@ -198,16 +198,23 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             // the binding before that action would let `toggle()` reopen the
             // popover. Wait for the release so a toggle or `= true` action runs
             // against the still-presented binding and always ends closed.
-            if isLeftMousePressedOnAnchor() {
-                removeAnchorClickMonitor()
-                anchorClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
-                    self?.removeAnchorClickMonitor()
-                    self?.scheduleDismissalSettle(generation: closedGeneration)
-                    return event
-                }
+            if isLeftMousePressedOnAnchor(), installAnchorMouseUpMonitor(generation: closedGeneration) {
                 return
             }
             scheduleDismissalSettle(generation: closedGeneration)
+        }
+
+        /// Settles the dismissal on the anchor's mouse-up. Returns false without
+        /// installing a monitor when user-environment effects are disabled (tests).
+        private func installAnchorMouseUpMonitor(generation closedGeneration: Int) -> Bool {
+            guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }
+            removeAnchorClickMonitor()
+            anchorClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
+                self?.removeAnchorClickMonitor()
+                self?.scheduleDismissalSettle(generation: closedGeneration)
+                return event
+            }
+            return true
         }
 
         private func scheduleDismissalSettle(generation closedGeneration: Int) {

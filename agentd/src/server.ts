@@ -669,11 +669,6 @@ export class AgentdServer {
         const session = await this.options.supervisor.renamePickleSession(cmd.sessionId, cmd.title, validateCaller);
         this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });
       },
-      renameStoredPickle: async (cmd) => {
-        this.requirePickleBridgeClient(ws);
-        const session = await this.options.supervisor.renameStoredPickleSession(cmd.sessionId, cmd.title);
-        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(session) });
-      },
       listPickles: async (cmd) => {
         const result = await this.requestPickleBridgeFromApp({ operation: "listSessions" });
         this.send(ws, { type: "pickleSessionsSnapshot", commandId: cmd.id, sessions: (result.sessions ?? []).map(protocolSession) });

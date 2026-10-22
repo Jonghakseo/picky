@@ -102,7 +102,7 @@ describe("command routing table", () => {
     for (const type of ["notifyMainOfPickleCompletion", "controlPickle", "setPickleArchived", "deletePickle", "getPickle", "setPickleNotifications", "renamePickle", "duplicatePickleSession", "completePickleHandoff", "lendSessionLease", "returnSessionLease"]) {
       expect(routesToPrimary(type), type).toBe(true);
     }
-    for (const type of ["followUp", "steer", "abort", "deleteSession", "setSessionArchived", "createEmptyPickleSession", "renameSession", "renameStoredPickle"]) {
+    for (const type of ["followUp", "steer", "abort", "deleteSession", "setSessionArchived", "createEmptyPickleSession", "renameSession"]) {
       expect(routesToPrimary(type), type).toBe(false);
     }
   });

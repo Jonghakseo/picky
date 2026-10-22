@@ -314,7 +314,6 @@ describe("lendSessionLease", () => {
     const before = await readFile(join(root, "sessions", ID, `${ID}.json`), "utf8");
     await expect(supervisor.setNotifyMainOnCompletion(ID, false)).rejects.toMatchObject({ code: "session_lease_lent" });
     await expect(supervisor.renamePickleSession(ID, "Renamed")).rejects.toMatchObject({ code: "session_lease_lent" });
-    await expect(supervisor.renameStoredPickleSession(ID, "Renamed")).rejects.toMatchObject({ code: "session_lease_lent" });
     await expect(supervisor.setSessionArchived(ID, true)).rejects.toMatchObject({ code: "session_lease_lent" });
     await expect(supervisor.markSessionRead(ID)).resolves.toBeUndefined();
     await expect(supervisor.deleteSession(ID)).rejects.toThrow();
@@ -654,13 +653,13 @@ describe("what a lease holder does with a record command", () => {
     await childWrites(root, makeSession());
     const { supervisor } = await startPrimary(root);
 
-    const renamed = await supervisor.renameStoredPickleSession(ID, "A new name");
+    const renamed = await supervisor.renamePickleSession(ID, "A new name");
     await supervisor.renamePickleSession(ID, "Another name");
     await supervisor.setNotifyMainOnCompletion(ID, true);
 
     expect(renamed.title).toBe("A new name");
     expect(await readChildFile(root, ID)).toMatchObject({ title: "Another name", notifyMainOnCompletion: true });
-    await expect(supervisor.renameStoredPickleSession("unknown", "x")).rejects.toThrow(/Stored Pickle not found/);
+    await expect(supervisor.renamePickleSession("unknown", "x")).rejects.toThrow(/Unknown Pickle/);
   });
 
   it("builds a duplicate from the session file, also for a session it does not know, and runs the copy itself", async () => {

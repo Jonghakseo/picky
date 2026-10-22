@@ -26,7 +26,6 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   // MARK: Record: the stored session, or a runtime-assuming request that ends clearly on the primary.
   getAsyncControlContext: "record", // must not attach anything for a session the primary holds (blocker B1)
   renameSession: "record",
-  renameStoredPickle: "record", // the holder's live rename; it no longer arms `adoptedScopedSessions`
   setNotifyMainOnCompletion: "record",
   setNotifyMacOSOnCompletion: "record",
   markSessionRead: "record",

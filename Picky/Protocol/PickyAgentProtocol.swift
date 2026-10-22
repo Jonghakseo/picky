@@ -355,9 +355,6 @@ enum PickyCommandType: String, Codable, Equatable {
     /// Owner-local rename of a session the receiving daemon owns. Acknowledged
     /// after the new title is durably committed.
     case renameSession
-    /// Metadata-only rename performed by the primary daemon for a Pickle whose
-    /// child daemon is confirmed stopped. It must never start a runtime.
-    case renameStoredPickle
     case clearQueue
     /// Removes one queued steer or follow-up by `PickyQueueItem.id`.
     case removeQueuedInput

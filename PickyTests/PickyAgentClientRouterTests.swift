@@ -1842,7 +1842,6 @@ struct PickyAgentClientRouterTests {
             }
         }
         #expect(setup.primary.sentCommands.filter { $0.type == .renameSession && $0.sessionId == sessionID }.count == 1)
-        #expect(!setup.primary.sentCommands.contains { $0.type == .renameStoredPickle })
         #expect(setup.poolFactory.allRunners.isEmpty)
     }
 

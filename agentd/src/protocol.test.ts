@@ -134,7 +134,7 @@ describe("protocol contract fixtures", () => {
   });
 
   it("normalizes rename names without accepting control characters or truncating Unicode", () => {
-    for (const type of ["renamePickle", "renameSession", "renameStoredPickle"]) {
+    for (const type of ["renamePickle", "renameSession"]) {
       const command = { id: "rename-1", protocolVersion: PROTOCOL_VERSION, type, sessionId: "pickle-1", title: "  New name  " };
       expect(CommandEnvelopeSchema.parse(command)).toMatchObject({ title: "New name" });
       expect(CommandEnvelopeSchema.parse({ ...command, title: "🥒".repeat(200) })).toMatchObject({ title: "🥒".repeat(200) });

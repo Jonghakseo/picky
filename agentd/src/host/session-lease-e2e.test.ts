@@ -111,7 +111,7 @@ describe("a child session the primary holds the lease of", () => {
 
     await client.request({ type: "markSessionRead", sessionId: SESSION_ID });
     await client.request({ type: "setNotifyMainOnCompletion", sessionId: SESSION_ID, enabled: true });
-    await client.request({ type: "renameStoredPickle", sessionId: SESSION_ID, title: "A name from the primary" });
+    await client.request({ type: "renameSession", sessionId: SESSION_ID, title: "A name from the primary" });
     await client.request({ type: "getSessionGitSummary", sessionId: SESSION_ID, requestId: "git-1" });
     // A runtime-assuming request that reaches the primary ends clearly, without a child: an abort with nothing to stop succeeds.
     await client.request({ type: "abort", sessionId: SESSION_ID, scope: "response" });

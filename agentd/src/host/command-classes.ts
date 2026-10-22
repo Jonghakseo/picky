@@ -1,4 +1,5 @@
 import type { AsyncTaskCommand } from "../domain/async-task-contract.js";
+import { DOCK_LAYOUT_COMMAND_TYPES } from "./dock-layout-protocol.js";
 import { SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routing.js";
 
 /**
@@ -18,8 +19,11 @@ import { SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routi
  * - `creation`: names a session the child makes itself; it goes to a ready child before that child has reported anything.
  * - `primary`: the primary answers it whatever holds the lease.
  * - `hostOnly`: moves the lease. The Host sends it on its own connection; a client's copy is rejected.
+ * - `hostHandled`: the Host answers it itself and no daemon ever sees it (the dock layout commands, step 2e). It names no
+ *   session at the top level, so it is in none of the session tables; `HOST_HANDLED_COMMAND_TYPES` lists them and
+ *   `command-classes.test.ts` checks that no daemon schema does.
  */
-export type CommandClass = "runtime" | "record" | "neverHeld" | "creation" | "primary" | "hostOnly";
+export type CommandClass = "runtime" | "record" | "neverHeld" | "creation" | "primary" | "hostOnly" | "hostHandled";
 
 /** Classes of every command that has a top-level `sessionId`. `setSessionArchived` and `setTerminalSessionTailEnabled` depend on their payload (`commandClass`). */
 export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> = {
@@ -112,12 +116,16 @@ export const HOST_ONLY_COMMAND_TYPES: ReadonlySet<string> = new Set([
   "listLentSessionLeases",
 ]);
 
+/** The commands the Host answers itself: the dock layout protocol (`dock-layout-protocol.ts`). */
+export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = DOCK_LAYOUT_COMMAND_TYPES;
+
 /**
  * The class of one command. `setSessionArchived` with `archived: false` is a restore and needs a runtime;
  * `setTerminalSessionTailEnabled` with `enabled: false` only stops tailing. An unknown type is `record`: it never starts a child.
  */
 export function commandClass(frame: Record<string, unknown>): CommandClass {
   const type = typeof frame.type === "string" ? frame.type : "";
+  if (HOST_HANDLED_COMMAND_TYPES.has(type)) return "hostHandled";
   if (type === "asyncTaskCommand") {
     const kind = (frame.command as { type?: unknown } | undefined)?.type;
     return (typeof kind === "string" ? (ASYNC_TASK_KIND_CLASSES as Record<string, CommandClass | undefined>)[kind] : undefined) ?? "record";

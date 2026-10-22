@@ -1,0 +1,7 @@
+{
+  "id": "dock-cmd-collapsed-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setDockGroupCollapsedDefault",
+  "groupId": "7B1D2C3E-0000-4000-8000-000000000002",
+  "isCollapsed": true
+}

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseParentPid, startParentExitWatcher } from "../parent-watchdog.js";
 import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 import { planAdoption } from "./adoption.js";
+import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
@@ -97,7 +98,10 @@ const childLifecycle = new ChildLifecycle(supervisor, {
 });
 lifecycle = childLifecycle;
 childLifecycle.onChange(() => sessions?.topologyChanged());
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: adoptionDone, log: logHost });
+// The dock layout is the user's arrangement: sessions are served only once it is loaded, so the first snapshot is the stored one.
+const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
+const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready]).then(() => undefined);
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 

@@ -1,0 +1,409 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DockEntry, DockLayout } from "./dock-layout-policy.js";
+import type { DockLayoutCommand, DockLayoutErrorCode } from "./dock-layout-protocol.js";
+import { DockLayoutService, type DockLayoutClient } from "./dock-layout-service.js";
+import { DockLayoutStore, dockLayoutPath, type DockLayoutSnapshot } from "./dock-layout-store.js";
+import { childDaemonId, PRIMARY_DAEMON, SessionDirectory } from "./session-directory.js";
+
+const PROTOCOL = "2026-08-25";
+
+const s = (id: string): DockEntry => ({ kind: "session", id });
+const g = (id: string, members: string[] = []): DockEntry => ({ kind: "group", group: { id, name: id, colorRaw: 6, memberSessionIDs: members, isCollapsed: false } });
+const layoutOf = (...entries: DockEntry[]): DockLayout => ({ entries });
+
+/** What a client was sent, in order. */
+type Sent =
+  | { kind: "snapshot"; snapshot: DockLayoutSnapshot; commandId?: string }
+  | { kind: "ack"; commandId: string }
+  | { kind: "error"; commandId: string; code: DockLayoutErrorCode };
+
+class Recorder implements DockLayoutClient {
+  readonly sent: Sent[] = [];
+  sendDockLayoutSnapshot(snapshot: DockLayoutSnapshot, commandId?: string): void {
+    this.sent.push({ kind: "snapshot", snapshot, ...(commandId ? { commandId } : {}) });
+  }
+  ackDockLayoutCommand(commandId: string): void {
+    this.sent.push({ kind: "ack", commandId });
+  }
+  failDockLayoutCommand(commandId: string, code: DockLayoutErrorCode): void {
+    this.sent.push({ kind: "error", commandId, code });
+  }
+  snapshots(): DockLayoutSnapshot[] {
+    return this.sent.flatMap((item) => (item.kind === "snapshot" ? [item.snapshot] : []));
+  }
+  /** The newest layout the client was given, as its ids top to bottom (a group is `G[members]`). */
+  shape(): string[] {
+    return shapeOf(this.snapshots().at(-1)?.layout ?? layoutOf());
+  }
+}
+
+function shapeOf(layout: DockLayout): string[] {
+  return layout.entries.map((entry) => (entry.kind === "session" ? entry.id : `${entry.group.id}[${entry.group.memberSessionIDs.join(",")}]`));
+}
+
+let root: string;
+let store: DockLayoutStore;
+let directory: SessionDirectory;
+let children: Array<{ sessionId: string; generation: number; port: number }>;
+let service: DockLayoutService;
+let epochRevision = 0;
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "picky-dock-layout-service-"));
+  store = new DockLayoutStore(dockLayoutPath(root));
+  await store.ready;
+  directory = new SessionDirectory("host-test");
+  children = [];
+  epochRevision = 0;
+  service = new DockLayoutService({ store, directory, topology: { liveChildren: () => children } });
+});
+afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+
+/** A daemon reports a session and clients are given its frame. */
+function report(sessionId: string, daemon = PRIMARY_DAEMON): void {
+  epochRevision += 1;
+  directory.admit({ daemon, owner: daemon, sessionId, epoch: `${daemon}-epoch`, revision: epochRevision });
+}
+
+let nextId = 0;
+function command<T extends DockLayoutCommand["type"]>(type: T, fields: Omit<Extract<DockLayoutCommand, { type: T }>, "id" | "protocolVersion" | "type">): Extract<DockLayoutCommand, { type: T }> {
+  nextId += 1;
+  return { id: `cmd-${nextId}`, protocolVersion: PROTOCOL, type, ...fields } as unknown as Extract<DockLayoutCommand, { type: T }>;
+}
+
+async function seedWith(client: DockLayoutClient, layout: DockLayout): Promise<void> {
+  await service.handle(client, command("seedDockLayout", { layout }));
+}
+
+/** The background work the Host starts itself (append, prune) has no promise to await. */
+async function settled(check: () => void): Promise<void> {
+  await vi.waitFor(check, { timeout: 2_000 });
+}
+
+describe("attaching", () => {
+  it("gives a client the stored snapshot first, and only once", () => {
+    const client = new Recorder();
+    service.attach(client);
+    service.attach(client);
+    expect(client.sent).toEqual([{ kind: "snapshot", snapshot: { revision: 0, seeded: false, layout: layoutOf() } }]);
+  });
+
+  it("stops sending to a client that detached", async () => {
+    const watcher = new Recorder();
+    const actor = new Recorder();
+    service.attach(watcher);
+    service.attach(actor);
+    await seedWith(actor, layoutOf(s("a")));
+    service.detach(watcher);
+    await service.handle(actor, command("createDockGroup", { groupId: "G" }));
+    expect(watcher.snapshots().map((snapshot) => snapshot.revision)).toEqual([0, 1]);
+    expect(actor.snapshots().at(-1)?.revision).toBe(2);
+  });
+});
+
+describe("the seed", () => {
+  it("is refused as a command before it, and the commands leave nothing behind", async () => {
+    const client = new Recorder();
+    service.attach(client);
+    const create = command("createDockGroup", { groupId: "G" });
+    await service.handle(client, create);
+    expect(client.sent.at(-1)).toEqual({ kind: "error", commandId: create.id, code: "dockLayoutNotSeeded" });
+    expect(store.snapshot()).toEqual({ revision: 0, seeded: false, layout: layoutOf() });
+  });
+
+  it("is taken once: the snapshot carrying its id comes first, then the ack, and a second offer changes nothing", async () => {
+    const client = new Recorder();
+    service.attach(client);
+    const first = command("seedDockLayout", { layout: layoutOf(s("a"), g("G", ["b"])) });
+    await service.handle(client, first);
+    expect(client.sent.slice(1)).toEqual([
+      { kind: "snapshot", snapshot: { revision: 1, seeded: true, layout: layoutOf(s("a"), g("G", ["b"])) }, commandId: first.id },
+      { kind: "ack", commandId: first.id },
+    ]);
+
+    const second = command("seedDockLayout", { layout: layoutOf(s("other")) });
+    await service.handle(client, second);
+    expect(client.sent.slice(3)).toEqual([
+      { kind: "snapshot", snapshot: { revision: 1, seeded: true, layout: layoutOf(s("a"), g("G", ["b"])) }, commandId: second.id },
+      { kind: "ack", commandId: second.id },
+    ]);
+  });
+
+  it("is followed by an append of every session the Host already knew when it came, oldest report first", async () => {
+    report("x");
+    report("a");
+    report("y");
+    const client = new Recorder();
+    service.attach(client);
+    await seedWith(client, layoutOf(s("a")));
+    expect(client.shape()).toEqual(["a", "x", "y"]);
+    expect(store.snapshot().layout).toEqual(layoutOf(s("a"), s("x"), s("y")));
+  });
+
+  it("does not let a session that appeared before the seed be overwritten by it", async () => {
+    const client = new Recorder();
+    service.attach(client);
+    report("early");
+    // Nothing is written before the seed: the Host cannot know what the app's copy holds.
+    await Promise.resolve();
+    expect(store.snapshot()).toEqual({ revision: 0, seeded: false, layout: layoutOf() });
+    await seedWith(client, layoutOf(g("G", ["b"])));
+    expect(client.shape()).toEqual(["G[b]", "early"]);
+  });
+});
+
+describe("keeping up with the sessions the Host sees", () => {
+  it("appends a session at the bottom the first time it is reported, once, and tells every client", async () => {
+    const asker = new Recorder();
+    const watcher = new Recorder();
+    service.attach(asker);
+    service.attach(watcher);
+    await seedWith(asker, layoutOf(s("a")));
+    report("b");
+    report("b");
+    await settled(() => expect(watcher.shape()).toEqual(["a", "b"]));
+    expect(store.snapshot().revision).toBe(2);
+    // The asker is not the origin of this change: no command id on it.
+    expect(asker.sent.filter((item) => item.kind === "snapshot" && item.commandId === undefined && item.snapshot.revision === 2)).toHaveLength(1);
+  });
+
+  it("leaves a session in its group when it is reported again, and does not move it", async () => {
+    const client = new Recorder();
+    service.attach(client);
+    await seedWith(client, layoutOf(s("a"), g("G", ["b"])));
+    report("b");
+    report("a");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.snapshot().layout).toEqual(layoutOf(s("a"), g("G", ["b"])));
+    expect(store.snapshot().revision).toBe(1);
+  });
+
+  it("drops a session when a daemon acknowledges its deletion, and keeps its group, now empty", async () => {
+    const client = new Recorder();
+    service.attach(client);
+    await seedWith(client, layoutOf(s("a"), g("G", ["b"])));
+    service.noteSessionDeleted("b");
+    service.noteSessionDeleted("a");
+    await settled(() => expect(client.shape()).toEqual(["G[]"]));
+  });
+
+  describe("pruning on a complete view", () => {
+    async function seededWith(layout: DockLayout, ...sessions: string[]): Promise<Recorder> {
+      for (const sessionId of sessions) report(sessionId);
+      const client = new Recorder();
+      service.attach(client);
+      await seedWith(client, layout);
+      return client;
+    }
+
+    it("removes what no table holds, once the primary and every live child completed a bootstrap", async () => {
+      const client = await seededWith(layoutOf(s("a"), s("gone"), g("G", ["b", "also-gone"])), "a", "b");
+      children = [{ sessionId: "b", generation: 1, port: 2000 }];
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      // The child has not reported: the view is partial, so nothing goes.
+      expect(client.shape()).toEqual(["a", "gone", "G[b,also-gone]"]);
+
+      service.noteBootstrapCompleted(childDaemonId("b", 1), true);
+      await settled(() => expect(client.shape()).toEqual(["a", "G[b]"]));
+    });
+
+    it("does not count a partial completion", async () => {
+      const client = await seededWith(layoutOf(s("a"), s("gone")), "a");
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, false);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["a", "gone"]);
+    });
+
+    it("waits while a lease is moving", async () => {
+      const client = await seededWith(layoutOf(s("a"), s("moving")), "a");
+      directory.pin("moving");
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["a", "moving"]);
+
+      directory.unpin("moving");
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await settled(() => expect(client.shape()).toEqual(["a"]));
+    });
+
+    it("does not treat a child that started after the view was complete as seen", async () => {
+      const client = await seededWith(layoutOf(s("a"), s("gone")), "a");
+      children = [{ sessionId: "x", generation: 1, port: 2000 }];
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["a", "gone"]);
+      // A respawned child is a new daemon: the old generation's completion does not stand for it.
+      children = [{ sessionId: "x", generation: 2, port: 2001 }];
+      service.noteBootstrapCompleted(childDaemonId("x", 1), true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["a", "gone"]);
+    });
+
+    it("keeps an archived session where it is: it is still in the tables, so it is not gone", async () => {
+      // The Host does not know a session is archived; that is the point. An archived session is reported like any other.
+      const client = await seededWith(layoutOf(s("active"), s("archived-top"), g("G", ["archived-member"])), "active", "archived-top", "archived-member");
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.shape()).toEqual(["active", "archived-top", "G[archived-member]"]);
+      expect(store.snapshot().revision).toBe(1);
+    });
+
+    it("applies at the seed when the view was already complete", async () => {
+      report("a");
+      service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
+      const client = new Recorder();
+      service.attach(client);
+      await seedWith(client, layoutOf(s("a"), s("stale")));
+      expect(client.shape()).toEqual(["a"]);
+    });
+  });
+});
+
+describe("the commands", () => {
+  async function seeded(layout: DockLayout, ...sessions: string[]): Promise<{ client: Recorder; watcher: Recorder }> {
+    for (const sessionId of sessions) report(sessionId);
+    const client = new Recorder();
+    const watcher = new Recorder();
+    service.attach(client);
+    service.attach(watcher);
+    await seedWith(client, layout);
+    return { client, watcher };
+  }
+
+  async function run(client: Recorder, next: DockLayoutCommand): Promise<Sent[]> {
+    const before = client.sent.length;
+    await service.handle(client, next);
+    return client.sent.slice(before);
+  }
+
+  it("creates a group at the bottom with trimmed name, deduplicated members taken from where they were, expanded", async () => {
+    const { client, watcher } = await seeded(layoutOf(s("a"), g("G", ["b"]), s("c")));
+    const sent = await run(client, command("createDockGroup", { groupId: "N", name: "  Reviews ", memberSessionIds: ["b", "a", "b"] }));
+    expect(client.shape()).toEqual(["G[]", "c", "N[b,a]"]);
+    expect(sent.map((item) => item.kind)).toEqual(["snapshot", "ack"]);
+    expect(watcher.shape()).toEqual(["G[]", "c", "N[b,a]"]);
+    const created = client.snapshots().at(-1)?.layout.entries.at(-1);
+    expect(created).toMatchObject({ kind: "group", group: { name: "Reviews", isCollapsed: false } });
+  });
+
+  it("refuses a group that exists, a member nobody knows, and answers with the command's id", async () => {
+    const { client } = await seeded(layoutOf(g("G"), s("known")));
+    const exists = command("createDockGroup", { groupId: "G" });
+    expect(await run(client, exists)).toEqual([{ kind: "error", commandId: exists.id, code: "dockGroupExists" }]);
+    const unknown = command("createDockGroup", { groupId: "N", memberSessionIds: ["known", "ghost"] });
+    expect(await run(client, unknown)).toEqual([{ kind: "error", commandId: unknown.id, code: "dockSessionUnknown" }]);
+    // All or nothing: the known member was not moved either.
+    expect(store.snapshot().layout).toEqual(layoutOf(g("G"), s("known")));
+    expect(await run(client, command("createDockGroup", { groupId: "N", memberSessionIds: ["known"] }))).toHaveLength(2);
+  });
+
+  it("renames, recolors, and sets the default collapse, and refuses a group that is not there", async () => {
+    const { client } = await seeded(layoutOf(g("G")));
+    await run(client, command("renameDockGroup", { groupId: "G", name: "  Work " }));
+    await run(client, command("setDockGroupColor", { groupId: "G", colorRaw: 4 }));
+    await run(client, command("setDockGroupCollapsedDefault", { groupId: "G", isCollapsed: true }));
+    expect(store.snapshot().layout.entries[0]).toEqual({ kind: "group", group: { id: "G", name: "Work", colorRaw: 4, memberSessionIDs: [], isCollapsed: true } });
+    for (const missing of [
+      command("renameDockGroup", { groupId: "none", name: "x" }),
+      command("setDockGroupColor", { groupId: "none", colorRaw: 1 }),
+      command("setDockGroupCollapsedDefault", { groupId: "none", isCollapsed: true }),
+      command("removeDockGroup", { groupId: "none", keepMembers: true }),
+      command("addDockGroupMembers", { groupId: "none", sessionIds: ["a"] }),
+      command("moveDockGroup", { groupId: "none", placement: { kind: "end" } }),
+      command("moveDockSession", { sessionId: "a", destination: { kind: "group", groupId: "none", placement: { kind: "end" } } }),
+    ]) {
+      expect(await run(client, missing)).toEqual([{ kind: "error", commandId: missing.id, code: "dockGroupNotFound" }]);
+    }
+  });
+
+  it("ungroups a group in its slot, or removes it with its members", async () => {
+    const { client } = await seeded(layoutOf(s("a"), g("G", ["b", "c"]), g("H", ["d"])));
+    await run(client, command("removeDockGroup", { groupId: "G", keepMembers: true }));
+    expect(client.shape()).toEqual(["a", "b", "c", "H[d]"]);
+    await run(client, command("removeDockGroup", { groupId: "H", keepMembers: false }));
+    expect(client.shape()).toEqual(["a", "b", "c"]);
+  });
+
+  it("adds sessions to a group in request order and takes them out to the bottom", async () => {
+    const { client } = await seeded(layoutOf(s("a"), s("b"), g("G", ["c"]), s("d")));
+    await run(client, command("addDockGroupMembers", { groupId: "G", sessionIds: ["d", "a"] }));
+    expect(client.shape()).toEqual(["b", "G[c,d,a]"]);
+    await run(client, command("removeDockGroupMembers", { sessionIds: ["c", "a"] }));
+    expect(client.shape()).toEqual(["b", "G[d]", "c", "a"]);
+    const top = command("removeDockGroupMembers", { sessionIds: ["b"] });
+    expect(await run(client, top)).toEqual([{ kind: "error", commandId: top.id, code: "dockSessionNotInGroup" }]);
+  });
+
+  it("lands a moved session next to the neighbour it names, even when the layout changed since the client looked", async () => {
+    const { client } = await seeded(layoutOf(s("a"), s("b"), s("c"), g("G", ["m", "n"])));
+    // The client computed this against "a, b, c, G"; another change removed "b" first.
+    await run(client, command("removeDockGroup", { groupId: "G", keepMembers: true }));
+    await run(client, command("moveDockSession", { sessionId: "a", destination: { kind: "topLevel", placement: { kind: "after", anchorId: "c" } } }));
+    expect(client.shape()).toEqual(["b", "c", "a", "m", "n"]);
+    await run(client, command("createDockGroup", { groupId: "G2", memberSessionIds: ["m", "n"] }));
+    await run(client, command("moveDockSession", { sessionId: "b", destination: { kind: "group", groupId: "G2", placement: { kind: "before", anchorId: "n" } } }));
+    expect(client.shape()).toEqual(["c", "a", "G2[m,b,n]"]);
+    // An anchor that is gone means the end of that container.
+    await run(client, command("moveDockSession", { sessionId: "c", destination: { kind: "topLevel", placement: { kind: "before", anchorId: "vanished" } } }));
+    expect(client.shape()).toEqual(["a", "G2[m,b,n]", "c"]);
+  });
+
+  it("moves a group before or after a top-level neighbour", async () => {
+    const { client } = await seeded(layoutOf(s("a"), g("G"), s("b"), g("H")));
+    await run(client, command("moveDockGroup", { groupId: "H", placement: { kind: "before", anchorId: "a" } }));
+    expect(client.shape()).toEqual(["H[]", "a", "G[]", "b"]);
+    await run(client, command("moveDockGroup", { groupId: "G", placement: { kind: "end" } }));
+    expect(client.shape()).toEqual(["H[]", "a", "b", "G[]"]);
+  });
+
+  it("answers a command that changes nothing without a new revision", async () => {
+    const { client, watcher } = await seeded(layoutOf(s("a"), g("G")));
+    const sent = await run(client, command("moveDockGroup", { groupId: "G", placement: { kind: "end" } }));
+    expect(sent.map((item) => item.kind)).toEqual(["snapshot", "ack"]);
+    expect(store.snapshot().revision).toBe(1);
+    // Nobody else is told about a change that did not happen.
+    expect(watcher.snapshots().map((snapshot) => snapshot.revision)).toEqual([0, 1]);
+  });
+
+  it("applies commands from two clients in arrival order and gives each its own echo", async () => {
+    const { client, watcher } = await seeded(layoutOf(s("a"), s("b")));
+    const first = command("createDockGroup", { groupId: "G1", memberSessionIds: ["a"] });
+    const second = command("createDockGroup", { groupId: "G2", memberSessionIds: ["b"] });
+    await Promise.all([service.handle(client, first), service.handle(watcher, second)]);
+    expect(store.snapshot().layout.entries.map((entry) => (entry.kind === "group" ? entry.group.id : entry.id))).toEqual(["G1", "G2"]);
+    expect(client.sent.filter((item) => item.kind === "snapshot" && item.commandId === first.id)).toHaveLength(1);
+    expect(watcher.sent.filter((item) => item.kind === "snapshot" && item.commandId === second.id)).toHaveLength(1);
+    // Revisions never go backwards for anyone.
+    for (const recorder of [client, watcher]) {
+      const revisions = recorder.snapshots().map((snapshot) => snapshot.revision);
+      expect(revisions).toEqual([...revisions].sort((x, y) => x - y));
+    }
+  });
+
+  it("reports a write that failed, and keeps the layout it had", async () => {
+    const { client } = await seeded(layoutOf(s("a")));
+    // The directory the file lives in becomes a file: the next write cannot be made.
+    const broken = new DockLayoutStore(path.join(root, "blocked", "Host", "dock-layout.json"));
+    await writeFile(path.join(root, "blocked"), "not a directory");
+    const brokenService = new DockLayoutService({ store: broken, directory, topology: { liveChildren: () => [] } });
+    const offered = command("seedDockLayout", { layout: layoutOf(s("z")) });
+    const failing = new Recorder();
+    brokenService.attach(failing);
+    await brokenService.handle(failing, offered);
+    expect(failing.sent.at(-1)).toEqual({ kind: "error", commandId: offered.id, code: "dockLayoutWriteFailed" });
+    expect(broken.snapshot()).toEqual({ revision: 0, seeded: false, layout: layoutOf() });
+    // The working service is unaffected.
+    expect(client.shape()).toEqual(["a"]);
+  });
+});

@@ -247,6 +247,10 @@ struct PickyAsyncControlContext: Codable, Equatable {
     /// Set by agentd when no runtime is attached, none is being torn down with an unknown
     /// outcome, and no release is prepared. Absent from older daemons, which keeps the owner path.
     var noRuntimeOwner: Bool? = nil
+    /// Whether this daemon approves and commits the session's runtime release: only the child daemon that owns the
+    /// session does. The primary answers false for every session it holds. Absent from older daemons, which keeps
+    /// the owner path.
+    var releasesRuntime: Bool? = nil
     var archiveIntentId: String? = nil
     var releasePrepared: PickyReleaseApproval? = nil
 
@@ -259,6 +263,10 @@ struct PickyAsyncControlContext: Codable, Equatable {
     var hasNoRuntimeOwner: Bool {
         noRuntimeOwner == true && runtimeInstanceId?.isEmpty != false && releasePrepared == nil
     }
+
+    /// The daemon that answered runs this Pickle itself (the primary, for a Pickle created before every Pickle
+    /// got its own child), so there is no child whose runtime the app could ask to release.
+    var runtimeReleaseIsNotHere: Bool { releasesRuntime == false }
 
     func command(_ kind: PickyAsyncTaskCommand.Kind, requestId: String = UUID().uuidString) throws -> PickyAsyncTaskCommand {
         guard let runtimeInstanceId, !runtimeInstanceId.isEmpty else {

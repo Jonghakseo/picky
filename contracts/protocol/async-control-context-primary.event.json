@@ -1,0 +1,23 @@
+{
+  "id": "event-1",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-09-25T12:00:00Z",
+  "type": "asyncControlContext",
+  "requiresArchiveChoice": false,
+  "noRuntimeOwner": false,
+  "releasesRuntime": false,
+  "requestId": "client-context-2",
+  "sessionId": "pickle-2",
+  "daemonInstanceId": "primary-daemon-1",
+  "runtimeInstanceId": "runtime-2",
+  "workRevision": 4,
+  "controlGeneration": 1,
+  "admissionState": "open",
+  "tracking": "ready",
+  "expectedProviders": [
+    "bash-async"
+  ],
+  "readyProviders": [
+    "bash-async"
+  ]
+}

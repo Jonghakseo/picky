@@ -235,7 +235,7 @@ it("serves context and correlated operations through the real WebSocket dispatch
     ws.send(JSON.stringify({ id: "context-request", protocolVersion: PROTOCOL_VERSION, type: "getAsyncControlContext", sessionId: "session-1" }));
     await vi.waitFor(() => expect(events.some((event) => event.type === "asyncControlContext" && event.requestId === "context-request")).toBe(true));
     const context = events.find((event) => event.type === "asyncControlContext");
-    expect(context).toMatchObject({ requiresArchiveChoice: true, daemonInstanceId: f.supervisor.asyncControls.daemonInstanceId, runtimeInstanceId: f.owner.runtimeInstanceId });
+    expect(context).toMatchObject({ requiresArchiveChoice: true, releasesRuntime: false, daemonInstanceId: f.supervisor.asyncControls.daemonInstanceId, runtimeInstanceId: f.owner.runtimeInstanceId });
     ws.send(JSON.stringify({ id: "abort-wire", protocolVersion: PROTOCOL_VERSION, type: "abort", sessionId: "session-1" }));
     await vi.waitFor(() => expect(events.some((event) => event.type === "asyncTaskCommandResult" && event.result.requestId === "abort-wire")).toBe(true));
     const stopped = events.find((event) => event.type === "asyncTaskCommandResult" && event.result.requestId === "abort-wire");

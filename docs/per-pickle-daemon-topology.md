@@ -1,6 +1,6 @@
 # Per-Pickle daemon topology
 
-_Last updated: 2026-10-21_
+_Last updated: 2026-10-23_
 
 Picky runs more than one `picky-agentd` process, and Picky.app reaches all of
 them through one Host connection. This document is the reference for who hosts
@@ -123,6 +123,85 @@ exits before adopting anything and the launcher's restart backoff retries; a dae
 by an earlier app exits on its own once that app's pid is gone. On SIGTERM (app quit, update relaunch) it signals
 every daemon at once and kills what is left after 1.5 s.
 
+### Idle children sleep
+
+A child holds 125 to 205 MB while its Pickle sits idle (14 children measured 3.2 GB), so a quiet child releases itself and the
+Host starts it again for the next runtime command. The Pickle stays on the dock, unarchived and unchanged; only its process goes.
+
+**Policy** (`agentd/src/application/child-idle-release.ts`). A child asks to release itself after 10 minutes without activity when a
+turn ran in it or it was started to create the Pickle, and after 3 minutes when only a view or a hint woke it. The numbers come from
+the user's logs: the next message after a finished turn arrives within 10 minutes for 75% of Pickles, and 55% of messages after an
+opened idle card come within 3 minutes. `PICKY_CHILD_IDLE_RELEASE_MS` and `PICKY_CHILD_VIEW_IDLE_RELEASE_MS` override them for
+tests (`0` turns a threshold off). Only children do this, and only for their own Pickle; the primary never does.
+
+Quiet means no external activity: a command for this session from a client (not the Host's own housekeeping: capability
+registration, completion and idle release answers, lease commands, `listOwnedSessions`), a Pi runtime event (not `context_usage` or
+`log`), or either end of a completion forward. The daemon's own writes (a title refresh, the scheduled-message projection, recovery
+and reconcile commits, an unread commit) do not count, or a child would never sleep.
+
+The child stays up while any of these holds (`child-idle-eligibility.ts`, one function that returns the first reason):
+
+- the Pickle is running or queued, streaming, compacting, or owes SDK or async background work, or an async control operation,
+  input lease, or settling stop is in flight; it is archived; it is not async-tracked; a release was already committed
+- a question waits for an answer (read from the runtime's extension UI bridge as well as from the stored session)
+- queued steering or follow-up input, a queue delivery, or a user operation is in progress; a scheduled message is pending
+- a terminal overlay tails the Pi session file; a completion forward is in flight; a plugin or Pi authentication reload runs
+- the Pickle could not come back: its Pi session file or its working folder does not exist on disk. A Pickle that never wrote a Pi
+  session file (one with no turn yet) therefore stays up as well
+- the daemon is shutting down
+
+**Handshake.** The child sends `pickleIdleReleaseRequested { requestId, sessionId, quietMs, viewedOnly }` on the Host's per-child link
+(the same link as `pickleCompletion`; the Host registers it with capability `pickleIdleRelease`, `host/completion-links.ts`) and waits
+up to 10 s for the answer. `ChildLifecycle.decideIdleRelease` (`host/child-lifecycle.ts`) decides in one synchronous step. It approves
+only the session's live child of that generation in phase `ready`, and only when the session is not releasing, stopping, being created,
+or in a handover, the Host is not shutting down, no `reloadPlugins` or `reloadPiAuthentication` fan-out is in flight, and no command
+was placed on that child in the last 5 s (a frame sitting in a socket buffer is invisible to the child's own check). An approval also
+holds every new command for the session, as a `commitRuntimeRelease` does. The hold has an owner (`release-commit` for the relay's
+archive commit, `idle-release` for this one), and each owner ends only its own mark.
+
+On `completePickleIdleRelease { requestId, approved: true }` the child yields one macrotask so frames already parsed are counted,
+then in one synchronous turn checks again that no activity arrived since its request and that it is still eligible. If so it fences
+the session the way an archive release does, disposes the runtime, drains its writes, acks, and exits after the reply. What the Host
+does with the answer:
+
+| Answer | Hold | Then |
+|---|---|---|
+| ack | stays | waits 3 s for the exit, then `stopChild` (SIGTERM, then SIGKILL) |
+| error `async_control_blocked` (refused before the fence) | ends | held commands go to the same child |
+| error `runtime_release_failed` (failed after the fence; the child exits) | stays | as after an ack |
+| no answer in 10 s | stays | as after an ack: the Host cannot tell whether the child fenced, and a child that asked was quiet |
+| link closed | stays 3 s | ends only if the child is still alive after that |
+
+The exit goes through the usual `noteChildExited`: the lease returns to the primary, and commands held for the session start the next
+generation.
+
+**Waking.** Nothing new is needed for correctness: the next runtime command for the session makes the Host lend the lease and start
+the child again (about 1.2 s: 0.7 s spawn and module load, 0.5 s Pi runtime). The `warmSession` command only starts that early. It is
+a `runtime` command with no answer to wait for, and a failure (an older Host answers "Unknown command") is logged and never shown. The
+Mac app sends it from `Picky/Sessions/PickySessionWarmHintController.swift`, at most once per session per 30 s, when a Pickle's
+composer gains focus or receives its first keystroke, when push-to-talk goes down with a Pickle as its target, and when Quick Input
+opens for a Pickle. Opening a card already wakes the child through the composer's `onAppear`. The gateway sends it when a phone opens a
+Pickle's room (not the main room), at most once per room per 30 s and not while the Mac hub is disconnected.
+
+**Why no release evidence.** An archive release leaves evidence so the next start knows the runtime was released on purpose. An idle
+release leaves none. Without it the restart recovery runs on every wake, but it finishes inside `load()` before the child serves, so
+clients never see the `blocked` placeholder it writes (build 2418: the woken sessions read `completed` with admission open). The costs
+that remained were fixed instead: `reconcileAsyncControl` adds one entry to `asyncControlJournal` on each start, so the journal and
+`asyncControl.operations` keep unresolved entries, the entry a release approval names, and the newest 64 finished ones, which makes the
+1024-entry hard cap unreachable; and a Pickle whose runtime returns with the same settled cycle is not marked unread
+(`domain/session-unread.ts`).
+
+**Known limits.**
+
+- A Host that dies between approval and the child's exit leaves no mark. The restarted Host adopts the exiting child and returns the
+  lease as it does for an archive release.
+- A Pickle whose folder disappears while it sleeps wakes into the existing missing-folder guidance, as after an app restart. (A folder
+  that is already gone when the child would sleep keeps it up, see above.)
+- A crash in the middle of an async control operation leaves its `accepted` journal entry, which retention pins for the life of the
+  session.
+- A `warmSession` for an archived Pickle starts a child the app never asks for; the command has no guard, and the child sleeps again
+  after the view threshold. The app does not send those hints.
+
 ## 3. Session projection ownership
 
 Every daemon delivers its own v2 projection stream to the Host:
@@ -181,3 +260,4 @@ App-owned actions, including creating and archiving Pickles, still go through th
 | Mode/env validation, single-use session id | `agentd/src/bootstrap.ts` |
 | Projection bootstrap on the daemon | `agentd/src/application/session-projection-v2-broadcaster.ts` |
 | Completion forwarding | `agentd/src/application/pickle-completion-coordinator.ts` |
+| Idle children sleep and wake | `agentd/src/application/child-idle-release.ts`, `child-idle-eligibility.ts`, `agentd/src/host/child-lifecycle.ts` (`decideIdleRelease`), `agentd/src/host/completion-links.ts`, `Picky/Sessions/PickySessionWarmHintController.swift` |

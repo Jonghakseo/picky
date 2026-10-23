@@ -111,7 +111,7 @@ async function createPickle(
     PICKLE_CREATE_COMMAND_TIMEOUT_MS,
   ).then(() => true, (error: unknown) => {
     if (error instanceof DaemonCommandError && error.code === SESSION_ALREADY_EXISTS_CODE) return false;
-    return rethrowAsRemote(error);
+    return rethrowCreationFailure(daemon, error);
   });
 
   if (folder) await recordPickleFolder(daemon, folder);
@@ -131,6 +131,18 @@ async function createPickle(
   if (!ready) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
   await requireDaemon(context).send({ type: "followUp", sessionId, text }).catch(rethrowAsRemote);
   return { sessionId };
+}
+
+/**
+ * The Host answers a creation it could not carry out (its child failed to start, the Host is shutting down, the child did not
+ * become ready in time) with the owner-unavailable code, which `rethrowAsRemote` reads as the Mac being away. While the link to
+ * the Host is up that is a failed creation, so the phone gets the Host's reason as a rejection.
+ */
+function rethrowCreationFailure(daemon: DaemonLink, error: unknown): never {
+  if (error instanceof DaemonCommandError && daemon.connected && (error.code === "primaryUnavailable" || error.code === "sessionOwnerUnavailable")) {
+    throw new RemoteCommandError("rejected", error.message);
+  }
+  return rethrowAsRemote(error);
 }
 
 /** Like the HUD, a new Pickle's folder joins the recent list. Best effort: a refusal (for example, the list is not seeded yet) never fails the creation. */

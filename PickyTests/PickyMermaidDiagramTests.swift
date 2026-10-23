@@ -13,6 +13,31 @@ struct PickyMermaidDiagramTests {
       R-->>F: 합친 결과
     """
 
+    @Test func parserKeepsMermaidFencesApartFromCode() throws {
+        let markdown = """
+        ```mermaid
+        flowchart LR
+          A --> B
+        ```
+        ```Mermaid title="flow"
+        sequenceDiagram
+        ```
+        ```js
+        mermaid.init()
+        ```
+        ```mermaid
+        sequenceDiagram
+          A->>B: still streaming
+        """
+
+        #expect(PickyReportMarkdownRenderer().blocks(from: markdown) == [
+            .mermaid("flowchart LR\n  A --> B"),
+            .mermaid("sequenceDiagram"),
+            .codeBlock("mermaid.init()"),
+            .mermaid("sequenceDiagram\n  A->>B: still streaming")
+        ])
+    }
+
     @Test func bundledEngineLaysOutHangulLabelsOnTwoColumnCells() throws {
         let layout = try #require(PickyMermaidLayoutEngine.shared.layout(for: Self.sequence))
 

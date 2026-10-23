@@ -90,7 +90,7 @@ final class PickyMermaidGridView: NSView {
         let text = core.map(\.text).joined() as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .font: span.role == .text ? labelFont : font,
-            .foregroundColor: color,
+            .foregroundColor: color
         ]
         let slotStart = CGFloat(startColumn + leading.reduce(0) { $0 + $1.width }) * cellWidth
         let slotWidth = CGFloat(core.reduce(0) { $0 + $1.width }) * cellWidth
@@ -108,7 +108,8 @@ final class PickyMermaidGridView: NSView {
         let glyph = cell.text as NSString
         let naturalWidth = glyph.size(withAttributes: attributes).width
         let slotWidth = CGFloat(cell.width) * cellWidth
-        glyph.draw(at: NSPoint(x: CGFloat(column) * cellWidth + (slotWidth - naturalWidth) / 2, y: y), withAttributes: attributes)
+        let x = CGFloat(column) * cellWidth + (slotWidth - naturalWidth) / 2
+        glyph.draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
     }
 
     private func strokeBox(_ arms: BoxArms, column: Int, y: CGFloat, color: NSColor) {
@@ -263,7 +264,7 @@ final class PickyMermaidDiagramView: NSView {
         toggleButton.bezelStyle = .regularSquare
         toggleButton.attributedTitle = NSAttributedString(string: toggleTitle, attributes: [
             .font: NSFont.systemFont(ofSize: style.captionFontSize, weight: .medium),
-            .foregroundColor: NSColor(DS.Colors.textSecondary),
+            .foregroundColor: NSColor(DS.Colors.textSecondary)
         ])
         toggleButton.target = self
         toggleButton.action = #selector(toggleSourceClicked)
@@ -280,7 +281,7 @@ final class PickyMermaidDiagramView: NSView {
             string: source.isEmpty ? " " : source,
             attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: style.fontSize, weight: .regular),
-                .foregroundColor: NSColor(DS.Colors.codeText),
+                .foregroundColor: NSColor(DS.Colors.codeText)
             ]
         ))
 
@@ -316,7 +317,8 @@ final class PickyMermaidDiagramView: NSView {
     }
 
     private var captionRowHeight: CGFloat {
-        ceil(max(captionField.intrinsicContentSize.height, toggleButton.intrinsicContentSize.height)) + 2 * style.captionVerticalPadding
+        let labelHeight = max(captionField.intrinsicContentSize.height, toggleButton.intrinsicContentSize.height)
+        return ceil(labelHeight) + 2 * style.captionVerticalPadding
     }
 
     func measuredSize(forWidth width: CGFloat) -> NSSize {
@@ -344,7 +346,9 @@ final class PickyMermaidDiagramView: NSView {
             height: toggleSize.height
         )
         let captionHeight = captionField.intrinsicContentSize.height
-        let captionMaxX = toggleButton.isHidden ? bounds.width - style.padding : toggleButton.frame.minX - Metrics.captionGap
+        let captionMaxX = toggleButton.isHidden
+            ? bounds.width - style.padding
+            : toggleButton.frame.minX - Metrics.captionGap
         captionField.frame = NSRect(
             x: style.padding,
             y: (rowHeight - captionHeight) / 2,
@@ -355,7 +359,12 @@ final class PickyMermaidDiagramView: NSView {
         let document = documentSize
         let documentY = rowHeight + style.padding / 2
         scrollView.frame = NSRect(x: style.padding, y: documentY, width: innerWidth, height: document.height)
-        scrollView.documentView?.frame = NSRect(x: 0, y: 0, width: max(innerWidth, document.width), height: document.height)
+        scrollView.documentView?.frame = NSRect(
+            x: 0,
+            y: 0,
+            width: max(innerWidth, document.width),
+            height: document.height
+        )
         fadeView.frame = NSRect(
             x: bounds.width - style.padding - Metrics.fadeWidth,
             y: documentY,

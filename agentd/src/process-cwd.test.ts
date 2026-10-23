@@ -120,12 +120,25 @@ describe("the process folder of a child daemon", () => {
     const outcomes = [new Error("refused"), "handle", "handle"];
     const runtime = { create: vi.fn(), resume: vi.fn(async () => { const next = outcomes.shift(); if (next instanceof Error) throw next; return next; }) } as unknown as AgentRuntime;
     const entered: string[] = [];
-    enterFolderAfterResume(runtime, (cwd) => entered.push(cwd));
+    enterFolderAfterResume(runtime, (cwd) => { entered.push(cwd); return true; });
 
     await expect(runtime.resume!("/pi.jsonl", { cwd: "/work/a" })).rejects.toThrow("refused");
     expect(entered).toEqual([]);
     await expect(runtime.resume!("/pi.jsonl", { cwd: "/work/a" })).resolves.toBe("handle");
     await runtime.resume!("/pi.jsonl", { cwd: "/work/b" });
     expect(entered).toEqual(["/work/a"]);
+  });
+
+  it("tries again at the next resume when the move into the folder failed", async () => {
+    const runtime = { create: vi.fn(), resume: vi.fn(async () => "handle") } as unknown as AgentRuntime;
+    const moves = [false, true];
+    const attempted: string[] = [];
+    enterFolderAfterResume(runtime, (cwd) => { attempted.push(cwd); return moves.shift() ?? true; });
+
+    await runtime.resume!("/pi.jsonl", { cwd: "/work/a" });
+    await runtime.resume!("/pi.jsonl", { cwd: "/work/a" });
+    await runtime.resume!("/pi.jsonl", { cwd: "/work/a" });
+
+    expect(attempted).toEqual(["/work/a", "/work/a"]);
   });
 });

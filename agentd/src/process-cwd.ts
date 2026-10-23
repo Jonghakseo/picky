@@ -101,18 +101,16 @@ export function moveProcessCwd(targetDir: string, options: Pick<ProcessCwdStabil
 /**
  * Child only, for a child that started in `fallbackProcessCwd` because its session's folder was missing: after the first resume
  * that succeeds, the process enters the folder the runtime resumed in. The folder came back without a recovery (the user restored
- * it by hand), and a process left in the filesystem root would run extension commands from there for the rest of its life.
+ * it by hand), and a process left in the filesystem root would run extension commands from there for the rest of its life. A move
+ * that fails is tried again at the next resume.
  */
-export function enterFolderAfterResume(runtime: AgentRuntime, move: (cwd: string) => void): void {
+export function enterFolderAfterResume(runtime: AgentRuntime, move: (cwd: string) => boolean): void {
   const resume = runtime.resume?.bind(runtime);
   if (!resume) return;
   let pending = true;
   runtime.resume = async (sessionFilePath, options) => {
     const handle = await resume(sessionFilePath, options);
-    if (pending && options.cwd) {
-      pending = false;
-      move(options.cwd);
-    }
+    if (pending && options.cwd && move(options.cwd)) pending = false;
     return handle;
   };
 }

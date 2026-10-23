@@ -7,7 +7,7 @@ import { isAsyncRestartPlaceholder } from "./session-supervisor-projection-polic
  */
 const ATTENTION_STATUSES: ReadonlySet<SessionStatus> = new Set(["completed", "failed", "waiting_for_input"]);
 
-type UnreadInput = Pick<PickyAgentSession, "status" | "unread" | "archived" | "lastSummary" | "asyncWorkSummary">;
+type UnreadInput = Pick<PickyAgentSession, "status" | "unread" | "archived" | "lastSummary" | "asyncWorkSummary" | "agentCycle">;
 
 /**
  * The session's unread mark after a commit, decided by the daemon that owns the
@@ -24,10 +24,12 @@ type UnreadInput = Pick<PickyAgentSession, "status" | "unread" | "archived" | "l
  * - A daemon restart is not a new result. Startup recovery holds an async
  *   Pickle as blocked until its new runtime reconciles. Leaving that
  *   placeholder for the outcome of a cycle that had already finished keeps the
- *   mark the session was saved with. A question or failure after the restart,
- *   or a newly finished cycle, is a new result and is marked. The app never saw
- *   the restart states, and counting the return marked every settled Pickle
- *   unread after a restart.
+ *   mark the session was saved with. The finished cycle is the episode's
+ *   finalized one, or the settled cycle itself for a session whose episode
+ *   never recorded it. A question or failure after the restart, or a newly
+ *   finished cycle, is a new result and is marked. The app never saw the
+ *   restart states, and counting the return marked every settled Pickle unread
+ *   after a restart.
  * - Otherwise a commit may keep or clear the mark but never set it: only a
  *   move into an attention status does. A turn that ends while background work
  *   keeps the Pickle running proposes a mark the aggregation must not keep;
@@ -48,12 +50,19 @@ export function unreadAfterCommit(before: UnreadInput, proposed: UnreadInput): t
   return kept;
 }
 
+/** The cycle whose answer the session already holds: the episode's finalized one, else the settled cycle itself. */
+function finishedAnswer(session: UnreadInput): { cycleId: string; outcome: SessionStatus } | undefined {
+  const episode = session.asyncWorkSummary?.episode;
+  if (episode?.finalizedCycleId !== undefined && episode.outcome) return { cycleId: episode.finalizedCycleId, outcome: episode.outcome };
+  const cycle = session.agentCycle;
+  return cycle?.phase === "settled" && cycle.outcome ? { cycleId: cycle.cycleId, outcome: cycle.outcome } : undefined;
+}
+
 /** `before` is the restart placeholder and `proposed` the outcome its last finished cycle already had. */
 function returnsFromRestartRecovery(before: UnreadInput, proposed: UnreadInput): boolean {
-  const finished = before.asyncWorkSummary?.episode;
-  return isAsyncRestartPlaceholder(before) && finished?.finalizedCycleId !== undefined
-    && proposed.asyncWorkSummary?.episode?.finalizedCycleId === finished.finalizedCycleId
-    && proposed.status === finished.outcome;
+  if (!isAsyncRestartPlaceholder(before)) return false;
+  const finished = finishedAnswer(before);
+  return finished !== undefined && finishedAnswer(proposed)?.cycleId === finished.cycleId && proposed.status === finished.outcome;
 }
 
 /**

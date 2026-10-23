@@ -1,0 +1,6 @@
+{
+  "id": "cmd-warm-session-001",
+  "protocolVersion": "2026-08-25",
+  "type": "warmSession",
+  "sessionId": "session-001"
+}

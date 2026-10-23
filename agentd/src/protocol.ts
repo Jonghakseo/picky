@@ -847,6 +847,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("setNotifyMacOSOnCompletion"), sessionId: z.string(), enabled: z.boolean() }),
   // The user looked at the session: clears its unread mark on the owning daemon.
   CommandBaseSchema.extend({ type: z.literal("markSessionRead"), sessionId: z.string().min(1) }),
+  // A hint that the user is about to use the session: starts a sleeping Pickle's child. It changes nothing and answers at once.
+  CommandBaseSchema.extend({ type: z.literal("warmSession"), sessionId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("setSessionArchived"), archiveMode: z.enum(["continue", "stopThenArchive"]).optional(), sessionId: z.string(), archived: z.boolean() }),
   CommandBaseSchema.extend({ type: z.literal("deleteSession"), sessionId: z.string() }),
   CommandBaseSchema.extend({ type: z.literal("cycleSessionThinkingLevel"), sessionId: z.string() }),

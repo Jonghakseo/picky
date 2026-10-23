@@ -396,7 +396,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case getSessionProjectionSnapshot
     case answerExtensionUi
     case answerMainExtensionUi
-    case setNotifyMainOnCompletion, setNotifyMacOSOnCompletion, markSessionRead
+    case setNotifyMainOnCompletion, setNotifyMacOSOnCompletion, markSessionRead, warmSession
     case setSessionArchived
     case deleteSession
     case notifyMainOfPickleCompletion

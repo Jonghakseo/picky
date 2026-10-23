@@ -107,6 +107,15 @@ struct ProtocolContractTests {
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: unnamed)).sessionId == nil)
     }
 
+    @Test func warmSessionHintFixtureDecodesAndRoundTrips() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "warm-session.request.json" })
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let command = try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: url))
+        #expect(command.type == .warmSession)
+        #expect(command.sessionId == "session-001")
+        #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder.pickyAgentProtocolEncoder().encode(command)) == command)
+    }
+
     @Test func namedHandoffPickleCommandFixtureCarriesItsSessionIdAndRoundTrips() throws {
         let url = try #require(try fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "create-pickle-from-handoff-named.request.json" })
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()

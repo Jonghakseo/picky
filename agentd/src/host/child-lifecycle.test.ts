@@ -229,6 +229,20 @@ describe("a runtime command for a child session whose child is not running", () 
     expect(world.primaryArrivals).toEqual([]);
   });
 
+  it("starts the child for a warmSession hint, the inverse of a read mark, and delivers the hint to it", async () => {
+    const world = new World();
+    const { send } = world.connect();
+    await world.quiesce();
+    world.seed("c1", "/work/moved");
+    send(command("warm", "warmSession", { sessionId: "c1" }));
+    await world.quiesce();
+
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/moved", resume: true }]);
+    expect(world.latest().arrivals).toEqual(["warm"]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
   it("starts nothing until the primary has answered the lend", async () => {
     const world = new World();
     const { send } = world.connect();

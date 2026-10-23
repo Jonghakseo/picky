@@ -70,6 +70,7 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   steer: "runtime",
   controlPickle: "runtime", // `pickleAction: "abort"` stops what runs and is `record` (see `commandClass`)
   listSlashCommands: "runtime",
+  warmSession: "runtime", // a hint that starts a sleeping Pickle's child; the daemon answers at once
   getAutocompleteCapabilities: "runtime",
   autocompleteQuery: "runtime",
   autocompleteApply: "runtime",

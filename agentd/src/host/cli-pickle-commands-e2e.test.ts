@@ -60,6 +60,8 @@ describe("the CLI's Pickle commands through the Host", () => {
     }
     expect(sessions.find((session) => session.id === "session-flat-archived")).toMatchObject({ archived: true });
     // The ack follows the answer, as a daemon sends them, and the Host's own requests to the daemons never reach the client.
+    // `requestRaw` returns on the answer, so wait for the ack before counting.
+    await cli.waitFor((frame) => frame.type === "ack" && frame.commandId === reply.commandId, 0, 30_000);
     expect(cli.frames.filter((frame) => frame.type === "ack").length).toBe(1);
     expect(cli.frames.filter((frame) => frame.type === "pickleSessionsSnapshot").length).toBe(1);
   }, 300_000);

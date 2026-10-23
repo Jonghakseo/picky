@@ -28,6 +28,26 @@ export interface PickleAgentSettingsSource {
   refresh(): Promise<void>;
 }
 
+/** The model and thinking level a snapshot names, or nothing when either key is not a string. */
+function pickleAgentChoice(settings: Record<string, unknown>): PickleAgentSettings | undefined {
+  const model = settings["pickleAgent.model"];
+  const thinking = settings["pickleAgent.thinkingLevel"];
+  if (typeof model !== "string" || typeof thinking !== "string") return undefined;
+  const trimmed = model.trim();
+  return { ...(trimmed ? { model: trimmed } : {}), ...(thinking !== "automatic" ? { thinkingLevel: thinking } : {}) };
+}
+
+/** The new-Pickle notification defaults a snapshot carries, or nothing when it carries neither. */
+function notificationDefaults(settings: Record<string, unknown>): PickleAgentSettings | undefined {
+  const notifyMain = settings["notifications.newPicklesNotifyMainOnCompletion"];
+  const notifyMacOS = settings["notifications.newPicklesNotifyMacOSOnCompletion"];
+  if (typeof notifyMain !== "boolean" && typeof notifyMacOS !== "boolean") return undefined;
+  return {
+    ...(typeof notifyMain === "boolean" ? { notifyMainOnCompletion: notifyMain } : {}),
+    ...(typeof notifyMacOS === "boolean" ? { notifyMacOSOnCompletion: notifyMacOS } : {}),
+  };
+}
+
 /** A local round trip. Bounded so that a primary that is busy cannot hold a Pickle's creation for long. */
 export const DEFAULT_SETTINGS_REFRESH_MS = 1_000;
 
@@ -42,6 +62,8 @@ export interface PrimaryClientLinkOptions {
   createPickle?: PickleCreationHandler;
   /** The user's default Pickle folder (`pickleAgent.defaultCwd`) changed, or was reported for the first time. */
   onDefaultCwd?: (cwd: string) => void;
+  /** One line for the Host's log; given the event and scalar fields only. */
+  log?: (event: string, fields?: Record<string, string | number | boolean>) => void;
   refreshTimeoutMs?: number;
   backoff?: BackoffOptions;
 }
@@ -58,6 +80,8 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   private readonly link: UpstreamLink;
   private latest: PickleAgentSettings | undefined;
   private defaultCwd: string | undefined;
+  /** Set once the unreadable defaults were logged, cleared when they are read again, so an outage is one line. */
+  private defaultsUnreadableLogged = false;
   private waiters: Array<() => void> = [];
   private commandCount = 0;
 
@@ -94,7 +118,10 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     // A connection that is still opening answers once it is up (the link asks on `hello`); with none there is nothing to wait for.
     if (!this.link.hasSocket) return Promise.resolve();
     return new Promise<void>((resolve) => {
-      const timer = setTimeout(done, this.options.refreshTimeoutMs ?? DEFAULT_SETTINGS_REFRESH_MS);
+      const timer = setTimeout(() => {
+        if (!this.knowsNotificationDefaults()) this.noteDefaultsUnreadable("the primary did not answer in time");
+        done();
+      }, this.options.refreshTimeoutMs ?? DEFAULT_SETTINGS_REFRESH_MS);
       timer.unref?.();
       function done(): void {
         clearTimeout(timer);
@@ -139,19 +166,33 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       this.defaultCwd = cwd;
       this.options.onDefaultCwd?.(cwd);
     }
-    const model = frame.settings["pickleAgent.model"];
-    const thinking = frame.settings["pickleAgent.thinkingLevel"];
-    if (typeof model !== "string" || typeof thinking !== "string") return;
-    const trimmed = model.trim();
-    const notifyMain = frame.settings["notifications.newPicklesNotifyMainOnCompletion"];
-    const notifyMacOS = frame.settings["notifications.newPicklesNotifyMacOSOnCompletion"];
-    this.latest = {
-      ...(trimmed ? { model: trimmed } : {}),
-      ...(thinking !== "automatic" ? { thinkingLevel: thinking } : {}),
-      ...(typeof notifyMain === "boolean" ? { notifyMainOnCompletion: notifyMain } : {}),
-      ...(typeof notifyMacOS === "boolean" ? { notifyMacOSOnCompletion: notifyMacOS } : {}),
-    };
+    const defaults = notificationDefaults(frame.settings);
+    if (defaults) this.defaultsUnreadableLogged = false;
+    else this.noteDefaultsUnreadable("the settings snapshot carries none");
+    // The notification defaults do not depend on the model keys: a snapshot without them still hands over the defaults, and
+    // keeps the model and thinking level last read.
+    const agent = pickleAgentChoice(frame.settings) ?? (defaults ? this.latestAgentChoice() : undefined);
+    if (!agent) return;
+    this.latest = { ...agent, ...defaults };
     this.release();
+  }
+
+  private latestAgentChoice(): PickleAgentSettings {
+    return {
+      ...(this.latest?.model ? { model: this.latest.model } : {}),
+      ...(this.latest?.thinkingLevel ? { thinkingLevel: this.latest.thinkingLevel } : {}),
+    };
+  }
+
+  private knowsNotificationDefaults(): boolean {
+    return this.latest?.notifyMainOnCompletion !== undefined || this.latest?.notifyMacOSOnCompletion !== undefined;
+  }
+
+  /** A child then falls back to completion notifications off. */
+  private noteDefaultsUnreadable(reason: string): void {
+    if (this.defaultsUnreadableLogged) return;
+    this.defaultsUnreadableLogged = true;
+    this.options.log?.("new Pickle notification defaults not read; new children start with them off", { reason });
   }
 
   private readCreationRequest(text: string): void {

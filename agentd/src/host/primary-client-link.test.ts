@@ -13,7 +13,7 @@ function snapshot(model: string, thinking: string, extra: Record<string, unknown
   return JSON.stringify({ id: "event", protocolVersion: "x", type: "coreSettingsSnapshot", settings, unsetKeys: [], revision: 1 });
 }
 
-function setup(options: { answers?: boolean; createPickle?: PickleCreationHandler } = {}) {
+function setup(options: { answers?: boolean; createPickle?: PickleCreationHandler; log?: (event: string) => void } = {}) {
   const connections: PrimaryConnection[] = [];
   let model = "provider/first";
   let thinking = "high";
@@ -33,6 +33,7 @@ function setup(options: { answers?: boolean; createPickle?: PickleCreationHandle
     },
     primaryPort: () => port,
     ...(options.createPickle ? { createPickle: options.createPickle } : {}),
+    ...(options.log ? { log: options.log } : {}),
     refreshTimeoutMs: 500,
   });
   const hello = JSON.stringify({ type: "hello" });
@@ -75,6 +76,44 @@ describe("the Host's view of the primary's Pickle model and thinking level", () 
       "notifications.newPicklesNotifyMacOSOnCompletion": false,
     }));
     expect(settings.current()).toEqual({ model: "provider/first", thinkingLevel: "high", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false });
+  });
+
+  it("reads the notification defaults even when the snapshot carries no model or thinking level", () => {
+    const { settings, connections, connectPrimary } = setup({ answers: false });
+    connectPrimary();
+    const handlers = connections[0]?.handlers as UpstreamSocketHandlers;
+    handlers.onMessage(JSON.stringify({
+      type: "coreSettingsSnapshot",
+      settings: { "notifications.newPicklesNotifyMainOnCompletion": true, "notifications.newPicklesNotifyMacOSOnCompletion": false },
+    }));
+    expect(settings.current()).toEqual({ notifyMainOnCompletion: true, notifyMacOSOnCompletion: false });
+  });
+
+  it("says once, until it reads them again, that the notification defaults could not be read", async () => {
+    vi.useFakeTimers();
+    const logged: string[] = [];
+    const { connections, connectPrimary } = setup({ log: (event) => logged.push(event) });
+    connectPrimary(); // the primary answers with a snapshot that carries no notification defaults
+    const handlers = connections[0]?.handlers as UpstreamSocketHandlers;
+    handlers.onMessage(snapshot("provider/first", "high"));
+    expect(logged).toHaveLength(1);
+
+    handlers.onMessage(snapshot("provider/first", "high", {
+      "notifications.newPicklesNotifyMainOnCompletion": true,
+      "notifications.newPicklesNotifyMacOSOnCompletion": true,
+    }));
+    expect(logged).toHaveLength(1);
+    handlers.onMessage(snapshot("provider/first", "high"));
+    expect(logged).toHaveLength(2);
+
+    // A primary that does not answer within the bound leaves the defaults unknown as well.
+    const silentLogged: string[] = [];
+    const silent = setup({ answers: false, log: (event) => silentLogged.push(event) });
+    silent.connectPrimary();
+    const refreshed = silent.settings.refresh();
+    await vi.advanceTimersByTimeAsync(500);
+    await refreshed;
+    expect(silentLogged).toHaveLength(1);
   });
 
   it("keeps the newest broadcast, and ignores the projection frames and garbage the primary also sends", () => {

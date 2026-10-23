@@ -64,6 +64,7 @@ const pickleAgentSettings: PrimaryClientLink = new PrimaryClientLink({
   createPickle: (request) => pickleCreator.create(request),
   // The default Pickle folder in the connection file follows the user's setting.
   onDefaultCwd: (cwd) => connectionFile?.setDefaultCwd(cwd),
+  log: logHost,
 });
 /** The file clients find the Host by. Created once the Host listens, written again when the primary is ready or a setting it holds changes. */
 let connectionFile: HostConnectionFile | undefined;

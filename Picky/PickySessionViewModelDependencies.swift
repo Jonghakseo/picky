@@ -43,6 +43,8 @@ struct PickyHUDOpenSessionRequest: Equatable {
 enum PickyAutocompleteClientEvent: Equatable {
     case reconnected
     case resourcesReloaded(sessionID: String)
+    /// A plugin reload changed commands for every session; each mounted composer re-requests its own.
+    case pluginsReloaded
     case capabilities(PickyAutocompleteCapabilitiesSnapshot)
     case suggestions(PickyAutocompleteSuggestionsSnapshot)
     case completion(PickyAutocompleteCompletionApplied)

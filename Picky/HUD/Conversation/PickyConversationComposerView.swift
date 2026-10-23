@@ -724,6 +724,8 @@ struct PickyConversationComposerView: View {
             guard sessionID == session.id else { return }
             resetAutocompleteState()
             requestAutocompleteCapabilities()
+        case .pluginsReloaded:
+            commands.ensureSlashCommandsLoaded(sessionID: session.id)
         case .capabilities(let snapshot):
             guard snapshot.sessionId == session.id,
                   snapshot.requestId == autocompleteCapabilitiesRequestID else { return }

@@ -1688,8 +1688,11 @@ final class PickySessionListViewModel: ObservableObject {
             invalidateSlashCommandCache(sessionID: sessionId, refreshIfPreviouslyRequested: true)
             autocompleteEvents.send(.resourcesReloaded(sessionID: sessionId))
         case .pluginsReloaded:
-            slashCommandController.invalidateAll(refreshIfPreviouslyRequested: true)
+            // Only a mounted composer needs its commands again; refreshing every session ever viewed
+            // would wake each sleeping child, archived ones included.
+            slashCommandController.invalidateAll()
             syncSlashCommands()
+            autocompleteEvents.send(.pluginsReloaded)
         case .slashCommandsSnapshot(let sessionId, let requestId, let commands):
             applySlashCommandsSnapshot(sessionID: sessionId, requestID: requestId, commands: commands)
         case .autocompleteCapabilitiesSnapshot(let snapshot):

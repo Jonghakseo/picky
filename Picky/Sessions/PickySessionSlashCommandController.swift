@@ -108,21 +108,26 @@ final class PickySessionSlashCommandController {
         let hadInFlightRequest = requestedSessionIDs.contains(sessionID)
         let shouldRefresh = hadInFlightRequest
             || (refreshIfPreviouslyRequested && commandsBySessionID[sessionID] != nil)
-        epochBySessionID[sessionID] = (epochBySessionID[sessionID] ?? 0) &+ 1
-        commandsBySessionID[sessionID] = nil
-        requestedSessionIDs.remove(sessionID)
+        reset(sessionID: sessionID)
         if shouldRefresh {
             ensureLoaded(sessionID: sessionID)
         }
     }
 
     /// Plugin changes can add or remove commands for every session, including sessions whose
-    /// commands come from the main runtime fallback.
-    func invalidateAll(refreshIfPreviouslyRequested: Bool) {
-        let sessionIDs = Set(commandsBySessionID.keys).union(requestedSessionIDs)
-        for sessionID in sessionIDs {
-            invalidate(sessionID: sessionID, refreshIfPreviouslyRequested: refreshIfPreviouslyRequested)
+    /// commands come from the main runtime fallback. Nothing is requested here: a request for a
+    /// Pickle whose child sleeps wakes that child (an archived one stays up until the app quits),
+    /// so only a mounted composer asks again, from its own `ensureLoaded`.
+    func invalidateAll() {
+        for sessionID in Set(commandsBySessionID.keys).union(requestedSessionIDs) {
+            reset(sessionID: sessionID)
         }
+    }
+
+    private func reset(sessionID: String) {
+        epochBySessionID[sessionID] = (epochBySessionID[sessionID] ?? 0) &+ 1
+        commandsBySessionID[sessionID] = nil
+        requestedSessionIDs.remove(sessionID)
     }
 
     func clear(sessionID: String) {

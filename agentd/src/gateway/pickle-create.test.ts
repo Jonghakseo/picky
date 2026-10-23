@@ -231,6 +231,15 @@ describe("a retry of a phone's new-Pickle command", () => {
     expect(host.creations).toEqual([sessionId]);
   });
 
+  it("waits as long as the Host may hold the first creation, which is longer than the settle wait", async () => {
+    const host = new FakeHost();
+    host.created.add(derivePickleSessionId(DEVICE, "cmd-1"));
+    // The first try is inside the Host's 40 s start hold: its projection shows up after 40 s, so only a wait that long finds it.
+    const hostStartHoldMs = 40_000;
+    const context = host.context({ waitForSession: async (_sessionId, timeoutMs) => timeoutMs >= hostStartHoldMs });
+    await expect(create(host, { type: "pickle.create", cwd: "/work/project" }, "cmd-1", context)).resolves.toEqual({ sessionId: derivePickleSessionId(DEVICE, "cmd-1") });
+  });
+
   it("fails with a timeout when the Host says the id is taken and no session appears", async () => {
     const host = new FakeHost();
     host.created.add(derivePickleSessionId(DEVICE, "cmd-1"));

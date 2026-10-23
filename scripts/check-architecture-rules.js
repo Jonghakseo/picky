@@ -288,6 +288,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "completePickleCreation",
   // The Host's client link to a daemon answers the daemon's request to route a finished Pickle's completion (step 2g); the app has no part in it.
   "completePickleCompletion",
+  // The Host's client link to a child answers the child's request to release itself while its Pickle is quiet; the app has no part in it.
+  "completePickleIdleRelease",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "dockGroupsSnapshot",
@@ -307,6 +309,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "pickleCreationRequested",
   // A daemon's request to the Host's client link to route a finished Pickle's completion (step 2g); only the Host's connection receives it.
   "pickleCompletionRequested",
+  // A child's request to the Host's client link to release itself while its Pickle is quiet; only the Host's connection receives it.
+  "pickleIdleReleaseRequested",
 ]);
 
 // Reads the `type: z.literal("...")` discriminators of a `const <name> = [ ... ]`

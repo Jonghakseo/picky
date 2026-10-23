@@ -782,6 +782,30 @@ describe("session endpoint commands every daemon receives", () => {
     expect(order.indexOf("commandFanout")).toBeLessThan(order.indexOf("pluginsReloaded"));
   });
 
+  it("reports a reload as in flight until every daemon has answered it, so the lifecycle lets no child leave meanwhile", async () => {
+    const h = new Harness();
+    const childA = h.readyChild("a");
+    h.readyChild("b");
+    h.connect();
+    const { send } = h.connect();
+    await h.quiesce();
+    expect(h.endpoint.fanoutInFlight()).toBe(false);
+
+    send(command("r1", "reloadPlugins"));
+    await h.quiesce();
+    expect(h.endpoint.fanoutInFlight()).toBe(true);
+
+    h.primary.current.emit({ type: "ack", commandId: "r1" });
+    childA.current.emit({ type: "ack", commandId: "r1" });
+    await h.quiesce();
+    expect(h.endpoint.fanoutInFlight()).toBe(true);
+
+    // The last daemon is gone instead of answering: nothing is owed by it any more.
+    h.childExits("b");
+    await h.quiesce();
+    expect(h.endpoint.fanoutInFlight()).toBe(false);
+  });
+
   it("counts only the daemons that are live now", async () => {
     const h = new Harness();
     h.readyChild("a");

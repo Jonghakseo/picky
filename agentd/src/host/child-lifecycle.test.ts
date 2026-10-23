@@ -6,7 +6,7 @@
 import { homedir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, FakeNetwork, FakeSupervisor, registrationCommand, snapshotFrame, completionFrame, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
-import { SESSION_NOT_FOUND_MESSAGE, ChildLifecycle } from "./child-lifecycle.js";
+import { SESSION_NOT_FOUND_MESSAGE, ChildLifecycle, type ChildLifecycleOptions } from "./child-lifecycle.js";
 import { DEFAULT_LEND_TIMEOUT_MS, type LeaseClient } from "./lease-client.js";
 import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -90,8 +90,16 @@ class World {
   failNextSpawn?: Error;
   private nextPort = 2000;
 
-  constructor(timing: Partial<RelayTiming> = {}, returnRetryDelaysMs: readonly number[] = [1, 1, 1]) {
+  /** The Host's clock for the barrier after a command was placed on a child. */
+  clock = 0;
+  /** Whether a reload is going to every daemon. */
+  fanoutInFlight = false;
+
+  constructor(timing: Partial<RelayTiming> = {}, returnRetryDelaysMs: readonly number[] = [1, 1, 1], lifecycleOptions: Partial<ChildLifecycleOptions> = {}) {
     this.lifecycle = new ChildLifecycle(this.supervisor, {
+      now: () => this.clock,
+      fanoutInFlight: () => this.fanoutInFlight,
+      ...lifecycleOptions,
       lease: this.lease,
       isChildSession: (sessionId) => this.homes.has(sessionId),
       readSession: async (sessionId) => this.files.get(sessionId),
@@ -1359,5 +1367,139 @@ describe("lease commands", () => {
     await world.quiesce();
     expect(client.framesOfType("error")).toMatchObject([{ commandId: "sneaky", code: "hostOnlyCommand" }]);
     expect(world.primaryArrivals).toEqual([]);
+  });
+});
+
+describe("an idle release the Host decides", () => {
+  /** A ready child that has reported its session, and a client connected to it. */
+  async function readyChild(options: Partial<ChildLifecycleOptions> = {}) {
+    const world = new World({}, [1, 1, 1], options);
+    const connection = world.connect();
+    world.seed("c1");
+    connection.send(command("wake", "followUp", { sessionId: "c1", text: "hello" }));
+    await world.quiesce();
+    const child = world.latest();
+    world.clock += 60_000;
+    const ask = (fields: Partial<{ sessionId: string; generation: number }> = {}) => world.lifecycle.decideIdleRelease({ sessionId: "c1", generation: child.generation, quietMs: 600_000, viewedOnly: false, ...fields });
+    return { world, ...connection, child, ask };
+  }
+
+  it("approves the live ready child that has been left alone, and then holds every new command for the session", async () => {
+    const { world, send, child, ask } = await readyChild();
+
+    expect(ask()).toEqual({ approved: true });
+    send(command("later", "followUp", { sessionId: "c1", text: "again" }));
+    await world.quiesce();
+
+    expect(child.arrivals).toEqual(["wake"]);
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+  });
+
+  it("holds the command that arrives meanwhile, and starts the next generation for it once the child is gone", async () => {
+    const { world, send, child, ask } = await readyChild();
+    ask();
+    send(command("later", "followUp", { sessionId: "c1", text: "again" }));
+    await world.quiesce();
+
+    world.supervisor.exitChild("c1");
+    await world.quiesce();
+
+    expect(world.supervisor.spawnRequests).toHaveLength(2);
+    expect(world.latest().generation).toBe(child.generation + 1);
+    expect(world.latest().arrivals).toEqual(["later"]);
+    expect(world.events).toContain("returned:c1");
+  });
+
+  it.each([
+    ["a generation that is not the live one", (child: { generation: number }) => ({ generation: child.generation + 1 })],
+    ["a session that has no child", () => ({ sessionId: "other" })],
+  ])("denies %s", async (_name, fields) => {
+    const { child, ask } = await readyChild();
+    expect(ask(fields(child))).toMatchObject({ approved: false });
+  });
+
+  it("denies a command placed on the child in the last 5 seconds, and approves once they have passed", async () => {
+    const { world, send, ask } = await readyChild();
+    send(command("recent", "followUp", { sessionId: "c1", text: "just now" }));
+    await world.quiesce();
+
+    world.clock += 4_999;
+    expect(ask()).toEqual({ approved: false, reason: "a command was just placed on the child" });
+    world.clock += 1;
+    expect(ask()).toEqual({ approved: true });
+  });
+
+  it("denies while a release is already in progress, and while a reload goes to every daemon", async () => {
+    const { world, ask } = await readyChild();
+    world.fanoutInFlight = true;
+    expect(ask()).toEqual({ approved: false, reason: "a reload is going to every daemon" });
+    world.fanoutInFlight = false;
+    expect(ask()).toEqual({ approved: true });
+    expect(ask()).toEqual({ approved: false, reason: "a release is in progress" });
+  });
+
+  it("denies a child that is stopping, and one whose session is still being created", async () => {
+    const stopping = await readyChild();
+    stopping.world.supervisor.stopChild("c1", stopping.child.generation, 1);
+    expect(stopping.ask()).toEqual({ approved: false, reason: "the child is stopping" });
+
+    const creating = new World();
+    creating.reportOnRegistration = false;
+    const { send } = creating.connect();
+    send(command("create", "createEmptyPickleSession", { sessionId: "new-1", context: {} }));
+    await creating.quiesce();
+    expect(creating.lifecycle.decideIdleRelease({ sessionId: "new-1", generation: creating.latest().generation, quietMs: 1, viewedOnly: false })).toEqual({ approved: false, reason: "the session is being created" });
+  });
+
+  it("denies everything once the Host is shutting down", async () => {
+    const { world, ask } = await readyChild();
+    world.lifecycle.beginShutdown();
+    expect(ask()).toEqual({ approved: false, reason: "the Host is shutting down" });
+  });
+
+  it.each(["refused", "timeout"] as const)("ends the hold when the child's answer is %s, and the held command goes to the same child", async (outcome) => {
+    const { world, send, child, ask } = await readyChild();
+    ask();
+    send(command("held", "followUp", { sessionId: "c1", text: "while it might leave" }));
+    await world.quiesce();
+    expect(child.arrivals).toEqual(["wake"]);
+
+    world.lifecycle.idleReleaseEnded("c1", child.generation, outcome);
+    await world.quiesce();
+
+    expect(child.arrivals).toEqual(["wake", "held"]);
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+  });
+
+  it("stops a child that acked its release and is still there after the grace, and not one that exited by itself", async () => {
+    const staying = await readyChild({ idleReleaseExitGraceMs: 500 });
+    const leaving = await readyChild({ idleReleaseExitGraceMs: 500 });
+    vi.useFakeTimers();
+    staying.ask();
+    staying.world.lifecycle.idleReleaseAcked("c1", staying.child.generation);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(staying.world.supervisor.stops).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(staying.world.supervisor.stops).toMatchObject([{ sessionId: "c1", generation: staying.child.generation }]);
+
+    leaving.ask();
+    leaving.world.lifecycle.idleReleaseAcked("c1", leaving.child.generation);
+    leaving.world.supervisor.exitChild("c1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(leaving.world.supervisor.stops).toEqual([]);
+  });
+
+  it("keeps the hold through the grace when the child's link was lost, and ends it when the child is still alive after that", async () => {
+    const { world, send, child, ask } = await readyChild({ idleReleaseExitGraceMs: 500 });
+    vi.useFakeTimers();
+    ask();
+    send(command("held", "followUp", { sessionId: "c1", text: "x" }));
+    await vi.advanceTimersByTimeAsync(10);
+    world.lifecycle.idleReleaseLinkLost("c1", child.generation);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(child.arrivals).toEqual(["wake"]);
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(child.arrivals).toEqual(["wake", "held"]);
   });
 });

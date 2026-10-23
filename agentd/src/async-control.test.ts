@@ -999,3 +999,47 @@ describe("a session's control journal stays bounded", () => {
     expect(await f.supervisor.executeAsyncTaskCommand(prepare)).toEqual(prepared);
   });
 });
+
+describe("what keeps an idle Pickle's runtime from being released", () => {
+  it("lets a tracked Pickle with nothing running go, and fences it the way a release commit does", async () => {
+    const f = await fixture();
+    expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBeUndefined();
+
+    const handle = f.supervisor.asyncControls.beginIdleRelease("session-1");
+    expect(handle).toBeDefined();
+    await expect(f.supervisor.asyncControls.stop("session-1", "after-fence")).rejects.toThrow(/release committed/);
+    await expect(f.supervisor.asyncControls.input("session-1", async () => undefined)).rejects.toThrow(/release committed/);
+    expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBe("release already committed");
+  });
+
+  it("keeps a Pickle with a running background task, and one the runtime says is streaming or has SDK work pending", async () => {
+    const f = await fixture(); await f.addTask(false);
+    expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBeDefined();
+    expect(() => f.supervisor.asyncControls.beginIdleRelease("session-1")).toThrow(/Idle release refused/);
+    await f.settleUnconsumedGrant();
+
+    for (const busy of ["isStreaming", "isCompacting", "hasPendingAsyncWork", "hasPendingResourceReload"] as const) {
+      expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1"), `${busy} off`).toBeUndefined();
+      Object.defineProperty(f.handle, busy, { value: true, configurable: true });
+      expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1"), `${busy} on`).toBeDefined();
+      Object.defineProperty(f.handle, busy, { value: false, configurable: true });
+    }
+  });
+
+  it("keeps a Pickle while a stop is still settling", async () => {
+    const f = await fixture();
+    let release!: () => void;
+    f.holdClose(new Promise<void>((resolve) => { release = resolve; }));
+    const stopping = f.supervisor.asyncControls.stop("session-1", "slow-stop");
+    // The fixture's provider answers within 40 ms, so look the moment the close request is on the wire.
+    await vi.waitFor(() => expect(f.calls.some((call) => call.action === "closeAdmission")).toBe(true), { interval: 1, timeout: 200 });
+    expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBe("control operation settling");
+    release();
+    await stopping;
+  });
+
+  it("keeps a Pickle that is not async-tracked: nothing it saves would let a restart recover it", async () => {
+    const f = await plainCompletedPickle();
+    expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBe("not async-tracked");
+  });
+});

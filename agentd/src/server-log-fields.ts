@@ -47,6 +47,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, titleChars: command.title.length };
     case "completePickleCompletion":
       return { commandId: command.id, type: command.type, requestId: command.requestId, errorChars: command.errorMessage?.length };
+    case "completePickleIdleRelease":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, approved: command.approved ? 1 : 0 };
     case "submitMainFromExternal":
       return { commandId: command.id, type: command.type, textChars: command.text.length, captureContext: command.captureContext ? 1 : 0, cwd: command.cwd };
     case "createPickleFromExternal":
@@ -208,6 +210,18 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
   }
 }
 
+/** What a daemon asks the Host for: a Pickle created in a child, a completion routed, an idle release decided. */
+function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickleCreationRequested" | "pickleCompletionRequested" | "pickleIdleReleaseRequested" }>): Record<string, string | number | undefined> {
+  switch (event.type) {
+    case "pickleCreationRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
+    case "pickleCompletionRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, completionId: event.completionId, promptChars: event.prompt.length, cwd: event.cwd };
+    case "pickleIdleReleaseRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, quietMs: event.quietMs, viewedOnly: event.viewedOnly ? 1 : 0 };
+  }
+}
+
 // eslint-disable-next-line complexity -- This exhaustive protocol projection intentionally mirrors every event variant without executing behavior.
 export function eventLogFields(event: EventEnvelope): Record<string, string | number | undefined> {
   switch (event.type) {
@@ -277,10 +291,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId };
     case "annotationOverlayRequested":
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId, mode: event.request.mode, annotations: event.request.annotations.length };
-    case "pickleCreationRequested":
-      return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
-    case "pickleCompletionRequested":
-      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, completionId: event.completionId, promptChars: event.prompt.length, cwd: event.cwd };
+    case "pickleCreationRequested": case "pickleCompletionRequested": case "pickleIdleReleaseRequested": return hostRequestEventLogFields(event);
     case "pickleCompletionNotice": return { eventId: event.id, type: event.type, sessionId: event.sessionId, completionId: event.completionId };
     case "externalEntryRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, kind: event.kind, textChars: event.text?.length, titleChars: event.title?.length, instructionChars: event.instructions?.length, cwd: event.cwd };

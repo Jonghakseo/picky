@@ -124,17 +124,30 @@ export class SessionSupervisor extends EventEmitter {
     if (this.options.childSessionId !== commit.sessionId) {
       throw new ControlFailure("rejected", "Only the child daemon that owns this session commits its runtime release");
     }
-    const handle = this.asyncControls.beginReleaseCommit(commit);
+    await this.tearDownReleasedRuntime(commit.sessionId, this.asyncControls.beginReleaseCommit(commit), "committed-runtime-release");
+  }
+
+  /** Child daemons: the idle release's commit. The Pickle stays unarchived; the fence and teardown are the archive release's. */
+  async commitIdleRuntimeRelease(sessionId: string): Promise<void> {
+    if (!this.releasesRuntime(sessionId)) throw new ControlFailure("rejected", "Only the child daemon that owns this session releases its runtime");
+    await this.tearDownReleasedRuntime(sessionId, this.asyncControls.beginIdleRelease(sessionId), "idle-runtime-release");
+  }
+
+  private async tearDownReleasedRuntime(sessionId: string, handle: RuntimeSessionHandle | undefined, label: string): Promise<void> {
     // A runtime started now would be killed mid-write: every resume of this session is refused from here on.
-    this.runtimeDisposalGate.fence(commit.sessionId);
+    this.runtimeDisposalGate.fence(sessionId);
     try {
-      await this.runtimeDisposalGate.dispose(commit.sessionId, handle, "committed-runtime-release");
-      await this.releaseHandleBindings(commit.sessionId);
+      await this.runtimeDisposalGate.dispose(sessionId, handle, label);
+      await this.releaseHandleBindings(sessionId);
       if (!await this.drainWrites(RELEASE_COMMIT_WRITE_BARRIER_MS)) throw new Error("Session writes did not finish in time");
     } catch (error) {
       throw new RuntimeReleaseCommitFailure(error instanceof Error ? error.message : String(error));
     }
   }
+
+  /** Idle release readers: a terminal overlay tails the Pi file, or input is running or on its way into the runtime. */
+  hasTerminalTail(sessionId: string): boolean { return this.terminalSessionCoordinator.hasTailWatcher(sessionId); }
+  hasInputInFlight(sessionId: string): boolean { return this.userOperations.isActive(sessionId) || (this.pendingQueueDeliveries.get(sessionId)?.length ?? 0) > 0; }
   readonly workingDirectoryRecovery = new WorkingDirectoryRecovery({
     session: (id) => this.mustGet(id), isPickle: (id) => this.isPickleSession(id), attachedHandle: (id) => this.runtimeHandles.get(id), patch: (id, patch) => this.patch(id, patch), appendLog: (id, line) => this.appendLog(id, line),
     attachRuntime: async (id) => { if (isAsyncTracked(this.mustGet(id))) await this.asyncControls.attachDetachedOwner(id); return this.runtimeHandles.get(id) ?? await this.pendingRuntimeHandle(id, "recover working folder") ?? await this.tryResumeRuntimeHandle(this.mustGet(id)); },
@@ -1777,6 +1790,7 @@ export class SessionSupervisor extends EventEmitter {
     }
     this.runtimeHandles.set(sessionId, handle);
     this.runtimeHandleUnsubscribes.set(sessionId, handle.subscribe((event) => {
+      this.options.onRuntimeEvent?.(sessionId, event);
       // Same guard as the main agent: a failed save here must not become a daemon-killing unhandled rejection.
       this.applyRuntimeEvent(sessionId, event).catch((error) => logAgentd("runtime event failed", { sessionId, eventType: event.type, error: error instanceof Error ? error.message : String(error) }));
     }));

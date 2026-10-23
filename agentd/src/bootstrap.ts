@@ -38,6 +38,8 @@ import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runti
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 import { HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
+import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
+import { idleReleaseBlocker } from "./application/child-idle-eligibility.js";
 
 /** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
 function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
@@ -79,6 +81,10 @@ export interface AgentdConfig {
   hostUrl?: string;
   /** Primary only (`PICKY_AGENTD_LIVE_CHILD_SESSION_IDS`, see host/environment.ts): sessions a live child owns, left alone at load. */
   liveChildSessionIds?: ReadonlySet<string>;
+  /** Child only (`PICKY_CHILD_IDLE_RELEASE_MS`): quiet time before a child that ran a turn, or was started to create its Pickle, asks to release itself. `0` is off. */
+  childIdleReleaseMs?: number;
+  /** Child only (`PICKY_CHILD_VIEW_IDLE_RELEASE_MS`): the same for a child only a view or a hint woke. `0` is off. */
+  childViewIdleReleaseMs?: number;
 }
 
 interface ComposeOverrides {
@@ -115,6 +121,8 @@ interface ComposeResult {
   onRuntimeReleaseReplied: (listener: (committed: boolean) => void) => void;
   /** Called after the default folder for new Pickles changes. */
   onDefaultCwdChange: (listener: (cwd: string) => void) => void;
+  /** Child only: the idle clock. The caller starts it once the daemon serves and stops it at shutdown. */
+  childIdle?: ChildIdleRelease;
 }
 
 export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
@@ -153,6 +161,16 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     primaryUrl: env.PICKY_AGENTD_PRIMARY_URL?.trim() || undefined,
     hostUrl: primaryOnlyValue(mode, env[HOST_URL_ENV]),
     liveChildSessionIds: mode === "primary" ? parseLiveChildSessionIds(env[LIVE_CHILD_SESSION_IDS_ENV]) : undefined,
+    ...childIdleReleaseConfig(mode, env),
+  };
+}
+
+/** The idle release thresholds, read by a child only. */
+function childIdleReleaseConfig(mode: AgentdMode, env: NodeJS.ProcessEnv): Pick<AgentdConfig, "childIdleReleaseMs" | "childViewIdleReleaseMs"> {
+  if (mode !== "child") return {};
+  return {
+    childIdleReleaseMs: parseIdleReleaseMs(env[CHILD_IDLE_RELEASE_ENV], CHILD_IDLE_RELEASE_MS),
+    childViewIdleReleaseMs: parseIdleReleaseMs(env[CHILD_VIEW_IDLE_RELEASE_ENV], CHILD_VIEW_IDLE_RELEASE_MS),
   };
 }
 
@@ -272,6 +290,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const supervisorRef: { current?: SessionSupervisor } = {};
   const pickleCompletionRef: { current?: (request: PickleCompletionForwardRequest) => Promise<void> } = {};
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
+  const childIdleRef: { current?: ChildIdleRelease } = {};
   const { runtime, hostedAsync } = createPickleRuntime(config, overrides);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
@@ -294,7 +313,8 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   // (the main agent, a macOS banner) and de-duplicates it. The daemon waits for the Host's link when none is connected yet.
   const forwardPickleCompletionToPrimary = async (request: PickleCompletionForwardRequest): Promise<void> => {
     if (!pickleCompletionRef.current) throw new Error(PICKLE_COMPLETION_UNAVAILABLE);
-    await pickleCompletionRef.current(request);
+    const forward = pickleCompletionRef.current;
+    await (childIdleRef.current?.trackCompletionForward(() => forward(request)) ?? forward(request));
   };
   const supervisor = new SessionSupervisor(runtime, store, {
     taskRouter: config.useMockRuntime ? new ConservativeMockTaskRouter() : undefined,
@@ -302,6 +322,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     mainAgentDisplayName: config.mainAgentDisplayName,
     sessionIdFactory,
     childSessionId: ownChildSessionId(config),
+    onRuntimeEvent: (_sessionId, event) => childIdleRef.current?.noteRuntimeEvent(event),
     purgeStaleArchivedSessions: purgesArchivedSessionsAtStartup(config),
     liveChildSessionIds: config.liveChildSessionIds,
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
@@ -311,6 +332,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     ...mainTaskOptions,
   });
   supervisorRef.current = supervisor;
+  childIdleRef.current = createChildIdleRelease(config, supervisor, () => server);
 
   const hubStatistics = config.mode === "primary" ? new HubStatisticsService(config.appSupportDir) : undefined;
   const pickleClassifier = hubStatistics
@@ -338,6 +360,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     instance: daemonInstance(config),
     supervisor,
     onRuntimeReleaseReplied: (committed) => { for (const listener of releaseRepliedListeners) listener(committed); },
+    childIdle: childIdleRef.current,
     setDefaultCwd,
     defaultCwd: () => currentDefaultCwd.value,
     coreSettingsTargets,
@@ -367,6 +390,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     coreSettingsTargets,
     onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },
     onRuntimeReleaseReplied: (listener) => { releaseRepliedListeners.push(listener); },
+    childIdle: childIdleRef.current,
     runtime,
     mainRuntime,
     cwdStabilization,
@@ -375,6 +399,31 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     pickleClassifier,
     ...mainTaskOptions,
   };
+}
+
+/**
+ * Child only: the idle clock of the one Pickle this process owns. The server is read lazily, it is built after the supervisor. The clock
+ * itself is only created here; `main.ts` starts it once the daemon serves, so no test that composes a daemon runs a timer.
+ */
+function createChildIdleRelease(config: AgentdConfig, supervisor: SessionSupervisor, server: () => AgentdServer): ChildIdleRelease | undefined {
+  const sessionId = config.mode === "child" ? config.sessionId : undefined;
+  if (!sessionId) return undefined;
+  const idle: ChildIdleRelease = new ChildIdleRelease({
+    sessionId,
+    interactedMs: config.childIdleReleaseMs ?? CHILD_IDLE_RELEASE_MS,
+    viewOnlyMs: config.childViewIdleReleaseMs ?? CHILD_VIEW_IDLE_RELEASE_MS,
+    blocker: () => idleReleaseBlocker({
+      session: () => supervisor.get(sessionId),
+      asyncBlocker: () => supervisor.asyncControls.idleReleaseBlocker(sessionId),
+      inputInFlight: () => supervisor.hasInputInFlight(sessionId),
+      terminalTailEnabled: () => supervisor.hasTerminalTail(sessionId),
+      completionForwardInFlight: () => idle.completionForwardInFlight(),
+      reloadInFlight: () => server().reloadInFlight(),
+    }),
+    requestRelease: (request) => server().requestPickleIdleRelease(request),
+    commitRelease: () => supervisor.commitIdleRuntimeRelease(sessionId),
+  });
+  return idle;
 }
 
 function createCoreSettingsTargets(supervisor: SessionSupervisor, setDefaultCwd: (cwd: string) => void, mainTasks: MainTaskBundle | undefined): CoreSettingsTargets {

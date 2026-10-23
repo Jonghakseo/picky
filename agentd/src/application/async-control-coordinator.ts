@@ -146,6 +146,36 @@ export class AsyncControlCoordinator {
     return handle!;
   }
 
+  /**
+   * Why a quiet Pickle's runtime must stay up for an idle release, or undefined when this daemon could let go of it: the Pickle is
+   * not async-tracked (its evidence would not survive a restart), a release was committed, teardown is unfinished, a stop or a
+   * reopen is settling, a plugin reload waits, or the runtime is busy or owes async work (`retained`). A session with no attached
+   * runtime owes what its stored state says.
+   */
+  idleReleaseBlocker(sessionId: string): string | undefined {
+    const session = this.deps.read(sessionId);
+    if (!isAsyncTracked(session)) return "not async-tracked";
+    if (this.committedReleases.has(sessionId)) return "release already committed";
+    if (this.deps.runtimeBlocked(sessionId)) return "runtime teardown unfinished";
+    if (this.settling.has(sessionId)) return "control operation settling";
+    const handle = this.deps.handle(sessionId);
+    if (handle?.hasPendingResourceReload === true) return "resource reload pending";
+    if (handle ? this.retained(sessionId) : outstandingState(session, "") || (this.inputLeases.get(sessionId) ?? 0) > 0) return "runtime busy or async work outstanding";
+    return undefined;
+  }
+
+  /**
+   * The idle release's fence, in the same synchronous turn as its last check: when this returns, nothing starts work for the session
+   * any more (`assertReleaseNotCommitted`) and the caller tears the runtime down, then exits. Unlike `beginReleaseCommit` it needs
+   * no archive and no stored approval: the Pickle stays visible and idle, and the next start recovers it like any restart.
+   */
+  beginIdleRelease(sessionId: string): RuntimeSessionHandle | undefined {
+    const blocker = this.idleReleaseBlocker(sessionId);
+    if (blocker !== undefined) throw new ControlFailure("rejected", `Idle release refused: ${blocker}`);
+    this.committedReleases.add(sessionId);
+    return this.deps.handle(sessionId);
+  }
+
   assertReleaseNotCommitted(sessionId: string): void {
     if (this.committedReleases.has(sessionId)) throw new ControlFailure("rejected", "Runtime release committed; this daemon is exiting");
   }

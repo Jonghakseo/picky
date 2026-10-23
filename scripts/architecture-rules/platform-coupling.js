@@ -97,8 +97,10 @@ const APP_ASK_BACK_EXCEPTIONS = new Map([]);
 // Host's client link to create a Pickle in a child (`completePickleCreation`), and every daemon asks its Host link where a finished
 // Pickle's completion goes (`completePickleCompletion`). No app serves either, so neither is an ask-back to the app and neither
 // enters the baselines above. The app's `pickleBridge` capability and its one operation, `notifyMainOfPickleCompletion`, ended with 2g.
-const HOST_HELD_CAPABILITIES = new Set(["pickleCreation", "pickleCompletion"]);
-const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation", "completePickleCompletion"]);
+// The same link holds `pickleIdleRelease` on a child's connection: the child asks the Host whether it may release itself while its
+// Pickle is quiet, and the Host answers with `completePickleIdleRelease`.
+const HOST_HELD_CAPABILITIES = new Set(["pickleCreation", "pickleCompletion", "pickleIdleRelease"]);
+const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation", "completePickleCompletion", "completePickleIdleRelease"]);
 
 function zodEnumLiterals(body) {
   return new Set([...body.replace(/\/\/[^\n]*/g, "").matchAll(/"([A-Za-z0-9_]+)"/g)].map((match) => match[1]));

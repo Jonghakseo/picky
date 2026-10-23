@@ -15,6 +15,7 @@ import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-pref
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
 import { deliverPickleCompletion, type PickleCreationRequest, type PickleCreationResult } from "./application/pickle-completion-bridge.js";
 import { HolderRequestBroker } from "./application/holder-request-broker.js";
+import type { ChildIdleReleasePort } from "./application/child-idle-release.js";
 import type { PickleCompletionForwardRequest } from "./application/pickle-completion-coordinator.js";
 export type { PickleCreationRequest, PickleCreationResult } from "./application/pickle-completion-bridge.js";
 import { ProjectionRecoveryRequestGate } from "./application/session-projection-recovery.js";
@@ -112,6 +113,8 @@ export interface AgentdServerOptions {
   mainTaskModels?: MainTaskModelsPort;
   /** Primary daemon only: alarms that ring on the daemon's clock. */
   alarms?: AlarmsPort & { onChange(listener: (alarms: Alarm[]) => void): () => void };
+  /** Child daemon only: the idle clock. It sees every command, and commits a release the Host approved. */
+  childIdle?: ChildIdleReleasePort;
 }
 export const PICKLE_CREATION_UNAVAILABLE = "The Host that creates new Pickles is not connected";
 const PICKLE_CREATION_TIMEOUT = "Creating the Pickle timed out";
@@ -123,6 +126,10 @@ const PICKLE_CREATION_TIMEOUT = "Creating the Pickle timed out";
 export const PICKLE_CREATION_TIMEOUT_MS = 60_000;
 export const PICKLE_COMPLETION_UNAVAILABLE = "The Host that routes Pickle completions is not connected";
 const PICKLE_COMPLETION_TIMEOUT = "Routing the Pickle completion timed out";
+export const PICKLE_IDLE_RELEASE_UNAVAILABLE = "The Host that decides idle releases is not connected";
+const PICKLE_IDLE_RELEASE_TIMEOUT = "The Host did not answer the idle release request in time";
+/** How long a child waits for the Host's decision on an idle release. No answer: it stays up and asks again later. */
+export const PICKLE_IDLE_RELEASE_TIMEOUT_MS = 10_000;
 /**
  * How long a completion waits for the Host's link (startup, a reconnect, a Host restart around a daemon that stayed up) and for the
  * Host's answer, which includes the primary accepting the completion for the main agent. After it the loss is logged.
@@ -158,6 +165,10 @@ export class AgentdServer {
   private readonly pickleCreations = new HolderRequestBroker<WebSocket, PickleCreationResult>({ findHolder: () => this.firstClientWithCapability("pickleCreation"), idPrefix: "creation", label: "Pickle creation", unavailable: PICKLE_CREATION_UNAVAILABLE, timeout: PICKLE_CREATION_TIMEOUT });
   /** Completions the Host routes: the socket that holds `pickleCompletion` answers them. */
   private readonly pickleCompletions = new HolderRequestBroker<WebSocket, void>({ findHolder: () => this.firstClientWithCapability("pickleCompletion"), idPrefix: "completion", label: "Pickle completion", unavailable: PICKLE_COMPLETION_UNAVAILABLE, timeout: PICKLE_COMPLETION_TIMEOUT });
+  /** Idle releases the Host decides: the socket that holds `pickleIdleRelease` answers them. */
+  private readonly pickleIdleReleases = new HolderRequestBroker<WebSocket, boolean>({ findHolder: () => this.firstClientWithCapability("pickleIdleRelease"), idPrefix: "idle-release", label: "idle release", unavailable: PICKLE_IDLE_RELEASE_UNAVAILABLE, timeout: PICKLE_IDLE_RELEASE_TIMEOUT });
+  /** Plugin and Pi authentication reloads that are running in this daemon: a child does not release itself meanwhile. */
+  private reloadsInFlight = 0;
   /** Work to do once the reply to this command id is on the wire, registered by the command's handler. */
   private readonly afterReply = new Map<string, () => void>();
   private pendingExternalEntries = new Map<string, ExternalEntryPending>();
@@ -339,6 +350,24 @@ export class AgentdServer {
     }, { resendWhenHolderLeaves: true });
   }
 
+  /**
+   * A child asks the Host whether it may release itself. Resolves with the Host's decision; rejects when the Host's link is not
+   * connected or does not answer within `timeoutMs`. Never sent again: the idle clock asks afresh after its next quiet period.
+   */
+  async requestPickleIdleRelease(request: { sessionId: string; quietMs: number; viewedOnly: boolean }, timeoutMs = PICKLE_IDLE_RELEASE_TIMEOUT_MS): Promise<boolean> {
+    return this.pickleIdleReleases.request(Date.now() + timeoutMs, (holder, requestId) => {
+      this.send(holder, { type: "pickleIdleReleaseRequested", requestId, ...request });
+    });
+  }
+
+  /** Whether a plugin or Pi authentication reload is running in this daemon. */
+  reloadInFlight(): boolean { return this.reloadsInFlight > 0; }
+
+  private async trackReload<T>(work: () => Promise<T>): Promise<T> {
+    this.reloadsInFlight += 1;
+    try { return await work(); } finally { this.reloadsInFlight -= 1; }
+  }
+
   private completePendingPickleCreation(ws: WebSocket, command: Extract<ReturnType<typeof parseCommand>, { type: "completePickleCreation" }>): void {
     if (command.errorMessage) return this.pickleCreations.settle(ws, command.requestId, { error: new Error(command.errorMessage) });
     if (!command.createdSessionId) return this.pickleCreations.settle(ws, command.requestId, { error: new Error(`Missing session id for Pickle creation request: ${command.requestId}`) });
@@ -367,6 +396,7 @@ export class AgentdServer {
   async stop(): Promise<void> {
     this.pickleCreations.stop();
     this.pickleCompletions.stop();
+    this.pickleIdleReleases.stop();
     this.externalEntryStopping = true;
     for (const pending of this.pendingExternalEntries.values()) {
       clearTimeout(pending.timer);
@@ -501,6 +531,7 @@ export class AgentdServer {
       assertProtocolVersion(parsed, PROTOCOL_VERSION);
       const command = parseCommand(parsed);
       logAgentd("command received", commandLogFields(command));
+      this.options.childIdle?.noteCommand(command);
       if (command.type === "followUp" || command.type === "steer") {
         recordDaemonTrace("pickle.input.received", {
           commandId: command.id, sessionId: command.sessionId, event: command.type, textLength: command.text.length,
@@ -521,6 +552,21 @@ export class AgentdServer {
     }
   }
 
+  /**
+   * Runs a release commit. The process exits once the reply is written, not before: the Host forwards the ack only after the exit.
+   * A release that failed after its fence left a half torn-down process, which exits once the error is written; one that was
+   * refused before it changed nothing, and the process stays.
+   */
+  private async exitAfterRelease(commandId: string, commit: () => Promise<void>): Promise<void> {
+    try {
+      await commit();
+    } catch (error) {
+      if (error instanceof RuntimeReleaseCommitFailure) this.afterReply.set(commandId, () => this.options.onRuntimeReleaseReplied?.(false));
+      throw error;
+    }
+    this.afterReply.set(commandId, () => this.options.onRuntimeReleaseReplied?.(true));
+  }
+
   private takeAfterReply(commandId: string): (() => void) | undefined {
     const work = this.afterReply.get(commandId);
     this.afterReply.delete(commandId);
@@ -538,16 +584,14 @@ export class AgentdServer {
       lendSessionLease: (cmd) => this.options.supervisor.lendSessionLease(cmd.sessionId),
       returnSessionLease: (cmd) => this.options.supervisor.returnSessionLease(cmd.sessionId),
       listLentSessionLeases: (cmd) => this.send(ws, { type: "lentSessionLeases", requestId: cmd.id, sessionIds: this.options.supervisor.lentSessionLeases() }),
-      commitRuntimeRelease: async (cmd) => {
-        try {
-          await this.options.supervisor.commitRuntimeRelease(cmd);
-        } catch (error) {
-          // A release that failed after its fence left a half torn-down process: it exits once the error is written.
-          if (error instanceof RuntimeReleaseCommitFailure) this.afterReply.set(cmd.id, () => this.options.onRuntimeReleaseReplied?.(false));
-          throw error;
-        }
-        // The process exits once this ack is written, not before: the Host forwards the ack only after the exit.
-        this.afterReply.set(cmd.id, () => this.options.onRuntimeReleaseReplied?.(true));
+      commitRuntimeRelease: (cmd) => this.exitAfterRelease(cmd.id, () => this.options.supervisor.commitRuntimeRelease(cmd)),
+      completePickleIdleRelease: async (cmd) => {
+        // Settles the child's own request; a request id this socket was not asked about (a client's copy) throws.
+        this.pickleIdleReleases.settle(ws, cmd.requestId, { result: cmd.approved });
+        if (!cmd.approved) return;
+        const childIdle = this.options.childIdle;
+        if (!childIdle) throw new Error("Only a child daemon releases itself when its Pickle is idle");
+        await this.exitAfterRelease(cmd.id, () => childIdle.commit());
       },
       asyncTaskCommand: async (cmd) => this.send(ws, { type: "asyncTaskCommandResult", result: await this.options.supervisor.executeAsyncTaskCommand(cmd.command) }),
       listMainMessages: (cmd) => this.send(ws, { type: "mainMessagesSnapshot", messages: this.options.supervisor.listMainMessages() }),
@@ -555,7 +599,7 @@ export class AgentdServer {
       ...piOAuthCommandHandlers({
         socket: ws,
         requirePiOAuth: () => this.requirePiOAuth(),
-        reloadAuthentication: () => this.options.supervisor.reloadPiAuthentication(),
+        reloadAuthentication: () => this.trackReload(() => this.options.supervisor.reloadPiAuthentication()),
         send: (socket, event) => { this.send(socket, event); },
       }),
       setDefaultCwd: (cmd) => this.options.setDefaultCwd?.(cmd.defaultCwd.trim()),
@@ -845,7 +889,7 @@ export class AgentdServer {
       answerMainExtensionUi: (cmd) => this.options.supervisor.answerMainExtensionUi(cmd.requestId, cmd.value),
       ...packageCommandHandlers({ socket: ws, operations: this.packageOperations }),
       reloadPlugins: async (cmd) => {
-        const summary = await this.options.supervisor.reloadPlugins();
+        const summary = await this.trackReload(() => this.options.supervisor.reloadPlugins());
         this.broadcast({
           type: "pluginsReloaded",
           requestId: cmd.id,

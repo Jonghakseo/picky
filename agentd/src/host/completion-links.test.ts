@@ -269,7 +269,8 @@ describe("a child's idle release request", () => {
       decideIdleRelease: (request) => { calls.push(`decide:${request.sessionId}#${request.generation}:${request.quietMs}:${request.viewedOnly}`); return decision; },
       idleReleaseAcked: (sessionId, generation) => { calls.push(`acked:${sessionId}#${generation}`); },
       idleReleaseLinkLost: (sessionId, generation) => { calls.push(`linkLost:${sessionId}#${generation}`); },
-      idleReleaseEnded: (sessionId, generation, outcome) => { calls.push(`ended:${sessionId}#${generation}:${outcome}`); },
+      idleReleaseUnconfirmed: (sessionId, generation) => { calls.push(`unconfirmed:${sessionId}#${generation}`); },
+      idleReleaseEnded: (sessionId, generation) => { calls.push(`ended:${sessionId}#${generation}`); },
     };
     const world = harness(async () => {}, { idleRelease, ...options });
     world.topology.children = [{ sessionId: "s1", generation: 2, port: 2001 }];
@@ -301,23 +302,38 @@ describe("a child's idle release request", () => {
     links.stop();
   });
 
-  it("ends the hold when the child refuses the commit, with its reason", async () => {
+  it("ends the hold when the child refuses the commit before it fenced anything", async () => {
     const { links, child, calls, ask } = idleHarness({ approved: true });
     ask("idle-3");
     child.handlers.onMessage(JSON.stringify({ type: "error", commandId: child.sent[1]!.id, code: "async_control_blocked", message: "Idle release refused: the Pickle was used after the request" }));
 
-    await vi.waitFor(() => expect(calls).toContain("ended:s1#2:refused"));
+    await vi.waitFor(() => expect(calls).toContain("ended:s1#2"));
     expect(calls).not.toContain("acked:s1#2");
+    expect(calls).not.toContain("unconfirmed:s1#2");
     links.stop();
   });
 
-  it("ends the hold when the child does not answer within the bound", async () => {
+  it.each([
+    ["runtime_release_failed", "Runtime release could not be completed: Session writes did not finish in time"],
+    [undefined, "an error without a code"],
+  ])("does not end the hold when the child's error (%s) may come after its fence", async (code, message) => {
+    const { links, child, calls, ask } = idleHarness({ approved: true });
+    ask("idle-3b");
+    child.handlers.onMessage(JSON.stringify({ type: "error", commandId: child.sent[1]!.id, ...(code ? { code } : {}), message }));
+
+    await vi.waitFor(() => expect(calls).toContain("unconfirmed:s1#2"));
+    expect(calls.some((call) => call.startsWith("ended:"))).toBe(false);
+    links.stop();
+  });
+
+  it("does not end the hold when the child does not answer within the bound: it may have fenced", async () => {
     vi.useFakeTimers();
     const { links, calls, ask } = idleHarness({ approved: true }, { idleReleaseReplyTimeoutMs: 1_000 });
     ask("idle-4");
     await vi.advanceTimersByTimeAsync(1_001);
 
-    expect(calls).toContain("ended:s1#2:timeout");
+    expect(calls).toContain("unconfirmed:s1#2");
+    expect(calls.some((call) => call.startsWith("ended:"))).toBe(false);
     links.stop();
   });
 

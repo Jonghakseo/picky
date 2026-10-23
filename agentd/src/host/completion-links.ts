@@ -7,13 +7,21 @@ import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./ups
 /** The primary reads the completion, may start the main agent for it, and then answers. A local round trip with a model start inside it. */
 export const DEFAULT_MAIN_DELIVERY_TIMEOUT_MS = 15_000;
 
-/** How long the Host waits for a child to answer an approved idle release; then it ends the hold and the child stays up. */
+/** How long the Host waits for a child to answer an approved idle release; then it stops the child, which may have fenced its session. */
 export const IDLE_RELEASE_REPLY_TIMEOUT_MS = 10_000;
 
-/** A reply that did not come: the link closed, or the daemon did not answer in time. An error reply from the daemon is a plain `Error`. */
+/** A reply that did not come: the link closed, or the daemon did not answer in time. */
 class NoReply extends Error {
   constructor(readonly kind: "timeout" | "link", message: string) { super(message); }
 }
+
+/** An error reply from the daemon, with the code it sent. */
+class ErrorReply extends Error {
+  constructor(readonly code: string | undefined, message: string) { super(message); }
+}
+
+/** The code of a daemon's refusal before it changed anything (`ControlFailure`). Any other error code may come after the child fenced its session. */
+const REFUSED_BEFORE_FENCE_CODE = "async_control_blocked";
 
 /**
  * The Host's decision on a child's request to release itself, and what follows the child's answer. `ChildLifecycle` implements it:
@@ -26,8 +34,10 @@ export interface IdleReleaseHost {
   idleReleaseAcked(sessionId: string, generation: number): void;
   /** The child's link closed after the approval: it is most likely exiting. The hold ends if it is still there shortly after. */
   idleReleaseLinkLost(sessionId: string, generation: number): void;
-  /** The child refused or did not answer: it stays, and the commands held for it go to it. */
-  idleReleaseEnded(sessionId: string, generation: number, outcome: "refused" | "timeout"): void;
+  /** The child failed after it fenced its session, or did not answer: it may be leaving. The hold stays and the Host stops the child if it is still there after the grace. */
+  idleReleaseUnconfirmed(sessionId: string, generation: number): void;
+  /** The child refused before it fenced anything: it stays, and the commands held for it go to it. */
+  idleReleaseEnded(sessionId: string, generation: number): void;
 }
 
 export interface CompletionLinksOptions {
@@ -206,7 +216,7 @@ export class CompletionLinks {
   }
 
   private readReply(entry: LinkEntry, text: string): void {
-    let frame: { type?: unknown; commandId?: unknown; message?: unknown };
+    let frame: { type?: unknown; commandId?: unknown; code?: unknown; message?: unknown };
     try {
       frame = JSON.parse(text) as typeof frame;
     } catch {
@@ -218,7 +228,7 @@ export class CompletionLinks {
     entry.pending.delete(frame.commandId);
     clearTimeout(pending.timer);
     if (frame.type === "ack") pending.resolve();
-    else pending.reject(new Error(typeof frame.message === "string" && frame.message ? frame.message : "The primary refused the completion."));
+    else pending.reject(new ErrorReply(typeof frame.code === "string" ? frame.code : undefined, typeof frame.message === "string" && frame.message ? frame.message : "The primary refused the completion."));
   }
 
   /**
@@ -254,9 +264,13 @@ export class CompletionLinks {
           host.idleReleaseLinkLost(child.sessionId, child.generation);
           return;
         }
-        const outcome = error instanceof NoReply ? "timeout" : "refused";
+        // Only a refusal before the fence lets the child stay. A failure after it (the child exits once it wrote the error) and a
+        // missing answer (the Host cannot tell whether the child fenced) both follow the ack path: the hold stays until it is gone.
+        const refused = error instanceof ErrorReply && error.code === REFUSED_BEFORE_FENCE_CODE;
+        const outcome = refused ? "refused" : error instanceof NoReply ? "timeout" : "failed";
         this.options.log?.("idle release ended", { sessionId: child.sessionId, generation: child.generation, outcome, error: error instanceof Error ? error.message : String(error) });
-        host.idleReleaseEnded(child.sessionId, child.generation, outcome);
+        if (refused) host.idleReleaseEnded(child.sessionId, child.generation);
+        else host.idleReleaseUnconfirmed(child.sessionId, child.generation);
       },
     );
   }

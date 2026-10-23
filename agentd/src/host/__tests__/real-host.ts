@@ -144,6 +144,9 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
       PI_CODING_AGENT_DIR: join(supportDir, "pi-agent"),
       PICKY_AGENTD_PARENT_PID: String(process.pid),
       PICKY_APP_RUN_ID: "real-host-run",
+      // Seeded archives stay. With the default the primary purges archives older than 30 days when it starts, so a fixture
+      // dated in the past would disappear as the clock moves on. A test of the purge passes its own value.
+      PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "0",
       ...options.env,
     },
     stdio: ["ignore", "pipe", "pipe"],

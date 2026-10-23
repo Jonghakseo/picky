@@ -9,7 +9,7 @@ import { hasQuiescentReleasedAsyncOwner } from "../domain/session-supervisor-pro
 import { retainAsyncControlRecords, retainedAsyncControlJournalLength } from "../domain/async-control-retention.js";
 import { logAgentd } from "../local-log.js";
 import { SessionInputUnavailableError } from "../domain/session-input-errors.js";
-import { workingDirectoryMissingError } from "./working-directory-recovery.js";
+import { workingDirectoryMissingError, type RestoreRecreation } from "./working-directory-recovery.js";
 
 type StopCommand = Omit<Extract<AsyncTaskCommand, { type: "prepareSessionArchive" }>, "type" | "archiveIntentId" | "requireQuiescence"> & { type: "stopAsyncTasks" };
 type LifecycleCommand = Omit<StopCommand, "type"> & { type: "prepareAsyncReplacement" | "reconcileAsyncControl"; inputLease?: boolean };
@@ -31,7 +31,7 @@ interface Dependencies {
   /** The stored working folder when it no longer exists; no runtime can start there. */
   missingWorkingDirectory(id: string): string | undefined;
   /** Recreates the session's deleted working folder for an explicit restore. False when the folder is there. */
-  recreateWorkingDirectory(id: string): Promise<boolean>;
+  recreateWorkingDirectory(id: string): Promise<RestoreRecreation | undefined>;
 }
 function hasUnsettledAttachedAsyncWork(handle: RuntimeSessionHandle, session: PickyAgentSession): boolean {
   const unsettled = (task: NonNullable<PickyAgentSession["asyncTasks"]>[number]) =>
@@ -418,17 +418,25 @@ export class AsyncControlCoordinator {
     return this.deps.read(sessionId);
   }
 
+  /** The fresh runtime a restore of a released Pickle needs, with the folder it could not attach without made again for it. */
+  private async resumeReleasedOwner(sessionId: string, approval: NonNullable<NonNullable<PickyAgentSession["asyncControl"]>["releasePrepared"]>): Promise<void> {
+    let handle = await this.deps.resumeReleased(sessionId);
+    // The fresh runtime cannot attach without its folder. Only this explicit restore makes it, as the recovery's recreate does.
+    const recreated = handle ? undefined : await this.deps.recreateWorkingDirectory(sessionId);
+    if (recreated) handle = await this.deps.resumeReleased(sessionId);
+    if (!handle?.asyncTasks || handle.asyncTasks.coverage().runtimeInstanceId === approval.runtimeInstanceId) {
+      recreated?.discard();
+      throw new Error("Fresh async runtime owner unavailable; retained for reconciliation");
+    }
+    await recreated?.announce();
+  }
+
   private async unarchive(sessionId: string, requestId: string): Promise<PickyAgentSession> {
     const released = this.deps.read(sessionId);
     const approval = released.asyncControl?.releasePrepared;
     if (approval && !this.deps.handle(sessionId)) {
       if (!hasQuiescentReleasedAsyncOwner(released)) throw new Error("Released async owner requires reconciliation");
-      let handle = await this.deps.resumeReleased(sessionId);
-      // The fresh runtime cannot attach without its folder. Only this explicit restore makes it, as the recovery's recreate does.
-      if (!handle && await this.deps.recreateWorkingDirectory(sessionId)) handle = await this.deps.resumeReleased(sessionId);
-      if (!handle?.asyncTasks || handle.asyncTasks.coverage().runtimeInstanceId === approval.runtimeInstanceId) {
-        throw new Error("Fresh async runtime owner unavailable; retained for reconciliation");
-      }
+      await this.resumeReleasedOwner(sessionId, approval);
     }
     const token = this.deps.read(sessionId).asyncControl?.releasePrepared?.releaseToken;
     const prior = this.deps.read(sessionId).asyncControlJournal?.find((entry) => entry.result.requestId === `${requestId}:cancel`);

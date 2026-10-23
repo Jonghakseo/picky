@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChildEnvironment, buildPrimaryEnvironment, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, resolveHostPort } from "./environment.js";
+import { buildChildEnvironment, buildPrimaryEnvironment, CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, resolveHostPort } from "./environment.js";
 
 /** What the app builds for the primary (`applyPrimaryEnvironment` + `baseLaunchEnvironment`). */
 const primaryEnvironment: NodeJS.ProcessEnv = {
@@ -113,6 +113,16 @@ describe("child environment", () => {
     const { PATH: _path, ...withoutPath } = primaryEnvironment;
     const env = buildChildEnvironment(withoutPath, { sessionId: "s", cwd: "/w", launch });
     expect(env.PATH).toBe("/Users/me/.pi/agent/bin");
+  });
+});
+
+describe("whether a child resumes its session", () => {
+  it("tells a child that resumes so, and tells a child that creates its Pickle nothing, even when the Host was launched from a resuming child's shell", () => {
+    expect(buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", resume: true, launch })[CHILD_RESUME_ENV]).toBe("1");
+    expect(buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch })[CHILD_RESUME_ENV]).toBeUndefined();
+    const inherited = { ...primaryEnvironment, [CHILD_RESUME_ENV]: "1" };
+    expect(buildChildEnvironment(inherited, { sessionId: "s", cwd: "/w", resume: false, launch })[CHILD_RESUME_ENV]).toBeUndefined();
+    expect(buildPrimaryEnvironment(inherited, [])[CHILD_RESUME_ENV]).toBeUndefined();
   });
 });
 

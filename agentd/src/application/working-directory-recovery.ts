@@ -27,6 +27,8 @@ interface Dependencies {
   patch(sessionId: string, patch: Partial<PickyAgentSession>): Promise<void>;
   /** Attaches the session's runtime through its normal resume path. */
   attachRuntime(sessionId: string): Promise<RuntimeSessionHandle | undefined>;
+  /** A child daemon moves its process into the folder the session continues in, before the runtime attaches. */
+  folderReady?(cwd: string): void;
   recordSystemMessage(sessionId: string, text: string, presentation: PickyMessagePresentation): Promise<void>;
 }
 
@@ -34,7 +36,9 @@ interface Dependencies {
  * A Pickle whose working folder was deleted (for example a merged git worktree) cannot resume:
  * Pi refuses to open a session in a missing folder. The user explicitly picks one of two ways
  * to continue; Picky never creates folders on its own, because resume also runs when the HUD
- * merely reads the session.
+ * merely reads the session. A child daemon that resumes a session leaves its folder alone too
+ * (`process-cwd.ts`); the one exception is an explicit restore that needs a fresh runtime
+ * (`recreateForRestore`).
  */
 export class WorkingDirectoryRecovery {
   private readonly agentNotices = new Map<string, string>();
@@ -89,6 +93,7 @@ export class WorkingDirectoryRecovery {
     const moved = target !== previous;
     if (moved) await this.deps.patch(sessionId, { cwd: target });
     this.refusedFolders.delete(sessionId);
+    this.deps.folderReady?.(target);
     const handle = await this.deps.attachRuntime(sessionId);
     if (!handle) {
       // Keep the stored folder honest: a session that did not move stays where it was.
@@ -97,12 +102,35 @@ export class WorkingDirectoryRecovery {
     }
     logAgentd("working folder recovered", { sessionId, mode: targetCwd === undefined ? "recreate" : "relocate", changed: recreated || moved ? 1 : 0 });
     if (recreated) {
-      this.agentNotices.set(sessionId, `The working folder ${previous} had been deleted. Picky recreated it as an empty folder so this session can continue. Files and git state from earlier turns are not in it; do not assume they exist.`);
-      await this.deps.recordSystemMessage(sessionId, `Picky created an empty working folder at ${previous}. Files from before are not in it.`, { code: "workingDirectoryRecreated", params: { detail: previous } });
+      await this.announceRecreated(sessionId, previous);
     } else if (moved) {
       this.agentNotices.set(sessionId, `The previous working folder ${previous} no longer exists. Picky moved this session to ${target}. Files mentioned in earlier turns may not be in this folder; check before relying on them.`);
       await this.deps.recordSystemMessage(sessionId, `Working folder changed to ${target}.`, { code: "workingDirectoryMoved", params: { detail: target } });
     }
+  }
+
+  /**
+   * An explicit restore of an archived Pickle whose runtime must start again (it carries a release approval): the runtime cannot
+   * attach without its folder, so the folder is recreated empty exactly as the recovery's recreate does, with the same notices.
+   * False when the runtime did not refuse the folder. Views, warm hints, and follow-ups never come here; they refuse or offer recovery instead.
+   */
+  async recreateForRestore(sessionId: string): Promise<boolean> {
+    return this.recoveries.run(sessionId, async () => {
+      // Only after the runtime refused the resume for this folder: nothing else says the folder is what stops the restore.
+      const previous = this.deps.isPickle(sessionId) ? this.missingFolder(this.deps.session(sessionId)) : undefined;
+      if (!previous) return false;
+      mkdirSync(previous, { recursive: true });
+      this.refusedFolders.delete(sessionId);
+      this.deps.folderReady?.(previous);
+      logAgentd("working folder recovered", { sessionId, mode: "restore", changed: 1 });
+      await this.announceRecreated(sessionId, previous);
+      return true;
+    });
+  }
+
+  private async announceRecreated(sessionId: string, previous: string): Promise<void> {
+    this.agentNotices.set(sessionId, `The working folder ${previous} had been deleted. Picky recreated it as an empty folder so this session can continue. Files and git state from earlier turns are not in it; do not assume they exist.`);
+    await this.deps.recordSystemMessage(sessionId, `Picky created an empty working folder at ${previous}. Files from before are not in it.`, { code: "workingDirectoryRecreated", params: { detail: previous } });
   }
 
   /** Validates the request and, for a recreate, makes the empty folder. Nothing is stored yet. */

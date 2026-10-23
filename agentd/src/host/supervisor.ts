@@ -312,7 +312,7 @@ export class HostSupervisor {
     }
     const generation = (this.generations[request.sessionId] ?? 0) + 1;
     this.generations[request.sessionId] = generation;
-    const env = this.daemonEnvironment(buildChildEnvironment(this.options.baseEnvironment, { sessionId: request.sessionId, cwd: request.cwd, launch: this.launchValues(request.resume === true) }));
+    const env = this.daemonEnvironment(buildChildEnvironment(this.options.baseEnvironment, { sessionId: request.sessionId, cwd: request.cwd, resume: request.resume === true, launch: this.launchValues(request.resume === true) }));
     const record = this.makeChild(request.sessionId, request.cwd, generation, this.options.launcher.spawn({ env }));
     this.persist();
     this.options.log?.("child spawned", { sessionId: request.sessionId, generation, pid: record.process.pid });

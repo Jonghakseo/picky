@@ -83,6 +83,7 @@ export class SessionSupervisor extends EventEmitter {
     read: (id) => this.mustGet(id), patch: (id, patch) => this.patch(id, patch), handle: (id) => this.runtimeHandles.get(id), runtimeBlocked: (id) => this.runtimeDisposalGate.isBlocked(id), pendingInput: (id) => (this.pendingQueueDeliveries.get(id)?.length ?? 0) > 0, commit: (id, build) => this.commitSession(id, build),
     abortModel: async (id, handle) => { await this.clearQueue(id, "all"); if (handle.isStreaming || handle.isCompacting || handle.hasPendingAsyncWork) await handle.abort(); await this.waitForRuntimeEvents(id); },
     drain: (id) => this.waitForRuntimeEvents(id), archived: (id, archived) => this.emit("sessionArchivedAuthoritative", id, archived), resumeReleased: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), resumeDetached: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), pendingRuntimeHandle: (id, action) => this.pendingRuntimeHandle(id, action), missingWorkingDirectory: (id) => this.workingDirectoryRecovery.missingFolder(this.mustGet(id)),
+    recreateWorkingDirectory: (id) => this.workingDirectoryRecovery.recreateForRestore(id),
   });
   executeAsyncTaskCommand(command: AsyncTaskCommand) { return this.asyncControls.execute(command); }
 
@@ -152,6 +153,7 @@ export class SessionSupervisor extends EventEmitter {
     session: (id) => this.mustGet(id), isPickle: (id) => this.isPickleSession(id), attachedHandle: (id) => this.runtimeHandles.get(id), patch: (id, patch) => this.patch(id, patch), appendLog: (id, line) => this.appendLog(id, line),
     attachRuntime: async (id) => { if (isAsyncTracked(this.mustGet(id))) await this.asyncControls.attachDetachedOwner(id); return this.runtimeHandles.get(id) ?? await this.pendingRuntimeHandle(id, "recover working folder") ?? await this.tryResumeRuntimeHandle(this.mustGet(id)); },
     recordSystemMessage: (id, text, presentation) => this.messageBuilder.recordSystemMessage(id, text, { presentation }),
+    folderReady: (cwd) => this.options.onWorkingFolderRecovered?.(cwd),
   });
   private readonly commandCatalog = new SessionCommandCatalog({ session: (id) => this.mustGet(id), attachedHandle: (id) => this.runtimeHandles.get(id), pendingHandle: (id, action) => this.pendingRuntimeHandle(id, action), resumeHandle: (session) => this.tryResumeRuntimeHandle(session),
     mainHandle: async (cwd) => !this.options.mainRuntime ? undefined : this.mainAgent.currentHandle ?? await this.mainAgent.pendingHandlePromise ?? await this.mainAgent.ensurePrewarmedMainHandle(cwd) });

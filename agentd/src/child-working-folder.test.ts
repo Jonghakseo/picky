@@ -71,6 +71,8 @@ class ChildRuntime implements AgentRuntime {
   private readonly mock = new MockRuntime({ trackAsyncWork: true, resumeSessions: true });
   /** When set, a resume in a folder that exists fails with it: the runtime breaks for a reason other than the folder. */
   failInExistingFolder?: Error;
+  /** When set, a resume in a folder that exists attaches a runtime that tracks no async work, so the restore's coverage check fails. */
+  attachWithoutAsyncTracking = false;
 
   create(prompt: Parameters<MockRuntime["create"]>[0], options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> { return this.mock.create(prompt, options); }
 
@@ -79,6 +81,7 @@ class ChildRuntime implements AgentRuntime {
     if (this.failInExistingFolder && existsSync(options.cwd ?? "")) throw this.failInExistingFolder;
     const handle = await this.mock.resume!(sessionFilePath, options).catch((error: unknown) => { this.events.push(`refused ${options.cwd}`); throw error; });
     this.handles.push(handle);
+    if (this.attachWithoutAsyncTracking) return new Proxy(handle, { get: (target, property) => property === "asyncTasks" ? undefined : Reflect.get(target, property) });
     return handle;
   }
 }
@@ -194,6 +197,17 @@ describe("restoring an archived Pickle whose working folder is gone", () => {
     expect(f.session().messages?.some((message) => message.kind === "system" && message.presentation?.code === "workingDirectoryRecreated")).toBeFalsy();
     // The folder is refused again, and a later message is offered the recovery instead of a stale "you can continue" notice.
     expect(f.moves.at(-1)).not.toBe(f.gone);
+  });
+
+  it("with release evidence keeps the folder it made when a runtime did attach but failed its checks, for reconciliation to decide", async () => {
+    const f = await childWithDeletedFolder(releasedArchive);
+    f.runtime.attachWithoutAsyncTracking = true;
+
+    await expect(f.supervisor.setSessionArchived(ID, false)).rejects.toThrow("Fresh async runtime owner unavailable");
+
+    expect(f.session().archived).toBe(true);
+    expect(existsSync(f.gone)).toBe(true);
+    expect(f.moves.at(-1)).toBe(f.gone);
   });
 
   it("with release evidence and the folder in place starts the runtime without creating anything", async () => {

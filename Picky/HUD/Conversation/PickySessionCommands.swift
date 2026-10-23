@@ -114,6 +114,8 @@ protocol PickySessionCommands: AnyObject {
     func sessionCard(sessionID: String) -> PickyConversationSessionCard?
     func markDoneFlashConsumed(sessionID: String)
     func markSessionRead(sessionID: String)
+    /// Wakes a sleeping Pickle's child ahead of the first message. Throttled, fire-and-forget.
+    func warmSession(sessionID: String)
     func markConversationCardOpened(sessionID: String)
     func sessionStore(sessionID: String) -> PickySessionStore?
     /// Every other active Pickle's title and folder, for naming the branches

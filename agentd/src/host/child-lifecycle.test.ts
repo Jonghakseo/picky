@@ -549,6 +549,20 @@ describe("a creation command", () => {
     expect(world.primaryArrivals).toEqual([]);
   });
 
+  it("refuses a duplicate whose source's folder is gone instead of starting a child that would recreate it", async () => {
+    const world = new World(undefined, undefined, { folderExists: (cwd) => cwd !== "/work/deleted" });
+    const { client, send } = world.connect();
+    world.sources.set("src", { cwd: "/work/deleted" });
+    await world.quiesce();
+
+    send(command("dup", "duplicatePickleSession", { sessionId: "copy", sourceSessionId: "src" }));
+    await world.quiesce();
+
+    expect(world.supervisor.spawnRequests).toEqual([]);
+    expect(client.framesOfType("error")).toMatchObject([{ commandId: "dup", code: "workingDirectoryMissing", message: "Working folder does not exist: /work/deleted" }]);
+    expect(world.primaryArrivals).toEqual([]);
+  });
+
   it("lets the Host create a session itself: it starts the child, refuses a taken id, and commands pass once it noted the session created", async () => {
     const world = new World();
     world.reportOnRegistration = false;

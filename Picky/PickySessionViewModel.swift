@@ -696,8 +696,12 @@ final class PickySessionListViewModel: ObservableObject {
     }
 
     @discardableResult
-    func showOptimisticComposerMessage(text: String, sessionID: String) -> UUID {
-        composerDraftController.showOptimisticMessage(text: text, sessionID: sessionID)
+    func showOptimisticComposerMessage(
+        text: String,
+        sessionID: String,
+        placement: PickyComposerOptimisticMessage.Placement = .thread
+    ) -> UUID {
+        composerDraftController.showOptimisticMessage(text: text, sessionID: sessionID, placement: placement)
     }
 
     func acceptOptimisticComposerMessage(id: UUID, sessionID: String) {

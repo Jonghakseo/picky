@@ -38,7 +38,11 @@ protocol PickySessionCommands: AnyObject {
     func restoreFailedComposerSubmission(draft: String, attachmentPaths: [String], notice: String?, recovery: PickyComposerRecovery?, sessionID: String)
     /// A sent message shown dimmed in the thread until agentd renders it.
     @discardableResult
-    func showOptimisticComposerMessage(text: String, sessionID: String) -> UUID
+    func showOptimisticComposerMessage(
+        text: String,
+        sessionID: String,
+        placement: PickyComposerOptimisticMessage.Placement
+    ) -> UUID
     func acceptOptimisticComposerMessage(id: UUID, sessionID: String)
     func dropOptimisticComposerMessage(id: UUID, sessionID: String)
     func optimisticComposerMessages(for sessionID: String) -> [PickyComposerOptimisticMessage]

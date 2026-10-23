@@ -63,6 +63,9 @@ struct PickyConversationComposerView: View {
     @State private var sendRecovery: PickyComposerRecovery?
     /// Mirror of the session-owned send lock; see `beginComposerSubmission`.
     @State private var isSubmissionInFlight = false
+    /// Follow-ups this composer sent during a turn, shown in the scheduled panel
+    /// until agentd's queue (or journal) carries them.
+    @State private var optimisticFollowUps: [PickyComposerOptimisticMessage] = []
     private var sharedStopError: Binding<String?>?
     var stopErrorInShelf = false
     private var stopError: String? { get { sharedStopError?.wrappedValue ?? localStopError }
@@ -235,6 +238,10 @@ struct PickyConversationComposerView: View {
         .onReceive(commands.composerSubmissionInFlightPublisher(for: session.id)) { inFlight in
             isSubmissionInFlight = inFlight
         }
+        .onReceive(commands.optimisticComposerMessagesPublisher(for: session.id)) { messages in
+            let followUps = messages.filter { $0.placement == .scheduledFollowUp }
+            if followUps != optimisticFollowUps { optimisticFollowUps = followUps }
+        }
         .onChange(of: focusRequestID) { _, _ in
             focusComposerIfPossible()
         }
@@ -344,11 +351,17 @@ struct PickyConversationComposerView: View {
     var scheduledPresentation: PickyScheduledMessagesPresentation {
         let followUps = session.visibleQueue.followUps
         let scheduledMessages = session.scheduledMessages
+        let pendingFollowUps = optimisticFollowUps.isEmpty ? [] : PickyComposerOptimisticMessageVisibility.visible(
+            optimisticFollowUps,
+            committedUserMessages: session.messageContext.submittedUserMessages,
+            queuedInputs: session.queuedSteers + session.queuedFollowUps
+        )
         // The composer re-renders on every keystroke; with nothing pending there is
         // no locale, calendar, or relative-time work worth doing on that path.
-        guard !followUps.isEmpty || !scheduledMessages.isEmpty else { return .empty }
+        guard !followUps.isEmpty || !pendingFollowUps.isEmpty || !scheduledMessages.isEmpty else { return .empty }
         return PickyScheduledMessagesPresentation(
             followUps: followUps,
+            pendingFollowUps: pendingFollowUps,
             scheduledMessages: scheduledMessages,
             now: PickyScheduledMessagesPresentation.currentMinute()
         )
@@ -1286,7 +1299,11 @@ struct PickyConversationComposerView: View {
         // Slash commands and `!bash` get their own receipt in the thread from agentd.
         let optimisticID = PickyComposerAcknowledgementPolicy.acknowledgesOnlyAfterRunning(text)
             ? nil
-            : commands.showOptimisticComposerMessage(text: text, sessionID: submission.sessionID)
+            : commands.showOptimisticComposerMessage(
+                text: text,
+                sessionID: submission.sessionID,
+                placement: .forSend(kind: kind, status: session.submitStatus, hasAnyMessage: session.messageContext.hasAnyMessage)
+            )
         Task {
             defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {

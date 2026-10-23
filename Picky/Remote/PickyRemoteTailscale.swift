@@ -8,6 +8,7 @@
 //  button.
 //
 
+import AppKit
 import Foundation
 
 struct PickyTailscaleStatus: Equatable {
@@ -16,6 +17,25 @@ struct PickyTailscaleStatus: Equatable {
     var isServing: Bool
     /// Port on 127.0.0.1 that `tailscale serve` currently forwards to, when known.
     var servedPort: Int?
+    /// `BackendState == "Running"`: signed in and connected to the tailnet.
+    /// `NeedsLogin`, `Stopped`, and the rest mean the user has to open
+    /// Tailscale first.
+    var isConnected: Bool
+}
+
+/// What the Tailscale rows of the settings page ask the user to do next.
+enum PickyTailscaleSetupState: Equatable {
+    /// No CLI anywhere Picky looks: offer the download page.
+    case notInstalled
+    /// The CLI is there, but Tailscale is off, signed out, or its status
+    /// could not be read: offer to open the app.
+    case notConnected
+    case connected
+
+    static func resolve(isInstalled: Bool, status: PickyTailscaleStatus?) -> PickyTailscaleSetupState {
+        guard isInstalled else { return .notInstalled }
+        return status?.isConnected == true ? .connected : .notConnected
+    }
 }
 
 enum PickyTailscaleError: LocalizedError, Equatable {
@@ -41,6 +61,14 @@ enum PickyTailscaleParser {
         var name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while name.hasSuffix(".") { name.removeLast() }
         return name.isEmpty ? nil : name
+    }
+
+    /// `tailscale status --json` -> whether the node is up on the tailnet.
+    static func isConnected(fromStatusJSON data: Data) -> Bool {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let state = root["BackendState"] as? String
+        else { return false }
+        return state == "Running"
     }
 
     /// `tailscale serve status --json` -> whether anything is served on 443 and
@@ -86,14 +114,44 @@ enum PickyTailscaleParser {
 }
 
 enum PickyTailscaleCLI {
-    static let candidatePaths = [
-        "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
-        "/usr/local/bin/tailscale",
-        "/opt/homebrew/bin/tailscale"
-    ]
+    /// Both macOS apps (App Store and the standalone download) ship the CLI as
+    /// the app's own executable.
+    static let appBundleIdentifiers = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
+    static let appExecutableSubpath = "Contents/MacOS/Tailscale"
+    static let downloadURL = URL(string: "https://tailscale.com/download/mac")!
 
-    static func locate(fileManager: FileManager = .default) -> URL? {
-        for path in candidatePaths where fileManager.isExecutableFile(atPath: path) {
+    /// Where the CLI lands when it is not inside an app LaunchServices knows:
+    /// the app in either Applications folder, the CLI symlink the app offers to
+    /// install, Homebrew, MacPorts, and Nix.
+    static func candidatePaths(home: String = NSHomeDirectory()) -> [String] {
+        [
+            "/Applications/Tailscale.app/\(appExecutableSubpath)",
+            "\(home)/Applications/Tailscale.app/\(appExecutableSubpath)",
+            "/usr/local/bin/tailscale",
+            "/opt/homebrew/bin/tailscale",
+            "/opt/local/bin/tailscale",
+            "\(home)/.nix-profile/bin/tailscale",
+            "/run/current-system/sw/bin/tailscale",
+        ]
+    }
+
+    /// The installed Tailscale app, wherever it lives.
+    static func locateApp(workspace: NSWorkspace = .shared) -> URL? {
+        for identifier in appBundleIdentifiers {
+            if let url = workspace.urlForApplication(withBundleIdentifier: identifier) { return url }
+        }
+        return nil
+    }
+
+    static func locate(
+        fileManager: FileManager = .default,
+        appURL: URL? = PickyTailscaleCLI.locateApp(),
+        home: String = NSHomeDirectory()
+    ) -> URL? {
+        var paths: [String] = []
+        if let appURL { paths.append(appURL.appendingPathComponent(appExecutableSubpath).path) }
+        paths += candidatePaths(home: home)
+        for path in paths where fileManager.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
         return nil
@@ -101,21 +159,43 @@ enum PickyTailscaleCLI {
 }
 
 /// Runs the CLI off the main thread. Every call is user-initiated.
+/// The CLI is looked up on every call, so installing Tailscale while Picky is
+/// running is picked up by the next check instead of the next launch.
 struct PickyTailscaleService {
-    var executableURL: URL?
+    private let locateExecutable: () -> URL?
+    private let locateApp: () -> URL?
 
-    init(executableURL: URL? = PickyTailscaleCLI.locate()) {
-        self.executableURL = executableURL
+    init(
+        locateExecutable: @escaping () -> URL? = { PickyTailscaleCLI.locate() },
+        locateApp: @escaping () -> URL? = { PickyTailscaleCLI.locateApp() }
+    ) {
+        self.locateExecutable = locateExecutable
+        self.locateApp = locateApp
     }
 
-    var isInstalled: Bool { executableURL != nil }
+    /// A fixed CLI (or none), for tests.
+    init(executableURL: URL?) {
+        self.init(locateExecutable: { executableURL }, locateApp: { nil })
+    }
+
+    var isInstalled: Bool { locateExecutable() != nil }
+
+    /// The app to open when Tailscale is off or signed out. `nil` for a
+    /// CLI-only install, which has no window to show.
+    var appURL: URL? { locateApp() }
 
     func status() async throws -> PickyTailscaleStatus {
         let statusOutput = try await run(["status", "--json"])
         let name = PickyTailscaleParser.magicDNSName(fromStatusJSON: statusOutput.stdout)
+        let isConnected = PickyTailscaleParser.isConnected(fromStatusJSON: statusOutput.stdout)
         let serve = try? await run(["serve", "status", "--json"])
         let state = serve.map { PickyTailscaleParser.serveState(fromServeStatusJSON: $0.stdout) } ?? (false, nil)
-        return PickyTailscaleStatus(magicDNSName: name, isServing: state.0, servedPort: state.1)
+        return PickyTailscaleStatus(
+            magicDNSName: name,
+            isServing: state.0,
+            servedPort: state.1,
+            isConnected: isConnected
+        )
     }
 
     func startServe(port: Int) async throws {
@@ -132,7 +212,7 @@ struct PickyTailscaleService {
     }
 
     private func run(_ arguments: [String]) async throws -> Output {
-        guard let executableURL else { throw PickyTailscaleError.cliNotFound }
+        guard let executableURL = locateExecutable() else { throw PickyTailscaleError.cliNotFound }
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()

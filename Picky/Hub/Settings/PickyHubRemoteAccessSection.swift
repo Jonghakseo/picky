@@ -83,7 +83,15 @@ private struct PickyHubRemoteAccessControls: View {
                 .opacity(remote.enabled ? 1 : 0.45)
             PickyHubSettingsNotice(text: "settings.remote.notice")
         }
-        .onAppear { speechAuthorization = SFSpeechRecognizer.authorizationStatus() }
+        .onAppear {
+            speechAuthorization = SFSpeechRecognizer.authorizationStatus()
+            controller.recheckEntranceTools()
+        }
+        // Coming back from installing Tailscale or cloudflared, or from signing
+        // in, should not need a "check again" press.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            controller.recheckEntranceTools()
+        }
     }
 
     // MARK: - Switch and status
@@ -248,18 +256,23 @@ private struct PickyHubRemoteTailscaleRows: View {
         return name
     }
 
+    private var recheckButton: some View {
+        PickyHubButton(
+            title: "settings.remote.tailscale.recheck",
+            role: .secondary,
+            systemImage: "arrow.clockwise",
+            action: { Task { await controller.refreshTailscaleStatus() } }
+        )
+    }
+
     var body: some View {
-        if controller.isTailscaleInstalled {
+        switch controller.tailscaleSetup {
+        case .connected:
             PickyHubSettingsRow(title: "settings.remote.tailscale.name", detail: "settings.remote.tailscale.name.detail") {
                 if let magicDNSName {
                     PickyHubRemoteAddressLabel(address: "https://\(magicDNSName)")
                 } else {
-                    PickyHubButton(
-                        title: "settings.remote.tailscale.recheck",
-                        role: .secondary,
-                        systemImage: "arrow.clockwise",
-                        action: { Task { await controller.refreshTailscaleStatus() } }
-                    )
+                    recheckButton
                 }
             }
             PickyHubSettingsRow(
@@ -283,17 +296,40 @@ private struct PickyHubRemoteTailscaleRows: View {
                     }
                 )
             }
-        } else {
+        case .notConnected:
+            PickyHubSettingsRow(
+                title: "settings.remote.tailscale.name",
+                detail: LocalizedStringKey(
+                    controller.canOpenTailscaleApp
+                        ? "settings.remote.tailscale.notConnected.detail"
+                        : "settings.remote.tailscale.notConnected.cli.detail"
+                )
+            ) {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    recheckButton
+                    if controller.canOpenTailscaleApp {
+                        PickyHubButton(
+                            title: "settings.remote.tailscale.openApp",
+                            role: .primary,
+                            action: { controller.openTailscaleApp() }
+                        )
+                    }
+                }
+            }
+        case .notInstalled:
             PickyHubSettingsRow(
                 title: "settings.remote.tailscale.name",
                 detail: "settings.remote.tailscale.notInstalled.detail"
             ) {
-                PickyHubButton(
-                    title: "settings.remote.tailscale.recheck",
-                    role: .secondary,
-                    systemImage: "arrow.clockwise",
-                    action: { Task { await controller.refreshTailscaleStatus() } }
-                )
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    recheckButton
+                    PickyHubButton(
+                        title: "settings.remote.tailscale.install",
+                        role: .primary,
+                        systemImage: "arrow.up.right.square",
+                        action: { controller.openTailscaleDownload() }
+                    )
+                }
             }
         }
         if let error = controller.tailscaleError {

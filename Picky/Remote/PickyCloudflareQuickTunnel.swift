@@ -24,7 +24,7 @@ enum PickyQuickTunnelState: Equatable {
     /// The last run ended; a restart is scheduled unless the user turned the
     /// entrance off. The reason is `cloudflared`'s own error line.
     case failed(String)
-    /// No `cloudflared` binary where Homebrew installs it.
+    /// No `cloudflared` binary anywhere `PickyCloudflaredCLI` looks.
     case notInstalled
 
     var url: String? {
@@ -45,13 +45,19 @@ protocol PickyQuickTunnelControlling: AnyObject {
 }
 
 enum PickyCloudflaredCLI {
-    static let candidatePaths = [
-        "/opt/homebrew/bin/cloudflared",
-        "/usr/local/bin/cloudflared",
-    ]
+    /// Homebrew (Apple silicon, Intel), MacPorts, and Nix.
+    static func candidatePaths(home: String = NSHomeDirectory()) -> [String] {
+        [
+            "/opt/homebrew/bin/cloudflared",
+            "/usr/local/bin/cloudflared",
+            "/opt/local/bin/cloudflared",
+            "\(home)/.nix-profile/bin/cloudflared",
+            "/run/current-system/sw/bin/cloudflared",
+        ]
+    }
 
-    static func locate(fileManager: FileManager = .default) -> URL? {
-        for path in candidatePaths where fileManager.isExecutableFile(atPath: path) {
+    static func locate(fileManager: FileManager = .default, home: String = NSHomeDirectory()) -> URL? {
+        for path in candidatePaths(home: home) where fileManager.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
         return nil

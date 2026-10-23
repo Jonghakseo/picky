@@ -343,6 +343,20 @@ describe("lendSessionLease", () => {
     await supervisor.lendSessionLease("new-child");
   });
 
+  it("still runs a flat session that is not a Pickle (a routed task) itself, in a primary the Host started", async () => {
+    const root = await tmpRoot();
+    // No Pickle marker, so the Host-started primary's migration leaves it flat and nothing makes it a child session.
+    await new SessionStore(root).save(makeSession({ id: "flat-1", status: "blocked", logs: ["pi session: /tmp/flat.jsonl"] }));
+    const { supervisor, runtime } = await startPrimary(root);
+
+    expect(supervisor.runsInChild("flat-1")).toBe(false);
+    await supervisor.followUp("flat-1", "continue");
+
+    expect(runtime.resumeCalls).toEqual([{ sessionFilePath: "/tmp/flat.jsonl", sessionId: "flat-1" }]);
+    expect(existsSync(join(root, "sessions", "flat-1.json"))).toBe(true);
+    await supervisor.drainWrites(2_000);
+  });
+
   it("refuses a session that is not a child session, and a primary the Host did not start", async () => {
     const root = await tmpRoot();
     // Not a Pickle (no marker log), so the Host-started primary's migration leaves it flat.

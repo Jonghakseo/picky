@@ -34,6 +34,15 @@ export function hasFlatSessionFile(appSupportDir: string, sessionId: string): bo
   }
 }
 
+/** True when `cwd` is a folder: a regular file at that path is no working folder, the same test the daemon's own folder checks make. */
+export function isExistingFolder(cwd: string): boolean {
+  try {
+    return statSync(cwd).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** What the Host reads from a child session's own file. */
 export interface StoredSessionFile {
   /** The working folder the file names, if it names one. */

@@ -277,7 +277,6 @@ const USER_DEFAULTS_FILE_BASELINE = new Set([
   "Picky/Hub/QuickStart/PickyHubQuickStartLauncher.swift",
   "Picky/Hub/Statistics/PickyHubStatisticsStore.swift",
   "Picky/Localization/LocaleManager.swift",
-  "Picky/PickyApp.swift",
   "Picky/Remote/PickyRemoteAccessController.swift",
   "Picky/Sessions/PickyComposerDraftStore.swift",
   "Picky/Sessions/PickySessionSelectionStore.swift",

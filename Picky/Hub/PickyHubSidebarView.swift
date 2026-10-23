@@ -313,7 +313,6 @@ private struct PickyHubFooterButton: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: DS.CornerRadius.small)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .help(Text(title))
         .accessibilityLabel(Text(title))
     }
 }

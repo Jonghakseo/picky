@@ -152,7 +152,6 @@ private struct CompanionPanelDockVisibilityButton: View {
         }
         .buttonStyle(.plain)
         .hoverAffordance()
-        .help(Text(LocalizedStringKey(presentation.titleKey)))
         .accessibilityLabel(Text(LocalizedStringKey(presentation.titleKey)))
     }
 }

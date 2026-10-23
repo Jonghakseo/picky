@@ -174,7 +174,6 @@ private struct PickyAnnotationDismissButton: View {
         }
         .buttonStyle(PickyAnnotationDismissButtonStyle())
         .accessibilityLabel(Text("annotation.dismiss.accessibility"))
-        .help(L10n.t("annotation.dismiss.accessibility"))
     }
 }
 

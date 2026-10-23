@@ -50,7 +50,6 @@ struct PickyMainCancelPillView: View {
             .contentShape(Capsule(style: .continuous))
             .onHover(perform: onHoverChanged)
             .accessibilityLabel(Text(accessibilityLabel))
-            .help(accessibilityLabel)
             .background(visibleContentFrameReporter)
 
             if state == .rest {

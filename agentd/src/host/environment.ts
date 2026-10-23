@@ -2,14 +2,17 @@ import path from "node:path";
 
 /**
  * What the Host decides for a child it starts (`HostSupervisor.launchValues`): the Pi folder and binary from its own
- * launch environment, the Pickle model and thinking level from the primary's core settings. A spawn request carries
- * none of it. The archived-Pickle auto-delete flag is not a launch value: a child never purges, so its flag is always off.
+ * launch environment, the Pickle model, thinking level, and completion-notification defaults from the primary's core
+ * settings. A spawn request carries none of it. The archived-Pickle auto-delete flag is not a launch value: a child never purges, so its flag is always off.
  */
 export interface PickleDaemonLaunch {
   piCodingAgentDir: string;
   piBinaryPath?: string | undefined;
   pickleModel?: string | undefined;
   pickleThinkingLevel?: string | undefined;
+  /** The user's new-Pickle completion notification defaults, for a creation command that carries no flags. */
+  newPickleNotifyMainOnCompletion?: boolean | undefined;
+  newPickleNotifyMacOSOnCompletion?: boolean | undefined;
 }
 
 export interface ChildEnvironmentRequest {
@@ -43,6 +46,15 @@ export const HOST_URL_ENV = "PICKY_AGENTD_HOST_URL";
  * whether the session is new.
  */
 export const CHILD_RESUME_ENV = "PICKY_AGENTD_RESUME";
+
+/**
+ * Set to `1` or `0` by the Host on a child it starts for a new Pickle, removed otherwise; only a child reads them. They carry
+ * the user's new-Pickle completion notification defaults (`notifications.newPicklesNotifyMainOnCompletion` and
+ * `...MacOSOnCompletion`) for a creation command that names no flags (the phone's, through the gateway). A flag in the command
+ * wins. A child that resumes a session gets neither: its notification flags are already in the session.
+ */
+export const NEW_PICKLE_NOTIFY_MAIN_ENV = "PICKY_NEW_PICKLE_NOTIFY_MAIN_ON_COMPLETION";
+export const NEW_PICKLE_NOTIFY_MACOS_ENV = "PICKY_NEW_PICKLE_NOTIFY_MACOS_ON_COMPLETION";
 
 /** Child-only identity. A Host launched from a Pickle's shell inherits that child's values. */
 const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", CHILD_RESUME_ENV, "PICKY_AGENTD_PRIMARY_URL", HOST_URL_ENV] as const;
@@ -94,6 +106,11 @@ export function buildChildEnvironment(base: NodeJS.ProcessEnv, request: ChildEnv
   const thinking = launch.pickleThinkingLevel?.trim();
   if (thinking) env.PICKY_PICKLE_THINKING_LEVEL = thinking;
   else delete env.PICKY_PICKLE_THINKING_LEVEL;
+
+  for (const [key, value] of [[NEW_PICKLE_NOTIFY_MAIN_ENV, launch.newPickleNotifyMainOnCompletion], [NEW_PICKLE_NOTIFY_MACOS_ENV, launch.newPickleNotifyMacOSOnCompletion]] as const) {
+    if (value === undefined) delete env[key];
+    else env[key] = value ? "1" : "0";
+  }
 
   const piBinaryPath = launch.piBinaryPath?.trim();
   if (piBinaryPath) env.PICKY_PI_BINARY_PATH = piBinaryPath;

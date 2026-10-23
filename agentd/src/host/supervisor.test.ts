@@ -676,6 +676,17 @@ describe("what the Host starts a child with", () => {
     expect(env.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
   });
 
+  it("hands a new Pickle's child the user's completion notification defaults, and none to a child that resumes or when the primary has reported none", async () => {
+    const reported = harness({ baseEnvironment: hostEnvironment, pickleAgentSettings: settings({ notifyMainOnCompletion: true, notifyMacOSOnCompletion: false }) });
+    expect(await childEnvironment(reported, "s1")).toMatchObject({ PICKY_NEW_PICKLE_NOTIFY_MAIN_ON_COMPLETION: "1", PICKY_NEW_PICKLE_NOTIFY_MACOS_ON_COMPLETION: "0" });
+    const resumed = await childEnvironment(reported, "s2", true);
+    expect(resumed.PICKY_NEW_PICKLE_NOTIFY_MAIN_ON_COMPLETION).toBeUndefined();
+    expect(resumed.PICKY_NEW_PICKLE_NOTIFY_MACOS_ON_COMPLETION).toBeUndefined();
+
+    const unreported = harness({ baseEnvironment: { ...hostEnvironment, PICKY_NEW_PICKLE_NOTIFY_MAIN_ON_COMPLETION: "1" }, pickleAgentSettings: settings({ model: "provider/first" }) });
+    expect((await childEnvironment(unreported, "s3")).PICKY_NEW_PICKLE_NOTIFY_MAIN_ON_COMPLETION).toBeUndefined();
+  });
+
   it("tells a child that it resumes a session only when the spawn request says so, so it never recreates that session's deleted folder", async () => {
     const h = harness({ baseEnvironment: { ...hostEnvironment, PICKY_AGENTD_RESUME: "1" } });
     expect((await childEnvironment(h, "s1", true)).PICKY_AGENTD_RESUME).toBe("1");

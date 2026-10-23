@@ -16,6 +16,10 @@ import { RemoteCommandSchema, type RemoteCommand } from "../remote/protocol.js";
 
 const DEVICE = "device-1";
 
+function execute(context: CommandContext, command: RemoteCommand, commandId = "cmd-1"): Promise<unknown> {
+  return executeCommand(context, DEVICE, command, commandId);
+}
+
 interface Harness {
   context: CommandContext;
   sent: DaemonCommand[];
@@ -56,8 +60,8 @@ function harness(options: { primary?: boolean; sendFails?: string | Error } = {}
 describe("main Task commands from a paired device", () => {
   it("reach the primary daemon as the daemon command, and never as a hub request", async () => {
     const { context, sent, hub } = harness();
-    await executeCommand(context, DEVICE, { type: "main.task.control", taskId: "t1", action: "stop" });
-    await executeCommand(context, DEVICE, { type: "main.delegation.resolve", decisionId: "d1", choice: "pickle" });
+    await execute(context, { type: "main.task.control", taskId: "t1", action: "stop" });
+    await execute(context, { type: "main.delegation.resolve", decisionId: "d1", choice: "pickle" });
     expect(sent).toEqual([
       { type: "controlMainTask", taskId: "t1", action: "stop" },
       { type: "resolveMainDelegation", decisionId: "d1", choice: "pickle" },
@@ -69,24 +73,24 @@ describe("main Task commands from a paired device", () => {
 
   it("are recorded in the audit log against the Picky room", async () => {
     const { context, audit } = harness();
-    await executeCommand(context, DEVICE, { type: "main.task.control", taskId: "t1", action: "resume" });
+    await execute(context, { type: "main.task.control", taskId: "t1", action: "resume" });
     expect(audit).toEqual([{ action: "command", deviceId: DEVICE, type: "main.task.control", sessionId: "main" }]);
   });
 
   it("report the Mac as offline rather than dropping the tap", async () => {
     const offlineHub = harness();
     offlineHub.context.hubConnected = false;
-    await expect(executeCommand(offlineHub.context, DEVICE, { type: "main.task.control", taskId: "t1", action: "stop" }))
+    await expect(execute(offlineHub.context, { type: "main.task.control", taskId: "t1", action: "stop" }))
       .rejects.toMatchObject({ code: "macOffline" });
 
     const noPrimary = harness({ primary: false });
-    await expect(executeCommand(noPrimary.context, DEVICE, { type: "main.delegation.resolve", decisionId: "d1", choice: "task" }))
+    await expect(execute(noPrimary.context, { type: "main.delegation.resolve", decisionId: "d1", choice: "task" }))
       .rejects.toMatchObject({ code: "macOffline" });
   });
 
   it("surface a daemon refusal to the phone instead of reporting success", async () => {
     const { context } = harness({ sendFails: "unknown task" });
-    const error = await executeCommand(context, DEVICE, { type: "main.task.control", taskId: "gone", action: "stop" })
+    const error = await execute(context, { type: "main.task.control", taskId: "gone", action: "stop" })
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(RemoteCommandError);
     expect((error as RemoteCommandError).toRemoteError()).toEqual({ code: "rejected", message: "unknown task" });
@@ -96,13 +100,13 @@ describe("main Task commands from a paired device", () => {
 describe("a command the Host could not deliver", () => {
   it.each(["primaryUnavailable", "sessionOwnerUnavailable"])("reaches the phone as macOffline for %s", async (code) => {
     const { context } = harness({ sendFails: new DaemonCommandError("The daemon is not reachable.", code) });
-    await expect(executeCommand(context, DEVICE, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }))
+    await expect(execute(context, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }))
       .rejects.toMatchObject({ code: "macOffline" });
   });
 
   it("stays rejected for any other daemon error code", async () => {
     const { context } = harness({ sendFails: new DaemonCommandError("bad", "bad_message") });
-    await expect(executeCommand(context, DEVICE, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }))
+    await expect(execute(context, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }))
       .rejects.toMatchObject({ code: "rejected" });
   });
 });
@@ -111,7 +115,7 @@ describe("the audit entry for a `!` shell message", () => {
   it("carries the command's length and a masked opening, never the full line with its secret", async () => {
     const { context, audit } = harness();
     const text = `!curl -H 'Authorization: Bearer tok_live_9f8e7d6c5b4a' https://api.example.com/${"x".repeat(100)}`;
-    await executeCommand(context, DEVICE, { type: "session.send", sessionId: "s1", text, kind: "followUp" }).catch(() => {});
+    await execute(context, { type: "session.send", sessionId: "s1", text, kind: "followUp" }).catch(() => {});
     expect(audit).toHaveLength(1);
     const entry = audit[0] as Extract<AuditEvent, { action: "command" }>;
     expect(entry.shellCommandChars).toBe(text.length - 1);

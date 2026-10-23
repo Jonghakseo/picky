@@ -8,8 +8,8 @@ interface PrimaryConnection {
   sent: Array<Record<string, unknown> & { type: string }>;
 }
 
-function snapshot(model: string, thinking: string): string {
-  const settings = { "pickleAgent.model": model, "pickleAgent.thinkingLevel": thinking, "mainAgent.model": "ignored" };
+function snapshot(model: string, thinking: string, extra: Record<string, unknown> = {}): string {
+  const settings = { "pickleAgent.model": model, "pickleAgent.thinkingLevel": thinking, "mainAgent.model": "ignored", ...extra };
   return JSON.stringify({ id: "event", protocolVersion: "x", type: "coreSettingsSnapshot", settings, unsetKeys: [], revision: 1 });
 }
 
@@ -63,6 +63,18 @@ describe("the Host's view of the primary's Pickle model and thinking level", () 
     setValues("  ", "automatic");
     connectPrimary();
     expect(settings.current()).toEqual({});
+  });
+
+  it("reads the new-Pickle completion notification defaults from the same snapshots, and knows none until the primary reports them", () => {
+    const { settings, connections, connectPrimary } = setup();
+    connectPrimary();
+    expect(settings.current()).toEqual({ model: "provider/first", thinkingLevel: "high" });
+    const handlers = connections[0]?.handlers as UpstreamSocketHandlers;
+    handlers.onMessage(snapshot("provider/first", "high", {
+      "notifications.newPicklesNotifyMainOnCompletion": true,
+      "notifications.newPicklesNotifyMacOSOnCompletion": false,
+    }));
+    expect(settings.current()).toEqual({ model: "provider/first", thinkingLevel: "high", notifyMainOnCompletion: true, notifyMacOSOnCompletion: false });
   });
 
   it("keeps the newest broadcast, and ignores the projection frames and garbage the primary also sends", () => {

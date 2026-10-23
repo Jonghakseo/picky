@@ -121,7 +121,7 @@ export class ClientConnection implements ClientHandle {
   private async runCommand(commandId: string, command: RemoteCommand): Promise<void> {
     try {
       const data = await this.core.dedupe.run(this.deviceId, commandId, () =>
-        executeCommand(this.core.commandContext(), this.deviceId, command));
+        executeCommand(this.core.commandContext(), this.deviceId, command, commandId));
       this.send({ type: "command.result", commandId, ok: true, ...(data !== undefined ? { data } : {}) });
     } catch (error) {
       this.send({ type: "command.result", commandId, ok: false, error: toRemoteError(error) });

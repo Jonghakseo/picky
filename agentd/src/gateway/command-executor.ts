@@ -11,11 +11,23 @@ import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "../remote/protocol.js";
 import { planCommand, roomIdForCommand } from "./command-router.js";
 import { DaemonCommandError, type DaemonLink } from "./daemon-link.js";
+import { logGateway } from "./log.js";
+import { derivePickleSessionId, neutralPickleContext, trimmedPickleFolder } from "./pickle-creation.js";
 import { summarizeShellCommand } from "./shell-audit.js";
 import { bashCommandIn, submissionTextWithAttachments } from "./submission-text.js";
 
 /** How long a new Pickle has to show up in the projection before its first message. */
 export const PICKLE_CREATE_SETTLE_MS = 15_000;
+
+/**
+ * How long the Host gets to answer a creation. It holds the command while the Pickle's child starts (up to 40 s,
+ * `childStartingHoldMs` in `host/session-relay.ts`), so the link's 10 s default would give up on a healthy creation. The Mac
+ * app waits the same 60 s.
+ */
+export const PICKLE_CREATE_COMMAND_TIMEOUT_MS = 60_000;
+
+/** The Host's answer to a creation whose session id is taken (`SESSION_ALREADY_EXISTS_CODE` in `host/child-lifecycle.ts`). */
+const SESSION_ALREADY_EXISTS_CODE = "sessionAlreadyExists";
 
 export interface CommandContext {
   hubConnected: boolean;
@@ -47,6 +59,8 @@ export async function executeCommand(
   context: CommandContext,
   deviceId: string,
   command: RemoteCommand,
+  /** The phone's id for this command: a retry carries the same one, which is what makes a creation repeatable. */
+  commandId: string,
 ): Promise<unknown> {
   if (!context.hubConnected) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
 
@@ -75,20 +89,39 @@ export async function executeCommand(
       }
     }
     case "pickleCreate":
-      return createPickle(context, deviceId, plan.cwd, plan.text);
+      return createPickle(context, derivePickleSessionId(deviceId, commandId), plan.cwd, plan.text);
   }
 }
 
+/**
+ * The Pickle is named here and created by the Host, which starts its child: the same command the Mac app sends. The id comes from
+ * the phone's command, so a retry (the phone resends an unanswered command with the same id) finds its Pickle instead of
+ * making a second one. The first message is not part of the creation: it waits for the projection and goes as a follow-up.
+ */
 async function createPickle(
   context: CommandContext,
-  deviceId: string,
+  sessionId: string,
   cwd: string,
   text: string | undefined,
 ): Promise<{ sessionId: string }> {
-  const data = await context.hubRequest(deviceId, { type: "pickle.create", cwd }).catch(rethrowAsRemote);
-  const sessionId = (data as { sessionId?: unknown } | undefined)?.sessionId;
-  if (typeof sessionId !== "string" || !sessionId) {
-    throw new RemoteCommandError("internal", "The Mac did not return the new Pickle.");
+  const daemon = requireDaemon(context);
+  const folder = trimmedPickleFolder(cwd);
+  const created = await daemon.send(
+    { type: "createEmptyPickleSession", sessionId, context: neutralPickleContext(sessionId, folder, new Date()) },
+    PICKLE_CREATE_COMMAND_TIMEOUT_MS,
+  ).then(() => true, (error: unknown) => {
+    if (error instanceof DaemonCommandError && error.code === SESSION_ALREADY_EXISTS_CODE) return false;
+    return rethrowAsRemote(error);
+  });
+
+  if (folder) await recordPickleFolder(daemon, folder);
+
+  if (!created) {
+    // This command ran before: its first try made the Pickle (a creation still in flight, or one whose answer was lost). It
+    // is not created again, and its first message is not sent again: the first try may already have delivered it.
+    const present = await context.waitForSession(sessionId, PICKLE_CREATE_SETTLE_MS);
+    if (!present) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
+    return { sessionId };
   }
   if (!text) return { sessionId };
 
@@ -96,10 +129,21 @@ async function createPickle(
   // a message, so the first prompt waits for the projection rather than racing it.
   const ready = await context.waitForSession(sessionId, PICKLE_CREATE_SETTLE_MS);
   if (!ready) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
+  await requireDaemon(context).send({ type: "followUp", sessionId, text }).catch(rethrowAsRemote);
+  return { sessionId };
+}
+
+/** Like the HUD, a new Pickle's folder joins the recent list. Best effort: a refusal (for example, the list is not seeded yet) never fails the creation. */
+async function recordPickleFolder(daemon: DaemonLink, cwd: string): Promise<void> {
+  await daemon.send({ type: "recordPickleFolder", cwd }).catch((error: unknown) => {
+    logGateway("pickle folder not recorded", { error: error instanceof Error ? error.message : String(error) });
+  });
+}
+
+function requireDaemon(context: CommandContext): DaemonLink {
   const daemon = context.daemon();
   if (!daemon) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
-  await daemon.send({ type: "followUp", sessionId, text }).catch(rethrowAsRemote);
-  return { sessionId };
+  return daemon;
 }
 
 async function buildCommandText(context: CommandContext, command: RemoteCommand): Promise<string | undefined> {

@@ -10,6 +10,10 @@ export interface PickleAgentSettings {
   model?: string;
   /** Unset when the setting is "automatic". */
   thinkingLevel?: string;
+  /** `notifications.newPicklesNotifyMainOnCompletion`; unset while the primary does not report it. */
+  notifyMainOnCompletion?: boolean;
+  /** `notifications.newPicklesNotifyMacOSOnCompletion`; unset while the primary does not report it. */
+  notifyMacOSOnCompletion?: boolean;
 }
 
 /** Where the supervisor reads the settings a new Pickle's child starts with. */
@@ -139,9 +143,13 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     const thinking = frame.settings["pickleAgent.thinkingLevel"];
     if (typeof model !== "string" || typeof thinking !== "string") return;
     const trimmed = model.trim();
+    const notifyMain = frame.settings["notifications.newPicklesNotifyMainOnCompletion"];
+    const notifyMacOS = frame.settings["notifications.newPicklesNotifyMacOSOnCompletion"];
     this.latest = {
       ...(trimmed ? { model: trimmed } : {}),
       ...(thinking !== "automatic" ? { thinkingLevel: thinking } : {}),
+      ...(typeof notifyMain === "boolean" ? { notifyMainOnCompletion: notifyMain } : {}),
+      ...(typeof notifyMacOS === "boolean" ? { notifyMacOSOnCompletion: notifyMacOS } : {}),
     };
     this.release();
   }

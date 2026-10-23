@@ -3,8 +3,8 @@
  *
  * Session control is a thin wrapper around one daemon command, exactly the one
  * the HUD sends, so the phone and the Mac drive a session through the same
- * path. Only actions the app owns (Pickle creation, the main conversation,
- * archive) become hub requests.
+ * path. Only actions the app owns (the main conversation, and the archive until
+ * it moves to the Host) become hub requests; a new Pickle is the Host's too.
  *
  * Pure: the text is already built (uploads resolved) by the caller.
  */
@@ -18,7 +18,7 @@ export type CommandPlan =
   /** Main-conversation state the primary daemon owns and no session id addresses. */
   | { target: "primaryDaemon"; command: DaemonCommand }
   | { target: "hub"; request: HubRequest }
-  /** Two steps: the hub creates the Pickle, then the owning daemon gets the text. */
+  /** Two steps: the Host creates the Pickle (the executor names it), then the owning daemon gets the text. */
   | { target: "pickleCreate"; cwd: string; text?: string };
 
 export interface CommandPlanInput {

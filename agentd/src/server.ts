@@ -107,6 +107,8 @@ export interface AgentdServerOptions {
   coreSettingsTargets?: CoreSettingsTargets;
   /** The folder a Pickle created through the Host starts in when its request names none. */
   defaultCwd?: () => string;
+  /** Child daemon only: the completion notification flags a creation command that names none gets (the user's new-Pickle defaults, from the Host). */
+  newPickleNotificationDefaults?: { main: boolean; macOS: boolean } | undefined;
   /** Primary-only main-agent Tasks and Pickle delegation decisions; absent with the mock runtime. */
   mainTasks?: MainTasksPort;
   /** Primary daemon with Tasks only: the per-tier model settings and what automatic means. */
@@ -704,8 +706,8 @@ export class AgentdServer {
         }
         await this.options.supervisor.createEmptyPickleSession(
           cmd.context,
-          cmd.notifyMainOnCompletion ?? false,
-          cmd.notifyMacOSOnCompletion ?? false,
+          cmd.notifyMainOnCompletion ?? this.options.newPickleNotificationDefaults?.main ?? false,
+          cmd.notifyMacOSOnCompletion ?? this.options.newPickleNotificationDefaults?.macOS ?? false,
         );
       },
       createPickleFromHandoff: async (cmd) => {

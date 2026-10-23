@@ -21,7 +21,9 @@ import { fileURLToPath } from "node:url";
 import WebSocket, { WebSocketServer } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
+import { executeCommand } from "./command-executor.js";
 import { parseGatewayConfig } from "./config.js";
+import { derivePickleSessionId } from "./pickle-creation.js";
 import { GatewayServer } from "./server.js";
 import { startDevHost, type DevHost } from "./dev/host-process.js";
 import { StandInHub } from "./dev/stand-in-hub.js";
@@ -126,6 +128,16 @@ describe("a Pickle created from the phone into its own child daemon", () => {
       expect(created.ok).toBe(true);
       const sessionId = (created.data as { sessionId?: string } | undefined)?.sessionId ?? "";
       expect(sessionId).not.toBe("");
+      // The gateway named it (the stand-in hub's ids are random version 4 UUIDs, a retry needs a name from the command).
+      const deviceId = gateway.core.devices.list()[0]?.id ?? "";
+      expect(sessionId).toBe(derivePickleSessionId(deviceId, createId));
+
+      // The phone resends an unanswered command with the same id. Past the gateway's replay of a finished answer, the
+      // Host refuses the id as taken and the gateway reports the Pickle that exists instead of making a second one.
+      const again = await executeCommand(gateway.core.commandContext(), deviceId, { type: "pickle.create", cwd: daemonSupportDir }, createId);
+      expect(again).toEqual({ sessionId });
+      await until(() => gateway.core.rooms().rooms.some((room) => room.id === sessionId), "the new Pickle never reached the room list");
+      expect(gateway.core.rooms().rooms.filter((room) => room.id === sessionId)).toHaveLength(1);
 
       // 2. Opening the room shows the prompt that created the Pickle. The mock
       //    runtime keeps a manual Pickle's first follow-up queued instead of

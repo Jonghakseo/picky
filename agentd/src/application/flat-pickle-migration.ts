@@ -89,8 +89,23 @@ async function migrateOne(sessionsDir: string, stagingRoot: string, name: string
     await file.close();
   }
   await rename(staged, join(sessionsDir, name));
+  // The new entry is flushed before the flat file goes: a power loss must leave one of the two copies, never neither.
+  await syncFolder(sessionsDir);
   await unlink(flatPath);
   return { sessionId: name, outcome: "moved", reason: "legacy flat Pickle moved into its child home" };
+}
+
+/** Flushes a folder's entries to disk. Best effort: a platform that cannot open a folder for flushing only loses the extra guarantee. */
+async function syncFolder(folder: string): Promise<void> {
+  const handle = await open(folder, "r").catch(() => undefined);
+  if (!handle) return;
+  try {
+    await handle.sync();
+  } catch {
+    // Not every filesystem supports flushing a folder.
+  } finally {
+    await handle.close();
+  }
 }
 
 function isPickleFile(bytes: Buffer, name: string): boolean {

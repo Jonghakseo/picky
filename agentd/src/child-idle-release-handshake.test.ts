@@ -201,7 +201,8 @@ describe("a Pickle that stays up, through the real session and disk", () => {
 
     rmSync(storeFile);
     await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 4_000);
-  });
+    // Its own waits (1.8 s quiet, up to 4 s for the request) leave too little of the default 5 s under load.
+  }, 20_000);
 });
 
 async function vi_waitFor(condition: () => boolean, timeoutMs = 5_000): Promise<void> {

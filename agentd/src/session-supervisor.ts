@@ -32,6 +32,7 @@ import { makeAnnotationOverlayRequestForContext, makePointerOverlayRequestForCon
 import { awaitPendingRuntimeHandle, registerPendingRuntimeHandle } from "./application/pending-runtime-handle.js";
 import { readRecentPinnedSourceState, snapshotPiSessionFile } from "./application/pinned-session-source.js";
 import { TerminalSessionCoordinator } from "./application/terminal-session-coordinator.js";
+import { NoTurnStateRestores } from "./application/no-turn-state-restores.js";
 import { extensionUiAnswerRows, extensionUiAnswerValues, summarizeExtensionUiAnswer } from "./application/extension-ui-request-mapper.js";
 import { buildFollowUpPrompt, buildInitialTaskPrompt, buildPicklePrompt, buildSteerPrompt, type BuiltPrompt } from "./prompt-builder.js";
 import type { ModelCycleDirection, PickyActivitySummary, PickyAgentSession, PickyAnnotationOverlayRequest, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyQueueItem, PickyQueueMode, PickyScheduledMessage, PickySessionMessage } from "./protocol.js";
@@ -169,7 +170,7 @@ export class SessionSupervisor extends EventEmitter {
   private emitChains = new Map<string, Promise<void>>();
   private readonly messageBuilder: SessionMessageBuilder;
   private readonly sessionIdFactory: () => string;
-  private noTurnRanSessionStateRestores = new Map<string, Partial<PickyAgentSession>>();
+  private readonly noTurnRestores = new NoTurnStateRestores();
   private pendingResourceReloadSessionIDs = new Set<string>();
   private readonly userOperations = new UserOperationTracker(async (id) => { if (this.sessions.has(id)) await this.commitSession(id, (current) => current); });
   private lastEmittedSteeringMode = new Map<string, PickyQueueMode>();
@@ -283,7 +284,7 @@ export class SessionSupervisor extends EventEmitter {
       emitArtifactUpdated: (sessionId, artifact) => this.emit("artifact", sessionId, artifact),
       updateTodoState: (sessionId, todoState) => this.updateTodoState(sessionId, todoState),
       updateSubagentRuns: (sessionId, update) => this.subagentRunUpdater.update(sessionId, update),
-      consumeNoTurnRanSessionStateRestore: (sessionId) => this.consumeNoTurnRanSessionStateRestore(sessionId),
+      consumeNoTurnRanSessionStateRestore: (sessionId) => this.noTurnRestores.consume(sessionId),
       appendLog: (sessionId, line) => this.appendLog(sessionId, line),
       materializeTerminalArtifacts: (sessionId) => this.materializeTerminalArtifacts(sessionId),
       finalizeTerminal: (sessionId, event) => this.finalizeTerminal(sessionId, event),
@@ -883,7 +884,7 @@ export class SessionSupervisor extends EventEmitter {
     this.sessions.delete(sessionId); this.messageBuilder.onSessionRemoved(sessionId); this.pickleSessionIds.delete(sessionId); this.childSessionIds.delete(sessionId);
     this.sessionContexts.delete(sessionId); this.sessionSeq.delete(sessionId); this.workingDirectoryRecovery.forget(sessionId); this.clearPendingQueueDeliveries(sessionId);
     this.pickleVisualDslCoordinator.deactivate(sessionId, "session deleted");
-    this.materializedQueueDeliveries.delete(sessionId); this.turnActivity.delete(sessionId); this.noTurnRanSessionStateRestores.delete(sessionId); this.pendingResourceReloadSessionIDs.delete(sessionId);
+    this.materializedQueueDeliveries.delete(sessionId); this.turnActivity.delete(sessionId); this.noTurnRestores.forget(sessionId); this.pendingResourceReloadSessionIDs.delete(sessionId);
     this.lastEmittedSteeringMode.delete(sessionId); this.lastEmittedFollowUpMode.delete(sessionId); this.mainAgent.clearLocalPickleTracking(sessionId);
   }
 
@@ -1053,7 +1054,7 @@ export class SessionSupervisor extends EventEmitter {
     if (await this.terminalManualCompactionCoordinator.execute(sessionId, text, handle)) return this.mustGet(sessionId);
     await this.cancelPendingExtensionUiForUserInput(sessionId, handle);
     this.runtimeEventHandler.resetAssistantDraft(sessionId);
-    if (isNoTurnStateRestoringSlashCommand(text)) this.rememberNoTurnRanSessionState(sessionId);
+    if (isNoTurnStateRestoringSlashCommand(text)) this.noTurnRestores.remember(sessionId, this.mustGet(sessionId));
     if (isReloadSlashCommand(text)) this.pendingResourceReloadSessionIDs.add(sessionId);
     const visualDslLease = this.makePickleVisualDslLease(sessionId, text, context, visualDslEnabled);
     const prompt: BuiltPrompt = this.workingDirectoryRecovery.decorate(sessionId, text, "followUp", buildFollowUpPrompt(text, context, { visualDslEnabled: visualDslLease !== undefined }));
@@ -1252,21 +1253,6 @@ export class SessionSupervisor extends EventEmitter {
     const list = this.materializedQueueDeliveries.get(sessionId) ?? [];
     if (!list.some((entry) => entry.id === delivery.id)) list.push(delivery);
     this.materializedQueueDeliveries.set(sessionId, list);
-  }
-
-  private rememberNoTurnRanSessionState(sessionId: string, session = this.mustGet(sessionId)): void {
-    this.noTurnRanSessionStateRestores.set(sessionId, {
-      status: session.status,
-      lastSummary: session.lastSummary,
-      finalAnswer: session.finalAnswer,
-      thinkingPreview: session.thinkingPreview,
-    });
-  }
-
-  private consumeNoTurnRanSessionStateRestore(sessionId: string): Partial<PickyAgentSession> | undefined {
-    const restore = this.noTurnRanSessionStateRestores.get(sessionId);
-    this.noTurnRanSessionStateRestores.delete(sessionId);
-    return restore;
   }
 
   private makePickleVisualDslLease(
@@ -1622,7 +1608,7 @@ export class SessionSupervisor extends EventEmitter {
     const visualDslLease = this.makePickleVisualDslLease(sessionId, text, context, visualDslEnabled);
     const prompt = this.workingDirectoryRecovery.decorate(sessionId, text, "steer", buildSteerPrompt(text, context, { visualDslEnabled: visualDslLease !== undefined }));
     const previousSession = this.mustGet(sessionId);
-    if (isNoTurnStateRestoringSlashCommand(text)) this.rememberNoTurnRanSessionState(sessionId, previousSession);
+    if (isNoTurnStateRestoringSlashCommand(text)) this.noTurnRestores.remember(sessionId, previousSession);
     const revivedTerminalSession = isTerminalStatus(previousSession.status);
     if (revivedTerminalSession) {
       await this.patch(sessionId, { status: "running", lastSummary: "Steering message sent", thinkingPreview: undefined });
@@ -1876,7 +1862,7 @@ export class SessionSupervisor extends EventEmitter {
     this.materializedQueueDeliveries.delete(sessionId);
     this.queueUpdateChains.delete(sessionId);
     this.turnActivity.delete(sessionId);
-    this.noTurnRanSessionStateRestores.delete(sessionId);
+    this.noTurnRestores.forget(sessionId);
     this.pendingResourceReloadSessionIDs.delete(sessionId);
     this.runtimeEventHandler.resetAssistantDraft(sessionId);
     this.messageBuilder.onSessionRemoved(sessionId);

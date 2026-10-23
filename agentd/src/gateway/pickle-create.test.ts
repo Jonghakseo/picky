@@ -35,7 +35,8 @@ class FakeHost {
   readonly projected = new Set<string>();
   readonly waits: Array<{ sessionId: string; timeoutMs: number }> = [];
 
-  readonly link = {
+  readonly linkState = {
+    connected: true,
     send: async (command: DaemonCommand, timeoutMs?: number): Promise<void> => {
       this.sent.push({ command, timeoutMs });
       if (command.type === "recordPickleFolder" && this.recordFails) throw this.recordFails;
@@ -51,7 +52,8 @@ class FakeHost {
         throw new Error("daemon host disconnected");
       }
     },
-  } as unknown as DaemonLink;
+  };
+  readonly link = this.linkState as unknown as DaemonLink;
 
   context(overrides: Partial<CommandContext> = {}): CommandContext {
     const audit: AuditEvent[] = [];
@@ -151,10 +153,37 @@ describe("a phone's new Pickle", () => {
     expect(host.sent).toEqual([]);
 
     const refused = new FakeHost();
-    const failing = { send: async () => { throw new DaemonCommandError("The daemon for this session could not be started: boom", "commandHoldExpired"); } } as unknown as DaemonLink;
+    const failing = { connected: true, send: async () => { throw new DaemonCommandError("The daemon for this session could not be started: boom", "commandHoldExpired"); } } as unknown as DaemonLink;
     const error = await create(refused, { type: "pickle.create", cwd: "/work" }, "cmd-1", refused.context({ daemon: () => failing })).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(RemoteCommandError);
     expect(error).toMatchObject({ code: "rejected" });
+  });
+});
+
+describe("a phone's new Pickle that the Host could not create", () => {
+  const BOOM = "The daemon for this session could not be started: boom";
+
+  /** The Host answers a failed creation with the owner-unavailable code, as `session-relay.ts` stamps any failure without its own. */
+  function failingHost(): FakeHost {
+    const host = new FakeHost();
+    host.linkState.send = async (command: DaemonCommand) => {
+      host.sent.push({ command, timeoutMs: undefined });
+      throw new DaemonCommandError(BOOM, "sessionOwnerUnavailable");
+    };
+    return host;
+  }
+
+  it("is rejected with the Host's reason while the Host link is up, not reported as the Mac being offline", async () => {
+    const host = failingHost();
+    const error = await create(host, { type: "pickle.create", cwd: "/work" }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RemoteCommandError);
+    expect(error).toMatchObject({ code: "rejected", message: BOOM });
+  });
+
+  it("is reported as the Mac being offline when the Host link is really down", async () => {
+    const host = failingHost();
+    host.linkState.connected = false;
+    await expect(create(host, { type: "pickle.create", cwd: "/work" })).rejects.toMatchObject({ code: "macOffline" });
   });
 });
 

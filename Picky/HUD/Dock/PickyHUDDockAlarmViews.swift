@@ -181,6 +181,14 @@ struct PickyHUDDockAlarmButtons: View {
 /// "+2" for alarms waiting behind the shown one. Small enough to sit on the
 /// glyph's corner without hiding the clock.
 struct PickyHUDDockAlarmOthersBadge: View {
+    /// Component metrics for the corner badge. It must stay an 11pt circle for
+    /// a one-digit count so it sits on the glyph's corner without hiding the
+    /// clock; `DS.Spacing.space1` (4pt) would widen it to 16pt.
+    enum Metrics {
+        static let horizontalPadding: CGFloat = 2.5
+        static let minimumSide: CGFloat = 11
+    }
+
     let count: Int
 
     var body: some View {
@@ -188,8 +196,8 @@ struct PickyHUDDockAlarmOthersBadge: View {
             Text(verbatim: "+\(count)")
                 .pickyFont(size: 7.5, weight: .heavy, design: .rounded)
                 .foregroundStyle(DS.Colors.textOnAccent)
-                .padding(.horizontal, 2.5)
-                .frame(minWidth: 11, minHeight: 11)
+                .padding(.horizontal, Metrics.horizontalPadding)
+                .frame(minWidth: Metrics.minimumSide, minHeight: Metrics.minimumSide)
                 .background(Capsule().fill(DS.Colors.warningText))
                 .overlay(Capsule().stroke(DS.Colors.surface1, lineWidth: 1))
                 .accessibilityHidden(true)

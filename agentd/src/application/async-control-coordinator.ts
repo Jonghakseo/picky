@@ -426,7 +426,7 @@ export class AsyncControlCoordinator {
     if (recreated) handle = await this.deps.resumeReleased(sessionId);
     if (!handle?.asyncTasks || handle.asyncTasks.coverage().runtimeInstanceId === approval.runtimeInstanceId) {
       // A runtime that did attach stays in the folder for reconciliation; only a folder no runtime attached to is taken back.
-      if (!handle) recreated?.discard();
+      if (!handle) await recreated?.discard();
       throw new Error("Fresh async runtime owner unavailable; retained for reconciliation");
     }
     await recreated?.announce();

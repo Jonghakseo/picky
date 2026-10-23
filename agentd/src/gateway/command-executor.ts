@@ -114,8 +114,6 @@ async function createPickle(
     return rethrowCreationFailure(daemon, error);
   });
 
-  if (folder) await recordPickleFolder(daemon, folder);
-
   if (!created) {
     // This command ran before: its first try made the Pickle (a creation still in flight, or one whose answer was lost). It
     // is not created again, and its first message is not sent again: the first try may already have delivered it. The first
@@ -124,6 +122,9 @@ async function createPickle(
     if (!present) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
     return { sessionId };
   }
+  // Off the answer's path, as in the app: the link's 10 s default must not eat into the phone's own 60 s. A retry does not
+  // record: its first try created the Pickle.
+  if (folder) void recordPickleFolder(daemon, folder);
   if (!text) return { sessionId };
 
   // The new Pickle's daemon has to exist and the Host has to project the session before it can accept

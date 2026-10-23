@@ -31,6 +31,8 @@ class FakeHost {
   /** Fails the next creation after it was accepted (the answer is lost on the way back). */
   loseNextAnswer = false;
   recordFails?: Error;
+  /** When set, a folder record is answered only after this resolves (the Host's link can take its full timeout). */
+  holdRecords?: Promise<void>;
   /** Sessions the gateway holds a projection for. */
   readonly projected = new Set<string>();
   readonly waits: Array<{ sessionId: string; timeoutMs: number }> = [];
@@ -39,7 +41,10 @@ class FakeHost {
     connected: true,
     send: async (command: DaemonCommand, timeoutMs?: number): Promise<void> => {
       this.sent.push({ command, timeoutMs });
-      if (command.type === "recordPickleFolder" && this.recordFails) throw this.recordFails;
+      if (command.type === "recordPickleFolder") {
+        await this.holdRecords;
+        if (this.recordFails) throw this.recordFails;
+      }
       if (command.type !== "createEmptyPickleSession") return;
       const sessionId = command.sessionId as string;
       if (this.created.has(sessionId)) throw SESSION_ALREADY_EXISTS;
@@ -129,6 +134,14 @@ describe("a phone's new Pickle", () => {
     await expect(create(host, { type: "pickle.create", cwd: "/work/project" })).resolves.toEqual({ sessionId: derivePickleSessionId(DEVICE, "cmd-1") });
   });
 
+  it("does not wait for the folder record before answering, or before sending its first message", async () => {
+    const host = new FakeHost();
+    host.holdRecords = new Promise<void>(() => {});
+    const result = await create(host, { type: "pickle.create", cwd: "/work/project", text: "fix the build" });
+    expect(result).toEqual({ sessionId: derivePickleSessionId(DEVICE, "cmd-1") });
+    expect(host.commandsOfType("followUp")).toHaveLength(1);
+  });
+
   it("sends its first message once the Host projects the session", async () => {
     const host = new FakeHost();
     await create(host, { type: "pickle.create", cwd: "/work/project", text: "fix the build" });
@@ -212,6 +225,19 @@ describe("a retry of a phone's new-Pickle command", () => {
     expect(host.creations).toEqual([derivePickleSessionId(DEVICE, "cmd-1")]);
     // The first try died before its message; the retry does not guess, so a message is never sent twice.
     expect(host.commandsOfType("followUp")).toEqual([]);
+  });
+
+  it("records the folder once, for the try that created the Pickle", async () => {
+    const host = new FakeHost();
+    host.loseNextAnswer = true;
+    const command = { type: "pickle.create", cwd: "/work/project" } satisfies RemoteCommand;
+    await expect(create(host, command)).rejects.toBeInstanceOf(RemoteCommandError);
+    await create(host, command);
+    expect(host.commandsOfType("recordPickleFolder")).toEqual([]);
+
+    const fresh = new FakeHost();
+    await create(fresh, command);
+    expect(fresh.commandsOfType("recordPickleFolder")).toHaveLength(1);
   });
 
   it("while the first creation is still held ends with that one Pickle", async () => {

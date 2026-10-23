@@ -23,7 +23,7 @@ export interface MockRuntimeOptions {
   piSessionFileDir?: string;
   /**
    * The runtime can resume a saved session, which the mock otherwise cannot. Like Pi, it refuses a session whose working folder
-   * is gone (`RuntimeWorkingDirectoryMissingError`) and otherwise hands back a fresh handle. Off by default, so a child the Host
+   * is gone (`RuntimeWorkingDirectoryMissingError`) or whose Pi session file is gone, and otherwise hands back a fresh handle. Off by default, so a child the Host
    * starts again for a saved session still answers input with `runtimeUnavailable` unless a test turns this on.
    */
   resumeSessions?: boolean;
@@ -36,11 +36,13 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
   resume?: (sessionFilePath: string, options: RuntimeCreateOptions) => Promise<RuntimeSessionHandle>;
 
   constructor(private readonly options: MockRuntimeOptions = {}) {
-    if (options.resumeSessions) this.resume = (_sessionFilePath, createOptions) => this.resumeSession(createOptions);
+    if (options.resumeSessions) this.resume = (sessionFilePath, createOptions) => this.resumeSession(sessionFilePath, createOptions);
   }
 
-  private async resumeSession(options: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
+  private async resumeSession(sessionFilePath: string, options: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     if (options.cwd && !statSync(options.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new RuntimeWorkingDirectoryMissingError(resolve(options.cwd));
+    // Pi opens the saved session file, so a file that is gone fails the resume too.
+    if (!statSync(sessionFilePath, { throwIfNoEntry: false })?.isFile()) throw new Error(`Pi session file not found: ${sessionFilePath}`);
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
     queueMicrotask(() => handle.emit({ type: "log", line: "mock runtime resumed" }));
     return this.withAsyncTracking(handle, options);

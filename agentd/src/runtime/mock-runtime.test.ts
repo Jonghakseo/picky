@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MockRuntime, MockRuntimeSession } from "./mock-runtime.js";
 
@@ -80,5 +83,21 @@ describe("MockRuntimeSession queue foundation", () => {
     expect(session.clearQueue()).toEqual({ steering: ["review logs"], followUp: ["summarize later"] });
     expect(session.getSteeringMessages()).toEqual([]);
     expect(session.getFollowUpMessages()).toEqual([]);
+  });
+});
+
+describe("MockRuntime resume, as Pi opens a saved session", () => {
+  it("hands back a handle for an existing folder and Pi session file, and refuses a Pi session file that is gone", async () => {
+    const root = mkdtempSync(join(tmpdir(), "picky-mock-resume-"));
+    try {
+      const file = join(root, "pi-session.jsonl");
+      writeFileSync(file, "");
+      const runtime = new MockRuntime({ resumeSessions: true });
+
+      await expect(runtime.resume!(file, { cwd: root })).resolves.toBeDefined();
+      await expect(runtime.resume!(join(root, "never-written.jsonl"), { cwd: root })).rejects.toThrow("never-written.jsonl");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

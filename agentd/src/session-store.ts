@@ -91,7 +91,7 @@ export class SessionStore {
    * the child writes. The primary keeps the session in memory; only the writing stops.
    */
   private readonly lentSessions = new Set<string>();
-  constructor(private readonly appSupportDir: string, options: SessionStoreOptions = {}) {
+  constructor(readonly appSupportDir: string, options: SessionStoreOptions = {}) {
     this.scopeSessionId = options.scopeSessionId;
     if (this.scopeSessionId !== undefined) {
       const sanitized = safeName(this.scopeSessionId);

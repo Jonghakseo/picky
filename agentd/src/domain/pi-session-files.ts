@@ -33,7 +33,7 @@ export function appendUniqueLog(logs: string[], line: string): string[] {
   return logs.includes(line) ? logs : [...logs, line];
 }
 
-export function hasPickleSessionMarkerLog(session: PickyAgentSession): boolean {
+export function hasPickleSessionMarkerLog(session: Pick<PickyAgentSession, "logs">): boolean {
   return session.logs.some(
     (line) => line.startsWith(HANDOFF_PREFIX.trimEnd())
       || line.startsWith("Picky handoff cwd:")

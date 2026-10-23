@@ -73,7 +73,7 @@ describe("the CLI's Pickle commands through the Host", () => {
     await client.request({ type: "createEmptyPickleSession", sessionId: "session-child-1", context: contextPacket("c1", host.supportDir) }, 120_000);
     const cli = await host.open();
 
-    // The primary holds the flat Pickle, the child its own.
+    // The primary holds the legacy Pickle, which the startup migration moved into a child home of its own; the child holds its own.
     expect((await cli.request({ type: "getPickle", sessionId: "session-flat" })).session).toMatchObject({ id: "session-flat", messages: [], messageJournalAvailable: false });
     expect((await cli.request({ type: "getPickle", sessionId: "session-child-1" })).session).toMatchObject({ id: "session-child-1" });
     await expect(cli.request({ type: "getPickle", sessionId: "session-missing" })).rejects.toThrow("Pickle session not found: session-missing");
@@ -92,7 +92,8 @@ describe("the CLI's Pickle commands through the Host", () => {
     expect(await runningChildren(control)).toEqual(["session-child-1"]);
     const aborted = await cli.request({ type: "controlPickle", pickleAction: "abort", sessionId: "session-flat" });
     expect(aborted.session).toMatchObject({ id: "session-flat" });
-    expect(existsSync(`${host.supportDir}/sessions/session-flat.json`)).toBe(true);
+    expect(existsSync(`${host.supportDir}/sessions/session-flat/session-flat.json`)).toBe(true);
+    expect(existsSync(`${host.supportDir}/sessions/session-flat.json`)).toBe(false);
   }, 300_000);
 
   it("refuses whoami for a caller whose daemon does not recognize its binding, and starts no child for it", async () => {

@@ -74,7 +74,7 @@ export async function executeCommand(
     case "primaryDaemon": {
       const daemon = context.daemon();
       if (!daemon) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
-      await daemon.send(plan.command).catch(rethrowAsRemote);
+      await daemon.send(plan.command, plan.timeoutMs).catch(rethrowAsRemote);
       return undefined;
     }
     case "hub": {

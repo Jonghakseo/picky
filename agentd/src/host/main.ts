@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseParentPid, startParentExitWatcher } from "../parent-watchdog.js";
@@ -127,6 +128,7 @@ const childLifecycle = new ChildLifecycle(supervisor, {
   hasFlatSession: (sessionId) => hasFlatSessionFile(appSupportDir, sessionId),
   readSession: (sessionId) => readStoredSessionFile(appSupportDir, sessionId),
   readSourceSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
+  folderExists: (cwd) => existsSync(cwd),
   pins: directory,
   fanoutInFlight: () => sessions?.fanoutInFlight() ?? false,
 });

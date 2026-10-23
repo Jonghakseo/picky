@@ -11,6 +11,9 @@ export const CREATION_COMMANDS: ReadonlySet<string> = new Set(["createEmptyPickl
 
 /** The error code, and message, a creation command gets when its session id is already taken (a home, a running child, or a creation in progress). */
 export const SESSION_ALREADY_EXISTS_CODE = "sessionAlreadyExists";
+
+/** The code a copy of a Pickle whose folder is gone fails with: the one the daemon's input refusal uses (`SessionInputErrorCode`). */
+const WORKING_DIRECTORY_MISSING_CODE = "workingDirectoryMissing";
 export const SESSION_ALREADY_EXISTS_MESSAGE = "A session with this id already exists, so it cannot be created again.";
 
 /** What a runtime command for a session that is gone gets, and what the Host does with the session: it forgets it. */
@@ -54,6 +57,8 @@ export interface ChildLifecycleOptions {
    * starts in. Resolves to nothing when the session is gone or unreadable.
    */
   readSourceSession?: (sessionId: string) => Promise<{ cwd?: string } | undefined>;
+  /** Whether a folder exists. A duplicate takes its source's folder, which is not a folder the request names, so a gone one fails the copy. */
+  folderExists?: (cwd: string) => boolean;
   /** The folder a new Pickle's child starts in when its creation command names none. */
   defaultFolder?: () => string;
   /** The Host's session table: a session whose lease is moving is pinned, so no bootstrap completion removes it. */
@@ -91,6 +96,9 @@ const MAX_REMEMBERED_DELETED_SESSIONS = 1_024;
 type Handover = "lending" | "starting" | "returning";
 
 class SessionGone extends Error {}
+
+/** A duplicate's source folder is gone: the copy would start in it, and a child only makes a folder for a folder the request names. */
+class FolderGone extends Error {}
 
 /** The creation command that waited for the child is gone, so the start ends without a session (`startCreationChild`). */
 class CreationAbandoned extends Error {}
@@ -140,7 +148,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   private readonly awaitingPrimaryFrame = new Set<string>();
   private readonly primaryFrameWhileReturning = new Set<string>();
   /** A handover or a report that failed. Cleared by the next command that arrives, so a failure is not retried in a loop. */
-  private readonly failures = new Map<string, string>();
+  private readonly failures = new Map<string, { message: string; code?: string }>();
   /**
    * Sessions being created: from the creation command's arrival (or `createForHost`) until the child reports the session or
    * the creation fails. A second creation for the id is refused, and every other command for it waits. `abandoned`: the command
@@ -208,7 +216,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     if (this.handovers.has(sessionId)) return { kind: "wait" };
     if (kind !== "runtime") return { kind: "primary" };
     const failure = this.failures.get(sessionId);
-    if (failure !== undefined) return { kind: "fail", message: failure };
+    if (failure !== undefined) return { kind: "fail", ...failure };
     if (!this.canHandOver(sessionId)) return { kind: "primary" };
     this.startHandover(sessionId);
     return { kind: "wait" };
@@ -237,7 +245,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     if (request.fresh) this.deleted.delete(sessionId);
     if (state) return this.placeWithChild(sessionId, "creation", state);
     const failure = this.failures.get(sessionId);
-    if (failure !== undefined) return { kind: "fail", message: failure };
+    if (failure !== undefined) return { kind: "fail", ...failure };
     if (this.creations.has(sessionId)) return { kind: "wait" };
     // A held creation whose child is gone without a record of why: it is not started a second time.
     if (!request.fresh) return { kind: "fail", message: "The daemon for this session is gone." };
@@ -253,7 +261,9 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
       const sourceId = typeof command.sourceSessionId === "string" ? command.sourceSessionId : undefined;
       const source = sourceId === undefined ? undefined : await this.options.readSourceSession?.(sourceId);
       if (!source) throw new SessionGone();
-      return source.cwd ?? (sourceId === undefined ? undefined : this.supervisor.recordedFolder(sourceId)) ?? this.defaultFolder();
+      const folder = source.cwd ?? (sourceId === undefined ? undefined : this.supervisor.recordedFolder(sourceId)) ?? this.defaultFolder();
+      if (this.options.folderExists?.(folder) === false) throw new FolderGone(`Working folder does not exist: ${folder}`);
+      return folder;
     }
     const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
     return text(command.cwd) ?? text((command.context as { cwd?: unknown } | undefined)?.cwd) ?? this.defaultFolder();
@@ -294,7 +304,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
       const message = error instanceof Error ? error.message : String(error);
       this.options.log?.(gone ? "creation source session gone" : "child start for creation failed", { sessionId, ...(gone ? {} : { error: message }) });
       this.creations.delete(sessionId);
-      this.failures.set(sessionId, gone ? SESSION_NOT_FOUND_MESSAGE : `The daemon for this session could not be started: ${message}`);
+      this.failures.set(sessionId, gone ? { message: SESSION_NOT_FOUND_MESSAGE } : error instanceof FolderGone ? { message, code: WORKING_DIRECTORY_MISSING_CODE } : { message: `The daemon for this session could not be started: ${message}` });
       this.supervisor.forgetChildSession(sessionId);
       throw error;
     } finally {
@@ -367,7 +377,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
       const message = error instanceof Error ? error.message : String(error);
       this.options.log?.(gone ? "session gone before its child started" : "child start for lease failed", { sessionId, ...(gone ? {} : { error: message }) });
       if (gone) this.forget(sessionId);
-      this.failures.set(sessionId, gone ? SESSION_NOT_FOUND_MESSAGE : `The daemon for this session could not be started: ${message}`);
+      this.failures.set(sessionId, gone ? { message: SESSION_NOT_FOUND_MESSAGE } : error instanceof FolderGone ? { message, code: WORKING_DIRECTORY_MISSING_CODE } : { message: `The daemon for this session could not be started: ${message}` });
       if (lendAttempted) await this.settleFailedHandover(sessionId);
       else this.endHandover(sessionId);
     } finally {
@@ -446,7 +456,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     const creation = this.creations.get(sessionId);
     if (creation && !creation.spawning && this.reported.get(sessionId) !== generation) {
       this.creations.delete(sessionId);
-      this.failures.set(sessionId, "The daemon for this session exited before it created the session.");
+      this.failures.set(sessionId, { message: "The daemon for this session exited before it created the session." });
     }
     if (this.reported.get(sessionId) === generation) this.reported.delete(sessionId);
     if (this.releasing.get(sessionId)?.generation === generation) this.releasing.delete(sessionId);
@@ -704,7 +714,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     this.creations.delete(sessionId);
     const state = this.supervisor.childState(sessionId);
     if (!state || state.phase === "stopping" || this.reported.get(sessionId) === state.generation) return;
-    this.failures.set(sessionId, "The daemon for this session did not become ready in time.");
+    this.failures.set(sessionId, { message: "The daemon for this session did not become ready in time." });
     this.options.log?.("child never reported its session", { sessionId, generation: state.generation });
     this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
   }
@@ -718,7 +728,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     this.creations.delete(sessionId);
     const state = this.supervisor.childState(sessionId);
     if (!state || state.phase === "stopping" || this.reported.get(sessionId) === state.generation) return;
-    this.failures.set(sessionId, "The session could not be created.");
+    this.failures.set(sessionId, { message: "The session could not be created." });
     this.options.log?.("creation failed before the child reported the session", { sessionId, generation: state.generation });
     this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
   }

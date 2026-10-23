@@ -35,6 +35,8 @@ export const ROOM_REBUILD_DEBOUNCE_MS = 150;
 const SESSION_WAIT_POLL_MS = 100;
 /** How often expired uploads and stale `tmp/` files are swept while the gateway runs. */
 export const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000;
+/** One warm-up hint per Pickle room within this window. */
+export const WARM_HINT_INTERVAL_MS = 30_000;
 /** A dictation recording lives seconds; anything this old was orphaned by a crash. */
 export const TEMPORARY_FILE_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -79,6 +81,8 @@ export class GatewayCore {
   private readonly mainUnread = new Set<string>();
   /** Pickles with a read on its way to their daemon, so a burst of rebuilds asks once. */
   private readonly markReadInFlight = new Set<string>();
+  /** When each Pickle room last sent its sleeping child a warm-up hint, so a reconnect that re-opens every room hints once. */
+  private readonly warmHintAt = new Map<string, number>();
 
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
@@ -260,6 +264,22 @@ export class GatewayCore {
         .catch((error: unknown) => logGateway("mark read failed", { sessionId: room.id, error: errorMessage(error) }))
         .finally(() => this.markReadInFlight.delete(room.id));
     }
+  }
+
+  /**
+   * A phone opening a Pickle's room is about to use it: tell the Host so a sleeping child starts now instead of
+   * on the first command. A hint only, at most one per room per `WARM_HINT_INTERVAL_MS`; a failure (an older Host
+   * answers "Unknown command", the Mac may be offline) is logged and never shown.
+   */
+  private warmRoom(sessionId: string): void {
+    const owner = this.daemons.host();
+    if (sessionId === MAIN_ROOM_ID || !owner || !this.hub.connected) return;
+    const now = Date.now();
+    const last = this.warmHintAt.get(sessionId);
+    if (last !== undefined && now - last < WARM_HINT_INTERVAL_MS) return;
+    this.warmHintAt.set(sessionId, now);
+    void owner.send({ type: "warmSession", sessionId })
+      .catch((error: unknown) => logGateway("warm session failed", { sessionId, error: errorMessage(error) }));
   }
 
   /* --------------------------------------------------------------- */
@@ -478,6 +498,7 @@ export class GatewayCore {
   async openRoom(client: ClientHandle, sessionId: string, forceRefresh = false): Promise<void> {
     client.openRooms.add(sessionId);
     this.markViewedRoomsRead();
+    this.warmRoom(sessionId);
     const entry = this.daemons.entry(sessionId);
     if (entry && entry.complete && !forceRefresh) {
       this.sendSessionSnapshot(client, sessionId);

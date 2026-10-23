@@ -797,6 +797,8 @@ export class AgentdServer {
       setNotifyMainOnCompletion: (cmd) => this.options.supervisor.setNotifyMainOnCompletion(cmd.sessionId, cmd.enabled),
       setNotifyMacOSOnCompletion: (cmd) => this.options.supervisor.setNotifyMacOSOnCompletion(cmd.sessionId, cmd.enabled),
       markSessionRead: (cmd) => this.options.supervisor.markSessionRead(cmd.sessionId),
+      // Reaching this daemon is the whole effect: the Host started the child to deliver it.
+      warmSession: () => undefined,
       notifyMainOfPickleCompletion: (cmd) => deliverPickleCompletion(this.options.supervisor, cmd),
       setSessionArchived: (cmd) => this.options.supervisor.setSessionArchived(cmd.sessionId, cmd.archived, cmd.archiveMode, cmd.id),
       deleteSession: (cmd) => this.options.supervisor.deleteSession(cmd.sessionId),

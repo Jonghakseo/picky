@@ -115,6 +115,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "getSessionGitSummary":
     case "duplicatePickleSession":
     case "markSessionRead":
+    case "warmSession":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId };
     case "recoverWorkingDirectory":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, relocate: command.cwd ? 1 : 0 };

@@ -39,6 +39,7 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   setNotifyMainOnCompletion: owner,
   setNotifyMacOSOnCompletion: owner,
   markSessionRead: owner,
+  warmSession: owner,
   setSessionArchived: owner,
   deleteSession: owner,
   cycleSessionThinkingLevel: owner,

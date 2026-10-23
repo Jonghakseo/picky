@@ -37,7 +37,7 @@ protocol PickyRemoteHostEndpointSource: AnyObject {
 
 // MARK: - Session list
 
-extension PickySessionListViewModel: PickyRemoteOverlaySource, PickyRemoteSessionActions {
+extension PickySessionListViewModel: PickyRemoteOverlaySource {
     func currentRemoteOverlay() -> PickyRemoteOverlaySnapshot {
         Self.remoteOverlay(
             dock: dockState.snapshot,
@@ -70,29 +70,6 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource, PickyRemoteSessio
             pinnedFolders: dock.pinnedPickleCwds,
             recentFolders: dock.recentPickleCwds
         )
-    }
-
-    // MARK: PickyRemoteSessionActions
-
-    /// `createEmptyPickleSession` asks the Host to create the Pickle in a child
-    /// daemon of its own and records the folder, but never selects a card or
-    /// opens a panel, so the remote path can use it unchanged.
-    func createRemotePickle(cwd: String) async throws -> String {
-        try await createEmptyPickleSession(cwd: cwd)
-    }
-
-    func setRemoteSessionArchived(sessionID: String, archived: Bool) async throws {
-        guard (sessions + archivedSessions).contains(where: { $0.id == sessionID }) else {
-            throw PickyRemoteHubError(
-                code: PickyRemoteHubErrorCode.invalidRequest,
-                message: L10n.t("settings.remote.error.sessionMissing")
-            )
-        }
-        if archived {
-            try await archiveSessionConfirmed(sessionID: sessionID, mode: nil)
-        } else {
-            unarchive(sessionID: sessionID)
-        }
     }
 }
 

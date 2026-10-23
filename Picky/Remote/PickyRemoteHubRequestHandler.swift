@@ -27,14 +27,6 @@ struct PickyRemoteHubError: LocalizedError, Equatable {
 }
 
 @MainActor
-protocol PickyRemoteSessionActions: AnyObject {
-    /// Creates an empty Pickle in its own child daemon without selecting or
-    /// opening the card on the Mac.
-    func createRemotePickle(cwd: String) async throws -> String
-    func setRemoteSessionArchived(sessionID: String, archived: Bool) async throws
-}
-
-@MainActor
 protocol PickyRemoteMainAgentActions: AnyObject {
     /// Submits to the always-on main agent with a remote-owned context: no
     /// screen capture, no cursor bubble, no TTS.
@@ -52,16 +44,13 @@ protocol PickyRemoteDictationTranscribing: AnyObject {
 
 @MainActor
 final class PickyRemoteHubRequestHandler {
-    private weak var sessions: (any PickyRemoteSessionActions)?
     private weak var mainAgent: (any PickyRemoteMainAgentActions)?
     private weak var dictation: (any PickyRemoteDictationTranscribing)?
 
     init(
-        sessions: (any PickyRemoteSessionActions)?,
         mainAgent: (any PickyRemoteMainAgentActions)?,
         dictation: (any PickyRemoteDictationTranscribing)?
     ) {
-        self.sessions = sessions
         self.mainAgent = mainAgent
         self.dictation = dictation
     }
@@ -82,10 +71,6 @@ final class PickyRemoteHubRequestHandler {
 
     private func perform(_ request: PickyRemoteHubRequest) async throws -> JSONValue? {
         switch request {
-        case .pickleCreate(let cwd):
-            let sessions = try requireSessions()
-            let sessionID = try await sessions.createRemotePickle(cwd: cwd)
-            return .object(["sessionId": .string(sessionID)])
         case .mainSend(let text):
             try await requireMainAgent().submitMainFromRemote(text: text)
             return nil
@@ -94,9 +79,6 @@ final class PickyRemoteHubRequestHandler {
             return nil
         case .mainAnswer(let requestId, let value):
             try await requireMainAgent().answerMainQuestionFromRemote(requestID: requestId, value: value)
-            return nil
-        case .sessionArchive(let sessionId, let archived):
-            try await requireSessions().setRemoteSessionArchived(sessionID: sessionId, archived: archived)
             return nil
         case .dictationTranscribe(let filePath, let mime):
             guard let dictation else {
@@ -108,11 +90,6 @@ final class PickyRemoteHubRequestHandler {
             let text = try await dictation.transcribe(filePath: filePath, mime: mime)
             return .object(["text": .string(text)])
         }
-    }
-
-    private func requireSessions() throws -> any PickyRemoteSessionActions {
-        guard let sessions else { throw PickyRemoteHubError.unavailable(L10n.t("settings.remote.error.appUnavailable")) }
-        return sessions
     }
 
     private func requireMainAgent() throws -> any PickyRemoteMainAgentActions {

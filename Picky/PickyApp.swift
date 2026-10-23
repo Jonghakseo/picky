@@ -579,7 +579,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 endpoints: daemonLauncher.$hostEndpoint.eraseToAnyPublisher()
             ),
             requestHandler: PickyRemoteHubRequestHandler(
-                sessions: hudSessionViewModel,
                 mainAgent: remoteMainAgentAdapter,
                 dictation: transcriber
             ),

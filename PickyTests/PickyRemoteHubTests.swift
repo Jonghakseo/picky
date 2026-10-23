@@ -16,29 +16,16 @@ import Testing
 // MARK: - Fakes
 
 @MainActor
-private final class FakeRemoteSessions: PickyRemoteSessionActions {
-    var createdCwds: [String] = []
-    var archiveCalls: [(String, Bool)] = []
-    var createError: Error?
-
-    func createRemotePickle(cwd: String) async throws -> String {
-        if let createError { throw createError }
-        createdCwds.append(cwd)
-        return "pickle-\(createdCwds.count)"
-    }
-
-    func setRemoteSessionArchived(sessionID: String, archived: Bool) async throws {
-        archiveCalls.append((sessionID, archived))
-    }
-}
-
-@MainActor
 private final class FakeRemoteMainAgent: PickyRemoteMainAgentActions {
     var sentText: [String] = []
     var abortCount = 0
     var answers: [(String, JSONValue)] = []
+    var sendError: Error?
 
-    func submitMainFromRemote(text: String) async throws { sentText.append(text) }
+    func submitMainFromRemote(text: String) async throws {
+        if let sendError { throw sendError }
+        sentText.append(text)
+    }
     func abortMainFromRemote() async throws { abortCount += 1 }
     func answerMainQuestionFromRemote(requestID: String, value: JSONValue) async throws {
         answers.append((requestID, value))
@@ -238,24 +225,18 @@ private final class FakeHostEndpointSource: PickyRemoteHostEndpointSource {
 
 @MainActor
 struct PickyRemoteHubRequestHandlerTests {
-    private func make() -> (PickyRemoteHubRequestHandler, FakeRemoteSessions, FakeRemoteMainAgent, FakeRemoteDictation) {
-        let sessions = FakeRemoteSessions()
+    private func make() -> (PickyRemoteHubRequestHandler, FakeRemoteMainAgent, FakeRemoteDictation) {
         let mainAgent = FakeRemoteMainAgent()
         let dictation = FakeRemoteDictation()
         return (
-            PickyRemoteHubRequestHandler(sessions: sessions, mainAgent: mainAgent, dictation: dictation),
-            sessions,
+            PickyRemoteHubRequestHandler(mainAgent: mainAgent, dictation: dictation),
             mainAgent,
             dictation
         )
     }
 
     @Test func everyRequestReachesTheAppActionThatOwnsIt() async throws {
-        let (handler, sessions, mainAgent, dictation) = make()
-
-        let created = await handler.handle(requestId: "r1", request: .pickleCreate(cwd: "/tmp/work"))
-        #expect(created == .ok(requestId: "r1", data: .object(["sessionId": .string("pickle-1")])))
-        #expect(sessions.createdCwds == ["/tmp/work"])
+        let (handler, mainAgent, dictation) = make()
 
         _ = await handler.handle(requestId: "r2", request: .mainSend(text: "hello"))
         _ = await handler.handle(requestId: "r3", request: .mainAbort)
@@ -263,10 +244,6 @@ struct PickyRemoteHubRequestHandlerTests {
         #expect(mainAgent.sentText == ["hello"])
         #expect(mainAgent.abortCount == 1)
         #expect(mainAgent.answers.map(\.0) == ["q1"])
-
-        _ = await handler.handle(requestId: "r6", request: .sessionArchive(sessionId: "s1", archived: true))
-        #expect(sessions.archiveCalls.first?.0 == "s1")
-        #expect(sessions.archiveCalls.first?.1 == true)
 
         let transcribed = await handler.handle(
             requestId: "r7",
@@ -279,19 +256,19 @@ struct PickyRemoteHubRequestHandlerTests {
     /// The phone turns these codes into copy, so a dictation failure must not
     /// arrive as a generic error.
     @Test func failuresKeepTheirWireCode() async throws {
-        let (handler, sessions, _, dictation) = make()
+        let (handler, mainAgent, dictation) = make()
         dictation.result = .failure(PickyRemoteHubError(code: PickyRemoteHubErrorCode.macPermission, message: "needs permission"))
         let denied = await handler.handle(requestId: "r1", request: .dictationTranscribe(filePath: "/tmp/a.m4a", mime: "audio/mp4"))
         #expect(denied == .failure(requestId: "r1", code: PickyRemoteHubErrorCode.macPermission, message: "needs permission"))
 
         struct Boom: Error, LocalizedError { var errorDescription: String? { "boom" } }
-        sessions.createError = Boom()
-        let failed = await handler.handle(requestId: "r2", request: .pickleCreate(cwd: "/tmp"))
+        mainAgent.sendError = Boom()
+        let failed = await handler.handle(requestId: "r2", request: .mainSend(text: "hi"))
         #expect(failed == .failure(requestId: "r2", code: PickyRemoteHubErrorCode.failed, message: "boom"))
     }
 
     @Test func requestsAreRefusedWhenTheAppSideIsGone() async throws {
-        let handler = PickyRemoteHubRequestHandler(sessions: nil, mainAgent: nil, dictation: nil)
+        let handler = PickyRemoteHubRequestHandler(mainAgent: nil, dictation: nil)
         let response = await handler.handle(requestId: "r1", request: .mainSend(text: "hi"))
         guard case .failure(_, let code, _) = response else {
             Issue.record("Expected a failure, got \(response)")
@@ -399,7 +376,6 @@ struct PickyRemoteAccessControllerTests {
         let transport = FakeHubTransport()
         let overlay = FakeOverlaySource()
         let hostEndpoint = FakeHostEndpointSource()
-        let sessions = FakeRemoteSessions()
         let mainAgent = FakeRemoteMainAgent()
         let quickTunnel = FakeQuickTunnel()
         var readiness: PickyRemoteDictationReadiness = .ready
@@ -420,7 +396,6 @@ struct PickyRemoteAccessControllerTests {
             overlaySource: harness.overlay,
             hostEndpointSource: harness.hostEndpoint,
             requestHandler: PickyRemoteHubRequestHandler(
-                sessions: harness.sessions,
                 mainAgent: harness.mainAgent,
                 dictation: nil
             ),
@@ -637,11 +612,11 @@ struct PickyRemoteAccessControllerTests {
         harness.transport.onMessage?(.request(
             requestId: "req-1",
             deviceId: "dev-1",
-            request: .sessionArchive(sessionId: "s1", archived: true)
+            request: .mainAbort
         ))
         try await Task.sleep(nanoseconds: 50_000_000)
 
-        #expect(harness.sessions.archiveCalls.map(\.0) == ["s1"])
+        #expect(harness.mainAgent.abortCount == 1)
         #expect(harness.transport.sent.last == .response(.ok(requestId: "req-1", data: nil)))
         #expect(controller.isHubConnected)
     }

@@ -15,7 +15,7 @@ import Testing
 struct PickyRemoteProtocolTests {
     @Test func everyGatewayExampleDecodes() throws {
         let urls = try fixtureURLs(in: "contracts/remote/hub/gateway-to-hub")
-        #expect(urls.count >= 13)
+        #expect(urls.count >= 11)
         for url in urls {
             let decoded = try PickyRemoteProtocolCodec.decodeGatewayMessage(Data(contentsOf: url))
             // A silent default would let a contract change slip through, so
@@ -50,7 +50,7 @@ struct PickyRemoteProtocolTests {
 
     @Test func everyHubExampleRoundTripsToTheSameJSON() throws {
         let urls = try fixtureURLs(in: "contracts/remote/hub/hub-to-gateway")
-        #expect(urls.count >= 13)
+        #expect(urls.count >= 11)
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()
         for url in urls {
             let original = try Data(contentsOf: url)
@@ -100,11 +100,9 @@ struct PickyRemoteProtocolTests {
 
     private static func requestName(_ request: PickyRemoteHubRequest) -> String {
         switch request {
-        case .pickleCreate: "request-pickle-create.json"
         case .mainSend: "request-main-send.json"
         case .mainAbort: "request-main-abort.json"
         case .mainAnswer: "request-main-answer.json"
-        case .sessionArchive: "request-archive.json"
         case .dictationTranscribe: "request-dictation.json"
         }
     }

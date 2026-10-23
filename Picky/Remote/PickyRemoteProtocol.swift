@@ -264,27 +264,24 @@ extension PickyHubToGatewayMessage: Codable {
 
 // MARK: - Gateway -> hub
 
-/// App-owned actions the gateway asks the hub to run for a paired device.
+/// App-owned actions the gateway asks the hub to run for a paired device. A new Pickle, archive, and restore are not among
+/// them: the gateway sends those to the Host.
 enum PickyRemoteHubRequest: Equatable {
-    case pickleCreate(cwd: String)
     case mainSend(text: String)
     case mainAbort
     case mainAnswer(requestId: String, value: JSONValue)
-    case sessionArchive(sessionId: String, archived: Bool)
     case dictationTranscribe(filePath: String, mime: String)
 }
 
 extension PickyRemoteHubRequest: Decodable {
     private enum Key: String, CodingKey {
-        case type, cwd, text, requestId, value, sessionId, archived, filePath, mime
+        case type, text, requestId, value, filePath, mime
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
         let type = try container.decode(String.self, forKey: .type)
         switch type {
-        case "pickle.create":
-            self = .pickleCreate(cwd: try container.decode(String.self, forKey: .cwd))
         case "main.send":
             self = .mainSend(text: try container.decode(String.self, forKey: .text))
         case "main.abort":
@@ -293,11 +290,6 @@ extension PickyRemoteHubRequest: Decodable {
             self = .mainAnswer(
                 requestId: try container.decode(String.self, forKey: .requestId),
                 value: try container.decodeIfPresent(JSONValue.self, forKey: .value) ?? .null
-            )
-        case "session.archive":
-            self = .sessionArchive(
-                sessionId: try container.decode(String.self, forKey: .sessionId),
-                archived: try container.decode(Bool.self, forKey: .archived)
             )
         case "dictation.transcribe":
             self = .dictationTranscribe(

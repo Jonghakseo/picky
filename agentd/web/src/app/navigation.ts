@@ -12,6 +12,10 @@ function readLocation(): ParsedLocation {
 export const currentLocation = signal<ParsedLocation>(readLocation());
 
 export function startNavigation(): () => void {
+  // The entry the PWA opened at gets a depth too, so "back to the list" can rewind to it when it is the list.
+  if (typeof globalThis.history?.state?.pickyDepth !== "number") {
+    history.replaceState(entryState(0, currentLocation.value.route, undefined), "", globalThis.location?.href);
+  }
   const onPop = () => {
     currentLocation.value = readLocation();
   };
@@ -30,9 +34,40 @@ export function navigate(route: Route, options: { replace?: boolean } = {}): voi
   // The depth counts entries this page pushed, so "back" can tell an in-app
   // step from the entry the PWA was opened at (a notification or a link).
   const depth = inAppDepth();
-  if (options.replace) history.replaceState({ pickyDepth: depth }, "", url);
-  else history.pushState({ pickyDepth: depth + 1 }, "", url);
+  const listDepth = listEntryDepth();
+  if (options.replace) history.replaceState(entryState(depth, route, listDepth === depth ? undefined : listDepth), "", url);
+  else history.pushState(entryState(depth + 1, route, listDepth), "", url);
   currentLocation.value = { route };
+}
+
+/**
+ * The room header's back: always the room list, whatever the room was reached
+ * from (another room's link, a notification, a new Pickle). It rewinds history
+ * to the list's own entry when there is one, so the back gesture afterwards
+ * does not walk through the rooms in between; otherwise the list replaces the
+ * current entry. The phone's back gesture itself still steps one entry back.
+ */
+export function backToList(): void {
+  if (currentLocation.value.route.name === "rooms") return;
+  const depth = inAppDepth();
+  const listDepth = listEntryDepth();
+  if (listDepth !== undefined && listDepth < depth) {
+    history.go(listDepth - depth);
+    return;
+  }
+  navigate({ name: "rooms" }, { replace: true });
+}
+
+/** Each entry records its depth and the depth of the nearest room-list entry at or below it. */
+function entryState(depth: number, route: Route, belowListDepth: number | undefined): { pickyDepth: number; pickyListDepth?: number } {
+  const listDepth = route.name === "rooms" ? depth : belowListDepth;
+  return listDepth === undefined ? { pickyDepth: depth } : { pickyDepth: depth, pickyListDepth: listDepth };
+}
+
+function listEntryDepth(): number | undefined {
+  const state: unknown = globalThis.history?.state;
+  const depth = typeof state === "object" && state !== null ? (state as { pickyListDepth?: unknown }).pickyListDepth : undefined;
+  return typeof depth === "number" && depth >= 0 ? depth : undefined;
 }
 
 /**

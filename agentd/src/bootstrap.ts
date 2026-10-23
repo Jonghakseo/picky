@@ -294,11 +294,12 @@ function stabilizeChildCwd(config: AgentdConfig, override?: (targetDir: string) 
 }
 
 /** Child only: after a working folder recovery the process moves into the folder, as it would have started there. */
-function childCwdMover(config: AgentdConfig): ((cwd: string) => void) | undefined {
+function childCwdMover(config: AgentdConfig): ((cwd: string) => boolean) | undefined {
   if (config.mode !== "child") return undefined;
   return (cwd) => {
     const moved = moveProcessCwd(cwd, { onError: (error) => logAgentd("child cwd move failed", { sessionId: config.sessionId, cwd, error: describeStabilizationError(error) }) });
     if (moved) logAgentd("child cwd moved", { sessionId: config.sessionId, cwd });
+    return moved;
   };
 }
 

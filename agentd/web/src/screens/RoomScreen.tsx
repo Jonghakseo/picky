@@ -10,7 +10,7 @@ import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { RemoteRoom } from "../../../src/remote/protocol";
 import type { RoomActions, RoomViewModel } from "../room/contract";
 import { t } from "../app/i18n";
-import { goBack, navigate } from "../app/navigation";
+import { backToList, navigate } from "../app/navigation";
 import type { AppStore } from "../app/store";
 
 export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; roomId: string; wide?: boolean }): JSX.Element {
@@ -47,7 +47,7 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     openExternal: (url) => {
       globalThis.open(url, "_blank", "noopener,noreferrer");
     },
-    back: () => goBack({ name: "rooms" }),
+    back: backToList,
     openRoom: (id) => navigate({ name: "room", roomId: id }),
     loadDraft: () => store.loadDraft(roomId),
     saveDraft: (text) => store.saveDraft(roomId, text),

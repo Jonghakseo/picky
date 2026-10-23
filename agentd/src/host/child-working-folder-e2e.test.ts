@@ -97,6 +97,18 @@ describe("a child woken for a Pickle whose working folder the user deleted", () 
     expect(existsSync(gone(real.supportDir, LIVE))).toBe(false);
   }, 300_000);
 
+  it("moves its process into the folder once the user put it back by hand and the next message resumed there", async () => {
+    const { real, client } = await start();
+    expect((await client.request({ type: "warmSession", sessionId: LIVE }, 120_000)).type).toBe("ack");
+    expect(await client.requestRaw({ type: "followUp", sessionId: LIVE, text: "are you there?" }, 60_000)).toMatchObject({ type: "error", code: "workingDirectoryMissing" });
+    expect(real.output()).not.toContain(`child cwd moved sessionId="${LIVE}"`);
+
+    await mkdir(gone(real.supportDir, LIVE), { recursive: true });
+    expect((await client.requestRaw({ type: "followUp", sessionId: LIVE, text: "now?" }, 60_000)).type).toBe("ack");
+
+    expect(real.output()).toContain(`child cwd moved sessionId="${LIVE}" cwd=${JSON.stringify(gone(real.supportDir, LIVE))}`);
+  }, 300_000);
+
   it("restores an archived Pickle without release evidence by clearing the archive only, and offers recovery on the next message", async () => {
     const { real, control, client } = await start();
 

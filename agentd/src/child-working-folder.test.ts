@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PickyAgentSession } from "./protocol.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
@@ -136,6 +136,16 @@ describe("a child whose Pickle's working folder is gone", () => {
     expect(f.runtime.events).toEqual([`resume ${f.gone}`, `refused ${f.gone}`, `move ${f.other}`, `resume ${f.other}`]);
     await expect(f.supervisor.followUp(ID, "second")).resolves.toBeDefined();
     expect(existsSync(f.gone)).toBe(false);
+  });
+
+  it("puts the process back where it stood when the recovery fails after it moved into the chosen folder", async () => {
+    const f = await childWithDeletedFolder((cwd, file) => pickle(cwd, file));
+    f.runtime.failInExistingFolder = new Error("runtime exploded");
+
+    await expect(f.supervisor.recoverWorkingDirectory(ID, f.other)).rejects.toThrow("Could not continue this Pickle in the chosen folder");
+
+    expect(f.session().cwd).toBe(f.gone);
+    expect(f.moves).toEqual([f.other, parse(f.gone).root]);
   });
 
   it("recreates the folder empty on the user's request, moves the process into it, and tells the model", async () => {

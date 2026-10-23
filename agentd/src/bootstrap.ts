@@ -18,7 +18,7 @@ import { qualifyAsyncProviders } from "./runtime/qualified-async-providers.js";
 import { ConservativeMockTaskRouter } from "./task-router.js";
 import { createPickyAskUserQuestionTool } from "./runtime/ask-user-question-tool.js";
 import { createReadPickyUserGuideTool, readPickyUserGuide } from "./runtime/user-guide-tool.js";
-import { moveProcessCwd, stabilizeChildProcessCwd, type ProcessCwdStabilizerResult } from "./process-cwd.js";
+import { enterFolderAfterResume, moveProcessCwd, stabilizeChildProcessCwd, type ProcessCwdStabilizerResult } from "./process-cwd.js";
 import { ThinkingLevelSchema, type ThinkingLevel } from "./protocol.js";
 import type { AgentRuntime, RuntimeTextCompleter } from "./runtime/types.js";
 import { logAgentd } from "./local-log.js";
@@ -302,6 +302,12 @@ function childCwdMover(config: AgentdConfig): ((cwd: string) => void) | undefine
   };
 }
 
+/** A child that started in the filesystem root for a missing folder enters the folder once a resume succeeds there (`enterFolderAfterResume`). */
+function enterFolderWhenItReturns(config: AgentdConfig, stabilization: ProcessCwdStabilizerResult | undefined, runtime: AgentRuntime): void {
+  const mover = stabilization?.missing ? childCwdMover(config) : undefined;
+  if (mover) enterFolderAfterResume(runtime, mover);
+}
+
 /** One writer: child daemons share the app support folder but never own core settings. */
 function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | undefined {
   return config.mode === "primary"
@@ -331,6 +337,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const childIdleRef: { current?: ChildIdleRelease } = {};
   const { runtime, hostedAsync } = createPickleRuntime(config, overrides);
+  enterFolderWhenItReturns(config, cwdStabilization, runtime);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
   // Child daemons run one Pickle session and never receive that primary-only CLI environment.

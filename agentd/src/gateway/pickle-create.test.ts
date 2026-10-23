@@ -35,6 +35,7 @@ class FakeHost {
   holdRecords?: Promise<void>;
   /** Sessions the gateway holds a projection for. */
   readonly projected = new Set<string>();
+  readonly audit: AuditEvent[] = [];
   readonly waits: Array<{ sessionId: string; timeoutMs: number }> = [];
 
   readonly linkState = {
@@ -61,7 +62,7 @@ class FakeHost {
   readonly link = this.linkState as unknown as DaemonLink;
 
   context(overrides: Partial<CommandContext> = {}): CommandContext {
-    const audit: AuditEvent[] = [];
+    const audit = this.audit;
     return {
       hubConnected: true,
       hubRequest: async () => { throw new Error("a new Pickle must not reach the app's hub"); },
@@ -113,6 +114,12 @@ describe("a phone's new Pickle", () => {
     });
     for (const absent of ["transcript", "selectedText", "activeApp", "activeWindow", "browser"]) expect(command.context[absent]).toBeUndefined();
     expect(PickyContextPacketSchema.safeParse(command.context).success).toBe(true);
+  });
+
+  it("is audited against the Pickle it names", async () => {
+    const host = new FakeHost();
+    await create(host, { type: "pickle.create", cwd: "/work/project" });
+    expect(host.audit).toEqual([{ action: "command", deviceId: DEVICE, type: "pickle.create", sessionId: derivePickleSessionId(DEVICE, "cmd-1") }]);
   });
 
   it("records its folder after the creation, and leaves the folder out of the context when it is blank", async () => {

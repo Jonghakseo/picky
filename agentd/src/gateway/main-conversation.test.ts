@@ -234,3 +234,20 @@ describe("images the main agent read", () => {
     expect(extractFileReferences(main.fileReferences()).sort()).toEqual(["/tmp/report.md", "/uploads/7973.jpg"]);
   });
 });
+
+describe("the Picky room's pending question", () => {
+  it("leaves the phone's room once the daemon settles it, and ignores a settle for another question", () => {
+    const { main } = room();
+    const request = { id: "ask-1", sessionId: "picky-main", method: "askUserQuestion", questions: [], createdAt: "2026-10-23T09:00:00.000Z" };
+
+    main.handleEvent({ type: "mainExtensionUiRequested", request });
+    expect(main.state().pendingQuestion?.id).toBe("ask-1");
+
+    main.handleEvent({ type: "mainExtensionUiCancelled", requestId: "ask-other" });
+    expect(main.hasPendingQuestion).toBe(true);
+
+    main.handleEvent({ type: "mainExtensionUiCancelled", requestId: "ask-1" });
+    expect(main.state().pendingQuestion).toBeUndefined();
+    expect(main.hasPendingQuestion).toBe(false);
+  });
+});

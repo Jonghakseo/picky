@@ -5084,7 +5084,7 @@ describe("SessionSupervisor", () => {
     }
   });
 
-  it("routes main extension UI requests to the main handle and cancels them for new input or abort", async () => {
+  it("routes main extension UI requests to the main handle, settles an answered one, and cancels them for new input or abort", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-extension-ui-"));
     const mainRuntime = new ManualRuntime();
     const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
@@ -5122,7 +5122,8 @@ describe("SessionSupervisor", () => {
       { requestId: "main-ui-next", value: { cancelled: true }, options: { ignoreUnknown: true } },
       { requestId: "main-ui-abort", value: { cancelled: true }, options: { ignoreUnknown: true } },
     ]);
-    expect(cancelled).toEqual(["main-ui-next", "main-ui-abort"]);
+    // An answered question is settled for clients too, or the phone keeps showing it as pending.
+    expect(cancelled).toEqual(["main-ui-answer", "main-ui-next", "main-ui-abort"]);
   });
 
   it("serializes concurrent first main-agent routes through one initial runtime", async () => {    const mainRuntime = new DeferredCreateRuntime();

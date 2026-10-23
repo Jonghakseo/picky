@@ -80,6 +80,17 @@ describe("whether a child resumes its session", () => {
   });
 });
 
+describe("the notification defaults a child gets for a creation command that names none", () => {
+  const child = { PICKY_AGENTD_MODE: "child", PICKY_AGENTD_SESSION_ID: "abc", PICKY_AGENTD_SESSION_CWD: "/tmp/work" };
+
+  it("are read by a child from the Host's flags, and are unset when the Host sent none", () => {
+    const flags = { PICKY_NEW_PICKLE_NOTIFY_MAIN_ON_COMPLETION: "1", PICKY_NEW_PICKLE_NOTIFY_MACOS_ON_COMPLETION: "0" };
+    expect(parseAgentdConfig(envFor({ ...child, ...flags })).newPickleNotificationDefaults).toEqual({ main: true, macOS: false });
+    expect(parseAgentdConfig(envFor(child)).newPickleNotificationDefaults).toBeUndefined();
+    expect(parseAgentdConfig(envFor(flags)).newPickleNotificationDefaults).toBeUndefined();
+  });
+});
+
 describe("parseAgentdConfig", () => {
   it("requires the auth token", () => {
     expect(() => parseAgentdConfig({})).toThrow(/PICKY_AGENTD_TOKEN/);

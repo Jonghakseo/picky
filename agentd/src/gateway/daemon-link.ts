@@ -15,6 +15,8 @@ import { errorMessage, logGateway } from "./log.js";
 import { randomId } from "./storage.js";
 
 export const DAEMON_COMMAND_TIMEOUT_MS = 10_000;
+/** What a link registers for unless its owner asks for more: the projection stream every core client gets. */
+const DEFAULT_CAPABILITIES: readonly string[] = ["sessionProjectionV2"];
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 10_000;
 
@@ -111,6 +113,8 @@ export class DaemonLink {
     private token: string,
     private readonly handlers: DaemonLinkHandlers,
     private readonly label: string,
+    /** Named in the registration. The Host's own capabilities (`pickleFolders`) ride along with `sessionProjectionV2`. */
+    private readonly capabilities: readonly string[] = DEFAULT_CAPABILITIES,
   ) {}
 
   get connected(): boolean {
@@ -269,7 +273,7 @@ export class DaemonLink {
       // The completion can arrive before the ack (the Host acks as soon as the primary does), so the id has to be known when the command leaves.
       await this.send((commandId) => {
         this.registrationId = commandId;
-        return { type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" };
+        return { type: "registerAppCapabilities", capabilities: [...this.capabilities], profile: "core" };
       });
       if (this.socket !== socket) return;
       this.registered = true;

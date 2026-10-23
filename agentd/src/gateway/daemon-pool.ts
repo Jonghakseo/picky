@@ -29,6 +29,12 @@ import {
 } from "./daemon-link.js";
 import { errorMessage, logGateway } from "./log.js";
 
+/**
+ * The Host link registers for the session projections and for the Host's Pickle folder list, where a phone's new Pickle records its
+ * folder. The folder snapshots the Host then sends are not needed here (the phone's folder list comes from the app) and are ignored.
+ */
+const HOST_LINK_CAPABILITIES = ["sessionProjectionV2", "pickleFolders"] as const;
+
 export interface HostEndpoint {
   token: string;
   /** Absent while the app knows no Host endpoint. */
@@ -93,7 +99,7 @@ export class DaemonPool {
         onSessionRemoved: (sessionId) => this.handleSessionRemoved(link, sessionId),
         onEvent: (event) => this.handleEvent(link, event),
         onConnectionChange: (connected) => this.handleConnectionChange(link, connected),
-      }, "host");
+      }, "host", HOST_LINK_CAPABILITIES);
       this.link = link;
       link.start();
     }

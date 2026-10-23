@@ -37,7 +37,7 @@ import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
-import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
+import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_NOTIFY_MACOS_ENV, NEW_PICKLE_NOTIFY_MAIN_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
 import { idleReleaseBlocker, piSessionFileExists, workingFolderExists } from "./application/child-idle-eligibility.js";
 
@@ -82,6 +82,8 @@ export interface AgentdConfig {
   sessionCwd?: string;
   /** Child only (`PICKY_AGENTD_RESUME`, see host/environment.ts): the session already exists. Such a child never creates its working folder. */
   resumesSession?: boolean;
+  /** Child only (`PICKY_NEW_PICKLE_NOTIFY_*`, see host/environment.ts): the notification flags a creation command that names none gets. */
+  newPickleNotificationDefaults?: { main: boolean; macOS: boolean } | undefined;
   primaryUrl?: string;
   /** Primary only (`PICKY_AGENTD_HOST_URL`, see host/environment.ts): the Host's session URL, published in the connection file. */
   hostUrl?: string;
@@ -167,6 +169,7 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     sessionId,
     sessionCwd,
     resumesSession: childResumes(mode, env),
+    newPickleNotificationDefaults: childNewPickleNotificationDefaults(mode, env),
     primaryUrl: env.PICKY_AGENTD_PRIMARY_URL?.trim() || undefined,
     hostUrl: primaryOnlyValue(mode, env[HOST_URL_ENV]),
     liveChildSessionIds: mode === "primary" ? parseLiveChildSessionIds(env[LIVE_CHILD_SESSION_IDS_ENV]) : undefined,
@@ -177,6 +180,18 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
 /** The Host's resume flag, read by a child only. */
 function childResumes(mode: AgentdMode, env: NodeJS.ProcessEnv): boolean {
   return mode === "child" && env[CHILD_RESUME_ENV] === "1";
+}
+
+/**
+ * The user's new-Pickle completion notification defaults the Host handed this child, read by a child only. Absent when the Host
+ * told it neither (a resumed session, or a Host that has not heard the settings): a creation command then keeps `false`.
+ */
+function childNewPickleNotificationDefaults(mode: AgentdMode, env: NodeJS.ProcessEnv): AgentdConfig["newPickleNotificationDefaults"] {
+  if (mode !== "child") return undefined;
+  const main = env[NEW_PICKLE_NOTIFY_MAIN_ENV];
+  const macOS = env[NEW_PICKLE_NOTIFY_MACOS_ENV];
+  if (main === undefined && macOS === undefined) return undefined;
+  return { main: main === "1", macOS: macOS === "1" };
 }
 
 /** The idle release thresholds, read by a child only. */
@@ -388,6 +403,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     childIdle: childIdleRef.current,
     setDefaultCwd,
     defaultCwd: () => currentDefaultCwd.value,
+    newPickleNotificationDefaults: config.newPickleNotificationDefaults,
     coreSettingsTargets,
     // Edge Read Aloud is a primary-only opt-in adapter. A child daemon must
     // never expose this route because it is not the app-owned daemon whose

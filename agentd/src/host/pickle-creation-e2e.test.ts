@@ -27,6 +27,20 @@ async function app(real: RealHost): Promise<Peer> {
   return client;
 }
 
+/** A client that may also edit the core settings, as the Mac app can. */
+async function real(real: RealHost): Promise<Peer> {
+  const client = await real.open();
+  await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "settingsControl"], profile: "core" }, 60_000);
+  return client;
+}
+
+/** The notification flags the Pickle's own child saved with its session. */
+async function storedFlags(real: RealHost, sessionId: string): Promise<{ notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean }> {
+  const file = join(real.supportDir, "sessions", sessionId, `${sessionId}.json`);
+  const session = JSON.parse(await readFile(file, "utf8")) as { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean };
+  return { notifyMainOnCompletion: session.notifyMainOnCompletion, notifyMacOSOnCompletion: session.notifyMacOSOnCompletion };
+}
+
 async function runningChildren(control: Peer): Promise<Array<{ sessionId: string; generation: number; port: number }>> {
   return (await control.request({ type: "listPickleDaemons" })).children as Array<{ sessionId: string; generation: number; port: number }>;
 }
@@ -101,6 +115,24 @@ describe("creating a Pickle through the Host", () => {
     expect(created.type).toBe("ack");
     // Only the new creation's child runs: the abandoned start's child (generation 1) is gone.
     expect(await runningChildren(control)).toMatchObject([{ sessionId: "session-abandoned", generation: 2 }]);
+  }, 300_000);
+
+  it("gives a creation that names no notification flags the user's new-Pickle defaults, and leaves a creation that names them alone", async () => {
+    host = await startRealHost();
+    const client = await real(host);
+    await client.request({
+      type: "updateCoreSettings",
+      value: { "notifications.newPicklesNotifyMainOnCompletion": true, "notifications.newPicklesNotifyMacOSOnCompletion": false },
+    });
+
+    await client.request({ type: "createEmptyPickleSession", sessionId: "session-flagless", context: contextPacket("context-1", host.supportDir) }, 120_000);
+    await client.request({
+      type: "createEmptyPickleSession", sessionId: "session-flagged", context: contextPacket("context-2", host.supportDir),
+      notifyMainOnCompletion: false, notifyMacOSOnCompletion: true,
+    }, 120_000);
+
+    expect(await storedFlags(host, "session-flagless")).toEqual({ notifyMainOnCompletion: true, notifyMacOSOnCompletion: false });
+    expect(await storedFlags(host, "session-flagged")).toEqual({ notifyMainOnCompletion: false, notifyMacOSOnCompletion: true });
   }, 300_000);
 
   it("refuses a creation for an id that already has a flat session, and starts no child", async () => {

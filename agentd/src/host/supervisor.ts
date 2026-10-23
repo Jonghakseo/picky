@@ -426,7 +426,13 @@ export class HostSupervisor {
     const settings = this.options.pickleAgentSettings?.current();
     const model = settings ? settings.model : environment.PICKY_PICKLE_MODEL?.trim();
     const thinking = settings ? settings.thinkingLevel : environment.PICKY_PICKLE_THINKING_LEVEL?.trim();
-    return { ...launch, ...(model ? { pickleModel: model } : {}), ...(thinking ? { pickleThinkingLevel: thinking } : {}) };
+    return {
+      ...launch,
+      ...(model ? { pickleModel: model } : {}),
+      ...(thinking ? { pickleThinkingLevel: thinking } : {}),
+      newPickleNotifyMainOnCompletion: settings?.notifyMainOnCompletion,
+      newPickleNotifyMacOSOnCompletion: settings?.notifyMacOSOnCompletion,
+    };
   }
 
   /** The folder the supervisor's own record has for a session a child ran for in this app run, if there is one. */

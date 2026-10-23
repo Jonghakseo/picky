@@ -3,6 +3,7 @@ import type { LogField } from "../local-log.js";
 import { commandClass, type CommandClass } from "./command-classes.js";
 import type { LeaseClient } from "./lease-client.js";
 import { childDaemonId, PRIMARY_DAEMON, type CommandPlacement, type DaemonId, type SessionTopology } from "./session-directory.js";
+import type { IdleReleaseHost } from "./completion-links.js";
 import { DEFAULT_CHILD_KILL_GRACE_MS, type ChildExitEvent, type ChildState, type SpawnPickleDaemonRequest } from "./supervisor.js";
 
 /** Creation commands name a session the child makes itself, so they go to a ready child before it has reported anything. */
@@ -65,10 +66,22 @@ export interface ChildLifecycleOptions {
   returnRetryDelaysMs?: readonly number[];
   /** A pin never outlives this: the primary may report nothing (no client connected). */
   pinSafetyMs?: number;
+  /** Whether a plugin or authentication reload is going to every daemon: a child that left meanwhile would turn it into a partial one. */
+  fanoutInFlight?: () => boolean;
+  /** The Host's clock for the barrier after a command was placed on a child; tests move it. */
+  now?: () => number;
+  /** A command placed on a child within this long keeps it from being released: the child may not have parsed it yet. Default 5 s. */
+  idleReleaseQuietMs?: number;
+  /** After a child acked its idle release, how long the Host waits for it to exit before it sends SIGTERM. Default 3 s, as for the archive release. */
+  idleReleaseExitGraceMs?: number;
 }
 
 const DEFAULT_RETURN_RETRY_DELAYS_MS: readonly number[] = [250, 500, 1_000, 2_000, 5_000];
 const DEFAULT_PIN_SAFETY_MS = 10_000;
+/** A child that was just sent a command may have it in a socket buffer its idle check has not seen. */
+export const DEFAULT_IDLE_RELEASE_QUIET_MS = 5_000;
+/** The child's own shutdown after its ack is bounded by its 2 s force-exit; one alive after this has missed that bound. */
+export const DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS = 3_000;
 /** How many deleted session ids the lifecycle remembers (their children may still be exiting). */
 const MAX_REMEMBERED_DELETED_SESSIONS = 1_024;
 
@@ -103,11 +116,13 @@ export class SessionAlreadyExists extends Error {
  * It wraps the supervisor, which stays the only source of process facts: the child record lives there until the process
  * has exited, so "no record" means the earlier child is really gone and a spawn cannot overlap it.
  */
-export class ChildLifecycle implements SessionTopology {
+export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   /** The generation of each session's child that has reported the session. */
   private readonly reported = new Map<string, number>();
   /** The generation of each session's child that acknowledged its release and is exiting by itself. */
   private readonly releasing = new Map<string, number>();
+  /** When a command was last placed on each session's child: an idle release is not approved right after one. */
+  private readonly placedAt = new Map<string, number>();
   /** Sessions whose lease is moving while no child process holds them (a child that runs is in the supervisor). */
   private readonly handovers = new Map<string, Handover>();
   private readonly returns = new Map<string, Promise<void>>();
@@ -199,6 +214,7 @@ export class ChildLifecycle implements SessionTopology {
     if (state.port === undefined) return { kind: "wait" };
     const hasSession = this.reported.get(sessionId) === state.generation || kind === "creation";
     if (!exiting && !hasSession) return { kind: "wait" };
+    this.placedAt.set(sessionId, this.clock());
     return { kind: "child", child: { sessionId, generation: state.generation, port: state.port } };
   }
 
@@ -428,6 +444,7 @@ export class ChildLifecycle implements SessionTopology {
     }
     if (this.reported.get(sessionId) === generation) this.reported.delete(sessionId);
     if (this.releasing.get(sessionId) === generation) this.releasing.delete(sessionId);
+    this.placedAt.delete(sessionId);
     if (this.options.lease === undefined || this.stopping) return;
     void this.returnLease(sessionId);
   }
@@ -580,6 +597,63 @@ export class ChildLifecycle implements SessionTopology {
     this.changeListener?.();
   }
 
+  // MARK: Idle release (docs/per-pickle-daemon-topology.md)
+
+  private clock(): number {
+    return this.options.now?.() ?? Date.now();
+  }
+
+  /**
+   * A child asks to release itself because its Pickle has been quiet. One synchronous decision, so the hold starts in the turn that
+   * approves: approved only for the session's live child of that generation, ready, with nothing about the session moving (a
+   * release, a stop, a creation, a handover), the Host and its daemons not changing (no shutdown, no reload fan-out), and no command
+   * placed on the child within the last few seconds, since a frame in a socket buffer is invisible to the child's own check.
+   * Approval does what sending `commitRuntimeRelease` does: every new command for the session waits for the next generation.
+   */
+  decideIdleRelease(request: { sessionId: string; generation: number; quietMs: number; viewedOnly: boolean }): { approved: true } | { approved: false; reason: string } {
+    const { sessionId, generation } = request;
+    const state = this.supervisor.childState(sessionId);
+    const denial = this.idleReleaseDenial(sessionId, generation, state);
+    if (denial !== undefined) return { approved: false, reason: denial };
+    this.noteReleaseCommitSent(sessionId, generation);
+    return { approved: true };
+  }
+
+  private idleReleaseDenial(sessionId: string, generation: number, state: ChildState | undefined): string | undefined {
+    if (this.stopping) return "the Host is shutting down";
+    if (!state || state.generation !== generation) return "not the session's live child";
+    if (state.phase !== "ready") return `the child is ${state.phase}`;
+    if (this.releasing.has(sessionId)) return "a release is in progress";
+    if (this.creations.has(sessionId)) return "the session is being created";
+    if (this.handovers.has(sessionId)) return "the lease is moving";
+    if (this.options.fanoutInFlight?.()) return "a reload is going to every daemon";
+    const placed = this.placedAt.get(sessionId);
+    if (placed !== undefined && this.clock() - placed < (this.options.idleReleaseQuietMs ?? DEFAULT_IDLE_RELEASE_QUIET_MS)) return "a command was just placed on the child";
+    return undefined;
+  }
+
+  /** The child acked its idle release and exits by itself. A child still alive after the grace missed its own bound: SIGTERM, then SIGKILL. */
+  idleReleaseAcked(sessionId: string, generation: number): void {
+    const enforce = setTimeout(() => this.supervisor.stopChild(sessionId, generation, this.stopGraceMs), this.options.idleReleaseExitGraceMs ?? DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS);
+    enforce.unref?.();
+    void this.supervisor.childExited(sessionId, generation).then(() => clearTimeout(enforce));
+  }
+
+  /**
+   * The child's link closed after the approval, before its answer was read. A child that is leaving closes its socket as it exits,
+   * so the hold stays for the grace; a child still there after it was not leaving, and takes its commands again.
+   */
+  idleReleaseLinkLost(sessionId: string, generation: number): void {
+    const wait = setTimeout(() => this.idleReleaseEnded(sessionId, generation, "refused"), this.options.idleReleaseExitGraceMs ?? DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS);
+    wait.unref?.();
+    void this.supervisor.childExited(sessionId, generation).then(() => clearTimeout(wait));
+  }
+
+  /** The child stays: its refusal, or no answer in time. Commands held while it might leave go to it now. */
+  idleReleaseEnded(sessionId: string, generation: number, _outcome: "refused" | "timeout"): void {
+    this.noteReleaseCommitEnded(sessionId, generation);
+  }
+
   /**
    * A command waited its whole bound for this session's child. A child that never reported the session is stopped
    * and the commands still waiting for it fail (a later command starts it again); one that is exiting or already
@@ -633,6 +707,7 @@ export class ChildLifecycle implements SessionTopology {
     this.supervisor.forgetChildSession(sessionId);
     this.reported.delete(sessionId);
     this.releasing.delete(sessionId);
+    this.placedAt.delete(sessionId);
     this.failures.delete(sessionId);
   }
 }

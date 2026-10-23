@@ -7,12 +7,38 @@ import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./ups
 /** The primary reads the completion, may start the main agent for it, and then answers. A local round trip with a model start inside it. */
 export const DEFAULT_MAIN_DELIVERY_TIMEOUT_MS = 15_000;
 
+/** How long the Host waits for a child to answer an approved idle release; then it ends the hold and the child stays up. */
+export const IDLE_RELEASE_REPLY_TIMEOUT_MS = 10_000;
+
+/** A reply that did not come: the link closed, or the daemon did not answer in time. An error reply from the daemon is a plain `Error`. */
+class NoReply extends Error {
+  constructor(readonly kind: "timeout" | "link", message: string) { super(message); }
+}
+
+/**
+ * The Host's decision on a child's request to release itself, and what follows the child's answer. `ChildLifecycle` implements it:
+ * the decision and its hold on the session's commands are one synchronous step.
+ */
+export interface IdleReleaseHost {
+  /** Approve only when the requester is the session's live, ready child and nothing is moving. On approval the Host already holds the session's commands. */
+  decideIdleRelease(request: { sessionId: string; generation: number; quietMs: number; viewedOnly: boolean }): { approved: true } | { approved: false; reason: string };
+  /** The child acknowledged and exits: the Host waits for the exit and stops the process if it stays. */
+  idleReleaseAcked(sessionId: string, generation: number): void;
+  /** The child's link closed after the approval: it is most likely exiting. The hold ends if it is still there shortly after. */
+  idleReleaseLinkLost(sessionId: string, generation: number): void;
+  /** The child refused or did not answer: it stays, and the commands held for it go to it. */
+  idleReleaseEnded(sessionId: string, generation: number, outcome: "refused" | "timeout"): void;
+}
+
 export interface CompletionLinksOptions {
   connector: UpstreamConnector;
   topology: Pick<SessionTopology, "primaryPort" | "liveChildren" | "childFor">;
   /** Decides where a completion goes and delivers it. Rejects with the reason it was not delivered. */
   route(completion: PickleCompletion): Promise<void>;
   mainDeliveryTimeoutMs?: number;
+  /** Decides the idle releases the children ask for. Without it every request is denied. */
+  idleRelease?: IdleReleaseHost;
+  idleReleaseReplyTimeoutMs?: number;
   backoff?: BackoffOptions;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -25,6 +51,8 @@ interface PendingCommand {
 
 interface LinkEntry {
   link: UpstreamLink;
+  /** Set on a child's link: the child this link is for. */
+  child?: { sessionId: string; generation: number };
   pending: Map<string, PendingCommand>;
   readyWaiters: Array<() => void>;
   commandCount: number;
@@ -32,7 +60,7 @@ interface LinkEntry {
 
 /**
  * The Host's own connection to every live daemon, the primary and each child (docs/multi-platform-plan.md 6.7, step 2g). Each
- * registers as a core client holding `pickleCompletion` and nothing else (no projection), so a daemon always has a place to send a
+ * registers as a core client holding `pickleCompletion` (and, on a child's link, `pickleIdleRelease`) and nothing else (no projection), so a daemon always has a place to send a
  * finished Pickle's completion, whether or not any app or phone is connected. The daemon asks (`pickleCompletionRequested`), the
  * Host routes the completion (`CompletionRouter`), and the link answers with `completePickleCompletion`. These links are
  * independent of the clients' relays: a link opens when its daemon is ready or adopted, reconnects while the daemon lives, and
@@ -51,10 +79,13 @@ export class CompletionLinks {
   sync(): void {
     if (this.stopped) return;
     const wanted = new Map<DaemonId, () => number | undefined>();
+    const children = new Map<DaemonId, { sessionId: string; generation: number }>();
     const { topology } = this.options;
     if (topology.primaryPort() !== undefined) wanted.set(PRIMARY_DAEMON, () => topology.primaryPort());
     for (const child of topology.liveChildren()) {
-      wanted.set(childDaemonId(child.sessionId, child.generation), () => {
+      const daemon = childDaemonId(child.sessionId, child.generation);
+      children.set(daemon, { sessionId: child.sessionId, generation: child.generation });
+      wanted.set(daemon, () => {
         const current = topology.childFor(child.sessionId);
         return current?.generation === child.generation ? current.port : undefined;
       });
@@ -64,7 +95,7 @@ export class CompletionLinks {
       this.close(entry);
       this.links.delete(daemon);
     }
-    for (const [daemon, resolvePort] of wanted) if (!this.links.has(daemon)) this.open(daemon, resolvePort);
+    for (const [daemon, resolvePort] of wanted) if (!this.links.has(daemon)) this.open(daemon, resolvePort, children.get(daemon));
   }
 
   stop(): void {
@@ -94,15 +125,16 @@ export class CompletionLinks {
     }, Math.max(deadline - Date.now(), 1));
   }
 
-  private open(daemon: DaemonId, resolvePort: () => number | undefined): void {
+  private open(daemon: DaemonId, resolvePort: () => number | undefined, child?: { sessionId: string; generation: number }): void {
     const entry: LinkEntry = {
+      ...(child ? { child } : {}),
       link: new UpstreamLink({
         daemon,
         connector: this.options.connector,
         resolvePort,
         ...(this.options.backoff ? { backoff: this.options.backoff } : {}),
         onReady: () => {
-          this.write(entry, { type: "registerAppCapabilities", capabilities: ["pickleCompletion"], profile: "core" });
+          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease"] : ["pickleCompletion"], profile: "core" });
           for (const resolve of entry.readyWaiters.splice(0)) resolve();
         },
         onMessage: (text) => this.read(entry, text),
@@ -125,7 +157,7 @@ export class CompletionLinks {
   private failPending(entry: LinkEntry, message: string): void {
     for (const [id, pending] of entry.pending) {
       clearTimeout(pending.timer);
-      pending.reject(new Error(message));
+      pending.reject(new NoReply("link", message));
       entry.pending.delete(id);
     }
   }
@@ -146,7 +178,7 @@ export class CompletionLinks {
       const id = this.write(entry, body);
       const timer = setTimeout(() => {
         entry.pending.delete(id);
-        reject(new Error("The primary did not answer in time."));
+        reject(new NoReply("timeout", "The primary did not answer in time."));
       }, timeoutMs);
       timer.unref?.();
       entry.pending.set(id, { resolve, reject, timer });
@@ -169,6 +201,7 @@ export class CompletionLinks {
 
   private read(entry: LinkEntry, text: string): void {
     if (text.includes('"type":"pickleCompletionRequested"')) this.readRequest(entry, text);
+    else if (text.includes('"type":"pickleIdleReleaseRequested"')) this.readIdleReleaseRequest(entry, text);
     else if (entry.pending.size > 0 && (text.includes('"type":"ack"') || text.includes('"type":"error"'))) this.readReply(entry, text);
   }
 
@@ -186,6 +219,46 @@ export class CompletionLinks {
     clearTimeout(pending.timer);
     if (frame.type === "ack") pending.resolve();
     else pending.reject(new Error(typeof frame.message === "string" && frame.message ? frame.message : "The primary refused the completion."));
+  }
+
+  /**
+   * A child asks to release itself. The decision is the lifecycle's, in this turn. A denial is final and the child stays. An approval
+   * is also the commit: the child checks again, answers (an ack, then it exits, or an error) and the Host follows what it says.
+   */
+  private readIdleReleaseRequest(entry: LinkEntry, text: string): void {
+    let frame: Record<string, unknown>;
+    try {
+      frame = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (frame.type !== "pickleIdleReleaseRequested" || typeof frame.requestId !== "string") return;
+    const requestId = frame.requestId;
+    const { child } = entry;
+    const { sessionId, quietMs } = frame;
+    const decision = child && sessionId === child.sessionId && typeof quietMs === "number" && typeof frame.viewedOnly === "boolean"
+      ? this.options.idleRelease?.decideIdleRelease({ sessionId: child.sessionId, generation: child.generation, quietMs, viewedOnly: frame.viewedOnly })
+      : undefined;
+    if (!child || !decision?.approved) {
+      this.options.log?.("idle release denied", { sessionId: typeof sessionId === "string" ? sessionId : "", reason: decision && !decision.approved ? decision.reason : "the request does not match this child" });
+      this.write(entry, { type: "completePickleIdleRelease", requestId, approved: false });
+      return;
+    }
+    this.options.log?.("idle release approved", { sessionId: child.sessionId, generation: child.generation, quietMs: quietMs as number });
+    const host = this.options.idleRelease!;
+    void this.sendCommand(entry, { type: "completePickleIdleRelease", requestId, approved: true }, this.options.idleReleaseReplyTimeoutMs ?? IDLE_RELEASE_REPLY_TIMEOUT_MS).then(
+      () => host.idleReleaseAcked(child.sessionId, child.generation),
+      (error: unknown) => {
+        if (error instanceof NoReply && error.kind === "link") {
+          this.options.log?.("idle release ended", { sessionId: child.sessionId, generation: child.generation, outcome: "link" });
+          host.idleReleaseLinkLost(child.sessionId, child.generation);
+          return;
+        }
+        const outcome = error instanceof NoReply ? "timeout" : "refused";
+        this.options.log?.("idle release ended", { sessionId: child.sessionId, generation: child.generation, outcome, error: error instanceof Error ? error.message : String(error) });
+        host.idleReleaseEnded(child.sessionId, child.generation, outcome);
+      },
+    );
   }
 
   private readRequest(entry: LinkEntry, text: string): void {

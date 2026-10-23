@@ -3,7 +3,7 @@
  * `pickleCompletion` to send a finished Pickle to, the Host routes it, and the main agent's share goes to the primary.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CompletionLinks, DEFAULT_MAIN_DELIVERY_TIMEOUT_MS } from "./completion-links.js";
+import { CompletionLinks, DEFAULT_MAIN_DELIVERY_TIMEOUT_MS, type IdleReleaseHost } from "./completion-links.js";
 import type { PickleCompletion } from "./completion-router.js";
 import type { SessionTopology } from "./session-directory.js";
 import type { UpstreamSocketHandlers } from "./upstream-link.js";
@@ -24,7 +24,7 @@ interface DaemonConnection {
   drop(): void;
 }
 
-function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number } = {}) {
+function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number } = {}) {
   const connections: DaemonConnection[] = [];
   const topology = {
     primary: 1000 as number | undefined,
@@ -59,7 +59,7 @@ function harness(route: (completion: PickleCompletion) => Promise<void> = async 
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the links to the daemons", () => {
-  it("opens one to the primary and one to every live child, each registering only pickleCompletion as a core client", () => {
+  it("opens one to the primary and one to every live child, each registering as a core client: the primary for pickleCompletion, a child also for pickleIdleRelease", () => {
     const { links, topology, connections } = harness();
     topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }, { sessionId: "s2", generation: 3, port: 2002 }];
 
@@ -68,7 +68,8 @@ describe("the links to the daemons", () => {
 
     expect(connections.map((connection) => connection.daemon).sort()).toEqual(["child:s1#1", "child:s2#3", "primary"]);
     for (const connection of connections) {
-      expect(connection.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion"], profile: "core" }]);
+      const capabilities = connection.daemon === "primary" ? ["pickleCompletion"] : ["pickleCompletion", "pickleIdleRelease"];
+      expect(connection.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities, profile: "core" }]);
     }
     links.stop();
   });
@@ -257,6 +258,89 @@ describe("delivering a completion to the main agent", () => {
     await vi.advanceTimersByTimeAsync(DEFAULT_MAIN_DELIVERY_TIMEOUT_MS + 1_000);
 
     expect(await outcome).toBe("The Host is not connected to the primary.");
+    links.stop();
+  });
+});
+
+describe("a child's idle release request", () => {
+  function idleHarness(decision: { approved: true } | { approved: false; reason: string }, options: { idleReleaseReplyTimeoutMs?: number } = {}) {
+    const calls: string[] = [];
+    const idleRelease: IdleReleaseHost = {
+      decideIdleRelease: (request) => { calls.push(`decide:${request.sessionId}#${request.generation}:${request.quietMs}:${request.viewedOnly}`); return decision; },
+      idleReleaseAcked: (sessionId, generation) => { calls.push(`acked:${sessionId}#${generation}`); },
+      idleReleaseLinkLost: (sessionId, generation) => { calls.push(`linkLost:${sessionId}#${generation}`); },
+      idleReleaseEnded: (sessionId, generation, outcome) => { calls.push(`ended:${sessionId}#${generation}:${outcome}`); },
+    };
+    const world = harness(async () => {}, { idleRelease, ...options });
+    world.topology.children = [{ sessionId: "s1", generation: 2, port: 2001 }];
+    world.links.sync();
+    const child = world.of("child:s1#2")[0]!;
+    child.hello();
+    const ask = (requestId: string, fields: Record<string, unknown> = {}) => child.handlers.onMessage(JSON.stringify({ type: "pickleIdleReleaseRequested", requestId, sessionId: "s1", quietMs: 600_000, viewedOnly: false, ...fields }));
+    return { ...world, child, calls, ask };
+  }
+
+  it("is denied with the Host's decision, and the child stays: nothing else follows", () => {
+    const { links, child, calls, ask } = idleHarness({ approved: false, reason: "a command was just placed on the child" });
+    ask("idle-1");
+
+    expect(child.sent[1]).toMatchObject({ type: "completePickleIdleRelease", requestId: "idle-1", approved: false });
+    expect(calls).toEqual(["decide:s1#2:600000:false"]);
+    links.stop();
+  });
+
+  it("is approved, and the child's ack is what makes the Host wait for its exit", async () => {
+    const { links, child, calls, ask } = idleHarness({ approved: true });
+    ask("idle-2", { viewedOnly: true });
+
+    expect(child.sent[1]).toMatchObject({ type: "completePickleIdleRelease", requestId: "idle-2", approved: true });
+    expect(calls).toEqual(["decide:s1#2:600000:true"]);
+    child.handlers.onMessage(JSON.stringify({ type: "ack", commandId: child.sent[1]!.id }));
+
+    await vi.waitFor(() => expect(calls).toEqual(["decide:s1#2:600000:true", "acked:s1#2"]));
+    links.stop();
+  });
+
+  it("ends the hold when the child refuses the commit, with its reason", async () => {
+    const { links, child, calls, ask } = idleHarness({ approved: true });
+    ask("idle-3");
+    child.handlers.onMessage(JSON.stringify({ type: "error", commandId: child.sent[1]!.id, code: "async_control_blocked", message: "Idle release refused: the Pickle was used after the request" }));
+
+    await vi.waitFor(() => expect(calls).toContain("ended:s1#2:refused"));
+    expect(calls).not.toContain("acked:s1#2");
+    links.stop();
+  });
+
+  it("ends the hold when the child does not answer within the bound", async () => {
+    vi.useFakeTimers();
+    const { links, calls, ask } = idleHarness({ approved: true }, { idleReleaseReplyTimeoutMs: 1_000 });
+    ask("idle-4");
+    await vi.advanceTimersByTimeAsync(1_001);
+
+    expect(calls).toContain("ended:s1#2:timeout");
+    links.stop();
+  });
+
+  it("tells the lifecycle the link was lost when the child's socket closes before its answer is read, and does not call that a refusal", async () => {
+    const { links, child, calls, ask } = idleHarness({ approved: true });
+    ask("idle-5");
+    child.drop();
+
+    await vi.waitFor(() => expect(calls).toContain("linkLost:s1#2"));
+    expect(calls.some((call) => call.startsWith("ended:"))).toBe(false);
+    links.stop();
+  });
+
+  it("denies a request that names another session, and one on the primary's link, without asking the lifecycle", () => {
+    const { links, child, of, calls, ask } = idleHarness({ approved: true });
+    ask("idle-6", { sessionId: "s2" });
+    expect(child.sent[1]).toMatchObject({ requestId: "idle-6", approved: false });
+
+    const primary = of("primary")[0]!;
+    primary.hello();
+    primary.handlers.onMessage(JSON.stringify({ type: "pickleIdleReleaseRequested", requestId: "idle-7", sessionId: "s1", quietMs: 1, viewedOnly: false }));
+    expect(primary.sent[1]).toMatchObject({ requestId: "idle-7", approved: false });
+    expect(calls).toEqual([]);
     links.stop();
   });
 });

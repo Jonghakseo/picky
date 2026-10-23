@@ -128,6 +128,7 @@ const childLifecycle = new ChildLifecycle(supervisor, {
   readSession: (sessionId) => readStoredSessionFile(appSupportDir, sessionId),
   readSourceSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
   pins: directory,
+  fanoutInFlight: () => sessions?.fanoutInFlight() ?? false,
 });
 lifecycle = childLifecycle;
 childLifecycle.onChange(() => topologyChanged());
@@ -139,7 +140,7 @@ const completionRouter = new CompletionRouter({
   notifyDesktops: (notice) => sessions?.notifyDesktopClients(notice) ?? 0,
   log: logHost,
 });
-completionLinks = new CompletionLinks({ connector, topology: childLifecycle, route: (completion) => completionRouter.route(completion), log: logHost });
+completionLinks = new CompletionLinks({ connector, topology: childLifecycle, route: (completion) => completionRouter.route(completion), idleRelease: childLifecycle, log: logHost });
 // The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.
 const pickleCreator = new PickleCreator({
   lifecycle: childLifecycle,

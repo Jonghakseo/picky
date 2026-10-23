@@ -1,5 +1,5 @@
 import type { LogField } from "../local-log.js";
-import type { AgentRuntime, RuntimeCustomTool } from "../runtime/types.js";
+import type { AgentRuntime, RuntimeCustomTool, RuntimeEvent } from "../runtime/types.js";
 import type { ScheduledMessageProjectorOptions } from "./scheduled-message-projector.js";
 import type { TaskRouter } from "../task-router.js";
 import type { MainAgentTaskHost } from "./main-task-service.js";
@@ -39,6 +39,8 @@ export interface SessionSupervisorOptions {
    * release this process may commit (`commitRuntimeRelease`); the primary never commits one.
    */
   childSessionId?: string;
+  /** Sees every event of a Pickle's runtime before the supervisor applies it. The child's idle clock counts them as activity. */
+  onRuntimeEvent?: (sessionId: string, event: RuntimeEvent) => void;
   // Deletes every Pickle archived more than ARCHIVED_SESSION_RETENTION_DAYS ago during load,
   // whatever its status or background work, through the explicit delete path.
   // Defaults to true; the app passes false when the user turns the setting off.

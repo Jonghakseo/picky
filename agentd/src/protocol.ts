@@ -746,6 +746,10 @@ export const PickyAppCapabilitySchema = z.enum([
   // Pickle's completion (`pickleCompletionRequested`) and the holder answers with `completePickleCompletion`. Like `pickleCreation` it
   // is not a desktop bridge capability: no app serves it.
   "pickleCompletion",
+  // The Host's own connection to each child daemon. The child asks its holder whether it may release itself while its Pickle is quiet
+  // (`pickleIdleReleaseRequested`) and the holder answers with `completePickleIdleRelease`. Like `pickleCompletion` it is not a desktop
+  // bridge capability: no app serves it.
+  "pickleIdleRelease",
 ]);
 export type PickyAppCapability = z.infer<typeof PickyAppCapabilitySchema>;
 
@@ -789,6 +793,9 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("completePickleCreation"), requestId: z.string().min(1), createdSessionId: z.string().min(1).optional(), title: z.string().min(1).optional(), cwd: z.string().optional(), session: PickyAgentSessionSchema.optional(), errorMessage: z.string().min(1).optional() }),
   // The holder of `pickleCompletion` answers `pickleCompletionRequested`: the completion was delivered where it was meant to go, or why it was not.
   CommandBaseSchema.extend({ type: z.literal("completePickleCompletion"), requestId: z.string().min(1), errorMessage: z.string().min(1).optional() }),
+  // The holder of `pickleIdleRelease` answers `pickleIdleReleaseRequested`. Approved, it is also the commit: the child checks again, fences
+  // its session, answers and exits. Denied, the child stays up. It names no session (the request id does), so a client's copy is refused.
+  CommandBaseSchema.extend({ type: z.literal("completePickleIdleRelease"), requestId: z.string().min(1), approved: z.boolean() }),
   CommandBaseSchema.extend({ type: z.literal("registerAppCapabilities"), capabilities: z.array(PickyAppCapabilitySchema).min(1), profile: PickyClientProfileSchema.optional() }),
   ...settingsCommandSchemas,
   ...coreSettingsCommandSchemas,
@@ -1141,6 +1148,15 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     summary: z.string().optional(),
     notifyMainOnCompletion: z.boolean(),
     notifyMacOSOnCompletion: z.boolean(),
+  }),
+  // To the holder of `pickleIdleRelease` (the Host): this child's Pickle has been quiet for `quietMs`, and the child asks to release itself.
+  // `viewedOnly`: no turn ran in this child and it was not started to create the Pickle (woken only by viewing or a hint).
+  EventBaseSchema.extend({
+    type: z.literal("pickleIdleReleaseRequested"),
+    requestId: z.string().min(1),
+    sessionId: z.string().min(1),
+    quietMs: z.number().int().nonnegative(),
+    viewedOnly: z.boolean(),
   }),
   // From the Host to each desktop client: show the macOS banner for a completion whose macOS channel is on. Only the app knows whether
   // the Pickle's card is open (then no banner), so the Host sends the notice and the app decides.

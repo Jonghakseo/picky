@@ -53,6 +53,9 @@ export interface RelayTiming {
   backoff?: BackoffOptions;
 }
 
+/** A reload sent to every daemon counts as in flight until each answers, and at most this long. */
+const FANOUT_COMMAND_BOUND_MS = 60_000;
+
 export const DEFAULT_RELAY_TIMING: RelayTiming = {
   linkDownHoldMs: 10_000,
   childStartingHoldMs: DEFAULT_LEND_TIMEOUT_MS + DEFAULT_SPAWN_TIMEOUT_MS + 5_000,
@@ -262,6 +265,8 @@ export class SessionRelay {
   /** Creation commands sent to a child that have not been answered yet: command id to the session it creates. */
   private readonly pendingCreations = new Map<string, { sessionId: string; daemon: DaemonId }>();
   private readonly waits = new Map<string, PendingWait>();
+  /** `reloadPlugins` and `reloadPiAuthentication` sent to every daemon: command id to the daemons that have not answered it yet. */
+  private readonly fanoutCommands = new Map<string, { awaiting: Set<DaemonId>; timer: NodeJS.Timeout }>();
   /** Requests the Host made on this relay's upstreams for its own use (the list of every Pickle): their replies never reach the client. */
   private readonly internalRequests = new Map<string, InternalRequest>();
   /** `whoami` commands in flight: the daemon that holds the caller describes it, and the Host adds the dock group to its answer. */
@@ -335,7 +340,36 @@ export class SessionRelay {
     this.pendingCommits.clear();
     this.pendingCreations.clear();
     this.waits.clear();
+    for (const command of this.fanoutCommands.values()) clearTimeout(command.timer);
+    this.fanoutCommands.clear();
     this.releaseProjectionWaiters();
+  }
+
+  /** Whether a reload this client sent to every daemon is still unanswered by one of them. A child that leaves meanwhile makes it partial. */
+  fanoutCommandInFlight(): boolean {
+    return this.fanoutCommands.size > 0;
+  }
+
+  private trackFanoutCommand(commandId: string, entries: readonly LinkEntry[]): void {
+    const timer = setTimeout(() => this.fanoutCommands.delete(commandId), FANOUT_COMMAND_BOUND_MS);
+    timer.unref?.();
+    this.fanoutCommands.set(commandId, { awaiting: new Set(entries.map((entry) => entry.link.daemon)), timer });
+  }
+
+  private noteFanoutAnswer(daemon: DaemonId, commandId: unknown): void {
+    if (typeof commandId !== "string") return;
+    const command = this.fanoutCommands.get(commandId);
+    if (command?.awaiting.delete(daemon) && command.awaiting.size === 0) this.endFanoutCommand(commandId);
+  }
+
+  private forgetFanoutDaemon(daemon: DaemonId): void {
+    for (const [commandId, command] of this.fanoutCommands) if (command.awaiting.delete(daemon) && command.awaiting.size === 0) this.endFanoutCommand(commandId);
+  }
+
+  private endFanoutCommand(commandId: string): void {
+    const command = this.fanoutCommands.get(commandId);
+    if (command) clearTimeout(command.timer);
+    this.fanoutCommands.delete(commandId);
   }
 
   /**
@@ -500,6 +534,7 @@ export class SessionRelay {
     if (route.kind === "fanout") {
       // The client counts the replies: tell it how many daemons it is about to hear from before the first one can answer.
       if (typeof frame.id === "string") this.sendToClient(hostEvent({ type: "commandFanout", commandId: frame.id, daemonCount: route.entries.length }));
+      if (typeof frame.id === "string") this.trackFanoutCommand(frame.id, route.entries);
       for (const entry of route.entries) entry.link.send(text);
       return;
     }
@@ -681,6 +716,7 @@ export class SessionRelay {
    */
   private linkDown(entry: LinkEntry): void {
     entry.bootstrap = undefined;
+    this.forgetFanoutDaemon(entry.link.daemon);
     // The Host's own requests to a daemon whose socket closed can never be answered on it.
     this.failInternalRequests((request) => request.daemon === entry.link.daemon, "The daemon's connection closed.");
     // An ack for a command sent on the socket that just closed can never come: the deletion is unconfirmed.
@@ -827,6 +863,7 @@ export class SessionRelay {
         return;
       case "ack":
       case "error":
+        this.noteFanoutAnswer(entry.link.daemon, parsed.commandId);
         this.endWhoamiOnError(parsed);
         if (this.handleCommitReply(entry, parsed, text)) return;
         if (this.handleReply(entry, parsed, text)) return;

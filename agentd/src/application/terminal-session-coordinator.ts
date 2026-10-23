@@ -46,6 +46,10 @@ export class TerminalSessionCoordinator {
 
   constructor(private readonly deps: TerminalSessionCoordinatorDeps) {}
 
+  hasTailWatcher(sessionId: string): boolean {
+    return this.tailWatchers.has(sessionId);
+  }
+
   async setTailEnabled(sessionId: string, enabled: boolean): Promise<void> {
     if (enabled) {
       if (this.tailWatchers.has(sessionId)) return;

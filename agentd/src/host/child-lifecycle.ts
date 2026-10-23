@@ -76,6 +76,9 @@ export interface ChildLifecycleOptions {
   idleReleaseExitGraceMs?: number;
 }
 
+/** Who put a session's child on the way out: the relay's archive release commit, or the Host's idle release approval. */
+type ReleaseHoldOwner = "release-commit" | "idle-release";
+
 const DEFAULT_RETURN_RETRY_DELAYS_MS: readonly number[] = [250, 500, 1_000, 2_000, 5_000];
 const DEFAULT_PIN_SAFETY_MS = 10_000;
 /** A child that was just sent a command may have it in a socket buffer its idle check has not seen. */
@@ -119,8 +122,11 @@ export class SessionAlreadyExists extends Error {
 export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   /** The generation of each session's child that has reported the session. */
   private readonly reported = new Map<string, number>();
-  /** The generation of each session's child that acknowledged its release and is exiting by itself. */
-  private readonly releasing = new Map<string, number>();
+  /**
+   * The generation of each session's child that is releasing itself, and who asked for it: the relay's archive release commit, the
+   * Host's own idle release approval, or both. Each ends only its own mark, so one ending never lifts the other's hold.
+   */
+  private readonly releasing = new Map<string, { generation: number; owners: Set<ReleaseHoldOwner> }>();
   /** When a command was last placed on each session's child: an idle release is not approved right after one. */
   private readonly placedAt = new Map<string, number>();
   /** Sessions whose lease is moving while no child process holds them (a child that runs is in the supervisor). */
@@ -209,7 +215,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   }
 
   private placeWithChild(sessionId: string, kind: CommandClass, state: ChildState): CommandPlacement {
-    const exiting = state.phase === "stopping" || this.releasing.get(sessionId) === state.generation;
+    const exiting = state.phase === "stopping" || this.releasing.get(sessionId)?.generation === state.generation;
     if (exiting && kind !== "neverHeld") return { kind: "wait" };
     if (state.port === undefined) return { kind: "wait" };
     const hasSession = this.reported.get(sessionId) === state.generation || kind === "creation";
@@ -443,7 +449,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
       this.failures.set(sessionId, "The daemon for this session exited before it created the session.");
     }
     if (this.reported.get(sessionId) === generation) this.reported.delete(sessionId);
-    if (this.releasing.get(sessionId) === generation) this.releasing.delete(sessionId);
+    if (this.releasing.get(sessionId)?.generation === generation) this.releasing.delete(sessionId);
     this.placedAt.delete(sessionId);
     if (this.options.lease === undefined || this.stopping) return;
     void this.returnLease(sessionId);
@@ -587,11 +593,24 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   }
 
   noteReleaseCommitSent(sessionId: string, generation: number): void {
-    this.releasing.set(sessionId, generation);
+    this.holdForRelease(sessionId, generation, "release-commit");
   }
 
   noteReleaseCommitEnded(sessionId: string, generation: number): void {
-    if (this.releasing.get(sessionId) !== generation) return;
+    this.endReleaseHold(sessionId, generation, "release-commit");
+  }
+
+  private holdForRelease(sessionId: string, generation: number, owner: ReleaseHoldOwner): void {
+    const current = this.releasing.get(sessionId);
+    if (current?.generation === generation) current.owners.add(owner);
+    else this.releasing.set(sessionId, { generation, owners: new Set([owner]) });
+  }
+
+  private endReleaseHold(sessionId: string, generation: number, owner: ReleaseHoldOwner): void {
+    const current = this.releasing.get(sessionId);
+    if (current?.generation !== generation) return;
+    current.owners.delete(owner);
+    if (current.owners.size > 0) return;
     this.releasing.delete(sessionId);
     // Commands held while the child was leaving go to it now.
     this.changeListener?.();
@@ -615,7 +634,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     const state = this.supervisor.childState(sessionId);
     const denial = this.idleReleaseDenial(sessionId, generation, state);
     if (denial !== undefined) return { approved: false, reason: denial };
-    this.noteReleaseCommitSent(sessionId, generation);
+    this.holdForRelease(sessionId, generation, "idle-release");
     return { approved: true };
   }
 
@@ -634,6 +653,19 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
 
   /** The child acked its idle release and exits by itself. A child still alive after the grace missed its own bound: SIGTERM, then SIGKILL. */
   idleReleaseAcked(sessionId: string, generation: number): void {
+    this.enforceIdleReleaseExit(sessionId, generation);
+  }
+
+  /**
+   * The child's answer does not say it stayed: it failed after it fenced its session (it exits once it has written the error), or it
+   * said nothing within the bound (the Host cannot know whether it fenced, and a child that asked was quiet). The hold stays and the
+   * exit is enforced as after an ack, so a client's command never reaches a fenced child.
+   */
+  idleReleaseUnconfirmed(sessionId: string, generation: number): void {
+    this.enforceIdleReleaseExit(sessionId, generation);
+  }
+
+  private enforceIdleReleaseExit(sessionId: string, generation: number): void {
     const enforce = setTimeout(() => this.supervisor.stopChild(sessionId, generation, this.stopGraceMs), this.options.idleReleaseExitGraceMs ?? DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS);
     enforce.unref?.();
     void this.supervisor.childExited(sessionId, generation).then(() => clearTimeout(enforce));
@@ -644,14 +676,14 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
    * so the hold stays for the grace; a child still there after it was not leaving, and takes its commands again.
    */
   idleReleaseLinkLost(sessionId: string, generation: number): void {
-    const wait = setTimeout(() => this.idleReleaseEnded(sessionId, generation, "refused"), this.options.idleReleaseExitGraceMs ?? DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS);
+    const wait = setTimeout(() => this.idleReleaseEnded(sessionId, generation), this.options.idleReleaseExitGraceMs ?? DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS);
     wait.unref?.();
     void this.supervisor.childExited(sessionId, generation).then(() => clearTimeout(wait));
   }
 
-  /** The child stays: its refusal, or no answer in time. Commands held while it might leave go to it now. */
-  idleReleaseEnded(sessionId: string, generation: number, _outcome: "refused" | "timeout"): void {
-    this.noteReleaseCommitEnded(sessionId, generation);
+  /** The child refused before it fenced anything and stays: the commands held while it might leave go to it now. Only this approval's hold ends. */
+  idleReleaseEnded(sessionId: string, generation: number): void {
+    this.endReleaseHold(sessionId, generation, "idle-release");
   }
 
   /**

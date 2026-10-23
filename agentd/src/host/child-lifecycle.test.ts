@@ -1457,18 +1457,90 @@ describe("an idle release the Host decides", () => {
     expect(ask()).toEqual({ approved: false, reason: "the Host is shutting down" });
   });
 
-  it.each(["refused", "timeout"] as const)("ends the hold when the child's answer is %s, and the held command goes to the same child", async (outcome) => {
+  it("ends the hold when the child refused before it fenced, and the held command goes to the same child", async () => {
     const { world, send, child, ask } = await readyChild();
     ask();
     send(command("held", "followUp", { sessionId: "c1", text: "while it might leave" }));
     await world.quiesce();
     expect(child.arrivals).toEqual(["wake"]);
 
-    world.lifecycle.idleReleaseEnded("c1", child.generation, outcome);
+    world.lifecycle.idleReleaseEnded("c1", child.generation);
     await world.quiesce();
 
     expect(child.arrivals).toEqual(["wake", "held"]);
     expect(world.supervisor.spawnRequests).toHaveLength(1);
+  });
+
+  it("keeps a command waiting for the next generation when the child may have fenced (an error after the fence, or no answer), and stops the child if it is still there after the grace", async () => {
+    const { world, send, child, ask } = await readyChild({ idleReleaseExitGraceMs: 500 });
+    vi.useFakeTimers();
+    ask();
+    send(command("held", "followUp", { sessionId: "c1", text: "while it is fenced" }));
+    await vi.advanceTimersByTimeAsync(10);
+    world.lifecycle.idleReleaseUnconfirmed("c1", child.generation);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(child.arrivals).toEqual(["wake"]);
+    expect(world.supervisor.stops).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(2);
+    expect(world.supervisor.stops).toMatchObject([{ sessionId: "c1", generation: child.generation }]);
+    expect(child.arrivals).toEqual(["wake"]);
+
+    world.supervisor.exitChild("c1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(world.supervisor.spawnRequests).toHaveLength(2);
+    expect(world.latest().generation).toBe(child.generation + 1);
+    expect(world.latest().arrivals).toEqual(["held"]);
+  });
+
+  it("keeps the hold of an archive release commit when an idle release ends after the relay marked the same generation", async () => {
+    const { world, send, child, ask } = await readyChild();
+    ask();
+    world.lifecycle.noteReleaseCommitSent("c1", child.generation);
+    send(command("held", "followUp", { sessionId: "c1", text: "while the archive commit runs" }));
+    await world.quiesce();
+
+    world.lifecycle.idleReleaseEnded("c1", child.generation);
+    await world.quiesce();
+    expect(child.arrivals).toEqual(["wake"]);
+
+    world.lifecycle.noteReleaseCommitEnded("c1", child.generation);
+    await world.quiesce();
+    expect(child.arrivals).toEqual(["wake", "held"]);
+  });
+
+  it("keeps the hold of an idle release when an archive release commit that the relay marked ends first", async () => {
+    const { world, send, child, ask } = await readyChild();
+    ask();
+    world.lifecycle.noteReleaseCommitSent("c1", child.generation);
+    send(command("held", "followUp", { sessionId: "c1", text: "while the idle release is answered" }));
+    await world.quiesce();
+
+    world.lifecycle.noteReleaseCommitEnded("c1", child.generation);
+    await world.quiesce();
+    expect(child.arrivals).toEqual(["wake"]);
+
+    world.lifecycle.idleReleaseEnded("c1", child.generation);
+    await world.quiesce();
+    expect(child.arrivals).toEqual(["wake", "held"]);
+  });
+
+  it("denies while the session's lease is still moving", async () => {
+    const world = new World();
+    world.seed("c1");
+    const { send } = world.connect();
+    send(command("wake", "followUp", { sessionId: "c1", text: "hello" }));
+    await world.quiesce();
+    let openGate!: () => void;
+    world.lease.giveBackGate = new Promise<void>((resolve) => { openGate = resolve; });
+    world.supervisor.exitChild("c1");
+    await world.quiesce();
+    const next = world.appSpawns("c1");
+    world.clock += 60_000;
+
+    expect(world.lifecycle.decideIdleRelease({ sessionId: "c1", generation: next.generation, quietMs: 600_000, viewedOnly: false })).toEqual({ approved: false, reason: "the lease is moving" });
+    openGate();
+    await world.quiesce();
   });
 
   it("stops a child that acked its release and is still there after the grace, and not one that exited by itself", async () => {

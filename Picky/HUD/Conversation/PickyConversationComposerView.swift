@@ -349,22 +349,7 @@ struct PickyConversationComposerView: View {
     /// timed messages. The expanded list floats so the transcript keeps its
     /// height and scroll position.
     var scheduledPresentation: PickyScheduledMessagesPresentation {
-        let followUps = session.visibleQueue.followUps
-        let scheduledMessages = session.scheduledMessages
-        let pendingFollowUps = optimisticFollowUps.isEmpty ? [] : PickyComposerOptimisticMessageVisibility.visible(
-            optimisticFollowUps,
-            committedUserMessages: session.messageContext.submittedUserMessages,
-            queuedInputs: session.queuedSteers + session.queuedFollowUps
-        )
-        // The composer re-renders on every keystroke; with nothing pending there is
-        // no locale, calendar, or relative-time work worth doing on that path.
-        guard !followUps.isEmpty || !pendingFollowUps.isEmpty || !scheduledMessages.isEmpty else { return .empty }
-        return PickyScheduledMessagesPresentation(
-            followUps: followUps,
-            pendingFollowUps: pendingFollowUps,
-            scheduledMessages: scheduledMessages,
-            now: PickyScheduledMessagesPresentation.currentMinute()
-        )
+        .composer(session, optimisticFollowUps: optimisticFollowUps)
     }
 
     private func scheduledSection(_ presentation: PickyScheduledMessagesPresentation) -> some View {

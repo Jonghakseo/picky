@@ -123,6 +123,30 @@ struct PickyScheduledMessagesPresentation: Equatable {
 
     static let empty = PickyScheduledMessagesPresentation(groups: [])
 
+    /// The composer's scheduled panel: agentd's queued follow-ups, the follow-ups this
+    /// composer just sent that agentd has not taken over yet, and timed messages.
+    @MainActor static func composer(
+        _ session: PickyConversationComposerProjection,
+        optimisticFollowUps: [PickyComposerOptimisticMessage]
+    ) -> PickyScheduledMessagesPresentation {
+        let followUps = session.visibleQueue.followUps
+        let scheduledMessages = session.scheduledMessages
+        let pendingFollowUps = optimisticFollowUps.isEmpty ? [] : PickyComposerOptimisticMessageVisibility.visible(
+            optimisticFollowUps,
+            committedUserMessages: session.messageContext.submittedUserMessages,
+            queuedInputs: session.queuedSteers + session.queuedFollowUps
+        )
+        // The composer re-renders on every keystroke; with nothing pending there is
+        // no locale, calendar, or relative-time work worth doing on that path.
+        guard !followUps.isEmpty || !pendingFollowUps.isEmpty || !scheduledMessages.isEmpty else { return .empty }
+        return PickyScheduledMessagesPresentation(
+            followUps: followUps,
+            pendingFollowUps: pendingFollowUps,
+            scheduledMessages: scheduledMessages,
+            now: currentMinute()
+        )
+    }
+
     /// `now` truncated to the minute. Group headings are minute-coarse anyway, so
     /// this keeps the presentation equal between keystrokes instead of producing a
     /// new value (and a new diff) on every render.

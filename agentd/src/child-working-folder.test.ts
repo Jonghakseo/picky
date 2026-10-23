@@ -69,11 +69,14 @@ class ChildRuntime implements AgentRuntime {
   readonly handles: RuntimeSessionHandle[] = [];
   /** Pi's own refusal for a missing folder, and the handles the mock hands out otherwise. */
   private readonly mock = new MockRuntime({ trackAsyncWork: true, resumeSessions: true });
+  /** When set, a resume in a folder that exists fails with it: the runtime breaks for a reason other than the folder. */
+  failInExistingFolder?: Error;
 
   create(prompt: Parameters<MockRuntime["create"]>[0], options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> { return this.mock.create(prompt, options); }
 
   async resume(sessionFilePath: string, options: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     this.events.push(`resume ${options.cwd}`);
+    if (this.failInExistingFolder && existsSync(options.cwd ?? "")) throw this.failInExistingFolder;
     const handle = await this.mock.resume!(sessionFilePath, options).catch((error: unknown) => { this.events.push(`refused ${options.cwd}`); throw error; });
     this.handles.push(handle);
     return handle;
@@ -168,6 +171,19 @@ describe("restoring an archived Pickle whose working folder is gone", () => {
     expect(existsSync(f.gone)).toBe(true);
     expect(f.runtime.events).toEqual([`resume ${f.gone}`, `refused ${f.gone}`, `move ${f.gone}`, `resume ${f.gone}`]);
     expect(f.session().messages?.at(-1)).toMatchObject({ kind: "system", presentation: { code: "workingDirectoryRecreated", params: { detail: f.gone } } });
+  });
+
+  it("with release evidence stays archived and leaves no folder and no notice when the fresh runtime still fails", async () => {
+    const f = await childWithDeletedFolder(releasedArchive);
+    f.runtime.failInExistingFolder = new Error("runtime exploded");
+
+    await expect(f.supervisor.setSessionArchived(ID, false)).rejects.toThrow("Fresh async runtime owner unavailable");
+
+    expect(f.session().archived).toBe(true);
+    expect(existsSync(f.gone)).toBe(false);
+    expect(f.session().messages?.some((message) => message.kind === "system" && message.presentation?.code === "workingDirectoryRecreated")).toBeFalsy();
+    // The folder is refused again, and a later message is offered the recovery instead of a stale "you can continue" notice.
+    expect(f.moves.at(-1)).not.toBe(f.gone);
   });
 
   it("with release evidence and the folder in place starts the runtime without creating anything", async () => {

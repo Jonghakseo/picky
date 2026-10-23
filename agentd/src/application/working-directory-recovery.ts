@@ -1,9 +1,10 @@
-import { mkdirSync, statSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { mkdirSync, rmdirSync, statSync } from "node:fs";
+import { isAbsolute, resolve, sep } from "node:path";
 import { KeyedSerialQueue } from "../domain/keyed-serial-queue.js";
 import { logAgentd } from "../local-log.js";
 import { SessionInputUnavailableError } from "../domain/session-input-errors.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
+import { fallbackProcessCwd } from "../process-cwd.js";
 import { withPickyNotice, type BuiltPrompt } from "../prompt-builder.js";
 import type { PickyAgentSession, PickyMessagePresentation } from "../protocol.js";
 import type { RuntimeSessionHandle } from "../runtime/types.js";
@@ -17,6 +18,25 @@ export function missingWorkingDirectory(session: Pick<PickyAgentSession, "cwd">)
 
 export function workingDirectoryMissingError(cwd: string): SessionInputUnavailableError {
   return new SessionInputUnavailableError("workingDirectoryMissing", `Working folder does not exist: ${cwd}`);
+}
+
+/** A folder an explicit restore made, until the restore is known to have worked. */
+export interface RestoreRecreation {
+  /** The restore worked: records the system message and arms the agent's notice. */
+  announce(): Promise<void>;
+  /** The restore failed: removes what the recreation made while it is still empty, and puts the process back where it stood. */
+  discard(): void;
+}
+
+/** Removes `leaf` and the parents the recreation made (down to `first`), stopping at the first folder that is not empty. */
+function removeEmptyFolders(leaf: string, first: string | undefined): void {
+  if (first === undefined) return;
+  let folder = leaf;
+  while (folder === first || folder.startsWith(first + sep)) {
+    try { rmdirSync(folder); } catch { return; }
+    if (folder === first) return;
+    folder = resolve(folder, "..");
+  }
 }
 
 interface Dependencies {
@@ -111,20 +131,29 @@ export class WorkingDirectoryRecovery {
 
   /**
    * An explicit restore of an archived Pickle whose runtime must start again (it carries a release approval): the runtime cannot
-   * attach without its folder, so the folder is recreated empty exactly as the recovery's recreate does, with the same notices.
-   * False when the runtime did not refuse the folder. Views, warm hints, and follow-ups never come here; they refuse or offer recovery instead.
+   * attach without its folder, so the folder is recreated empty exactly as the recovery's recreate does. Nothing is announced yet:
+   * the caller announces once the fresh runtime passed its checks, or discards the folder when the restore fails after all.
+   * Nothing when the runtime did not refuse the folder. Views, warm hints, and follow-ups never come here; they refuse or offer recovery instead.
    */
-  async recreateForRestore(sessionId: string): Promise<boolean> {
+  async recreateForRestore(sessionId: string): Promise<RestoreRecreation | undefined> {
     return this.recoveries.run(sessionId, async () => {
       // Only after the runtime refused the resume for this folder: nothing else says the folder is what stops the restore.
       const previous = this.deps.isPickle(sessionId) ? this.missingFolder(this.deps.session(sessionId)) : undefined;
-      if (!previous) return false;
-      mkdirSync(previous, { recursive: true });
+      if (!previous) return undefined;
+      const firstCreated = mkdirSync(previous, { recursive: true });
       this.refusedFolders.delete(sessionId);
       this.deps.folderReady?.(previous);
-      logAgentd("working folder recovered", { sessionId, mode: "restore", changed: 1 });
-      await this.announceRecreated(sessionId, previous);
-      return true;
+      return {
+        announce: async () => {
+          logAgentd("working folder recovered", { sessionId, mode: "restore", changed: 1 });
+          await this.announceRecreated(sessionId, previous);
+        },
+        discard: () => {
+          this.deps.folderReady?.(fallbackProcessCwd(previous));
+          this.refusedFolders.set(sessionId, previous);
+          removeEmptyFolders(previous, firstCreated);
+        },
+      };
     });
   }
 

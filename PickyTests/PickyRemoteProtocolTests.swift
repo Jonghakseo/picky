@@ -50,7 +50,7 @@ struct PickyRemoteProtocolTests {
 
     @Test func everyHubExampleRoundTripsToTheSameJSON() throws {
         let urls = try fixtureURLs(in: "contracts/remote/hub/hub-to-gateway")
-        #expect(urls.count >= 11)
+        #expect(urls.count >= 13)
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()
         for url in urls {
             let original = try Data(contentsOf: url)

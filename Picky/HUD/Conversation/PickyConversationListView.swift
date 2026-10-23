@@ -782,8 +782,9 @@ struct PickyConversationListView: View {
     var visibleOptimisticMessages: [PickyComposerOptimisticMessage] {
         // Nearly always empty; skip the journal walk on every other render.
         guard !optimisticMessages.isEmpty else { return [] }
+        // Follow-ups queued behind a running turn wait in the composer's scheduled panel.
         return PickyComposerOptimisticMessageVisibility.visible(
-            optimisticMessages,
+            optimisticMessages.filter { $0.placement == .thread },
             committedUserMessages: PickyComposerMessageContext(messages: orderedMessages).submittedUserMessages,
             queuedInputs: session.queuedSteers + session.queuedFollowUps
         )

@@ -43,6 +43,32 @@ struct PickyScheduledMessagesPresentationTests {
         #expect(presentation.nextGroupTitle == L10n.t("hud.scheduled.group.afterCurrentReply"))
     }
 
+    /// ⌥↩ during a turn: the send appears where it will wait, never in the thread first.
+    @Test func followUpSentDuringATurnWaitsInThePanelUntilQueued() {
+        typealias Placement = PickyComposerOptimisticMessage.Placement
+        #expect(Placement.forSend(kind: .followUp, status: .running, hasAnyMessage: true) == .scheduledFollowUp)
+        #expect(Placement.forSend(kind: .followUp, status: .waiting_for_input, hasAnyMessage: true) == .scheduledFollowUp)
+        // These run at once, so the send belongs in the thread.
+        #expect(Placement.forSend(kind: .followUp, status: .waiting_for_input, hasAnyMessage: false) == .thread)
+        #expect(Placement.forSend(kind: .followUp, status: .completed, hasAnyMessage: true) == .thread)
+        #expect(Placement.forSend(kind: .steer, status: .running, hasAnyMessage: true) == .thread)
+
+        let pending = PickyComposerOptimisticMessage(
+            id: UUID(), text: "then run the tests", createdAt: now, placement: .scheduledFollowUp
+        )
+        let presentation = PickyScheduledMessagesPresentation(
+            followUps: [followUp("share the PR", id: "f1")],
+            pendingFollowUps: [pending],
+            scheduledMessages: [],
+            now: now
+        )
+
+        #expect(presentation.groups.count == 1)
+        #expect(presentation.groups[0].rows.map(\.text) == ["share the PR", "then run the tests"])
+        // agentd has not given it an id yet, so no per-item command can address it.
+        #expect(presentation.groups[0].rows.map(\.isActionable) == [true, false])
+    }
+
     @Test func timedMessagesDueInTheSameMinuteShareOneGroup() {
         let presentation = PickyScheduledMessagesPresentation(
             followUps: [],

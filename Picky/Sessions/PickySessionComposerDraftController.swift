@@ -83,9 +83,32 @@ enum PickyQueuedInputDraftPolicy {
 
 /// A composer message shown in the thread before agentd has journaled it.
 struct PickyComposerOptimisticMessage: Equatable, Identifiable {
+    /// Where the send will land. A follow-up sent during a turn waits in the
+    /// scheduled panel, so its placeholder goes there too; showing it in the
+    /// thread first made it jump to the panel once agentd queued it.
+    enum Placement: Equatable {
+        case thread
+        case scheduledFollowUp
+
+        static func forSend(
+            kind: PickyConversationComposerSubmitKind,
+            status: PickySessionStatus,
+            hasAnyMessage: Bool
+        ) -> Self {
+            guard kind == .followUp else { return .thread }
+            switch status {
+            case .running, .queued: return .scheduledFollowUp
+            // A fresh Pickle waits with no messages and runs the first send at once.
+            case .waiting_for_input: return hasAnyMessage ? .scheduledFollowUp : .thread
+            case .completed, .blocked, .cancelled, .failed: return .thread
+            }
+        }
+    }
+
     let id: UUID
     let text: String
     let createdAt: Date
+    var placement: Placement = .thread
     var isAccepted = false
 }
 
@@ -278,8 +301,12 @@ final class PickySessionComposerDraftController {
     }
 
     @discardableResult
-    func showOptimisticMessage(text: String, sessionID: String) -> UUID {
-        let message = PickyComposerOptimisticMessage(id: UUID(), text: text, createdAt: now())
+    func showOptimisticMessage(
+        text: String,
+        sessionID: String,
+        placement: PickyComposerOptimisticMessage.Placement = .thread
+    ) -> UUID {
+        let message = PickyComposerOptimisticMessage(id: UUID(), text: text, createdAt: now(), placement: placement)
         optimisticMessagesBySessionID[sessionID, default: []].append(message)
         return message.id
     }

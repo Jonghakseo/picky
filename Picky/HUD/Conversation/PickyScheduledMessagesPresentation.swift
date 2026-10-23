@@ -50,29 +50,42 @@ struct PickyScheduledMessagesPresentation: Equatable {
 
     /// Follow-ups keep queue order; timed messages are grouped by the minute
     /// they are due so "send both of these in 5 minutes" reads as one block.
+    /// `pendingFollowUps` are follow-ups just sent from the composer that agentd
+    /// has not queued yet. They list after the queue and take no per-item action.
     init(
         followUps: [PickyQueueItem],
+        pendingFollowUps: [PickyComposerOptimisticMessage] = [],
         scheduledMessages: [PickyScheduledMessage],
         now: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = LocaleManager.nonisolatedEffectiveLocale
     ) {
         var groups: [PickyScheduledMessageGroup] = []
-        if !followUps.isEmpty {
+        if !followUps.isEmpty || !pendingFollowUps.isEmpty {
+            let queuedRows = followUps.enumerated().map { index, item in
+                PickyScheduledMessageRow(
+                    id: item.id ?? "follow-up-\(index)",
+                    kind: .followUp,
+                    text: item.userFacingText,
+                    dueAt: nil,
+                    isActionable: item.id != nil
+                )
+            }
+            let pendingRows = pendingFollowUps.map {
+                PickyScheduledMessageRow(
+                    id: "optimistic-\($0.id.uuidString)",
+                    kind: .followUp,
+                    text: $0.text,
+                    dueAt: nil,
+                    isActionable: false
+                )
+            }
             groups.append(
                 PickyScheduledMessageGroup(
                     id: "follow-up",
                     title: L10n.t("hud.scheduled.group.afterCurrentReply"),
                     detail: nil,
-                    rows: followUps.enumerated().map { index, item in
-                        PickyScheduledMessageRow(
-                            id: item.id ?? "follow-up-\(index)",
-                            kind: .followUp,
-                            text: item.userFacingText,
-                            dueAt: nil,
-                            isActionable: item.id != nil
-                        )
-                    }
+                    rows: queuedRows + pendingRows
                 )
             )
         }

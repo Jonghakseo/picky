@@ -58,7 +58,9 @@ final class PickyRemoteAccessController: ObservableObject {
     @Published private(set) var devices: [PickyRemoteDevice] = []
     @Published private(set) var pairing: PairingPhase = .idle
     @Published private(set) var tailscaleStatus: PickyTailscaleStatus?
-    @Published private(set) var isTailscaleInstalled: Bool
+    @Published private(set) var tailscaleSetup: PickyTailscaleSetupState
+    /// There is a Tailscale app to open for signing in. A CLI-only install has none.
+    @Published private(set) var canOpenTailscaleApp = false
     @Published private(set) var isTailscaleBusy = false
     @Published private(set) var tailscaleError: String?
     @Published private(set) var dictation: PickyRemoteDictationReadiness = .unavailable
@@ -129,7 +131,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.macName = macName
         self.tokenFactory = tokenFactory
         self.openURL = openURL
-        self.isTailscaleInstalled = tailscale.isInstalled
+        self.tailscaleSetup = PickyTailscaleSetupState.resolve(isInstalled: tailscale.isInstalled, status: nil)
         wire()
     }
 
@@ -138,7 +140,12 @@ final class PickyRemoteAccessController: ObservableObject {
     /// The https origin the phone opens. `nil` while the entrance is not usable
     /// yet, which is what disables pairing.
     var publicURL: String? {
-        settings.publicURL(tailscaleHostname: tailscaleStatus?.magicDNSName, quickTunnelURL: quickTunnelState.url)
+        // A signed-out node can still report its old MagicDNS name, which no
+        // phone can open.
+        settings.publicURL(
+            tailscaleHostname: tailscaleSetup == .connected ? tailscaleStatus?.magicDNSName : nil,
+            quickTunnelURL: quickTunnelState.url
+        )
     }
 
     /// The entrance is still producing its address, so "no address" is a wait,
@@ -179,6 +186,9 @@ final class PickyRemoteAccessController: ObservableObject {
         let previous = settings
         settings = updated
         defer { reconcileQuickTunnel() }
+        if updated.entrance == .tailscale, previous.entrance != .tailscale {
+            Task { await refreshTailscaleStatus() }
+        }
         if updated.enabled != previous.enabled || updated.port != previous.port {
             guard updated.enabled else {
                 stopGateway()
@@ -434,10 +444,13 @@ final class PickyRemoteAccessController: ObservableObject {
 
     // MARK: - Tailscale
 
+    /// Looks for the CLI again before asking it anything, so a Tailscale
+    /// installed after launch shows up here without restarting Picky.
     func refreshTailscaleStatus() async {
-        isTailscaleInstalled = tailscale.isInstalled
-        guard isTailscaleInstalled else {
+        guard tailscale.isInstalled else {
             tailscaleStatus = nil
+            tailscaleError = nil
+            tailscaleSetup = .notInstalled
             return
         }
         do {
@@ -447,7 +460,35 @@ final class PickyRemoteAccessController: ObservableObject {
             tailscaleStatus = nil
             tailscaleError = error.localizedDescription
         }
+        tailscaleSetup = PickyTailscaleSetupState.resolve(isInstalled: true, status: tailscaleStatus)
+        canOpenTailscaleApp = tailscale.appURL != nil
         sendConfig()
+    }
+
+    /// The settings page calls this when it appears and whenever Picky becomes
+    /// active again, which is when someone comes back from installing or
+    /// signing in. A running tunnel is left alone: restarting it would change
+    /// the phone's address.
+    func recheckEntranceTools() {
+        switch settings.entrance {
+        case .tailscale:
+            Task { await refreshTailscaleStatus() }
+        case .cloudflare:
+            if quickTunnelState == .notInstalled { restartQuickTunnel() }
+        case .localOnly:
+            break
+        }
+    }
+
+    /// Picky never installs Tailscale itself: the app asks for a system
+    /// extension and a sign-in that only the user can approve.
+    func openTailscaleDownload() {
+        openURL(PickyTailscaleCLI.downloadURL)
+    }
+
+    func openTailscaleApp() {
+        guard let url = tailscale.appURL else { return }
+        openURL(url)
     }
 
     /// Runs `tailscale serve` only from a button press, never implicitly.

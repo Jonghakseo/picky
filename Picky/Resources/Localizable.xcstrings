@@ -30541,13 +30541,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Tailscale command wasn't found on this Mac. Install it, sign in, then check again."
+            "value": "Tailscale wasn't found on this Mac. Install it, sign in, and come back to Picky."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에서 Tailscale 명령을 찾지 못했어요. 설치하고 로그인한 뒤 다시 확인해 주세요."
+            "value": "이 Mac에서 Tailscale을 찾지 못했어요. 설치하고 로그인한 뒤 Picky로 돌아오세요."
           }
         }
       }
@@ -44833,6 +44833,73 @@
         }
       },
       "comment": "Shortest label of the snooze button when the dock is too narrow for 'Snooze 5 min'."
+    },
+    "settings.remote.tailscale.install": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Tailscale"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale 다운로드"
+          }
+        }
+      },
+      "comment": "Button. Opens the Tailscale download page in the browser."
+    },
+    "settings.remote.tailscale.notConnected.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale is off or signed out. Open Tailscale and connect."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale이 꺼져 있거나 로그인되지 않았어요. Tailscale을 열어 연결해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.tailscale.notConnected.cli.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale is off or signed out. Run tailscale up in Terminal."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale이 꺼져 있거나 로그인되지 않았어요. 터미널에서 tailscale up을 실행해 주세요."
+          }
+        }
+      },
+      "comment": "Shown when Tailscale is installed as a command-line tool only, with no app to open."
+    },
+    "settings.remote.tailscale.openApp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Tailscale"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale 열기"
+          }
+        }
+      },
+      "comment": "Button. Launches the Tailscale app so the user can sign in or connect."
     }
   },
   "version": "1.0"

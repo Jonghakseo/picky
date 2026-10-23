@@ -410,7 +410,8 @@ struct PickyRemoteAccessControllerTests {
     private func make(
         _ harness: Harness,
         settings: PickyRemoteAccessSettings = PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareURL: "https://picky.example.com"),
-        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName
+        mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
+        tailscale: PickyTailscaleService = PickyTailscaleService(executableURL: nil)
     ) -> PickyRemoteAccessController {
         PickyRemoteAccessController(
             settings: settings,
@@ -425,7 +426,7 @@ struct PickyRemoteAccessControllerTests {
             ),
             dictationReadiness: { harness.readiness },
             mainAgentDisplayName: mainAgentDisplayName,
-            tailscale: PickyTailscaleService(executableURL: nil),
+            tailscale: tailscale,
             quickTunnel: harness.quickTunnel,
             quickTunnelAddressMemory: PickyQuickTunnelAddressMemory(
                 load: { harness.rememberedQuickTunnelURL },
@@ -437,6 +438,52 @@ struct PickyRemoteAccessControllerTests {
             tokenFactory: { "test-token" },
             openURL: { harness.openedURLs.append($0) }
         )
+    }
+
+    /// The reported bug: Tailscale installed while Picky was running stayed
+    /// "not found" until a restart. Each step must lead to the next action:
+    /// download, then open the app to sign in, then an address phones can use.
+    @Test func tailscaleInstalledAfterLaunchIsFoundAndNeedsSignInBeforeItGivesAnAddress() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyTailscale-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stateFile = root.appendingPathComponent("state")
+        let script = root.appendingPathComponent("tailscale")
+        try """
+        #!/bin/sh
+        if [ "$1" = "status" ]; then
+          printf '{"BackendState":"%s","Self":{"DNSName":"mac.tailnet-1234.ts.net."}}' "$(cat '\(stateFile.path)')"
+        else
+          echo '{}'
+        fi
+        """.write(to: script, atomically: true, encoding: .utf8)
+        chmod(script.path, 0o755)
+        let app = URL(fileURLWithPath: "/Applications/Tailscale.app")
+
+        var installed: URL?
+        let harness = Harness()
+        let controller = make(
+            harness,
+            settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale),
+            tailscale: PickyTailscaleService(locateExecutable: { installed }, locateApp: { installed == nil ? nil : app })
+        )
+        #expect(controller.tailscaleSetup == .notInstalled)
+        controller.openTailscaleDownload()
+        #expect(harness.openedURLs == [PickyTailscaleCLI.downloadURL])
+
+        installed = script
+        try "NeedsLogin".write(to: stateFile, atomically: true, encoding: .utf8)
+        await controller.refreshTailscaleStatus()
+        #expect(controller.tailscaleSetup == .notConnected)
+        #expect(controller.publicURL == nil)
+        #expect(controller.canOpenTailscaleApp)
+        controller.openTailscaleApp()
+        #expect(harness.openedURLs.last == app)
+
+        try "Running".write(to: stateFile, atomically: true, encoding: .utf8)
+        await controller.refreshTailscaleStatus()
+        #expect(controller.tailscaleSetup == .connected)
+        #expect(controller.publicURL == "https://mac.tailnet-1234.ts.net")
     }
 
     /// "Open in browser" opens exactly the link the gateway issued for it, and

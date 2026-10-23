@@ -25,7 +25,7 @@ export interface RestoreRecreation {
   /** The restore worked: records the system message and arms the agent's notice. */
   announce(): Promise<void>;
   /** The restore failed: removes what the recreation made while it is still empty, and puts the process back where it stood. */
-  discard(): void;
+  discard(): Promise<void>;
 }
 
 /** Removes `leaf` and the parents the recreation made (down to `first`), stopping at the first folder that is not empty. */
@@ -136,7 +136,8 @@ export class WorkingDirectoryRecovery {
   /**
    * An explicit restore of an archived Pickle whose runtime must start again (it carries a release approval): the runtime cannot
    * attach without its folder, so the folder is recreated empty exactly as the recovery's recreate does. Nothing is announced yet:
-   * the caller announces once the fresh runtime passed its checks, or discards the folder when the restore fails after all.
+   * the caller announces once the fresh runtime passed its checks, or discards the folder when the restore fails after all, both
+   * in the session's recovery queue so neither interleaves with a recovery the user started meanwhile.
    * Nothing when the runtime did not refuse the folder. Views, warm hints, and follow-ups never come here; they refuse or offer recovery instead.
    */
   async recreateForRestore(sessionId: string): Promise<RestoreRecreation | undefined> {
@@ -148,15 +149,15 @@ export class WorkingDirectoryRecovery {
       this.refusedFolders.delete(sessionId);
       this.deps.folderReady?.(previous);
       return {
-        announce: async () => {
+        announce: () => this.recoveries.run(sessionId, async () => {
           logAgentd("working folder recovered", { sessionId, mode: "restore", changed: 1 });
           await this.announceRecreated(sessionId, previous);
-        },
-        discard: () => {
+        }),
+        discard: () => this.recoveries.run(sessionId, async () => {
           this.deps.folderReady?.(fallbackProcessCwd(previous));
           this.refusedFolders.set(sessionId, previous);
           removeEmptyFolders(previous, firstCreated);
-        },
+        }),
       };
     });
   }

@@ -497,7 +497,9 @@ final class PickySessionListViewModel: ObservableObject {
             lastError = nil
         } catch {
             // Both callers (conversation menu, runtime recovery banner) are HUD controls.
-            reportActionFailure(.duplicate, error: error)
+            // A source whose folder is gone gets the title the composer shows for the same refusal, not the daemon's English message.
+            let missingFolder = PickyComposerSendFailurePolicy.recovery(for: error) != nil
+            reportActionFailure(.duplicate, reason: missingFolder ? L10n.t("hud.workingFolder.missing.title") : error.localizedDescription)
             throw error
         }
     }
@@ -982,8 +984,12 @@ final class PickySessionListViewModel: ObservableObject {
     /// Records a failed HUD-started action for the error toast. Keep `lastError`
     /// in sync for diagnostics and existing readers.
     func reportActionFailure(_ action: PickySessionFailedAction, error: Error) {
-        lastError = error.localizedDescription
-        actionFailures.send(PickySessionActionFailure(action: action, reason: error.localizedDescription))
+        reportActionFailure(action, reason: error.localizedDescription)
+    }
+
+    func reportActionFailure(_ action: PickySessionFailedAction, reason: String) {
+        lastError = reason
+        actionFailures.send(PickySessionActionFailure(action: action, reason: reason))
     }
 
     /// Continues a request that Pi accepted before a runtime/provider failure.

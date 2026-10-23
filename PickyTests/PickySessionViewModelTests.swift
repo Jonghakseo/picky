@@ -597,6 +597,20 @@ struct PickySessionViewModelTests {
         #expect(failures.map(\.action) == [.duplicate])
     }
 
+    @Test func duplicateOfAPickleWhoseFolderIsGoneShowsTheComposersLocalizedTitle() async throws {
+        let client = FakePickyAgentClient()
+        client.sendAwaitingErrorResult = PickyErrorEvent(code: "workingDirectoryMissing", message: "Working folder does not exist: /work/deleted", commandId: nil)
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        var failures: [PickySessionActionFailure] = []
+        let subscription = viewModel.actionFailures.sink { failures.append($0) }
+        defer { subscription.cancel() }
+
+        await #expect(throws: PickyCommandRejection.self) { try await viewModel.duplicate(sessionID: "pickle-source") }
+
+        #expect(failures.map(\.action) == [.duplicate])
+        #expect(failures.first?.reason == L10n.t("hud.workingFolder.missing.title"))
+    }
+
     @MainActor @Test func eventSequenceKeepsWaitingAlertButNeverEmitsCompletedBanner() {
         let notifications = PickyNoopNotificationCenter()
         let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(

@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   PICKY_CLI_CONTEXT_ENV_VAR,
   PI_SESSION_ID_ENV_VAR,
@@ -18,6 +21,15 @@ import {
 } from "./picky-cli-context.js";
 
 const run = promisify(execFile);
+
+/**
+ * The patched commands still run `picky ...`, so the shell finds this stand-in, which does nothing, before any `picky` on
+ * the PATH. The installed CLI would reach the running app's Host with this file's fake caller, as it did on every run.
+ */
+const cliStandInDir = mkdtempSync(join(tmpdir(), "picky-cli-stand-in-"));
+writeFileSync(join(cliStandInDir, "picky"), "#!/bin/sh\nexit 0\n");
+chmodSync(join(cliStandInDir, "picky"), 0o755);
+afterAll(() => rmSync(cliStandInDir, { recursive: true, force: true }));
 
 type ToolCallHandler = (event: { toolName: string; toolCallId: string; parentToolCallId?: string; input: Record<string, unknown> }, ctx: unknown) => void;
 type ShutdownHandler = (event: { type: "session_shutdown"; reason: "quit" | "reload" | "new" | "resume" | "fork" }, ctx: unknown) => void;
@@ -60,7 +72,7 @@ function errorCode(check: () => void): string {
 /** Runs the patched command in a real shell and reports what the CLI would have seen. */
 async function readContextFromShell(command: string, piSessionId: string): Promise<PickyCliCallerContext | undefined> {
   const probe = `${command}\nprintf '%s' "$${PICKY_CLI_CONTEXT_ENV_VAR}"`;
-  const { stdout } = await run("/bin/sh", ["-c", probe], { env: { PATH: process.env.PATH ?? "", [PI_SESSION_ID_ENV_VAR]: piSessionId } });
+  const { stdout } = await run("/bin/sh", ["-c", probe], { env: { PATH: `${cliStandInDir}:${process.env.PATH ?? ""}`, [PI_SESSION_ID_ENV_VAR]: piSessionId } });
   return readPickyCliCallerContext({ [PICKY_CLI_CONTEXT_ENV_VAR]: stdout, [PI_SESSION_ID_ENV_VAR]: piSessionId });
 }
 

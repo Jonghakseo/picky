@@ -4729,7 +4729,9 @@ describe("SessionSupervisor", () => {
     expect(supervisor.list().map((session) => session.id)).toEqual(["earlier-run"]);
     expect(supervisor.get("live")).toBeUndefined();
     expect(await Promise.all([...files, flatLeftover].map((path) => readFile(path, "utf8")))).toEqual(before);
-    expect((await readdir(join(dir, "sessions"))).sort()).toEqual(["earlier-run.json", "live", "live-archived", "live-pair", "live-pair.json"]);
+    // `earlier-run` is a legacy flat Pickle no child owns, so the migration moved it into its child home: the flat file is gone and the primary still lists it.
+    expect((await readdir(join(dir, "sessions"))).sort()).toEqual(["earlier-run", "live", "live-archived", "live-pair", "live-pair.json"]);
+    expect(existsSync(join(dir, "sessions", "earlier-run", "earlier-run.json"))).toBe(true);
     expect(existsSync(join(dir, "backups"))).toBe(false);
   });
 

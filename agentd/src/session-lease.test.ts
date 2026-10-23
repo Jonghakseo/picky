@@ -268,10 +268,12 @@ describe("the primary never runs a child session", () => {
     expect(runtime.resumeCalls).toEqual([]);
   });
 
-  it("still runs a session that has no child home itself", async () => {
+  it("still runs a session that has no child home itself, in a primary no Host started", async () => {
     const root = await tmpRoot();
     await new SessionStore(root).save(makeSession({ id: "flat-1", status: "blocked" }));
-    const { supervisor, runtime } = await startPrimary(root);
+    const runtime = new RecordingRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(root), { purgeStaleArchivedSessions: false });
+    await supervisor.load();
     expect(supervisor.runsInChild("flat-1")).toBe(false);
     await supervisor.followUp("flat-1", "continue");
     expect(runtime.resumeCalls).toEqual([{ sessionFilePath: "/tmp/child.jsonl", sessionId: "flat-1" }]);
@@ -343,7 +345,8 @@ describe("lendSessionLease", () => {
 
   it("refuses a session that is not a child session, and a primary the Host did not start", async () => {
     const root = await tmpRoot();
-    await new SessionStore(root).save(makeSession({ id: "flat-1" }));
+    // Not a Pickle (no marker log), so the Host-started primary's migration leaves it flat.
+    await new SessionStore(root).save(makeSession({ id: "flat-1", logs: ["pi session: /tmp/flat.jsonl"] }));
     const { supervisor } = await startPrimary(root);
     await expect(supervisor.lendSessionLease("flat-1")).rejects.toThrow(/not a child session/);
 
@@ -592,7 +595,7 @@ describe("returnSessionLease", () => {
 
   it("is idempotent, and does nothing for a session that is not a child session", async () => {
     const root = await tmpRoot();
-    await new SessionStore(root).save(makeSession({ id: "flat-1", title: "Flat" }));
+    await new SessionStore(root).save(makeSession({ id: "flat-1", title: "Flat", logs: ["pi session: /tmp/flat.jsonl"] }));
     await childWrites(root, makeSession());
     const { supervisor } = await startPrimary(root);
 

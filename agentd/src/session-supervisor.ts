@@ -22,6 +22,7 @@ import { SessionCommandCatalog } from "./application/session-command-catalog.js"
 import { parkUnrestorableSession } from "./application/session-restore-failure.js";
 import type { ExternalPickleCompletionRequest } from "./application/pickle-completion-coordinator.js";
 import type { ReloadPluginsSummary, SessionSupervisorOptions } from "./application/session-supervisor-options.js";
+import { migrateFlatPickles } from "./application/flat-pickle-migration.js";
 import { reloadPiAuthenticationOnHandles } from "./application/pi-authentication-reload.js";
 import { reloadPluginsWithoutInterruption } from "./application/plugin-reload.js";
 import { RuntimeEventHandler } from "./application/runtime-event-handler.js";
@@ -345,6 +346,7 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async load(): Promise<void> {
+    await migrateFlatPickles(this.store.appSupportDir, this.options);
     await this.mainAgent.load(); await this.store.consolidateFlatCopies({ skipSessionIds: this.options.liveChildSessionIds }); // before loadAll, so one copy per session is read; a live child owns its files (the Host restarted this primary and kept it), so neither step touches them
     const persisted = await this.store.loadAll({ skipSessionIds: this.options.liveChildSessionIds });
     // Load first: it may quarantine a new bad file, which this then leaves alone for 30 days.

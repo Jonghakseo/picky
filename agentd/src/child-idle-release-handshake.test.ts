@@ -2,7 +2,7 @@
  * A Pickle child asks its holder (the Host's link) whether it may release itself, and an approval is also the commit. A composed child
  * daemon (mock runtime with async tracking, real server, real supervisor) with a WebSocket standing in for the Host, on short thresholds.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,28 +49,35 @@ class Peer {
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-async function childDaemon(thresholdMs = 60) {
+/**
+ * A child daemon with a freshly created, empty Pickle. The mock keeps a stand-in Pi session file for it, as Pi does, so it is one that can be
+ * resumed; `piSessionFile: false` leaves it without one.
+ */
+async function childDaemon(thresholdMs = 60, options: { piSessionFile?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "picky-idle-handshake-"));
+  const workDir = join(dir, "work");
+  mkdirSync(workDir);
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const config: AgentdConfig = {
-    mode: "child", port: 0, token: TOKEN, appSupportDir: dir, defaultCwd: dir, mainAgentCwd: dir, mainAgentThinkingLevel: "medium",
-    useMockRuntime: true, mockAsyncTracking: true, sessionId: SESSION, sessionCwd: dir,
+    mode: "child", port: 0, token: TOKEN, appSupportDir: dir, defaultCwd: workDir, mainAgentCwd: workDir, mainAgentThinkingLevel: "medium",
+    useMockRuntime: true, mockAsyncTracking: true, mockPiSessionFiles: options.piSessionFile !== false, sessionId: SESSION, sessionCwd: workDir,
     childIdleReleaseMs: thresholdMs, childViewIdleReleaseMs: thresholdMs,
   };
-  const services = composeAgentdServices(config, { stabilizeCwd: () => ({ ok: true, cwd: dir }) });
+  const services = composeAgentdServices(config, { stabilizeCwd: () => ({ ok: true, cwd: workDir }) });
   const exits: boolean[] = [];
   services.onRuntimeReleaseReplied((committed) => { exits.push(committed); });
   await services.supervisor.load();
   const port = await services.server.start();
   cleanups.push(async () => { services.childIdle?.stop(); await services.server.stop(); await services.supervisor.drainWrites(3_000); });
-  const context: PickyContextPacket = { id: "context", source: "text", capturedAt: new Date().toISOString(), cwd: dir, screenshots: [], inkMarks: [], warnings: [] };
+  const context: PickyContextPacket = { id: "context", source: "text", capturedAt: new Date().toISOString(), cwd: workDir, screenshots: [], inkMarks: [], warnings: [] };
   await services.supervisor.createEmptyPickleSession(context);
+  if (options.piSessionFile !== false) await vi_waitFor(() => services.supervisor.get(SESSION)?.piSessionFilePath !== undefined);
   const host = await Peer.open(port);
   cleanups.push(() => host.ws.close());
   host.send({ type: "registerAppCapabilities", capabilities: ["pickleIdleRelease"], profile: "core" });
   await host.waitFor((frame) => frame.type === "ack");
   services.childIdle!.start();
-  return { services, exits, host, port };
+  return { services, exits, host, port, dir, workDir };
 }
 
 describe("a child daemon's idle release handshake", () => {
@@ -143,6 +150,57 @@ describe("a child daemon's idle release handshake", () => {
     expect(reply).toMatchObject({ type: "error", message: expect.stringContaining("Unknown idle release request") });
     expect(exits).toEqual([]);
     expect(services.supervisor.asyncControls.releaseCommitted(SESSION)).toBe(false);
+  });
+});
+
+describe("a Pickle that stays up, through the real session and disk", () => {
+  const quietFor = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("does not ask while its Pi session file is gone, and asks once it is back", async () => {
+    const { services, host } = await childDaemon(500);
+    const file = services.supervisor.get(SESSION)!.piSessionFilePath!;
+    rmSync(file);
+
+    await quietFor(1_600);
+    expect(host.requests()).toEqual([]);
+
+    writeFileSync(file, "");
+    await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 3_000);
+  });
+
+  it("does not ask while its working folder is gone, and asks once it is back", async () => {
+    const { host, workDir } = await childDaemon(500);
+    rmSync(workDir, { recursive: true });
+
+    await quietFor(1_600);
+    expect(host.requests()).toEqual([]);
+
+    mkdirSync(workDir);
+    await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 3_000);
+  });
+
+  it("does not ask for a Pickle that never had a Pi session file", async () => {
+    const { host } = await childDaemon(200, { piSessionFile: false });
+    await quietFor(1_000);
+    expect(host.requests()).toEqual([]);
+  });
+
+  it("does not ask while a scheduled message is pending in the delayed-action store, and asks once it is gone", async () => {
+    const storeDir = mkdtempSync(join(tmpdir(), "picky-idle-delayed-"));
+    const previous = process.env.PI_DELAYED_ACTION_DIR;
+    process.env.PI_DELAYED_ACTION_DIR = storeDir;
+    cleanups.push(() => { if (previous === undefined) delete process.env.PI_DELAYED_ACTION_DIR; else process.env.PI_DELAYED_ACTION_DIR = previous; rmSync(storeDir, { recursive: true, force: true }); });
+    const { services, host } = await childDaemon(700);
+
+    // The extension persists the schedule under the Pi session id; the daemon projects it into the session by watching the folder.
+    const storeFile = join(storeDir, "mock-1.json");
+    writeFileSync(storeFile, JSON.stringify({ version: 1, sessionId: "mock-1", tasks: [{ id: "delay-1", prompt: "check the deploy", createdAt: Date.now(), dueAt: Date.now() + 3_600_000 }] }));
+    await vi_waitFor(() => (services.supervisor.get(SESSION)?.scheduledMessages?.length ?? 0) === 1);
+    await quietFor(1_800);
+    expect(host.requests()).toEqual([]);
+
+    rmSync(storeFile);
+    await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 4_000);
   });
 });
 

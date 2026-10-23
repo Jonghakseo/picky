@@ -39,7 +39,7 @@ import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-t
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 import { HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
-import { idleReleaseBlocker } from "./application/child-idle-eligibility.js";
+import { idleReleaseBlocker, piSessionFileExists, workingFolderExists } from "./application/child-idle-eligibility.js";
 
 /** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
 function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
@@ -71,6 +71,8 @@ export interface AgentdConfig {
   mockAsyncTracking?: boolean;
   /** Mock runtime only (`PICKY_AGENTD_MOCK_COMPLETE_TURNS=1`): every turn of every runtime, the main agent's too, ends `completed` shortly after it starts. */
   mockCompleteTurns?: boolean;
+  /** Mock runtime only (`PICKY_AGENTD_MOCK_PI_SESSION_FILES=1`): every Pickle's runtime keeps a stand-in Pi session file under the support folder, as Pi does. */
+  mockPiSessionFiles?: boolean;
   asyncTaskRollout?: "on" | "drain";
   /** Auto-delete archived Pickles past the retention window on load. Off only when the app sends "0". */
   purgeStaleArchivedSessions?: boolean;
@@ -154,6 +156,7 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     useMockRuntime: env.PICKY_AGENTD_RUNTIME === "mock",
     mockAsyncTracking: env.PICKY_AGENTD_MOCK_ASYNC_TRACKING === "1",
     mockCompleteTurns: env.PICKY_AGENTD_MOCK_COMPLETE_TURNS === "1",
+    mockPiSessionFiles: env.PICKY_AGENTD_MOCK_PI_SESSION_FILES === "1",
     asyncTaskRollout: parseAsyncTaskRollout(env.PICKY_ASYNC_TASK_ROLLOUT),
     purgeStaleArchivedSessions: env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE !== "0",
     sessionId,
@@ -322,7 +325,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     mainAgentDisplayName: config.mainAgentDisplayName,
     sessionIdFactory,
     childSessionId: ownChildSessionId(config),
-    onRuntimeEvent: (_sessionId, event) => childIdleRef.current?.noteRuntimeEvent(event),
+    onRuntimeEvent: (eventSessionId, event) => { if (eventSessionId === config.sessionId) childIdleRef.current?.noteRuntimeEvent(event); },
     purgeStaleArchivedSessions: purgesArchivedSessionsAtStartup(config),
     liveChildSessionIds: config.liveChildSessionIds,
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
@@ -419,6 +422,8 @@ function createChildIdleRelease(config: AgentdConfig, supervisor: SessionSupervi
       terminalTailEnabled: () => supervisor.hasTerminalTail(sessionId),
       completionForwardInFlight: () => idle.completionForwardInFlight(),
       reloadInFlight: () => server().reloadInFlight(),
+      piSessionFileExists: () => piSessionFileExists(supervisor.get(sessionId)),
+      workingFolderExists: () => workingFolderExists(supervisor.get(sessionId)),
     }),
     requestRelease: (request) => server().requestPickleIdleRelease(request),
     commitRelease: () => supervisor.commitIdleRuntimeRelease(sessionId),
@@ -536,7 +541,10 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides):
   if (overrides.runtimeFactory) return { runtime: overrides.runtimeFactory(config), hostedAsync };
   if (config.useMockRuntime) {
     const tracked = config.mockAsyncTracking === true;
-    return { runtime: new MockRuntime({ trackAsyncWork: tracked, completeTurns: config.mockCompleteTurns === true }), hostedAsync: tracked };
+    return {
+      runtime: new MockRuntime({ trackAsyncWork: tracked, completeTurns: config.mockCompleteTurns === true, ...(config.mockPiSessionFiles ? { piSessionFileDir: join(config.appSupportDir, "mock-pi-sessions") } : {}) }),
+      hostedAsync: tracked,
+    };
   }
   const createPiSdkRuntime = overrides.createPiSdkRuntime ?? ((options: PiSdkRuntimeOptions) => new PiSdkRuntime(options));
   return { runtime: createPiSdkRuntime({

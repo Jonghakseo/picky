@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { BuiltPrompt } from "../prompt-builder.js";
@@ -13,6 +15,11 @@ export interface MockRuntimeOptions {
   trackAsyncWork?: boolean;
   /** Every follow-up (and a created Pickle's first prompt) ends its turn with a `completed` status shortly after it, so a process test sees a Pickle finish. */
   completeTurns?: boolean;
+  /**
+   * Where each Pickle's runtime keeps a stand-in for the Pi session file. Pi writes one for every session and logs `pi session: <path>`, which
+   * is how a Pickle becomes one that can be resumed (an idle child only releases itself then). The mock writes an empty file and logs the same line.
+   */
+  piSessionFileDir?: string;
 }
 
 export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
@@ -27,6 +34,16 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
     const bridge = new AsyncTaskHostBridge(createEventBus(), options.sessionId, options.asyncTaskHost, () => {});
     await bridge.bind(randomUUID(), []);
     return Object.assign(handle, { asyncTasks: bridge });
+  }
+
+  /** Writes the stand-in file and reports it the way the Pi runtime does: once the supervisor has subscribed, not before. */
+  private reportPiSessionFile(handle: MockRuntimeSession, options: RuntimeCreateOptions | undefined): void {
+    const dir = this.options.piSessionFileDir;
+    if (!dir || !options?.sessionId) return;
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `${options.sessionId}.jsonl`);
+    writeFileSync(path, "", { flag: "a" });
+    handle.reportOnFirstSubscription({ type: "log", line: `pi session: ${path}` });
   }
 
   async complete(input: { system: string; prompt: string; maxTokens?: number }): Promise<string> {
@@ -47,6 +64,7 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
   async create(prompt: BuiltPrompt, options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
     handle.appendMockTurn(prompt.text, `Mock response to: ${prompt.text}`);
+    this.reportPiSessionFile(handle, options);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: `mock runtime accepted prompt (${prompt.text.length} chars)` });
       handle.emit({ type: "status", status: "running", summary: "Mock session running" });
@@ -57,6 +75,7 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
 
   async prewarm(options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
+    this.reportPiSessionFile(handle, options);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: "mock runtime prewarmed" });
     });
@@ -100,6 +119,7 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
   isStreaming = false;
   isCompacting = false;
   private disposed = false;
+  private eventForFirstSubscription: RuntimeEvent | undefined;
 
   constructor(
     readonly id: string,
@@ -325,8 +345,16 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
     return branch.reverse();
   }
 
+  /** An event for the listener that subscribes first, which a runtime that creates its handle before anyone listens cannot deliver at creation. */
+  reportOnFirstSubscription(event: RuntimeEvent): void {
+    this.eventForFirstSubscription = event;
+  }
+
   subscribe(listener: (event: RuntimeEvent) => void): () => void {
     this.listeners.add(listener);
+    const first = this.eventForFirstSubscription;
+    this.eventForFirstSubscription = undefined;
+    if (first) queueMicrotask(() => this.emit(first));
     return () => this.listeners.delete(listener);
   }
 

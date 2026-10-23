@@ -1239,6 +1239,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   }
 
   get hasPendingResourceReload(): boolean { return this.resourceReload.pending; }
+  get hasPendingExtensionUi(): boolean { return this.uiBridge.hasPendingDialog; }
   setResourceReloadHost(host: RuntimeResourceReloadHost): void { this.resourceReload.setHost(host); }
   requestResourceReload(): Promise<RuntimeResourceReloadOutcome> { return this.resourceReload.request(); }
   settleResourceReload(): Promise<RuntimeResourceReloadOutcome> { return this.resourceReload.finishBeforeInput(); }

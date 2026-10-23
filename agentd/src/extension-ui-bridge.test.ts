@@ -32,6 +32,25 @@ describe("ExtensionUiBridge", () => {
     expect(methods).toEqual(["setStatus", "notify"]);
   });
 
+  it("reports a pending dialog from the moment it is asked until it is answered, queued ones included", async () => {
+    const bridge = new ExtensionUiBridge("session-pending");
+    const context = bridge.createContext();
+    expect(bridge.hasPendingDialog).toBe(false);
+
+    const requests: Array<{ id: string }> = [];
+    bridge.on("request", (request, waitsForInput) => { if (waitsForInput) requests.push(request); });
+    const first = context.confirm("First?", "first");
+    const second = context.confirm("Second?", "second");
+    expect(bridge.hasPendingDialog).toBe(true);
+
+    bridge.answer(requests[0].id, { confirmed: true });
+    await first;
+    expect(bridge.hasPendingDialog).toBe(true);
+    bridge.answer(requests[1].id, { confirmed: true });
+    await second;
+    expect(bridge.hasPendingDialog).toBe(false);
+  });
+
   it("maps cancelled confirm to false and cancelled input to undefined", async () => {
     const bridge = new ExtensionUiBridge("session-1");
     const context = bridge.createContext();

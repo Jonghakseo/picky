@@ -234,6 +234,9 @@ export class ExtensionUiBridge extends EventEmitter {
     return this.autocompleteProvider().applyCompletion(lines, cursorLine, cursorCol, item, prefix);
   }
 
+  /** A blocking dialog waits for an answer (shown, or queued behind the one that is). */
+  get hasPendingDialog(): boolean { return this.pending.size > 0; }
+
   /**
    * Resolve a pending extension UI dialog.
    *

@@ -103,8 +103,8 @@ struct PickyHUDAlarmCardView: View {
                 Text(verbatim: "+\(othersCount)")
                     .pickyFont(size: 10, weight: .semibold, design: .rounded)
                     .foregroundColor(DS.Colors.textSecondary)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
+                    .padding(.horizontal, PickyHUDNoticeMetrics.countBadgeHorizontalInset)
+                    .padding(.vertical, PickyHUDNoticeMetrics.countBadgeVerticalInset)
                     .background(Capsule(style: .continuous).fill(DS.Colors.surface3))
             }
         }

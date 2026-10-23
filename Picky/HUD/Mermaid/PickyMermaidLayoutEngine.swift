@@ -61,6 +61,7 @@ final class PickyMermaidLayoutEngine {
     /// layouts it considers too large; this bound keeps one oversized fence
     /// from stalling the main thread before it gets there.
     static let maxSourceLength = 20_000
+    private static let logPrefix = "🧾 Picky markdown —"
 
     private final class Entry {
         let layout: PickyMermaidLayout?
@@ -112,7 +113,8 @@ final class PickyMermaidLayoutEngine {
                       let rawCells = rawSpan["g"] as? [[Any]]
                 else { return nil }
                 let cells = rawCells.compactMap { pair -> PickyMermaidCell? in
-                    guard pair.count == 2, let text = pair[0] as? String, let width = pair[1] as? Int else { return nil }
+                    guard pair.count == 2, let text = pair[0] as? String, let width = pair[1] as? Int
+                    else { return nil }
                     return PickyMermaidCell(text: text, width: width)
                 }
                 spans.append(PickyMermaidSpan(role: PickyMermaidSpan.Role(rawValue: roleName) ?? .none, cells: cells))
@@ -133,11 +135,17 @@ final class PickyMermaidLayoutEngine {
               let script = try? String(contentsOf: bundleURL, encoding: .utf8),
               let context = JSContext()
         else {
-            PickyLog.notice(.markdown, prefix: "🧾 Picky markdown —", message: "mermaid engine unavailable; diagrams stay code blocks")
+            PickyLog.notice(
+                .markdown,
+                prefix: Self.logPrefix,
+                message: "mermaid engine unavailable; diagrams stay code blocks"
+            )
             return nil
         }
+        let prefix = Self.logPrefix
         context.exceptionHandler = { _, exception in
-            PickyLog.notice(.markdown, prefix: "🧾 Picky markdown —", message: "mermaid engine error: \(exception?.toString() ?? "unknown")")
+            let detail = exception?.toString() ?? "unknown"
+            PickyLog.notice(.markdown, prefix: prefix, message: "mermaid engine error: \(detail)")
         }
         context.evaluateScript(script, withSourceURL: bundleURL)
         let function = context.objectForKeyedSubscript("PickyMermaid")?.objectForKeyedSubscript("layout")

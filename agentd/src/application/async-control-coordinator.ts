@@ -6,6 +6,7 @@ import type { RuntimeSessionHandle } from "../runtime/types.js";
 import { sameAsyncOwner } from "../runtime/async-task-state.js";
 import { KeyedSerialQueue } from "../domain/keyed-serial-queue.js";
 import { hasQuiescentReleasedAsyncOwner } from "../domain/session-supervisor-projection-policy.js";
+import { retainAsyncControlRecords, retainedAsyncControlJournalLength } from "../domain/async-control-retention.js";
 import { logAgentd } from "../local-log.js";
 import { SessionInputUnavailableError } from "../domain/session-input-errors.js";
 import { workingDirectoryMissingError } from "./working-directory-recovery.js";
@@ -458,7 +459,8 @@ export class AsyncControlCoordinator {
       return this.result(command, "stale", "Async work changed; refresh control context");
     }
     if (command.type === "asyncTaskDetail") return this.detail(command);
-    if ((this.deps.read(command.sessionId).asyncControlJournal?.length ?? 0) >= 1024) throw new Error("Async operation journal capacity reached");
+    // Saving prunes finished entries, so only a journal that stays full after pruning is at capacity.
+    if (retainedAsyncControlJournalLength(this.deps.read(command.sessionId)) >= 1024) throw new Error("Async operation journal capacity reached");
     if (this.deps.read(command.sessionId).asyncControl?.releasePrepared && command.type !== "cancelRuntimeRelease") return this.result(command, "rejected", "Cancel prepared runtime release before another mutation");
     const operationId = randomUUID();
     await this.save(command, identity, this.result(command, "accepted", undefined, operationId));
@@ -506,12 +508,12 @@ export class AsyncControlCoordinator {
         result.outcome === "settled" && provesRecovery(command) && ["blocked_cleanup", "blocked_delivery"].includes(entry.outcome)
           ? { ...entry, outcome: "settled" as const, reason: `Reconciled by operation ${result.operationId}` } : entry),
         { requestId: command.requestId, operationId: result.operationId, outcome: result.outcome, controlGeneration, ...(result.reason ? { reason: result.reason } : {}) }];
-      return { ...session, ...(archived && command.type === "executeSessionArchive" ? { archived: true, archivedAt: new Date().toISOString(), asyncArchiveIntentId: command.archiveIntentId } : {}),
+      return retainAsyncControlRecords({ ...session, ...(archived && command.type === "executeSessionArchive" ? { archived: true, archivedAt: new Date().toISOString(), asyncArchiveIntentId: command.archiveIntentId } : {}),
         asyncControl: { ...control, controlGeneration, ...(quiescentArchive ? { admissionState: "closed" as const } : {}), operations, ...(releaseApproval ? { releasePrepared: releaseApproval } : {}),
           ...(command.type === "cancelRuntimeRelease" && result.outcome === "settled" ? { releasePrepared: undefined } : {}) },
         asyncControlJournal: [...(session.asyncControlJournal ?? []).filter((entry) => entry.result.requestId !== command.requestId).map((entry) =>
           result.outcome === "settled" && provesRecovery(command) && ["blocked_cleanup", "blocked_delivery"].includes(entry.result.outcome)
-            ? { ...entry, resolvedBy: result.operationId } : entry), { fingerprint, result: saved }] };
+            ? { ...entry, resolvedBy: result.operationId } : entry), { fingerprint, result: saved }] });
     });
     return committed.after.asyncControlJournal!.find((entry) => entry.result.requestId === command.requestId)!.result;
   }

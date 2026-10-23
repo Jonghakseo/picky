@@ -15,6 +15,7 @@ import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import type { PickyAgentSession } from "./protocol.js";
 import { RuntimeWorkingDirectoryMissingError } from "./domain/working-directory.js";
+import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
 
 const roots: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
@@ -955,4 +956,46 @@ it("surfaces a follow-up delivery failure on a settled async Pickle", async () =
 
   await vi.waitFor(() => expect(f.session().messages?.at(-1)).toMatchObject({ kind: "agent_error", errorMessage: "Follow-up failed: No API key for provider" }));
   expect(f.session().lastSummary).toBe("Follow-up failed: No API key for provider");
+});
+
+describe("a session's control journal stays bounded", () => {
+  type Fixture = Awaited<ReturnType<typeof fixture>>;
+  const filler = (f: Fixture, index: number): NonNullable<PickyAgentSession["asyncControlJournal"]>[number] => ({
+    fingerprint: "{}",
+    result: { type: "asyncTaskCommandResult", requestId: `old-${index}`, sessionId: "session-1", daemonInstanceId: "old-daemon", runtimeInstanceId: f.owner.runtimeInstanceId,
+      workRevision: 0, controlGeneration: 0, operationId: `old-op-${index}`, outcome: "settled" },
+  });
+  /** Puts `count` finished operations in front of whatever the session already recorded, as a long-lived session would hold. */
+  const fillJournal = async (f: Fixture, count: number) => {
+    const entries = Array.from({ length: count }, (_, index) => filler(f, index));
+    await (f.supervisor as unknown as { commitSession(id: string, build: (current: PickyAgentSession) => PickyAgentSession): Promise<unknown> }).commitSession("session-1", (current) => ({
+      ...current,
+      asyncControl: { ...current.asyncControl!, operations: [...entries.map(({ result }) => ({ requestId: result.requestId, operationId: result.operationId, outcome: "settled" as const, controlGeneration: 0 })), ...current.asyncControl!.operations] },
+      asyncControlJournal: [...entries, ...(current.asyncControlJournal ?? [])],
+    }));
+  };
+
+  it("accepts the next command on a session whose journal already holds 1024 finished operations", async () => {
+    const f = await fixture(); await fillJournal(f, 1024);
+    const result = await f.supervisor.asyncControls.stop("session-1", "stop-after-full");
+    expect(result.outcome).toBe("settled");
+    const disk = await f.store.loadReadOnly("session-1");
+    expect(disk?.asyncControlJournal?.length).toBeLessThanOrEqual(65);
+    expect(disk?.asyncControlJournal?.at(-1)?.result).toEqual(result);
+    expect(disk?.asyncControl?.operations.length).toBeLessThanOrEqual(65);
+    // A retry of the recent request still returns what it recorded.
+    expect(await f.supervisor.asyncControls.stop("session-1", "stop-after-full")).toEqual(result);
+  });
+
+  it("still proves a prepared runtime release after the prune that its own save triggers", async () => {
+    const f = await fixture(); await f.archive(); await fillJournal(f, 1024);
+    const prepare = f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" });
+    const prepared = await f.supervisor.executeAsyncTaskCommand(prepare);
+    expect(prepared.outcome).toBe("settled");
+    const disk = (await f.store.loadReadOnly("session-1"))!;
+    expect(disk.asyncControl?.releasePrepared?.operationId).toBe(prepared.operationId);
+    expect(disk.asyncControlJournal!.length).toBeLessThanOrEqual(65);
+    expect(hasQuiescentReleasedAsyncOwner(disk)).toBe(true);
+    expect(await f.supervisor.executeAsyncTaskCommand(prepare)).toEqual(prepared);
+  });
 });

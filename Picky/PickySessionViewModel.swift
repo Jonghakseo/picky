@@ -952,7 +952,7 @@ final class PickySessionListViewModel: ObservableObject {
     /// not reach an archived or stopped Pickle at all.
     func renameSession(sessionID: String, title: String) async throws {
         guard let renamer = client as? PickyPickleTitleRenaming else {
-            lastError = Self.renameFailureMessage(for: PickyAgentClientRouterError.routerUnavailable)
+            lastError = PickyRenameFailureText.message(for: PickyAgentClientRouterError.routerUnavailable)
             throw PickyAgentClientRouterError.routerUnavailable
         }
         pickySessionLog("rename session=\(sessionID) titleChars=\(title.count)")
@@ -960,20 +960,10 @@ final class PickySessionListViewModel: ObservableObject {
             try await renamer.renamePickleTitle(sessionId: sessionID, title: title)
             lastError = nil
         } catch {
-            lastError = Self.renameFailureMessage(for: error)
+            lastError = PickyRenameFailureText.message(for: error)
             // The only caller is the conversation header's inline title editor.
-            actionFailures.send(PickySessionActionFailure(action: .rename, reason: Self.renameFailureReason(for: error)))
+            actionFailures.send(PickySessionActionFailure(action: .rename, reason: PickyRenameFailureText.reason(for: error)))
             throw error
-        }
-    }
-
-    /// The cause line of the rename toast; the title already says the rename failed.
-    static func renameFailureReason(for error: Error) -> String {
-        switch error as? PickyCliSessionError {
-        case .invalidPickleTitle, .renameOwnerUnavailable, .renameOutcomeUnconfirmed:
-            renameFailureMessage(for: error)
-        default:
-            error.localizedDescription
         }
     }
 
@@ -982,18 +972,6 @@ final class PickySessionListViewModel: ObservableObject {
     func reportActionFailure(_ action: PickySessionFailedAction, error: Error) {
         lastError = error.localizedDescription
         actionFailures.send(PickySessionActionFailure(action: action, reason: error.localizedDescription))
-    }
-
-    /// The CLI-facing messages stay in English on the wire. What the HUD shows
-    /// has to be localized, so the recoverable cases are mapped here and
-    /// anything else keeps the underlying detail.
-    static func renameFailureMessage(for error: Error) -> String {
-        switch error as? PickyCliSessionError {
-        case .invalidPickleTitle: L10n.t("hud.rename.error.invalidName")
-        case .renameOwnerUnavailable: L10n.t("hud.rename.error.ownerUnavailable")
-        case .renameOutcomeUnconfirmed: L10n.t("hud.rename.error.unconfirmed")
-        default: L10n.t("hud.rename.error.failed", error.localizedDescription)
-        }
     }
 
     /// Continues a request that Pi accepted before a runtime/provider failure.

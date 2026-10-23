@@ -95,8 +95,8 @@ second create throws, so a child can never grow a second session.
    archived child stays with the app (the undo toast).
 
 Pickle completion notifications are routed by the Host, not the app (docs/multi-platform-plan.md, step 2g).
-Every daemon (each child for its own Pickle; the primary only for the flat Pickles created before every new Pickle
-got its own child) sends a finished Pickle's completion to the Host's own connection to it
+Every daemon (each child for its own Pickle; the primary only for a session it still runs itself, which no
+Pickle is under a Host) sends a finished Pickle's completion to the Host's own connection to it
 (`forwardPickleCompletionToPrimary` in `agentd/src/bootstrap.ts`, which despite its name does not contact the
 primary). The Host keeps one such connection per live daemon, registered as a core client holding
 `pickleCompletion` (`agentd/src/host/completion-links.ts`), so a daemon always has a holder, with or without an
@@ -122,6 +122,44 @@ became ready, and leaves anything it cannot verify alone. If the port is taken, 
 exits before adopting anything and the launcher's restart backoff retries; a daemon left
 by an earlier app exits on its own once that app's pid is gone. On SIGTERM (app quit, update relaunch) it signals
 every daemon at once and kills what is left after 1.5 s.
+
+### Legacy flat Pickles move into child homes
+
+Before step 2f Phase 2 the primary ran Pickles itself and stored them flat (`sessions/<id>.json`). A primary the Host started moves
+each such Pickle into a child home once, first thing in its own `load()` (`agentd/src/application/flat-pickle-migration.ts`). The
+Host's list of live children is set only on a primary it started, so that is the guard; a child's store never migrates, and a live
+child's session is skipped. A file moves when it has no `sessions/<id>/` beside it, parses as a session of its own id, and carries a
+Pickle marker log. The bytes are written to a staging folder outside `sessions/` (`.flat-pickle-migration/<id>/`, flushed), the folder
+is renamed to `sessions/<id>`, and the flat file is removed. Bytes move, they are never saved again: an archived Pickle's release
+evidence is compared field by field with its journal. The folder rename keeps the Host, which places a command from one stat of
+`sessions/<id>/`, from ever seeing a home without its file. Stale staging folders are cleared first, and a crash between the rename and
+the removal leaves an identical pair that `consolidateFlatCopies` resolves at the next start. After the pass the primary restores
+these Pickles like any child-home Pickle (no runtime; the next runtime command makes the Host start the child), so they sleep like
+the others. What stays flat: sessions without a Pickle marker (the mock runtime's `route` and `createTask`), and everything in a
+primary no Host started, which runs its Pickles itself. A runtime command placed while the primary is still loading cannot lend yet
+(new clients get HTTP 503 until the primary is ready, so only a client connected across a primary-only restart can hit it).
+
+### A child never creates the folder of a session it resumes
+
+The Host tells a child whether it resumes an existing session (`PICKY_AGENTD_RESUME=1`, set from the spawn request's `resume`; an empty
+`sessions/<id>/` folder says nothing). A child that creates its Pickle keeps `mkdir -p` of the folder it was started for. A child that
+resumes enters its folder without creating it, and when the folder is gone it stands in the filesystem root, outside the user's home
+tree, and logs `child cwd stabilized ... resume=1 missing=1`. Pi refuses to resume there, so input is refused with
+`workingDirectoryMissing` and the card offers the existing recovery (a Pickle woken by a view, a hint, or a follow-up keeps its
+`completed` state). A recovery moves the process into the chosen folder before the runtime attaches and back if the attach fails; a
+folder the user restores by hand is entered after the first resume that succeeds. The primary never changes its process folder. A
+duplicate takes its source's folder, which the request does not name, so a gone folder fails the copy with `workingDirectoryMissing`
+and starts no child.
+
+Restoring an archived Pickle whose folder is gone:
+
+- without release evidence (`asyncControl.releasePrepared` absent) the restore only clears the archive, needs no runtime, and the next
+  message is offered the recovery;
+- with release evidence it needs a fresh runtime, which cannot attach without the folder. Only this explicit restore makes the folder
+  (empty, as the recovery's "recreate" does), resumes, and then records the system message and arms the agent notice. If the restore
+  still fails, it removes the folder it made while it is empty and announces nothing.
+
+Views, warm hints, and follow-ups never create a folder.
 
 ### Idle children sleep
 
@@ -182,7 +220,10 @@ a `runtime` command with no answer to wait for, and a failure (an older Host ans
 Mac app sends it from `Picky/Sessions/PickySessionWarmHintController.swift`, at most once per session per 30 s, when a Pickle's
 composer gains focus or receives its first keystroke, when push-to-talk goes down with a Pickle as its target, and when Quick Input
 opens for a Pickle. Opening a card already wakes the child through the composer's `onAppear`. The gateway sends it when a phone opens a
-Pickle's room (not the main room), at most once per room per 30 s and not while the Mac hub is disconnected.
+Pickle's room (not the main room), at most once per room per 30 s, not while the Mac hub is disconnected, and only when it knows the
+Pickle is not archived (the overlay or the daemon's own flag says archived, and a Pickle whose state is not known yet gets no hint).
+No hint path in the app can reach an archived Pickle: the archived list has restore and delete rows and no composer. After a plugin
+reload the app asks for slash commands only for composers that are open, not for every session it ever requested.
 
 **Why no release evidence.** An archive release leaves evidence so the next start knows the runtime was released on purpose. An idle
 release leaves none. Without it the restart recovery runs on every wake, but it finishes inside `load()` before the child serves, so
@@ -200,8 +241,9 @@ that remained were fixed instead: `reconcileAsyncControl` adds one entry to `asy
   missing-folder guidance, as after an app restart.
 - A crash in the middle of an async control operation leaves its `accepted` journal entry, which retention pins for the life of the
   session.
-- A `warmSession` for an archived Pickle starts a child the app never asks for; the command has no guard, and the child sleeps again
-  after the view threshold. The app does not send those hints.
+- A `warmSession` for an archived Pickle starts a child that nothing asks for, and an archived Pickle's child is never idle-released, so
+  it stays until the app quits. Neither the app nor the gateway sends those hints. Any other runtime command for an archived Pickle (a
+  restore that fails, for example) still starts such a child; this is not fixed.
 
 ## 3. Session projection ownership
 
@@ -245,7 +287,7 @@ and the five failed approaches behind them are in
 
 The optional phone PWA reaches these daemons through a local gateway. Since step 2d-1 of `docs/multi-platform-plan.md` the gateway connects only to the Host's session endpoint (the Host's root path; the Mac app's remote hub reports its URL as `hub.host`), the same endpoint the Mac app uses since step 2d-2b-2. That endpoint behaves like one daemon: per client it opens one socket to each daemon, drops frames from daemons that do not own the session (the primary also lists child sessions), shows one epoch, and sends commands to the session's owner (`agentd/src/host/session-relay.ts`, `session-directory.ts`, scenarios in `contracts/session-routing/`). It refuses connections with HTTP 503 until the primary is ready. A few commands name a Pickle but belong to the primary, such as `notifyMainOfPickleCompletion` for the main agent and the CLI-entry commands; `agentd/src/host/command-routing.ts` lists every command with a `sessionId` and where it goes, and a test fails when one is missing. `createEmptyPickleSession` carries the new Pickle's `sessionId` so it reaches that child (the child checks the id; the primary refuses one), and so does `createPickleFromHandoff` when the app names the Pickle; without an id it goes to the primary. `asyncTaskCommand` goes by the session id inside the command it wraps. `reloadPlugins` and `reloadPiAuthentication` go to every daemon after a `commandFanout { commandId, daemonCount }` event tells the client how many answers to expect. When a daemon acknowledges `deleteSession`, the Host drops the session and closes its other client connections with 4000 so they bootstrap without it. The gateway and browser do not host another Pi runtime or create an independent copy of a Pickle.
 
-App-owned actions, including creating and archiving Pickles, still go through the Mac hub and its existing lifecycle. The phone and the Mac now see the same ownership rules because both use this endpoint. The gateway's link rules are in the [remote implementation guide](remote-pwa-implementation.md#25-host-link).
+The phone creates, archives, and restores Pickles through this endpoint as the CLI does: the gateway names a new Pickle and sends `createEmptyPickleSession`, and sends `setPickleArchived` for an archive or a restore. The Mac hub keeps only what the app owns (the main conversation, dictation, the overlay snapshot). The phone and the Mac now see the same ownership rules because both use this endpoint. The gateway's link rules are in the [remote implementation guide](remote-pwa-implementation.md#25-host-link).
 
 ## 4. Where to look
 

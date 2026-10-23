@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readStoredSessionCwd } from "./session-cwd.js";
+import { isExistingFolder, readStoredSessionCwd } from "./session-cwd.js";
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(path.join(tmpdir(), "picky-host-session-cwd-")); });
@@ -30,5 +30,15 @@ describe("the folder stored in a Pickle's session file", () => {
     writeSessionFile("not-text", JSON.stringify({ id: "not-text", cwd: 7 }));
     await expect(readStoredSessionCwd(root, "not-text")).resolves.toBeUndefined();
     for (const id of ["", ".", "..", "../x", "a/b"]) await expect(readStoredSessionCwd(root, id)).resolves.toBeUndefined();
+  });
+});
+
+describe("the folder a duplicate's source names", () => {
+  it("exists only as a directory: a missing path and a regular file are not working folders", () => {
+    const file = path.join(root, "a-file");
+    writeFileSync(file, "");
+    expect(isExistingFolder(root)).toBe(true);
+    expect(isExistingFolder(path.join(root, "missing"))).toBe(false);
+    expect(isExistingFolder(file)).toBe(false);
   });
 });

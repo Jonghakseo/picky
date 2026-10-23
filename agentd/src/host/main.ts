@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseParentPid, startParentExitWatcher } from "../parent-watchdog.js";
@@ -17,7 +16,7 @@ import { HostConnectionFile } from "./connection-file.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
 import { PickleCreator } from "./pickle-creator.js";
 import { PrimaryClientLink } from "./primary-client-link.js";
-import { hasChildHome, hasFlatSessionFile, readAnyStoredSessionFile, readStoredSessionFile } from "./session-cwd.js";
+import { hasChildHome, hasFlatSessionFile, isExistingFolder, readAnyStoredSessionFile, readStoredSessionFile } from "./session-cwd.js";
 import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { HostServer } from "./server.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -129,7 +128,7 @@ const childLifecycle = new ChildLifecycle(supervisor, {
   hasFlatSession: (sessionId) => hasFlatSessionFile(appSupportDir, sessionId),
   readSession: (sessionId) => readStoredSessionFile(appSupportDir, sessionId),
   readSourceSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
-  folderExists: (cwd) => existsSync(cwd),
+  folderExists: isExistingFolder,
   pins: directory,
   fanoutInFlight: () => sessions?.fanoutInFlight() ?? false,
 });

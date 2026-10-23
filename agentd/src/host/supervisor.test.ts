@@ -676,6 +676,12 @@ describe("what the Host starts a child with", () => {
     expect(env.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
   });
 
+  it("tells a child that it resumes a session only when the spawn request says so, so it never recreates that session's deleted folder", async () => {
+    const h = harness({ baseEnvironment: { ...hostEnvironment, PICKY_AGENTD_RESUME: "1" } });
+    expect((await childEnvironment(h, "s1", true)).PICKY_AGENTD_RESUME).toBe("1");
+    expect((await childEnvironment(h, "s2")).PICKY_AGENTD_RESUME).toBeUndefined();
+  });
+
   it("takes the Pi folder and binary from its own environment, and never lets a child delete archived Pickles", async () => {
     const h = harness({ baseEnvironment: hostEnvironment });
     expect(await childEnvironment(h, "s1")).toMatchObject({ PI_CODING_AGENT_DIR: "/host/agent", PICKY_PI_BINARY_PATH: "/host/bin/pi", PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "0" });

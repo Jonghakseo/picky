@@ -1,5 +1,8 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { cwdOrFallback, stabilizeProcessCwd } from "./process-cwd.js";
+import { cwdOrFallback, fallbackProcessCwd, moveProcessCwd, stabilizeChildProcessCwd, stabilizeProcessCwd } from "./process-cwd.js";
 
 describe("process cwd stabilization", () => {
   it("falls back when the current working directory cannot be read", () => {
@@ -38,5 +41,77 @@ describe("process cwd stabilization", () => {
     expect(result.cwd).toBe("/stable");
     expect(result.error).toBe(error);
     expect(onError).toHaveBeenCalledWith(error);
+  });
+});
+
+describe("the process folder of a child daemon", () => {
+  /** A chdir that behaves like the real one for folders that are there or not, without moving the test process. */
+  function fakeChdir(visited: string[]) {
+    return (dir: string) => {
+      visited.push(dir);
+      if (!existsSync(dir)) throw Object.assign(new Error(`ENOENT: no such file or directory, chdir '${dir}'`), { code: "ENOENT" });
+    };
+  }
+
+  it("makes the folder for a child that creates its Pickle, as before", () => {
+    const root = mkdtempSync(join(tmpdir(), "picky-cwd-"));
+    try {
+      const target = join(root, "new", "folder");
+      const visited: string[] = [];
+
+      const result = stabilizeChildProcessCwd(target, { resume: false, chdir: fakeChdir(visited), cwd: () => target });
+
+      expect(result).toEqual({ ok: true, cwd: target });
+      expect(existsSync(target)).toBe(true);
+      expect(visited).toEqual([target]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("never makes the folder for a child that resumes: it stands outside the home tree and says so", () => {
+    const root = mkdtempSync(join(tmpdir(), "picky-cwd-"));
+    try {
+      const target = join(root, "deleted-worktree");
+      const visited: string[] = [];
+
+      const result = stabilizeChildProcessCwd(target, { resume: true, chdir: fakeChdir(visited), cwd: () => visited.at(-1)! });
+
+      expect(existsSync(target)).toBe(false);
+      expect(existsSync(root)).toBe(true);
+      expect(visited).toEqual([target, fallbackProcessCwd(target)]);
+      expect(result).toEqual({ ok: true, cwd: fallbackProcessCwd(target), missing: true });
+      expect(fallbackProcessCwd(target)).toBe("/");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("stands in the session's folder for a child that resumes when the folder is there", () => {
+    const root = mkdtempSync(join(tmpdir(), "picky-cwd-"));
+    try {
+      const visited: string[] = [];
+
+      const result = stabilizeChildProcessCwd(root, { resume: true, chdir: fakeChdir(visited), cwd: () => root });
+
+      expect(result).toEqual({ ok: true, cwd: root });
+      expect(visited).toEqual([root]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("still fails for a resuming child when the folder cannot be entered for another reason", () => {
+    const denied = Object.assign(new Error("EACCES"), { code: "EACCES" });
+    const onError = vi.fn();
+
+    const result = stabilizeChildProcessCwd("/locked", { resume: true, chdir: () => { throw denied; }, cwd: () => "/", onError });
+
+    expect(result).toMatchObject({ ok: false, error: denied });
+    expect(onError).toHaveBeenCalledWith(denied);
+  });
+
+  it("moves into a recovered folder, and only reports a move that cannot happen", () => {
+    const visited: string[] = [];
+    expect(moveProcessCwd("/recovered", { chdir: (dir) => { visited.push(dir); } })).toBe(true);
+    expect(visited).toEqual(["/recovered"]);
+
+    const onError = vi.fn();
+    expect(moveProcessCwd("/nowhere", { chdir: () => { throw new Error("ENOENT"); }, onError })).toBe(false);
+    expect(onError).toHaveBeenCalledOnce();
   });
 });

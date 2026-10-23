@@ -22,6 +22,12 @@ export interface ReloadPluginsSummary {
 
 /** Configuration seams for SessionSupervisor runtime orchestration. */
 export interface SessionSupervisorOptions {
+  /**
+   * Child daemons only: a working folder recovery made `cwd` available. Called before the session's runtime attaches, so the
+   * process stands where a child that started there would. The primary never sets it: its process folder backs package
+   * operations and slash-command discovery for every session.
+   */
+  onWorkingFolderRecovered?: (cwd: string) => void;
   /** Staged hosted-task integration only. Bootstrap intentionally never supplies it. */
   enableAsyncTasksForSession?: (sessionId: string) => boolean;
   taskRouter?: TaskRouter;

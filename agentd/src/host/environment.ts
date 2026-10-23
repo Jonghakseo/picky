@@ -15,6 +15,8 @@ export interface PickleDaemonLaunch {
 export interface ChildEnvironmentRequest {
   sessionId: string;
   cwd: string;
+  /** The session already exists and this child resumes it (`SpawnPickleDaemonRequest.resume`). */
+  resume?: boolean;
   launch: PickleDaemonLaunch;
 }
 
@@ -34,8 +36,16 @@ export const LIVE_CHILD_SESSION_IDS_ENV = "PICKY_AGENTD_LIVE_CHILD_SESSION_IDS";
  */
 export const HOST_URL_ENV = "PICKY_AGENTD_HOST_URL";
 
+/**
+ * Set to `1` by the Host on a child that resumes an existing session, removed otherwise; only a child reads it. A child that
+ * resumes never creates the session's working folder: the folder is the user's, and it is gone only when the user deleted it
+ * (`process-cwd.ts`). The Host's spawn request is the only source: a session folder that is empty or missing says nothing about
+ * whether the session is new.
+ */
+export const CHILD_RESUME_ENV = "PICKY_AGENTD_RESUME";
+
 /** Child-only identity. A Host launched from a Pickle's shell inherits that child's values. */
-const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", "PICKY_AGENTD_PRIMARY_URL", HOST_URL_ENV] as const;
+const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", CHILD_RESUME_ENV, "PICKY_AGENTD_PRIMARY_URL", HOST_URL_ENV] as const;
 
 /**
  * The environment of the primary daemon. The Host sets the primary's role itself instead of trusting the
@@ -74,6 +84,8 @@ export function buildChildEnvironment(base: NodeJS.ProcessEnv, request: ChildEnv
   env.PICKY_AGENTD_SESSION_ID = request.sessionId;
   env.PICKY_AGENTD_SESSION_CWD = request.cwd;
   for (const key of CHILD_REMOVED_KEYS) delete env[key];
+  if (request.resume === true) env[CHILD_RESUME_ENV] = "1";
+  else delete env[CHILD_RESUME_ENV];
 
   const { launch } = request;
   const model = launch.pickleModel?.trim();

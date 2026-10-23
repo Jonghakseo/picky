@@ -18,7 +18,7 @@ import { qualifyAsyncProviders } from "./runtime/qualified-async-providers.js";
 import { ConservativeMockTaskRouter } from "./task-router.js";
 import { createPickyAskUserQuestionTool } from "./runtime/ask-user-question-tool.js";
 import { createReadPickyUserGuideTool, readPickyUserGuide } from "./runtime/user-guide-tool.js";
-import { stabilizeProcessCwd, type ProcessCwdStabilizerResult } from "./process-cwd.js";
+import { moveProcessCwd, stabilizeChildProcessCwd, type ProcessCwdStabilizerResult } from "./process-cwd.js";
 import { ThinkingLevelSchema, type ThinkingLevel } from "./protocol.js";
 import type { AgentRuntime, RuntimeTextCompleter } from "./runtime/types.js";
 import { logAgentd } from "./local-log.js";
@@ -37,7 +37,7 @@ import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
-import { HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
+import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
 import { idleReleaseBlocker, piSessionFileExists, workingFolderExists } from "./application/child-idle-eligibility.js";
 
@@ -73,11 +73,15 @@ export interface AgentdConfig {
   mockCompleteTurns?: boolean;
   /** Mock runtime only (`PICKY_AGENTD_MOCK_PI_SESSION_FILES=1`): every Pickle's runtime keeps a stand-in Pi session file under the support folder, as Pi does. */
   mockPiSessionFiles?: boolean;
+  /** Mock runtime only (`PICKY_AGENTD_MOCK_RESUME=1`): a Pickle's runtime can resume a saved session, refusing a missing folder the way Pi does. */
+  mockResume?: boolean;
   asyncTaskRollout?: "on" | "drain";
   /** Auto-delete archived Pickles past the retention window on load. Off only when the app sends "0". */
   purgeStaleArchivedSessions?: boolean;
   sessionId?: string;
   sessionCwd?: string;
+  /** Child only (`PICKY_AGENTD_RESUME`, see host/environment.ts): the session already exists. Such a child never creates its working folder. */
+  resumesSession?: boolean;
   primaryUrl?: string;
   /** Primary only (`PICKY_AGENTD_HOST_URL`, see host/environment.ts): the Host's session URL, published in the connection file. */
   hostUrl?: string;
@@ -157,15 +161,22 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     mockAsyncTracking: env.PICKY_AGENTD_MOCK_ASYNC_TRACKING === "1",
     mockCompleteTurns: env.PICKY_AGENTD_MOCK_COMPLETE_TURNS === "1",
     mockPiSessionFiles: env.PICKY_AGENTD_MOCK_PI_SESSION_FILES === "1",
+    mockResume: env.PICKY_AGENTD_MOCK_RESUME === "1",
     asyncTaskRollout: parseAsyncTaskRollout(env.PICKY_ASYNC_TASK_ROLLOUT),
     purgeStaleArchivedSessions: env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE !== "0",
     sessionId,
     sessionCwd,
+    resumesSession: childResumes(mode, env),
     primaryUrl: env.PICKY_AGENTD_PRIMARY_URL?.trim() || undefined,
     hostUrl: primaryOnlyValue(mode, env[HOST_URL_ENV]),
     liveChildSessionIds: mode === "primary" ? parseLiveChildSessionIds(env[LIVE_CHILD_SESSION_IDS_ENV]) : undefined,
     ...childIdleReleaseConfig(mode, env),
   };
+}
+
+/** The Host's resume flag, read by a child only. */
+function childResumes(mode: AgentdMode, env: NodeJS.ProcessEnv): boolean {
+  return mode === "child" && env[CHILD_RESUME_ENV] === "1";
 }
 
 /** The idle release thresholds, read by a child only. */
@@ -258,12 +269,22 @@ function parseThinkingLevel(value: string | undefined, options: { label: string;
 
 function stabilizeChildCwd(config: AgentdConfig, override?: (targetDir: string) => ProcessCwdStabilizerResult): ProcessCwdStabilizerResult | undefined {
   if (config.mode !== "child" || !config.sessionCwd) return undefined;
-  const cwdStabilization = (override ?? stabilizeProcessCwd)(config.sessionCwd);
-  logAgentd("child cwd stabilized", { sessionId: config.sessionId, cwd: cwdStabilization.cwd, ok: cwdStabilization.ok ? 1 : 0 });
+  const resume = config.resumesSession === true;
+  const cwdStabilization = (override ?? ((targetDir: string) => stabilizeChildProcessCwd(targetDir, { resume })))(config.sessionCwd);
+  logAgentd("child cwd stabilized", { sessionId: config.sessionId, cwd: cwdStabilization.cwd, ok: cwdStabilization.ok ? 1 : 0, resume: resume ? 1 : 0, missing: cwdStabilization.missing ? 1 : 0 });
   if (!cwdStabilization.ok) {
     throw new Error(`Failed to stabilize child cwd ${config.sessionCwd}: ${describeStabilizationError(cwdStabilization.error)}`);
   }
   return cwdStabilization;
+}
+
+/** Child only: after a working folder recovery the process moves into the folder, as it would have started there. */
+function childCwdMover(config: AgentdConfig): ((cwd: string) => void) | undefined {
+  if (config.mode !== "child") return undefined;
+  return (cwd) => {
+    const moved = moveProcessCwd(cwd, { onError: (error) => logAgentd("child cwd move failed", { sessionId: config.sessionId, cwd, error: describeStabilizationError(error) }) });
+    if (moved) logAgentd("child cwd moved", { sessionId: config.sessionId, cwd });
+  };
 }
 
 /** One writer: child daemons share the app support folder but never own core settings. */
@@ -326,6 +347,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     sessionIdFactory,
     childSessionId: ownChildSessionId(config),
     onRuntimeEvent: (eventSessionId, event) => { if (eventSessionId === config.sessionId) childIdleRef.current?.noteRuntimeEvent(event); },
+    onWorkingFolderRecovered: childCwdMover(config),
     purgeStaleArchivedSessions: purgesArchivedSessionsAtStartup(config),
     liveChildSessionIds: config.liveChildSessionIds,
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
@@ -542,7 +564,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides):
   if (config.useMockRuntime) {
     const tracked = config.mockAsyncTracking === true;
     return {
-      runtime: new MockRuntime({ trackAsyncWork: tracked, completeTurns: config.mockCompleteTurns === true, ...(config.mockPiSessionFiles ? { piSessionFileDir: join(config.appSupportDir, "mock-pi-sessions") } : {}) }),
+      runtime: new MockRuntime({ trackAsyncWork: tracked, completeTurns: config.mockCompleteTurns === true, resumeSessions: config.mockResume === true, ...(config.mockPiSessionFiles ? { piSessionFileDir: join(config.appSupportDir, "mock-pi-sessions") } : {}) }),
       hostedAsync: tracked,
     };
   }

@@ -69,6 +69,17 @@ function envFor(partial: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   };
 }
 
+describe("whether a child resumes its session", () => {
+  const child = { PICKY_AGENTD_MODE: "child", PICKY_AGENTD_SESSION_ID: "abc", PICKY_AGENTD_SESSION_CWD: "/tmp/work" };
+
+  it("is read by a child from the Host's flag, and by no one else", () => {
+    expect(parseAgentdConfig(envFor({ ...child, PICKY_AGENTD_RESUME: "1" })).resumesSession).toBe(true);
+    expect(parseAgentdConfig(envFor(child)).resumesSession).toBe(false);
+    expect(parseAgentdConfig(envFor({ ...child, PICKY_AGENTD_RESUME: "0" })).resumesSession).toBe(false);
+    expect(parseAgentdConfig(envFor({ PICKY_AGENTD_RESUME: "1" })).resumesSession).toBe(false);
+  });
+});
+
 describe("parseAgentdConfig", () => {
   it("requires the auth token", () => {
     expect(() => parseAgentdConfig({})).toThrow(/PICKY_AGENTD_TOKEN/);

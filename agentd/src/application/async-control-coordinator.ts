@@ -30,6 +30,8 @@ interface Dependencies {
   pendingRuntimeHandle(id: string, action: string): Promise<RuntimeSessionHandle | undefined>;
   /** The stored working folder when it no longer exists; no runtime can start there. */
   missingWorkingDirectory(id: string): string | undefined;
+  /** Recreates the session's deleted working folder for an explicit restore. False when the folder is there. */
+  recreateWorkingDirectory(id: string): Promise<boolean>;
 }
 function hasUnsettledAttachedAsyncWork(handle: RuntimeSessionHandle, session: PickyAgentSession): boolean {
   const unsettled = (task: NonNullable<PickyAgentSession["asyncTasks"]>[number]) =>
@@ -421,7 +423,9 @@ export class AsyncControlCoordinator {
     const approval = released.asyncControl?.releasePrepared;
     if (approval && !this.deps.handle(sessionId)) {
       if (!hasQuiescentReleasedAsyncOwner(released)) throw new Error("Released async owner requires reconciliation");
-      const handle = await this.deps.resumeReleased(sessionId);
+      let handle = await this.deps.resumeReleased(sessionId);
+      // The fresh runtime cannot attach without its folder. Only this explicit restore makes it, as the recovery's recreate does.
+      if (!handle && await this.deps.recreateWorkingDirectory(sessionId)) handle = await this.deps.resumeReleased(sessionId);
       if (!handle?.asyncTasks || handle.asyncTasks.coverage().runtimeInstanceId === approval.runtimeInstanceId) {
         throw new Error("Fresh async runtime owner unavailable; retained for reconciliation");
       }

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { BuiltPrompt } from "../prompt-builder.js";
 import { STEER_PREFIX } from "../domain/log-prefixes.js";
+import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import type { ModelCycleDirection, PickyQueueMode } from "../protocol.js";
 import type { AgentRuntime, RuntimeCreateOptions, RewindBranchMessage, RewindResult, RewindTarget, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeFastModeState, RuntimeGlobalModelScopeChange, RuntimeModelOption, RuntimeSessionHandle, RuntimeSessionOptions, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTextCompleter, ThinkingLevel } from "./types.js";
 import { modelScopeRevision, validateExactModelScope } from "./pi-model-resolution.js";
@@ -20,13 +21,30 @@ export interface MockRuntimeOptions {
    * is how a Pickle becomes one that can be resumed (an idle child only releases itself then). The mock writes an empty file and logs the same line.
    */
   piSessionFileDir?: string;
+  /**
+   * The runtime can resume a saved session, which the mock otherwise cannot. Like Pi, it refuses a session whose working folder
+   * is gone (`RuntimeWorkingDirectoryMissingError`) and otherwise hands back a fresh handle. Off by default, so a child the Host
+   * starts again for a saved session still answers input with `runtimeUnavailable` unless a test turns this on.
+   */
+  resumeSessions?: boolean;
 }
 
 export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
   private sequence = 0;
   private globalModelPatterns: string[] | undefined;
 
-  constructor(private readonly options: MockRuntimeOptions = {}) {}
+  resume?: (sessionFilePath: string, options: RuntimeCreateOptions) => Promise<RuntimeSessionHandle>;
+
+  constructor(private readonly options: MockRuntimeOptions = {}) {
+    if (options.resumeSessions) this.resume = (_sessionFilePath, createOptions) => this.resumeSession(createOptions);
+  }
+
+  private async resumeSession(options: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
+    if (options.cwd && !statSync(options.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new RuntimeWorkingDirectoryMissingError(resolve(options.cwd));
+    const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
+    queueMicrotask(() => handle.emit({ type: "log", line: "mock runtime resumed" }));
+    return this.withAsyncTracking(handle, options);
+  }
 
   private async withAsyncTracking(handle: MockRuntimeSession, options: RuntimeCreateOptions | undefined): Promise<RuntimeSessionHandle> {
     if (!this.options.trackAsyncWork || !options?.asyncTaskHost || !options.sessionId) return handle;

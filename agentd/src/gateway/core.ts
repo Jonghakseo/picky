@@ -18,7 +18,7 @@ import { PushThrottle, badgeCount, diffRoomPushEvents, isWithinMainReplyWindow, 
 import { UploadStore } from "./uploads.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
-import { buildRoomList, type RoomListResult } from "./rooms.js";
+import { buildRoomList, pickleArchivedState, type RoomListResult } from "./rooms.js";
 import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
 import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
@@ -271,11 +271,14 @@ export class GatewayCore {
   /**
    * A phone opening a Pickle's room is about to use it: tell the Host so a sleeping child starts now instead of
    * on the first command. A hint only, at most one per room per `WARM_HINT_INTERVAL_MS`; a failure (an older Host
-   * answers "Unknown command", the Mac may be offline) is logged and never shown.
+   * answers "Unknown command", the Mac may be offline) is logged and never shown. An archived Pickle gets none,
+   * and neither does one whose state is not known yet: an archived Pickle's child is never idle-released, so a
+   * wrongly sent hint would keep it running until the app quits.
    */
   private warmRoom(sessionId: string): void {
     const owner = this.daemons.host();
     if (sessionId === MAIN_ROOM_ID || !owner || !this.hub.connected) return;
+    if (pickleArchivedState(sessionId, this.daemons.projection(sessionId), this.hub.overlay) !== false) return;
     const now = Date.now();
     const last = this.warmHintAt.get(sessionId);
     if (last !== undefined && now - last < WARM_HINT_INTERVAL_MS) return;

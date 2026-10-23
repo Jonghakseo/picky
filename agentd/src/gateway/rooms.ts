@@ -52,6 +52,21 @@ function groupIndexOf(overlay: HubOverlay | undefined): Map<string, string[]> {
   return index;
 }
 
+/**
+ * Whether a Pickle is archived, for callers that must not wake an archived one. Any evidence of archive wins
+ * (the app overlay or the daemon's own flag), so a stale half of the pair cannot hide it. `undefined` means
+ * neither source knows the Pickle yet, for example before its first snapshot.
+ */
+export function pickleArchivedState(
+  sessionId: string,
+  session: PickyAgentSession | undefined,
+  overlay: HubOverlay | undefined,
+): boolean | undefined {
+  if (overlay?.archivedSessionIds.includes(sessionId) || session?.archived === true) return true;
+  if (session || overlay?.activeSessionIds.includes(sessionId)) return false;
+  return undefined;
+}
+
 export function buildRoomList({ sessions, overlay, main }: RoomListInput): RoomListResult {
   const groupIdsBySession = groupIndexOf(overlay);
   const archived = new Set(overlay?.archivedSessionIds ?? []);

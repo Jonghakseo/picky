@@ -168,14 +168,10 @@ describe("a Pickle that stays up, through the real session and disk", () => {
     await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 3_000);
   });
 
-  it("does not ask while its working folder is gone, and asks once it is back", async () => {
+  it("asks while its working folder is gone: a woken child reaches the same refuse-and-offer-recovery state", async () => {
     const { host, workDir } = await childDaemon(500);
     rmSync(workDir, { recursive: true });
 
-    await quietFor(1_600);
-    expect(host.requests()).toEqual([]);
-
-    mkdirSync(workDir);
     await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 3_000);
   });
 

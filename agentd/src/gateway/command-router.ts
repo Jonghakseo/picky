@@ -3,8 +3,8 @@
  *
  * Session control is a thin wrapper around one daemon command, exactly the one
  * the HUD sends, so the phone and the Mac drive a session through the same
- * path. Only actions the app owns (the main conversation, and the archive until
- * it moves to the Host) become hub requests; a new Pickle is the Host's too.
+ * path. Only the main conversation is the app's and becomes a hub request; a new
+ * Pickle and the archive are the Host's.
  *
  * Pure: the text is already built (uploads resolved) by the caller.
  */
@@ -14,9 +14,9 @@ import type { RemoteCommand } from "../remote/protocol.js";
 import type { DaemonCommand } from "./daemon-link.js";
 
 export type CommandPlan =
-  | { target: "daemon"; sessionId: string; command: DaemonCommand }
+  | { target: "daemon"; sessionId: string; command: DaemonCommand; timeoutMs?: number }
   /** Main-conversation state the primary daemon owns and no session id addresses. */
-  | { target: "primaryDaemon"; command: DaemonCommand }
+  | { target: "primaryDaemon"; command: DaemonCommand; timeoutMs?: number }
   | { target: "hub"; request: HubRequest }
   /** Two steps: the Host creates the Pickle (the executor names it), then the owning daemon gets the text. */
   | { target: "pickleCreate"; cwd: string; text?: string };
@@ -26,6 +26,9 @@ export interface CommandPlanInput {
   /** Draft plus attachment paths, already merged by `submissionTextWithAttachments`. */
   text?: string;
 }
+
+/** The Host holds a restore while the Pickle's child starts (up to 40 s); the link's 10 s default would give up on a healthy one. */
+const ARCHIVE_COMMAND_TIMEOUT_MS = 60_000;
 
 type PlannerFor<Type extends RemoteCommand["type"]> = (
   command: Extract<RemoteCommand, { type: Type }>,
@@ -60,7 +63,10 @@ const PLANNERS: CommandPlanners = {
   }),
   // The owning daemon keeps the unread mark (domain/session-unread.ts), as it does for the Mac.
   "session.markRead": (command) => daemon(command.sessionId, { type: "markSessionRead", sessionId: command.sessionId }),
-  "session.archive": (command) => ({ target: "hub", request: { type: "session.archive", sessionId: command.sessionId, archived: command.archived } }),
+  // No `archiveMode`: the owner takes the same path as the app's archive without a choice (it refuses with "archive_mode_required"
+  // when work is running, and otherwise prepares with `requireQuiescence`). A restore starts the Pickle's child, which can take as
+  // long as a creation (the Host holds the command for it).
+  "session.archive": (command) => daemon(command.sessionId, { type: "setPickleArchived", sessionId: command.sessionId, archived: command.archived }, ARCHIVE_COMMAND_TIMEOUT_MS),
   "pickle.create": (command, text) => {
     const prompt = text ?? command.text;
     return { target: "pickleCreate", cwd: command.cwd, ...(prompt ? { text: prompt } : {}) };
@@ -92,8 +98,8 @@ export function commandText(command: RemoteCommand): string | undefined {
   return "text" in command ? command.text : undefined;
 }
 
-function daemon(sessionId: string, command: DaemonCommand): CommandPlan {
-  return { target: "daemon", sessionId, command };
+function daemon(sessionId: string, command: DaemonCommand, timeoutMs?: number): CommandPlan {
+  return { target: "daemon", sessionId, command, ...(timeoutMs !== undefined ? { timeoutMs } : {}) };
 }
 
 function primaryDaemon(command: DaemonCommand): CommandPlan {

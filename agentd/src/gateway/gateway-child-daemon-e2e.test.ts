@@ -25,7 +25,7 @@ import { executeCommand } from "./command-executor.js";
 import { parseGatewayConfig } from "./config.js";
 import { derivePickleSessionId } from "./pickle-creation.js";
 import { GatewayServer } from "./server.js";
-import { startDevHost, type DevHost } from "./dev/host-process.js";
+import { HostControl, startDevHost, type DevHost } from "./dev/host-process.js";
 import { StandInHub } from "./dev/stand-in-hub.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -169,10 +169,10 @@ describe("a Pickle created from the phone into its own child daemon", () => {
         30_000,
       );
 
-      // 4. Archiving releases the child daemon, exactly like the Mac does. The
-      //    primary never learned this session. The room stays because the Host
-      //    still lists the released child's session and the gateway keeps the
-      //    projections it holds (bug 2).
+      // 4. The phone's archive goes to the Host, whose owner archives it. The app (here the stand-in hub) sees the archived
+      //    projection and releases the child daemon, exactly like the Mac does. The primary never learned this session. The
+      //    room stays because the Host still lists the released child's session and the gateway keeps the projections it
+      //    holds (bug 2).
       const archiveId = `cmd-${randomBytes(6).toString("hex")}`;
       client.send({
         type: "command",
@@ -214,6 +214,33 @@ describe("a Pickle created from the phone into its own child daemon", () => {
         expect(JSON.stringify(gateway.core.daemons.projection(sessionId))).toContain(probe);
       } finally {
         reopened.close();
+      }
+
+      // 5. The app released the archived Pickle's child once the Host showed the archive. A restore from the phone starts a
+      //    child again, and the phone is told the result only after that child has served it.
+      const control = await HostControl.connect(host.url, daemonToken);
+      try {
+        const runningChildren = async (): Promise<string[]> =>
+          ((await control.request({ type: "listPickleDaemons" })).children as Array<{ sessionId: string }>).map((child) => child.sessionId);
+        let waited = 0;
+        while ((await runningChildren()).includes(sessionId) && waited < 30_000) {
+          await delay(100);
+          waited += 100;
+        }
+        expect(await runningChildren()).not.toContain(sessionId);
+
+        const restoreId = `cmd-${randomBytes(6).toString("hex")}`;
+        client.send({ type: "command", commandId: restoreId, command: { type: "session.archive", sessionId, archived: false } });
+        const restored = await client.waitFor((message) => message.type === "command.result" && message.commandId === restoreId, 60_000);
+        expect(restored.error ?? null).toBeNull();
+        expect(restored.ok).toBe(true);
+        expect(await runningChildren()).toContain(sessionId);
+        await until(
+          () => gateway.core.rooms().rooms.some((room) => room.id === sessionId && room.archived !== true),
+          "the restored Pickle never left the archived rooms",
+        );
+      } finally {
+        control.close();
       }
     } finally {
       client.close();

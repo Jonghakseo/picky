@@ -94,8 +94,11 @@ const CASES: Record<RemoteCommand["type"], () => void> = {
       .toEqual({ type: "markSessionRead", sessionId: SESSION });
   },
   "session.archive": () => {
+    // The Host's own command, with no mode (the owner decides what a missing mode means) and a wait that outlasts a restore's child start.
     expect(plan({ type: "session.archive", sessionId: SESSION, archived: true }))
-      .toEqual({ target: "hub", request: { type: "session.archive", sessionId: SESSION, archived: true } });
+      .toEqual({ target: "daemon", sessionId: SESSION, command: { type: "setPickleArchived", sessionId: SESSION, archived: true }, timeoutMs: 60_000 });
+    expect(plan({ type: "session.archive", sessionId: SESSION, archived: false }))
+      .toEqual({ target: "daemon", sessionId: SESSION, command: { type: "setPickleArchived", sessionId: SESSION, archived: false }, timeoutMs: 60_000 });
   },
   "pickle.create": () => {
     expect(plan({ type: "pickle.create", cwd: "/work" }))

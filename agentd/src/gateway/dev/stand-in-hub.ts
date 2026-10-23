@@ -49,9 +49,15 @@ export class StandInHub {
     this.daemon = new DaemonLink(options.host.url, options.daemonToken, {
       onSnapshot: (frame) => {
         this.sessionIds.add(frame.sessionId);
+        this.noteArchived(frame.sessionId, frame.projection.archived === true);
         this.scheduleOverlay();
       },
-      onTransaction: () => this.scheduleOverlay(),
+      onTransaction: (frame) => {
+        for (const mutation of frame.mutations) {
+          if (mutation.type === "metaPatch" && mutation.patch.archived !== undefined) this.noteArchived(frame.sessionId, mutation.patch.archived === true);
+        }
+        this.scheduleOverlay();
+      },
       onEvent: () => {},
       onConnectionChange: (connected) => {
         if (connected) this.options.print("stand-in hub: daemon link ready");
@@ -102,6 +108,20 @@ export class StandInHub {
    */
   async settle(sessionId: string): Promise<void> {
     await this.daemon.send({ type: "followUp", sessionId, text: "/compact" });
+  }
+
+  /**
+   * The app learns an archive from the projection whoever made it (the phone archives through the Host), keeps the Pickle in its
+   * archived list, and releases the archived Pickle's child daemon; a restore moves it back.
+   */
+  private noteArchived(sessionId: string, archived: boolean): void {
+    if (!archived) {
+      this.archived.delete(sessionId);
+      return;
+    }
+    if (this.archived.has(sessionId)) return;
+    this.archived.add(sessionId);
+    void this.releaseChild(sessionId).catch((error) => this.options.print(`stand-in hub: release of ${sessionId} failed ${String(error)}`));
   }
 
   private connect(): void {

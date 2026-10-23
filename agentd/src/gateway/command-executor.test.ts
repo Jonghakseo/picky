@@ -23,22 +23,26 @@ function execute(context: CommandContext, command: RemoteCommand, commandId = "c
 interface Harness {
   context: CommandContext;
   sent: DaemonCommand[];
+  timeouts: Array<number | undefined>;
   hub: unknown[];
   audit: AuditEvent[];
 }
 
 function harness(options: { primary?: boolean; sendFails?: string | Error } = {}): Harness {
   const sent: DaemonCommand[] = [];
+  const timeouts: Array<number | undefined> = [];
   const hub: unknown[] = [];
   const audit: AuditEvent[] = [];
   const primary = {
-    send: async (command: DaemonCommand) => {
+    send: async (command: DaemonCommand, timeoutMs?: number) => {
+      timeouts.push(timeoutMs);
       if (options.sendFails) throw typeof options.sendFails === "string" ? new Error(options.sendFails) : options.sendFails;
       sent.push(command);
     },
   } as unknown as DaemonLink;
   return {
     sent,
+    timeouts,
     hub,
     audit,
     context: {
@@ -94,6 +98,30 @@ describe("main Task commands from a paired device", () => {
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(RemoteCommandError);
     expect((error as RemoteCommandError).toRemoteError()).toEqual({ code: "rejected", message: "unknown task" });
+  });
+});
+
+describe("archiving and restoring from a phone", () => {
+  it("goes to the Host as setPickleArchived with no mode and a wait that outlasts a restore's child start, never to the app", async () => {
+    const { context, sent, timeouts, hub } = harness();
+    await execute(context, { type: "session.archive", sessionId: "s1", archived: true });
+    await execute(context, { type: "session.archive", sessionId: "s1", archived: false });
+    expect(sent).toEqual([
+      { type: "setPickleArchived", sessionId: "s1", archived: true },
+      { type: "setPickleArchived", sessionId: "s1", archived: false },
+    ]);
+    expect(timeouts).toEqual([60_000, 60_000]);
+    expect(hub).toEqual([]);
+  });
+
+  it("shows the owner's refusal text to the phone, and the real result of a restore", async () => {
+    const needsChoice = harness({ sendFails: "archive_mode_required (continue | stopThenArchive)" });
+    const refusal = await execute(needsChoice.context, { type: "session.archive", sessionId: "s1", archived: true }).catch((caught: unknown) => caught);
+    expect((refusal as RemoteCommandError).toRemoteError()).toEqual({ code: "rejected", message: "archive_mode_required (continue | stopThenArchive)" });
+
+    const restoreFails = harness({ sendFails: "Fresh async runtime owner unavailable; retained for reconciliation" });
+    await expect(execute(restoreFails.context, { type: "session.archive", sessionId: "s1", archived: false }))
+      .rejects.toMatchObject({ code: "rejected", message: "Fresh async runtime owner unavailable; retained for reconciliation" });
   });
 });
 

@@ -26,7 +26,7 @@ let real: RealHost | undefined;
 afterEach(async () => { await real?.stop(); real = undefined; });
 
 async function startHost(env: Record<string, string> = {}): Promise<RealHost> {
-  real = await startRealHost({ env: { PICKY_AGENTD_MOCK_ASYNC_TRACKING: "1", PICKY_CHILD_IDLE_RELEASE_MS: INTERACTED_MS, PICKY_CHILD_VIEW_IDLE_RELEASE_MS: VIEW_MS, ...env } });
+  real = await startRealHost({ env: { PICKY_AGENTD_MOCK_ASYNC_TRACKING: "1", PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1", PICKY_CHILD_IDLE_RELEASE_MS: INTERACTED_MS, PICKY_CHILD_VIEW_IDLE_RELEASE_MS: VIEW_MS, ...env } });
   return real;
 }
 

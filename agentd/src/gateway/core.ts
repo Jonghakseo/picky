@@ -133,6 +133,8 @@ export class GatewayCore {
 
   /** Sweeps expired uploads and orphaned `tmp/` files. Never throws: housekeeping must not take the gateway down. */
   async runMaintenance(now = Date.now()): Promise<void> {
+    // A hint older than its interval no longer throttles anything, so the room's entry is not worth keeping.
+    for (const [sessionId, hintedAt] of this.warmHintAt) if (now - hintedAt >= WARM_HINT_INTERVAL_MS) this.warmHintAt.delete(sessionId);
     await this.uploads.pruneExpired(now).catch(() => 0);
     await pruneOlderThan(dataPath(this.config.dataDir, "tmp"), TEMPORARY_FILE_MAX_AGE_MS, now).catch(() => 0);
   }

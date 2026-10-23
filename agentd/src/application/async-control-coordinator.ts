@@ -149,8 +149,8 @@ export class AsyncControlCoordinator {
   /**
    * Why a quiet Pickle's runtime must stay up for an idle release, or undefined when this daemon could let go of it: the Pickle is
    * not async-tracked (its evidence would not survive a restart), a release was committed, teardown is unfinished, a stop or a
-   * reopen is settling, a plugin reload waits, or the runtime is busy or owes async work (`retained`). A session with no attached
-   * runtime owes what its stored state says.
+   * reopen is settling, a plugin reload waits, a question waits for an answer, or the runtime is busy or owes async work
+   * (`retained`). A session with no attached runtime owes what its stored state says.
    */
   idleReleaseBlocker(sessionId: string): string | undefined {
     const session = this.deps.read(sessionId);
@@ -160,6 +160,7 @@ export class AsyncControlCoordinator {
     if (this.settling.has(sessionId)) return "control operation settling";
     const handle = this.deps.handle(sessionId);
     if (handle?.hasPendingResourceReload === true) return "resource reload pending";
+    if (handle?.hasPendingExtensionUi === true) return "a question waits for an answer";
     if (handle ? this.retained(sessionId) : outstandingState(session, "") || (this.inputLeases.get(sessionId) ?? 0) > 0) return "runtime busy or async work outstanding";
     return undefined;
   }

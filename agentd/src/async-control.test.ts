@@ -1012,13 +1012,13 @@ describe("what keeps an idle Pickle's runtime from being released", () => {
     expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBe("release already committed");
   });
 
-  it("keeps a Pickle with a running background task, and one the runtime says is streaming or has SDK work pending", async () => {
+  it("keeps a Pickle with a running background task, and one the runtime says is streaming, has SDK work pending, or waits on an extension's question", async () => {
     const f = await fixture(); await f.addTask(false);
     expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBeDefined();
     expect(() => f.supervisor.asyncControls.beginIdleRelease("session-1")).toThrow(/Idle release refused/);
     await f.settleUnconsumedGrant();
 
-    for (const busy of ["isStreaming", "isCompacting", "hasPendingAsyncWork", "hasPendingResourceReload"] as const) {
+    for (const busy of ["isStreaming", "isCompacting", "hasPendingAsyncWork", "hasPendingResourceReload", "hasPendingExtensionUi"] as const) {
       expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1"), `${busy} off`).toBeUndefined();
       Object.defineProperty(f.handle, busy, { value: true, configurable: true });
       expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1"), `${busy} on`).toBeDefined();

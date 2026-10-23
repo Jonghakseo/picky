@@ -257,6 +257,8 @@ export interface RuntimeSessionHandle {
   /** Completes a pending or in-flight resource reload before new input. Never requests one. */
   settleResourceReload?(): Promise<RuntimeResourceReloadOutcome>;
   readonly hasPendingResourceReload?: boolean;
+  /** An extension's blocking dialog (a question, a confirmation) waits for the user, before or after it reached the session's stored state. */
+  readonly hasPendingExtensionUi?: boolean;
   setResourceReloadHost?(host: RuntimeResourceReloadHost): void;
   /** Extensions, load errors, and skill collisions from the session's current resource loader. */
   describeLoadedResources?(): RuntimeLoadedResources;

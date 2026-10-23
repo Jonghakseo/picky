@@ -116,6 +116,8 @@ private final class FakeVoiceClient: PickyAgentClient, @unchecked Sendable {
     private var _shouldFailSubmissions = false
     var submissions: [PickyAgentSubmission] { lock.withLock { _submissions } }
     var commands: [PickyCommandEnvelope] { lock.withLock { _commands } }
+    /// What reached a session beyond the early wake-up hint a Pickle target now gets on key down.
+    var deliveries: [PickyCommandEnvelope] { commands.filter { $0.type != .warmSession } }
     var calls: [String] { lock.withLock { _calls } }
     var disconnectCalls: Int { lock.withLock { _disconnectCalls } }
     var sendAwaitingErrorResult: PickyErrorEvent? {
@@ -1069,12 +1071,64 @@ struct PickyCompanionManagerTests {
         manager.handleShortcutTransition(.pressed)
         manager.submitTranscriptToPickyAgent(transcript: "계속 진행해줘")
 
-        try await waitUntil { client.commands.contains { $0.sessionId == "pickle-target" } }
-        let command = try #require(client.commands.first { $0.sessionId == "pickle-target" })
+        try await waitUntil { client.deliveries.contains { $0.sessionId == "pickle-target" } }
+        let command = try #require(client.deliveries.first { $0.sessionId == "pickle-target" })
         #expect(command.type == .followUp)
         #expect(command.text == "계속 진행해줘")
         #expect(command.visualDslEnabled == true)
         manager.stop()
+    }
+
+    @Test func pushToTalkKeyDownWithAPickleTargetWakesItsChildAndMainTargetWakesNothing() async throws {
+        let client = FakeVoiceClient()
+        let selection = FakeVoiceSelectionStore()
+        selection.screenContextTargetSessionID = "pickle-target"
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: selection,
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            armedPickleDispatchMode: .followUp
+        )
+        defer { manager.stop() }
+
+        manager.handleShortcutTransition(.pressed)
+        try await waitUntil { client.commands.contains { $0.type == .warmSession } }
+        let hints = client.commands.filter { $0.type == .warmSession }
+        #expect(hints.map(\.sessionId) == ["pickle-target"])
+
+        let mainClient = FakeVoiceClient()
+        let mainManager = CompanionManager(
+            agentClient: mainClient,
+            selectionStore: FakeVoiceSelectionStore(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator()
+        )
+        defer { mainManager.stop() }
+        mainManager.handleShortcutTransition(.pressed)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!mainClient.commands.contains { $0.type == .warmSession })
+    }
+
+    @Test func quickInputOpenedForAPickleWakesItsChildOnceAndMainNotAtAll() async throws {
+        let client = FakeVoiceClient()
+        let selection = FakeVoiceSelectionStore()
+        selection.setScreenContextTarget(sessionID: "pickle-target", sticky: false)
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: selection,
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            inkCaptureCoordinator: FakeInkCaptureCoordinator()
+        )
+        manager.start()
+        defer { manager.stop() }
+
+        manager.quickInputDoubleTapDetector.eventPublisher.send(QuickInputDoubleTapEvent(mouseLocation: .zero))
+        try await waitUntil { client.commands.contains { $0.type == .warmSession } }
+        manager.quickInputPanelManager.dismiss()
+        selection.setScreenContextTarget(sessionID: nil, sticky: false)
+        manager.quickInputDoubleTapDetector.eventPublisher.send(QuickInputDoubleTapEvent(mouseLocation: .zero))
+        try await Task.sleep(for: .milliseconds(150))
+
+        #expect(client.commands.filter { $0.type == .warmSession }.map(\.sessionId) == ["pickle-target"])
     }
 
     @Test func productionPTTWithScreenContextTargetSendsSteerWhenConfigured() async throws {
@@ -1091,8 +1145,8 @@ struct PickyCompanionManagerTests {
         manager.handleShortcutTransition(.pressed)
         manager.submitTranscriptToPickyAgent(transcript: "방향을 바꿔줘")
 
-        try await waitUntil { client.commands.contains { $0.sessionId == "pickle-target" } }
-        let command = try #require(client.commands.first { $0.sessionId == "pickle-target" })
+        try await waitUntil { client.deliveries.contains { $0.sessionId == "pickle-target" } }
+        let command = try #require(client.deliveries.first { $0.sessionId == "pickle-target" })
         #expect(command.type == .steer)
         #expect(command.text == "방향을 바꿔줘")
         #expect(command.visualDslEnabled == true)
@@ -1175,7 +1229,7 @@ struct PickyCompanionManagerTests {
 
         try await waitUntil { manager.interactionVoiceInputID == nil }
         #expect(!manager.invalidatedVoiceInputIDs.contains(inputID))
-        #expect(!client.commands.contains { $0.sessionId == "removed-pickle" })
+        #expect(!client.deliveries.contains { $0.sessionId == "removed-pickle" })
         #expect(client.submissions.isEmpty)
         #expect(manager.latestAgentSessionSummary == L10n.t("error.voice.targetRemoved"))
         manager.stop()
@@ -1200,8 +1254,8 @@ struct PickyCompanionManagerTests {
             removedSessionIDs: ["unrelated-pickle"]))
         manager.submitTranscriptToPickyAgent(transcript: "계속 진행해줘")
 
-        try await waitUntil { client.commands.contains { $0.sessionId == "kept-pickle" } }
-        let command = try #require(client.commands.first { $0.sessionId == "kept-pickle" })
+        try await waitUntil { client.deliveries.contains { $0.sessionId == "kept-pickle" } }
+        let command = try #require(client.deliveries.first { $0.sessionId == "kept-pickle" })
         #expect(command.type == .followUp)
         #expect(manager.voiceInputTargetSnapshotsByInputID[inputID] == nil)
         manager.stop()

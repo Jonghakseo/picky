@@ -61,6 +61,7 @@ final class PickySessionListViewModel: ObservableObject {
         didSet { scheduleDockStateSync() }
     }
     private var unreadController: PickySessionUnreadController!
+    private let warmHints: PickySessionWarmHintController
     /// The Host's recent and pinned Pickle folders (`settings.json` copy until the Host holds them).
     var recentPickleCwds: [String] { foldersCoordinator.recent }
     var pinnedPickleCwds: [String] { foldersCoordinator.pinned }
@@ -188,9 +189,11 @@ final class PickySessionListViewModel: ObservableObject {
         shellTerminalSessionFactory: ((SessionCard) -> PickyShellTerminalSession)? = nil,
         sessionProjectionStorage: (any PickySessionProjectionStorage)? = nil,
         pickleRuntimeDefaultsStore: PickySettingsStore = PickySettingsStore(),
-        pickleRuntimeDefaultsPersistence: PickySettingsPersistenceCoordinator? = nil
+        pickleRuntimeDefaultsPersistence: PickySettingsPersistenceCoordinator? = nil,
+        warmHintNow: @escaping () -> Date = Date.init
     ) {
         self.client = client
+        self.warmHints = PickySessionWarmHintController(sendCommand: { [client] in try await client.send($0) }, now: warmHintNow)
         self.pickleRuntimeDefaultsStore = pickleRuntimeDefaultsStore
         self.pickleRuntimeDefaultsPersistence = pickleRuntimeDefaultsPersistence ?? .shared(for: pickleRuntimeDefaultsStore)
         // A ViewModel owns exactly one registry backend for its lifetime.
@@ -855,6 +858,11 @@ final class PickySessionListViewModel: ObservableObject {
     /// conversation card. Passive panel focus and utility surfaces use this.
     func markSessionRead(sessionID: String) {
         unreadController.markRead(sessionID: sessionID)
+    }
+
+    /// A Pickle's composer took focus or saw a keystroke: wake its child early. Never waits, never shows.
+    func warmSession(sessionID: String) {
+        warmHints.hint(sessionID: sessionID)
     }
 
     /// Records only a confirmed held conversation card open. This drives the

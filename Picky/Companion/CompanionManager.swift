@@ -156,6 +156,8 @@ final class CompanionManager: ObservableObject {
     // Access is internal only for the main-turn lifecycle extension; CompanionManager
     // remains the sole owner of commands sent through this client.
     let agentClient: any PickyAgentClient
+    /// Wakes a Pickle's child on the intents this manager sees first: push-to-talk and Quick Input.
+    private let warmHints: PickySessionWarmHintController
     /// `true` when `CompanionManager` owns the `agentClient` and is
     /// responsible for its lifecycle. `false` when the client is shared
     /// with another owner (in production the HUD's
@@ -221,6 +223,7 @@ final class CompanionManager: ObservableObject {
         let resolvedSpeechPlaybackProviderFactory = speechPlaybackProviderFactory
             ?? { PickySpeechPlaybackProviderFactory.makeDefaultProvider(settings: $0) }
         self.agentClient = agentClient
+        self.warmHints = PickySessionWarmHintController(sendCommand: { try await agentClient.send($0) })
         self.ownsAgentClientLifecycle = ownsAgentClientLifecycle
         self.selectionStore = selectionStore
         let overlayVisibility = PickyOverlayVisibilityController()
@@ -1109,10 +1112,9 @@ final class CompanionManager: ObservableObject {
         // Push the current transcript before creating/showing the hosting view
         // so the first Quick Input frame is already anchored at the last turn.
         quickInputPanelManager.updateRecentMessages(mainConversation.messages)
-        quickInputPanelManager.presentPanel(
-            near: event.mouseLocation,
-            recipient: PickyQuickInputRecipientPolicy.resolve(screenContextTargetSessionID: selectionStore.screenContextTargetSessionID, targetLabel: screenContextTarget.targetLabel)
-        )
+        let recipient = PickyQuickInputRecipientPolicy.resolve(screenContextTargetSessionID: selectionStore.screenContextTargetSessionID, targetLabel: screenContextTarget.targetLabel)
+        if case .pickle(let sessionID, _) = recipient { warmHints.hint(sessionID: sessionID) }
+        quickInputPanelManager.presentPanel(near: event.mouseLocation, recipient: recipient)
     }
 
     /// Wires the global "is anyone currently rebinding a shortcut?" signal so
@@ -1248,6 +1250,7 @@ final class CompanionManager: ObservableObject {
             // semantics after this newer press becomes current.
             voiceInputTargetSnapshotsByInputID[inputID] = targetSnapshot
             let targetSessionID = targetSnapshot.sessionID
+            if let targetSessionID { warmHints.hint(sessionID: targetSessionID) }
             interactionVoiceInputID = inputID
             reduceVoiceInteraction(.pttPressed(inputID: inputID, targetSessionID: targetSessionID))
             beginInkCapture(source: .voice)

@@ -238,6 +238,9 @@ struct PickyConversationComposerView: View {
         .onChange(of: focusRequestID) { _, _ in
             focusComposerIfPossible()
         }
+        .onChange(of: isFocused) { _, focused in
+            if focused { commands.warmSession(sessionID: session.id) }
+        }
         .onChange(of: stopRequestID) { _, _ in stopIfPossible() }
         .onChange(of: scheduledNow) { _, presentation in
             scheduled.reconcile(with: presentation)
@@ -539,6 +542,7 @@ struct PickyConversationComposerView: View {
             .frame(height: editorHeight)
             .onChange(of: draft) { _, newValue in
                 commands.updateComposerDraft(newValue, sessionID: session.id)
+                if !newValue.isEmpty { commands.warmSession(sessionID: session.id) }
                 reportTransientHeightChange(forDraft: newValue)
             }
         }

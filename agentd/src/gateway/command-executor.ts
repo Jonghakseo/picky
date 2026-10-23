@@ -65,7 +65,7 @@ export async function executeCommand(
   if (!context.hubConnected) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
 
   const text = await buildCommandText(context, command);
-  recordCommandAudit(context, deviceId, command, text);
+  recordCommandAudit(context, deviceId, command, text, commandId);
   const plan = planCommand({ command, ...(text !== undefined ? { text } : {}) });
 
   switch (plan.target) {
@@ -170,13 +170,15 @@ async function buildCommandText(context: CommandContext, command: RemoteCommand)
   return submissionTextWithAttachments(command.text, paths);
 }
 
-function recordCommandAudit(context: CommandContext, deviceId: string, command: RemoteCommand, text: string | undefined): void {
+function recordCommandAudit(context: CommandContext, deviceId: string, command: RemoteCommand, text: string | undefined, commandId: string): void {
   const shellCommand = text ? bashCommandIn(text) : undefined;
+  // A creation names its Pickle here, before anything is sent, so the log can tie it to the room it made.
+  const sessionId = command.type === "pickle.create" ? derivePickleSessionId(deviceId, commandId) : roomIdForCommand(command);
   context.audit.record({
     action: "command",
     deviceId,
     type: command.type,
-    ...(roomIdForCommand(command) ? { sessionId: roomIdForCommand(command) } : {}),
+    ...(sessionId ? { sessionId } : {}),
     ...(text !== undefined ? { textChars: text.length } : {}),
     ...(shellCommand ? summarizeShellCommand(shellCommand) : {}),
   });

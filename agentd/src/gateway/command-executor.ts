@@ -118,8 +118,9 @@ async function createPickle(
 
   if (!created) {
     // This command ran before: its first try made the Pickle (a creation still in flight, or one whose answer was lost). It
-    // is not created again, and its first message is not sent again: the first try may already have delivered it.
-    const present = await context.waitForSession(sessionId, PICKLE_CREATE_SETTLE_MS);
+    // is not created again, and its first message is not sent again: the first try may already have delivered it. The first
+    // try may still be inside the Host's start hold, so this waits as long as a creation may take, not the settle wait.
+    const present = await context.waitForSession(sessionId, PICKLE_CREATE_COMMAND_TIMEOUT_MS);
     if (!present) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
     return { sessionId };
   }

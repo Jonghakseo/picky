@@ -146,8 +146,9 @@ The child stays up while any of these holds (`child-idle-eligibility.ts`, one fu
 - a question waits for an answer (read from the runtime's extension UI bridge as well as from the stored session)
 - queued steering or follow-up input, a queue delivery, or a user operation is in progress; a scheduled message is pending
 - a terminal overlay tails the Pi session file; a completion forward is in flight; a plugin or Pi authentication reload runs
-- the Pickle could not come back: its Pi session file or its working folder does not exist on disk. A Pickle that never wrote a Pi
-  session file (one with no turn yet) therefore stays up as well
+- the Pickle could not come back: its Pi session file does not exist on disk. A Pickle that never wrote a Pi session file (one with
+  no turn yet) therefore stays up as well. A missing working folder alone does not keep the child up: the child that wakes for the
+  Pickle refuses input with `workingDirectoryMissing` and offers the recovery, the state a restart reaches as well
 - the daemon is shutting down
 
 **Handshake.** The child sends `pickleIdleReleaseRequested { requestId, sessionId, quietMs, viewedOnly }` on the Host's per-child link
@@ -195,8 +196,8 @@ that remained were fixed instead: `reconcileAsyncControl` adds one entry to `asy
 
 - A Host that dies between approval and the child's exit leaves no mark. The restarted Host adopts the exiting child and returns the
   lease as it does for an archive release.
-- A Pickle whose folder disappears while it sleeps wakes into the existing missing-folder guidance, as after an app restart. (A folder
-  that is already gone when the child would sleep keeps it up, see above.)
+- A Pickle whose folder disappears while it sleeps, or is already gone when its child would sleep, wakes into the existing
+  missing-folder guidance, as after an app restart.
 - A crash in the middle of an async control operation leaves its `accepted` journal entry, which retention pins for the life of the
   session.
 - A `warmSession` for an archived Pickle starts a child the app never asks for; the command has no guard, and the child sleeps again

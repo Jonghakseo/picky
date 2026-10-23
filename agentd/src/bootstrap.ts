@@ -39,7 +39,7 @@ import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-t
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_NOTIFY_MACOS_ENV, NEW_PICKLE_NOTIFY_MAIN_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
-import { idleReleaseBlocker, piSessionFileExists, workingFolderExists } from "./application/child-idle-eligibility.js";
+import { idleReleaseBlocker, piSessionFileExists } from "./application/child-idle-eligibility.js";
 
 /** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
 function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
@@ -461,7 +461,6 @@ function createChildIdleRelease(config: AgentdConfig, supervisor: SessionSupervi
       completionForwardInFlight: () => idle.completionForwardInFlight(),
       reloadInFlight: () => server().reloadInFlight(),
       piSessionFileExists: () => piSessionFileExists(supervisor.get(sessionId)),
-      workingFolderExists: () => workingFolderExists(supervisor.get(sessionId)),
     }),
     requestRelease: (request) => server().requestPickleIdleRelease(request),
     commitRelease: () => supervisor.commitIdleRuntimeRelease(sessionId),

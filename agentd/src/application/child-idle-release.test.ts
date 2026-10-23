@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PickyAgentSession } from "../protocol.js";
-import { idleReleaseBlocker, piSessionFileExists, workingFolderExists, type IdleReleaseFacts } from "./child-idle-eligibility.js";
+import { idleReleaseBlocker, piSessionFileExists, type IdleReleaseFacts } from "./child-idle-eligibility.js";
 import { CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./child-idle-release.js";
 
 const SESSION = "pickle-1";
@@ -24,7 +24,6 @@ function world(overrides: Partial<{ interactedMs: number; viewOnlyMs: number }> 
     terminalTail: false,
     reload: false,
     piSessionFile: true,
-    workingFolder: true,
   };
   const requests: Array<{ quietMs: number; viewedOnly: boolean }> = [];
   let decision: () => Promise<boolean> = () => new Promise(() => {});
@@ -42,7 +41,6 @@ function world(overrides: Partial<{ interactedMs: number; viewOnlyMs: number }> 
       completionForwardInFlight: () => idle.completionForwardInFlight(),
       reloadInFlight: () => facts.reload,
       piSessionFileExists: () => facts.piSessionFile,
-      workingFolderExists: () => facts.workingFolder,
     } satisfies IdleReleaseFacts),
     requestRelease: (request) => { requests.push({ quietMs: request.quietMs, viewedOnly: request.viewedOnly }); return decision(); },
     commitRelease: async () => { commits += 1; },
@@ -136,7 +134,6 @@ describe("when the idle clock asks the Host", () => {
     ["a reload in flight", (facts: ReturnType<typeof world>["facts"]) => { facts.reload = true; }],
     ["async work the coordinator reports", (facts: ReturnType<typeof world>["facts"]) => { facts.asyncBlocker = "runtime busy or async work outstanding"; }],
     ["a Pi session file that is gone, so the Pickle could not come back", (facts: ReturnType<typeof world>["facts"]) => { facts.piSessionFile = false; }],
-    ["a working folder that is gone, so the Pickle could not come back", (facts: ReturnType<typeof world>["facts"]) => { facts.workingFolder = false; }],
   ])("keeps the child up for %s, asks nothing, and tries again a threshold later", async (_name, block) => {
     const { idle, facts, requests } = world();
     block(facts);
@@ -147,7 +144,7 @@ describe("when the idle clock asks the Host", () => {
     facts.session = idleSession();
     facts.asyncBlocker = undefined;
     facts.inputInFlight = facts.terminalTail = facts.reload = false;
-    facts.piSessionFile = facts.workingFolder = true;
+    facts.piSessionFile = true;
     await vi.advanceTimersByTimeAsync(CHILD_VIEW_IDLE_RELEASE_MS - 1);
     expect(requests).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
@@ -197,14 +194,6 @@ describe("whether the Pickle could come back", () => {
     expect(piSessionFileExists(idleSession({ piSessionFilePath: join(root, "moved.jsonl") }))).toBe(false);
     expect(piSessionFileExists(idleSession())).toBe(false);
     expect(piSessionFileExists(undefined)).toBe(false);
-  });
-
-  it("finds the working folder only while it is a directory on disk", () => {
-    expect(workingFolderExists(idleSession({ cwd: root }))).toBe(true);
-    expect(workingFolderExists(idleSession({ cwd: join(root, "deleted-worktree") }))).toBe(false);
-    expect(workingFolderExists(idleSession({ cwd: sessionFile }))).toBe(false);
-    expect(workingFolderExists(idleSession({ cwd: "" }))).toBe(false);
-    expect(workingFolderExists(undefined)).toBe(false);
   });
 });
 

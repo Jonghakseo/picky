@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { piSessionFilePathForSession } from "../domain/pi-session-files.js";
 import type { PickyAgentSession } from "../protocol.js";
-import { missingWorkingDirectory } from "./working-directory-recovery.js";
 
 /**
  * What a child daemon must be able to tell about its own Pickle before it asks to release itself. Each reader is a narrow
@@ -25,19 +24,12 @@ export interface IdleReleaseFacts {
   reloadInFlight(): boolean;
   /** The Pi session file the next start resumes from exists on disk. */
   piSessionFileExists(): boolean;
-  /** The Pickle's working folder exists on disk. */
-  workingFolderExists(): boolean;
 }
 
 /** The file the next start resumes from: the session's recorded Pi session file, present on disk. */
 export function piSessionFileExists(session: PickyAgentSession | undefined): boolean {
   const path = session ? piSessionFilePathForSession(session) : undefined;
   return path !== undefined && existsSync(path);
-}
-
-/** The folder the next start runs in: the session's recorded working folder, a directory on disk. A session that names none cannot be started either. */
-export function workingFolderExists(session: PickyAgentSession | undefined): boolean {
-  return session?.cwd !== undefined && session.cwd !== "" && missingWorkingDirectory(session) === undefined;
 }
 
 /**
@@ -56,10 +48,10 @@ export function idleReleaseBlocker(facts: IdleReleaseFacts): string | undefined 
   if (facts.inputInFlight()) return "input in flight";
   const blocker = facts.asyncBlocker();
   if (blocker !== undefined) return blocker;
-  // Last, because these two read the disk: a Pickle that could not be resumed would come back blocked after its restart recovery,
-  // without the user doing anything, so it stays up where it is.
+  // Last, because it reads the disk: a Pickle whose Pi session file is gone would come back blocked after its restart recovery,
+  // without the user doing anything, so it stays up where it is. A missing working folder does not keep it up: the child that
+  // wakes for the Pickle reaches the same state as after an app restart, refusing input with the recovery offered (`WorkingDirectoryRecovery`).
   if (!facts.piSessionFileExists()) return "its Pi session file is gone";
-  if (!facts.workingFolderExists()) return "its working folder is gone";
   return undefined;
 }
 

@@ -22,6 +22,7 @@ import { SessionCommandCatalog } from "./application/session-command-catalog.js"
 import { parkUnrestorableSession } from "./application/session-restore-failure.js";
 import type { ExternalPickleCompletionRequest } from "./application/pickle-completion-coordinator.js";
 import type { ReloadPluginsSummary, SessionSupervisorOptions } from "./application/session-supervisor-options.js";
+import { reloadPiAuthenticationOnHandles } from "./application/pi-authentication-reload.js";
 import { reloadPluginsWithoutInterruption } from "./application/plugin-reload.js";
 import { RuntimeEventHandler } from "./application/runtime-event-handler.js";
 import { emitTerminalV1Compatibility, finalizeTerminalOperation, commitSessionProjection, publishSessionProjectionCommit, type SessionCommit, type TerminalDurableCommitDependencies } from "./application/terminal-durable-commit.js";
@@ -502,40 +503,12 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   async reloadPiAuthentication(): Promise<number> {
-    const handles = new Set<RuntimeSessionHandle>();
-    if (this.mainAgent.currentHandle) handles.add(this.mainAgent.currentHandle);
-    if (this.mainAgent.pendingHandlePromise) {
-      try {
-        handles.add(await this.mainAgent.pendingHandlePromise);
-      } catch (error) {
-        logAgentd("pending main authentication reload skipped", { error: error instanceof Error ? error.message : String(error) });
-      }
-    }
-    for (const handle of this.runtimeHandles.values()) handles.add(handle);
-    for (const [sessionId, pendingHandle] of [...this.pendingRuntimeHandles]) {
-      try {
-        handles.add(await pendingHandle);
-      } catch (error) {
-        logAgentd("pending pickle authentication reload skipped", { sessionId, error: error instanceof Error ? error.message : String(error) });
-      }
-    }
-
-    let reloaded = 0;
-    const failures: string[] = [];
-    for (const handle of handles) {
-      if (!handle.reloadAuthentication) continue;
-      try {
-        await handle.reloadAuthentication();
-        reloaded += 1;
-      } catch (error) {
-        failures.push(error instanceof Error ? error.message : String(error));
-      }
-    }
-    logAgentd("pi authentication reloaded", { handles: reloaded, failures: failures.length });
-    if (failures.length > 0) {
-      throw new Error(`Failed to reload Pi authentication on ${failures.length} runtime handle(s): ${failures.join("; ")}`);
-    }
-    return reloaded;
+    return reloadPiAuthenticationOnHandles({
+      mainHandle: () => this.mainAgent.currentHandle,
+      pendingMainHandle: () => this.mainAgent.pendingHandlePromise,
+      pickleHandles: () => this.runtimeHandles.values(),
+      pendingPickleHandles: () => this.pendingRuntimeHandles,
+    });
   }
 
   // ----- Pickle inspection -----

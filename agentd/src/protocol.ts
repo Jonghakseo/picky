@@ -1095,6 +1095,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   }),
   EventBaseSchema.extend({ type: z.literal("mainActivityUpdated"), activity: PickyMainActivitySchema.optional() }),
   EventBaseSchema.extend({ type: z.literal("mainExtensionUiRequested"), request: PickyExtensionUiRequestSchema }),
+  // The main agent's pending question is no longer pending: answered or cancelled. The name predates answers settling it too.
   EventBaseSchema.extend({ type: z.literal("mainExtensionUiCancelled"), requestId: z.string() }),
   ...piOAuthEventSchemas,
   PickySessionProjectionTransactionEventSchema,

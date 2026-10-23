@@ -315,7 +315,7 @@ export class MainAgentCoordinator {
     const handle = this.mainHandle;
     if (!handle?.answerExtensionUi) throw new Error("Main runtime cannot answer extension UI requests");
     await handle.answerExtensionUi(requestId, value);
-    if (this.mainPendingExtensionUiRequest?.id === requestId) this.mainPendingExtensionUiRequest = undefined;
+    this.settleMainPendingExtensionUi(requestId);
   }
 
   async resetMainAgent(): Promise<void> {
@@ -628,10 +628,18 @@ export class MainAgentCoordinator {
     if (handle?.answerExtensionUi) {
       await handle.answerExtensionUi(pending.id, { cancelled: true }, { ignoreUnknown: true });
     }
-    if (this.mainPendingExtensionUiRequest?.id === pending.id) {
-      this.mainPendingExtensionUiRequest = undefined;
-      this.deps.emit("mainExtensionUiCancelled", pending.id);
-    }
+    this.settleMainPendingExtensionUi(pending.id);
+  }
+
+  /**
+   * The only place the main agent's pending question stops being pending, whether it was answered or cancelled.
+   * Clients (the app, the phone gateway) learn it only from this event, so a path that cleared the field
+   * without it left the question on their screens.
+   */
+  private settleMainPendingExtensionUi(requestId: string): void {
+    if (this.mainPendingExtensionUiRequest?.id !== requestId) return;
+    this.mainPendingExtensionUiRequest = undefined;
+    this.deps.emit("mainExtensionUiCancelled", requestId);
   }
 
   private async abortMainHandle(handle: RuntimeSessionHandle, label: string): Promise<void> {
@@ -1060,10 +1068,7 @@ export class MainAgentCoordinator {
       return;
     }
     if (event.type === "extension_ui_cancelled") {
-      if (this.mainPendingExtensionUiRequest?.id === event.requestId) {
-        this.mainPendingExtensionUiRequest = undefined;
-        this.deps.emit("mainExtensionUiCancelled", event.requestId);
-      }
+      this.settleMainPendingExtensionUi(event.requestId);
       return;
     }
     if (event.type === "input_delivery") {

@@ -67,7 +67,7 @@ describe("hub request timeouts", () => {
 
   it("keeps every other request on the short timeout", async () => {
     const hub = attachedHub();
-    const state = track(hub.request("device-1", { type: "pickle.create", cwd: "/tmp" }));
+    const state = track(hub.request("device-1", { type: "main.abort" }));
 
     await vi.advanceTimersByTimeAsync(19_000);
     expect(state.done).toBe(false);

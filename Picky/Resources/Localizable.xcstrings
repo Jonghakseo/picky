@@ -30832,23 +30832,6 @@
         }
       }
     },
-    "settings.remote.error.sessionMissing": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This Pickle isn't on the Mac. It may have been deleted."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 Pickle이 Mac에 없어요. 이미 삭제됐을 수 있어요."
-          }
-        }
-      }
-    },
     "settings.remote.error.emptyMessage": {
       "extractionState": "manual",
       "localizations": {

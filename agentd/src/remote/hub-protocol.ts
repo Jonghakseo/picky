@@ -98,10 +98,11 @@ export type HubToGatewayMessage = z.infer<typeof HubToGatewayMessageSchema>;
 /* Gateway -> hub                                                      */
 /* ------------------------------------------------------------------ */
 
-/** App-owned actions the gateway asks the hub to run on behalf of a paired device. */
+/**
+ * App-owned actions the gateway asks the hub to run on behalf of a paired device. A new Pickle, an archive, and a restore are
+ * not among them: the gateway sends those to the Host (docs/remote-pwa-implementation.md 2.7).
+ */
 export const HubRequestSchema = z.discriminatedUnion("type", [
-  /** Create an empty Pickle in its own child daemon, like the HUD folder picker. Reply data: `{ sessionId }`. */
-  z.object({ type: z.literal("pickle.create"), cwd: PathSchema }),
   /**
    * Send to the main agent without screen capture. The app registers the
    * context as remote-owned first so the Mac shows no cursor bubble and does
@@ -110,7 +111,6 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("main.send"), text: z.string().min(1).max(100_000) }),
   z.object({ type: z.literal("main.abort") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),
-  z.object({ type: z.literal("session.archive"), sessionId: IdSchema, archived: z.boolean() }),
   /**
    * Transcribe a recording with the Mac's current speech recognition service.
    * The hub deletes the file when done. Reply data: `{ text }`; error codes:

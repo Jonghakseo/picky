@@ -217,8 +217,6 @@ export class StandInHub {
 
   private async run(request: HubRequest): Promise<unknown> {
     switch (request.type) {
-      case "pickle.create":
-        return { sessionId: await this.createPickle(request.cwd) };
       case "main.send":
         // The mock runtime has no main agent, so this is the daemon's plain
         // submit path with a context that carries no screen capture.
@@ -230,26 +228,15 @@ export class StandInHub {
       case "main.answer":
         await this.daemon.send({ type: "answerMainExtensionUi", requestId: request.requestId, value: request.value });
         return undefined;
-      case "session.archive":
-        if (request.archived) {
-          // The app's order: archive through the session endpoint, then release the child daemon.
-          await this.daemon.send({ type: "setSessionArchived", sessionId: request.sessionId, archived: true });
-          this.archived.add(request.sessionId);
-          await this.releaseChild(request.sessionId);
-        } else {
-          await this.daemon.send({ type: "setSessionArchived", sessionId: request.sessionId, archived: false });
-          this.archived.delete(request.sessionId);
-        }
-        this.sendOverlay();
-        return undefined;
       case "dictation.transcribe":
         return { text: DICTATION_DEMO_TEXT };
     }
   }
 
   /**
-   * The app's order: pick the id and send the creation command, which names its session. The Host starts that session's
-   * child, holds the command until the child is ready, and delivers it there; nobody spawns anything first.
+   * Seeds a demo Pickle the way the app does: pick the id and send the creation command, which names its session. The Host
+   * starts that session's child, holds the command until the child is ready, and delivers it there. The phone's own new Pickle
+   * does not come here: the gateway sends it to the Host itself.
    */
   private async createPickle(cwd: string): Promise<string> {
     const sessionId = `session-${randomUUID()}`;

@@ -1,6 +1,7 @@
 /**
  * A phone opening a Pickle's room hints the Host to start that Pickle's sleeping child. The hint is
- * fire-and-forget: one per room per 30 seconds, none for the main room, none while the Mac is offline.
+ * fire-and-forget: one per room per 30 seconds, none for the main room, none while the Mac is offline, none for an
+ * archived Pickle or one whose state is not known yet.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,12 +11,15 @@ import { parseGatewayConfig } from "./config.js";
 import { GatewayCore, WARM_HINT_INTERVAL_MS, type ClientHandle } from "./core.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { DaemonLink } from "./daemon-link.js";
+import type { HubOverlay } from "./hub-link.js";
+import type { PickyAgentSession } from "../protocol.js";
 
 let supportDir: string;
 let core: GatewayCore;
 let sent: Array<{ type: string; sessionId?: string }>;
 let connected: boolean;
 let failSend: boolean;
+let projections: Map<string, Partial<PickyAgentSession>>;
 
 beforeEach(async () => {
   vi.useFakeTimers();
@@ -26,6 +30,8 @@ beforeEach(async () => {
   sent = [];
   connected = true;
   failSend = false;
+  projections = new Map([["pickle-1", {}], ["pickle-2", {}]]);
+  vi.spyOn(core.daemons, "projection").mockImplementation((sessionId) => projections.get(sessionId) as PickyAgentSession | undefined);
   vi.spyOn(core.hub, "connected", "get").mockImplementation(() => connected);
   const host = { send: async (command: { type: string; sessionId?: string }) => { sent.push(command); if (failSend) throw new Error("Unknown command"); } } as unknown as DaemonLink;
   vi.spyOn(core.daemons, "host").mockImplementation(() => host);
@@ -86,5 +92,43 @@ describe("warming a Pickle's child when a phone opens its room", () => {
     await expect(core.openRoom(phone(), "pickle-1")).resolves.toBeUndefined();
     await vi.advanceTimersByTimeAsync(0);
     expect(warmHints()).toHaveLength(1);
+  });
+
+  describe("an archived or not yet known Pickle", () => {
+    function overlay(overrides: Partial<Omit<HubOverlay, "type">>): HubOverlay {
+      return { type: "hub.overlay", activeSessionIds: [], archivedSessionIds: [], groups: [], folders: { pinned: [], recent: [] }, ...overrides };
+    }
+
+    it("sends none when the Mac's overlay lists the room as archived", async () => {
+      core.hub.overlay = overlay({ archivedSessionIds: ["pickle-1"], activeSessionIds: ["pickle-2"] });
+      await core.openRoom(phone(), "pickle-1");
+      expect(warmHints()).toEqual([]);
+      await core.openRoom(phone(), "pickle-2");
+      expect(warmHints().map((command) => command.sessionId)).toEqual(["pickle-2"]);
+    });
+
+    it("sends none when the daemon's own snapshot says archived, even before an overlay arrived", async () => {
+      projections.set("pickle-1", { archived: true });
+      await core.openRoom(phone(), "pickle-1");
+      expect(warmHints()).toEqual([]);
+    });
+
+    it("sends none when the state is unknown, and hints once the snapshot arrives", async () => {
+      const client = phone();
+      await core.openRoom(client, "pickle-3");
+      expect(warmHints()).toEqual([]);
+      projections.set("pickle-3", {});
+      await core.openRoom(client, "pickle-3");
+      expect(warmHints().map((command) => command.sessionId)).toEqual(["pickle-3"]);
+    });
+
+    it("hints again after a restore, because the archived open did not use up the interval", async () => {
+      const client = phone();
+      projections.set("pickle-1", { archived: true });
+      await core.openRoom(client, "pickle-1");
+      projections.set("pickle-1", { archived: false });
+      await core.openRoom(client, "pickle-1");
+      expect(warmHints()).toHaveLength(1);
+    });
   });
 });

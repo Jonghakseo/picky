@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { cwdOrFallback, fallbackProcessCwd, moveProcessCwd, stabilizeChildProcessCwd, stabilizeProcessCwd } from "./process-cwd.js";
+import type { AgentRuntime } from "./runtime/types.js";
+import { cwdOrFallback, enterFolderAfterResume, fallbackProcessCwd, moveProcessCwd, stabilizeChildProcessCwd, stabilizeProcessCwd } from "./process-cwd.js";
 
 describe("process cwd stabilization", () => {
   it("falls back when the current working directory cannot be read", () => {
@@ -113,5 +114,18 @@ describe("the process folder of a child daemon", () => {
     const onError = vi.fn();
     expect(moveProcessCwd("/nowhere", { chdir: () => { throw new Error("ENOENT"); }, onError })).toBe(false);
     expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it("enters the folder after the first resume that succeeds, not after a failed one, and only once", async () => {
+    const outcomes = [new Error("refused"), "handle", "handle"];
+    const runtime = { create: vi.fn(), resume: vi.fn(async () => { const next = outcomes.shift(); if (next instanceof Error) throw next; return next; }) } as unknown as AgentRuntime;
+    const entered: string[] = [];
+    enterFolderAfterResume(runtime, (cwd) => entered.push(cwd));
+
+    await expect(runtime.resume!("/pi.jsonl", { cwd: "/work/a" })).rejects.toThrow("refused");
+    expect(entered).toEqual([]);
+    await expect(runtime.resume!("/pi.jsonl", { cwd: "/work/a" })).resolves.toBe("handle");
+    await runtime.resume!("/pi.jsonl", { cwd: "/work/b" });
+    expect(entered).toEqual(["/work/a"]);
   });
 });

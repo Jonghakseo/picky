@@ -117,7 +117,11 @@ export class WorkingDirectoryRecovery {
     const handle = await this.deps.attachRuntime(sessionId);
     if (!handle) {
       // Keep the stored folder honest: a session that did not move stays where it was.
-      if (moved) await this.deps.patch(sessionId, { cwd: previous });
+      if (moved) {
+        await this.deps.patch(sessionId, { cwd: previous });
+        // The folder was gone (moving is only for that), so a child that had entered the chosen one goes back where it stood.
+        this.deps.folderReady?.(fallbackProcessCwd(previous));
+      }
       throw new Error("Could not continue this Pickle in the chosen folder");
     }
     logAgentd("working folder recovered", { sessionId, mode: targetCwd === undefined ? "recreate" : "relocate", changed: recreated || moved ? 1 : 0 });

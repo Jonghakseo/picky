@@ -296,7 +296,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             appBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
         )
 
-        PickyRuntimeEnvironment.userDefaults.register(defaults: ["NSInitialToolTipDelay": 0])
         UNUserNotificationCenter.current().delegate = self
         PickyAppMenuInstaller.install(updaterController: updaterController)
         // AppKit chrome resolves its titles once; rebuild it after a runtime

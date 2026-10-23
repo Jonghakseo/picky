@@ -126,7 +126,10 @@ struct PickyNativeMenuPickerTests {
         let items = button.itemArray
         #expect(button.intrinsicContentSize.height > 30)
         #expect(button.toolTip == fixture.options[0].title)
-        #expect(button.accessibilityHelp() == fixture.options[0].title)
+
+        fixture.options[0] = .init(value: 1, title: "Short")
+        fixture.render()
+        #expect(button.toolTip == nil)
 
         fixture.enabled = false
         fixture.render()

@@ -122,9 +122,7 @@ struct PickyNativeMenuPicker<Value: Hashable>: NSViewRepresentable {
             // Chrome updates are visual-only. Calling this on every update also keeps
             // its 30pt component metric proportional to a changed app font scale.
             (button as? PickySubtleMenuPopUpButton)?.setUsesSubtleMenuChrome(usesSubtleMenuChrome, fontScale: fontScale)
-            let selectedTitle = button.titleOfSelectedItem ?? ""
-            button.toolTip = selectedTitle.isEmpty ? nil : selectedTitle
-            button.setAccessibilityHelp(selectedTitle.isEmpty ? nil : selectedTitle)
+            (button as? PickySubtleMenuPopUpButton)?.updateTruncationToolTip()
         }
 
         @objc func selectionChanged(_ button: NSPopUpButton) {
@@ -165,6 +163,20 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
         let titleWidth = ((titleOfSelectedItem ?? "") as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)]).width
         let contentWidth = titleWidth + (DS.Spacing.space2 + DS.Spacing.space5) * fontScale
         return NSSize(width: max(size.width, ceil(contentWidth)), height: max(size.height, Self.baseControlHeight * fontScale))
+    }
+
+    override func layout() {
+        super.layout()
+        updateTruncationToolTip()
+    }
+
+    /// The selected title is already visible on the button, so it is repeated as a
+    /// tooltip only when the row is too narrow to show it in full.
+    func updateTruncationToolTip() {
+        let title = titleOfSelectedItem ?? ""
+        let isTruncated = !title.isEmpty && bounds.width > 0 && intrinsicContentSize.width > bounds.width + 0.5
+        let tip = isTruncated ? title : nil
+        if toolTip != tip { toolTip = tip }
     }
 
     override var focusRingMaskBounds: NSRect {

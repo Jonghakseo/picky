@@ -73,6 +73,29 @@ describe("unreadAfterCommit", () => {
       expect(unreadAfterCommit(placeholder, proposed)).toBe(true);
     });
 
+    describe("when the episode never recorded the finished cycle", () => {
+      // A session saved before the episode carried `finalizedCycleId` still holds the settled cycle.
+      const cycle = (cycleId: string) => ({ cycleId, runtimeInstanceId: "runtime-1", phase: "settled" as const, outcome: "completed" as const, controlGeneration: 1 });
+      const placeholder = (unread?: true) => ({ status: "blocked" as const, unread, lastSummary: ASYNC_RESTART_SUMMARY, agentCycle: cycle("cycle-1"), asyncWorkSummary: summary() });
+      const returned = (patch: object) => ({ status: "completed" as const, lastSummary: "done", agentCycle: cycle("cycle-1"), asyncWorkSummary: summary("cycle-1", "completed"), ...patch });
+
+      it("keeps the saved mark when the placeholder resolves to the same settled cycle's outcome", () => {
+        expect(unreadAfterCommit(placeholder(), returned({ unread: undefined }))).toBeUndefined();
+        expect(unreadAfterCommit(placeholder(true), returned({ unread: true }))).toBe(true);
+      });
+
+      it("still marks a cycle that finished after the restart, a question, and a failure", () => {
+        expect(unreadAfterCommit(placeholder(), returned({ agentCycle: cycle("cycle-2"), asyncWorkSummary: summary("cycle-2", "completed") }))).toBe(true);
+        expect(unreadAfterCommit(placeholder(), returned({ status: "waiting_for_input" }))).toBe(true);
+        expect(unreadAfterCommit(placeholder(), returned({ status: "failed" }))).toBe(true);
+      });
+
+      it("marks the session when a placeholder with no finished cycle at all resolves to an answer", () => {
+        const bare = { status: "blocked" as const, lastSummary: ASYNC_RESTART_SUMMARY, asyncWorkSummary: summary() };
+        expect(unreadAfterCommit(bare, returned({}))).toBe(true);
+      });
+    });
+
     it("marks the session unread when the placeholder resolves with a newly finished cycle", () => {
       const proposed = { status: "completed" as const, lastSummary: "done", asyncWorkSummary: summary("cycle-2", "completed") };
       expect(unreadAfterCommit(restartPlaceholder(), proposed)).toBe(true);

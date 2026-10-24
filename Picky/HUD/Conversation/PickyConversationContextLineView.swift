@@ -414,7 +414,7 @@ struct PickyConversationContextLineView: View {
             }
             let needsPRFetch = cachedPR == nil || cachedPR?.isStale() == true
             guard needsPRFetch else { return }
-            let freshPR = await PickyPerf.interval("context_line_pr_load") {
+            let loadedPR = await PickyPerf.interval("context_line_pr_load") {
                 await PickyGitHubPullRequestStatus.load(
                     cwd: session.cwd,
                     repositoryURL: repositoryURL,
@@ -423,8 +423,11 @@ struct PickyConversationContextLineView: View {
                 )
             }
             guard !Task.isCancelled else { return }
-            PickyPerf.event("context_line_pr_state_publish")
-            pullRequestStatus = freshPR
+            // A Host that did not answer says nothing about the branch: the badge stays as it is.
+            if case .status(let freshPR) = loadedPR {
+                PickyPerf.event("context_line_pr_state_publish")
+                pullRequestStatus = freshPR
+            }
         }
         .task(id: completedSessionRefreshKey) {
             PickyPerf.event("context_line_completed_refresh_task_start")

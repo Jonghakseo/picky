@@ -34,9 +34,8 @@ struct PickyGitRepositoryStatus: Equatable {
     /// caught 10 cooperative-pool threads stuck in `waitUntilExit`, blocking
     /// MainActor continuations and tripping the main-thread watchdog.
     /// `maxConcurrentOperationCount = 2` lets two repos refresh in parallel
-    /// while leaving the cooperative pool free for SwiftUI and daemon I/O work;
-    /// `PickyGitHubPullRequestStatus` shares this queue so the cap covers both
-    /// `git` and `gh` metadata invocations.
+    /// while leaving the cooperative pool free for SwiftUI and daemon I/O work.
+    /// The PR badge no longer runs `gh` here (the Host does, step 3a-6).
     static let subprocessQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "com.jonghakseo.picky.git-subprocess"

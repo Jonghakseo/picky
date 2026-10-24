@@ -22,8 +22,10 @@ swiftc -O tools/ax-control-poc/fixture-app.swift -o /tmp/axpoc/fixture
 swiftc -O tools/ax-control-poc/observe.swift -o /tmp/cuapoc/observe
 # 릴리스 tarball을 /tmp/cuapoc에 받아 checksums.txt와 SHA-256을 대조한 뒤 압축을 푼다.
 # CuaDriver.app은 실행하지 않는다(LaunchServices 등록과 자체 권한 요청을 피한다).
-CUA_DRIVER_EMBEDDED=1 CUA_DRIVER_RS_TELEMETRY_ENABLED=false DO_NOT_TRACK=1 CUA_DRIVER_RS_UPDATE_CHECK=false \
-  <압축 해제 경로>/cua-driver serve --embedded --socket /tmp/cuapoc/cua.sock --no-overlay --no-permissions-gate &
+# 텔레메트리는 프로세스마다 자기 환경 변수로 정한다. 데몬뿐 아니라 `cua-driver call`, `--version`,
+# `describe` 같은 모든 호출에 아래 세 변수를 줘야 한다. 한 번 `cua-driver telemetry disable`을 해 두면 영구히 꺼진다.
+export DO_NOT_TRACK=1 CUA_DRIVER_RS_TELEMETRY_ENABLED=false CUA_DRIVER_RS_UPDATE_CHECK=false
+CUA_DRIVER_EMBEDDED=1 <압축 해제 경로>/cua-driver serve --embedded --socket /tmp/cuapoc/cua.sock --no-overlay --no-permissions-gate &
 python3 tools/ax-control-poc/cua-compare.py --cua <cua-driver> --socket /tmp/cuapoc/cua.sock \
   --observe /tmp/cuapoc/observe --fixture-log <fixture 로그> --fixture-pid <pid> \
   --fixture-html "$PWD/tools/ax-control-poc/fixture.html" --hidden --chrome

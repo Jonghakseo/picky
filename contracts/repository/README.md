@@ -175,6 +175,34 @@ these files. Everything else is compared as recorded: `commits`, `commitHashes` 
 | `file-reads` | text, empty, binary, over 2 MiB, CRLF, missing, deleted, directory, escaping and wandering paths |
 | `remote-urls` | web links from scp-style SSH, HTTPS, `ssh://` with a port, `git://`, HTTP, a local path, a slash in the branch |
 
+## Intended differences from Swift
+
+The service answers some inputs differently from the Swift code on purpose. The scenarios do not record these (or record
+the TypeScript answer in a unit test); each is a decision of plan 7.2 or of the step 3a-2 review.
+
+- A git command that ends by timeout, cancellation, or the output cap fails the whole query (`gitFailed`,
+  `resultTooLarge`). Swift answered from what was left. A partly filled answer would carry a fingerprint, and the 10
+  second check would compare against a wrong base.
+- A revision that starts with `-` is refused, so it can never read as a git option (`--output=file`).
+- A commit whose subject ends in CR keeps its changed-file counts. Swift splits the log by Character, where `"\r\n"` is
+  one character and not a separator, so that commit lost its `--numstat` rows and counted 0 files. The TypeScript parser
+  splits on `"\n"`; `git-output.test.ts` pins it.
+- On macOS the walk of a folder that is not a repository skips what Swift's enumerator skips (hidden flag, packages), by
+  asking `/usr/bin/find`; a listing cut at 50,000 files keeps the first 50,000 paths in byte order, where Swift kept the
+  first it met.
+
+## Answer size and who may choose `cwd`
+
+An answer may not pass 64 MiB of JSON (`MAX_DOCUMENT_BYTES`). The query counts the text it gathers (patch, untracked
+file text, file listings, file reads) and answers `resultTooLarge` as soon as the total passes the limit, before reading
+the remaining files; the exact check on the serialized text stays. Commit and branch lists are bounded by their row
+limits and are not counted.
+
+The Host answers any absolute `cwd` for the clients it authenticated. Those are local clients that already run anything
+as this user, so asking a repository question widens nothing. A client that acts for someone with less access must
+restrict `cwd` itself: the gateway will allow only the folder of a room the phone can see (step 3a-5). The service does
+no check of its own.
+
 ## Known issues recorded as they are
 
 - `subfolder-cwd`: the chip's untracked count misses files when the folder is a subfolder (`knownIssue`).

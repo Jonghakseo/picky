@@ -84,8 +84,6 @@ export interface ProcessRunnerOptions {
    */
   onGroupStarted?: (pid: number) => void;
   onGroupEnded?: (pid: number) => void;
-  /** Signals the process group `pid` leads. Default: `process.kill(-pid, signal)`. For tests that record the signals. */
-  sendGroupSignal?: (pid: number, signal: NodeJS.Signals) => void;
 }
 
 type EndReason = "timedOut" | "cancelled" | "outputTruncated";
@@ -120,7 +118,6 @@ export class ProcessRunner {
   private readonly drainGraceMs: number;
   private readonly baseEnv: () => NodeJS.ProcessEnv;
   private readonly extraPathDirectories: readonly string[];
-  private readonly sendGroupSignal: (pid: number, signal: NodeJS.Signals) => void;
   private readonly onGroupStarted: ((pid: number) => void) | undefined;
   private readonly onGroupEnded: ((pid: number) => void) | undefined;
 
@@ -129,7 +126,6 @@ export class ProcessRunner {
     this.drainGraceMs = options.drainGraceMs ?? 500;
     this.baseEnv = options.baseEnv ?? (() => process.env);
     this.extraPathDirectories = options.extraPathDirectories ?? extraToolDirectories();
-    this.sendGroupSignal = options.sendGroupSignal ?? ((pid, signal) => process.kill(-pid, signal));
     this.onGroupStarted = options.onGroupStarted;
     this.onGroupEnded = options.onGroupEnded;
   }
@@ -245,7 +241,7 @@ export class ProcessRunner {
 
     const signalGroup = (signal: NodeJS.Signals) => {
       try {
-        if (grouped && child.pid !== undefined) this.sendGroupSignal(child.pid, signal);
+        if (grouped && child.pid !== undefined) process.kill(-child.pid, signal);
         else child.kill(signal);
       } catch {
         // The group is already gone.
@@ -259,10 +255,10 @@ export class ProcessRunner {
       clearTimeout(killTimer);
       clearTimeout(drainTimer);
       clearTimeout(backstopTimer);
-      // A group we ended must not outlive its result, even a member that ignored SIGTERM. Only while the
-      // leader has not been seen to exit: once it is reaped its pid is free, and a later group signal could
-      // reach an unrelated process group that was given the same number.
-      if (endReason && exit === undefined) signalGroup("SIGKILL");
+      // A group we ended must not outlive its result, even a member that ignored SIGTERM while its leader
+      // exited. The signal cannot reach another group: the kernel keeps a group's number while any member
+      // lives, and once none does it gives the number out again only after the pid counter wraps around.
+      if (endReason) signalGroup("SIGKILL");
       // A grandchild outside the group may still hold the pipes; stop reading them.
       child.stdout?.destroy();
       child.stderr?.destroy();

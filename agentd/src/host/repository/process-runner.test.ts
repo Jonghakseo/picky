@@ -102,24 +102,35 @@ describe("ProcessRunner", () => {
     await waitFor(() => !isAlive(grandchild));
   });
 
-  it("sends no further signal to a group whose leader already exited on SIGTERM", async () => {
-    // Once the leader is reaped its pid can be reused, so a late SIGKILL to -pid could hit someone else's group.
-    const sent: Array<{ pid: number; signal: NodeJS.Signals }> = [];
-    const recording = new ProcessRunner({
-      killGraceMs: 150,
-      drainGraceMs: 150,
-      sendGroupSignal: (pid, signal) => {
-        sent.push({ pid, signal });
-        process.kill(-pid, signal);
-      },
+  it("ends a member that ignored SIGTERM even though the leader exited on it", async () => {
+    // A stand-in `gh`: the leader dies on SIGTERM, and the member it started ignores SIGTERM. A git alias cannot set this
+    // up, because git waits for the alias's shell after passing the signal on.
+    const bin = path.join(dir, "bin");
+    const pidFile = path.join(dir, "stubborn.pid");
+    await mkdir(bin);
+    // The member writes its pid only after it ignores SIGTERM, so the cancel below never lands before the trap.
+    await writeFile(path.join(bin, "gh"), `#!/bin/sh\nsh -c 'trap "" TERM; echo $$ > "${pidFile}"; exec sleep 30' &\nexec sleep 30\n`, { mode: 0o755 });
+    const controller = new AbortController();
+    const pending = runner.run({
+      lane: "summary",
+      command: "gh",
+      cwd: dir,
+      args: [],
+      timeoutMs: 10_000,
+      env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
+      signal: controller.signal,
     });
-    const file = await script("term.sh", `sleep 30\n`);
-    const result = await recording.run(aliasRequest(file, { timeoutMs: 200 }));
-    expect(result.timedOut).toBe(true);
-    expect(result.signal).toBe("SIGTERM");
-    // Wait past the kill grace: a SIGKILL that was going to be sent has been sent by now.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(sent.map((entry) => entry.signal)).toEqual(["SIGTERM"]);
+    const member = await readPid(pidFile);
+    try {
+      controller.abort();
+      const result = await pending;
+      expect(result.cancelled).toBe(true);
+      expect(result.signal).toBe("SIGTERM");
+      // Well inside the test's own budget, so a member left alive is cleaned up below rather than outliving the run.
+      await waitFor(() => !isAlive(member), 2_000);
+    } finally {
+      if (isAlive(member)) process.kill(member, "SIGKILL");
+    }
   });
 
   it("stops a command whose output passes the cap and reports it", async () => {

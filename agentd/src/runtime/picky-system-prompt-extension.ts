@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, InlineExtension, NormalizedBuildSystemPromptOptions } from "@earendil-works/pi-coding-agent";
 
 export const PICKY_SYSTEM_PROMPT_EXTENSION_NAME = "picky-system-prompt";
@@ -43,3 +45,18 @@ export function registerPickySystemPrompt(pi: ExtensionAPI): void {
 export function createPickySystemPromptExtension(): InlineExtension {
   return { name: PICKY_SYSTEM_PROMPT_EXTENSION_NAME, hidden: true, factory: registerPickySystemPrompt };
 }
+
+/**
+ * This file as a Pi CLI extension (`--extension`), for the Pi processes Picky starts outside its
+ * own runtime: Cron jobs and subagents run through the bundled `picky-pi` wrapper, which loads it.
+ * A packaged app ships the compiled `.js`; development runs the `.ts` source.
+ */
+export function pickySystemPromptExtensionPath(): string {
+  for (const name of ["picky-system-prompt-extension.js", "picky-system-prompt-extension.ts"]) {
+    const candidate = fileURLToPath(new URL(name, import.meta.url));
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error("Picky's system prompt extension is missing from the agentd build.");
+}
+
+export default registerPickySystemPrompt;

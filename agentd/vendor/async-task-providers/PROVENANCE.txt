@@ -1,15 +1,15 @@
 Picky-owned async providers, extracted from the published npm registry tarballs.
 Source repository: https://github.com/Jonghakseo/pi-extension
 bash-async 0.2.4 tarball SHA256: ec26795d8403efd9eaa104dc5f8e762af6b2570b694d2556f16c6c703ff13c18
-subagent 0.6.0 tarball SHA256: 1c20e1a0e6e598d154fd01ed33ba380d6d0fe0a1f2966c74357315a089430c30
-subagent 0.6.0 upstream commit: 0119f42ff8a3236100c1fa026f816e8bbc7d1b87 (removes runtime: claude and the Claude Agent SDK dependency)
-Reproduce with: npm pack @ryan_nookpi/pi-extension-bash-async@0.2.4 @ryan_nookpi/pi-extension-subagent@0.6.0
+subagent 0.6.1 tarball SHA256: f3657eb9455b0d75c8deb6f4747877dd0721ab1ecc5de9405acdc999123d8738
+subagent 0.6.1 upstream commit: 27a4e96 (adds PI_SUBAGENT_PI_BIN to choose the child Pi executable; 0.6.0 at 0119f42ff8a3 removed runtime: claude)
+Reproduce with: npm pack @ryan_nookpi/pi-extension-bash-async@0.2.4 @ryan_nookpi/pi-extension-subagent@0.6.1
 The checked-in async-task-providers.lock.json pins every extracted package file byte.
 Do not replace these with a developer checkout, version-only npm lookup, or an unqualified tarball.
 
 Local patch on top of those tarballs (re-apply or upstream it before re-vendoring):
 - Optional executor-measured task timing in details.startedAt / details.finishedAt / details.elapsedMs.
   Files: bash-async/{async-task-provider.ts,job-manager.ts}, subagent/{async-task-provider.ts,async-task-lifecycle.ts}.
-  Not upstream as of subagent 0.6.0; those two files are byte-identical between 0.5.9 and 0.6.0,
+  Not upstream as of subagent 0.6.1; those two files are byte-identical between 0.5.9 and 0.6.1,
   so the 0.5.9 patch re-applied unchanged.
   Covered by tests/async-task-timing.test.ts; regenerate the lock with scripts/lock-async-task-providers.mjs after any edit.

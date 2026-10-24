@@ -1,13 +1,42 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { BUNDLED_PI_BIN_ENV, installBundledPiCli } from "./bundled-pi-cli.js";
+import { BUNDLED_PI_BIN_ENV, installBundledPiCli, SUBAGENT_PI_BIN_ENV, useBundledPiForSubagents } from "./bundled-pi-cli.js";
+import { PICKY_RUNTIME_SECTION_TEXT } from "./picky-system-prompt-extension.js";
 
 // Vitest has no import.meta.resolve, so tests point at the installed SDK CLI directly.
 const sdkCli = join(process.cwd(), "node_modules", "@earendil-works", "pi-coding-agent", "dist", "bundle", "cli.js");
+const piAiEntry = join(process.cwd(), "node_modules", "@earendil-works", "pi-ai", "dist", "index.js");
+
+/** A provider that writes each request's system text to a file instead of calling a service. */
+const recordingProvider = (recordPath: string) => `
+import { appendFileSync } from "node:fs";
+import { createAssistantMessageEventStream } from ${JSON.stringify(piAiEntry)};
+export default function (pi) {
+  pi.registerProvider("picky-recording", {
+    baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "picky-recording-api",
+    models: [{ id: "offline", name: "Offline", reasoning: false, input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }],
+    streamSimple(model, context) {
+      const system = context.messages.filter((m) => m.role === "system").flatMap((m) => [
+        typeof m.content === "string" ? m.content : m.content.map((part) => part.text ?? "").join(""),
+        ...Object.values(m.sections ?? {}),
+      ]).join("\\n");
+      appendFileSync(${JSON.stringify(recordPath)}, JSON.stringify(system) + "\\n");
+      const stream = createAssistantMessageEventStream();
+      const message = { role: "assistant", content: [{ type: "text", text: "done" }], api: model.api, provider: model.provider, model: model.id,
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        stopReason: "stop", timestamp: Date.now() };
+      stream.push({ type: "start", partial: message });
+      queueMicrotask(() => { stream.push({ type: "done", reason: "stop", message }); stream.end(); });
+      return stream;
+    },
+  });
+}
+`;
 
 const execFileAsync = promisify(execFile);
 
@@ -27,6 +56,35 @@ describe("installBundledPiCli", () => {
       await rm(appSupportDir, { recursive: true, force: true });
     }
   });
+
+  // Cron jobs and subagents run Pi through this wrapper; a Claude subscription rejects Pi's own docs list.
+  it("runs every request with Picky's prompt section instead of Pi's documentation list", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));
+    try {
+      const agentDir = join(root, "agent");
+      await mkdir(agentDir, { recursive: true });
+      const recordPath = join(root, "requests.jsonl");
+      const providerPath = join(root, "recording-provider.mjs");
+      await writeFile(providerPath, recordingProvider(recordPath));
+      const wrapper = await installBundledPiCli({ appSupportDir: join(root, "support"), env: {}, cliEntry: sdkCli });
+
+      const run = execFileAsync(wrapper, ["-p", "--no-session", "--extension", providerPath, "--model", "picky-recording/offline", "hi"], {
+        cwd: root,
+        env: { PATH: process.env.PATH, HOME: root, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
+        timeout: 60_000,
+      });
+      // Print mode also reads piped stdin; Cron and subagents give it none.
+      run.child.stdin?.end();
+      await run;
+
+      const sent = (await readFile(recordPath, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as string);
+      expect(sent.length).toBeGreaterThan(0);
+      expect(sent[0]).toContain(PICKY_RUNTIME_SECTION_TEXT);
+      expect(sent[0]).not.toContain("docs/extensions.md");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 90_000);
 
   it("rewrites the wrapper in place so the LaunchAgent path survives an app update", async () => {
     const appSupportDir = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));
@@ -52,5 +110,22 @@ describe("installBundledPiCli", () => {
     } finally {
       await rm(appSupportDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("useBundledPiForSubagents", () => {
+  it("points subagents at the wrapper once it exists", () => {
+    const env: NodeJS.ProcessEnv = { [BUNDLED_PI_BIN_ENV]: "/support/bin/picky-pi" };
+    useBundledPiForSubagents(env, () => false);
+    expect(env[SUBAGENT_PI_BIN_ENV]).toBeUndefined();
+
+    useBundledPiForSubagents(env, () => true);
+    expect(env[SUBAGENT_PI_BIN_ENV]).toBe("/support/bin/picky-pi");
+  });
+
+  it("keeps a Pi the user chose for subagents", () => {
+    const env: NodeJS.ProcessEnv = { [BUNDLED_PI_BIN_ENV]: "/support/bin/picky-pi", [SUBAGENT_PI_BIN_ENV]: "/opt/pi/bin/pi" };
+    useBundledPiForSubagents(env, () => true);
+    expect(env[SUBAGENT_PI_BIN_ENV]).toBe("/opt/pi/bin/pi");
   });
 });

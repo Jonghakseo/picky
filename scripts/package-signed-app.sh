@@ -521,6 +521,23 @@ else
   step_end
 fi
 
+if [[ "${PICKY_SKIP_CUA_DRIVER_BUNDLE:-0}" == "1" ]]; then
+  echo "⚠️  PICKY_SKIP_CUA_DRIVER_BUNDLE=1; device control engine is not bundled (device control reports engine unavailable)."
+else
+  step_start "bundle_cua_driver"
+  # Device control engine (docs/device-control-design.md 8.7). A fetch failure
+  # only disables device control, so it does not fail the package.
+  if CUA_DRIVER_SRC=$("${ROOT_DIR}/scripts/fetch-cua-driver.sh" | tail -n1) && [[ -x "${CUA_DRIVER_SRC}" ]]; then
+    mkdir -p "${PACKAGED_APP}/Contents/Helpers"
+    /bin/cp -f "${CUA_DRIVER_SRC}" "${PACKAGED_APP}/Contents/Helpers/cua-driver"
+    chmod +x "${PACKAGED_APP}/Contents/Helpers/cua-driver"
+    echo "✅ Bundled cua-driver at Contents/Helpers/cua-driver"
+  else
+    echo "⚠️  Could not fetch cua-driver; device control will report engine unavailable."
+  fi
+  step_end
+fi
+
 step_start "codesign"
 # Mutating the bundle after xcodebuild signing invalidates the resource seal.
 # Re-sign the final app exactly as it will be distributed while preserving the
@@ -557,8 +574,25 @@ else
 fi
 step_end
 
+step_start "codesign_cua_driver"
+# The --deep pass above applies the app's entitlements to nested executables.
+# The Cua daemon needs none of them, so it gets its own hardened-runtime
+# signature before the outer bundle is resealed.
+CUA_DRIVER_PATH="${PACKAGED_APP}/Contents/Helpers/cua-driver"
+if [[ -f "${CUA_DRIVER_PATH}" ]]; then
+  CUA_CODESIGN_ARGS=(--force --options runtime --sign "${CODE_SIGN_IDENTITY}")
+  if [[ "${CODE_SIGN_IDENTITY}" == "-" ]]; then
+    CUA_CODESIGN_ARGS+=(--timestamp=none)
+  fi
+  /usr/bin/codesign "${CUA_CODESIGN_ARGS[@]}" "${CUA_DRIVER_PATH}"
+  /usr/bin/codesign --verify --strict "${CUA_DRIVER_PATH}"
+else
+  echo "⚠️  cua-driver missing at ${CUA_DRIVER_PATH}; skipping codesign_cua_driver"
+fi
+step_end
+
 step_start "reseal_app_bundle"
-# Re-signing the nested Node binary changes the outer app resource seal. Refresh
+# Re-signing the nested Node and cua-driver binaries changes the outer app resource seal. Refresh
 # only the app bundle signature here (without --deep) so Node keeps its dedicated
 # JIT entitlements while the final bundle remains sealed and verifiable.
 # Replace the intermediate signature identifier only on the outer app, not on

@@ -87,6 +87,10 @@ Source: Nerd Fonts `license-audit.md` at tag v3.4.0. CC BY 4.0 glyphs (Codicons,
 
 npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/npm/node_modules/`. Each keeps its license file in its own folder.
 
+| Component | Version | License | Full text |
+| --- | --- | --- | --- |
+| [Cua Driver](https://github.com/trycua/cua) (`Contents/Helpers/cua-driver`, the darwin-arm64 CLI binary from release `cua-driver-rs-v0.38.0`; device control engine, see `docs/device-control-design.md`) | 0.38.0 (pinned by `scripts/fetch-cua-driver.sh`) | MIT, copyright (c) 2025 Cua AI, Inc. The binary also embeds MIT-licensed code from trope-cua, Interface-Agent, yabai, QuickJS-ng, rquickjs and others listed in its own notices. | `licenses/cua-driver-LICENSE.txt`, `licenses/cua-driver-THIRD_PARTY_NOTICES.md` |
+
 ## 4. Pi runtime and Picky-owned ports
 
 - The Pi SDK and CLI (`@earendil-works/pi-ai`, `pi-coding-agent`, `pi-tui` and their `@earendil-works` dependencies) are MIT, copyright (c) 2025 Mario Zechner (<https://github.com/earendil-works/pi>). The published packages carry no license file, so the text in `licenses/npm-packages.txt` is the upstream repository's `LICENSE`.

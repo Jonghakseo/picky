@@ -54,8 +54,10 @@ build/package/agentd-runtime
 Builds `Picky.app`, embeds the bundled `agentd` runtime and pinned Node runtime, re-signs the final bundle, and verifies the result with:
 
 ```bash
-codesign --verify --deep --strict --verbose=2
+codesign --verify --deep --strict
 ```
+
+The full `xcodebuild` transcript is written to `<build dir>/xcodebuild.log`. The terminal shows each distinct warning once, and on failure the error lines (or the log tail). Set `PICKY_VERBOSE=1` to stream the full transcript as well.
 
 This keeps the Xcode project defaults unchanged (`CODE_SIGNING_ALLOWED=NO` for fast normal build/test), so package signing does **not** slow down the regular Swift test workflow.
 
@@ -102,6 +104,7 @@ PICKY_DEVELOPMENT_TEAM="TEAMID" \
 | `PICKY_SKIP_NODE_BUNDLE` | `0` | Set `1` to skip `Contents/Resources/agentd-runtime/bin/node`; Picky will require external Node via `PICKY_NODE_PATH` or PATH fallback. |
 | `PICKY_AGENTD_RUNTIME_DIR` | `build/package/agentd-runtime` | Prebuilt/staging agentd runtime directory. |
 | `PICKY_CLEAN` | `1` | Set `0` to reuse package DerivedData. |
+| `PICKY_VERBOSE` | `0` | Set `1` to stream the full `xcodebuild` output in addition to `xcodebuild.log`. |
 
 Each package writes `PickyBuildInfo.json` into app resources with version, build number, channel, git sha, timestamp, and build label. It also writes `PickyFeedbackSecrets.json` from `PICKY_SLACK_BOT_TOKEN` and `PICKY_SLACK_CHANNEL_ID`; leaving either value empty disables in-app feedback. The final app is re-signed after writing this metadata.
 

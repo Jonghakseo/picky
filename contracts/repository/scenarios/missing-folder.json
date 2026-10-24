@@ -1,0 +1,86 @@
+{
+  "description": "The folder does not exist: every query answers `folderMissing`.",
+  "repository": "none",
+  "steps": [
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "error": {
+          "code": "folderMissing"
+        },
+        "kind": "summary"
+      }
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "error": {
+          "code": "folderMissing"
+        },
+        "kind": "probe"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "folderMissing"
+        },
+        "kind": "diff"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "error": {
+          "code": "folderMissing"
+        },
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "branches"
+      },
+      "expect": {
+        "error": {
+          "code": "folderMissing"
+        },
+        "kind": "branches"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "error": {
+          "code": "folderMissing"
+        },
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "files"
+      },
+      "expect": {
+        "error": {
+          "code": "folderMissing"
+        },
+        "kind": "files"
+      }
+    }
+  ]
+}

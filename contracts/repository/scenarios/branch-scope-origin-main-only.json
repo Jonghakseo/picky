@@ -1,0 +1,186 @@
+{
+  "description": "No `origin/HEAD`, only `origin/main`: the base falls back to it and is displayed as `origin/main`.",
+  "steps": [
+    {
+      "op": "git",
+      "args": [
+        "init",
+        "--bare",
+        "-q",
+        "-b",
+        "main",
+        "$ORIGIN"
+      ]
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "add",
+        "origin",
+        "$ORIGIN"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "c1"
+    },
+    {
+      "op": "git",
+      "args": [
+        "push",
+        "-q",
+        "origin",
+        "main"
+      ]
+    },
+    {
+      "op": "git",
+      "args": [
+        "checkout",
+        "-q",
+        "-b",
+        "feature"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "f.txt",
+      "text": "f\n"
+    },
+    {
+      "op": "commit",
+      "message": "feature",
+      "label": "c2"
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a\ndirty\n"
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "baseCommit": "$c1",
+        "baseRef": "origin/main",
+        "branchName": "feature",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "branch"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " a",
+                  "+dirty"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+f"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "f.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c1"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchDiff": {
+          "deletions": 0,
+          "insertions": 2
+        },
+        "branchName": "feature",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 1,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000360,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c2",
+            "isInBase": false,
+            "shortHash": "$c2:short",
+            "subject": "feature"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000180,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": true,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    }
+  ]
+}

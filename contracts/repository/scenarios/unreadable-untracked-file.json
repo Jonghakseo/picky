@@ -1,0 +1,123 @@
+{
+  "description": "An untracked file without read access is listed as unreadable, not as empty, and adds nothing to the chip's line count.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "write",
+      "path": "secret.txt",
+      "text": "hidden\n"
+    },
+    {
+      "op": "chmod",
+      "path": "secret.txt",
+      "mode": "000"
+    },
+    {
+      "op": "write",
+      "path": "open.txt",
+      "text": "ok\n"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+ok"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "open.txt",
+            "status": "added"
+          },
+          {
+            "additions": 0,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": true,
+            "path": "secret.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 1,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 1,
+        "deletions": 0,
+        "filesChanged": 2,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "secret.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "open.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "ok"
+        ],
+        "state": "text"
+      }
+    }
+  ]
+}

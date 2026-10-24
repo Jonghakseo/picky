@@ -1,0 +1,47 @@
+{
+  "description": "600 untracked files: the chip and the review window count at most the first 500 (in `ls-files` order).",
+  "steps": [
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "writeMany",
+      "pattern": "gen/f%03d.txt",
+      "count": 600,
+      "text": "x\n"
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 500,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 500,
+        "deletions": 0,
+        "filesChanged": 500,
+        "kind": "workingTreeSummary"
+      }
+    }
+  ]
+}

@@ -1,0 +1,231 @@
+{
+  "description": "Two local commits ahead of the upstream and one commit behind it (made through a second clone and fetched), all on local paths.",
+  "steps": [
+    {
+      "op": "git",
+      "args": [
+        "init",
+        "--bare",
+        "-q",
+        "-b",
+        "main",
+        "$ORIGIN"
+      ]
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "add",
+        "origin",
+        "$ORIGIN"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "1\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "c1"
+    },
+    {
+      "op": "git",
+      "args": [
+        "push",
+        "-q",
+        "-u",
+        "origin",
+        "main"
+      ]
+    },
+    {
+      "op": "git",
+      "args": [
+        "clone",
+        "-q",
+        "$ORIGIN",
+        "$PARENT/other"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "$PARENT/other/remote.txt",
+      "text": "r\n"
+    },
+    {
+      "op": "commit",
+      "message": "remote one",
+      "in": "$PARENT/other"
+    },
+    {
+      "op": "git",
+      "args": [
+        "push",
+        "-q",
+        "origin",
+        "main"
+      ],
+      "in": "$PARENT/other"
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "1\n2\n"
+    },
+    {
+      "op": "commit",
+      "message": "local one",
+      "label": "c2"
+    },
+    {
+      "op": "write",
+      "path": "local.txt",
+      "text": "l\n"
+    },
+    {
+      "op": "commit",
+      "message": "local two",
+      "label": "c3"
+    },
+    {
+      "op": "git",
+      "args": [
+        "fetch",
+        "-q",
+        "origin"
+      ]
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 2,
+        "behindCount": 1,
+        "branchDiff": {
+          "deletions": 0,
+          "insertions": 2
+        },
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "baseCommit": "$c1",
+        "baseRef": "origin/main",
+        "branchName": "main",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000540,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c3",
+            "isInBase": false,
+            "shortHash": "$c3:short",
+            "subject": "local two"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000480,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c2",
+            "isInBase": false,
+            "shortHash": "$c2:short",
+            "subject": "local one"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000180,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": true,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "branch"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " 1",
+                  "+2"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+l"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "local.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c1"
+      }
+    }
+  ]
+}

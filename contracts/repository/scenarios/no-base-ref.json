@@ -1,0 +1,178 @@
+{
+  "description": "No origin at all, then an origin that was never pushed to (no remote-tracking ref): the branch scope has no base, the chip has no branch total, and no commit is marked as already in the base.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a\n"
+    },
+    {
+      "op": "commit",
+      "message": "one",
+      "label": "c1"
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a\nb\n"
+    },
+    {
+      "op": "commit",
+      "message": "two",
+      "label": "c2"
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "branchName": "main",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "branch"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "noBranchBase"
+        },
+        "kind": "diff"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000120,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c2",
+            "isInBase": false,
+            "shortHash": "$c2:short",
+            "subject": "two"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "one"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "add",
+        "origin",
+        "$ORIGIN"
+      ]
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "branchName": "main",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "branch"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "noBranchBase"
+        },
+        "kind": "diff"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000120,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c2",
+            "isInBase": false,
+            "shortHash": "$c2:short",
+            "subject": "two"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "one"
+          }
+        ],
+        "kind": "commits"
+      }
+    }
+  ]
+}

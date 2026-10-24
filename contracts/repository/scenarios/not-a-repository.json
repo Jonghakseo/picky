@@ -1,0 +1,220 @@
+{
+  "description": "A folder that is not a Git repository opens as a file browser: the walk skips hidden entries and the heavy folders `node_modules`, `.build`, `build`, `DerivedData`, `Pods` (at any depth), lists a symlink to a folder as a file, and every Git query answers `notGitRepository` (branches answers an empty list). Folders that macOS treats as packages (such as `.app`) are skipped by Swift's enumerator too and are not covered here.",
+  "repository": "plain",
+  "steps": [
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "alpha\n"
+    },
+    {
+      "op": "write",
+      "path": "src/b.txt",
+      "text": "bravo\n"
+    },
+    {
+      "op": "write",
+      "path": "Ünï/c.txt",
+      "text": "charlie\n"
+    },
+    {
+      "op": "write",
+      "path": "deep/er/est/d.txt",
+      "text": "delta\n"
+    },
+    {
+      "op": "write",
+      "path": "node_modules/x.js",
+      "text": "x\n"
+    },
+    {
+      "op": "write",
+      "path": "build/out.txt",
+      "text": "o\n"
+    },
+    {
+      "op": "write",
+      "path": "DerivedData/z.txt",
+      "text": "z\n"
+    },
+    {
+      "op": "write",
+      "path": "Pods/p.txt",
+      "text": "p\n"
+    },
+    {
+      "op": "write",
+      "path": ".build/q.txt",
+      "text": "q\n"
+    },
+    {
+      "op": "write",
+      "path": "src/build/inner.txt",
+      "text": "i\n"
+    },
+    {
+      "op": "write",
+      "path": ".hidden.txt",
+      "text": "h\n"
+    },
+    {
+      "op": "write",
+      "path": ".hiddendir/h.txt",
+      "text": "h\n"
+    },
+    {
+      "op": "mkdir",
+      "path": "empty"
+    },
+    {
+      "op": "symlink",
+      "path": "link-to-dir",
+      "target": "src"
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "isGitRepository": false,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "error": {
+          "code": "notGitRepository"
+        },
+        "kind": "summary"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "notGitRepository"
+        },
+        "kind": "diff"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "error": {
+          "code": "notGitRepository"
+        },
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "commitHashes"
+      },
+      "expect": {
+        "error": {
+          "code": "notGitRepository"
+        },
+        "kind": "commitHashes"
+      }
+    },
+    {
+      "query": {
+        "kind": "branches"
+      },
+      "expect": {
+        "branches": [],
+        "kind": "branches"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "error": {
+          "code": "notGitRepository"
+        },
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "files"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "Ünï/c.txt",
+          "a.txt",
+          "deep/er/est/d.txt",
+          "link-to-dir",
+          "src/b.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "a.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "alpha"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "src/b.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "bravo"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "missing.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "node_modules/x.js"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "x"
+        ],
+        "state": "text"
+      }
+    }
+  ]
+}

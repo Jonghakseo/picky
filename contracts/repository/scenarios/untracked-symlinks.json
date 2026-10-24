@@ -1,0 +1,261 @@
+{
+  "description": "Untracked symlinks are never followed: the diff shows the target text, and a link to a file outside the repository does not expose it. Covers a link to an outside file, an inside link, a dangling link, a link to a folder, and paths that escape the root.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "$PARENT/outside.txt",
+      "text": "secret outside\nsecond\n"
+    },
+    {
+      "op": "write",
+      "path": "tracked.txt",
+      "text": "t\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "symlink",
+      "path": "link-outside",
+      "target": "../outside.txt"
+    },
+    {
+      "op": "symlink",
+      "path": "link-inside",
+      "target": "tracked.txt"
+    },
+    {
+      "op": "symlink",
+      "path": "dangling",
+      "target": "no-such-file"
+    },
+    {
+      "op": "write",
+      "path": "sub/x.txt",
+      "text": "x\n"
+    },
+    {
+      "op": "symlink",
+      "path": "link-dir",
+      "target": "sub"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+no-such-file"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "dangling",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+sub"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "link-dir",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+tracked.txt"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "link-inside",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+../outside.txt"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "link-outside",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+x"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "sub/x.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 5,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 5,
+        "deletions": 0,
+        "filesChanged": 5,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "files"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "dangling",
+          "link-dir",
+          "link-inside",
+          "link-outside",
+          "sub/x.txt",
+          "tracked.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "link-outside"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "link-inside"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "t"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "dangling"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "link-dir"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "../outside.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "sub/../../outside.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    }
+  ]
+}

@@ -1,0 +1,170 @@
+# Repository scenarios
+
+Step 3a-2 of `docs/multi-platform-plan.md` (section 7) moves the Mac's git review work into the Host, in TypeScript.
+Each file in `scenarios/` seeds a repository and asks questions about it. The answers were recorded from today's Swift
+code (`PickyGitRepositoryStatus`, `PickyReviewGitService`, `PickyUnifiedDiffParser`, the folder walk), so they describe
+what the Mac does now, including defects. The Swift half is `PickyTests/PickyRepositoryScenarioOracleTests.swift`
+(temporary, deleted with the Swift git code in step 3a-3/3a-4). The TypeScript service must give the same answers.
+
+## Scenario file
+
+```json
+{
+  "description": "what the scenario covers",
+  "repository": "repository | plain | none",
+  "folderName": "work",
+  "steps": [ ... ]
+}
+```
+
+- `repository`: `repository` (default) runs `git init -b main` in the folder and pins the local config below. `plain`
+  makes the folder without Git. `none` does not create it.
+- `folderName` (default `work`): the repository folder lives at `<random temporary parent>/<folderName>`, so folder-name
+  fallbacks (the chip's repository name) are stable. The parent is resolved with `realpath`.
+- `steps` run in order. A step with `query` asks a question; every other step builds state.
+
+### Placeholders
+
+Text in build steps and in queries may use `$ROOT` (the repository folder), `$PARENT` (its temporary parent, where the
+bare origin `$ORIGIN` = `$PARENT/origin.git`, extra worktrees and clones live) and `$<label>` / `$<label>:short` (the
+full or abbreviated hash of a commit labelled by a build step). Recorded answers use the same placeholders: a path
+inside the repository is written `$ROOT/...`, a labelled hash `$label`. A commit nobody labelled would print as a raw
+hash, so label every commit a query can return.
+
+### Build steps
+
+| `op` | fields | effect |
+|---|---|---|
+| `write` | `path`, `text` or `base64` | write a file (creates folders) |
+| `generate` | `path`, `bytes`, `line?` | a file of `bytes` bytes, repeating `line` (default `0123456789abcdef\n`) |
+| `writeMany` | `pattern` (printf `%03d`), `count`, `text?` | `count` small files |
+| `symlink` | `path`, `target` | symlink; `target` is stored verbatim |
+| `chmod` | `path`, `mode` (octal string) | |
+| `mkdir`, `remove` | `path` | |
+| `rename` | `from`, `to` | move on disk, no Git |
+| `git` | `args`, `in?`, `label?` | run Git (`in` defaults to the repository folder) |
+| `commit` | `message`, `in?`, `label?` | `git add -A`, then `git commit --allow-empty` |
+
+Relative paths are relative to the repository folder. Every `git` and `commit` step advances a fake clock by 60 s
+(starting at 1700000000) and uses it as author and committer date, with the identity `Picky Fixture
+<fixture@example.com>`, so commit hashes are the same on every machine. Build commands run with `GIT_CONFIG_NOSYSTEM=1`,
+`GIT_CONFIG_GLOBAL` pointing at an empty file, no `GIT_*` variable inherited, hooks off and no signing.
+
+The code under test inherits the test process's Git configuration (a developer's `~/.gitconfig`), so a scenario
+repository pins in its local config every setting that changes diff, status or log output: `core.autocrlf`, `core.eol`,
+`core.quotePath`, `core.abbrev`, `core.fsmonitor`, `core.untrackedCache`, `core.excludesFile`, `core.attributesFile`,
+`core.filemode`, `core.symlinks`, `diff.noprefix`, `diff.mnemonicPrefix`, `diff.renames`, `diff.algorithm`,
+`diff.context`, `diff.interHunkContext`, `diff.indentHeuristic`, `diff.relative`, `diff.ignoreSubmodules`,
+`diff.submodule`, `diff.wsErrorHighlight`, `status.showUntrackedFiles`, `status.branch`, `status.short`,
+`log.showSignature`, `log.showRoot`, `log.follow`, `log.decorate`, `log.abbrevCommit`, `color.ui`, `commit.gpgsign`,
+`core.hooksPath`. The Swift test file lists them in `pinnedConfig`; the TypeScript runner must pin the same ones.
+
+### Query steps
+
+```json
+{ "note": "optional", "knownIssue": "optional", "query": {...}, "cwd": "sub", "digest": true, "expect": {...} }
+```
+
+- `cwd`: the folder asked about, relative to the repository folder (or an absolute path with a placeholder). Default:
+  the repository folder.
+- `digest: true`: every `lines` array in the answer, in a hunk or in a file read, is replaced by
+  `{ "count": n, "sha256": hex of the lines joined with "\n" }`, so a large file is pinned without storing it.
+- `note` explains an unusual recorded value. `knownIssue` marks a recorded value that is a defect to be fixed in its own
+  commit (plan 7.2 "Moving rules"); the TypeScript service must match the recorded value until that commit changes both
+  the scenario and the code.
+- `expect` is compared as JSON values (key order does not matter, number types do not matter beyond integer or not).
+
+## Queries and answer documents
+
+One query kind per `PickyReviewLoading` method, plus `summary` for the HUD chip. Every answer has `kind`. A failure is
+`{ "kind", "error": { "code" } }`; the message text is not recorded. Codes: `folderMissing` (the folder does not exist,
+where Swift returns nil), `notGitRepository`, `noBranchBase` (branch scope with no base ref), `gitFailed` (including a
+revision that is not a commit).
+
+Absent optional fields are omitted, never `null`. Dates are Unix seconds (integers). Paths inside a repository are
+relative to its root, `/`-separated and unquoted. Commit-list order and branch order are git's own.
+
+| query | answer |
+|---|---|
+| `{ "kind": "summary" }` | `repositoryName`, `branchName`, `hasUncommittedChanges`, `insertions`, `deletions`, `aheadCount`, `behindCount`, `branchDiff?: { insertions, deletions }`, `remoteWebURL?`, `branchWebURL?` (`PickyGitRepositoryStatus`). A folder that is not a repository answers `notGitRepository` |
+| `{ "kind": "probe" }` | `root` (the Git top level, or the folder itself outside a repository), `isGitRepository`, `branchName?`, `baseRef?` (`origin/HEAD` shown as the branch it points at), `baseCommit?` (`PickyReviewRepository`) |
+| `{ "kind": "diff", "scope": S }` | `oldSideCommit`, `files: RepositoryFileDiff[]` (below). `S` is `{kind: "uncommitted"}`, `{kind: "branch"}`, `{kind: "commit", hash}` or `{kind: "range", from, to?}` (no `to`: through the working tree) |
+| `{ "kind": "commits", "branch"? }` | `commits: [{ hash, shortHash, subject, author, date, isInBase, filesChanged, additions, deletions }]`, newest first, first parents only, at most 100 (`branch` is a local branch name) |
+| `{ "kind": "commitHashes", "branch"? }` | `hashes: string[]`, the hashes of `commits` |
+| `{ "kind": "branches" }` | `branches: [{ name, tipCommit, committerDate, worktreePath? }]`, newest commit first. Outside a repository: an empty list, not an error |
+| `{ "kind": "workingTreeSummary" }` | `filesChanged`, `additions`, `deletions`: the working tree against `HEAD` (the empty tree before the first commit), untracked files included |
+| `{ "kind": "files", "revision"? }` | `paths` (bytewise sorted, see below), `isTruncated`. `revision` is `{kind: "commit", hash}`; absent means the working tree. A folder that is not a repository is walked (hidden entries and `node_modules`, `.build`, `build`, `DerivedData`, `Pods`, `.git` skipped at any depth; a symlink to a folder is listed as a file) |
+| `{ "kind": "file", "path", "revision"? }` | `state` is `text` (with `lines`, CR stripped, and `isTruncated`), `binary`, `missing` or `unreadable` (a path that leaves the root, a symlink that leaves it, a directory, no read access, a committed file over 32 MiB) |
+
+### The diff document
+
+```ts
+interface RepositoryFileDiff {
+  path: string;
+  previousPath?: string;       // renames
+  status: "added" | "modified" | "deleted" | "renamed";
+  isBinary: boolean;
+  isTruncated: boolean;        // an untracked file over the 1 MiB read cap
+  isUnreadable: boolean;       // an untracked file without read access
+  oldMode?: string;            // as Swift sets them: the old side for a deletion or mode change, ...
+  newMode?: string;            // ... the new side for an addition or mode change
+  hunks: { header: string; oldStart: number; newStart: number; lines: string[] }[];
+  additions: number;
+  deletions: number;
+}
+```
+
+`lines` carry their marker (`+`, `-` or a space for context) and are exactly the lines Swift keeps: the `\ No newline at
+end of file` marker is dropped and a trailing CR is stripped. The same path appears once: a type change (file to
+symlink) is one `modified` entry holding both sides' hunks, the deletion first. Tracked files come from `git diff
+--find-renames`, followed (only for the working-tree scopes) by untracked files from `ls-files --others
+--exclude-standard`, at most 500, a symlink shown as its target text and never followed.
+
+### Where the Swift model reorders, and how the files compare
+
+The review window sorts diff files into sidebar order and file lists with `localizedStandardCompare`. The scenarios
+record `diff.files` and `files.paths` sorted by the bytes of the path (UTF-8), which is not an order the Mac shows. The
+TypeScript service may emit Git's order (tracked files, then untracked); a test compares after the same bytewise sort.
+The fingerprint contract (plan decision 6) needs a fixed order on the TypeScript side and takes it from Git, not from
+these files. Everything else is compared as recorded: `commits`, `commitHashes` and `branches` keep Git's order, and
+`hunks` and `lines` keep diff order.
+
+## Scenarios
+
+| file | covers |
+|---|---|
+| `basic-working-tree` | edits, a deletion, a staged new file, untracked and ignored files, file reads in both versions |
+| `crlf-and-no-newline` | CRLF and missing final newline, tracked and untracked |
+| `quoted-paths` | quote, backslash, tab, space and non-ASCII names, a rename of a quoted path, a root commit |
+| `rename-and-mode-change` | pure rename, rename with an edit, mode-only change, as working tree, commit and range |
+| `type-change-symlink` | file to symlink and symlink to file coalesced into one entry |
+| `binary-files` | tracked and untracked binary files, a NUL after the 8,000-byte probe counts as text |
+| `non-utf8-content` | Latin-1 and `0xFF` bytes without NUL, decoded with U+FFFD |
+| `untracked-symlinks` | symlinks shown as target text, never followed; reads that escape the root |
+| `large-untracked-file` | one hundred bytes over 1 MiB is cut and flagged, exactly 1 MiB is not |
+| `many-untracked-files` | 600 untracked files, counted up to 500 |
+| `unreadable-untracked-file` | an untracked file without read access |
+| `empty-repository` | no `HEAD`: empty-tree base, empty lists, a missing commit |
+| `detached-head` | branch name is the short hash, no branch base |
+| `subfolder-cwd` | the Pickle folder is a subfolder (known untracked miscount in the chip) |
+| `not-a-repository` | file-browser walk with its skipped folders, every Git query refused |
+| `missing-folder` | every query answers `folderMissing` |
+| `branch-scope-origin-head` | base from `origin/HEAD` (shown as `origin/trunk`), commit lists with base marks, another branch, commit and range scopes |
+| `branch-scope-origin-main-only` | no `origin/HEAD`, base falls back to `origin/main` |
+| `no-base-ref` | no origin, then an origin that was never fetched |
+| `ahead-behind` | two commits ahead, one behind the upstream |
+| `branches-and-worktrees` | branch order, a slash in a name, a branch checked out in another worktree, asked from inside it |
+| `commit-and-range-scopes` | root, plain and merge commits (first parent), ranges, a range through the working tree, files at a commit |
+| `file-reads` | text, empty, binary, over 2 MiB, CRLF, missing, deleted, directory, escaping and wandering paths |
+| `remote-urls` | web links from scp-style SSH, HTTPS, `ssh://` with a port, `git://`, HTTP, a local path, a slash in the branch |
+
+## Known issues recorded as they are
+
+- `subfolder-cwd`: the chip's untracked count misses files when the folder is a subfolder (`knownIssue`).
+- `branch-scope-origin-head`, `remote-urls`: the repository name is the folder name when the origin is not a web URL
+  (`knownIssue`; the TypeScript summary names it after the origin's last path segment, plan 7.2 adopts that).
+- `empty-repository`: the chip misses staged files without a `HEAD`, the review window's summary does not (`note`).
+- `remote-urls`: an `ssh://` URL keeps its port in the web link (`note`).
+- `file-reads`: `dir/..` is normalized for the working tree but not for a commit (`note`).
+- Not recorded because it comes from the temporary folder, not from the code: Foundation's path handling under
+  `/var` (a symlink to `/private/var`) mangles the path of a dangling symlink in the file-browser walk.

@@ -1,0 +1,739 @@
+{
+  "description": "A root commit, a plain commit, a merge commit and a run of commits as scopes. A commit is measured against its first parent (a merge shows what it brought in), a root commit against Git's empty tree, and a range with no end runs through the working tree. The list follows first parents and counts a merge row against its first parent.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "1\n2\n3\n"
+    },
+    {
+      "op": "write",
+      "path": "b.txt",
+      "text": "b\n"
+    },
+    {
+      "op": "commit",
+      "message": "root",
+      "label": "root"
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "1\nTWO\n3\n"
+    },
+    {
+      "op": "commit",
+      "message": "second",
+      "label": "c2"
+    },
+    {
+      "op": "git",
+      "args": [
+        "checkout",
+        "-q",
+        "-b",
+        "side"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "side.txt",
+      "text": "side\n"
+    },
+    {
+      "op": "commit",
+      "message": "side work",
+      "label": "c3"
+    },
+    {
+      "op": "git",
+      "args": [
+        "checkout",
+        "-q",
+        "main"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "b.txt",
+      "text": "b\nb2\n"
+    },
+    {
+      "op": "commit",
+      "message": "main work",
+      "label": "c4"
+    },
+    {
+      "op": "git",
+      "args": [
+        "merge",
+        "--no-ff",
+        "-q",
+        "-m",
+        "merge side",
+        "side"
+      ],
+      "label": "merge"
+    },
+    {
+      "op": "write",
+      "path": "e.txt",
+      "text": "e1\ne2\n"
+    },
+    {
+      "op": "commit",
+      "message": "after merge",
+      "label": "c5"
+    },
+    {
+      "op": "write",
+      "path": "e.txt",
+      "text": "e1\ne2\ne3\n"
+    },
+    {
+      "op": "write",
+      "path": "u.txt",
+      "text": "u\n"
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 2,
+            "author": "Picky Fixture",
+            "date": 1700000480,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c5",
+            "isInBase": false,
+            "shortHash": "$c5:short",
+            "subject": "after merge"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000420,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$merge",
+            "isInBase": false,
+            "shortHash": "$merge:short",
+            "subject": "merge side"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000360,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c4",
+            "isInBase": false,
+            "shortHash": "$c4:short",
+            "subject": "main work"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000120,
+            "deletions": 1,
+            "filesChanged": 1,
+            "hash": "$c2",
+            "isInBase": false,
+            "shortHash": "$c2:short",
+            "subject": "second"
+          },
+          {
+            "additions": 4,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 2,
+            "hash": "$root",
+            "isInBase": false,
+            "shortHash": "$root:short",
+            "subject": "root"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "commitHashes"
+      },
+      "expect": {
+        "hashes": [
+          "$c5",
+          "$merge",
+          "$c4",
+          "$c2",
+          "$root"
+        ],
+        "kind": "commitHashes"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits",
+        "branch": "side"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000240,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c3",
+            "isInBase": false,
+            "shortHash": "$c3:short",
+            "subject": "side work"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000120,
+            "deletions": 1,
+            "filesChanged": 1,
+            "hash": "$c2",
+            "isInBase": false,
+            "shortHash": "$c2:short",
+            "subject": "second"
+          },
+          {
+            "additions": 4,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 2,
+            "hash": "$root",
+            "isInBase": false,
+            "shortHash": "$root:short",
+            "subject": "root"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "commit",
+          "hash": "$root"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 3,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,3 @@",
+                "lines": [
+                  "+1",
+                  "+2",
+                  "+3"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "a.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+b"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "b.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "commit",
+          "hash": "$c2"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1,3 +1,3 @@",
+                "lines": [
+                  " 1",
+                  "-2",
+                  "+TWO",
+                  " 3"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "modified"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$root"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "commit",
+          "hash": "$merge"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+side"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "side.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c4"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "range",
+          "from": "$c2",
+          "to": "$c5"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1,3 +1,3 @@",
+                "lines": [
+                  " 1",
+                  "-2",
+                  "+TWO",
+                  " 3"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " b",
+                  "+b2"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "b.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+e1",
+                  "+e2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "e.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+side"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "side.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$root"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "range",
+          "from": "$c4",
+          "to": "$merge"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " b",
+                  "+b2"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "b.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+side"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "side.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c2"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "range",
+          "from": "$merge"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 3,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,3 @@",
+                "lines": [
+                  "+e1",
+                  "+e2",
+                  "+e3"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "e.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+side"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "side.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+u"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "u.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c4"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1,2 +1,3 @@",
+                "lines": [
+                  " e1",
+                  " e2",
+                  "+e3"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "e.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+u"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "u.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c5"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "commit",
+          "hash": "0000000000000000000000000000000000000001"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "gitFailed"
+        },
+        "kind": "diff"
+      }
+    },
+    {
+      "query": {
+        "kind": "files",
+        "revision": {
+          "kind": "commit",
+          "hash": "$root"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "a.txt",
+          "b.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "files",
+        "revision": {
+          "kind": "commit",
+          "hash": "$merge"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "a.txt",
+          "b.txt",
+          "side.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "a.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c2"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "1",
+          "TWO",
+          "3"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "side.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$merge"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "side"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "side.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c4"
+        }
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    }
+  ]
+}

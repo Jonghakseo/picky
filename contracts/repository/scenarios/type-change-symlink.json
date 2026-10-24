@@ -1,0 +1,173 @@
+{
+  "description": "A regular file replaced by a symlink and a symlink replaced by a regular file. Git writes each as a deletion plus an addition of the same path; they come back as one `modified` entry with both sides' hunks, old side first.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "thing",
+      "text": "content\n"
+    },
+    {
+      "op": "write",
+      "path": "other.txt",
+      "text": "other\n"
+    },
+    {
+      "op": "symlink",
+      "path": "link2",
+      "target": "other.txt"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "remove",
+      "path": "thing"
+    },
+    {
+      "op": "symlink",
+      "path": "thing",
+      "target": "other.txt"
+    },
+    {
+      "op": "remove",
+      "path": "link2"
+    },
+    {
+      "op": "write",
+      "path": "link2",
+      "text": "now regular\n"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1 +0,0 @@",
+                "lines": [
+                  "-other.txt"
+                ],
+                "newStart": 0,
+                "oldStart": 1
+              },
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+now regular"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "oldMode": "120000",
+            "path": "link2",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1 +0,0 @@",
+                "lines": [
+                  "-content"
+                ],
+                "newStart": 0,
+                "oldStart": 1
+              },
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+other.txt"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "120000",
+            "oldMode": "100644",
+            "path": "thing",
+            "status": "modified"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 2,
+        "hasUncommittedChanges": true,
+        "insertions": 2,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 2,
+        "deletions": 2,
+        "filesChanged": 2,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "thing"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "other"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "thing",
+        "revision": {
+          "kind": "commit",
+          "hash": "$base"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "content"
+        ],
+        "state": "text"
+      }
+    }
+  ]
+}

@@ -26,7 +26,7 @@ export interface GitOutcome {
 }
 
 export class GitContext {
-  constructor(private readonly deps: RepositoryServiceDeps) {}
+  constructor(readonly deps: RepositoryServiceDeps) {}
 
   /** Ends the query when it was cancelled; the file loops call it between files. */
   throwIfCancelled(): void {

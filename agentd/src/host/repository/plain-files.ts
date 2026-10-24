@@ -7,6 +7,9 @@ import type { Dirent } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { countTextLines, isBinaryContent } from "../../domain/repository/file-content.js";
+import { parsePlainFolderWalk, plainFolderWalkCommand } from "../../platform/plain-folder-walk.js";
+import { REVIEW_TIMEOUT_MS } from "./process-runner.js";
+import { RepositoryQueryError, type RepositoryServiceDeps } from "./repository-types.js";
 
 /** Cap on how many bytes of an untracked file are read: the chip's 1 MiB. */
 export const MAX_UNTRACKED_FILE_BYTES = 1024 * 1024;
@@ -161,10 +164,47 @@ export async function readWorkingTreeFile(root: string, relativePath: string): P
 
 /**
  * The files of a folder that is not a repository: hidden entries and the heavy folders skipped at
- * any depth, a symlink to a folder listed as a file. Entries are visited in byte order so a listing
- * cut at `MAX_LISTED_FILES` keeps the same files every time.
+ * any depth, a symlink to a folder listed as a file. Where the platform has a walker of its own
+ * (macOS: hidden flag and packages, see `platform/plain-folder-walk.ts`) it walks; otherwise, or when
+ * that walker cannot run, Node does, skipping dot names only.
  */
-export async function listPlainFolder(root: string): Promise<{ paths: string[]; isTruncated: boolean }> {
+export async function listPlainFolder(root: string, deps: RepositoryServiceDeps): Promise<{ paths: string[]; isTruncated: boolean }> {
+  const walked = await listWithPlatformWalker(root, deps);
+  return walked ?? listWithNodeWalk(root);
+}
+
+/**
+ * `undefined` when this platform has no walker or it could not run (the caller falls back to the
+ * Node walk). Like Swift's enumerator, an unreadable folder is skipped: `find` exits 1 with the
+ * rest of its output. The 50,000 kept are the first in byte order, so a cut listing is the same
+ * every time; if `find` hits the output cap first, what it printed up to then is cut the same way.
+ */
+async function listWithPlatformWalker(root: string, deps: RepositoryServiceDeps): Promise<{ paths: string[]; isTruncated: boolean } | undefined> {
+  const command = plainFolderWalkCommand([...SKIPPED_FOLDER_NAMES]);
+  if (command === undefined) return undefined;
+  if (deps.signal?.aborted) throw new RepositoryQueryError("gitFailed", "the query was cancelled");
+  const result = await deps.runner.run({
+    lane: "review",
+    command: command.executable,
+    args: command.args,
+    cwd: root,
+    timeoutMs: REVIEW_TIMEOUT_MS,
+    ...(deps.signal ? { signal: deps.signal } : {}),
+  });
+  if (result.cancelled) throw new RepositoryQueryError("gitFailed", "the query was cancelled");
+  if (result.timedOut) throw new RepositoryQueryError("gitFailed", `listing the folder timed out after ${REVIEW_TIMEOUT_MS / 1000}s`);
+  if (result.spawnError !== undefined) return undefined;
+  if (!result.outputTruncated && result.exitCode !== 0 && result.exitCode !== 1) return undefined;
+  const sorted = sortBytewise(parsePlainFolderWalk(result.stdout));
+  const isTruncated = result.outputTruncated || sorted.length > MAX_LISTED_FILES;
+  return { paths: sorted.slice(0, MAX_LISTED_FILES), isTruncated };
+}
+
+/**
+ * Entries are visited in byte order so a listing cut at `MAX_LISTED_FILES` keeps the same files
+ * every time.
+ */
+async function listWithNodeWalk(root: string): Promise<{ paths: string[]; isTruncated: boolean }> {
   const paths: string[] = [];
   let isTruncated = false;
 

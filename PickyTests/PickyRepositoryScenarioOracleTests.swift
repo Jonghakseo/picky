@@ -86,6 +86,7 @@ private final class RepositoryScenarioRunner {
     private let name: String
     private let steps: [[String: Any]]
     private let repositoryKind: String
+    private let scenarioPlatforms: [String]?
     private let parent: URL
     private let root: URL
     private let emptyConfig: URL
@@ -121,6 +122,7 @@ private final class RepositoryScenarioRunner {
         name = url.deletingPathExtension().lastPathComponent
         steps = try #require(scenario["steps"] as? [[String: Any]])
         repositoryKind = scenario["repository"] as? String ?? "repository"
+        scenarioPlatforms = scenario["platforms"] as? [String]
         let folderName = scenario["folderName"] as? String ?? "work"
         // realpath (not `resolvingSymlinksInPath`, which turns /private/var back into /var) so
         // Git's top level and the paths in the answers read the same as the paths built here.
@@ -151,6 +153,8 @@ private final class RepositoryScenarioRunner {
             for (key, value) in Self.pinnedConfig { try git(["config", key, value], in: root) }
         }
         for (index, step) in steps.enumerated() {
+            // This file only runs on macOS, which is the platform `platforms: ["darwin"]` names.
+            guard appliesHere(scenarioPlatforms), appliesHere(step["platforms"] as? [String]) else { continue }
             if step["query"] != nil {
                 try runQuery(step, index: index)
             } else {
@@ -168,6 +172,10 @@ private final class RepositoryScenarioRunner {
             try data.write(to: file)
             throw ScenarioFailure(description: "\(name): steps \(mismatches) differ from the recorded answers. Actual answers: \(file.path)")
         }
+    }
+
+    private func appliesHere(_ platforms: [String]?) -> Bool {
+        platforms?.contains("darwin") ?? true
     }
 
     // MARK: - Build steps
@@ -210,6 +218,12 @@ private final class RepositoryScenarioRunner {
         case "chmod":
             let mode = try (step["mode"] as? String).flatMap { Int($0, radix: 8) }.unwrap("step \(index): mode")
             try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: try fileURL(step).path)
+        case "hide":
+            // The macOS hidden flag (UF_HIDDEN), which `~/Library` has; `chflags hidden`.
+            var url = try fileURL(step)
+            var values = URLResourceValues()
+            values.isHidden = true
+            try url.setResourceValues(values)
         case "mkdir":
             try FileManager.default.createDirectory(at: try fileURL(step), withIntermediateDirectories: true)
         case "remove":
@@ -310,7 +324,28 @@ private final class RepositoryScenarioRunner {
         let actual = placeholders(document) as? [String: Any] ?? document
         results.append(["step": index, "query": query, "cwd": cwdText, "actual": actual])
         let expected = step["expect"] as? [String: Any] ?? [:]
-        if canonical(actual) != canonical(expected) { mismatches.append(index) }
+        if canonical(pathsInNFC(actual)) != canonical(pathsInNFC(expected)) { mismatches.append(index) }
+    }
+
+    /// Paths compare after NFC normalization (contracts/repository/README.md, "Paths compare after NFC"):
+    /// Foundation's folder walk returns decomposed names where the Host's walk returns the stored form,
+    /// and APFS treats both as one name. Only the comparison changes; the recorded actual stays as is.
+    private func pathsInNFC(_ document: [String: Any]) -> [String: Any] {
+        var result = document
+        func nfc(_ text: String) -> String { text.precomposedStringWithCanonicalMapping }
+        if document["kind"] as? String == "files", let paths = document["paths"] as? [String] {
+            result["paths"] = bytewiseSorted(paths.map(nfc))
+        }
+        if document["kind"] as? String == "diff", let files = document["files"] as? [[String: Any]] {
+            let normalized = files.map { file -> [String: Any] in
+                var copy = file
+                if let path = file["path"] as? String { copy["path"] = nfc(path) }
+                if let previous = file["previousPath"] as? String { copy["previousPath"] = nfc(previous) }
+                return copy
+            }
+            result["files"] = bytewiseSorted(normalized, by: "path")
+        }
+        return result
     }
 
     private func canonical(_ value: Any) -> String {

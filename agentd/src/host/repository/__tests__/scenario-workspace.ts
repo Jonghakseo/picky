@@ -20,6 +20,8 @@ export interface ScenarioStep {
   cwd?: string;
   digest?: boolean;
   expect?: Record<string, unknown>;
+  /** `process.platform` values this step applies to; absent means every platform (README, "Platform-specific steps"). */
+  platforms?: string[];
   note?: string;
   knownIssue?: string;
   [field: string]: unknown;
@@ -27,6 +29,7 @@ export interface ScenarioStep {
 
 export interface ScenarioFile {
   description?: string;
+  platforms?: string[];
   repository?: "repository" | "plain" | "none";
   folderName?: string;
   steps: ScenarioStep[];
@@ -155,6 +158,10 @@ export class ScenarioWorkspace {
       }
       case "chmod":
         chmodSync(this.resolve(requireText(step.path, index, "path")), Number.parseInt(requireText(step.mode, index, "mode"), 8));
+        return;
+      case "hide":
+        // macOS only: the hidden flag (UF_HIDDEN) that `~/Library` has. Steps that use it carry `platforms: ["darwin"]`.
+        execFileSync("chflags", ["hidden", this.resolve(requireText(step.path, index, "path"))]);
         return;
       case "mkdir":
         mkdirSync(this.resolve(requireText(step.path, index, "path")), { recursive: true });
@@ -324,9 +331,37 @@ function digestLines(value: unknown): unknown {
   return result;
 }
 
-/** What two answers are compared by: key order does not matter, array order does. */
+/** Whether a step (or a whole scenario) applies on this platform. */
+export function appliesHere(holder: { platforms?: string[] }, platform: string = process.platform): boolean {
+  return holder.platforms === undefined || holder.platforms.includes(platform);
+}
+
+/**
+ * What two answers are compared by: key order does not matter, array order does, and file paths
+ * compare after NFC normalization (README, "Paths compare after NFC"): Foundation's folder walk
+ * returns decomposed (NFD) names where Node returns the stored form, and APFS treats both as one
+ * name. Only the comparison changes; answers stay as each side produced them.
+ */
 export function comparable(value: unknown): string {
-  return canonicalJson(value);
+  return canonicalJson(pathsInNfc(value));
+}
+
+function pathsInNfc(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = { ...(value as Record<string, unknown>) };
+  if (record.kind === "files" && Array.isArray(record.paths)) {
+    record.paths = (record.paths as string[]).map((entry) => entry.normalize("NFC")).sort(bytewiseCompare);
+  }
+  if (record.kind === "diff" && Array.isArray(record.files)) {
+    record.files = (record.files as Array<Record<string, unknown>>)
+      .map((file) => ({
+        ...file,
+        path: typeof file.path === "string" ? file.path.normalize("NFC") : file.path,
+        ...(typeof file.previousPath === "string" ? { previousPath: file.previousPath.normalize("NFC") } : {}),
+      }))
+      .sort((left, right) => bytewiseCompare(String(left.path), String(right.path)));
+  }
+  return record;
 }
 
 export function readScenario(file: string): ScenarioFile {

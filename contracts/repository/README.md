@@ -42,8 +42,17 @@ hash, so label every commit a query can return.
 | `chmod` | `path`, `mode` (octal string) | |
 | `mkdir`, `remove` | `path` | |
 | `rename` | `from`, `to` | move on disk, no Git |
+| `hide` | `path` | set the macOS hidden flag (`chflags hidden`, `UF_HIDDEN`); use it only in steps marked `platforms: ["darwin"]` |
 | `git` | `args`, `in?`, `label?` | run Git (`in` defaults to the repository folder) |
 | `commit` | `message`, `in?`, `label?` | `git add -A`, then `git commit --allow-empty` |
+
+### Platform-specific steps
+
+A scenario or a step may carry `"platforms": ["darwin"]` (values of Node's `process.platform`). Where the platform is not
+listed, the step is not performed, and a query step is not asked: the TypeScript runner skips its test with the reason
+(the Linux agentd check, `scripts/check-agentd-linux.sh`, must not fail on what only macOS does), and it does not
+affect the steps around it. The Swift oracle only runs on macOS. Today this marks what the folder walk does only on
+macOS: the hidden flag and packages (`not-a-repository`).
 
 Relative paths are relative to the repository folder. Every `git` and `commit` step advances a fake clock by 60 s
 (starting at 1700000000) and uses it as author and committer date, with the identity `Picky Fixture
@@ -74,6 +83,14 @@ repository pins in its local config every setting that changes diff, status or l
   the scenario and the code.
 - `expect` is compared as JSON values (key order does not matter, number types do not matter beyond integer or not).
 
+### Paths compare after NFC
+
+Foundation's folder walk returns decomposed (NFD) names where Node returns the stored form (usually NFC), and APFS treats
+both as one name. So file paths (`files.paths`, `diff.files[].path` and `previousPath`) are compared after NFC
+normalization and a bytewise re-sort, in both runners, on the recorded and the actual side. Only the comparison changes:
+an answer stays as the side that produced it, and a recorded value may be in either form (`not-a-repository` still holds
+Swift's decomposed `Ünï`).
+
 ## Queries and answer documents
 
 One query kind per `PickyReviewLoading` method, plus `summary` for the HUD chip. Every answer has `kind`. A failure is
@@ -93,7 +110,7 @@ relative to its root, `/`-separated and unquoted. Commit-list order and branch o
 | `{ "kind": "commitHashes", "branch"? }` | `hashes: string[]`, the hashes of `commits` |
 | `{ "kind": "branches" }` | `branches: [{ name, tipCommit, committerDate, worktreePath? }]`, newest commit first. Outside a repository: an empty list, not an error |
 | `{ "kind": "workingTreeSummary" }` | `filesChanged`, `additions`, `deletions`: the working tree against `HEAD` (the empty tree before the first commit), untracked files included |
-| `{ "kind": "files", "revision"? }` | `paths` (bytewise sorted, see below), `isTruncated`. `revision` is `{kind: "commit", hash}`; absent means the working tree. A folder that is not a repository is walked (hidden entries and `node_modules`, `.build`, `build`, `DerivedData`, `Pods`, `.git` skipped at any depth; a symlink to a folder is listed as a file) |
+| `{ "kind": "files", "revision"? }` | `paths` (bytewise sorted, see below), `isTruncated`. `revision` is `{kind: "commit", hash}`; absent means the working tree. A folder that is not a repository is walked (hidden entries and the folders `node_modules`, `.build`, `build`, `DerivedData`, `Pods`, `.git` skipped at any depth; a symlink to a folder is listed as a file). On macOS, hidden also means the hidden flag, and packages (`.app`, `.rtfd`, ...) are neither listed nor entered, as in Swift's enumerator; elsewhere only dot names are hidden (`agentd/src/platform/plain-folder-walk.ts`) |
 | `{ "kind": "file", "path", "revision"? }` | `state` is `text` (with `lines`, CR stripped, and `isTruncated`), `binary`, `missing` or `unreadable` (a path that leaves the root, a symlink that leaves it, a directory, no read access, a committed file over 32 MiB) |
 
 ### The diff document
@@ -147,7 +164,7 @@ these files. Everything else is compared as recorded: `commits`, `commitHashes` 
 | `empty-repository` | no `HEAD`: empty-tree base, empty lists, a missing commit |
 | `detached-head` | branch name is the short hash, no branch base |
 | `subfolder-cwd` | the Pickle folder is a subfolder (known untracked miscount in the chip) |
-| `not-a-repository` | file-browser walk with its skipped folders, every Git query refused |
+| `not-a-repository` | file-browser walk with its skipped folders, every Git query refused; macOS-only steps for the hidden flag, packages, a `.framework` folder and a file named `build` |
 | `missing-folder` | every query answers `folderMissing` |
 | `branch-scope-origin-head` | base from `origin/HEAD` (shown as `origin/trunk`), commit lists with base marks, another branch, commit and range scopes |
 | `branch-scope-origin-main-only` | no `origin/HEAD`, base falls back to `origin/main` |

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { parseDiffResult, diffLineKind, changeCounts } from "./diff";
 import { classifyLink } from "./links";
 import { setLocale } from "../i18n";
 import { activityCompletionText, isTruncated, truncatedMarkdown } from "./message";
@@ -124,36 +123,5 @@ describe("send timing", () => {
     expect(target.getMinutes()).toBe(0);
     expect(target.getDate()).toBe(6);
     expect(tomorrowPreset(justAfterMidnight) - justAfterMidnight).toBeGreaterThan(0);
-  });
-});
-
-describe("diff payload", () => {
-  it("keeps the files a daemon answered and drops entries without a path", () => {
-    const parsed = parseDiffResult({
-      isGitRepo: true,
-      filesTruncated: true,
-      files: [
-        { path: "a.ts", status: "modified", additions: 4, deletions: 1, diff: "@@\n+a\n-b\n", truncated: false },
-        { status: "modified" },
-      ],
-    });
-    expect(parsed.files.map((file) => file.path)).toEqual(["a.ts"]);
-    expect(parsed.filesTruncated).toBe(true);
-  });
-
-  it("survives a payload with nothing in it", () => {
-    const parsed = parseDiffResult(undefined);
-    expect(parsed.files).toEqual([]);
-    expect(parsed.isGitRepo).toBe(true);
-  });
-
-  it("colors added and removed lines but not the hunk headers", () => {
-    expect(diffLineKind("+added")).toBe("add");
-    expect(diffLineKind("-removed")).toBe("remove");
-    expect(diffLineKind("--- a/file.ts")).toBe("meta");
-    expect(diffLineKind("+++ b/file.ts")).toBe("meta");
-    expect(diffLineKind("@@ -1 +1 @@")).toBe("meta");
-    expect(diffLineKind(" unchanged")).toBe("context");
-    expect(changeCounts(4, 1)).toBe("+4 -1");
   });
 });

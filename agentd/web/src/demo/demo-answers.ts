@@ -9,22 +9,27 @@ import type { RemoteQuery } from "../../../src/remote/protocol";
 
 export const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i;
 
-const DEMO_DIFF = `@@ -18,7 +18,11 @@ export function schedule(at: Date): void {
--  queue.push({ at });
-+  queue.push({ at, attempts: 0 });
-+  if (queue.length > MAX_QUEUE) {
-+    queue.shift();
-+  }
-   notify();
- }
-`;
+/** Hunks as the Host's `diff` document holds them: the header line, then lines that keep their markers. */
+const DEMO_SCHEDULE_HUNK = {
+  header: "@@ -18,7 +18,11 @@ export function schedule(at: Date): void {",
+  lines: ["-  queue.push({ at });", "+  queue.push({ at, attempts: 0 });", "+  if (queue.length > MAX_QUEUE) {", "+    queue.shift();", "+  }", "   notify();", " }"],
+};
 
-const DEMO_DIFF_SECOND = `@@ -4,3 +4,4 @@
- # 변경 기록
- 
- - 재시도 간격을 지수형으로 바꿨어요
-+- 큐 길이에 상한을 뒀어요
-`;
+const DEMO_NOTES_HUNK = {
+  header: "@@ -4,3 +4,4 @@",
+  lines: [" # 변경 기록", " ", " - 재시도 간격을 지수형으로 바꿨어요", "+- 큐 길이에 상한을 뒀어요"],
+};
+
+const demoFile = (path: string, status: string, additions: number, deletions: number, hunk: { header: string; lines: string[] }) => ({
+  path,
+  status,
+  isBinary: false,
+  isTruncated: false,
+  isUnreadable: false,
+  hunks: [hunk],
+  additions,
+  deletions,
+});
 
 /** `undefined` means "the demo cannot answer this", which the transport reports as unsupported. */
 export function demoQueryResult(query: RemoteQuery): unknown {
@@ -54,46 +59,22 @@ export function demoQueryResult(query: RemoteQuery): unknown {
         hasUncommittedChanges: true,
         insertions: 5,
         deletions: 1,
-        branchDiff: { insertions: 19, deletions: 3 },
+        branchDiff: { insertions: 6, deletions: 1 },
         aheadCount: 1,
         behindCount: 0,
       };
     case "session.diff":
       return {
-        sessionId: query.sessionId,
-        view: query.view,
-        isGitRepo: true,
-        filesTruncated: false,
+        kind: "diff",
+        oldSideCommit: "0000000000000000000000000000000000000000",
         files:
-          query.view === "staged"
+          query.scope === "branch"
             ? [
-                {
-                  path: "CHANGELOG.md",
-                  status: "modified",
-                  additions: 1,
-                  deletions: 0,
-                  diff: DEMO_DIFF_SECOND,
-                  truncated: false,
-                },
+                demoFile("agentd/src/queue/schedule.ts", "modified", 4, 1, DEMO_SCHEDULE_HUNK),
+                demoFile("docs/release-notes.md", "added", 1, 0, DEMO_NOTES_HUNK),
+                demoFile("CHANGELOG.md", "modified", 1, 0, DEMO_NOTES_HUNK),
               ]
-            : [
-                {
-                  path: "agentd/src/queue/schedule.ts",
-                  status: "modified",
-                  additions: 4,
-                  deletions: 1,
-                  diff: DEMO_DIFF,
-                  truncated: false,
-                },
-                {
-                  path: "docs/release-notes.md",
-                  status: "added",
-                  additions: 1,
-                  deletions: 0,
-                  diff: DEMO_DIFF_SECOND,
-                  truncated: false,
-                },
-              ],
+            : [demoFile("agentd/src/queue/schedule.ts", "modified", 4, 1, DEMO_SCHEDULE_HUNK), demoFile("docs/release-notes.md", "added", 1, 0, DEMO_NOTES_HUNK)],
       };
   }
 }

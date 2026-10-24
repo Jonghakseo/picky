@@ -9,16 +9,16 @@ import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import type { PickyAgentSession } from "../../../src/protocol";
-import type { PickySessionDiffView } from "../../../src/protocol";
 import type { RoomActions } from "./contract";
 import { onTablistKeyDown, useDialog } from "../ui/use-dialog";
 import { t } from "./i18n";
-import { changeCounts, diffLineKind, diffStatusLetter, parseDiffResult, type DiffResult } from "./policy/diff";
+import { changeCounts, diffLineKind, diffStatusLetter, parseDiffResult, type DiffFile, type DiffResult, type DiffScope } from "./policy/diff";
 import {
   changesTabCounts,
   compactWorkspacePath,
   gitSummaryPresentation,
   parseGitSummary,
+  type ChangesTabCounts,
   type GitMetricPair,
   type GitSummary,
 } from "./policy/git-summary";
@@ -35,7 +35,7 @@ export interface WorkPanelProps {
 
 export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelProps): JSX.Element {
   const [tab, setTab] = useState<WorkTab>("artifacts");
-  const [view, setView] = useState<PickySessionDiffView>("unstaged");
+  const [scope, setScope] = useState<DiffScope>("uncommitted");
   const [diff, setDiff] = useState<DiffResult | null>(null);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [gitSummary, setGitSummary] = useState<GitSummary | null>(null);
@@ -62,7 +62,7 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
     let cancelled = false;
     setDiff(null);
     setDiffError(null);
-    void actions.query({ type: "session.diff", sessionId, view }).then((result) => {
+    void actions.query({ type: "session.diff", sessionId, scope }).then((result) => {
       if (cancelled) return;
       if (!result.ok) {
         // The gateway's error text is English diagnostics; the phone shows its own copy by code.
@@ -80,7 +80,7 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
     };
     // `actions` is rebuilt each render by the shell; the query inputs are the identity here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, view, sessionId]);
+  }, [tab, scope, sessionId]);
 
   return (
     <div class="sheet-backdrop work-sheet" onClick={onDismiss}>
@@ -114,10 +114,10 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
               onClick={() => setTab(option)}
             >
               {t(option === "artifacts" ? "hud.utilityPanel.tab.artifacts" : "hud.utilityPanel.tab.changes")}
-              {option === "changes" && tabCounts ? (
+              {option === "changes" && tabCounts.uncommitted ? (
                 <span class="panel-tab-counts">
                   <span class="sr-only">, {t("remote.room.work.git.uncommitted")}</span>
-                  <MetricPair pair={tabCounts} />
+                  <MetricPair pair={tabCounts.uncommitted} />
                 </span>
               ) : null}
             </button>
@@ -129,8 +129,9 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
           ) : (
             <Changes
               session={session}
-              view={view}
-              onView={setView}
+              scope={scope}
+              onScope={setScope}
+              counts={tabCounts}
               diff={diff}
               error={diffError}
             />
@@ -256,40 +257,56 @@ function Artifacts({ session, actions }: { session?: PickyAgentSession; actions:
   );
 }
 
+const SCOPE_LABELS: Record<DiffScope, string> = {
+  uncommitted: "remote.room.work.git.uncommitted",
+  branch: "remote.room.work.git.branchTotal",
+};
+
 function Changes({
   session,
-  view,
-  onView,
+  scope,
+  onScope,
+  counts,
   diff,
   error,
 }: {
   session?: PickyAgentSession;
-  view: PickySessionDiffView;
-  onView: (view: PickySessionDiffView) => void;
+  scope: DiffScope;
+  onScope: (scope: DiffScope) => void;
+  counts: ChangesTabCounts;
   diff: DiffResult | null;
   error: string | null;
 }): JSX.Element {
   const changed = session?.changedFiles ?? [];
+  const files = diff?.kind === "files" ? diff.files : [];
   return (
     <div class="panel-list">
-      {/* A segmented choice that refetches, not a tab set with panels of its own. */}
+      {/* The Mac review window's two working scopes: a segmented choice that refetches, not a tab set with panels of its own. */}
       <div class="panel-tabs" role="group">
-        {(["unstaged", "staged"] as PickySessionDiffView[]).map((option) => (
+        {(["uncommitted", "branch"] as DiffScope[]).map((option) => (
           <button
             key={option}
-            class={`panel-tab${view === option ? " is-selected" : ""}`}
+            class={`panel-tab${scope === option ? " is-selected" : ""}`}
             type="button"
-            aria-pressed={view === option}
-            onClick={() => onView(option)}
+            aria-pressed={scope === option}
+            onClick={() => onScope(option)}
           >
-            {t(option === "staged" ? "hud.changes.view.staged" : "hud.changes.view.unstaged")}
+            {t(SCOPE_LABELS[option])}
+            {counts[option] ? (
+              <span class="panel-tab-counts">
+                <MetricPair pair={counts[option]} />
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
       {error ? <div class="panel-empty">{error}</div> : null}
       {!error && diff === null ? <div class="panel-empty">{t("hud.changes.loading")}</div> : null}
-      {diff && !diff.isGitRepo ? <div class="panel-empty">{t("hud.changes.notGitRepository")}</div> : null}
-      {diff && diff.isGitRepo && diff.files.length === 0 ? (
+      {diff?.kind === "notGitRepository" ? <div class="panel-empty">{t("hud.changes.notGitRepository")}</div> : null}
+      {diff?.kind === "noBranchBase" ? <div class="panel-empty">{t("hud.review.scope.branch.unavailable")}</div> : null}
+      {diff?.kind === "tooLarge" ? <div class="panel-empty">{t("remote.room.changes.tooLarge")}</div> : null}
+      {diff?.kind === "failed" ? <div class="panel-empty">{t("remote.room.changes.failed")}</div> : null}
+      {diff?.kind === "files" && files.length === 0 ? (
         changed.length > 0 ? (
           changed.map((file) => (
             <div class="panel-row" key={file.path}>
@@ -304,29 +321,45 @@ function Changes({
           <div class="panel-empty">{t("hud.changes.empty")}</div>
         )
       ) : null}
-      {diff?.files.map((file) => (
-        <div key={file.path}>
-          <div class="panel-row">
-            <span class="panel-row-text">
-              <span class="panel-row-title">{file.path}</span>
-              <span class="panel-row-detail">
-                {file.renamedFrom ? `${file.renamedFrom} → ` : ""}
-                {changeCounts(file.additions, file.deletions)}
-              </span>
-            </span>
-            <span class="panel-badge">{diffStatusLetter(file.status)}</span>
-          </div>
-          <pre class="diff">
-            {file.diff.split("\n").map((line, index) => (
-              <span class={`diff-line is-${diffLineKind(line)}`} key={`${file.path}-${index}`}>
+      {files.map((file) => (
+        <DiffFileView key={file.path} file={file} />
+      ))}
+      {diff?.kind === "files" && diff.filesTruncated ? <div class="panel-empty">{t("hud.changes.filesTruncated")}</div> : null}
+    </div>
+  );
+}
+
+/** One file: its row, then each hunk as its header line followed by its lines. A binary or unreadable file has no lines to show. */
+function DiffFileView({ file }: { file: DiffFile }): JSX.Element {
+  return (
+    <div>
+      <div class="panel-row">
+        <span class="panel-row-text">
+          <span class="panel-row-title">{file.path}</span>
+          <span class="panel-row-detail">
+            {file.previousPath ? `${file.previousPath} → ` : ""}
+            {changeCounts(file.additions, file.deletions)}
+          </span>
+        </span>
+        <span class="panel-badge">{diffStatusLetter(file.status)}</span>
+      </div>
+      {file.isBinary ? <div class="panel-empty">{t("hud.review.file.binary")}</div> : null}
+      {file.isUnreadable ? <div class="panel-empty">{t("hud.review.file.unreadable")}</div> : null}
+      {file.hunks.length > 0 ? (
+        <pre class="diff">
+          {file.hunks.flatMap((hunk, hunkIndex) => [
+            <span class="diff-line is-meta" key={`${hunkIndex}-header`}>
+              {hunk.header}
+            </span>,
+            ...hunk.lines.map((line, index) => (
+              <span class={`diff-line is-${diffLineKind(line)}`} key={`${hunkIndex}-${index}`}>
                 {line === "" ? " " : line}
               </span>
-            ))}
-          </pre>
-          {file.truncated ? <div class="panel-empty">{t("hud.changes.diffTruncated")}</div> : null}
-        </div>
-      ))}
-      {diff?.filesTruncated ? <div class="panel-empty">{t("hud.changes.filesTruncated")}</div> : null}
+            )),
+          ])}
+        </pre>
+      ) : null}
+      {file.isTruncated ? <div class="panel-empty">{t("hud.changes.diffTruncated")}</div> : null}
     </div>
   );
 }

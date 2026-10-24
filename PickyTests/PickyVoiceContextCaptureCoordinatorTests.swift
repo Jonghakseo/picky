@@ -174,6 +174,38 @@ struct PickyVoiceContextCaptureCoordinatorTests {
         #expect(result?.contextPacket.transcript == "no ink")
     }
 
+    @Test func attachScreenshotsOnlyWhenInked_onWithoutInk_keepsScreenshotsWhenTheTurnBypassesTheLimit() async throws {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory)
+        settings.attachScreenshotsOnlyWhenInked = true
+        let capture = Self.capture(displayID: 1, frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        var captureRequestedOnlyWhenInked: Bool?
+
+        let coordinator = PickyVoiceContextCaptureCoordinator(
+            screenCapture: { _, _, _, onlyWhenInked, _, _ in
+                captureRequestedOnlyWhenInked = onlyWhenInked
+                return [capture]
+            },
+            settingsProvider: { settings },
+            contextPreflightCapture: { Self.preflight() },
+            contextPreparer: { captures, source, _, _ in
+                Self.preparedPacketForCaptures(captures, source: source)
+            }
+        )
+
+        let guided = try await coordinator.captureContext(
+            transcript: "guide step",
+            source: "text",
+            bypassesScreenSendLimit: true
+        )
+        #expect(captureRequestedOnlyWhenInked == false)
+        #expect(guided?.contextPacket.screenshots.count == 1)
+
+        // The bypass belongs to that one call: the next ordinary capture is limited again.
+        let ordinary = try await coordinator.captureContext(transcript: "typed", source: "text")
+        #expect(captureRequestedOnlyWhenInked == true)
+        #expect(ordinary?.contextPacket.screenshots.isEmpty == true)
+    }
+
     @Test func attachScreenshotsOnlyWhenInked_keepsOnlyTheInkedDisplay() async throws {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory)
         settings.attachScreenshotsOnlyWhenInked = true

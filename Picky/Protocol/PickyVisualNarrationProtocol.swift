@@ -13,6 +13,12 @@ enum PickyAnnotationOverlayMode: String, Codable, Equatable {
 
 enum PickyAnnotationOverlayShape: String, Codable, Equatable {
     case rect, line, path
+    /// Guide-mode shapes (docs/device-control-design.md 4.9): a ring around the one thing the
+    /// user should click (`target`) or hover (`hover`). They share RECT's x/y/w/h pixels.
+    case target, hover
+
+    /// True for the two guide-mode shapes.
+    var isGuide: Bool { self == .target || self == .hover }
 }
 
 enum PickyAnnotationPathCommandType: String, Codable, Equatable {
@@ -64,6 +70,8 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
     let commands: [PickyAnnotationPathCommand]?
     let spotlight: Bool?
     let label: String?
+    /// Guide-mode progress such as "2/3". Only `.target` and `.hover` carry it.
+    let step: String?
     /// Optional callout body for `.rect` annotations.
     let text: String?
     /// Optional in-place translation drawn over a `.rect` annotation's area.
@@ -84,6 +92,7 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
         commands: [PickyAnnotationPathCommand]? = nil,
         spotlight: Bool? = nil,
         label: String? = nil,
+        step: String? = nil,
         text: String? = nil,
         replaceText: String? = nil,
         clamped: Bool? = nil
@@ -101,6 +110,7 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
         self.commands = commands
         self.spotlight = spotlight
         self.label = label
+        self.step = step
         self.text = text
         self.replaceText = replaceText
         self.clamped = clamped

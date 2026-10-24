@@ -104,6 +104,7 @@ extension CompanionManager {
             prefix: "Picky cancellation",
             message: "event=mainTurnCancellationRequested source=\(source.rawValue) followUpSessionID=\(cancellation.followUpSessionID ?? "none") generation=\(cancellation.generation)"
         )
+        guideMode.mainTurnCancelled()
         // Stop narration now; keep cancellation retryable until agentd accepts.
         if stopsLocalSpeech {
             stopCurrentSpeech()

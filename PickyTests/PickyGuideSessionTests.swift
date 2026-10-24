@@ -1,0 +1,278 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Picky
+
+/// Guide mode: the `target`/`hover` wire shapes and the pure session policy.
+/// docs/device-control-design.md 4.9 and 8.1.
+@MainActor
+struct PickyGuideSessionTests {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private let rect = CGRect(x: 200, y: 263, width: 32, height: 12)
+
+    // MARK: Wire and resolver
+
+    @Test func decodesTargetAndHoverAnnotationsFromTheEvent() throws {
+        let json = """
+        {
+          "id":"event-guide-001","protocolVersion":"2026-07-23","timestamp":"2026-07-19T00:00:00.000Z",
+          "type":"annotationOverlayRequested",
+          "request":{
+            "id":"guide-001","mode":"replace","annotations":[
+              {"id":"a1","shape":"target","x":200,"y":50,"w":64,"h":24,"label":"보내기","step":"2/3"},
+              {"id":"a2","shape":"hover","x":0,"y":0,"w":10,"h":10}
+            ],
+            "screenBounds":{"x":100,"y":200,"width":200,"height":100},"screenshotSize":{"width":400,"height":200}
+          }
+        }
+        """.data(using: .utf8)!
+
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: json)
+        guard case .annotationOverlayRequested(let request) = envelope.event else {
+            Issue.record("Expected annotationOverlayRequested")
+            return
+        }
+        #expect(request.annotations.map(\.shape) == [.target, .hover])
+        #expect(request.annotations.first?.step == "2/3")
+
+        // Resolved exactly like RECT: screenshot pixels to AppKit screen points.
+        let resolved = try PickyAnnotationOverlayResolver.resolve(request)
+        #expect(resolved.first?.rect == rect)
+        #expect(resolved.first?.label == "보내기")
+        #expect(resolved.first?.step == "2/3")
+        #expect(resolved.first?.spotlight == false)
+    }
+
+    @Test func unknownShapesStillFailToDecode() {
+        let json = #"{"id":"a1","shape":"circle","x":1,"y":1,"w":1,"h":1}"#.data(using: .utf8)!
+        #expect(throws: DecodingError.self) {
+            _ = try JSONDecoder().decode(PickyAnnotationOverlayAnnotation.self, from: json)
+        }
+    }
+
+    @Test func guideShapesRefuseWhatTheTypeScriptSchemaRefuses() {
+        func resolve(_ annotation: PickyAnnotationOverlayAnnotation) throws {
+            _ = try PickyAnnotationOverlayResolver.resolve(PickyAnnotationOverlayRequest(
+                id: "r", mode: .replace, annotations: [annotation], contextId: "c", contextGeneration: 0,
+                screenBounds: PickyCGRect(x: 0, y: 0, width: 200, height: 100),
+                screenshotSize: PickyPointerScreenshotSize(width: 200, height: 100)
+            ))
+        }
+        let box = (x: 10.0, y: 10.0, w: 20.0, h: 20.0)
+        #expect(throws: PickyAnnotationOverlayResolveError.self) {
+            try resolve(.init(id: "t", shape: .target, x: box.x, y: box.y, w: box.w, h: box.h, text: "callout"))
+        }
+        #expect(throws: PickyAnnotationOverlayResolveError.self) {
+            try resolve(.init(id: "t", shape: .hover, x: box.x, y: box.y, w: box.w, h: box.h, spotlight: true))
+        }
+        #expect(throws: PickyAnnotationOverlayResolveError.self) {
+            try resolve(.init(id: "t", shape: .target, x: box.x, y: box.y, w: box.w, h: box.h, step: "two of three"))
+        }
+        #expect(throws: PickyAnnotationOverlayResolveError.self) {
+            try resolve(.init(id: "r", shape: .rect, x: box.x, y: box.y, w: box.w, h: box.h, step: "2/3"))
+        }
+        #expect(throws: PickyAnnotationOverlayResolveError.self) {
+            try resolve(.init(id: "t", shape: .target, x: box.x, y: nil, w: box.w, h: box.h))
+        }
+    }
+
+    @Test func buddyRestsBesideTheRingAndInsideTheDisplay() throws {
+        let display = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        let resolved = PickyAgentAnnotation(
+            id: "a1", shape: .target, displayFrame: display,
+            rect: CGRect(x: 400, y: 300, width: 64, height: 24), label: "보내기"
+        )
+        let pointer = try #require(PickyAnnotationPointerTarget.make(resolved))
+        let ring = PickyGuideTargetGeometry.ringRect(for: resolved.rect!)
+        #expect(!ring.contains(pointer.screenLocation))
+        #expect(display.contains(pointer.screenLocation))
+
+        let cornered = PickyAgentAnnotation(
+            id: "a2", shape: .hover, displayFrame: display,
+            rect: CGRect(x: 990, y: 0, width: 10, height: 10), label: nil
+        )
+        let edge = try #require(PickyAnnotationPointerTarget.make(cornered))
+        #expect(display.contains(edge.screenLocation))
+    }
+
+    // MARK: Click targets
+
+    private func clickTarget(label: String? = "보내기", rect: CGRect? = nil) -> PickyGuideTarget {
+        PickyGuideTarget(annotationID: "a1", kind: .click, rect: rect ?? self.rect, label: label, step: "1/3")
+    }
+
+    private func hoverTarget() -> PickyGuideTarget {
+        PickyGuideTarget(annotationID: "h1", kind: .hover, rect: rect, label: "보기 메뉴")
+    }
+
+    private func started(_ target: PickyGuideTarget, goal: String? = "메일 보내기") -> PickyGuideSessionMachine {
+        var machine = PickyGuideSessionMachine()
+        #expect(machine.apply(.visibleTargetsChanged([target], goal: goal), now: t0) == .none)
+        return machine
+    }
+
+    @Test func aClickInsideTheTargetCompletesTheStep() {
+        var machine = started(clickTarget())
+        let output = machine.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + 3)
+
+        #expect(output == .stepCompleted(PickyGuideStepCompletion(
+            stepNumber: 1, kind: .click, completedLabel: "보내기", goal: "메일 보내기", completedLabels: ["보내기"]
+        )))
+        #expect(machine.watchedTarget == nil)
+        #expect(machine.isActive)
+    }
+
+    @Test func aClickOnTheRingMarginCountsButFarOutsideEndsTheGuide() {
+        var onRing = started(clickTarget())
+        let ringPoint = CGPoint(x: rect.maxX + 7, y: rect.minY - 7)
+        if case .stepCompleted = onRing.apply(.leftMouseDown(ringPoint), now: t0) {} else {
+            Issue.record("A click within the ring margin should complete the step")
+        }
+
+        var outside = started(clickTarget())
+        let output = outside.apply(.leftMouseDown(CGPoint(x: rect.maxX + 40, y: rect.midY)), now: t0)
+        #expect(output == .ended(.clickedOutside))
+        #expect(!outside.isActive)
+    }
+
+    @Test func nothingHappeningForSixtySecondsEndsTheGuideQuietly() {
+        var machine = started(clickTarget())
+        #expect(machine.nextWakeup == t0 + 60)
+        #expect(machine.apply(.tick, now: t0 + 59) == .none)
+        #expect(machine.apply(.tick, now: t0 + 60) == .ended(.timedOut))
+    }
+
+    @Test func theTwelfthCompletedStepEndsInsteadOfAskingForMore() {
+        var machine = started(clickTarget(label: "1"))
+        for step in 1...11 {
+            let click = machine.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + Double(step))
+            if case .stepCompleted(let completion) = click { #expect(completion.stepNumber == step) } else {
+                Issue.record("Step \(step) should have completed")
+            }
+            // The model answers with the next ring.
+            let next = PickyGuideTarget(annotationID: "n\(step)", kind: .click, rect: rect, label: "\(step + 1)")
+            _ = machine.apply(.visibleTargetsChanged([], goal: nil), now: t0 + Double(step))
+            _ = machine.apply(.visibleTargetsChanged([next], goal: nil), now: t0 + Double(step))
+        }
+        let last = machine.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + 12)
+        #expect(last == .ended(.stepLimit))
+    }
+
+    @Test func clearingTheDrawingWhileWaitingEndsTheGuideWithoutTearingDownAgain() {
+        var machine = started(clickTarget())
+        let output = machine.apply(.visibleTargetsChanged([], goal: nil), now: t0 + 2)
+
+        #expect(output == .ended(.sceneCleared))
+        #expect(PickyGuideEndReason.sceneCleared.leavesDrawing == false)
+        #expect(PickyGuideEndReason.clickedOutside.leavesDrawing)
+    }
+
+    @Test func cancellingTheMainTurnEndsAnActiveGuideOnly() {
+        var idle = PickyGuideSessionMachine()
+        #expect(idle.apply(.mainCancelled, now: t0) == .none)
+
+        var machine = started(clickTarget())
+        #expect(machine.apply(.mainCancelled, now: t0) == .ended(.cancelled))
+    }
+
+    // MARK: Between steps
+
+    @Test func theFinishedRingStillOnScreenIsNotTakenForTheNextStep() {
+        var machine = started(clickTarget())
+        _ = machine.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + 1)
+
+        // The old ring is still projected while the model thinks.
+        #expect(machine.apply(.visibleTargetsChanged([clickTarget()], goal: nil), now: t0 + 2) == .none)
+        #expect(machine.watchedTarget == nil)
+
+        // The model's next ring replaces it.
+        let next = PickyGuideTarget(annotationID: "a2", kind: .click, rect: rect.offsetBy(dx: 0, dy: -50), label: "확인", step: "2/3")
+        #expect(machine.apply(.visibleTargetsChanged([next], goal: nil), now: t0 + 5) == .none)
+        #expect(machine.watchedTarget == next)
+        #expect(machine.nextWakeup == t0 + 65)
+    }
+
+    @Test func aReplyThatReusesTheSameRingAfterItLeftTheScreenIsANewStep() {
+        var machine = started(clickTarget())
+        _ = machine.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + 1)
+        _ = machine.apply(.visibleTargetsChanged([], goal: nil), now: t0 + 2)
+        _ = machine.apply(.visibleTargetsChanged([clickTarget()], goal: nil), now: t0 + 4)
+        #expect(machine.watchedTarget == clickTarget())
+    }
+
+    @Test func aModelReplyWithoutARingEndsAGuideThatWasWaitingForIt() {
+        var machine = started(clickTarget())
+        _ = machine.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + 1)
+        #expect(machine.apply(.modelAnsweredWithoutTarget, now: t0 + 6) == .ended(.answeredWithoutTarget))
+
+        var waitingForUser = started(clickTarget())
+        #expect(waitingForUser.apply(.modelAnsweredWithoutTarget, now: t0) == .none)
+        #expect(waitingForUser.isActive)
+    }
+
+    @Test func aModelThatNeverAnswersTimesOutSixtySecondsAfterTheClick() {
+        var machine = started(clickTarget())
+        _ = machine.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + 10)
+        #expect(machine.apply(.tick, now: t0 + 69) == .none)
+        #expect(machine.apply(.tick, now: t0 + 70) == .ended(.timedOut))
+    }
+
+    // MARK: Hover targets
+
+    @Test func restingInsideTheRectForPointSixSecondsCompletesAHover() {
+        var machine = started(hoverTarget())
+        let inside = CGPoint(x: rect.midX, y: rect.midY)
+        _ = machine.apply(.pointerMoved(inside), now: t0 + 1)
+
+        #expect(machine.nextWakeup == t0 + 1.6)
+        #expect(machine.apply(.tick, now: t0 + 1.5) == .none)
+        #expect(machine.apply(.tick, now: t0 + 1.6) == .stepCompleted(PickyGuideStepCompletion(
+            stepNumber: 1, kind: .hover, completedLabel: "보기 메뉴", goal: "메일 보내기", completedLabels: ["보기 메뉴"]
+        )))
+    }
+
+    @Test func leavingTheRectResetsTheHoverDwell() {
+        var machine = started(hoverTarget())
+        let inside = CGPoint(x: rect.midX, y: rect.midY)
+        _ = machine.apply(.pointerMoved(inside), now: t0 + 1)
+        _ = machine.apply(.pointerMoved(CGPoint(x: rect.maxX + 30, y: rect.midY)), now: t0 + 1.4)
+        #expect(machine.apply(.tick, now: t0 + 2) == .none)
+
+        _ = machine.apply(.pointerMoved(inside), now: t0 + 2)
+        #expect(machine.apply(.tick, now: t0 + 2.5) == .none)
+        if case .stepCompleted = machine.apply(.tick, now: t0 + 2.6) {} else {
+            Issue.record("A fresh 0.6 s inside the rect should complete the hover")
+        }
+    }
+
+    @Test func clicksAndMovesOnlyMatterForTheirOwnKind() {
+        var hover = started(hoverTarget())
+        #expect(hover.apply(.leftMouseDown(CGPoint(x: 5_000, y: 5_000)), now: t0) == .none)
+        #expect(hover.isActive)
+
+        var click = started(clickTarget())
+        _ = click.apply(.pointerMoved(CGPoint(x: rect.midX, y: rect.midY)), now: t0)
+        #expect(click.apply(.tick, now: t0 + 5) == .none)
+    }
+
+    // MARK: Follow-up text
+
+    @Test func followUpNamesTheStepGoalAndFinishedLabels() {
+        let text = PickyGuideFollowUpComposer.instruction(for: PickyGuideStepCompletion(
+            stepNumber: 2, kind: .click, completedLabel: "보내기", goal: "메일 보내기", completedLabels: ["새 메일", "보내기"]
+        ))
+        #expect(text.hasPrefix("Guided step 2 done: the user clicked \"보내기\"."))
+        #expect(text.contains("Original goal: 메일 보내기."))
+        #expect(text.contains("Completed steps: \"새 메일\", \"보내기\"."))
+        #expect(text.contains("only truth"))
+        #expect(text.contains("one TARGET or HOVER tag"))
+    }
+
+    @Test func followUpCopesWithoutGoalOrLabels() {
+        let text = PickyGuideFollowUpComposer.instruction(for: PickyGuideStepCompletion(
+            stepNumber: 1, kind: .hover, completedLabel: nil, goal: nil, completedLabels: []
+        ))
+        #expect(text.contains("Original goal: (unknown)."))
+        #expect(text.contains("Completed steps: (none labeled)."))
+    }
+}

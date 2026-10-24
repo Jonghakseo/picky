@@ -1,0 +1,45 @@
+import type { ExtensionAPI, InlineExtension, NormalizedBuildSystemPromptOptions } from "@earendil-works/pi-coding-agent";
+
+export const PICKY_SYSTEM_PROMPT_EXTENSION_NAME = "picky-system-prompt";
+
+/** The section Pi's default prompt uses to point the model at Pi's own documentation. */
+export const PI_DOCS_SECTION_NAME = "docs";
+
+/**
+ * What Picky says in place of Pi's documentation section. Pi's version lists every Pi doc
+ * (extensions, skills, pi packages, ...), and Anthropic bills a Claude subscription request
+ * carrying that list as third-party usage: with extra usage off, every request fails with
+ * 400 "Third-party apps now draw from your extra usage". Users who connect only through Picky
+ * have no Pi to read about, so the section describes the app that runs the agent instead.
+ */
+export const PICKY_RUNTIME_SECTION_TEXT = [
+  "This agent runs inside Picky, a macOS app. Picky installs, configures, and updates this runtime and its tools.",
+  "When the user asks how Picky itself works, answer from what this session can observe and say when you are not sure.",
+].join("\n");
+
+/**
+ * Replaces Pi's documentation section with Picky's. A prompt that replaces Pi's default
+ * (`SYSTEM.md` or `--system-prompt`) has no such section, so it is left exactly as written.
+ */
+export function replacePiDocsSection(options: Pick<NormalizedBuildSystemPromptOptions, "customPrompt" | "sections">): void {
+  if (options.customPrompt) return;
+  options.sections[PI_DOCS_SECTION_NAME] = PICKY_RUNTIME_SECTION_TEXT;
+}
+
+/** Runs on every agent start, before any prompt is built for the provider. */
+export function registerPickySystemPrompt(pi: ExtensionAPI): void {
+  pi.on("before_agent_start", (event) => {
+    replacePiDocsSection(event.systemPromptOptions);
+    return undefined;
+  });
+}
+
+/**
+ * For sessions Picky creates in process, placed first among Picky's inline extensions so it runs
+ * before the main agent's runtime contract renders `event.systemPrompt` into a forced prompt
+ * (a forced prompt ignores later section edits). Pi runs extensions found on disk before inline
+ * ones, so a user extension that forces its own prompt still wins.
+ */
+export function createPickySystemPromptExtension(): InlineExtension {
+  return { name: PICKY_SYSTEM_PROMPT_EXTENSION_NAME, hidden: true, factory: registerPickySystemPrompt };
+}

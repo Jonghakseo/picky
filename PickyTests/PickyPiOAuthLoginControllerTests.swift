@@ -257,6 +257,19 @@ struct PickyPiOAuthLoginControllerTests {
         #expect(deliveredCodes.isEmpty)
     }
 
+    /// Setup decides whether an account is usable from the model list, so a finished
+    /// sign-in must ask for that list again.
+    @Test func finishedSignInAsksForTheModelListAgain() async {
+        let runner = FakePiOAuthLoginRunner(signOutStatus: .init(configured: false))
+        var changes = 0
+        let controller = PickyPiOAuthLoginController(runner: runner, onAccountsChanged: { changes += 1 })
+
+        controller.signIn(provider: .anthropic)
+        await waitUntil { controller.status(for: .anthropic) == .configured(source: nil) }
+
+        #expect(changes == 1)
+    }
+
     @Test func providersWithoutDeviceCodeLoginIgnoreTheCodeSignInRequest() {
         let runner = FakePiOAuthLoginRunner(signOutStatus: .init(configured: false))
         let controller = PickyPiOAuthLoginController(runner: runner)

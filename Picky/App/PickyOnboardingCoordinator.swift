@@ -50,7 +50,10 @@ final class PickyOnboardingCoordinator {
         self.companion = companion
         self.settingsStore = settingsStore
         self.navigator = navigator
-        oauth = PickyPiOAuthLoginController(runner: companion.makePiOAuthLoginRunner())
+        oauth = PickyPiOAuthLoginController(
+            runner: companion.makePiOAuthLoginRunner(),
+            onAccountsChanged: { [weak companion] in companion?.refreshMainAgentModelOptions() }
+        )
         companion.onboarding = PickyOnboardingRequestTracker(store: store)
         companion.requestReadinessGate = { [weak self] in self?.admitRequest() ?? false }
         companion.buddyDictationManager.requestReadinessGate = { [weak self] in self?.admitRequest() ?? false }

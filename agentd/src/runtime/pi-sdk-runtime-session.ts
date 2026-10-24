@@ -69,6 +69,7 @@ textFromPiMessageContent,
 } from "./pi-sdk-runtime-helpers.js";
 import { createBaseAutocompleteProvider,listSessionSlashCommands } from "./pi-autocomplete-provider.js";
 import { isRegisteredExtensionCommand,PiPromptQueue,type PiQueueSnapshot } from "./pi-prompt-queue.js";
+import { selectModelAfterSignIn } from "./pi-session-model-after-sign-in.js";
 import { movePiFollowUpToSteering,removePiQueuedMessage,replacePiQueuedFollowUpText } from "./pi-queue-mutation.js";
 import { dropExpectedInputs, retargetExpectedInput, syncedQueueEdit, type ExpectedInputDelivery } from "./pi-expected-input-sync.js";
 import { PiExtensionInvoker } from "./pi-extension-invocation.js";
@@ -141,6 +142,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     readonly asyncTasks?: AsyncTaskHostBridge,
     private readonly asyncFence?: AsyncTaskModelFence,
     private readonly fastMode: PickyFastModeSwitch = new PickyFastModeSwitch(),
+    private readonly configuredModelPattern: () => string | undefined = () => undefined, // taken by a model-less session after sign-in
   ) {
     this.promptQueue = new PiPromptQueue(id, SLASH_EXPANSION_MAP_CAP);
     this.resourceReload = this.createResourceReloadScheduler();
@@ -323,6 +325,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     this.assertNotDisposed();
     logAgentd("pi authentication reload", { sessionId: this.id });
     await piReloadModelRuntimeCredentials(this.runtime.session.modelRuntime, this.id);
+    await selectModelAfterSignIn({ sessionId: this.id, currentModel: () => this.runtime.session.model, configuredPattern: this.configuredModelPattern(), thinkingLevel: this.configuredThinkingLevel, setModel: async (pattern) => { await this.setModel(pattern); }, setThinkingLevel: (level) => this.setThinkingLevel(level) });
   }
 
   async executeUserBash(command: string, options: { excludeFromContext?: boolean; onOutputChunk?: (chunk: string) => void } = {}): Promise<RuntimeBashExecutionResult> {
@@ -1493,4 +1496,3 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     for (const listener of this.listeners) listener(event);
   }
 }
-

@@ -266,7 +266,11 @@ export type RemoteCommand = z.infer<typeof RemoteCommandSchema>;
 
 export const RemoteQuerySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.runtimeOptions"), sessionId: IdSchema }),
-  z.object({ type: z.literal("session.diff"), sessionId: IdSchema, view: z.enum(["unstaged", "staged"]) }),
+  /**
+   * The two scopes of the Mac's review window: the working tree against `HEAD` (untracked files included), and against the
+   * merge-base with the default branch. The answer is the Host's `diff` document (contracts/repository/README.md).
+   */
+  z.object({ type: z.literal("session.diff"), sessionId: IdSchema, scope: z.enum(["uncommitted", "branch"]) }),
   /** Repository, branch, line counts and ahead/behind for the work panel (the HUD context line). */
   z.object({ type: z.literal("session.gitSummary"), sessionId: IdSchema }),
   /** The Pickle's slash commands (extensions, prompts, skills, built-ins), for composer autocomplete. */

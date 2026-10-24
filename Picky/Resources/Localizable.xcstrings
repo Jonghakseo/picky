@@ -7050,38 +7050,6 @@
         }
       }
     },
-    "hud.changes.view.staged": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Staged"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스테이지됨"
-          }
-        }
-      }
-    },
-    "hud.changes.view.unstaged": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unstaged"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스테이지되지 않음"
-          }
-        }
-      }
-    },
     "hud.command.failed": {
       "localizations": {
         "en": {

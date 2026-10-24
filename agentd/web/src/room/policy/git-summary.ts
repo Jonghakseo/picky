@@ -131,10 +131,19 @@ export function gitSummaryPresentation(summary: GitSummary): GitSummaryPresentat
   };
 }
 
-/** Counts beside the changes tab: what the tab itself lists, the uncommitted work. */
-export function changesTabCounts(summary: GitSummary | null): GitMetricPair | undefined {
-  if (!summary?.isGitRepo) return undefined;
-  return pair(summary.uncommitted);
+/** The counts beside the Changes tab's two scopes: each is the summary pair the scope's diff adds up to. */
+export interface ChangesTabCounts {
+  /** The working tree against `HEAD`: the summary's uncommitted pair. */
+  uncommitted?: GitMetricPair;
+  /** The working tree against the merge-base with the default branch; absent without a base. */
+  branch?: GitMetricPair;
+}
+
+export function changesTabCounts(summary: GitSummary | null): ChangesTabCounts {
+  if (!summary?.isGitRepo) return {};
+  const uncommitted = pair(summary.uncommitted);
+  const branch = summary.branch ? pair(summary.branch) : undefined;
+  return { ...(uncommitted ? { uncommitted } : {}), ...(branch ? { branch } : {}) };
 }
 
 /**

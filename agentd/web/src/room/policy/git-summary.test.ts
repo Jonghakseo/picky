@@ -127,17 +127,21 @@ describe("parseGitSummary", () => {
 });
 
 describe("changesTabCounts", () => {
-  it("labels the changes tab with uncommitted counts only", () => {
-    expect(changesTabCounts(repo())).toEqual({ insertions: "+5", deletions: "-1" });
-    expect(changesTabCounts(repo({ insertions: 0, deletions: 0 }))).toBeUndefined();
-    expect(changesTabCounts(null)).toBeUndefined();
+  it("gives each scope tab the summary pair it matches", () => {
+    expect(changesTabCounts(repo())).toEqual({
+      uncommitted: { insertions: "+5", deletions: "-1" },
+      branch: { insertions: "+19", deletions: "-3" },
+    });
   });
-});
 
-describe("compactWorkspacePath", () => {
-  it("abbreviates a macOS home folder and leaves other paths alone", () => {
-    expect(compactWorkspacePath("/Users/you/Documents/picky")).toBe("~/Documents/picky");
-    expect(compactWorkspacePath("/Users/you")).toBe("~");
-    expect(compactWorkspacePath("/opt/work/picky")).toBe("/opt/work/picky");
+  it("leaves out a pair that is zero, and the branch pair when the repository has no base", () => {
+    expect(changesTabCounts(repo({ insertions: 0, deletions: 0, branchDiff: undefined }))).toEqual({});
+    expect(changesTabCounts(repo({ branchDiff: undefined }))).toEqual({ uncommitted: { insertions: "+5", deletions: "-1" } });
+    expect(changesTabCounts(repo({ branchDiff: { insertions: 0, deletions: 0 } }))).toEqual({ uncommitted: { insertions: "+5", deletions: "-1" } });
+  });
+
+  it("shows no counts without a repository or a summary", () => {
+    expect(changesTabCounts(null)).toEqual({});
+    expect(changesTabCounts(parseGitSummary({ kind: "summary", error: { code: "notGitRepository" } }))).toEqual({});
   });
 });

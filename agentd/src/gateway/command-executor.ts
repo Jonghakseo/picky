@@ -6,6 +6,8 @@
  * without sockets.
  */
 import { isAbsolute } from "node:path";
+import { SESSION_DIFF_MAX_FILES, SESSION_DIFF_PER_FILE_BYTES, SESSION_DIFF_TOTAL_BYTES } from "../domain/git-diff.js";
+import type { RepositoryDiffLimits } from "../domain/repository/diff-limits.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { AuditLog } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
@@ -229,37 +231,106 @@ export async function executeQuery(context: CommandContext, query: RemoteQuery):
   }
 
   if (query.type === "session.gitSummary") return await gitSummary(context, query.sessionId);
-
-  const event = await owner.request(
-    (commandId) => ({ type: "getSessionDiff", sessionId: query.sessionId, view: query.view, requestId: commandId }),
-    (candidate) => candidate.type === "sessionDiffResult" && candidate.sessionId === query.sessionId,
-  ).catch(rethrowAsRemote);
-  return event;
+  return await sessionDiff(context, query.sessionId, query.scope);
 }
 
 /** What the phone is told for a room that has no folder to ask about, or one that is not a repository. */
 const NOT_A_REPOSITORY_SUMMARY = { kind: "summary", error: { code: "notGitRepository" } } as const;
+const NOT_A_REPOSITORY_DIFF = { kind: "diff", error: { code: "notGitRepository" } } as const;
 
 /**
- * The phone's Git summary is the Host's `summary` document for the room's own folder (the same answer the Mac's chip reads). A
- * failure of the question is in the document, reduced to its code: the Host's message can name paths outside the room's folder.
+ * What the phone takes of a diff: the numbers the daemon's own diff used (`domain/git-diff.ts`), which the Host now applies
+ * to the document it answers with (plan 7.2 decision 3).
  */
-async function gitSummary(context: CommandContext, sessionId: string): Promise<unknown> {
+const PHONE_DIFF_LIMITS: RepositoryDiffLimits = {
+  maxFileBytes: SESSION_DIFF_PER_FILE_BYTES,
+  maxTotalBytes: SESSION_DIFF_TOTAL_BYTES,
+  maxFiles: SESSION_DIFF_MAX_FILES,
+};
+
+/**
+ * Asks the Host one question about the room's own folder, for a query that has no folder of its own to ask about. The room has to
+ * be known and the folder absolute; a failure of the question is in the document the Host answers, which the phone gets reduced
+ * to its code (the Host's message can name paths outside the room's folder).
+ */
+async function askAboutRoomFolder(
+  context: CommandContext,
+  sessionId: string,
+  ask: (cwd: string) => Promise<unknown>,
+  notARepository: unknown,
+): Promise<unknown> {
   const session = context.sessionFolder(sessionId);
   if (!session) throw new RemoteCommandError("notFound", "This Pickle is not known.");
   const cwd = session.cwd?.trim();
-  if (!cwd || !isAbsolute(cwd)) return NOT_A_REPOSITORY_SUMMARY;
-  const { document } = await context.queryRepository(cwd, { kind: "summary" }).catch((error: unknown) => {
+  if (!cwd || !isAbsolute(cwd)) return notARepository;
+  return await ask(cwd).catch((error: unknown) => {
     if (error instanceof RepositoryClientError) throw new RemoteCommandError(error.code, error.message);
     return rethrowAsRemote(error);
   });
-  return withoutErrorMessage(document);
 }
 
-function withoutErrorMessage(document: unknown): unknown {
-  if (!document || typeof document !== "object" || !("error" in document)) return document;
+/**
+ * The phone's Git summary is the Host's `summary` document for the room's own folder (the same answer the Mac's chip reads).
+ */
+async function gitSummary(context: CommandContext, sessionId: string): Promise<unknown> {
+  return await askAboutRoomFolder(
+    context,
+    sessionId,
+    async (cwd) => withoutErrorMessage((await context.queryRepository(cwd, { kind: "summary" })).document),
+    NOT_A_REPOSITORY_SUMMARY,
+  );
+}
+
+/**
+ * The phone's diff is the Host's `diff` document for one of the Mac review window's two working scopes, asked as the Mac asks:
+ * probe the room's folder first, then send the probe's facts and its root with the question, so the Host starts no git to find the
+ * repository again. The phone's limits cut the document on the Host, so a huge diff never crosses the tunnel. A branch scope without
+ * a base answers the Host's `noBranchBase`.
+ */
+async function sessionDiff(context: CommandContext, sessionId: string, scope: "uncommitted" | "branch"): Promise<unknown> {
+  return await askAboutRoomFolder(
+    context,
+    sessionId,
+    async (cwd) => {
+      const probed = (await context.queryRepository(cwd, { kind: "probe" })).document;
+      if (isErrorDocument(probed)) return withoutErrorMessage(probed, "diff");
+      const facts = probeFacts(probed);
+      if (!facts) return NOT_A_REPOSITORY_DIFF;
+      const answer = await context.queryRepository(facts.root, {
+        kind: "diff",
+        scope: { kind: scope },
+        repository: facts.repository,
+        limits: PHONE_DIFF_LIMITS,
+      });
+      return withoutErrorMessage(answer.document, "diff");
+    },
+    NOT_A_REPOSITORY_DIFF,
+  );
+}
+
+/** The probe's answer as the facts every later question carries; `undefined` for a folder that is not a repository. */
+function probeFacts(probe: unknown): { root: string; repository: { isGitRepository: true; baseRef?: string; baseCommit?: string } } | undefined {
+  const record = (probe !== null && typeof probe === "object" ? probe : {}) as Record<string, unknown>;
+  if (record.isGitRepository !== true || typeof record.root !== "string" || record.root === "") return undefined;
+  return {
+    root: record.root,
+    repository: {
+      isGitRepository: true,
+      ...(typeof record.baseRef === "string" ? { baseRef: record.baseRef } : {}),
+      ...(typeof record.baseCommit === "string" ? { baseCommit: record.baseCommit } : {}),
+    },
+  };
+}
+
+function isErrorDocument(document: unknown): boolean {
+  return document !== null && typeof document === "object" && "error" in document;
+}
+
+/** An error document reduced to its code, whatever the question was; any other document is returned as it is. */
+function withoutErrorMessage(document: unknown, kind: "summary" | "diff" = "summary"): unknown {
+  if (!isErrorDocument(document)) return document;
   const error = (document as { error?: { code?: unknown } }).error;
-  return { kind: "summary", error: { code: typeof error?.code === "string" ? error.code : "gitFailed" } };
+  return { kind, error: { code: typeof error?.code === "string" ? error.code : "gitFailed" } };
 }
 
 function rethrowAsRemote(error: unknown): never {

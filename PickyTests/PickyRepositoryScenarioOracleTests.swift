@@ -334,7 +334,7 @@ private final class RepositoryScenarioRunner {
         var result = document
         func nfc(_ text: String) -> String { text.precomposedStringWithCanonicalMapping }
         if document["kind"] as? String == "files", let paths = document["paths"] as? [String] {
-            result["paths"] = bytewiseSorted(paths.map(nfc))
+            result["paths"] = PickyRepositoryOracleDocuments.bytewiseSorted(paths.map(nfc))
         }
         if document["kind"] as? String == "diff", let files = document["files"] as? [[String: Any]] {
             let normalized = files.map { file -> [String: Any] in
@@ -343,7 +343,7 @@ private final class RepositoryScenarioRunner {
                 if let previous = file["previousPath"] as? String { copy["previousPath"] = nfc(previous) }
                 return copy
             }
-            result["files"] = bytewiseSorted(normalized, by: "path")
+            result["files"] = PickyRepositoryOracleDocuments.bytewiseSorted(normalized, by: "path")
         }
         return result
     }
@@ -358,10 +358,10 @@ private final class RepositoryScenarioRunner {
         if kind == "summary" {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: cwd, isDirectory: &isDirectory), isDirectory.boolValue else {
-                return failure(kind, "folderMissing")
+                return PickyRepositoryOracleDocuments.failure(kind, "folderMissing")
             }
             guard let status = PickyGitRepositoryStatus.loadSynchronously(cwd: cwd) else {
-                return failure(kind, "notGitRepository")
+                return PickyRepositoryOracleDocuments.failure(kind, "notGitRepository")
             }
             var document: [String: Any] = [
                 "kind": kind,
@@ -381,80 +381,45 @@ private final class RepositoryScenarioRunner {
             return document
         }
 
-        guard let repository = PickyReviewGitService.probe(cwd: cwd) else { return failure(kind, "folderMissing") }
+        guard let repository = PickyReviewGitService.probe(cwd: cwd) else { return PickyRepositoryOracleDocuments.failure(kind, "folderMissing") }
         switch kind {
         case "probe":
-            var document: [String: Any] = ["kind": kind, "root": repository.root, "isGitRepository": repository.isGitRepository]
-            if let value = repository.branchName { document["branchName"] = value }
-            if let value = repository.baseRef { document["baseRef"] = value }
-            if let value = repository.baseCommit { document["baseCommit"] = value }
-            return document
+            return PickyRepositoryOracleDocuments.probeDocument(repository)
         case "diff":
             let scope = try diffScope(try (query["scope"] as? [String: Any]).unwrap("diff scope"))
             do {
                 let diff = try PickyReviewGitService.loadDiff(repository: repository, scope: scope)
-                return [
-                    "kind": kind,
-                    "oldSideCommit": diff.oldSideCommit,
-                    "files": bytewiseSorted(diff.files.map(fileDocument), by: "path"),
-                ]
+                return PickyRepositoryOracleDocuments.diffDocument(diff)
             } catch let error as PickyReviewLoadError {
-                return failure(kind, code(error))
+                return PickyRepositoryOracleDocuments.failure(kind, PickyRepositoryOracleDocuments.code(error))
             }
         case "commits", "commitHashes":
             let branch = query["branch"] as? String
             do {
                 if kind == "commitHashes" {
-                    return ["kind": kind, "hashes": try PickyReviewGitService.listCommitHashes(repository: repository, branch: branch)]
+                    return PickyRepositoryOracleDocuments.commitHashesDocument(try PickyReviewGitService.listCommitHashes(repository: repository, branch: branch))
                 }
                 let commits = try PickyReviewGitService.listCommits(repository: repository, branch: branch)
-                return ["kind": kind, "commits": commits.map(commitDocument)]
+                return PickyRepositoryOracleDocuments.commitsDocument(commits)
             } catch let error as PickyReviewLoadError {
-                return failure(kind, code(error))
+                return PickyRepositoryOracleDocuments.failure(kind, PickyRepositoryOracleDocuments.code(error))
             }
         case "branches":
-            let branches = PickyReviewGitService.listBranches(repository: repository).map { branch -> [String: Any] in
-                var document: [String: Any] = [
-                    "name": branch.name,
-                    "tipCommit": branch.tipCommit,
-                    "committerDate": Int(branch.committerDate.timeIntervalSince1970),
-                ]
-                if let path = branch.worktreePath { document["worktreePath"] = path }
-                return document
-            }
-            return ["kind": kind, "branches": branches]
+            return PickyRepositoryOracleDocuments.branchesDocument(PickyReviewGitService.listBranches(repository: repository))
         case "workingTreeSummary":
             guard let summary = PickyReviewGitService.workingTreeSummary(repository: repository) else {
-                return failure(kind, repository.isGitRepository ? "gitFailed" : "notGitRepository")
+                return PickyRepositoryOracleDocuments.failure(kind, repository.isGitRepository ? "gitFailed" : "notGitRepository")
             }
-            return ["kind": kind, "filesChanged": summary.filesChanged, "additions": summary.additions, "deletions": summary.deletions]
+            return PickyRepositoryOracleDocuments.workingTreeSummaryDocument(summary)
         case "files":
             let listing = PickyReviewGitService.listFiles(repository: repository, revision: try revision(query["revision"]))
-            return ["kind": kind, "paths": bytewiseSorted(listing.paths), "isTruncated": listing.isTruncated]
+            return PickyRepositoryOracleDocuments.filesDocument(listing)
         case "file":
             let path = try (query["path"] as? String).unwrap("file path")
             let content = PickyReviewGitService.readFile(repository: repository, path: path, revision: try revision(query["revision"]))
-            switch content {
-            case .text(let lines, let isTruncated):
-                return ["kind": kind, "state": "text", "lines": lines, "isTruncated": isTruncated]
-            case .binary: return ["kind": kind, "state": "binary"]
-            case .missing: return ["kind": kind, "state": "missing"]
-            case .unreadable: return ["kind": kind, "state": "unreadable"]
-            }
+            return PickyRepositoryOracleDocuments.fileDocument(content)
         default:
             throw ScenarioFailure(description: "\(name): unknown query kind \(kind)")
-        }
-    }
-
-    private func failure(_ kind: String, _ code: String) -> [String: Any] {
-        ["kind": kind, "error": ["code": code]]
-    }
-
-    private func code(_ error: PickyReviewLoadError) -> String {
-        switch error {
-        case .notGitRepository: "notGitRepository"
-        case .noBranchBase: "noBranchBase"
-        case .gitFailed: "gitFailed"
         }
     }
 
@@ -478,60 +443,6 @@ private final class RepositoryScenarioRunner {
     }
 
     // MARK: - Documents
-
-    private func fileDocument(_ file: PickyReviewFileDiff) -> [String: Any] {
-        var document: [String: Any] = ["path": file.path]
-        if let previous = file.previousPath { document["previousPath"] = previous }
-        document["status"] = file.status.rawValue
-        document["isBinary"] = file.isBinary
-        document["isTruncated"] = file.isTruncated
-        document["isUnreadable"] = file.isUnreadable
-        if let mode = file.oldMode { document["oldMode"] = mode }
-        if let mode = file.newMode { document["newMode"] = mode }
-        document["hunks"] = file.hunks.map { hunk -> [String: Any] in
-            let ranges = PickyUnifiedDiffParser.hunkRanges(in: hunk.header)
-            return [
-                "header": hunk.header,
-                "oldStart": ranges.oldStart,
-                "newStart": ranges.newStart,
-                "lines": hunk.lines.map { line in
-                    let marker = switch line.kind {
-                    case .addition: "+"
-                    case .deletion: "-"
-                    case .context: " "
-                    }
-                    return marker + line.text
-                },
-            ]
-        }
-        document["additions"] = file.additions
-        document["deletions"] = file.deletions
-        return document
-    }
-
-    private func commitDocument(_ commit: PickyReviewCommit) -> [String: Any] {
-        [
-            "hash": commit.hash,
-            "shortHash": commit.shortHash,
-            "subject": commit.subject,
-            "author": commit.author,
-            "date": Int(commit.date.timeIntervalSince1970),
-            "isInBase": commit.isInBase,
-            "filesChanged": commit.filesChanged,
-            "additions": commit.additions,
-            "deletions": commit.deletions,
-        ]
-    }
-
-    private func bytewiseSorted(_ paths: [String]) -> [String] {
-        paths.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
-    }
-
-    private func bytewiseSorted(_ documents: [[String: Any]], by key: String) -> [[String: Any]] {
-        documents.sorted {
-            Array(($0[key] as? String ?? "").utf8).lexicographicallyPrecedes(Array(($1[key] as? String ?? "").utf8))
-        }
-    }
 
     /// Replaces each `lines` array by its count and a SHA-256 of the lines joined with "\n", so a
     /// large file can be pinned without storing it.
@@ -571,5 +482,127 @@ private extension Optional {
     func unwrap(_ message: String) throws -> Wrapped {
         guard let value = self else { throw ScenarioFailure(description: message) }
         return value
+    }
+}
+
+/// The recorded answer documents of contracts/repository/README.md, built from the review models. The oracle runner
+/// writes today's Swift answers with these; the Host loader's conversion tests read a recorded document into the models
+/// and write it back with the same functions, so both directions share one definition of the format.
+enum PickyRepositoryOracleDocuments {
+    static func probeDocument(_ repository: PickyReviewRepository) -> [String: Any] {
+        var document: [String: Any] = ["kind": "probe", "root": repository.root, "isGitRepository": repository.isGitRepository]
+        if let value = repository.branchName { document["branchName"] = value }
+        if let value = repository.baseRef { document["baseRef"] = value }
+        if let value = repository.baseCommit { document["baseCommit"] = value }
+        return document
+    }
+
+    static func diffDocument(_ diff: PickyReviewDiff) -> [String: Any] {
+        ["kind": "diff", "oldSideCommit": diff.oldSideCommit, "files": bytewiseSorted(diff.files.map(fileDiffDocument), by: "path")]
+    }
+
+    static func fileDiffDocument(_ file: PickyReviewFileDiff) -> [String: Any] {
+        var document: [String: Any] = ["path": file.path]
+        if let previous = file.previousPath { document["previousPath"] = previous }
+        document["status"] = file.status.rawValue
+        document["isBinary"] = file.isBinary
+        document["isTruncated"] = file.isTruncated
+        document["isUnreadable"] = file.isUnreadable
+        if let mode = file.oldMode { document["oldMode"] = mode }
+        if let mode = file.newMode { document["newMode"] = mode }
+        document["hunks"] = file.hunks.map { hunk -> [String: Any] in
+            let ranges = PickyUnifiedDiffParser.hunkRanges(in: hunk.header)
+            return [
+                "header": hunk.header,
+                "oldStart": ranges.oldStart,
+                "newStart": ranges.newStart,
+                "lines": hunk.lines.map { line in
+                    let marker = switch line.kind {
+                    case .addition: "+"
+                    case .deletion: "-"
+                    case .context: " "
+                    }
+                    return marker + line.text
+                },
+            ]
+        }
+        document["additions"] = file.additions
+        document["deletions"] = file.deletions
+        return document
+    }
+
+    static func commitsDocument(_ commits: [PickyReviewCommit]) -> [String: Any] {
+        ["kind": "commits", "commits": commits.map(commitDocument)]
+    }
+
+    static func commitHashesDocument(_ hashes: [String]) -> [String: Any] {
+        ["kind": "commitHashes", "hashes": hashes]
+    }
+
+    static func branchesDocument(_ branches: [PickyReviewBranch]) -> [String: Any] {
+        let documents = branches.map { branch -> [String: Any] in
+            var document: [String: Any] = [
+                "name": branch.name,
+                "tipCommit": branch.tipCommit,
+                "committerDate": Int(branch.committerDate.timeIntervalSince1970),
+            ]
+            if let path = branch.worktreePath { document["worktreePath"] = path }
+            return document
+        }
+        return ["kind": "branches", "branches": documents]
+    }
+
+    static func workingTreeSummaryDocument(_ summary: PickyReviewWorkingTreeSummary) -> [String: Any] {
+        ["kind": "workingTreeSummary", "filesChanged": summary.filesChanged, "additions": summary.additions, "deletions": summary.deletions]
+    }
+
+    static func filesDocument(_ listing: PickyReviewFileListing) -> [String: Any] {
+        ["kind": "files", "paths": bytewiseSorted(listing.paths), "isTruncated": listing.isTruncated]
+    }
+
+    static func fileDocument(_ content: PickyReviewFileContent) -> [String: Any] {
+        switch content {
+        case .text(let lines, let isTruncated): ["kind": "file", "state": "text", "lines": lines, "isTruncated": isTruncated]
+        case .binary: ["kind": "file", "state": "binary"]
+        case .missing: ["kind": "file", "state": "missing"]
+        case .unreadable: ["kind": "file", "state": "unreadable"]
+        }
+    }
+
+    static func commitDocument(_ commit: PickyReviewCommit) -> [String: Any] {
+        [
+            "hash": commit.hash,
+            "shortHash": commit.shortHash,
+            "subject": commit.subject,
+            "author": commit.author,
+            "date": Int(commit.date.timeIntervalSince1970),
+            "isInBase": commit.isInBase,
+            "filesChanged": commit.filesChanged,
+            "additions": commit.additions,
+            "deletions": commit.deletions,
+        ]
+    }
+
+    static func bytewiseSorted(_ paths: [String]) -> [String] {
+        paths.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
+    }
+
+    static func bytewiseSorted(_ documents: [[String: Any]], by key: String) -> [[String: Any]] {
+        documents.sorted {
+            Array(($0[key] as? String ?? "").utf8).lexicographicallyPrecedes(Array(($1[key] as? String ?? "").utf8))
+        }
+    }
+
+    static func failure(_ kind: String, _ code: String) -> [String: Any] {
+        ["kind": kind, "error": ["code": code]]
+    }
+
+    static func code(_ error: PickyReviewLoadError) -> String {
+        switch error {
+        case .notGitRepository: "notGitRepository"
+        case .noBranchBase: "noBranchBase"
+        case .gitFailed: "gitFailed"
+        case .resultTooLarge: "resultTooLarge"
+        }
     }
 }

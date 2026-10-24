@@ -34,7 +34,9 @@ nonisolated struct PickyReviewShownFile: Sendable {
 /// comparing a large diff is not free.
 nonisolated enum PickyReviewChangeCheck {
     static func differs(_ shown: PickyReviewShownContent, cwd: String, loader: PickyReviewLoading) async -> Bool {
-        guard let repository = await loader.probe(cwd: cwd) else { return true }
+        let probed: PickyReviewRepository?
+        do { probed = try await loader.probe(cwd: cwd) } catch { return false } // a read that failed says nothing about the folder
+        guard let repository = probed else { return true }
         if repository != shown.repository { return true }
         if repository.isGitRepository {
             // Commits' changes are fixed; new or rewritten history is not.
@@ -508,6 +510,7 @@ final class PickyReviewStore: ObservableObject {
         isLoadingSession = true
         defer {
             if token == sessionToken { isLoadingSession = false }
+            loader.loadSequenceFinished()
         }
         guard let cwd, !cwd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             repository = .loaded(nil)
@@ -516,7 +519,20 @@ final class PickyReviewStore: ObservableObject {
             return
         }
         if repository.value == nil { repository = .loading }
-        let probed = await loader.probe(cwd: cwd)
+        let probed: PickyReviewRepository?
+        do {
+            probed = try await loader.probe(cwd: cwd)
+        } catch {
+            guard token == sessionToken else { return }
+            // The read failed, which is not the same as a folder that is not a repository: say so and offer a refresh.
+            let message = Self.message(for: error)
+            repository = .failed(message)
+            diff = .failed(message)
+            diffDidChange()
+            listing = .failed(message)
+            mode = .changes
+            return
+        }
         guard token == sessionToken else { return }
         if repository != .loaded(probed) { repository = .loaded(probed) }
         guard let probed else {
@@ -839,7 +855,7 @@ final class PickyReviewStore: ObservableObject {
         let loader = loader
         isCheckingForChanges = true
         return Task {
-            let changed = await PickyReviewChangeCheck.differs(shown, cwd: cwd, loader: loader)
+            let changed = await loader.hasChanges(since: shown, cwd: cwd)
             isCheckingForChanges = false
             // A refresh, another scope, or the other viewer since the check started answers it.
             guard changed, session == sessionToken, scope == shown.scope, mode == shownMode else { return }
@@ -852,6 +868,7 @@ final class PickyReviewStore: ObservableObject {
         case .notGitRepository: return L10n.t("hud.changes.notGitRepository")
         case .noBranchBase: return L10n.t("hud.review.scope.branch.unavailable")
         case .gitFailed(let message): return L10n.t("hud.changes.error", message)
+        case .resultTooLarge: return L10n.t("hud.review.error.tooLarge")
         case nil: return L10n.t("hud.changes.error", error.localizedDescription)
         }
     }

@@ -14,6 +14,8 @@ nonisolated enum PickyReviewLoadError: Error, Equatable, Sendable {
     case notGitRepository
     case noBranchBase
     case gitFailed(String)
+    /// The Host's answer would pass its size limit (`resultTooLarge`); git in the app never says this.
+    case resultTooLarge
 }
 
 nonisolated enum PickyReviewGitService {

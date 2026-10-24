@@ -4,14 +4,16 @@
 //
 //  The reads behind the review window (repository, diffs, commits,
 //  branches, files) and the live loader that runs them on a background
-//  queue through `PickyReviewGitService`.
+//  queue through `PickyReviewGitService`. The window itself reads through
+//  `PickyReviewHostLoader`, which asks the Host.
 //
 
 import Foundation
 
 /// Blocking reads behind the review window, injectable for tests.
 protocol PickyReviewLoading: Sendable {
-    func probe(cwd: String) async -> PickyReviewRepository?
+    /// Nil when the folder does not exist. Throws only when the read itself failed (the Host did not answer).
+    func probe(cwd: String) async throws -> PickyReviewRepository?
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit]
     /// Commits on a local branch other than the checked-out one; nil is `HEAD`.
@@ -22,6 +24,10 @@ protocol PickyReviewLoading: Sendable {
     func workingTreeSummary(repository: PickyReviewRepository) async -> PickyReviewWorkingTreeSummary?
     func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing
     func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent
+    /// Whether a refresh would show something else than `shown`. Polled every 10 seconds while the window is key.
+    nonisolated func hasChanges(since shown: PickyReviewShownContent, cwd: String) async -> Bool
+    /// The window finished one load sequence (open, refresh, scope change); a loader that keeps timings writes them now.
+    func loadSequenceFinished()
 }
 
 extension PickyReviewLoading {
@@ -36,8 +42,16 @@ extension PickyReviewLoading {
     func listBranches(repository: PickyReviewRepository) async -> [PickyReviewBranch] { [] }
 
     func workingTreeSummary(repository: PickyReviewRepository) async -> PickyReviewWorkingTreeSummary? { nil }
+
+    /// Reads everything again and compares values. A loader that can compare cheaper overrides it.
+    nonisolated func hasChanges(since shown: PickyReviewShownContent, cwd: String) async -> Bool {
+        await PickyReviewChangeCheck.differs(shown, cwd: cwd, loader: self)
+    }
+
+    func loadSequenceFinished() {}
 }
 
+/// Runs git in the app. Kept only for the field comparison with `PickyReviewHostLoader`; step 3a-3c deletes it.
 nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
     /// Separate from the HUD probe and push/pull queues so a large review load
     /// never delays chip refreshes or a command the user just clicked.

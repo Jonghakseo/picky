@@ -426,7 +426,12 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             self?.hudOverlayManager.focusSession(id: sessionID)
         }
         PickyToolHistoryPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
-        PickyReviewWindowPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
+        PickyReviewWindowPresenter.shared.configure(
+            appearanceStore: appearanceStore,
+            fontScaleStore: fontScaleStore,
+            settingsStore: settingsStore,
+            repositoryQueries: hudAgentClientRouter.repositoryQueries
+        )
         let hubDependencies = PickyHubDependencies(
             companionManager: companionManager,
             sessionListViewModel: hudSessionViewModel,

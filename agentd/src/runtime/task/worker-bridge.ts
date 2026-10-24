@@ -9,6 +9,7 @@
 import { readFile } from "node:fs/promises";
 import type { AgentToolResult, ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
+import { replacePiDocsSection } from "../picky-system-prompt-extension.js";
 import { queryContext } from "./context.js";
 import type { TaskContextSnapshot } from "./types.js";
 import {
@@ -276,6 +277,7 @@ export default function taskWorkerBridge(pi: ExtensionAPI): void {
     const options = event.systemPromptOptions;
     options.selectedTools = options.selectedTools.filter((name) => !isRecursiveToolName(name));
     options.sections[WORKER_PROMPT_SECTION] = buildWorkerInstructions(state);
+    replacePiDocsSection(options);
     return undefined;
   });
 }

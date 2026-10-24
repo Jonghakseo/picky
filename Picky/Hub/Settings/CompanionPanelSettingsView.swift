@@ -83,7 +83,10 @@ struct CompanionPanelSettingsView: View {
         self.presentation = presentation
         _route = route
         _oauthLoginController = StateObject(
-            wrappedValue: PickyPiOAuthLoginController(runner: companionManager.makePiOAuthLoginRunner())
+            wrappedValue: PickyPiOAuthLoginController(
+                runner: companionManager.makePiOAuthLoginRunner(),
+                onAccountsChanged: { [weak companionManager] in companionManager?.refreshMainAgentModelOptions() }
+            )
         )
     }
 

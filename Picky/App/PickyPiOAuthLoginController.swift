@@ -99,11 +99,17 @@ final class PickyPiOAuthLoginController: ObservableObject {
     @Published private(set) var inFlightMethods: [PickyPiOAuthLoginProvider: PickyPiOAuthLoginMethod] = [:]
 
     private let runner: PickyPiOAuthLoginRunning
+    /// Runs after a sign-in or sign-out finished and every daemon reloaded its
+    /// credentials, so the model list can be read again. Without it a screen
+    /// keeps the list from before the change: setup would report "no usable
+    /// model" for an account it just connected.
+    private let onAccountsChanged: @MainActor () -> Void
     private var tasks: [PickyPiOAuthLoginProvider: Task<Void, Never>] = [:]
     private var signInAttemptIDs: [PickyPiOAuthLoginProvider: UUID] = [:]
 
-    init(runner: PickyPiOAuthLoginRunning) {
+    init(runner: PickyPiOAuthLoginRunning, onAccountsChanged: @escaping @MainActor () -> Void = {}) {
         self.runner = runner
+        self.onAccountsChanged = onAccountsChanged
         self.statuses = Dictionary(uniqueKeysWithValues: PickyPiOAuthLoginProvider.allCases.map { ($0, .unknown) })
     }
 
@@ -166,6 +172,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
                 guard !Task.isCancelled else { return }
                 clearSignInProgress(provider)
                 statuses[provider] = Self.loginStatus(from: authStatus)
+                onAccountsChanged()
             } catch is CancellationError {
                 guard !Task.isCancelled else { return }
                 clearSignInProgress(provider)
@@ -199,6 +206,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
                 let authStatus = try await runner.signOut(provider: provider)
                 guard !Task.isCancelled else { return }
                 statuses[provider] = Self.loginStatus(from: authStatus)
+                onAccountsChanged()
             } catch is CancellationError {
                 guard !Task.isCancelled else { return }
                 statuses[provider] = .notConfigured

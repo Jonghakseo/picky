@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PI_DOCS_SECTION_NAME, PICKY_RUNTIME_SECTION_TEXT } from "../picky-system-prompt-extension.js";
 import {
   ENV_TASK_CONTEXT_FILE,
   ENV_TASK_ID,
@@ -224,6 +225,8 @@ describe("task worker bridge", () => {
     expect(options.sections[WORKER_PROMPT_SECTION]).toContain("task-7");
     expect(options.sections[WORKER_PROMPT_SECTION]).toContain("not a sandbox");
     expect(options.sections[WORKER_PROMPT_SECTION]).toContain("escalation production_code");
+    // A Task on a Claude subscription fails as third-party usage while Pi's docs list is sent.
+    expect(options.sections[PI_DOCS_SECTION_NAME]).toBe(PICKY_RUNTIME_SECTION_TEXT);
   });
 
   it("drops the escalation rule when the user approved the scope as a Task", () => {

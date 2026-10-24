@@ -39,6 +39,7 @@ import { keepPickyImageInputEnabled } from "./picky-image-input-policy.js";
 import { createPickyCliCallerBinding, createPickyCliContextExtension } from "./picky-cli-context.js";
 import { pickyMcpExtensions, type PickyMcpRuntimeTarget } from "./picky-mcp.js";
 import { PickyFastModeSwitch } from "./picky-fast-mode-extension.js";
+import { createPickySystemPromptExtension } from "./picky-system-prompt-extension.js";
 
 // Re-exported so existing importers keep working.
 export { branchTranscriptFromEntries, writeFilePathFromRawArgs };
@@ -165,6 +166,11 @@ export class PiSdkRuntime implements AgentRuntime {
     return handle;
   }
 
+  /** Read when a model-less session reloads its credentials: the main agent's pattern can change after creation. */
+  private configuredModelPattern(options: RuntimeCreateOptions): string | undefined {
+    return options.modelPattern === undefined ? this.modelPattern : options.modelPattern ?? undefined;
+  }
+
   private async createHandle(options: RuntimeCreateOptions & { sessionFilePath?: string }): Promise<PiSdkRuntimeSession> {
     const modelPattern = options.modelPattern === undefined ? this.modelPattern : options.modelPattern ?? undefined;
     const thinkingLevel = options.thinkingLevel === undefined ? this.thinkingLevel : options.thinkingLevel ?? undefined;
@@ -204,7 +210,7 @@ export class PiSdkRuntime implements AgentRuntime {
       // The rewrite observer must be the last `input` handler to see every transform. The composed
       // loader runs owned providers after ordinary extensions, so it ends whichever loader runs last.
       const loadsOwnedProviders = refresh !== undefined && settingsManager !== undefined;
-      const ordinaryFactories = [...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
+      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
       const normalOptions = {
         ...resourceLoaderOptions, ...providerOptions,
         eventBus: ordinaryBus,
@@ -306,7 +312,7 @@ export class PiSdkRuntime implements AgentRuntime {
       setExternalDeliveryPaused,
       asyncTasks,
       asyncFence,
-      fastMode,
+      fastMode, () => this.configuredModelPattern(options),
     );
     sessionHandle = handle;
     await handle.bindCurrentSession().catch(async (error) => { await handle.dispose(); throw error; });

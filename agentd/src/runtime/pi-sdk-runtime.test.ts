@@ -2666,11 +2666,13 @@ describe("PiSdkRuntime", () => {
       return names;
     };
 
-    // Hosted sessions always carry caller binding; the input observer still runs last.
-    expect(await captureFactoryNames({})).toEqual(["picky-fast-mode", "picky-cli-context", "picky-input-rewrite-observer"]);
+    // Hosted sessions always carry caller binding; the input observer still runs last. Picky's
+    // prompt section comes first: the runtime contract renders the prompt into a forced one, which
+    // ignores section edits made after it.
+    expect(await captureFactoryNames({})).toEqual(["picky-system-prompt", "picky-fast-mode", "picky-cli-context", "picky-input-rewrite-observer"]);
     expect(await captureFactoryNames({
       resourceLoaderOptions: { extensionFactories: [createPickyRuntimeContractExtension(() => "contract") as never] },
-    })).toEqual(["picky-runtime-contract", "picky-fast-mode", "picky-cli-context", "picky-input-rewrite-observer"]);
+    })).toEqual(["picky-system-prompt", "picky-runtime-contract", "picky-fast-mode", "picky-cli-context", "picky-input-rewrite-observer"]);
   });
 
   it("applies fast mode only to requests of the handle that enabled it", async () => {

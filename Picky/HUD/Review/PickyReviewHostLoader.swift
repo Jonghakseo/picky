@@ -113,35 +113,19 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
 
     // MARK: - Change check
 
-    /// Same five things as `PickyReviewChangeCheck.differs`, but the three large ones are compared by fingerprint when this
-    /// loader remembers the answer behind what the window shows. Without that (nothing remembered, or the window shows something
-    /// else) it loads the whole answer and compares values, as the default check does.
+    /// The window's change check (`PickyReviewChangeCheck`), with the three large answers compared by fingerprint when this loader
+    /// remembers the answer behind what the window shows. Without that (nothing remembered, or the window shows something else)
+    /// it loads the whole answer and compares values, as the default check does.
     func hasChanges(since shown: PickyReviewShownContent, cwd: String) async -> Bool {
-        let changed = await checkForChanges(since: shown, cwd: cwd)
+        let changed = await PickyReviewChangeCheck.differs(shown, cwd: cwd, reads: PickyReviewChangeReads(
+            probe: { [self] in try await probe(cwd: $0, tag: .check) },
+            commitHashes: { [self] in try await listCommitHashes(repository: $0, branch: $1, tag: .check) },
+            diffChanged: { [self] in await diffChanged(shown: $0, repository: $1, scope: $2) },
+            listingChanged: { [self] in await listingChanged(shown: $0, repository: $1, revision: $2) },
+            fileChanged: { [self] in await fileChanged(shown: $0, repository: $1, revision: $2) }
+        ))
         timings.flush(.check, result: changed ? "changed" : "same")
         return changed
-    }
-
-    private func checkForChanges(since shown: PickyReviewShownContent, cwd: String) async -> Bool {
-        let probed: PickyReviewRepository?
-        do { probed = try await probe(cwd: cwd, tag: .check) } catch { return false } // not knowing is not a change
-        guard let repository = probed else { return true }
-        if repository != shown.repository { return true }
-        if repository.isGitRepository {
-            // Commits' changes are fixed; new or rewritten history is not. The hashes are small, so they are compared by value.
-            if let commits = shown.commits,
-               let current = try? await listCommitHashes(repository: repository, branch: shown.branch, tag: .check),
-               current != commits.map(\.hash) {
-                return true
-            }
-            if shown.scope.revision == .workingTree, let diff = shown.diff, await diffChanged(shown: diff, repository: repository, scope: shown.scope) {
-                return true
-            }
-        }
-        let revision = shown.filesRevision
-        if let listing = shown.listing, await listingChanged(shown: listing, repository: repository, revision: revision) { return true }
-        if let file = shown.openFile, await fileChanged(shown: file, repository: repository, revision: revision) { return true }
-        return false
     }
 
     private func diffChanged(shown: PickyReviewDiff, repository: PickyReviewRepository, scope: PickyReviewScope) async -> Bool {

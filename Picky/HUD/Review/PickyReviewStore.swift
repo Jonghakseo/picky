@@ -30,30 +30,59 @@ nonisolated struct PickyReviewShownFile: Sendable {
     let content: PickyReviewFileContent
 }
 
+/// The reads of one change check. The sequence is the same for every loader; what differs is how the large answers are
+/// compared: by value (read everything again) or, for the Host loader, by fingerprint when it remembers the answer behind
+/// what the window shows.
+nonisolated struct PickyReviewChangeReads: Sendable {
+    /// Nil when the folder is gone. Throws when the read itself failed, which says nothing about the folder.
+    var probe: @Sendable (String) async throws -> PickyReviewRepository?
+    var commitHashes: @Sendable (PickyReviewRepository, String?) async throws -> [String]
+    var diffChanged: @Sendable (PickyReviewDiff, PickyReviewRepository, PickyReviewScope) async -> Bool
+    var listingChanged: @Sendable (PickyReviewFileListing, PickyReviewRepository, PickyReviewRevision) async -> Bool
+    var fileChanged: @Sendable (PickyReviewShownFile, PickyReviewRepository, PickyReviewRevision) async -> Bool
+
+    /// Reads everything again and compares values.
+    static func byValue(_ loader: PickyReviewLoading) -> PickyReviewChangeReads {
+        PickyReviewChangeReads(
+            probe: { try await loader.probe(cwd: $0) },
+            commitHashes: { try await loader.listCommitHashes(repository: $0, branch: $1) },
+            diffChanged: { shown, repository, scope in
+                guard let current = try? await loader.loadDiff(repository: repository, scope: scope) else { return false }
+                return current != shown
+            },
+            listingChanged: { shown, repository, revision in await loader.listFiles(repository: repository, revision: revision) != shown },
+            fileChanged: { shown, repository, revision in
+                await loader.readFile(repository: repository, path: shown.path, revision: revision) != shown.content
+            }
+        )
+    }
+}
+
 /// Whether a refresh would show something else. Runs off the main actor:
 /// comparing a large diff is not free.
 nonisolated enum PickyReviewChangeCheck {
     static func differs(_ shown: PickyReviewShownContent, cwd: String, loader: PickyReviewLoading) async -> Bool {
+        await differs(shown, cwd: cwd, reads: .byValue(loader))
+    }
+
+    static func differs(_ shown: PickyReviewShownContent, cwd: String, reads: PickyReviewChangeReads) async -> Bool {
         let probed: PickyReviewRepository?
-        do { probed = try await loader.probe(cwd: cwd) } catch { return false } // a read that failed says nothing about the folder
+        do { probed = try await reads.probe(cwd) } catch { return false } // a read that failed says nothing about the folder
         guard let repository = probed else { return true }
         if repository != shown.repository { return true }
         if repository.isGitRepository {
-            // Commits' changes are fixed; new or rewritten history is not.
-            if let commits = shown.commits, let current = try? await loader.listCommitHashes(repository: repository, branch: shown.branch),
+            // Commits' changes are fixed; new or rewritten history is not. The hashes are small, so they are compared by value.
+            if let commits = shown.commits, let current = try? await reads.commitHashes(repository, shown.branch),
                current != commits.map(\.hash) {
                 return true
             }
-            if shown.scope.revision == .workingTree, let diff = shown.diff,
-               let current = try? await loader.loadDiff(repository: repository, scope: shown.scope), current != diff {
+            if shown.scope.revision == .workingTree, let diff = shown.diff, await reads.diffChanged(diff, repository, shown.scope) {
                 return true
             }
         }
         let revision = shown.filesRevision
-        if let listing = shown.listing, await loader.listFiles(repository: repository, revision: revision) != listing { return true }
-        if let file = shown.openFile, await loader.readFile(repository: repository, path: file.path, revision: revision) != file.content {
-            return true
-        }
+        if let listing = shown.listing, await reads.listingChanged(listing, repository, revision) { return true }
+        if let file = shown.openFile, await reads.fileChanged(file, repository, revision) { return true }
         return false
     }
 }

@@ -5,9 +5,8 @@
 //  The GitHub pull request associated with the current branch, for the HUD's PR badge.
 //
 //  The Host runs `gh` and picks the pull request (`PickyGitHubPullRequestHostLoader`, step 3a-6 of docs/multi-platform-plan.md).
-//  This file keeps the badge's cache and prefetch slots. The app's own policy and `gh` run further down are no longer used by the
-//  badge: contracts/repository/pull-requests.json replays against them (PickyPullRequestCasesOracleTests), and step 3a-3c
-//  deletes them.
+//  This file keeps the badge's model, its cache, and the prefetch slots. The selection rules live in the Host
+//  (agentd/src/domain/repository/pull-request.ts) and are recorded in contracts/repository/pull-requests.json.
 //
 
 import Foundation
@@ -20,28 +19,13 @@ struct PickyGitHubPullRequestStatus: Equatable {
         case closed
     }
 
-    struct Candidate: Equatable {
-        let status: PickyGitHubPullRequestStatus
-        let headRefName: String
-        let headRepositoryOwner: String?
-    }
-
     struct RepositoryIdentity: Equatable {
         let host: String
         let owner: String
         let name: String
 
-        var selector: String {
-            host == "github.com" ? "\(owner)/\(name)" : "\(host)/\(owner)/\(name)"
-        }
-
         var cacheComponent: String {
             "\(host)/\(owner)/\(name)".lowercased()
-        }
-
-        func matches(_ url: URL) -> Bool {
-            guard let candidate = Self(url: url) else { return false }
-            return candidate.cacheComponent == cacheComponent
         }
 
         init?(url: URL?) {
@@ -75,11 +59,6 @@ struct PickyGitHubPullRequestStatus: Equatable {
             now.timeIntervalSince(fetchedAt) > ttl
         }
     }
-
-    /// `gh pr list` may make a network call, so allow more headroom than the
-    /// pure-local git operations get. Only `runGHProcess` reads it; the Host has its own copy
-    /// (`PULL_REQUEST_TIMEOUT_MS`), and step 3a-3c deletes this one.
-    static let subprocessTimeout: TimeInterval = 6.0
 
     private static let cacheLock = NSLock()
     private static var cache: [String: CachedEntry] = [:]
@@ -118,171 +97,6 @@ struct PickyGitHubPullRequestStatus: Equatable {
         )
         if case .status(let status) = result { updateCache(status, for: key) }
         return result
-    }
-
-    // MARK: - The app's own policy and `gh` run (unused by the badge; deleted in step 3a-3c)
-
-    /// Runs `gh` here and applies the selection. The Host does both now (`load`); nothing calls this, and step 3a-3c deletes it with the
-    /// rest of this section.
-    static func loadSynchronously(
-        cwd: String?,
-        repositoryURL: URL?,
-        branch: String?,
-        artifactURLs: [URL] = []
-    ) -> PickyGitHubPullRequestStatus? {
-        let trimmedCwd = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !trimmedCwd.isEmpty,
-              let arguments = listArguments(repositoryURL: repositoryURL, branch: branch) else { return nil }
-
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: trimmedCwd, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return nil
-        }
-
-        switch runGHProcess(arguments, cwd: trimmedCwd) {
-        case .failure:
-            return nil
-        case .success(let exitCode, let stdout, _):
-            guard exitCode == 0,
-                  let candidates = parseCandidates(json: stdout),
-                  let repository = RepositoryIdentity(url: repositoryURL) else { return nil }
-            return selectCandidate(
-                candidates,
-                repository: repository,
-                branch: branch ?? "",
-                artifactURLs: artifactURLs
-            )
-        }
-    }
-
-    static func listArguments(repositoryURL: URL?, branch: String?) -> [String]? {
-        guard let repository = RepositoryIdentity(url: repositoryURL) else { return nil }
-        let branch = branch?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !branch.isEmpty else { return nil }
-        return [
-            "pr", "list",
-            "--repo", repository.selector,
-            "--state", "all",
-            "--head", branch,
-            "--limit", "20",
-            "--json", "number,title,url,state,isDraft,headRefName,headRepositoryOwner",
-        ]
-    }
-
-    static func parse(json: String) -> PickyGitHubPullRequestStatus? {
-        struct Payload: Decodable {
-            let number: Int
-            let title: String
-            let url: String
-            let state: String
-            let isDraft: Bool
-        }
-        guard let data = json.data(using: .utf8),
-              let payload = try? JSONDecoder().decode(Payload.self, from: data),
-              let url = URL(string: payload.url) else {
-            return nil
-        }
-        return makeStatus(
-            number: payload.number,
-            title: payload.title,
-            url: url,
-            state: payload.state,
-            isDraft: payload.isDraft
-        )
-    }
-
-    static func parseCandidates(json: String) -> [Candidate]? {
-        struct Payload: Decodable {
-            struct Owner: Decodable {
-                let login: String
-            }
-
-            let number: Int
-            let title: String
-            let url: String
-            let state: String
-            let isDraft: Bool
-            let headRefName: String
-            let headRepositoryOwner: Owner?
-        }
-
-        guard let data = json.data(using: .utf8),
-              let payloads = try? JSONDecoder().decode([Payload].self, from: data) else { return nil }
-        return payloads.compactMap { payload in
-            guard let url = URL(string: payload.url) else { return nil }
-            return Candidate(
-                status: makeStatus(
-                    number: payload.number,
-                    title: payload.title,
-                    url: url,
-                    state: payload.state,
-                    isDraft: payload.isDraft
-                ),
-                headRefName: payload.headRefName,
-                headRepositoryOwner: payload.headRepositoryOwner?.login
-            )
-        }
-    }
-
-    static func selectCandidate(
-        _ candidates: [Candidate],
-        repository: RepositoryIdentity,
-        branch: String,
-        artifactURLs: [URL]
-    ) -> PickyGitHubPullRequestStatus? {
-        let matching = candidates.filter { candidate in
-            candidate.headRefName == branch && repository.matches(candidate.status.url)
-        }
-        if matching.count == 1 { return matching[0].status }
-
-        let sameOwner = matching.filter { candidate in
-            candidate.headRepositoryOwner?.caseInsensitiveCompare(repository.owner) == .orderedSame
-        }
-        let activeSameOwner = sameOwner.filter { candidate in
-            candidate.status.state == .open || candidate.status.state == .draft
-        }
-        if activeSameOwner.count == 1 { return activeSameOwner[0].status }
-
-        let artifactURLKeys = Set(artifactURLs.map(normalizedURLKey))
-        let artifactMatches = matching.filter { artifactURLKeys.contains(normalizedURLKey($0.status.url)) }
-        if artifactMatches.count == 1 { return artifactMatches[0].status }
-        if sameOwner.count == 1 { return sameOwner[0].status }
-        return nil
-    }
-
-    private static func makeStatus(
-        number: Int,
-        title: String,
-        url: URL,
-        state: String,
-        isDraft: Bool
-    ) -> PickyGitHubPullRequestStatus {
-        PickyGitHubPullRequestStatus(
-            number: number,
-            title: title,
-            url: url,
-            state: mapState(rawState: state, isDraft: isDraft)
-        )
-    }
-
-    private static func normalizedURLKey(_ url: URL) -> String {
-        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        components?.query = nil
-        components?.fragment = nil
-        return (components?.url ?? url).absoluteString.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    }
-
-    static func mapState(rawState: String, isDraft: Bool) -> State {
-        switch rawState.uppercased() {
-        case "OPEN":
-            return isDraft ? .draft : .open
-        case "MERGED":
-            return .merged
-        case "CLOSED":
-            return .closed
-        default:
-            return .closed
-        }
     }
 
     static func prefetchIfNeeded(
@@ -359,33 +173,6 @@ struct PickyGitHubPullRequestStatus: Equatable {
               let repository = RepositoryIdentity(url: repositoryURL) else { return nil }
         let normalizedCwd = URL(fileURLWithPath: trimmedCwd).standardizedFileURL.path
         return "\(normalizedCwd)#\(repository.cacheComponent)#\(trimmedBranch)"
-    }
-
-    /// The app's own `gh` run; unused by the badge, deleted in step 3a-3c with `loadSynchronously`.
-    private static func runGHProcess(_ arguments: [String], cwd: String) -> PickyGitRepositoryStatus.GitProcessResult {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        // Extend PATH so the user's `gh` (typically /opt/homebrew/bin or /usr/local/bin) is reachable
-        // even when the app is launched from Finder with a minimal environment.
-        var environment = ProcessInfo.processInfo.environment
-        let extraPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-        let existingPath = environment["PATH"] ?? ""
-        environment["PATH"] = existingPath.isEmpty ? extraPath : "\(existingPath):\(extraPath)"
-        process.environment = environment
-        process.currentDirectoryURL = URL(fileURLWithPath: cwd, isDirectory: true)
-        process.arguments = ["gh"] + arguments
-
-        let outputPipe = Pipe()
-        let errorPipe = Pipe()
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
-
-        return PickyGitRepositoryStatus.runProcessWithTimeout(
-            process,
-            timeout: subprocessTimeout,
-            outputPipe: outputPipe,
-            errorPipe: errorPipe
-        )
     }
 
     private static func claimPrefetchSlot(for key: String) -> Bool {

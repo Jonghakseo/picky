@@ -3,9 +3,8 @@
 //  Picky
 //
 //  The HUD chip's git summary, answered by the Host instead of by git processes of the app
-//  (docs/multi-platform-plan.md, section 7, step 3a-4). The Host's `summary` query answers the same
-//  document the app's own `loadSynchronously` computes (contracts/repository/scenarios), so the chip
-//  reads it into `PickyGitRepositoryStatus` unchanged.
+//  (docs/multi-platform-plan.md, section 7, step 3a-4). The Host's `summary` query answers the document recorded in
+//  contracts/repository/scenarios, so the chip reads it into `PickyGitRepositoryStatus` unchanged.
 //
 //  A folder the Host says is no repository, or is gone, is a chip-less folder, as before. A Host that
 //  does not answer, or answers something unreadable, says nothing about the folder: the cache keeps its
@@ -76,7 +75,7 @@ nonisolated enum PickyGitRepositoryStatusHostLoader {
 }
 
 extension PickyGitRepositoryStatusHostLoader {
-    /// A push or pull started by the user. The Host's own limit is 300 seconds (`userInitiatedSubprocessTimeout`), so this waits
+    /// A push or pull started by the user. The Host's own limit is 300 seconds, so this waits
     /// a little longer for a Host that stops answering.
     static let remoteTimeLimit: Duration = .seconds(330)
 

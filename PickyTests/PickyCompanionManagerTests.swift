@@ -4123,7 +4123,7 @@ struct PickyCompanionManagerTests {
                 isCentered: true, leadingRoom: 20, trailingRoom: 20
             )
             var sampledIDs: [[String]] = []
-            manager.annotationReplaceTextSampler = { annotations in
+            manager.replaceTextSamples.sampler = { annotations in
                 sampledIDs.append(annotations.map(\.id))
                 return sampled ? Dictionary(uniqueKeysWithValues: annotations.map { ($0.id, sample) }) : [:]
             }

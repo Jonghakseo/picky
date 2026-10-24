@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createRepository, type TestRepository } from "../__tests__/repository-fixture.js";
-import { readUntrackedFile } from "./plain-files.js";
-import { ProcessRunner } from "./process-runner.js";
+import { listPlainFolder, MAX_LISTED_FILES, readUntrackedFile } from "./plain-files.js";
+import { ProcessRunner, type ProcessResult } from "./process-runner.js";
 import { queryRepository } from "./repository-service.js";
 import type { RepositoryQuery } from "./repository-types.js";
 
@@ -36,6 +36,37 @@ async function ask(repository: TestRepository, query: RepositoryQuery, maxDocume
     return readUntrackedFile(absolutePath);
   };
   return queryRepository({ runner, maxDocumentBytes, readUntrackedFile: counting }, repository.root, query);
+}
+
+describe("a folder listing cut at its file cap", () => {
+  // Like Swift, the listing keeps the first files the walk meets. The walk is stopped once it has printed one file past the
+  // cap, but more may be in the pipe by then; they must not change the answer, or the review window's change check would
+  // see a new listing on every read.
+  it.runIf(process.platform === "darwin")("keeps the first files in walk order, whatever was printed after them", async () => {
+    const walked = Array.from({ length: MAX_LISTED_FILES + 1 }, (_, index) => `walked/${String(index).padStart(6, "0")}.txt`);
+    // These sort before every walked name, so a cut taken after sorting would keep them.
+    const printedLate = ["a-printed-after-the-cut.txt", "b-printed-after-the-cut.txt"];
+    const listing = (printed: readonly string[]) => listPlainFolder("/folder", { runner: { run: async () => stoppedWalk(printed) } });
+
+    const stoppedRightAway = await listing(walked);
+    const stoppedLater = await listing([...walked, ...printedLate]);
+
+    expect(stoppedLater).toEqual(stoppedRightAway);
+    expect(stoppedRightAway).toEqual({ paths: walked.slice(0, MAX_LISTED_FILES), isTruncated: true });
+  });
+});
+
+/** What the runner returns for a folder walk it stopped at the record cap: `find` prints `./`-prefixed, NUL-ended paths. */
+function stoppedWalk(paths: readonly string[]): ProcessResult {
+  return {
+    exitCode: null,
+    signal: "SIGTERM",
+    stdout: Buffer.from(paths.map((walkedPath) => `./${walkedPath}\0`).join("")),
+    stderr: "",
+    timedOut: false,
+    cancelled: false,
+    outputTruncated: true,
+  };
 }
 
 describe("a query whose text passes the document limit", () => {

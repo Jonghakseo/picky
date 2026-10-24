@@ -187,8 +187,11 @@ export async function listPlainFolder(root: string, deps: RepositoryServiceDeps)
 /**
  * `undefined` when this platform has no walker or it could not run (the caller falls back to the
  * Node walk). Like Swift's enumerator, an unreadable folder is skipped: `find` exits 1 with the
- * rest of its output. The 50,000 kept are the first in byte order, so a cut listing is the same
- * every time; if `find` hits the output cap first, what it printed up to then is cut the same way.
+ * rest of its output. Like Swift too, a folder with more files than the listing keeps is cut at the
+ * first `MAX_LISTED_FILES` in walk order: `find` is stopped right after it prints one more (a home
+ * folder held 559,202 files, which took 23 s to print in full and 0.9 s up to the cut). The walk
+ * order of an unchanged folder is the same every time, and the files printed after the cut before
+ * `find` stopped are dropped, so a cut listing does not depend on when `find` was stopped.
  */
 async function listWithPlatformWalker(root: string, deps: RepositoryServiceDeps): Promise<{ paths: string[]; isTruncated: boolean } | undefined> {
   const command = plainFolderWalkCommand([...SKIPPED_FOLDER_NAMES]);
@@ -200,15 +203,16 @@ async function listWithPlatformWalker(root: string, deps: RepositoryServiceDeps)
     args: command.args,
     cwd: root,
     timeoutMs: REVIEW_TIMEOUT_MS,
+    maxStdoutRecords: { separator: 0, count: MAX_LISTED_FILES },
     ...(deps.signal ? { signal: deps.signal } : {}),
   });
   if (result.cancelled) throw new RepositoryQueryError("gitFailed", "the query was cancelled");
   if (result.timedOut) throw new RepositoryQueryError("gitFailed", `listing the folder timed out after ${REVIEW_TIMEOUT_MS / 1000}s`);
   if (result.spawnError !== undefined) return undefined;
   if (!result.outputTruncated && result.exitCode !== 0 && result.exitCode !== 1) return undefined;
-  const sorted = sortBytewise(parsePlainFolderWalk(result.stdout));
-  const isTruncated = result.outputTruncated || sorted.length > MAX_LISTED_FILES;
-  return { paths: sorted.slice(0, MAX_LISTED_FILES), isTruncated };
+  const walked = parsePlainFolderWalk(result.stdout);
+  const isTruncated = result.outputTruncated || walked.length > MAX_LISTED_FILES;
+  return { paths: sortBytewise(walked.slice(0, MAX_LISTED_FILES)), isTruncated };
 }
 
 /**

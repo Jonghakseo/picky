@@ -133,6 +133,16 @@ describe("ProcessRunner", () => {
     }
   });
 
+  it("stops a command once its output holds more records than the record cap", async () => {
+    const file = await script("records.sh", `while :; do printf 'a\\0'; done\n`);
+    const result = await runner.run(aliasRequest(file, { maxStdoutRecords: { separator: 0, count: 5 } }));
+    expect(result.outputTruncated).toBe(true);
+    expect(result.timedOut).toBe(false);
+    expect(result.stdout.filter((byte) => byte === 0).length).toBeGreaterThan(5);
+    // Stopped near the cap, not at the byte cap (64 MiB) much later.
+    expect(result.stdout.length).toBeLessThan(1024 * 1024);
+  });
+
   it("stops a command whose output passes the cap and reports it", async () => {
     const file = await script("flood.sh", `yes\n`);
     const result = await runner.run(aliasRequest(file, { maxStdoutBytes: 1_000, timeoutMs: 10_000 }));

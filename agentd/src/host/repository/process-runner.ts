@@ -42,6 +42,11 @@ export interface ProcessRequest {
   timeoutMs: number;
   /** Stdout past this many bytes ends the process and sets `outputTruncated`. */
   maxStdoutBytes?: number;
+  /**
+   * Ends the process once stdout holds more than `count` records ended by the byte `separator`, and sets `outputTruncated`.
+   * For a listing that only keeps its first records, so the program stops walking instead of printing everything.
+   */
+  maxStdoutRecords?: { separator: number; count: number };
   /** Stderr past this many bytes is dropped; it never ends the process. */
   maxStderrBytes?: number;
   /**
@@ -286,12 +291,18 @@ export class ProcessRunner {
       }, this.killGraceMs);
     };
 
+    const recordCap = request.maxStdoutRecords;
+    let stdoutRecords = 0;
     child.stdout?.on("data", (chunk: Buffer) => {
       if (endReason === "outputTruncated") return;
       const room = maxStdout - stdoutBytes;
-      stdoutChunks.push(chunk.length > room ? chunk.subarray(0, room) : chunk);
-      stdoutBytes += Math.min(chunk.length, room);
-      if (chunk.length > room) end("outputTruncated");
+      const kept = chunk.length > room ? chunk.subarray(0, room) : chunk;
+      stdoutChunks.push(kept);
+      stdoutBytes += kept.length;
+      if (recordCap) {
+        for (let at = kept.indexOf(recordCap.separator); at >= 0; at = kept.indexOf(recordCap.separator, at + 1)) stdoutRecords += 1;
+      }
+      if (chunk.length > room || (recordCap !== undefined && stdoutRecords > recordCap.count)) end("outputTruncated");
     });
     child.stderr?.on("data", (chunk: Buffer) => {
       const room = maxStderr - stderrBytes;

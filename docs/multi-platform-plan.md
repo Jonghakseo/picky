@@ -738,6 +738,21 @@ repositoryRemoteResult { requestId, exitCode, output }
   - **주석(`d2201abc0`):** 3a-3c에서 지운 Swift 파일을 "이식했다"고 적은 주석과 임시 오라클 쪽 설명을 지운 사실로 고쳤다(17개 파일, 코드 줄 없음). 3a-3c의 남은 것 (2)가 이것이다.
   - **판단:** (1) 서비스가 전체를 모은 뒤 자르므로 한도는 응답을 줄일 뿐 Host의 메모리와 시간은 줄이지 않는다. 폰이 보는 방의 폴더는 대개 작아 받아들였고, 필요하면 그때 읽기 단계로 내린다. (2) 한도가 걸린 파일의 합계 숫자는 자르기 전 값을 유지해, 폰이 "일부만 보인다"와 전체 크기를 함께 알 수 있다. (3) `filesTruncated`를 Mac 모델에는 넣지 않았다. Mac은 한도를 보내지 않는다.
   - **검증:** `agentd` typecheck, lint, `check-architecture-rules.js`(경고 3개 그대로) 통과. `test:ci`는 1단계 3,787개가 통과하고 11개가 실패했다. 10개는 `async-task-provider-admission.integration.test.ts`로, 이 단계 전 커밋(`a5607fa9d`)의 임시 worktree에서도 똑같이 실패해 이 변경과 무관하다. 나머지 1개(`async-task-runtime.integration.test.ts`)는 그 파일만 다시 돌리자 통과했다. 2단계(`session-supervisor`, `server`)는 485개 통과. Xcode 16.3으로 `PickyRepositoryProtocolContractTests`, `ProtocolContractTests`, `PickyReviewHostDocumentsTests`, `PickyGitRepositoryStatusHostTests`, `PickyReviewHostLoaderTests`가 통과했다(113개).
+- **3a-5b-1 (2026-10-24):** 폰의 Git 요약이 데몬 대신 Host의 `summary` 질의에서 온다. `session.diff`와 데몬의 git 코드는 그대로 두었다(폰 탭 결정을 기다린다). 커밋은 둘이다(`5e5ce0224` 클라이언트, `e6ba96e5d` 전환)와 이 항목이다.
+  - **옮긴 것:** (1) 순수 조립기 `domain/repository/answer-assembler.ts`가 `repositoryResult` 조각을 순서대로 이어 붙이고, 순서가 어긋난 조각, 중복, 마지막 뒤의 조각, 지문 없는 마지막 조각을 거절한다. 웹 데스크톱 클라이언트(4단계)가 Host와 직접 말할 때 같은 모듈을 쓴다. (2) 게이트웨이의 Host 링크가 `repository` 기능을 등록하고, `DaemonLink`에 ack 없이 같은 id의 이벤트로 답하는 명령용 스트림(`openStream`)과 Host가 답하지 않는 취소용 `sendUnanswered`가 생겼다. `repository-client.ts`는 Mac의 질의 broker와 같은 규칙이다. 질문마다 명령 id 하나, 조각을 순서대로 합침, 30초 시간 제한(넘으면 `cancelRepositoryQuery`), 링크가 끊기면 기다리던 질문 모두 실패, 끝난 질문의 늦은 조각과 늦은 `error`는 링크 안에서 버려 다른 곳에 닿지 않는다. 실패는 폰의 코드로 바뀐다(Host의 서비스 없음은 `macOffline`, 시간 초과는 `timeout`, 그 밖은 `rejected`). Host의 오류 문구는 폰에 보내지 않는다. (3) `session.gitSummary`는 게이트웨이 투영이 가진 방의 `cwd`로 묻는다. 폰이 폴더를 지정할 길은 없다. 폴더가 없거나 절대 경로가 아니면 묻지 않고 "저장소 아님"으로 답하고, 모르는 방은 `notFound`다. 질문 자체의 실패는 코드만 남긴 문서로 간다. (4) PWA의 `parseGitSummary`가 Host 문서를 읽는다(`insertions`/`deletions`는 미커밋, `branchDiff`는 브랜치 전체). `notGitRepository`와 `folderMissing`은 요약 영역을 숨기고, 다른 오류는 질의 실패와 같은 상태(`null`)다. 화면은 그대로다.
+  - **비교(커밋하지 않은 스크립트):** 옛 `readSessionGitSummary`와 Host 서비스를 같은 폴더에 돌려 둘 다 새 파서가 폰에 보이는 값(요약과 표시 문구)으로 바꾼 뒤 견줬다. 대상은 TS 시나리오 러너가 만든 요약 질의 31개와 이 Mac의 Pickle 폴더 36개다(세션 파일에서 `cwd`를 읽기만 했고, 폴더 14개는 지금 없어 `not a repository`로 같다). 같은 값이 시나리오 28개와 폴더 35개, 다른 값이 시나리오 3개와 폴더 1개다. 다른 4건은 모두 7.1이 예고한 차이다.
+
+| 대상 | 옛 폰 값 | 새 폰 값 | 까닭 |
+|---|---|---|---|
+| `binary-files` 9단계 | 미커밋 `+0`, 브랜치 이름 `main*` | 미커밋 `+1`, `main` | 이진 판정. 옛 코드는 1 MiB를 읽어 NUL이 있으면 이진, Host는 git처럼 앞 8,000바이트만 본다 |
+| `untracked-symlinks` 9단계 | `+4` | `+5` | 미추적 심볼릭 링크를 더는 따라가지 않고, 링크 하나를 한 줄로 센다(옛 코드는 링크가 가리키는 파일의 줄을 셌고 끊어진 링크와 폴더 링크는 0이었다) |
+| `subfolder-cwd` 7단계 | `+1` | `+6` | 하위 폴더에서 미추적 줄을 저장소 루트 기준으로 센다(3a-5a `0a9dbb95b`). 추적 파일 숫자와 같은 범위가 됐다 |
+| Pickle 폴더 `cloudflare/.worktrees/affiliate-business-guide` | `+0`(`development*`) | `+75`(`development`) | 같은 하위 폴더 규칙. 이 폴더는 저장소 `cloudflare`의 하위 폴더이고, 옛 코드는 하위 폴더 경로를 루트에 붙여 파일을 찾지 못했다 |
+
+  - **저장소 이름:** 이 Mac의 Pickle 폴더와 시나리오 어느 쪽에도 이름 차이는 없었다(3a-5a가 옛 TS 이름 규칙을 Host에 맞춰 두었다).
+  - **열려 있던 옛 탭:** 업데이트 전에 열어 둔 PWA 탭은 옛 파서를 그대로 들고 있다. 이 파서는 Host 문서(오류 문서 포함)를 `isGitRepo: false`로 읽으므로 충돌하지 않고 Git 요약 영역과 변경 탭의 숫자를 숨긴다. 새로 고치면 값이 돌아온다. 옛 파서 소스로 직접 확인했다.
+  - **판단:** (1) 시간 제한은 Mac의 60초보다 짧은 30초다. 폰은 방을 열 때마다 요약을 묻고, 느린 저장소가 화면을 오래 비워 두는 편이 더 나쁘다고 봤다. (2) `repository` 등록은 게이트웨이 링크 전체의 기능이라, Host가 질의 서비스를 켜지 않으면 요약만 `macOffline`이 된다(그 밖 기능은 영향 없음). (3) 질의 실패의 폰 메시지를 고정 문구로 줄였다. 진단은 게이트웨이 로그의 코드로 충분하다고 봤다.
+  - **검증:** `agentd` typecheck, `typecheck:web`, lint, `pnpm run build`(PWA 포함), `check-architecture-rules.js`(경고 3개 그대로) 통과. 새 테스트는 조립기 4개, 클라이언트 8개, 요약 질의 7개, PWA 파서 11개(기록된 요약 답 31개를 모두 읽는 것 포함)이고, 실제 Host를 쓰는 게이트웨이 종단 테스트는 방의 폴더를 저장소로 만든 뒤 요약을 읽는다. `test:ci` 1단계는 3,811개가 통과하고 `async-task-provider-admission.integration.test.ts`의 10개만 실패했다(3a-5a와 같은 알려진 실패). 2단계는 485개가 통과했다(첫 실행에서 `server.test.ts` 2개가 실패했고, 그 파일만 다시 돌리자 113개가 통과해 한 번 더 돌린 2단계 전체가 통과했다. 부하에 따른 간헐 실패로 보이며 이 변경과 닿는 코드가 없다).
 
 ### 7.6 3b 지금 구조 (2026-10-24 조사)
 

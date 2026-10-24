@@ -52,7 +52,6 @@ SCAN_ROOTS = (
 BASELINE_PATH_ALIASES = {
     "Picky/HUD/Archive/PickyHUDArchiveUndoToast.swift": "Picky/HUD/PickyHUDArchiveUndoToast.swift",
     "Picky/HUD/Artifacts/PickyReportViewer.swift": "Picky/HUD/PickyReportViewer.swift",
-    "Picky/HUD/Artifacts/PickySessionChangesView.swift": "Picky/HUD/PickySessionChangesView.swift",
     "Picky/HUD/Dock/PickyDockGroupCreatorView.swift": "Picky/HUD/PickyDockGroupCreatorView.swift",
     "Picky/HUD/Dock/PickyHUDDockGroupViews.swift": "Picky/HUD/PickyHUDDockGroupViews.swift",
     "Picky/HUD/Dock/PickyHUDDockClickHosts.swift": "Picky/HUD/PickyHUDDockIconView.swift",

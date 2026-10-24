@@ -1221,20 +1221,6 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(notifications.delivered.isEmpty)
     }
 
-    @Test func visibleDiffRefreshesWhenProjectionTransactionLeavesRunning() async throws {
-        let client = FakePickyAgentClient()
-        let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage())
-        apply(snapshot(sessionID: "diff-session", title: "Diff", status: .running, revision: 1), to: viewModel)
-
-        viewModel.setSessionDiffVisible(true, sessionID: "diff-session")
-        await waitUntil { client.sentCommands.filter { $0.type == .getSessionDiff }.count == 1 }
-
-        apply(transaction(sessionID: "diff-session", baseRevision: 1, revision: 2, mutations: #"[{"type":"metaPatch","patch":{"status":"completed"}}]"#), to: viewModel)
-        await waitUntil { client.sentCommands.filter { $0.type == .getSessionDiff }.count == 2 }
-
-        #expect(client.sentCommands.filter { $0.type == .getSessionDiff }.count == 2)
-    }
-
     @Test func piSessionPathMetaPatchInvalidatesLoadedSlashCommandsDespiteLogDerivedPresentation() async throws {
         let client = FakePickyAgentClient()
         let viewModel = makeViewModel(client: client, storage: PickyRegistrySessionProjectionStorage())

@@ -26,11 +26,6 @@ final class PickySessionListViewModel: ObservableObject {
     /// Published mirror of `PickySessionSlashCommandController` cache state.
     /// Every controller mutation path must call `syncSlashCommands()`.
     @Published private(set) var slashCommandsBySessionID: [String: [PickySlashCommand]] = [:]
-    /// Per-session git-diff projections. Populated only while the Changes utility tab is visible.
-    /// Stores preserve mounted utility-panel identity without publishing through
-    /// the global façade for another session's diff response.
-    var sessionDiffStoresBySessionID: [String: PickySessionDiffStore] = [:]
-    var visibleSessionDiffSessionIDs = Set<String>()
     /// High-frequency autocomplete responses bypass `objectWillChange` so typing does not
     /// invalidate every conversation bubble observing this view model. The active composer
     /// filters this stream by session, generation, request id, draft revision, and cursor.
@@ -1608,8 +1603,6 @@ final class PickySessionListViewModel: ObservableObject {
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         composerDraftController.clearDraft(sessionID: sessionID)
-        sessionDiffStoresBySessionID.removeValue(forKey: sessionID)
-        visibleSessionDiffSessionIDs.remove(sessionID)
         terminalSessionCommandChains.removeValue(forKey: sessionID)?.cancel()
         terminalSessionCommandChainIDs.removeValue(forKey: sessionID)
         closeShellTerminalSession(sessionID: sessionID)
@@ -1707,9 +1700,7 @@ final class PickySessionListViewModel: ObservableObject {
             autocompleteEvents.send(.suggestions(snapshot))
         case .autocompleteCompletionApplied(let completion):
             autocompleteEvents.send(.completion(completion))
-        case .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult: break
-        case .sessionDiffResult(let result):
-            applySessionDiffResult(result)
+        case .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionDiffResult: break
         case .sessionRewound(let sessionId, let editorText, _): applySessionRewound(sessionID: sessionId, editorText: editorText)
         case .error(let error):
             pickySessionLog("protocol error code=\(error.code) command=\(error.commandId ?? "none")")
@@ -1748,12 +1739,6 @@ final class PickySessionListViewModel: ObservableObject {
     }
 
     // MARK: - Protocol event handlers
-    private func applySessionDiffResult(_ result: PickySessionDiffResult) {
-        guard let store = sessionDiffStoresBySessionID[result.sessionId] else { return }
-        let next = PickySessionDiffState.reducing(current: store.state, result: result)
-        store.replace(next)
-    }
-
     private func applyExtensionUiRequest(_ request: PickyExtensionUiRequest) {
         PickyPerf.event("vm_event_extension_ui_request")
         pickySessionLog("extension-ui request session=\(request.sessionId) request=\(request.id) method=\(request.method)")
@@ -1893,7 +1878,6 @@ final class PickySessionListViewModel: ObservableObject {
         pendingDoneFlashSessionIDs = pendingDoneFlashSessionIDs.filter { knownSessionIDs.contains($0) }
         unreadController.retain(knownSessionIDs: knownSessionIDs)
         releasedArchivedChildSessionIDs = releasedArchivedChildSessionIDs.filter { knownSessionIDs.contains($0) }
-        sessionDiffStoresBySessionID = sessionDiffStoresBySessionID.filter { knownSessionIDs.contains($0.key) }
         let removedShellTerminalIDs = Set(shellTerminalSessionsBySessionID.keys).subtracting(knownSessionIDs)
         for sessionID in removedShellTerminalIDs {
             closeShellTerminalSession(sessionID: sessionID)

@@ -351,10 +351,10 @@ struct PickyConversationContextLineView: View {
             }
         }
 
-        var arguments: [String] {
+        var wireAction: PickyRepositoryRemoteAction {
             switch self {
-            case .push: return ["push"]
-            case .pull: return ["pull"]
+            case .push: return .push
+            case .pull: return .pull
             }
         }
     }
@@ -1149,19 +1149,20 @@ struct PickyConversationContextLineView: View {
         guard let cwd = session.cwd?.trimmingCharacters(in: .whitespacesAndNewlines), !cwd.isEmpty else { return }
         inFlightGitAction = action
         Task {
-            let outcome = await PickyGitRepositoryStatus.runCommand(action.arguments, cwd: cwd)
+            let result = await PickyGitRepositoryStatus.runRemote(action.wireAction, cwd: cwd)
             await MainActor.run {
                 inFlightGitAction = nil
+                // Whatever happened, the chip is asked again: when the end is unknown it is the only thing that can tell.
                 PickyGitRepositoryStatus.invalidateCache(cwd: cwd)
                 manualRefreshTick &+= 1
-                if !outcome.isSuccess {
-                    deliverGitFailureNotification(action: action, outcome: outcome)
+                if result.reportsFailure {
+                    deliverGitFailureNotification(action: action)
                 }
             }
         }
     }
 
-    private func deliverGitFailureNotification(action: GitRemoteAction, outcome: PickyGitRepositoryStatus.GitCommandOutcome) {
+    private func deliverGitFailureNotification(action: GitRemoteAction) {
         // Raw git stderr can be long and technical, and may contain remote URLs.
         // The notification gives a short next step instead; the full output is
         // available by running the command in a terminal.

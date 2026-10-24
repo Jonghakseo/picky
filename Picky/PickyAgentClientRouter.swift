@@ -456,6 +456,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                     case .repositoryResult(let part):
                         self.repositoryQueries.receive(part)
                         continue
+                    case .repositoryRemoteResult(let result):
+                        self.repositoryQueries.receive(result)
+                        continue
                     case .error(let errorEvent):
                         if self.repositoryQueries.rejected(commandID: errorEvent.commandId, code: errorEvent.code, message: errorEvent.message) { continue }
                     default:

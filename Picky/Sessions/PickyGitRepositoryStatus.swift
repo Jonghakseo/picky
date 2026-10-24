@@ -21,9 +21,10 @@ struct PickyGitRepositoryStatus: Equatable {
         }
     })
 
-    /// Sends the chip's reads to the Host (step 3a-4). Nil goes back to running git in the app.
-    static func useHost(_ queries: (any PickyRepositoryQuerying)?) {
-        PickyGitRepositoryStatusHostSource.shared.queries = queries
+    /// Sends the chip's reads and the push and pull buttons to the Host (step 3a-4). Nil goes back to running git in the app.
+    static func useHost(_ connection: (any PickyRepositoryQuerying & PickyRepositoryRemoteRunning)?) {
+        PickyGitRepositoryStatusHostSource.shared.queries = connection
+        PickyGitRepositoryStatusHostSource.shared.remote = connection
     }
 
     /// Dedicated queue for blocking *background* git/gh subprocess invocations
@@ -523,6 +524,14 @@ struct PickyGitRepositoryStatus: Equatable {
                 continuation.resume(returning: outcome)
             }
         }
+    }
+
+    /// A push or pull the user asked for. The Host runs it once the app has wired its connection (`useHost`), otherwise git runs here.
+    static func runRemote(_ action: PickyRepositoryRemoteAction, cwd: String) async -> PickyGitRemoteRunResult {
+        if let remote = PickyGitRepositoryStatusHostSource.shared.remote {
+            return await PickyGitRepositoryStatusHostLoader.runRemote(action: action, cwd: cwd, remote: remote)
+        }
+        return .finished(await runCommand(action == .push ? ["push"] : ["pull"], cwd: cwd))
     }
 
     /// Warm the cache for `cwd` so the HUD can render git context on the very first card paint.

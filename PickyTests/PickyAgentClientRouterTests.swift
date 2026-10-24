@@ -511,6 +511,17 @@ struct PickyAgentClientRouterTests {
         _ = await abandoned.result
         primary.emit(.protocolEvent(makeErrorEnvelope(commandId: abandonedID, code: "repositoryUnavailable", message: "The repository worker stopped.")))
 
+        // The end of a push or pull comes the same way, and a refusal of one is the broker's too.
+        let pushed = Task { try await router.repositoryQueries.runRemote(cwd: "/work", action: .push, timeout: .seconds(30)) }
+        try await waitUntil { primary.sentCommands.contains { $0.type == .runRepositoryRemote } }
+        let pushID = try #require(primary.sentCommands.last { $0.type == .runRepositoryRemote }?.id)
+        primary.emit(.protocolEvent(PickyEventEnvelope(
+            id: "event-2", protocolVersion: pickyAgentProtocolVersion, timestamp: Date(),
+            event: .repositoryRemoteResult(PickyRepositoryRemoteResultEvent(commandId: pushID, exitCode: 0, output: "done"))
+        )))
+        #expect(try await pushed.value.output == "done")
+        primary.emit(.protocolEvent(makeErrorEnvelope(commandId: pushID, code: "repositoryUnavailable", message: "The repository worker stopped.")))
+
         let stranded = ask()
         _ = try await nextQueryID(after: 4)
         primary.emit(.disconnected)
@@ -523,7 +534,7 @@ struct PickyAgentClientRouterTests {
         let leaked = seen.filter { event in
             guard case .protocolEvent(let envelope) = event else { return false }
             switch envelope.event {
-            case .repositoryResult, .error: return true
+            case .repositoryResult, .repositoryRemoteResult, .error: return true
             default: return false
             }
         }

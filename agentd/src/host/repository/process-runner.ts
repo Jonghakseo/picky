@@ -21,10 +21,12 @@ export type ProcessLane =
 
 export const LANE_WIDTH: Readonly<Record<ProcessLane, number>> = { summary: 2, review: 2, remote: 2 };
 
-/** Swift's budgets: `subprocessTimeout`, `PickyReviewGitService.commandTimeout`, `userInitiatedSubprocessTimeout`. */
+/** Swift's budgets: `subprocessTimeout`, `PickyReviewGitService.commandTimeout`, `userInitiatedSubprocessTimeout` (and, below, the PR badge's own). */
 export const SUMMARY_TIMEOUT_MS = 5_000;
 export const REVIEW_TIMEOUT_MS = 30_000;
 export const REMOTE_TIMEOUT_MS = 300_000;
+/** `gh pr list` may make a network call, so it gets more than the local git probes: Swift's `PickyGitHubPullRequestStatus.subprocessTimeout`. */
+export const PULL_REQUEST_TIMEOUT_MS = 6_000;
 
 export const DEFAULT_MAX_STDOUT_BYTES = 64 * 1024 * 1024;
 export const DEFAULT_MAX_STDERR_BYTES = 64 * 1024;

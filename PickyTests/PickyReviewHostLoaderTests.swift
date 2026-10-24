@@ -151,7 +151,7 @@ struct PickyReviewHostLoaderTests {
             let named: PickyRepositoryFacts? = switch query {
             case .diff(_, let repository), .commits(_, let repository), .commitHashes(_, let repository), .branches(let repository),
                  .workingTreeSummary(let repository), .files(_, let repository), .file(_, _, let repository): repository
-            case .summary, .probe: nil
+            case .summary, .probe, .pullRequest: nil
             }
             #expect(named == facts, "\(query.kindName)")
         }

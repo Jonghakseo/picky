@@ -10,8 +10,10 @@ import type { RepositoryQuery } from "./repository/repository-types.js";
  * `registerAppCapabilities` (the Host removes that name before it passes the registration on).
  *
  * A query names a working folder and one question (`query`, the documents of `contracts/repository/README.md`). Every question but
- * `summary` and `probe` comes with what the client's own `probe` answered (`repository`: `isGitRepository`, `baseRef`, `baseCommit`),
+ * `summary`, `probe`, and `pullRequest` comes with what the client's own `probe` answered (`repository`: `isGitRepository`, `baseRef`, `baseCommit`),
  * and its folder is that probe's `root`, so the Host starts no git to find the repository again (a probe costs five git processes).
+ * A `pullRequest` (step 3a-6, the PR badge) runs `gh` in the session's own folder, like `summary`; it also refuses a branch or
+ * repository address that could reach `gh` as an option (`gitFailed`), and every failure of `gh` itself answers "no pull request".
  * The Host checks the folder exists (`folderMissing`) and refuses a malformed `baseRef`, `baseCommit`, or branch name (`gitFailed`),
  * because they reach git as revisions. The answer is the
  * question's JSON document, cut into `repositoryResult` parts: the parts' `body` strings joined in `part` order are the document,
@@ -61,6 +63,8 @@ export const RepositoryQuerySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("workingTreeSummary"), repository: FactsSchema }),
   z.object({ kind: z.literal("files"), revision: RevisionSchema.optional(), repository: FactsSchema }),
   z.object({ kind: z.literal("file"), path: NonEmptySchema, revision: RevisionSchema.optional(), repository: FactsSchema }),
+  /** The PR badge: `repositoryURL` is the chip's remote web URL and `branch` its branch. The service refuses what could reach `gh` as an option. */
+  z.object({ kind: z.literal("pullRequest"), repositoryURL: NonEmptySchema, branch: NonEmptySchema, artifactURLs: z.array(z.string()) }),
 ]);
 
 type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

@@ -47,6 +47,9 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
     /// `commit` is a full hash; nil is the working tree.
     case files(commit: String?, repository: PickyRepositoryFacts)
     case file(path: String, commit: String?, repository: PickyRepositoryFacts)
+    /// The PR badge (step 3a-6). `repositoryURL` is the chip's remote web URL and `branch` its branch; the query's folder is the session's.
+    /// It carries no `PickyRepositoryFacts`: the Host runs `gh`, not git.
+    case pullRequest(repositoryURL: String, branch: String, artifactURLs: [String])
 
     /// The wire name, which the timing log also uses.
     var kindName: String {
@@ -60,10 +63,11 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
         case .workingTreeSummary: "workingTreeSummary"
         case .files: "files"
         case .file: "file"
+        case .pullRequest: "pullRequest"
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, scope, branch, revision, path, repository }
+    private enum CodingKeys: String, CodingKey { case kind, scope, branch, revision, path, repository, repositoryURL, artifactURLs }
     private enum RevisionKeys: String, CodingKey { case kind, hash }
 
     func encode(to encoder: Encoder) throws {
@@ -85,6 +89,10 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
             try container.encode(path, forKey: .path)
             try Self.encodeRevision(commit, in: &container)
             try container.encode(repository, forKey: .repository)
+        case .pullRequest(let repositoryURL, let branch, let artifactURLs):
+            try container.encode(repositoryURL, forKey: .repositoryURL)
+            try container.encode(branch, forKey: .branch)
+            try container.encode(artifactURLs, forKey: .artifactURLs)
         }
     }
 
@@ -113,6 +121,12 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
         case "workingTreeSummary": self = .workingTreeSummary(repository: try repository())
         case "files": self = .files(commit: try commit(), repository: try repository())
         case "file": self = .file(path: try container.decode(String.self, forKey: .path), commit: try commit(), repository: try repository())
+        case "pullRequest":
+            self = .pullRequest(
+                repositoryURL: try container.decode(String.self, forKey: .repositoryURL),
+                branch: try container.decode(String.self, forKey: .branch),
+                artifactURLs: try container.decode([String].self, forKey: .artifactURLs)
+            )
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown repository query \(kind)")
         }
@@ -257,6 +271,19 @@ nonisolated struct PickyRepositorySummaryDocument: Decodable, Equatable, Sendabl
     let branchDiff: DiffStat?
     let remoteWebURL: String?
     let branchWebURL: String?
+}
+
+/// The PR badge's answer (`PickyGitHubPullRequestStatus`): the pull request of the branch, absent when there is none.
+nonisolated struct PickyRepositoryPullRequestDocument: Decodable, Equatable, Sendable {
+    struct PullRequest: Decodable, Equatable, Sendable {
+        let number: Int
+        let title: String
+        let url: String
+        /// `draft`, `open`, `merged`, or `closed`.
+        let state: String
+    }
+
+    let pullRequest: PullRequest?
 }
 
 nonisolated struct PickyRepositoryProbeDocument: Decodable, Equatable, Sendable {

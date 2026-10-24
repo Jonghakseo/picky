@@ -1,0 +1,14 @@
+{
+  "id": "repo-cmd-014",
+  "protocolVersion": "2026-08-25",
+  "type": "queryRepository",
+  "cwd": "/Users/example/work",
+  "query": {
+    "kind": "pullRequest",
+    "repositoryURL": "https://github.com/acme/product",
+    "branch": "feature/partner-sheet-sync",
+    "artifactURLs": [
+      "https://github.com/acme/product/pull/42"
+    ]
+  }
+}

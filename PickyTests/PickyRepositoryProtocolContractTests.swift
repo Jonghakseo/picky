@@ -24,6 +24,7 @@ private let commandFixtures = [
     "query-files.command.json",
     "query-fingerprint-only.command.json",
     "query-probe.command.json",
+    "query-pull-request.command.json",
     "query-summary.command.json",
     "query-working-tree-summary.command.json",
     "run-repository-remote.command.json",
@@ -74,6 +75,7 @@ struct PickyRepositoryProtocolContractTests {
             "query-files.command.json": query("repo-cmd-011", .files(commit: Self.commit, repository: git)),
             "query-file.command.json": query("repo-cmd-012", .file(path: "src/main.swift", commit: nil, repository: git)),
             "query-fingerprint-only.command.json": query("repo-cmd-013", .workingTreeSummary(repository: git), fingerprintOnly: true),
+            "query-pull-request.command.json": query("repo-cmd-014", .pullRequest(repositoryURL: "https://github.com/acme/product", branch: "feature/partner-sheet-sync", artifactURLs: ["https://github.com/acme/product/pull/42"])),
             "cancel-repository-query.command.json": .cancelRepositoryQuery(commandId: "repo-cmd-003", id: "repo-cmd-100"),
             "run-repository-remote.command.json": .runRepositoryRemote(cwd: Self.folder, action: .push, id: "repo-cmd-200"),
         ]
@@ -141,6 +143,28 @@ struct PickyRepositoryProtocolContractTests {
         #expect(result.commandId == "repo-cmd-200")
         #expect(result.exitCode == 0)
         #expect(result.output == "To example.com:team/work.git\n   4b825dc..e3b0c44  main -> main")
+    }
+
+    /// The documents the Host's `pullRequest` query answers (agentd/src/host/repository/pull-request-query.ts): a pull request, or none.
+    @Test func thePullRequestAnswerIsADocumentWithOrWithoutAPullRequest() throws {
+        func decode(_ text: String) throws -> PickyRepositoryAnswer<PickyRepositoryPullRequestDocument> {
+            try JSONDecoder().decode(PickyRepositoryAnswer<PickyRepositoryPullRequestDocument>.self, from: Data(text.utf8))
+        }
+        guard case .document(let found) = try decode(#"{"kind":"pullRequest","pullRequest":{"number":7,"state":"draft","title":"Add partner sheets","url":"https://github.com/acme/product/pull/7"}}"#) else {
+            Issue.record("not a document")
+            return
+        }
+        #expect(found.pullRequest == PickyRepositoryPullRequestDocument.PullRequest(number: 7, title: "Add partner sheets", url: "https://github.com/acme/product/pull/7", state: "draft"))
+        guard case .document(let none) = try decode(#"{"kind":"pullRequest"}"#) else {
+            Issue.record("not a document")
+            return
+        }
+        #expect(none.pullRequest == nil)
+        guard case .failure(let code) = try decode(#"{"kind":"pullRequest","error":{"code":"folderMissing"}}"#) else {
+            Issue.record("not a failure")
+            return
+        }
+        #expect(code == "folderMissing")
     }
 
     @Test func aFailureOfTheQuestionIsInsideTheDocument() throws {

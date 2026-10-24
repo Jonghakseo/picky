@@ -4,8 +4,8 @@
  * Swift sources: `PickyConversationContextSummaryPolicy`,
  * `PickyConversationUncommittedDiffPolicy`, and `PickyGitChangeMetricsPresentation`
  * in `Picky/HUD/Conversation/PickyConversationContextLineView.swift`. The data is
- * the daemon's `sessionGitSummaryResult`, which mirrors
- * `Picky/Sessions/PickyGitRepositoryStatus.swift`.
+ * the Host's `summary` repository document (contracts/repository/README.md), the
+ * same answer the Mac's chip reads.
  */
 export interface GitLineCounts {
   insertions: number;
@@ -37,23 +37,43 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }
 
-/** Tolerates an older or newer daemon: anything unreadable becomes "not a repository". */
-export function parseGitSummary(data: unknown): GitSummary {
-  const record = (data ?? {}) as Record<string, unknown>;
+const NOT_A_REPOSITORY_CODES: ReadonlySet<string> = new Set(["notGitRepository", "folderMissing"]);
+
+/**
+ * Reads the Host's summary document. A folder that is not a repository (or is gone) reads as "not a repository", which the panel
+ * hides. Any other failure of the question returns `null`, the same state as a query that failed. Anything unreadable, such as the
+ * old daemon's summary shape an open tab may still receive from a newer gateway, reads as "not a repository" too, never as a crash.
+ */
+export function parseGitSummary(data: unknown): GitSummary | null {
+  const record = (data !== null && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  const error = record.error;
+  if (error !== null && typeof error === "object") {
+    const code = (error as Record<string, unknown>).code;
+    return typeof code === "string" && NOT_A_REPOSITORY_CODES.has(code) ? NOT_A_REPOSITORY : null;
+  }
+  if (record.kind !== "summary") return NOT_A_REPOSITORY;
   const repositoryName = text(record.repositoryName);
   const branchName = text(record.branchName);
-  const branch = lineCounts(record.branch);
+  const branch = lineCounts(record.branchDiff);
   return {
-    isGitRepo: record.isGitRepo === true,
+    isGitRepo: true,
     ...(repositoryName ? { repositoryName } : {}),
     ...(branchName ? { branchName } : {}),
     hasUncommittedChanges: record.hasUncommittedChanges === true,
-    uncommitted: lineCounts(record.uncommitted) ?? { insertions: 0, deletions: 0 },
+    uncommitted: { insertions: count(record.insertions), deletions: count(record.deletions) },
     ...(branch ? { branch } : {}),
     aheadCount: count(record.aheadCount),
     behindCount: count(record.behindCount),
   };
 }
+
+const NOT_A_REPOSITORY: GitSummary = {
+  isGitRepo: false,
+  hasUncommittedChanges: false,
+  uncommitted: { insertions: 0, deletions: 0 },
+  aheadCount: 0,
+  behindCount: 0,
+};
 
 export interface GitMetricPair {
   /** `+19`, absent when zero. */

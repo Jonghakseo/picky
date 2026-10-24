@@ -5,6 +5,8 @@
  * mapping, the `macOffline` gate and the Pickle-create two-step can be tested
  * without sockets.
  */
+import { isAbsolute } from "node:path";
+import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { AuditLog } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
@@ -12,6 +14,7 @@ import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from ".
 import { planCommand, roomIdForCommand } from "./command-router.js";
 import { DaemonCommandError, type DaemonLink } from "./daemon-link.js";
 import { logGateway } from "./log.js";
+import { RepositoryClientError, type RepositoryQueryResult } from "./repository-client.js";
 import { derivePickleSessionId, neutralPickleContext, trimmedPickleFolder } from "./pickle-creation.js";
 import { summarizeShellCommand } from "./shell-audit.js";
 import { bashCommandIn, submissionTextWithAttachments } from "./submission-text.js";
@@ -47,6 +50,13 @@ export interface CommandContext {
    * know yet, and a context that cannot tell leaves it out. Only a known archive stops a message.
    */
   pickleArchivedState?: (sessionId: string) => boolean | undefined;
+  /**
+   * The room's own working folder, as the gateway's projection holds it: `undefined` for a session the gateway does not
+   * know, an object without `cwd` for one that has no folder. A query never takes its folder from the phone.
+   */
+  sessionFolder: (sessionId: string) => { cwd?: string } | undefined;
+  /** One question to the Host's repository service (`repository-client.ts`); rejects with `RepositoryClientError`. */
+  queryRepository: (cwd: string, query: RepositoryQuery) => Promise<RepositoryQueryResult>;
   audit: AuditLog;
   onMainSend: (deviceId: string) => void;
   /** The main turn ended without a daemon event: aborted, or the submit failed. */
@@ -218,18 +228,38 @@ export async function executeQuery(context: CommandContext, query: RemoteQuery):
     return { commands: Array.isArray(event.commands) ? event.commands : [] };
   }
 
-  if (query.type === "session.gitSummary") {
-    return await owner.request(
-      (commandId) => ({ type: "getSessionGitSummary", sessionId: query.sessionId, requestId: commandId }),
-      (candidate) => candidate.type === "sessionGitSummaryResult" && candidate.sessionId === query.sessionId,
-    ).catch(rethrowAsRemote);
-  }
+  if (query.type === "session.gitSummary") return await gitSummary(context, query.sessionId);
 
   const event = await owner.request(
     (commandId) => ({ type: "getSessionDiff", sessionId: query.sessionId, view: query.view, requestId: commandId }),
     (candidate) => candidate.type === "sessionDiffResult" && candidate.sessionId === query.sessionId,
   ).catch(rethrowAsRemote);
   return event;
+}
+
+/** What the phone is told for a room that has no folder to ask about, or one that is not a repository. */
+const NOT_A_REPOSITORY_SUMMARY = { kind: "summary", error: { code: "notGitRepository" } } as const;
+
+/**
+ * The phone's Git summary is the Host's `summary` document for the room's own folder (the same answer the Mac's chip reads). A
+ * failure of the question is in the document, reduced to its code: the Host's message can name paths outside the room's folder.
+ */
+async function gitSummary(context: CommandContext, sessionId: string): Promise<unknown> {
+  const session = context.sessionFolder(sessionId);
+  if (!session) throw new RemoteCommandError("notFound", "This Pickle is not known.");
+  const cwd = session.cwd?.trim();
+  if (!cwd || !isAbsolute(cwd)) return NOT_A_REPOSITORY_SUMMARY;
+  const { document } = await context.queryRepository(cwd, { kind: "summary" }).catch((error: unknown) => {
+    if (error instanceof RepositoryClientError) throw new RemoteCommandError(error.code, error.message);
+    return rethrowAsRemote(error);
+  });
+  return withoutErrorMessage(document);
+}
+
+function withoutErrorMessage(document: unknown): unknown {
+  if (!document || typeof document !== "object" || !("error" in document)) return document;
+  const error = (document as { error?: { code?: unknown } }).error;
+  return { kind: "summary", error: { code: typeof error?.code === "string" ? error.code : "gitFailed" } };
 }
 
 function rethrowAsRemote(error: unknown): never {

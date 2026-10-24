@@ -7,10 +7,11 @@
  * directory, and the stand-in hub. It never touches the user's Picky (17631 /
  * 17640) or `~/Library/Application Support/Picky`.
  */
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -237,12 +238,19 @@ describe("a phone from pairing to revocation", () => {
       expect(slash.ok).toBe(true);
       expect((slash.data as { commands: Array<{ name: string }> }).commands.map((command) => command.name)).toContain("skill:mock-skill");
 
-      // The work panel's Git summary is answered by the session's daemon. The seeded
-      // Pickle runs in a plain temp folder, so the answer is "not a repository".
+      // The work panel's Git summary is the Host's `summary` document for the room's own folder. The seeded Pickle runs in a plain
+      // temp folder, so the answer is "not a repository" (and carries only a code).
       client.send({ type: "query", queryId: "q-git", query: { type: "session.gitSummary", sessionId: seededSessionId } });
       const gitSummary = await client.waitFor((message) => message.type === "query.result" && message.queryId === "q-git");
       expect(gitSummary.ok).toBe(true);
-      expect(gitSummary.data).toMatchObject({ type: "sessionGitSummaryResult", sessionId: seededSessionId, isGitRepo: false, aheadCount: 0 });
+      expect(gitSummary.data).toEqual({ kind: "summary", error: { code: "notGitRepository" } });
+
+      // Once the room's folder is a repository the same query reads it: the folder came from the room, the phone named none.
+      execFileSync("git", ["init", "-b", "main"], { cwd: daemonSupportDir, stdio: "ignore" });
+      client.send({ type: "query", queryId: "q-git-2", query: { type: "session.gitSummary", sessionId: seededSessionId } });
+      const repoSummary = await client.waitFor((message) => message.type === "query.result" && message.queryId === "q-git-2");
+      expect(repoSummary.ok).toBe(true);
+      expect(repoSummary.data).toMatchObject({ kind: "summary", repositoryName: basename(daemonSupportDir), branchName: "main", aheadCount: 0, behindCount: 0 });
 
       const probe = `E2E 후속 메시지 ${randomBytes(4).toString("hex")}`;
       const commandId = `cmd-${randomBytes(6).toString("hex")}`;

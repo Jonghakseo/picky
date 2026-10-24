@@ -48,13 +48,13 @@ export function demoQueryResult(query: RemoteQuery): unknown {
       };
     case "session.gitSummary":
       return {
-        sessionId: query.sessionId,
-        isGitRepo: true,
+        kind: "summary",
         repositoryName: "picky",
         branchName: "feat/remote-git-summary",
         hasUncommittedChanges: true,
-        uncommitted: { insertions: 5, deletions: 1 },
-        branch: { insertions: 19, deletions: 3 },
+        insertions: 5,
+        deletions: 1,
+        branchDiff: { insertions: 19, deletions: 3 },
         aheadCount: 1,
         behindCount: 0,
       };

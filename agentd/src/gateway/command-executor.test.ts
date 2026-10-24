@@ -54,6 +54,8 @@ function harness(options: { primary?: boolean; sendFails?: string | Error } = {}
       daemon: () => (options.primary === false ? undefined : primary),
       resolveUploads: async () => [],
       waitForSession: async () => true,
+      sessionFolder: () => undefined,
+      queryRepository: async () => { throw new Error("this test asks no repository question"); },
       audit: { record: (event: AuditEvent) => audit.push(event) } as unknown as AuditLog,
       onMainSend: () => {},
       onMainSettled: () => {},

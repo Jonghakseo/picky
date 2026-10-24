@@ -77,6 +77,8 @@ class FakeHost {
         }
         return false;
       },
+      sessionFolder: () => undefined,
+      queryRepository: async () => { throw new Error("this test asks no repository question"); },
       audit: { record: (event: AuditEvent) => audit.push(event) } as unknown as AuditLog,
       onMainSend: () => {},
       onMainSettled: () => {},

@@ -1,0 +1,297 @@
+# Picky 기기 제어 설계: 레이어와 DSL
+
+_상태: 설계, 구현 전 · 작성일: 2026-10-24_
+
+[기기 제어 계획](./device-control-plan.md)의 결정과 실측(2.2, 2.6절, 3.4절)을 바탕으로 한 구현 설계다.
+계획 문서는 "왜, 무엇을"을, 이 문서는 "어떤 층으로 나누고 어떤 문법을 쓰는가"를 다룬다. 계획 문서 6절의
+DSL 초안은 이 문서 4절로 대체된다.
+
+## 1. 목표
+
+- 엔진은 하나다. 메인 에이전트, 모든 Pickle, Picky 밖의 Pi, 저장된 자동화가 같은 실행기와 같은 Cua Driver를 쓴다.
+- 안전 규칙(동의, 빼앗기, 영수증, 차단 목록)은 실행기 한곳에서 강제한다. 어느 표면으로 들어와도 우회할 수 없다.
+- 표면은 쓰는 쪽에 맞춘다. 모델은 짧은 DSL 텍스트로, 스크립트와 CLI는 JSON으로, 사람은 저장된 자동화로 쓴다.
+- 모든 표면은 같은 중간 표현(IR)으로 바뀐 뒤 실행된다. 문법을 고쳐도 실행기는 바뀌지 않는다.
+
+## 2. 레이어
+
+```mermaid
+flowchart TB
+  subgraph S[표면]
+    T[DSL 도구 device_control<br/>메인·Pickle]
+    C[picky device CLI<br/>Task 워커·외부 Pi·셸]
+    K[picky-device 스킬<br/>CLI 사용법 문서]
+    A[저장된 자동화<br/>.picky-device 파일]
+  end
+  subgraph CORE[agentd 코어, 플랫폼 중립]
+    P[DSL 파서·검증 → IR]
+    B[DeviceControlBroker<br/>호출자·턴·출처 부착]
+  end
+  subgraph APP[Picky.app, macOS]
+    E[실행기<br/>계약·동의·경로 선택·연출]
+    D[Cua Driver 자식 프로세스]
+  end
+  T --> P
+  C --> P
+  K -. 안내 .-> C
+  A --> P
+  P --> B
+  B -->|deviceControlRequested via Host| E
+  E -->|completeDeviceControl| B
+  E --> D
+  E -.-> M[피키 마스코트·HUD 카드]
+```
+
+| 층 | 위치 | 책임 | 하지 않는 일 |
+|---|---|---|---|
+| L0 엔진 | Cua Driver 0.38+, Picky.app의 자식 프로세스 | AX·CDP·합성 입력, 스냅샷, 창 목록 | 동의, 영수증, 연출 |
+| L1 실행기 | `Picky/DeviceControl/` (Swift) | IR 실행, 계획 문서 7절 계약, 4절 동의·빼앗기, 7.1절 경로 선택, 마스코트·HUD, 창 잠금, 감사 기록 | DSL 텍스트 해석 |
+| L2 브리지 | `deviceControl` 앱 capability, agentd `DeviceControlBroker` | 요청·응답 전달, 호출자 정보 부착, 앱 없음·연결 끊김 처리 | 정책 판단 |
+| L3 코어 | `agentd/src/domain/device-control/` | DSL 파서, IR 스키마, 정적 검증(동사·인자·최대 단계), 자동화 파일 읽기 | macOS 호출 |
+| L4 표면 | 도구, CLI, 스킬, 자동화 | 쓰는 쪽에 맞는 입력·출력 형식 | 안전 규칙 |
+
+### 2.1 왜 이렇게 자르나
+
+- **실행기를 앱에 두는 이유.** 손쉬운 사용·화면 기록 권한, 마스코트, HUD 승인 카드, 사용자 입력 감지가 모두 앱에 있다. Cua는 임베드 모드에서 앱의 권한을 이어받는다(계획 2.6절).
+- **브리지는 기존 패턴을 그대로 쓴다.** `settingsControl`처럼 앱이 capability를 등록하고, 데몬이 `deviceControlRequested`를 보내고, 앱이 `completeDeviceControl`로 답한다. Host는 capability 등록을 모든 데몬에 퍼뜨리고 `complete*` 응답을 요청한 데몬으로 돌려보내므로(`agentd/src/host/session-relay.ts` `resolveRoute`), 메인과 Pickle 자식이 추가 배선 없이 같은 실행기를 쓴다. 이벤트는 `DESKTOP_ONLY_EVENT_TYPES`에 넣어 CLI 같은 core 클라이언트에는 가지 않게 한다.
+- **파서를 agentd에 두는 이유.** 모델이 쓰는 문법은 도구 설명·시스템 프롬프트와 함께 바뀌는데, 둘 다 agentd에 있다. `docs/multi-platform-plan.md`의 방향대로 DSL과 IR은 플랫폼 중립 코드이고, macOS 의존은 실행기에만 있다. 대괄호·이름 붙은 인자·따옴표 이스케이프 처리는 `domain/annotation-dsl.ts`에서 공용 어휘 분석기로 떼어 오버레이 DSL과 같이 쓴다.
+- **엔진을 숨기는 이유.** IR과 결과 봉투는 Cua 이름을 쓰지 않는다. Cua가 바뀌거나 다른 엔진을 써도 L1 안쪽만 바뀐다.
+
+### 2.2 표면별 쓰임
+
+| 표면 | 누가 | 입력 | 출력 | 동의 |
+|---|---|---|---|---|
+| `device_control` 도구 | 메인 에이전트, Pickle | DSL 텍스트(`script`) | 결과 봉투 요약 텍스트 + 스냅샷 | 턴 단위(4.6절) |
+| `picky device …` CLI | Picky 안의 bash(Pickle, Task 워커), 사용자 셸 | 하위 명령 또는 `run --script`/`--json` | 사람이 읽는 텍스트, `--json`이면 IR 결과 그대로 | `PICKY_CLI_CONTEXT`가 있으면 그 세션의 턴, 없으면 매번 승인 |
+| `picky-device` 스킬 | Picky 밖의 Pi, Pickle | 스킬 문서가 CLI 사용법과 DSL을 안내 | CLI와 같음 | CLI와 같음 |
+| 저장된 자동화 | 사용자(알람·일정·버튼으로 실행) | `.picky-device` 파일 + 매개변수 | 실행 기록, 실패 시 Pickle로 넘김 | 파일 단위 사전 승인(5.2절) |
+
+도구와 CLI는 둘 다 둔다. 도구는 인자 형식이 고정돼 모델이 실수하기 어렵고 결과가 바로 대화에 붙는다. CLI는 셸만
+있는 실행자(Task 워커, 외부 Pi, 스크립트)가 쓸 수 있다. 메인의 Pickle 위임이 CLI를 쓰는 것과 같은 이유로, 메인은
+기본적으로 도구를, 그 밖의 실행자는 CLI를 쓴다.
+
+## 3. IR (중간 표현)
+
+모든 표면이 만드는 것은 아래 JSON이다. 실행기는 이것만 받는다.
+
+```json
+{
+  "version": 1,
+  "caller": { "sessionId": "…", "turnId": "…", "origin": "desktop", "surface": "tool" },
+  "authority": "background",
+  "steps": [
+    { "op": "snapshot", "scope": { "app": "com.apple.TextEdit" } },
+    { "op": "click", "target": { "ref": "w123:s1:4" } },
+    { "op": "set", "target": { "app": "com.google.Chrome", "role": "combobox", "name": "Plan" }, "value": "Pro" },
+    { "op": "wait_for", "target": { "role": "heading", "name": "Welcome aboard" }, "timeoutMs": 8000 }
+  ],
+  "limits": { "maxSteps": 32, "maxDurationMs": 60000 }
+}
+```
+
+- `caller`는 브로커가 채운다. 표면이 보낸 값은 무시한다. `origin`은 턴이 데스크톱 HUD·음성에서 왔는지(`desktop`), 원격 PWA에서 왔는지(`remote`), 자동화인지(`automation`)다. 지금 프로토콜에는 턴 출처 필드가 없으므로 L2 구현 때 추가한다.
+- `authority`는 표면이 요청하는 상한일 뿐이고, 실제 권한은 실행기가 동의 상태로 정한다(계획 7절 5번).
+- 역할 이름은 엔진 중립인 ARIA식 이름(`button`, `textbox`, `checkbox`, `combobox`, `link`, `menuitem`, `heading`, `dialog`, `sheet`, `window`)으로 쓴다. 실행기가 AX 역할(`AXButton`)과 CDP 역할(`button`)을 이 이름으로 맞춘다.
+
+## 4. DSL
+
+### 4.1 원칙 (실측에서 나온 것)
+
+| 원칙 | 근거 |
+|---|---|
+| 대상은 요소로만 지정한다. 좌표가 없다 | 좌표는 커서를 움직이거나 픽셀 근거가 필요하다. 캔버스 화면은 안내 모드로 넘긴다(계획 7.1절) |
+| `ref`는 스냅샷 영수증이다. 같은 창에 입력 동작 하나를 하면 그 창의 `ref`는 끝난다 | Cua는 조작 뒤에도 토큰을 재사용하게 둔다(2.6절 2번). Peekaboo의 1회용 규칙을 실행기가 강제한다 |
+| 오래 쓰는 스크립트는 `ref` 대신 선택자(`role`+`name`/`id`)를 쓴다 | `ref`는 스냅샷이 바뀌면 의미가 없다. 자동화 파일에는 `ref`를 쓸 수 없다 |
+| 체크박스·선택은 "누른다"가 아니라 "이 값으로 만든다"로 쓴다 | 클릭 결과는 대부분 `unverifiable`이라 재시도가 토글을 두 번 일으킨다(2.6절 표). `SET checked=true`는 이미 켜져 있으면 아무것도 안 한다 |
+| 동작 뒤에는 실행기가 바뀐 부분을 다시 읽는다 | 엔진이 `unverifiable`이어도 diff에 변화가 있으면 `changed`, 없으면 `suspected_noop`으로 판정할 수 있다 |
+| 대상이 나타날 때까지 알아서 기다린다 | WKWebView 첫 스냅샷이 비어 있었고(2.6절 1번), 페이지 전환 뒤 요소는 약 1초 뒤에 나타났다(2.2절) |
+| 분기·반복·변수는 없다. 자동화의 매개변수 치환만 있다 | 판단은 모델이 한다. 실패하면 그 시점 스냅샷을 돌려준다 |
+
+### 4.2 문법
+
+한 줄에 문장 하나, `[동사: 인자]` 꼴이다. 인자는 모두 이름이 있고, 문자열은 큰따옴표에 `\"`, `\\`, `\n`
+이스케이프를 쓴다. 오버레이 DSL과 같은 어휘 규칙이다. `#`으로 시작하는 줄은 주석이다.
+
+```
+[SNAPSHOT: app="com.apple.TextEdit" query="Save"]
+[CLICK: ref=e4]
+[SET: role=combobox name="Plan" value="Pro"]
+[WAIT_FOR: role=heading name="Welcome aboard" timeout=8s]
+```
+
+### 4.3 대상 지정
+
+| 인자 | 뜻 |
+|---|---|
+| `ref=e4` | 같은 실행 안에서 바로 앞 `SNAPSHOT`의 4번 행. 다른 실행에서 받은 `ref`는 `SNAPSHOT` 결과에 찍힌 전체 형식(`w<창>:s<스냅샷>:<행>`, 예: `w123:s1:4`)으로 쓴다. 영수증 규칙을 따른다 |
+| `app=` | bundle id. 생략하면 같은 실행의 직전 범위를 이어 쓴다 |
+| `window=` | 창 제목 일부 또는 `window_id`. 둘 이상 맞으면 거부한다 |
+| `role=` | 3절의 중립 역할 이름 |
+| `name=` | 접근성 이름 정확히 일치. `name~=`은 대소문자 무시 포함 |
+| `id=` | AX identifier 또는 DOM id |
+| `index=` | 같은 조건이 여럿일 때 n번째(1부터). 없으면 둘 이상 맞을 때 거부한다 |
+
+선택자는 한 요소에만 맞아야 한다. 0개면 기다리고(`timeout`까지), 둘 이상이면 `refused`와 후보 목록을 돌려준다.
+
+### 4.4 동사
+
+| 동사 | 인자 | 하는 일 | 경로(계획 7.1절) | 빼앗기 |
+|---|---|---|---|---|
+| `SNAPSHOT` | `app`, `window`, `query`, `max` | 창(또는 탭) 하나의 트리를 `ref` 번호와 함께 압축 텍스트로 돌려준다. 같은 창 두 번째부터는 바뀐 부분만 | AX `get_window_state` / CDP `get_browser_state` | 없음 |
+| `READ` | 대상 | 값·상태(`checked`, `selected`, `enabled`)를 돌려준다 | 스냅샷에서 | 없음 |
+| `WAIT_FOR` | 대상, `gone`, `value`, `timeout` | 나타남·사라짐·값이 될 때까지 기다린다 | 스냅샷 diff 폴링 | 없음 |
+| `EXPECT` | 대상, `value`, `checked` | 조건이 아니면 여기서 멈추고 스냅샷을 돌려준다 | 스냅샷 | 없음 |
+| `CLICK` | 대상, `action`(`press` 기본, `open`, `confirm`, `show_menu`) | 요소의 기본 동작 | AX `click` / CDP `browser_click` | 없음. `show_menu`는 팝업 규칙 |
+| `SET` | 대상, `value` 또는 `checked` | 그 값으로 만든다. 입력칸은 값 쓰기, 팝업·select는 항목 선택, 체크박스는 상태가 다를 때만 누름 | 네이티브 `set_value`, 웹 select `browser_select`, 웹 입력칸은 `TYPE replace=true`로 바꿔 실행 | 네이티브 팝업은 30초 규칙(계획 2.6절 4번) |
+| `TYPE` | 대상, `text`, `replace` | 글자를 넣는다. 키를 누르지 않는다 | 네이티브 AX 삽입, Chromium `browser_type`, WKWebView 합성 키(포커스 확인) | 포커스가 다른 창이면 `needs_takeover` |
+| `KEY` | `combo`(`enter`, `cmd+s`), 대상 창 | 키 하나·조합 | AX 가능한 것 먼저, 아니면 대상 프로세스로 합성 키 | 포커스 확인. 주소창·탭 전환 조합은 거부 |
+| `MENU` | `path="파일 > 내보내기…"`, `app` | 메뉴 막대 명령 | `invoke_menu` | 없음 |
+| `OPEN` | `url` 또는 `app` | URL은 Picky 브라우저 창(격리 프로필)에서 연다. 앱은 백그라운드로 실행 | `browser_prepare`+`browser_navigate` / `launch_app` | 실행 중 포커스를 가져가면 `needs_takeover` |
+| `CONFIRM` | `label` | 여기서 멈추고 HUD에 승인 카드를 띄운다 | 실행기 | 없음 |
+
+모든 동작 문장은 `timeout`(기본 5초)과 `optional=true`(없으면 건너뛰고 계속)를 받는다.
+v1에서 빼는 것은 `HOVER`, `DRAG`, `SCROLL`, 좌표 클릭이다. 앞의 둘은 포인터 경로가 필요하고, 스크롤은 대상이
+화면 밖일 때 실행기가 AX `AXScrollToVisible`이나 CDP 스크롤로 알아서 보이게 한다.
+
+### 4.5 결과
+
+문장마다 계획 7절의 결과 봉투를 돌려준다. 실행기가 diff로 판정한 `changed`를 하나 더 둔다.
+
+| `effect` | 뜻 | 실행 계속 |
+|---|---|---|
+| `confirmed` | 값을 다시 읽어 일치 | 예 |
+| `changed` | 엔진은 확인 못 했지만 동작 뒤 diff에 대상 창 변화가 있음 | 예 |
+| `unverifiable` | 보냈고, diff로도 판단할 수 없음(예: 화면 밖 변화) | 예, 결과에 표시 |
+| `suspected_noop` | 보냈지만 diff에 변화가 없음 | 아니오 |
+| `partial` | 일부만 됨(입력 중 끊김, 열린 메뉴를 닫고 끝냄) | 아니오, `retry_safe: false` |
+| `refused` | 보내지 않음. `next`에 이유별 다음 행동 | 아니오 |
+
+도구 출력은 모델이 읽기 좋게 줄인다. 성공한 문장은 한 줄, 멈춘 문장은 이유와 `next`, 마지막에 대상 창의 diff
+스냅샷이다. CLI `--json`은 봉투를 그대로 낸다.
+
+### 4.6 동의 단위
+
+- **턴 승인.** 입력 동작이 처음 나오면 실행기가 멈추고 HUD에 "피키가 TextEdit을 조작하려고 해요" 카드를 띄운다. 승인 범위는 그 세션의 그 턴, 그리고 카드에 나온 앱이다. 다른 앱이 나오면 다시 묻는다. "항상 허용"은 설정에서 앱별로 켠다.
+- **Pickle.** 오래 도는 Pickle은 카드가 그 Pickle 카드에 붙는다(지금의 `ask_user_question` 표시와 같은 자리). 사용자가 답할 때까지 그 Pickle의 기기 제어만 멈추고 다른 일은 계속한다.
+- **원격.** `origin: remote` 턴의 입력 동작은 `refused`(`next: needs_desktop`)다. 승인 카드는 Mac HUD에서만 받는다.
+- **외부 Pi.** `PICKY_CLI_CONTEXT`가 없는 CLI 호출은 실행마다 승인을 받는다. 항상 허용을 적용하지 않는다.
+
+### 4.7 동시 실행
+
+여러 Pickle이 같은 엔진을 쓴다. 실행기는 Picky 세션마다 Cua 세션 이름을 하나씩 쓰고(계획 7절 8번), 창 단위로
+잠근다. 다른 창을 조작하는 Pickle끼리는 동시에 돌고, 같은 창은 먼저 잡은 쪽이 끝날 때까지 다른 쪽이
+`refused`(`next: window_busy`)를 받는다. 커서를 가져가는 단계(`takeover_allowed`)는 Mac 전체에서 한 번에 하나다.
+
+### 4.8 예시
+
+네이티브 앱, 메뉴와 입력:
+
+```
+[SNAPSHOT: app="com.apple.TextEdit"]
+[TYPE: role=textbox index=1 text="회의 메모\n- 다음 주 배포"]
+[MENU: path="파일 > 저장…"]
+[WAIT_FOR: role=sheet timeout=3s]
+[SET: role=textbox name="별도 저장" value="meeting-notes"]
+[CLICK: role=button name="저장"]
+[WAIT_FOR: role=sheet gone=true]
+```
+
+웹 양식(Chrome 격리 프로필):
+
+```
+[OPEN: url="https://example.com/signup"]
+[WAIT_FOR: role=textbox name="Email"]
+[TYPE: role=textbox name="Email" text="me@picky.day" replace=true]
+[SET: role=checkbox name="Agree" checked=true]
+[SET: role=combobox name="Plan" value="Pro"]
+[CONFIRM: label="가입 버튼 누르기"]
+[CLICK: role=button name="Sign up"]
+[WAIT_FOR: role=heading name~="Welcome" timeout=10s]
+```
+
+모델 루프에서 `ref` 쓰기(두 번 호출):
+
+```
+# 첫 호출
+[SNAPSHOT: app="com.tinyspeck.slackmacgap" query="Channels"]
+# 결과에서 e12가 원하는 채널임을 확인한 뒤 두 번째 호출
+[CLICK: ref=w8812:s3:12]
+[WAIT_FOR: role=heading name~="#release"]
+```
+
+## 5. 표면별 세부
+
+### 5.1 CLI
+
+```
+picky device snapshot --app com.apple.TextEdit [--query Save] [--json]
+picky device run --script '<DSL>' | --file plan.picky-device [--param name=value] [--json]
+picky device read --app … --role … --name …
+picky device status            # 엔진 상태, 권한, 진행 중인 실행
+picky device cancel [run-id]
+```
+
+- `run`이 기본이다. 나머지는 자주 쓰는 한 문장 실행의 단축이다.
+- 종료 코드: 0 전부 계속 가능, 1 멈춤(`suspected_noop`/`partial`/`EXPECT` 실패), 2 거부, 64 문법 오류.
+- CLI도 브로커를 거친다. Picky 앱이 떠 있지 않으면 `refused`(`next: app_unavailable`)다.
+
+### 5.2 저장된 자동화
+
+`~/Library/Application Support/Picky/automations/<이름>.picky-device`:
+
+```
+---
+name: 주간 보고 내보내기
+apps: [com.apple.iWork.Numbers]
+params: [week]
+authority: background
+---
+[MENU: app="com.apple.iWork.Numbers" path="파일 > 내보내기 > PDF…"]
+[WAIT_FOR: role=sheet]
+[SET: role=textbox name="파일 이름" value="report-${week}"]
+[CLICK: role=button name="내보내기"]
+```
+
+- `ref`는 쓸 수 없고, `${이름}` 치환은 `value`, `text`, `url`에만 허용한다.
+- 처음 실행할 때 사용자가 파일 내용과 `apps`를 보고 승인한다. 승인은 파일 해시에 묶여서 내용이 바뀌면 다시 묻는다.
+- `authority`는 `background`(기본)나 `takeover_if_idle`이다. 후자도 계획 4절의 30초 규칙을 그대로 따른다.
+- 실패하면 결과 봉투와 그 시점 스냅샷을 담아 Pickle을 만들 수 있다("이 자동화가 3단계에서 멈췄어요"). 고친 스크립트를 제안받아 사용자가 다시 승인한다.
+- 실행 계기는 기존 기능을 쓴다. 손으로(HUD·CLI), 알람(`picky alarm-*`), 이후 일정 기능.
+- 성공한 모델 실행을 자동화로 저장할 수 있다. 실행기가 `ref`를 실제로 맞은 요소의 선택자(`role`+`name`/`id`)로 바꿔 적는다.
+
+### 5.3 스킬
+
+`pi-skills/picky-device/SKILL.md`를 `picky-cli`처럼 번들하고 같은 설치기로 깐다. 내용은 CLI 사용법, DSL 요약,
+"먼저 파일·CLI·API로 할 수 있는지 보고, 화면 조작은 마지막에" 같은 경로 선택 규칙, 결과를 읽는 법이다.
+스킬은 문서일 뿐이고 권한을 주지 않는다.
+
+### 5.4 메인·Pickle 도구
+
+`device_control` 도구 하나를 메인과 Pickle 런타임의 `customTools`에 넣는다(`bootstrap.ts`). 설명에는 4.2~4.4절
+요약만 두고, 메인의 상시 규칙(`picky-runtime-contract.ts`)에는 "화면 조작은 이 도구로, 승인 전에는 관찰만"
+한 줄을 더한다. 기기 제어를 설정에서 끄면 오버레이 DSL처럼 도구를 빼고 규칙 문구를 바꾼다.
+
+## 6. 실패와 복구
+
+| 상황 | 결과 | 다음 행동(`next`) |
+|---|---|---|
+| Picky 앱 없음, 엔진 시작 실패 | `refused` | `app_unavailable` |
+| 권한 없음 | `refused` | `needs_permission`(HUD가 설정 안내) |
+| 승인 거절·무응답 | `refused` | `needs_approval` |
+| 대상 0개(시간 초과) | `refused` | `observe_before_retry`, 마지막 스냅샷 첨부 |
+| 대상 여러 개 | `refused` | `correct_request`, 후보 목록 첨부 |
+| 다른 Pickle이 같은 창 사용 중 | `refused` | `window_busy` |
+| 포커스·백그라운드 불가 | `refused` | `needs_takeover`(4절 흐름) |
+| 빼앗은 동안 사용자 입력 | `partial` | `user_took_over` |
+| 사용자가 취소(pill, esc 두 번) | `partial` | `cancelled` |
+| 엔진이 도중에 죽음 | `partial`, `retry_safe: false` | `observe_before_retry` |
+
+## 7. 구현 순서
+
+1. **L0·L1 뼈대.** Cua 데몬 수명(앱 시작 때가 아니라 첫 요청 때 띄우고, 유휴 시 종료), 텔레메트리 차단 설정(계획 7절 8번), IR 실행과 결과 봉투, 경로 선택. `tools/ax-control-poc/cua-compare.py` 시나리오를 IR로 옮겨 계약 테스트로 쓴다.
+2. **L2·CLI.** `deviceControl` capability, `DeviceControlBroker`, `deviceControlRequested`/`completeDeviceControl` 프로토콜(Swift·TS 호환 검사 포함), `picky device run --json`. 이 단계에서는 동의를 "매번 승인"으로만 둔다.
+3. **L3 DSL과 메인 도구.** 공용 어휘 분석기 추출, DSL 파서, `device_control` 도구, 턴 승인 카드, 마스코트 비행·누르기.
+4. **Pickle과 스킬.** Pickle 런타임 도구, Pickle 카드 승인, 창 잠금, `picky-device` 스킬, 턴 출처(`origin`) 필드.
+5. **자동화.** 파일 형식, 해시 승인, 매개변수, 알람 연결, 실패 시 Pickle 생성, 성공 실행 저장.
+
+각 단계는 사용자가 요청할 때 시작한다. 1단계 전에 계획 8절의 남은 측정(다른 Space, Electron)을 마친다.

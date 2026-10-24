@@ -74,6 +74,12 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// unboundedly.
     let asyncControlTransport = PickyAsyncControlTransport()
     lazy var asyncOwnerControl = PickyAsyncOwnerControlCoordinator(router: self, transport: asyncControlTransport)
+    /// The review window's repository questions to the Host. Its answers and its `error` events are consumed here, so
+    /// no other subscriber (the HUD, `CompanionManager`) mistakes a refused git question for a failure of its own command.
+    lazy var repositoryQueries = PickyRepositoryQueryBroker(
+        send: { [unowned self] in try await self.send($0) },
+        log: { pickyAgentRouterLog($0) }
+    )
     private var pendingErrorHandlers: [String: (PickyErrorEvent?) -> Void] = [:]
     /// Active `events` subscribers, keyed by a per-call UUID. The HUD view
     /// model and `CompanionManager` both subscribe to the same router so
@@ -439,12 +445,22 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                 case .connected:
                     await self.registerAppCapabilities(on: client)
                 case .disconnected:
+                    self.repositoryQueries.connectionLost()
                     self.projectionBootstrap.invalidateBootstrap()
                     self.capabilityRegistration.connectionDidDisconnect(ownerKey: Self.connectionKey)
                 case .protocolEvent, .sessionProjectionBootstrapCompletion, .recoverableError:
                     break
                 }
                 if case .protocolEvent(let envelope) = event {
+                    switch envelope.event {
+                    case .repositoryResult(let part):
+                        self.repositoryQueries.receive(part)
+                        continue
+                    case .error(let errorEvent):
+                        if self.repositoryQueries.rejected(commandID: errorEvent.commandId, code: errorEvent.code, message: errorEvent.message) { continue }
+                    default:
+                        break
+                    }
                     switch self.handleSessionProjectionBootstrapEvent(envelope.event) {
                     case .consume:
                         continue
@@ -528,7 +544,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         // `debugControl` carries `picky-debug` app actions and trace publication.
         var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
         if supportsSessionProjectionV2 {
-            capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks
+            capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks; `repository` lets it answer git questions
         }
         // Declaring the profile explicitly keeps the daemon's macOS-only
         // broadcast gate off capability inference, which exists only for app

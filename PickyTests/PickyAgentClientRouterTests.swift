@@ -462,7 +462,65 @@ struct PickyAgentClientRouterTests {
 
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == registrationsBeforeReconnect + 1)
-        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders"])
+        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
+    }
+
+    /// The review window's git questions go to the Host and come back through the router. The router hands the answers
+    /// to the broker and keeps them from every other subscriber: an `error` event for a refused git question must not
+    /// read as a failure of the agent turn `CompanionManager` is waiting for.
+    @Test func repositoryAnswersEndTheirQueryAndAreNotBroadcast() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner(), supportsSessionProjectionV2: true)
+        var seen: [PickyClientEvent] = []
+        let subscriber = Task { @MainActor in
+            for await event in router.events { seen.append(event) }
+        }
+        defer { subscriber.cancel() }
+        await router.connect()
+        try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
+
+        func ask() -> Task<PickyRepositoryRawAnswer, Error> {
+            Task { try await router.repositoryQueries.ask(cwd: "/work", query: .probe, timeout: .seconds(30)) }
+        }
+        func nextQueryID(after count: Int) async throws -> String {
+            try await waitUntil { primary.sentCommands.filter { $0.type == .queryRepository }.count == count }
+            return try #require(primary.sentCommands.filter { $0.type == .queryRepository }.last?.id)
+        }
+
+        let answered = ask()
+        let answeredID = try await nextQueryID(after: 1)
+        primary.emit(.protocolEvent(PickyEventEnvelope(
+            id: "event-1", protocolVersion: pickyAgentProtocolVersion, timestamp: Date(),
+            event: .repositoryResult(PickyRepositoryResultEvent(commandId: answeredID, part: 0, final: true, body: "{}", fingerprint: "f"))
+        )))
+        #expect(try await answered.value.joined() == "{}")
+
+        let refused = ask()
+        let refusedID = try await nextQueryID(after: 2)
+        primary.emit(.protocolEvent(makeErrorEnvelope(commandId: refusedID, code: "repositoryUnavailable", message: "The repository worker stopped.")))
+        let refusal = await refused.result
+        guard case .failure(let error) = refusal, error as? PickyRepositoryQueryError == .hostRejected(code: "repositoryUnavailable", message: "The repository worker stopped.") else {
+            Issue.record("expected the Host's refusal, got \(refusal)")
+            return
+        }
+
+        let stranded = ask()
+        _ = try await nextQueryID(after: 3)
+        primary.emit(.disconnected)
+        guard case .failure(let lost) = await stranded.result, lost as? PickyRepositoryQueryError == .disconnected else {
+            Issue.record("a dropped connection should end the waiting query")
+            return
+        }
+
+        try await waitUntil { seen.contains { if case .disconnected = $0 { true } else { false } } }
+        let leaked = seen.filter { event in
+            guard case .protocolEvent(let envelope) = event else { return false }
+            switch envelope.event {
+            case .repositoryResult, .error: return true
+            default: return false
+            }
+        }
+        #expect(leaked.isEmpty, "the router kept the Host's repository events to itself")
     }
 
     /// Starts a v2 router over one stub client and waits for its registration. The returned
@@ -842,7 +900,7 @@ struct PickyAgentClientRouterTests {
         try await Task.sleep(nanoseconds: 20_000_000)
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == 1)
-        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders"])
+        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
         #expect(registrations.first?.profile == .desktop)
     }
 

@@ -21,6 +21,7 @@ struct PickyDeviceControlPolicyTests {
         "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
         "com.1password.1password", "com.bitwarden.desktop", "com.apple.systempreferences",
         "com.apple.keychainaccess", "com.apple.SecurityAgent", "com.apple.loginwindow", "com.example.picky.dev",
+        "com.apple.Passwords", "com.github.wez.wezterm", "org.tabby", "co.zeit.hyper",
     ])
     func blockedAppsIncludeThisBuildOfPicky(bundleID: String) {
         #expect(PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: "com.example.picky.dev"))
@@ -33,13 +34,15 @@ struct PickyDeviceControlPolicyTests {
 
     @Test(arguments: [
         "cmd+l", "ctrl+l", "cmd+1", "cmd+9", "cmd+[", "cmd+]", "cmd+option+left", "cmd+option+right", "ctrl+tab", "command+L",
+        // The arrow spellings the dispatcher turns into left and right.
+        "cmd+option+arrowleft", "cmd+alt+arrowright", "Command+Option+ArrowLeft",
     ])
     func addressBarAndTabSwitchingCombosAreRefused(combo: String) throws {
         let parsed = try #require(PickyDeviceControlSafetyPolicy.parseCombo(combo))
         #expect(PickyDeviceControlSafetyPolicy.refusalReason(forCombo: parsed) != nil)
     }
 
-    @Test(arguments: ["enter", "cmd+s", "shift+tab", "tab", "cmd+c", "option+left", "cmd+0", "escape"])
+    @Test(arguments: ["enter", "cmd+s", "shift+tab", "tab", "cmd+c", "option+left", "option+arrowleft", "cmd+0", "escape"])
     func ordinaryCombosAreAllowed(combo: String) throws {
         let parsed = try #require(PickyDeviceControlSafetyPolicy.parseCombo(combo))
         #expect(PickyDeviceControlSafetyPolicy.refusalReason(forCombo: parsed) == nil)
@@ -50,6 +53,14 @@ struct PickyDeviceControlPolicyTests {
             #expect(PickyDeviceControlSafetyPolicy.parseCombo(combo) == nil, "\(combo)")
         }
         #expect(PickyDeviceControlSafetyPolicy.parseCombo("Cmd+Alt+S") == .init(modifiers: ["cmd", "option"], key: "s"))
+    }
+
+    @Test func aKeyIsParsedUnderTheNameTheEngineGetsSoTheDenyListAndTheDispatcherAgree() {
+        let spellings = ["enter": "return", "esc": "escape", "backspace": "delete", "arrowleft": "left", "arrowright": "right", "arrowup": "up", "arrowdown": "down"]
+        for (spelling, engine) in spellings {
+            #expect(PickyDeviceControlSafetyPolicy.parseCombo("cmd+\(spelling)")?.key == engine, "\(spelling)")
+        }
+        #expect(PickyDeviceControlSafetyPolicy.parseCombo("cmd+s")?.key == "s")
     }
 
     // MARK: Selectors
@@ -199,6 +210,10 @@ struct PickyDeviceControlPolicyTests {
         #expect(PickyDeviceControlGrading.next(forEngineCode: "select_menu_would_raise_window") == .needsTakeover)
         #expect(PickyDeviceControlGrading.next(forEngineCode: "background_unavailable") == .needsTakeover)
         #expect(PickyDeviceControlGrading.next(forEngineCode: "target_focus_unconfirmed") == .needsTakeover)
+        // Codes that mean background delivery cannot work for this window.
+        for code in ["window_not_key", "background_occluded", "would_require_activation", "same_pid_keyboard_ambiguity", "minimized_or_hidden_window"] {
+            #expect(PickyDeviceControlGrading.next(forEngineCode: code) == .needsTakeover, "\(code)")
+        }
         #expect(PickyDeviceControlGrading.next(forEngineCode: "menu_path_unavailable") == .correctRequest)
         #expect(PickyDeviceControlGrading.next(forEngineCode: "stale_element_token") == .observeBeforeRetry)
         #expect(PickyDeviceControlGrading.next(forEngineCode: nil) == .observeBeforeRetry)
@@ -303,7 +318,7 @@ struct PickyDeviceControlPolicyTests {
         )
         #expect(plan.arguments == [
             "serve", "--embedded", "--socket", "/Users/me/Library/Application Support/Picky/cua/cua.sock",
-            "--no-overlay", "--no-permissions-gate", "--host-bundle-id", "com.example.picky",
+            "--no-overlay", "--no-permissions-gate", "--host-bundle-id", "com.example.picky", "--parent-liveness-stdio",
         ])
         #expect(plan.environment["CUA_DRIVER_EMBEDDED"] == "1")
         #expect(plan.environment["DO_NOT_TRACK"] == "1")
@@ -335,16 +350,102 @@ struct PickyDeviceControlPolicyTests {
         #expect(PickyCuaDriverLocator.locate(environment: [:], bundle: .main) == nil)
     }
 
+    // MARK: Menu window refusal
+
+    @Test func theEngineNamesTheKeyWindowOnlyWhenFocusedAndMainAgree() {
+        func refusal(_ context: String) -> PickyCuaToolResult {
+            let reason = "invoke_menu: requested window 7 is not the confirmed document menu context (\(context)); no menu action was dispatched"
+            return PickyCuaToolResult(isError: true, text: "Background input refused (window_not_key): \(reason)", structured: [
+                "code": .string("window_not_key"), "reason": .string(reason),
+            ])
+        }
+        #expect(PickyCuaEngineParsing.menuKeyWindowID(from: refusal("focused=Some(8), main=Some(8)")) == 8)
+        #expect(PickyCuaEngineParsing.menuKeyWindowID(from: refusal("focused=Some(8), main=Some(9)")) == nil)
+        #expect(PickyCuaEngineParsing.menuKeyWindowID(from: refusal("focused=None, main=Some(8)")) == nil)
+        #expect(PickyCuaEngineParsing.menuKeyWindowID(from: refusal("focused=Some(8), main=None")) == nil)
+        #expect(PickyCuaEngineParsing.menuKeyWindowID(from: PickyCuaToolResult(isError: true, text: "nope", structured: [:])) == nil)
+    }
+
+    // MARK: Engine connection
+
+    /// A Unix socket server that answers one connection: reads the request line, then sends `reply` (if any) and closes.
+    final class OneShotSocketServer: @unchecked Sendable {
+        let path = "/tmp/pk-\(UUID().uuidString.prefix(8)).sock"
+        private var listener: Int32 = -1
+
+        init(reply: Data?) throws {
+            listener = socket(AF_UNIX, SOCK_STREAM, 0)
+            var address = sockaddr_un()
+            address.sun_family = sa_family_t(AF_UNIX)
+            withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(path.utf8) + [0]) }
+            let bound = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+            }
+            guard bound == 0, listen(listener, 1) == 0 else { throw POSIXError(.EADDRINUSE) }
+            let descriptor = listener
+            DispatchQueue.global().async {
+                let client = accept(descriptor, nil, nil)
+                guard client >= 0 else { return }
+                var byte: UInt8 = 0
+                while read(client, &byte, 1) == 1, byte != 0x0A {}
+                if let reply { _ = reply.withUnsafeBytes { write(client, $0.baseAddress, $0.count) } }
+                close(client)
+            }
+        }
+
+        deinit {
+            close(listener)
+            unlink(path)
+        }
+    }
+
+    @Test func aMissingSocketIsReportedAsNotConnectedSoTheCallMayBeRepeated() async {
+        let client = PickyCuaDriverClient(socketPath: "/tmp/pk-missing-\(UUID().uuidString.prefix(8)).sock")
+        do {
+            _ = try await client.call("list_apps", arguments: [:], timeout: 2)
+            Issue.record("expected a connection failure")
+        } catch let error as PickyCuaDriverError {
+            guard case .connectFailed = error else { Issue.record("expected connectFailed, got \(error)"); return }
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+    }
+
+    @Test func aConnectionThatBreaksAfterTheRequestWasWrittenIsNeverReportedAsNotConnected() async throws {
+        let server = try OneShotSocketServer(reply: nil)
+        do {
+            _ = try await PickyCuaDriverClient(socketPath: server.path).call("click", arguments: [:], timeout: 2)
+            Issue.record("expected a connection failure")
+        } catch let error as PickyCuaDriverError {
+            // The engine had the request and may have acted: the process must not replay it.
+            guard case .connectionFailed = error else { Issue.record("expected connectionFailed, got \(error)"); return }
+        }
+    }
+
+    @Test func onlyTheFirstLineOfAReplyIsDecoded() async throws {
+        let line = #"{"ok":true,"result":{"content":[{"type":"text","text":"hi"}],"structuredContent":{"effect":"confirmed"}}}"#
+        let server = try OneShotSocketServer(reply: Data((line + "\n" + "trailing junk that is not json\n").utf8))
+        let result = try await PickyCuaDriverClient(socketPath: server.path).call("list_apps", arguments: [:], timeout: 2)
+        #expect(result.text == "hi" && result.effect == "confirmed")
+    }
+
     // MARK: Intervention
 
     @Test func interventionIgnoresOtherAppsAndOwnActivationsAndStopsOnTargetActivityOrClicks() {
         typealias P = PickyDeviceControlInterventionPolicy
-        let watch = P.Watch(pids: [100], frames: [CGRect(x: 0, y: 0, width: 200, height: 100)], activationsSuppressed: false)
+        let watch = P.Watch(pids: [100, 200], frames: [CGRect(x: 0, y: 0, width: 200, height: 100)])
         #expect(P.interruption(for: .appActivated(pid: 100), watch: watch) == .userActivatedTarget)
         #expect(P.interruption(for: .appActivated(pid: 999), watch: watch) == nil)
+        // Launching app 100 brings it forward by itself; that is not the user, but app 200 coming forward is.
         var suppressed = watch
-        suppressed.activationsSuppressed = true
+        suppressed.suppressedPIDs = [100]
         #expect(P.interruption(for: .appActivated(pid: 100), watch: suppressed) == nil)
+        #expect(P.interruption(for: .appActivated(pid: 200), watch: suppressed) == .userActivatedTarget)
+        // An app still starting is known by bundle id only.
+        var starting = watch
+        starting.suppressedBundleIDs = ["com.example.new"]
+        #expect(P.interruption(for: .appActivated(pid: 100, bundleID: "com.example.new"), watch: starting) == nil)
+        #expect(P.interruption(for: .appActivated(pid: 200, bundleID: "com.example.other"), watch: starting) == .userActivatedTarget)
         #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 10, y: 10)), watch: watch) == .userInteractedWithTarget)
         #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 500, y: 500)), watch: watch) == nil)
         #expect(P.interruption(for: .keyDown(frontmostPID: 100), watch: watch) == .userInteractedWithTarget)

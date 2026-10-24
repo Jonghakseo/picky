@@ -43,14 +43,14 @@ describe("device control command handlers", () => {
 
     expect(requests).toEqual([{
       version: 1,
-      caller: { surface: "cli", origin: "external", label: "Pi 터미널" },
+      caller: { surface: "cli", origin: "external" },
       steps,
       limits: { maxDurationMs: 60_000 },
     }]);
     expect(sent).toEqual([{ type: "deviceControlResult", commandId: "cmd-1", result: done }]);
   });
 
-  it("names a validated session as a desktop caller with its title, falling back to the terminal label", async () => {
+  it("names a validated session as a desktop caller with its title, sending no label for an untitled one", async () => {
     const titled = harness({ titles: { "pickle-1": "Release notes" } });
     await titled.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps, limits: { maxDurationMs: 90_000 } }, callerContext }));
     expect(titled.requests[0]).toMatchObject({
@@ -60,7 +60,7 @@ describe("device control command handlers", () => {
 
     const untitled = harness();
     await untitled.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext }));
-    expect(untitled.requests[0]?.caller).toMatchObject({ origin: "desktop", sessionId: "pickle-1", label: "Pi 터미널" });
+    expect(untitled.requests[0]?.caller).toEqual({ surface: "cli", origin: "desktop", sessionId: "pickle-1" });
   });
 
   it("ignores a caller the client sends inside the request", async () => {
@@ -69,7 +69,7 @@ describe("device control command handlers", () => {
 
     await handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps, caller: forged, version: 1 } }));
 
-    expect(requests[0]?.caller).toEqual({ surface: "cli", origin: "external", label: "Pi 터미널" });
+    expect(requests[0]?.caller).toEqual({ surface: "cli", origin: "external" });
     expect(Object.keys(requests[0] ?? {}).sort()).toEqual(["caller", "limits", "steps", "version"]);
   });
 

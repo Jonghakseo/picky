@@ -57,6 +57,9 @@ struct PickyCuaToolResult: Equatable {
 
 enum PickyCuaDriverError: Error, Equatable, LocalizedError {
     case engineUnavailable(String)
+    /// Nothing reached the engine: the socket is missing or refused the connection. Safe to repeat.
+    case connectFailed(String)
+    /// The connection broke after the request may have been written. The engine may have acted.
     case connectionFailed(String)
     case timedOut(tool: String)
     case malformedReply(String)
@@ -65,7 +68,8 @@ enum PickyCuaDriverError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .engineUnavailable(let detail): "The device control engine is unavailable: \(detail)"
-        case .connectionFailed(let detail): "Could not reach the device control engine: \(detail)"
+        case .connectFailed(let detail): "Could not reach the device control engine: \(detail)"
+        case .connectionFailed(let detail): "Lost the connection to the device control engine: \(detail)"
         case .timedOut(let tool): "The device control engine did not answer \(tool) in time."
         case .malformedReply(let detail): "The device control engine sent an unreadable reply: \(detail)"
         case .engineError(let detail): "The device control engine reported an error: \(detail)"
@@ -132,14 +136,16 @@ struct PickyCuaDriverClient: Sendable {
 
     /// True when something accepts connections on the socket. Used to wait for the daemon.
     nonisolated static func canConnect(path: String) -> Bool {
-        guard let descriptor = try? connect(path: path, timeout: 1) else { return false }
+        guard let descriptor = try? connect(path: path) else { return false }
         close(descriptor)
         return true
     }
 
-    nonisolated private static func connect(path: String, timeout: TimeInterval) throws -> Int32 {
+    /// Opens the connection. A local socket answers at once, so there is no connect timeout; every
+    /// failure here is `connectFailed`, because no request has been written yet.
+    nonisolated private static func connect(path: String) throws -> Int32 {
         let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard descriptor >= 0 else { throw PickyCuaDriverError.connectionFailed("socket() failed: errno \(errno)") }
+        guard descriptor >= 0 else { throw PickyCuaDriverError.connectFailed("socket() failed: errno \(errno)") }
         var noSigPipe: Int32 = 1
         setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
         var address = sockaddr_un()
@@ -147,7 +153,7 @@ struct PickyCuaDriverClient: Sendable {
         let capacity = MemoryLayout.size(ofValue: address.sun_path)
         guard path.utf8.count < capacity else {
             close(descriptor)
-            throw PickyCuaDriverError.connectionFailed("socket path is longer than \(capacity - 1) bytes")
+            throw PickyCuaDriverError.connectFailed("socket path is longer than \(capacity - 1) bytes")
         }
         withUnsafeMutableBytes(of: &address.sun_path) { buffer in
             buffer.copyBytes(from: Array(path.utf8) + [0])
@@ -160,7 +166,7 @@ struct PickyCuaDriverClient: Sendable {
         guard connected == 0 else {
             let code = errno
             close(descriptor)
-            throw PickyCuaDriverError.connectionFailed("connect() failed: errno \(code)")
+            throw PickyCuaDriverError.connectFailed("connect() failed: errno \(code)")
         }
         return descriptor
     }
@@ -171,7 +177,7 @@ struct PickyCuaDriverClient: Sendable {
     }
 
     nonisolated private static func roundTrip(path: String, request: Data, timeout: TimeInterval, tool: String) throws -> Data {
-        let descriptor = try connect(path: path, timeout: timeout)
+        let descriptor = try connect(path: path)
         defer { close(descriptor) }
         setTimeout(descriptor, SO_SNDTIMEO, seconds: min(timeout, 10))
         setTimeout(descriptor, SO_RCVTIMEO, seconds: timeout)
@@ -201,8 +207,12 @@ struct PickyCuaDriverClient: Sendable {
                     : PickyCuaDriverError.connectionFailed("read failed: errno \(errno)")
             }
             if count == 0 { break }
+            // One reply is one line: stop at the first newline and ignore anything after it.
+            if let newline = chunk[0..<count].firstIndex(of: 0x0A) {
+                reply.append(contentsOf: chunk[0..<newline])
+                break
+            }
             reply.append(contentsOf: chunk[0..<count])
-            if reply.last == 0x0A { break }
         }
         guard !reply.isEmpty else { throw PickyCuaDriverError.connectionFailed("the engine closed the connection without a reply") }
         return reply

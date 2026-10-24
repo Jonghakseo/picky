@@ -286,4 +286,20 @@ struct PickyGuideSessionTests {
         #expect(display != PickyGuideFollowUpComposer.instruction(for: completion))
         #expect(PickyGuideModeCoordinator.followUpSubmissionEnabled)
     }
+
+    /// The follow-up turn the app raises after a step carries a `displayTranscript`; it is not the user's goal.
+    @Test func aGuideFollowUpTurnDoesNotReplaceTheRememberedGoal() {
+        let coordinator = PickyGuideModeCoordinator()
+        func packet(_ transcript: String, display: String? = nil) -> PickyContextPacket {
+            PickyContextPacket(
+                id: UUID().uuidString, source: "text", capturedAt: t0, transcript: transcript, selectedText: nil, cwd: nil,
+                activeApp: nil, activeWindow: nil, browser: nil, screenshots: [], warnings: [], displayTranscript: display
+            )
+        }
+        coordinator.noteMainContext(packet("메일 보내기"))
+        coordinator.noteMainContext(packet("Guided step 1 done: the user clicked \"새 메일\".", display: "안내 1단계 완료"))
+        #expect(coordinator.session.goalProvider() == "메일 보내기")
+        coordinator.noteMainContext(packet("파일 정리"))
+        #expect(coordinator.session.goalProvider() == "파일 정리")
+    }
 }

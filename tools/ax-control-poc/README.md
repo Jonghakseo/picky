@@ -14,6 +14,8 @@ swiftc -O tools/ax-control-poc/fixture-app.swift -o /tmp/axpoc/fixture
 - `fixture <fixture.html 절대 경로>`: 스스로 활성화하지 않는 테스트 앱. 네이티브 창과 WKWebView 창을 띄우고 상태가 바뀔 때마다 한 줄씩 출력한다.
 - `ax-act <pid> <step>...`: AX로 조작하고 단계마다 맨 앞 앱, 마우스 위치, HID 유휴 시간을 전후로 기록한다. 단계 문법은 파일 머리 주석에 있다. `role`을 `창제목일부/role`로 쓰면 창 범위를 좁힌다.
 
+`build-fixture-app.sh [출력 폴더]`는 같은 픽스처를 번들 ID `day.picky.devctl.fixture`인 `Fixture.app`으로 빌드한다(기본 `/tmp/axpoc`, 실행은 하지 않는다). `PickyDeviceControlLiveTests`가 이 번들 ID를 조작한다. LaunchServices로 열면 인자를 못 받으니 `Fixture.app/Contents/MacOS/fixture Fixture.app/Contents/Resources/fixture.html`로 직접 실행하고, 끝나면 종료한다. 창이 둘(네이티브, WKWebView)이라 창이 여러 개인 앱의 메뉴 호출 확인에도 쓴다.
+
 사용자 앱에는 `ax-snapshot`만 쓰고, `ax-act`는 픽스처나 임시 프로필 브라우저에만 쓴다.
 
 ## Cua Driver 비교 (`docs/device-control-plan.md` 2.6절)

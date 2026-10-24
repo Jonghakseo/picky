@@ -156,7 +156,8 @@ struct PickyDeviceControlCaller: Codable, Equatable, Sendable {
     var surface: Surface
     var origin: Origin
     var sessionId: String?
-    var label: String
+    /// A Pickle's title when the daemon knows it. External callers send none; the app words them itself.
+    var label: String?
 }
 
 struct PickyDeviceControlLimits: Codable, Equatable, Sendable {
@@ -259,5 +260,27 @@ struct PickyDeviceControlRunResult: Codable, Equatable, Sendable {
 
     func jsonValue() throws -> JSONValue {
         try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(self))
+    }
+}
+
+extension PickyDeviceControlRunResult {
+    /// The reply to the daemon must always carry a result: its CLI caller waits on it. If this result
+    /// cannot be encoded, a refused one that says so goes out instead of an empty reply.
+    func replyValue(encode: (PickyDeviceControlRunResult) throws -> JSONValue = { try $0.jsonValue() }) -> JSONValue {
+        if let encoded = try? encode(self) { return encoded }
+        var refused = PickyDeviceControlRunResult.refused(
+            next: .appUnavailable,
+            detail: "Picky could not report the result of this device control run. Check the app before trying again."
+        )
+        // The run may have acted before its result failed to encode, so a repeat is not known to be safe.
+        refused.steps[0].retrySafe = false
+        return (try? refused.jsonValue()) ?? .object([
+            "status": .string("refused"),
+            "steps": .array([.object([
+                "index": .number(0), "op": .string("run"), "dispatched": .bool(false), "effect": .string("refused"),
+                "evidence": .string("request_refused"), "retrySafe": .bool(false), "next": .string("app_unavailable"),
+                "elapsedMs": .number(0),
+            ])]),
+        ])
     }
 }

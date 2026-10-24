@@ -79,7 +79,11 @@ export const DeviceControlCallerSchema = z.object({
   /** `remote` is reserved: 0 to 2 cannot tell a remote turn apart yet. */
   origin: z.enum(["desktop", "remote", "external"]),
   sessionId: nonEmpty.optional(),
-  label: nonEmpty,
+  /**
+   * A Pickle session's title, as the daemon knows it. Never free text from a client: external callers
+   * carry none, and the app words them (and marks a title as a Pickle's) in its approval panel.
+   */
+  label: nonEmpty.optional(),
 });
 export type DeviceControlCaller = z.infer<typeof DeviceControlCallerSchema>;
 

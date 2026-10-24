@@ -173,6 +173,23 @@ enum PickyCuaEngineParsing {
         )
     }
 
+    static let windowNotKeyCode = "window_not_key"
+
+    /// `invoke_menu` acts on the app's menu for its key window only. When it refuses another window
+    /// it says which windows hold focus: `(focused=Some(8), main=Some(8))`. This is that window id,
+    /// but only when the app agrees with itself; with no such window there is nothing to retry with.
+    static func menuKeyWindowID(from result: PickyCuaToolResult) -> Int? {
+        let reason = result.string("reason") ?? result.text
+        guard let pattern = try? NSRegularExpression(pattern: #"focused=(?:None|Some\((\d+)\)), main=(?:None|Some\((\d+)\))"#),
+              let match = pattern.firstMatch(in: reason, range: NSRange(reason.startIndex..., in: reason)) else { return nil }
+        func id(_ group: Int) -> Int? {
+            guard let range = Range(match.range(at: group), in: reason) else { return nil }
+            return Int(reason[range])
+        }
+        guard let focused = id(1), let main = id(2), focused == main else { return nil }
+        return focused
+    }
+
     /// Snapshot ids in refs follow the contract's `s` plus eight hex digits; browser snapshots reuse the page number.
     static func browserSnapshotID(number: Int) -> String {
         "s" + String(format: "%08x", number)

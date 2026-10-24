@@ -32,14 +32,6 @@ export interface MainAgentCoordinatorDependencies {
 }
 
 /**
- * Owner of the always-on Picky main agent: runtime handle lifecycle (prewarm,
- * resume, interrupt, reset), turn generation and interrupted-turn suppression,
- * streamed reply assembly with duplicate quick-reply guards, idle compaction
- * with input buffering, live activity/extension UI state, and Pickle
- * completion delivery into the main conversation. SessionSupervisor delegates
- * every main-agent operation here and keeps only Pickle session ownership.
- */
-/**
  * The text stored as the user's line in the main conversation. An app-originated turn such as a
  * guide follow-up sends the model a long instruction in `transcript` and a short `displayTranscript`
  * for people to read; ordinary turns show what the user said.
@@ -48,6 +40,14 @@ function userBubbleText(context: { transcript?: string; displayTranscript?: stri
   return context.displayTranscript?.trim() || context.transcript?.trim();
 }
 
+/**
+ * Owner of the always-on Picky main agent: runtime handle lifecycle (prewarm,
+ * resume, interrupt, reset), turn generation and interrupted-turn suppression,
+ * streamed reply assembly with duplicate quick-reply guards, idle compaction
+ * with input buffering, live activity/extension UI state, and Pickle
+ * completion delivery into the main conversation. SessionSupervisor delegates
+ * every main-agent operation here and keeps only Pickle session ownership.
+ */
 export class MainAgentCoordinator {
   private disabledBuiltinTools: Set<string> = new Set();
   // Mirrors Picky's TTS setting for main-agent runtimes.

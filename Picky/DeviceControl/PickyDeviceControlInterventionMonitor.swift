@@ -19,6 +19,8 @@ final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening
 
     private var watch = PickyDeviceControlInterventionPolicy.Watch()
     private var suppressedUntil: Date = .distantPast
+    private var suppressedPID: Int?
+    private var suppressedBundleID: String?
     private var globalMonitor: Any?
     private var activationObserver: NSObjectProtocol?
 
@@ -26,14 +28,19 @@ final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening
         end()
         interruption = nil
         watch = PickyDeviceControlInterventionPolicy.Watch()
+        suppressedUntil = .distantPast
+        suppressedPID = nil
+        suppressedBundleID = nil
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] notification in
-            let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let pid = app?.processIdentifier
+            let bundleID = app?.bundleIdentifier
             MainActor.assumeIsolated {
                 guard let pid else { return }
-                self?.handle(.appActivated(pid: Int(pid)))
+                self?.handle(.appActivated(pid: Int(pid), bundleID: bundleID))
             }
         }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
@@ -61,14 +68,19 @@ final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening
         watch.frames = frames
     }
 
-    func suppressActivations(for seconds: TimeInterval) {
+    func suppressActivations(for seconds: TimeInterval, pid: Int?, bundleID: String?) {
         suppressedUntil = Date().addingTimeInterval(seconds)
+        suppressedPID = pid
+        suppressedBundleID = bundleID
     }
 
     private func handle(_ event: PickyDeviceControlInterventionPolicy.Event) {
         guard interruption == nil else { return }
         var current = watch
-        current.activationsSuppressed = Date() < suppressedUntil
+        if Date() < suppressedUntil {
+            current.suppressedPIDs = suppressedPID.map { [$0] } ?? []
+            current.suppressedBundleIDs = suppressedBundleID.map { [$0] } ?? []
+        }
         // Picky's own windows (the approval panel) are never the target, so clicks there do not count:
         // their frames are not in `watch.frames`.
         interruption = PickyDeviceControlInterventionPolicy.interruption(for: event, watch: current)

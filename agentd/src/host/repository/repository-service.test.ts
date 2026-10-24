@@ -93,6 +93,8 @@ async function fingerprints(runner: RepositoryProcessRunner, cwd: string): Promi
 }
 
 describe("fingerprints", () => {
+  // Every query kind runs twice against real git, and the diffs read several hundred files. During a release's test:ci at
+  // load average 60 it took 6.2 s, past the 5 s default, so it gets a budget sized for a busy machine.
   it("are equal for two reads of an unchanged repository with several hundred untracked files", async () => {
     const workspace = workspaceFor({
       steps: [
@@ -115,7 +117,7 @@ describe("fingerprints", () => {
     // Not an artifact of every answer being an error: the working-tree diff lists all 301 untracked files.
     const diff = await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" } });
     expect("files" in diff ? diff.files.length : 0).toBe(302);
-  });
+  }, 30_000);
 
   it("change when the repository changes", async () => {
     const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base" }] });

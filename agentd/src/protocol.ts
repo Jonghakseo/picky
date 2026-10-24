@@ -106,6 +106,9 @@ export const PickyContextPacketSchema = z.object({
   source: z.enum(["voice", "text", "voice-follow-up", "text-follow-up", "system", "cli"]),
   capturedAt: isoTimestamp,
   transcript: z.string().optional(),
+  // Short line shown as the user's bubble in place of `transcript` (e.g. a guide follow-up whose
+  // model-facing instruction should not appear in the conversation). The prompt keeps `transcript`.
+  displayTranscript: z.string().max(200).optional(),
   selectedText: z.string().optional(),
   cwd: z.string().optional(),
   activeApp: z

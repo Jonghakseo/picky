@@ -246,6 +246,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var remoteAccessController: PickyRemoteAccessController?
     private lazy var remoteDictationTranscriber = PickyRemoteDictationTranscriber()
     private lazy var remoteMainAgentAdapter = PickyRemoteMainAgentAdapter(companion: companionManager)
+    /// Device control (docs/device-control-design.md 8.5): the embedded Cua engine starts on the first request.
+    private lazy var deviceControlCoordinator = PickyDeviceControlCoordinator(
+        activity: companionManager.mainActivity,
+        questionPanel: { [weak self] in self?.companionManager.mainQuestionPanelManager }
+    )
     /// Bounded, redacted `picky-debug` trace buffer. Always on: it records
     /// metadata about ordinary keyboard/voice input too, not just injected
     /// debug commands.
@@ -409,6 +414,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         wireExternalEntryProvider(on: hudAgentClientRouter)
         wirePushToTalkControlHandler(on: hudAgentClientRouter)
         wirePickySettingsControlHandler(on: hudAgentClientRouter)
+        hudAgentClientRouter.deviceControlHandler = { [weak self] event in
+            guard let self else { return .refused(next: .appUnavailable, detail: "Picky is shutting down.") }
+            return await self.deviceControlCoordinator.handle(event)
+        }
         wireCoreSettingsMirror(on: hudAgentClientRouter)
         wireDebugControl(on: hudAgentClientRouter)
         // Wire the appearance store and shared settings store into singletons that live
@@ -881,6 +890,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         secureSurfaceWindowCoordinator.stop()
         companionManager.stop()
         remoteAccessController?.stopForAppTermination()
+        deviceControlCoordinator.stopForTermination()
         hudOverlayManager.stop()
         // Stopping the Host is what stops the children; see the update relaunch hook above.
         daemonLauncher.stopAndWaitForExit()

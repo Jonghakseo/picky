@@ -45703,6 +45703,193 @@
           }
         }
       }
+    },
+    "guide.followUp.displayTranscript": {
+      "comment": "Conversation line shown as the user's message after they finish a guided step. %lld is the step number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide step %lld done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내 %lld단계 완료"
+          }
+        }
+      }
+    },
+    "deviceControl.approval.title": {
+      "comment": "Approval panel title when something asks Picky to operate other apps. %1$@ is who asked (a Pickle name or 'Pi terminal'), %2$@ the apps, comma separated.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ asked to operate %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에서 %2$@ 조작을 요청했어요"
+          }
+        }
+      }
+    },
+    "deviceControl.approval.titleAnonymous": {
+      "comment": "Approval panel title when the apps are not known yet. %@ is who asked.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ asked to operate apps"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 앱 조작을 요청했어요"
+          }
+        }
+      }
+    },
+    "deviceControl.approval.description": {
+      "comment": "Approval panel description: how the operation runs.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky operates the app in the background and does not bring it to the front."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky는 앱을 앞으로 가져오지 않고 백그라운드에서 조작해요."
+          }
+        }
+      }
+    },
+    "deviceControl.approval.allow": {
+      "comment": "Approval panel option: allow this run once.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow once"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번만 허용"
+          }
+        }
+      }
+    },
+    "deviceControl.approval.deny": {
+      "comment": "Approval panel option: refuse this run.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "거절"
+          }
+        }
+      }
+    },
+    "deviceControl.confirm.title": {
+      "comment": "Panel title for a step that waits for the user's go-ahead.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue with this step?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 단계를 진행할까요?"
+          }
+        }
+      }
+    },
+    "deviceControl.confirm.continue": {
+      "comment": "Option: let the paused step run.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진행"
+          }
+        }
+      }
+    },
+    "deviceControl.confirm.cancel": {
+      "comment": "Option: stop the paused step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소"
+          }
+        }
+      }
+    },
+    "deviceControl.activity.operating": {
+      "comment": "Cursor activity chip while Picky operates another app. %@ is the app name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operating %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 조작 중"
+          }
+        }
+      }
+    },
+    "deviceControl.activity.operatingGeneric": {
+      "comment": "Cursor activity chip while Picky operates apps and the app is not known yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operating apps"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 조작 중"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

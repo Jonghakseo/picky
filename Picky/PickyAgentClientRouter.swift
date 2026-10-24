@@ -164,6 +164,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// remain in the app composition root.
     var pickySettingsControlHandler: ((PickySettingsRequest) async throws -> JSONValue)?
 
+    /// Runs a device control request in the app's executor (`Picky/DeviceControl/`). Nil during boot: the request ends as refused.
+    var deviceControlHandler: ((PickyDeviceControlRequestedEvent) async -> PickyDeviceControlRunResult)?
+
     /// `picky-debug` transport. Request completion and trace publication are debug-owned.
     private(set) lazy var debugChannel = PickyDebugRouterChannel.primaryConnection(of: self)
 
@@ -513,6 +516,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                             await self?.handlePickySettingsRequest(request)
                         }
                         continue
+                    case .deviceControlRequested(let event):
+                        Task { @MainActor [weak self] in await self?.handleDeviceControlRequest(event) }
+                        continue
                     case .debugAppRequested(let request):
                         Task { @MainActor [weak self] in await self?.debugChannel.handle(request) }
                         continue
@@ -545,7 +551,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     func registerAppCapabilities(on client: PickyAgentClient) async {
         let ownerKey = Self.connectionKey
         // `debugControl` carries `picky-debug` app actions and trace publication.
-        var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl"]
+        var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl"]
         if supportsSessionProjectionV2 {
             capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks; `repository` lets it answer git questions
         }
@@ -613,6 +619,12 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                 errorMessage: error.localizedDescription
             ), on: primaryClient)
         }
+    }
+
+    private func handleDeviceControlRequest(_ event: PickyDeviceControlRequestedEvent) async {
+        let result = await deviceControlHandler?(event) ?? .refused(next: .appUnavailable, detail: "Picky is still starting. Try again in a moment.")
+        let reply = PickyCommandEnvelope(type: .completeDeviceControl, requestId: event.requestId, result: try? result.jsonValue())
+        try? await sendAfterCapabilityRegistration(reply, on: primaryClient)
     }
 
     private func handlePickySettingsRequest(_ request: PickySettingsRequest) async {

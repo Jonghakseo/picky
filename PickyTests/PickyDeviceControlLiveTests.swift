@@ -1,0 +1,196 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Picky
+
+/// Live smoke against a real Cua Driver binary. Skipped unless `PICKY_LIVE_CUA_DRIVER` names one
+/// (pass it as `TEST_RUNNER_PICKY_LIVE_CUA_DRIVER=...` to xcodebuild). It acts only on the PoC
+/// fixture app (tools/ax-control-poc/fixture-app.swift built as a bundle with the identifier
+/// `day.picky.devctl.fixture`), never on the user's apps. Results go to `PICKY_LIVE_RESULTS`.
+/// Talks to a Cua daemon somebody else started (one that holds the Accessibility grant the test host lacks).
+private final class ExternalDaemonEngine: PickyCuaDriverCalling {
+    let client: PickyCuaDriverClient
+    init(socketPath: String) { client = PickyCuaDriverClient(socketPath: socketPath) }
+    func call(_ tool: String, arguments: [String: JSONValue], timeout: TimeInterval) async throws -> PickyCuaToolResult {
+        try await client.call(tool, arguments: arguments, timeout: timeout)
+    }
+}
+
+@MainActor
+struct PickyDeviceControlLiveTests {
+    private static let environment = ProcessInfo.processInfo.environment
+    private static let driverPath = environment["PICKY_LIVE_CUA_DRIVER"]
+    private static let socketPath = environment["PICKY_LIVE_CUA_SOCKET"]
+
+    private func request(_ steps: [PickyDeviceControlStep]) -> PickyDeviceControlRequest {
+        PickyDeviceControlRequest(
+            version: 1, caller: .init(surface: .cli, origin: .desktop, sessionId: "live-smoke", label: "Live smoke"),
+            steps: steps, limits: .init(maxDurationMs: 60_000)
+        )
+    }
+
+    /// The engine process the app owns: it starts on demand, writes the privacy config, opens no
+    /// internet sockets, and leaves nothing behind. Embedded Cua reports the host's TCC grants, so
+    /// this check does not need (and a test host does not have) Accessibility.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.driverPath != nil))
+    func theEngineProcessStartsOnDemandAndStopsClean() async throws {
+        let driver = try #require(Self.driverPath)
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent("picky-live-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: support) }
+        let process = PickyCuaDriverProcess(locate: { URL(fileURLWithPath: driver) }, supportRoot: support, hostBundleID: "com.example.picky.livetest", idleTimeout: 60)
+        #expect(!process.isRunning)
+        var report: [String: Any] = [:]
+
+        let permissions = try await process.call("check_permissions", arguments: [:], timeout: 20)
+        report["checkPermissions"] = permissions.structured.mapValues(\.foundationObject)
+        let pid = try #require(process.processIdentifier)
+        let socket = try #require(process.socketPath)
+        report["driverPID"] = Int(pid)
+        report["socket"] = socket
+        report["telemetryConfig"] = (try? String(contentsOf: support.appendingPathComponent("cua/config.json"), encoding: .utf8)) ?? "missing"
+        let lsof = Process()
+        lsof.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        lsof.arguments = ["-a", "-n", "-P", "-p", String(pid), "-i"]
+        let pipe = Pipe()
+        lsof.standardOutput = pipe
+        lsof.standardError = FileHandle.nullDevice
+        try lsof.run()
+        lsof.waitUntilExit()
+        report["lsofInternet"] = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let environmentDump = Process()
+        environmentDump.executableURL = URL(fileURLWithPath: "/bin/ps")
+        environmentDump.arguments = ["-E", "-ww", "-p", String(pid)]
+        let envPipe = Pipe()
+        environmentDump.standardOutput = envPipe
+        try environmentDump.run()
+        environmentDump.waitUntilExit()
+        let psText = String(decoding: envPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        report["childEnvironmentHasPrivacySwitches"] = ["DO_NOT_TRACK=1", "CUA_DRIVER_RS_TELEMETRY_ENABLED=false", "CUA_DRIVER_RS_UPDATE_CHECK=false", "CUA_DRIVER_EMBEDDED=1"].allSatisfy(psText.contains)
+
+        process.stop()
+        try await Task.sleep(for: .milliseconds(500))
+        report["runningAfterStop"] = process.isRunning
+        report["socketExistsAfterStop"] = FileManager.default.fileExists(atPath: socket)
+        try writeReport(report, suffix: "-process")
+        #expect(report["lsofInternet"] as? String == "")
+        #expect(!process.isRunning && !FileManager.default.fileExists(atPath: socket))
+        #expect(report["childEnvironmentHasPrivacySwitches"] as? Bool == true)
+    }
+
+    /// The executor against a real daemon, acting only on the fixture app.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil))
+    func operatesTheFixtureAppInTheBackgroundThroughARealDaemon() async throws {
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let fixture = "day.picky.devctl.fixture"
+        let approver = PickyDeviceControlExecutorTests.FakeApprover()
+        let presenter = PickyDeviceControlExecutorTests.FakePresenter()
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: approver, presenter: presenter, intervention: PickyDeviceControlExecutorTests.FakeIntervention(),
+            isAccessibilityTrusted: { true }, isEngineAvailable: { true }
+        )
+        var report: [String: Any] = [:]
+        let frontBefore = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+
+        // Read-only: Finder has no window here, which must end as a clear refusal; the fixture reads fine.
+        let finder = await executor.run(request([.init(op: .snapshot, app: "com.apple.finder")]))
+        report["finderSnapshot"] = try finder.jsonValue().foundationObject
+
+        let nameBox = PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: .textbox, name: "Name"))
+        let reading = await executor.run(request([
+            .init(op: .snapshot, app: fixture, window: "AXPOC Native"),
+            .init(op: .read, target: nameBox),
+            .init(op: .expect, target: .selector(.init(app: fixture, window: "AXPOC Native", role: .button, name: "Increment"))),
+        ]))
+        report["readOnly"] = try reading.jsonValue().foundationObject
+        #expect(reading.status == .completed)
+        #expect(approver.requests.isEmpty)
+
+        // Input on the fixture only.
+        let native = { (role: PickyDeviceControlRole, name: String) in
+            PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: role, name: name))
+        }
+        // The count label is not in the fixture's accessibility tree, so the final click changes state
+        // the window cannot show: by the contract that grades as suspected_noop and ends the run, last.
+        let acting = await executor.run(request([
+            .init(op: .set, target: native(.checkbox, "Agree"), checked: true),
+            .init(op: .set, target: native(.textbox, "Name"), value: "홍길동"),
+            .init(op: .set, target: native(.combobox, "Plan"), value: "Pro"),
+            .init(op: .menu, app: fixture, path: ["Fixture", "Do Thing"]),
+            .init(op: .click, target: native(.button, "Increment")),
+        ]))
+        report["input"] = try acting.jsonValue().foundationObject
+        report["approvalRequests"] = approver.requests.count
+        report["highlights"] = presenter.highlights.count
+        report["frontBefore"] = frontBefore ?? ""
+        report["frontAfter"] = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        try writeReport(report, suffix: "-executor")
+        #expect(acting.steps.prefix(3).allSatisfy { $0.effect == .confirmed && $0.evidence == .verifiedChange })
+        #expect(acting.steps.count == 5 && acting.steps[3].effect == .unverifiable)
+        #expect(approver.requests.count == 1)
+        if let logPath = Self.environment["PICKY_LIVE_FIXTURE_LOG"], let log = try? String(contentsOfFile: logPath, encoding: .utf8) {
+            let state = log.split(separator: "\n").last { $0.hasPrefix("native ") }.map(String.init) ?? ""
+            report["fixtureFinalState"] = state
+            #expect(state.contains("agree=true") && state.contains("name=홍길동") && state.contains("plan=Pro") && state.contains("menu=1") && state.contains("count=1"))
+            try writeReport(report, suffix: "-executor")
+        }
+        #expect(report["frontBefore"] as? String == report["frontAfter"] as? String)
+    }
+
+    /// The Picky browser route: `open url` launches an isolated throwaway Chromium profile, and the
+    /// page fixture is operated through CDP. The user's own Chrome is never touched.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.environment["PICKY_LIVE_BROWSER_URL"] != nil))
+    func operatesAPageInThePickyBrowserThroughARealDaemon() async throws {
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let url = try #require(Self.environment["PICKY_LIVE_BROWSER_URL"])
+        let approver = PickyDeviceControlExecutorTests.FakeApprover()
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: approver, presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(),
+            isAccessibilityTrusted: { true }, isEngineAvailable: { true }
+        )
+        let chrome = "com.google.Chrome"
+        let page = { (role: PickyDeviceControlRole, name: String) in
+            PickyDeviceControlTarget.selector(.init(app: chrome, role: role, name: name))
+        }
+        // Without an open page the browser route refuses instead of reaching for the user's own Chrome.
+        let noPage = await executor.run(request([.init(op: .snapshot, app: chrome)]))
+        #expect(noPage.steps.first?.next == .correctRequest)
+
+        let result = await executor.run(request([
+            .init(op: .open, url: url),
+            .init(op: .waitFor, target: page(.button, "Increment"), timeoutMs: 8000),
+            .init(op: .snapshot, app: chrome),
+            .init(op: .set, target: page(.checkbox, "Agree"), checked: true),
+            .init(op: .set, target: page(.combobox, "Plan"), value: "Pro"),
+            .init(op: .type, target: page(.textbox, "Email"), text: "me@picky.day", replace: true),
+            .init(op: .read, target: page(.checkbox, "Agree")),
+            .init(op: .read, target: page(.combobox, "Plan")),
+            .init(op: .read, target: page(.textbox, "Email")),
+        ]))
+        var report: [String: Any] = ["noPage": try noPage.jsonValue().foundationObject, "run": try result.jsonValue().foundationObject]
+        report["approvalRequests"] = approver.requests.count
+        try writeReport(report, suffix: "-browser")
+        #expect(result.status == .completed)
+        #expect(result.steps.suffix(3).map(\.value) == ["true", "Pro", "me@picky.day"])
+        #expect(approver.requests.count == 1)
+    }
+
+    private func writeReport(_ report: [String: Any], suffix: String) throws {
+        guard let path = Self.environment["PICKY_LIVE_RESULTS"] else { return }
+        let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: URL(fileURLWithPath: path + suffix + ".json"))
+    }
+}
+
+private extension JSONValue {
+    var foundationObject: Any {
+        switch self {
+        case .string(let value): value
+        case .number(let value): value
+        case .bool(let value): value
+        case .null: NSNull()
+        case .array(let value): value.map(\.foundationObject)
+        case .object(let value): value.mapValues(\.foundationObject)
+        }
+    }
+}

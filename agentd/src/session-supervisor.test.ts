@@ -5057,6 +5057,20 @@ describe("SessionSupervisor", () => {
     expect(appended[0]?.screenContext).toMatchObject(expected);
   });
 
+  it("shows the display transcript as the user message while the model reads the full instruction", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-display-transcript-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const instruction = "The user finished step 2 of the guide. Trust only the new screenshot and point at the next control.";
+
+    await supervisor.route({ ...context(instruction), displayTranscript: "안내 2단계 완료" });
+    await waitUntil(() => supervisor.listMainMessages().length === 1);
+
+    expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "안내 2단계 완료" });
+    expect(mainRuntime.createPrompts[0]?.text).toContain(instruction);
+    expect(mainRuntime.createPrompts[0]?.text).not.toContain("안내 2단계 완료");
+  });
+
   it("emits main tool activity with the runtime preview", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-activity-tool-"));
     const mainRuntime = new ManualRuntime();

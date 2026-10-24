@@ -1,0 +1,263 @@
+//
+//  PickyDeviceControlProtocol.swift
+//  Picky
+//
+//  Codable app-daemon device control models (docs/device-control-design.md 8.2 to 8.4).
+//  They mirror the zod schemas in agentd/src/features/device-control/schema.ts and are
+//  checked against the contract fixtures in contracts/protocol/.
+//
+
+import Foundation
+
+/// Neutral ARIA-style role names; the executor maps AX and CDP roles onto them.
+enum PickyDeviceControlRole: String, Codable, Equatable, CaseIterable, Sendable {
+    case button, textbox, checkbox, combobox, link, menuitem, heading, dialog, sheet, window
+    case statictext, radio, tab, cell, row, image, other
+}
+
+struct PickyDeviceControlSelector: Codable, Equatable, Sendable {
+    var app: String
+    var window: String?
+    var role: PickyDeviceControlRole?
+    var name: String?
+    var nameContains: String?
+    var id: String?
+    var index: Int?
+
+    init(
+        app: String,
+        window: String? = nil,
+        role: PickyDeviceControlRole? = nil,
+        name: String? = nil,
+        nameContains: String? = nil,
+        id: String? = nil,
+        index: Int? = nil
+    ) {
+        self.app = app
+        self.window = window
+        self.role = role
+        self.name = name
+        self.nameContains = nameContains
+        self.id = id
+        self.index = index
+    }
+}
+
+/// `{ ref }` names an element a snapshot printed; the other form is a selector.
+enum PickyDeviceControlTarget: Codable, Equatable, Sendable {
+    case ref(String)
+    case selector(PickyDeviceControlSelector)
+
+    private enum RefKeys: String, CodingKey { case ref }
+
+    init(from decoder: Decoder) throws {
+        let refContainer = try decoder.container(keyedBy: RefKeys.self)
+        if let ref = try refContainer.decodeIfPresent(String.self, forKey: .ref) {
+            self = .ref(ref)
+        } else {
+            self = .selector(try PickyDeviceControlSelector(from: decoder))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .ref(let ref):
+            var container = encoder.container(keyedBy: RefKeys.self)
+            try container.encode(ref, forKey: .ref)
+        case .selector(let selector):
+            try selector.encode(to: encoder)
+        }
+    }
+}
+
+enum PickyDeviceControlOp: String, Codable, Equatable, Sendable {
+    case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm
+
+    /// Operations that change something in another app. Everything else only looks.
+    var isInput: Bool {
+        switch self {
+        case .click, .set, .type, .key, .menu, .open: true
+        case .snapshot, .read, .waitFor, .expect, .confirm: false
+        }
+    }
+}
+
+enum PickyDeviceControlClickAction: String, Codable, Equatable, Sendable {
+    case press, open, confirm, showMenu = "show_menu"
+}
+
+/// One step of the IR. A flat shape keeps the wire form identical to the TypeScript union:
+/// the fields a given `op` uses are the only ones the daemon lets through.
+struct PickyDeviceControlStep: Codable, Equatable, Sendable {
+    var op: PickyDeviceControlOp
+    var app: String?
+    var window: String?
+    var query: String?
+    var max: Int?
+    var target: PickyDeviceControlTarget?
+    var gone: Bool?
+    var value: String?
+    var checked: Bool?
+    var action: PickyDeviceControlClickAction?
+    var timeoutMs: Int?
+    var optional: Bool?
+    var text: String?
+    var replace: Bool?
+    var combo: String?
+    var path: [String]?
+    var url: String?
+    var label: String?
+
+    init(
+        op: PickyDeviceControlOp,
+        app: String? = nil,
+        window: String? = nil,
+        query: String? = nil,
+        max: Int? = nil,
+        target: PickyDeviceControlTarget? = nil,
+        gone: Bool? = nil,
+        value: String? = nil,
+        checked: Bool? = nil,
+        action: PickyDeviceControlClickAction? = nil,
+        timeoutMs: Int? = nil,
+        optional: Bool? = nil,
+        text: String? = nil,
+        replace: Bool? = nil,
+        combo: String? = nil,
+        path: [String]? = nil,
+        url: String? = nil,
+        label: String? = nil
+    ) {
+        self.op = op
+        self.app = app
+        self.window = window
+        self.query = query
+        self.max = max
+        self.target = target
+        self.gone = gone
+        self.value = value
+        self.checked = checked
+        self.action = action
+        self.timeoutMs = timeoutMs
+        self.optional = optional
+        self.text = text
+        self.replace = replace
+        self.combo = combo
+        self.path = path
+        self.url = url
+        self.label = label
+    }
+}
+
+struct PickyDeviceControlCaller: Codable, Equatable, Sendable {
+    enum Surface: String, Codable, Sendable { case cli, tool }
+    enum Origin: String, Codable, Sendable { case desktop, remote, external }
+
+    var surface: Surface
+    var origin: Origin
+    var sessionId: String?
+    var label: String
+}
+
+struct PickyDeviceControlLimits: Codable, Equatable, Sendable {
+    var maxDurationMs: Int
+}
+
+/// The IR the executor receives (`deviceControlRequested.request`).
+struct PickyDeviceControlRequest: Codable, Equatable, Sendable {
+    var version: Int
+    var caller: PickyDeviceControlCaller
+    var steps: [PickyDeviceControlStep]
+    var limits: PickyDeviceControlLimits
+}
+
+/// `deviceControlRequested { requestId, request }`.
+struct PickyDeviceControlRequestedEvent: Decodable, Equatable, Sendable {
+    let requestId: String
+    let request: PickyDeviceControlRequest
+}
+
+enum PickyDeviceControlEffect: String, Codable, Equatable, Sendable {
+    case confirmed, changed, unverifiable
+    case suspectedNoop = "suspected_noop"
+    case partial, refused, observed
+}
+
+enum PickyDeviceControlEvidence: String, Codable, Equatable, Sendable {
+    case verifiedChange = "verified_change"
+    case diffChange = "diff_change"
+    case deliveryAccepted = "delivery_accepted"
+    case requestRefused = "request_refused"
+}
+
+enum PickyDeviceControlNext: String, Codable, Equatable, Sendable {
+    case none
+    case observeBeforeRetry = "observe_before_retry"
+    case correctRequest = "correct_request"
+    case needsTakeover = "needs_takeover"
+    case needsApproval = "needs_approval"
+    case needsPermission = "needs_permission"
+    case appUnavailable = "app_unavailable"
+    case engineUnavailable = "engine_unavailable"
+    case windowBusy = "window_busy"
+    case userTookOver = "user_took_over"
+    case cancelled
+    case blockedTarget = "blocked_target"
+}
+
+struct PickyDeviceControlStepResult: Codable, Equatable, Sendable {
+    var index: Int
+    var op: String
+    var dispatched: Bool
+    var effect: PickyDeviceControlEffect
+    var evidence: PickyDeviceControlEvidence?
+    var retrySafe: Bool
+    var next: PickyDeviceControlNext?
+    var elapsedMs: Int
+    var detail: String?
+    var snapshot: String?
+    var value: String?
+
+    /// Whether the run may go on after this step (design 4.5).
+    var allowsContinuing: Bool {
+        switch effect {
+        case .confirmed, .changed, .unverifiable, .observed: true
+        case .suspectedNoop, .partial, .refused: false
+        }
+    }
+}
+
+struct PickyDeviceControlRunResult: Codable, Equatable, Sendable {
+    enum Status: String, Codable, Sendable { case completed, stopped, refused }
+
+    var status: Status
+    var steps: [PickyDeviceControlStepResult]
+    var snapshotRefs: [String]?
+
+    /// A run that never started: one refused step that names why.
+    static func refused(
+        op: String = "run",
+        next: PickyDeviceControlNext,
+        detail: String,
+        elapsedMs: Int = 0
+    ) -> PickyDeviceControlRunResult {
+        PickyDeviceControlRunResult(
+            status: .refused,
+            steps: [PickyDeviceControlStepResult(
+                index: 0,
+                op: op,
+                dispatched: false,
+                effect: .refused,
+                evidence: .requestRefused,
+                retrySafe: next == .needsApproval || next == .windowBusy || next == .appUnavailable,
+                next: next,
+                elapsedMs: elapsedMs,
+                detail: detail
+            )]
+        )
+    }
+
+    func jsonValue() throws -> JSONValue {
+        try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(self))
+    }
+}

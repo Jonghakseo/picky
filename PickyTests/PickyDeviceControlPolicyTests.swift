@@ -1,0 +1,359 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Picky
+
+/// The pure rules of device control: routes, deny list, selectors, receipts, grading, and the
+/// readers for Cua Driver's answers (docs/device-control-design.md 8.5).
+@MainActor
+struct PickyDeviceControlPolicyTests {
+    // MARK: Route and deny list
+
+    @Test func chromiumBrowsersTakeTheBrowserRouteAndEverythingElseAccessibility() {
+        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.google.Chrome") == .browser)
+        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.microsoft.edgemac") == .browser)
+        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.brave.Browser") == .browser)
+        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.apple.Safari") == .accessibility)
+        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.apple.TextEdit") == .accessibility)
+    }
+
+    @Test(arguments: [
+        "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
+        "com.1password.1password", "com.bitwarden.desktop", "com.apple.systempreferences",
+        "com.apple.keychainaccess", "com.apple.SecurityAgent", "com.apple.loginwindow", "com.example.picky.dev",
+    ])
+    func blockedAppsIncludeThisBuildOfPicky(bundleID: String) {
+        #expect(PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: "com.example.picky.dev"))
+    }
+
+    @Test func ordinaryAppsAreNotBlocked() {
+        #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: "com.apple.TextEdit", pickyBundleID: "com.example.picky.dev"))
+        #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: "com.google.Chrome", pickyBundleID: nil))
+    }
+
+    @Test(arguments: [
+        "cmd+l", "ctrl+l", "cmd+1", "cmd+9", "cmd+[", "cmd+]", "cmd+option+left", "cmd+option+right", "ctrl+tab", "command+L",
+    ])
+    func addressBarAndTabSwitchingCombosAreRefused(combo: String) throws {
+        let parsed = try #require(PickyDeviceControlSafetyPolicy.parseCombo(combo))
+        #expect(PickyDeviceControlSafetyPolicy.refusalReason(forCombo: parsed) != nil)
+    }
+
+    @Test(arguments: ["enter", "cmd+s", "shift+tab", "tab", "cmd+c", "option+left", "cmd+0", "escape"])
+    func ordinaryCombosAreAllowed(combo: String) throws {
+        let parsed = try #require(PickyDeviceControlSafetyPolicy.parseCombo(combo))
+        #expect(PickyDeviceControlSafetyPolicy.refusalReason(forCombo: parsed) == nil)
+    }
+
+    @Test func malformedCombosDoNotParse() {
+        for combo in ["", "+", "cmd+", "cmd+shift", "hyper+s", "cmd++s"] {
+            #expect(PickyDeviceControlSafetyPolicy.parseCombo(combo) == nil, "\(combo)")
+        }
+        #expect(PickyDeviceControlSafetyPolicy.parseCombo("Cmd+Alt+S") == .init(modifiers: ["cmd", "option"], key: "s"))
+    }
+
+    // MARK: Selectors
+
+    private func element(_ row: Int, _ role: PickyDeviceControlRole, _ name: String?, value: String? = nil, id: String? = nil) -> PickyDeviceControlElement {
+        PickyDeviceControlElement(row: row, role: role, name: name, value: value, identifier: id)
+    }
+
+    private var sampleElements: [PickyDeviceControlElement] {
+        [
+            element(0, .window, "Untitled"),
+            element(1, .button, "Save"),
+            element(2, .button, "Save As…"),
+            element(3, .textbox, "Name", value: "draft", id: "name-field"),
+            element(4, .button, "Cancel"),
+            element(5, .button, "Cancel"),
+            element(6, .statictext, nil, value: "3 items"),
+        ]
+    }
+
+    @Test func nameMatchesExactlyWhileNameContainsIgnoresCase() {
+        let exact = PickyDeviceControlSelectorResolver.resolve(.init(app: "a", role: .button, name: "Save"), in: sampleElements)
+        #expect(exact == .match(sampleElements[1]))
+        let contains = PickyDeviceControlSelectorResolver.resolve(.init(app: "a", role: .button, nameContains: "save as"), in: sampleElements)
+        #expect(contains == .match(sampleElements[2]))
+        let notExact = PickyDeviceControlSelectorResolver.resolve(.init(app: "a", role: .button, name: "save"), in: sampleElements)
+        #expect(notExact == .none)
+    }
+
+    @Test func idSelectsTheElementWhoseIdentifierMatches() {
+        let result = PickyDeviceControlSelectorResolver.resolve(.init(app: "a", id: "name-field"), in: sampleElements)
+        #expect(result == .match(sampleElements[3]))
+    }
+
+    @Test func twoMatchesAreAmbiguousUnlessIndexChoosesOne() {
+        let selector = PickyDeviceControlSelector(app: "a", role: .button, name: "Cancel")
+        #expect(PickyDeviceControlSelectorResolver.resolve(selector, in: sampleElements) == .ambiguous([sampleElements[4], sampleElements[5]]))
+        var second = selector
+        second.index = 2
+        #expect(PickyDeviceControlSelectorResolver.resolve(second, in: sampleElements) == .match(sampleElements[5]))
+        second.index = 3
+        #expect(PickyDeviceControlSelectorResolver.resolve(second, in: sampleElements) == .indexOutOfRange(matches: 2))
+    }
+
+    @Test func noMatchAndStaticTextByItsValue() {
+        #expect(PickyDeviceControlSelectorResolver.resolve(.init(app: "a", role: .checkbox), in: sampleElements) == .none)
+        #expect(PickyDeviceControlSelectorResolver.resolve(.init(app: "a", role: .statictext, name: "3 items"), in: sampleElements) == .match(sampleElements[6]))
+    }
+
+    @Test func axAndCdpRolesMapToTheSameNeutralNames() {
+        let pairs: [(String, PickyDeviceControlRole)] = [
+            ("AXButton", .button), ("button", .button), ("AXTextField", .textbox), ("textbox", .textbox),
+            ("AXCheckBox", .checkbox), ("checkbox", .checkbox), ("AXPopUpButton", .combobox), ("combobox", .combobox),
+            ("AXLink", .link), ("link", .link), ("AXHeading", .heading), ("heading", .heading), ("AXSheet", .sheet),
+            ("AXWindow", .window), ("AXRadioButton", .radio), ("AXGroup", .other),
+        ]
+        for (native, role) in pairs {
+            #expect(PickyDeviceControlRoleMap.role(forNative: native) == role, "\(native)")
+        }
+    }
+
+    // MARK: Receipts
+
+    @Test func aRefOfTheNewestSnapshotResolvesAndOneInputEndsEveryRefOfThatWindow() {
+        var store = PickyDeviceControlReceiptStore()
+        let rows = sampleElements
+        store.issue(windowID: 7, snapshotID: "s00000001", bundleID: "com.apple.TextEdit", elements: rows)
+        #expect(store.resolve("w7:s00000001:1", latest: rows) == .valid(element: rows[1], bundleID: "com.apple.TextEdit"))
+
+        store.invalidate(windowID: 7)
+        guard case .stale = store.resolve("w7:s00000001:1", latest: rows) else {
+            Issue.record("A ref must be stale after an input in its window")
+            return
+        }
+        // A new snapshot gives new refs; the old ones stay finished.
+        store.issue(windowID: 7, snapshotID: "s00000002", bundleID: "com.apple.TextEdit", elements: rows)
+        #expect(store.resolve("w7:s00000002:1", latest: rows) == .valid(element: rows[1], bundleID: "com.apple.TextEdit"))
+        guard case .stale = store.resolve("w7:s00000001:1", latest: rows) else {
+            Issue.record("A finished ref must stay stale")
+            return
+        }
+    }
+
+    @Test func aRefFromAnEarlierSnapshotWorksWhileTheRowStillShowsTheSameElement() {
+        var store = PickyDeviceControlReceiptStore()
+        let rows = sampleElements
+        store.issue(windowID: 7, snapshotID: "s00000001", bundleID: "b", elements: rows)
+        store.issue(windowID: 7, snapshotID: "s00000002", bundleID: "b", elements: rows)
+        #expect(store.resolve("w7:s00000001:3", latest: rows) == .valid(element: rows[3], bundleID: "b"))
+
+        var changed = rows
+        changed[3] = element(3, .textbox, "Other name")
+        guard case .stale = store.resolve("w7:s00000001:3", latest: changed) else {
+            Issue.record("A row that now shows another element must be stale")
+            return
+        }
+    }
+
+    @Test func refsThatNoSnapshotPrintedAreUnknown() {
+        var store = PickyDeviceControlReceiptStore()
+        store.issue(windowID: 7, snapshotID: "s00000001", bundleID: "b", elements: sampleElements)
+        #expect(store.resolve("w7:s00000001:99", latest: sampleElements) == .unknown)
+        #expect(store.resolve("w8:s00000001:1", latest: sampleElements) == .unknown)
+        #expect(store.resolve("not-a-ref", latest: sampleElements) == .unknown)
+        #expect(PickyDeviceControlReceiptStore.parse("w123:s0000002a:4") == .init(windowID: 123, snapshotID: "s0000002a", row: 4))
+        #expect(PickyDeviceControlReceiptStore.parse("e4") == nil)
+    }
+
+    // MARK: Grading
+
+    @Test func gradingTurnsTheEngineVerdictAndTheRereadIntoTheContractFields() {
+        typealias G = PickyDeviceControlGrading
+        // Confirmed stays confirmed; only a value write may be repeated.
+        #expect(G.grade(op: .set, engine: .confirmed, diff: .unchanged) == .init(effect: .confirmed, evidence: .verifiedChange, retrySafe: true, next: PickyDeviceControlNext.none))
+        #expect(G.grade(op: .click, engine: .confirmed, diff: .changed).retrySafe == false)
+        // Unverifiable plus a visible change is `changed`.
+        #expect(G.grade(op: .click, engine: .unverifiable, diff: .changed) == .init(effect: .changed, evidence: .diffChange, retrySafe: false, next: PickyDeviceControlNext.none))
+        // Unverifiable and nothing changed: the click probably did nothing.
+        #expect(G.grade(op: .click, engine: .unverifiable, diff: .unchanged) == .init(effect: .suspectedNoop, evidence: .deliveryAccepted, retrySafe: false, next: .observeBeforeRetry))
+        // A key or menu command often acts outside the window, so no change is not a failure.
+        #expect(G.grade(op: .key, engine: .unverifiable, diff: .unchanged).effect == .unverifiable)
+        #expect(G.grade(op: .menu, engine: .unverifiable, diff: .unchanged).effect == .unverifiable)
+        // Could not compare: say so, keep going.
+        #expect(G.grade(op: .click, engine: .unverifiable, diff: .unavailable).effect == .unverifiable)
+        // The engine's own refusal and partial result are never softened.
+        #expect(G.grade(op: .click, engine: .refused, diff: .changed).effect == .refused)
+        #expect(G.grade(op: .type, engine: .partial, diff: .changed) == .init(effect: .partial, evidence: .deliveryAccepted, retrySafe: false, next: .observeBeforeRetry))
+        // A replace type is a write, so repeating it is safe.
+        #expect(G.grade(op: .type, replace: true, engine: .unverifiable, diff: .unchanged).retrySafe == true)
+        #expect(G.grade(op: .type, replace: false, engine: .unverifiable, diff: .unchanged).retrySafe == false)
+    }
+
+    @Test func diffCountsValueNameAndStateChangesButIgnoresFramesAndRowOrder() {
+        let a = PickyDeviceControlElement(row: 1, role: .button, name: "Go", frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let b = PickyDeviceControlElement(row: 2, role: .textbox, name: "Name", value: "x")
+        var moved = a
+        moved.frame = CGRect(x: 50, y: 50, width: 10, height: 10)
+        #expect(PickyDeviceControlGrading.diff(before: [a, b], after: [b, moved], truncated: false) == .unchanged)
+        var typed = b
+        typed.value = "xy"
+        #expect(PickyDeviceControlGrading.diff(before: [a, b], after: [a, typed], truncated: false) == .changed)
+        #expect(PickyDeviceControlGrading.diff(before: [a], after: [a, b], truncated: false) == .changed)
+        #expect(PickyDeviceControlGrading.diff(before: [a], after: [a], truncated: true) == .unavailable)
+    }
+
+    @Test func engineCodesDecideTheNextAction() {
+        #expect(PickyDeviceControlGrading.next(forEngineCode: "select_menu_would_raise_window") == .needsTakeover)
+        #expect(PickyDeviceControlGrading.next(forEngineCode: "background_unavailable") == .needsTakeover)
+        #expect(PickyDeviceControlGrading.next(forEngineCode: "target_focus_unconfirmed") == .needsTakeover)
+        #expect(PickyDeviceControlGrading.next(forEngineCode: "menu_path_unavailable") == .correctRequest)
+        #expect(PickyDeviceControlGrading.next(forEngineCode: "stale_element_token") == .observeBeforeRetry)
+        #expect(PickyDeviceControlGrading.next(forEngineCode: nil) == .observeBeforeRetry)
+    }
+
+    // MARK: Snapshot text
+
+    @Test func snapshotTextPrintsFullRefsAndSkipsMenuBarAndUnlabeledGroups() {
+        let rows = [
+            PickyDeviceControlElement(row: 0, nativeRole: "AXWindow", role: .window, name: "Fixture"),
+            PickyDeviceControlElement(row: 1, nativeRole: "AXButton", role: .button, name: "Increment", actions: ["AXPress"]),
+            PickyDeviceControlElement(row: 2, nativeRole: "AXCheckBox", role: .checkbox, name: "Agree", isChecked: true),
+            PickyDeviceControlElement(row: 3, nativeRole: "AXGroup", role: .other),
+            PickyDeviceControlElement(row: 4, nativeRole: "AXMenuBarItem", role: .other, name: "File"),
+            PickyDeviceControlElement(row: 5, nativeRole: "AXTextField", role: .textbox, name: "Name", value: "Ada", isEnabled: false),
+        ]
+        let text = PickyDeviceControlSnapshotRenderer.render(windowID: 9, snapshotID: "s00000003", title: "Fixture", elements: rows, query: nil, max: nil, truncated: false)
+        #expect(text.contains("w9:s00000003:1 button \"Increment\""))
+        #expect(text.contains("w9:s00000003:2 checkbox \"Agree\" [checked]"))
+        #expect(text.contains("w9:s00000003:5 textbox \"Name\" value=\"Ada\" [disabled]"))
+        #expect(!text.contains("File"))
+        #expect(!text.contains(":3 "))
+        let filtered = PickyDeviceControlSnapshotRenderer.render(windowID: 9, snapshotID: "s00000003", title: nil, elements: rows, query: "agree", max: nil, truncated: false)
+        #expect(filtered.contains("Agree") && !filtered.contains("Increment"))
+    }
+
+    // MARK: Engine answers measured in docs/device-control-plan.md 2.6
+
+    private func result(_ json: String) throws -> PickyCuaToolResult {
+        try PickyCuaDriverClient.decodeReply(Data(json.utf8))
+    }
+
+    @Test func readsAxWindowStateElementsAsMeasuredOnTheFixtureApp() throws {
+        let reply = try result("""
+        {"ok":true,"result":{"content":[{"type":"text","text":"window_id=99789 pid=22291 elements=4 snapshot_id=s00000001"}],
+        "structuredContent":{"snapshot_id":"s00000001","window_title":"AXPOC Native","truncated":false,"elements":[
+          {"element_index":0,"role":"AXWindow","label":"AXPOC Native","frame":{"x":40,"y":809,"w":360,"h":228},"actions":["AXRaise"]},
+          {"element_index":1,"role":"AXButton","label":"Increment","enabled":true,"frame":{"x":51,"y":872,"w":83,"h":22},"actions":["AXPress"]},
+          {"element_index":3,"role":"AXCheckBox","label":"Agree","value":"0","selected":false,"enabled":true,"actions":["AXPress"]},
+          {"element_index":6,"role":"AXMenuBar","actions":["AXCancel"]}]}}}
+        """)
+        let state = try #require(PickyCuaEngineParsing.windowState(from: reply))
+        #expect(state.snapshotID == "s00000001")
+        #expect(state.elements.map(\.row) == [0, 1, 3, 6])
+        #expect(state.elements[1].role == .button && state.elements[1].name == "Increment")
+        #expect(state.elements[1].frame == CGRect(x: 51, y: 872, width: 83, height: 22))
+        #expect(state.elements[2].role == .checkbox && state.elements[2].isChecked == false && state.elements[2].value == nil)
+        #expect(state.elements[3].role == .other)
+    }
+
+    @Test func readsBrowserStateRefsIntoOneRowSpace() throws {
+        let reply = try result("""
+        {"ok":true,"result":{"content":[],"structuredContent":{"status":"ok","page":{"title":"AXPOC","url":"http://127.0.0.1/f.html"},
+        "snapshot":{"id":"p3","complete":true},
+        "refs":[{"ref":"p3:0","role":"button","name":"Increment","actions":["click"],"states":{"focusable":true}},
+                {"ref":"p3:2","role":"checkbox","name":"Agree","actions":["click"],"states":{"checked":"false"}},
+                {"ref":"p3:3","role":"combobox","name":"Plan","value":"Free","actions":["click"],"states":{}}],
+        "content_refs":[{"ref":"p3:8","role":"heading","name":"AX PoC fixture","actions":[],"states":{}}]}}}
+        """)
+        let state = try #require(PickyCuaEngineParsing.browserState(from: reply))
+        #expect(state.snapshotNumber == 3)
+        #expect(state.elements.map(\.row) == [0, 2, 3, 8])
+        #expect(state.elements[1].isChecked == false)
+        #expect(state.elements[2].value == "Free" && state.elements[2].role == .combobox)
+        #expect(state.elements[3].role == .heading)
+        #expect(PickyCuaEngineParsing.browserSnapshotID(number: 3) == "s00000003")
+        #expect(PickyDeviceControlReceiptStore.parse("w1:\(PickyCuaEngineParsing.browserSnapshotID(number: 3)):2") != nil)
+    }
+
+    @Test func toolRefusalsExposeTheirCodeAndMessage() throws {
+        let refused = try result("""
+        {"ok":true,"result":{"content":[{"type":"text","text":"x"}],"isError":true,"structuredContent":{"status":"refused",
+        "refusal":{"code":"stale_element_token","message":"element_token is stale"}}}}
+        """)
+        #expect(refused.isError && refused.code == "stale_element_token" && refused.message == "element_token is stale")
+        let plain = try result(#"{"ok":true,"result":{"content":[],"isError":true,"structuredContent":{"code":"window_id_not_found"}}}"#)
+        #expect(plain.code == "window_id_not_found")
+        #expect(throws: PickyCuaDriverError.engineError("boom")) { try PickyCuaDriverClient.decodeReply(Data(#"{"ok":false,"error":"boom"}"#.utf8)) }
+        #expect(throws: (any Error).self) { try PickyCuaDriverClient.decodeReply(Data("nope".utf8)) }
+    }
+
+    @Test func windowPickerUsesTheTitleFilterOrTheFrontmostVisibleWindow() {
+        let windows = [
+            PickyCuaWindowInfo(windowID: 1, pid: 5, title: "AXPOC Native", bounds: nil, isOnScreen: true, layer: 0, zIndex: 359),
+            PickyCuaWindowInfo(windowID: 2, pid: 5, title: "AXPOC Web", bounds: nil, isOnScreen: true, layer: 0, zIndex: 14),
+            PickyCuaWindowInfo(windowID: 3, pid: 5, title: "Hidden", bounds: nil, isOnScreen: false, layer: 0, zIndex: 1),
+        ]
+        #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: nil) == .one(windows[1]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "native") == .one(windows[0]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "3") == .one(windows[2]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "AXPOC") == .ambiguous([windows[0], windows[1]]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "nope") == .none)
+    }
+
+    // MARK: Launch plan and locator
+
+    @Test func launchPlanPinsTheArgumentsAndPrivacyEnvironmentOfTheDesign() {
+        let root = URL(fileURLWithPath: "/Users/me/Library/Application Support/Picky")
+        let plan = PickyCuaDriverLaunchPlan(
+            executableURL: URL(fileURLWithPath: "/opt/cua-driver"), supportRoot: root, hostBundleID: "com.example.picky",
+            baseEnvironment: ["PATH": "/usr/bin", "DO_NOT_TRACK": "0"], userID: 501
+        )
+        #expect(plan.arguments == [
+            "serve", "--embedded", "--socket", "/Users/me/Library/Application Support/Picky/cua/cua.sock",
+            "--no-overlay", "--no-permissions-gate", "--host-bundle-id", "com.example.picky",
+        ])
+        #expect(plan.environment["CUA_DRIVER_EMBEDDED"] == "1")
+        #expect(plan.environment["DO_NOT_TRACK"] == "1")
+        #expect(plan.environment["CUA_DRIVER_RS_TELEMETRY_ENABLED"] == "false")
+        #expect(plan.environment["CUA_DRIVER_RS_UPDATE_CHECK"] == "false")
+        #expect(plan.environment["CUA_DRIVER_TELEMETRY_HOME"] == "/Users/me/Library/Application Support/Picky/cua")
+        #expect(plan.environment["PATH"] == "/usr/bin")
+        #expect(String(decoding: PickyCuaDriverLaunchPlan.telemetryConfig, as: UTF8.self).contains("\"telemetry_enabled\":false"))
+    }
+
+    @Test func aSocketPathOverTheUnixLimitFallsBackToTmp() {
+        let long = URL(fileURLWithPath: "/" + String(repeating: "a", count: 120))
+        #expect(PickyCuaDriverLaunchPlan.socketPath(in: long, userID: 501) == "/tmp/picky-cua-501.sock")
+        #expect(PickyCuaDriverLaunchPlan.socketPath(in: URL(fileURLWithPath: "/tmp/p/cua"), userID: 501) == "/tmp/p/cua/cua.sock")
+    }
+
+    @Test func locatorPrefersTheEnvironmentPathThenTheBundledHelperAndNothingElse() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("picky-locator-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let helper = dir.appendingPathComponent("Fake.app/Contents/Helpers/cua-driver")
+        try FileManager.default.createDirectory(at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: helper)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+        let bundle = try #require(Bundle(url: dir.appendingPathComponent("Fake.app")) ?? Bundle(path: dir.appendingPathComponent("Fake.app").path))
+
+        #expect(PickyCuaDriverLocator.locate(environment: [:], bundle: bundle)?.path.hasSuffix("Fake.app/Contents/Helpers/cua-driver") == true)
+        #expect(PickyCuaDriverLocator.locate(environment: [PickyCuaDriverLocator.environmentKey: helper.path], bundle: .main) == helper)
+        #expect(PickyCuaDriverLocator.locate(environment: [PickyCuaDriverLocator.environmentKey: "/nonexistent/cua-driver"], bundle: bundle) == nil)
+        #expect(PickyCuaDriverLocator.locate(environment: [:], bundle: .main) == nil)
+    }
+
+    // MARK: Intervention
+
+    @Test func interventionIgnoresOtherAppsAndOwnActivationsAndStopsOnTargetActivityOrClicks() {
+        typealias P = PickyDeviceControlInterventionPolicy
+        let watch = P.Watch(pids: [100], frames: [CGRect(x: 0, y: 0, width: 200, height: 100)], activationsSuppressed: false)
+        #expect(P.interruption(for: .appActivated(pid: 100), watch: watch) == .userActivatedTarget)
+        #expect(P.interruption(for: .appActivated(pid: 999), watch: watch) == nil)
+        var suppressed = watch
+        suppressed.activationsSuppressed = true
+        #expect(P.interruption(for: .appActivated(pid: 100), watch: suppressed) == nil)
+        #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 10, y: 10)), watch: watch) == .userInteractedWithTarget)
+        #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 500, y: 500)), watch: watch) == nil)
+        #expect(P.interruption(for: .keyDown(frontmostPID: 100), watch: watch) == .userInteractedWithTarget)
+        #expect(P.interruption(for: .keyDown(frontmostPID: 7), watch: watch) == nil)
+        #expect(P.interruption(for: .keyDown(frontmostPID: nil), watch: watch) == nil)
+    }
+
+    @Test func globalFramesMapToAppKitWindowCoordinates() {
+        let rect = PickyDeviceControlPresenter.appKitRect(forGlobalFrame: CGRect(x: 40, y: 100, width: 80, height: 20), primaryScreenHeight: 900)
+        #expect(rect == CGRect(x: 40, y: 780, width: 80, height: 20))
+    }
+}

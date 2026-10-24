@@ -18,6 +18,9 @@ final class PickyMainAgentActivityStore: ObservableObject {
 
     @Published private(set) var liveActivities: [PickyMainActivity] = []
     @Published private(set) var pendingQuestion: PickyExtensionUiRequest?
+    /// A device control run in progress. Separate from `liveActivities`: it belongs to no main turn
+    /// (a Pickle can start one), so it must not keep the main cancel pill alive or clear with a turn.
+    @Published private(set) var deviceControl: PickyDeviceControlActivity?
 
     private var clearTask: Task<Void, Never>?
 
@@ -66,6 +69,11 @@ final class PickyMainAgentActivityStore: ObservableObject {
         clearTask = nil
         liveActivities = []
         onLiveTurnPresenceChanged?()
+    }
+
+    func setDeviceControl(_ activity: PickyDeviceControlActivity?) {
+        guard deviceControl != activity else { return }
+        deviceControl = activity
     }
 
     func setPendingQuestion(_ request: PickyExtensionUiRequest?) {

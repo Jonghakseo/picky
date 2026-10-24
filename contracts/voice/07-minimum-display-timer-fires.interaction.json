@@ -1,0 +1,189 @@
+{
+  "name": "07-minimum-display-timer-fires",
+  "description": "A timer that matches nothing is ignored, before a turn and while a reply is spoken. The matching timer, fired while the reply is still speaking, changes nothing users see; the speech ending afterwards then ends the turn at once. A finish for another utterance is ignored.",
+  "machine": "interaction",
+  "steps": [
+    {
+      "at": 0,
+      "id": "30000000-0000-0000-0000-000000000020",
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000009"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "idle",
+        "ignored": true,
+        "effects": []
+      }
+    },
+    {
+      "at": 1,
+      "id": "30000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      }
+    },
+    {
+      "at": 2.2,
+      "id": "30000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 2.8,
+      "id": "30000000-0000-0000-0000-000000000003",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "transcriptFinal": {
+          "text": "설정 열어줘",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 3.0,
+      "id": "30000000-0000-0000-0000-000000000004",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceContextCaptured": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "transcript": "설정 열어줘",
+          "context": {
+            "id": "ctx-1",
+            "source": "voice",
+            "capturedAt": "2027-01-15T08:00:02Z",
+            "transcript": "설정 열어줘",
+            "cwd": "/tmp/project"
+          }
+        }
+      }
+    },
+    {
+      "at": 3.3,
+      "id": "30000000-0000-0000-0000-000000000005",
+      "event": {
+        "agentSubmissionAccepted": {
+          "contextID": "ctx-1",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 5.0,
+      "id": "10000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000001",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "설정을 열었어요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 5.1,
+      "id": "30000000-0000-0000-0000-000000000021",
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000009",
+          "speechID": "20000000-0000-0000-0000-000000000001",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "설정을 열었어요",
+        "bubble": "설정을 열었어요",
+        "overlay": [
+          "speakingResponse"
+        ],
+        "ignored": true,
+        "effects": []
+      }
+    },
+    {
+      "at": 5.35,
+      "id": "30000000-0000-0000-0000-000000000022",
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000001",
+          "speechID": "20000000-0000-0000-0000-000000000001",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "설정을 열었어요",
+        "bubble": "설정을 열었어요",
+        "overlay": [
+          "speakingResponse"
+        ],
+        "effects": []
+      }
+    },
+    {
+      "at": 6.0,
+      "id": "30000000-0000-0000-0000-000000000023",
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000002"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "설정을 열었어요",
+        "bubble": "설정을 열었어요",
+        "overlay": [
+          "speakingResponse"
+        ],
+        "ignored": true,
+        "effects": []
+      }
+    },
+    {
+      "at": 6.1,
+      "id": "30000000-0000-0000-0000-000000000024",
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000001"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "idle",
+        "bubble": "설정을 열었어요",
+        "effects": []
+      }
+    }
+  ]
+}

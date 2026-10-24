@@ -1,0 +1,118 @@
+{
+  "name": "08-press-while-speaking",
+  "description": "Pressing the key while a reply is spoken is a barge-in: speech stops, the main agent is aborted, the waiting sentences are dropped, and listening starts. A late stop changes nothing: neither one for an utterance that is not playing, nor one for the replaced utterance, nor one that names no utterance.",
+  "machine": "cursor",
+  "steps": [
+    {
+      "at": 0,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.2,
+      "event": {
+        "pttReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.8,
+      "event": {
+        "sttFinal": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "text": "  설정 열어줘  "
+        }
+      }
+    },
+    {
+      "at": 4.0,
+      "event": {
+        "agentReply": {
+          "text": "설정을 열었어요",
+          "shouldSpeak": true,
+          "speechID": "20000000-0000-0000-0000-000000000001",
+          "timerID": "10000000-0000-0000-0000-000000000001",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.1,
+      "event": {
+        "agentReply": {
+          "text": "그리고 하나 더 알려 드릴게요",
+          "shouldSpeak": true,
+          "speechID": "20000000-0000-0000-0000-000000000002",
+          "timerID": "10000000-0000-0000-0000-000000000002",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.15,
+      "event": {
+        "speechInterrupted": {
+          "speechID": "20000000-0000-0000-0000-000000000002"
+        }
+      },
+      "expect": {
+        "cursor": "responding",
+        "response": "설정을 열었어요",
+        "queued": [
+          "그리고 하나 더 알려 드릴게요"
+        ],
+        "effects": []
+      }
+    },
+    {
+      "at": 4.2,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000b"
+        }
+      },
+      "expect": {
+        "cursor": "listening",
+        "effects": [
+          {
+            "kind": "stopSpeech",
+            "speechID": "20000000-0000-0000-0000-000000000001"
+          },
+          {
+            "kind": "abortMainAgent"
+          },
+          {
+            "kind": "startDictation",
+            "inputID": "00000000-0000-0000-0000-00000000000b"
+          }
+        ]
+      }
+    },
+    {
+      "at": 4.25,
+      "event": {
+        "speechInterrupted": {
+          "speechID": "20000000-0000-0000-0000-000000000001"
+        }
+      },
+      "expect": {
+        "cursor": "listening",
+        "effects": []
+      }
+    },
+    {
+      "at": 4.3,
+      "event": {
+        "speechInterrupted": {}
+      },
+      "expect": {
+        "cursor": "listening",
+        "effects": []
+      }
+    }
+  ]
+}

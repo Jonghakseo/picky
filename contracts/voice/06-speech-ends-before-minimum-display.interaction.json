@@ -1,0 +1,230 @@
+{
+  "name": "06-speech-ends-before-minimum-display",
+  "description": "Speech that finishes before the 0.35 s minimum display keeps the reply on screen. The timer then ends the turn, or hands over to a reply that was waiting.",
+  "machine": "interaction",
+  "steps": [
+    {
+      "at": 0,
+      "id": "30000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      }
+    },
+    {
+      "at": 1.2,
+      "id": "30000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.8,
+      "id": "30000000-0000-0000-0000-000000000003",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "transcriptFinal": {
+          "text": "설정 열어줘",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 2.0,
+      "id": "30000000-0000-0000-0000-000000000004",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceContextCaptured": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "transcript": "설정 열어줘",
+          "context": {
+            "id": "ctx-1",
+            "source": "voice",
+            "capturedAt": "2027-01-15T08:00:02Z",
+            "transcript": "설정 열어줘",
+            "cwd": "/tmp/project"
+          }
+        }
+      }
+    },
+    {
+      "at": 2.3,
+      "id": "30000000-0000-0000-0000-000000000005",
+      "event": {
+        "agentSubmissionAccepted": {
+          "contextID": "ctx-1",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.0,
+      "id": "10000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000001",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "설정을 열었어요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.1,
+      "id": "30000000-0000-0000-0000-000000000010",
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000001"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "설정을 열었어요",
+        "bubble": "설정을 열었어요",
+        "finishPending": true,
+        "overlay": [
+          "speakingResponse"
+        ],
+        "effects": []
+      }
+    },
+    {
+      "at": 4.35,
+      "id": "30000000-0000-0000-0000-000000000011",
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000001",
+          "speechID": "20000000-0000-0000-0000-000000000001",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "idle",
+        "bubble": "설정을 열었어요",
+        "effects": []
+      }
+    },
+    {
+      "at": 6.0,
+      "id": "10000000-0000-0000-0000-000000000003",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000003",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "다시 한 번 읽어 드릴게요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 6.05,
+      "id": "10000000-0000-0000-0000-000000000004",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000004",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "마지막으로 이것도요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 6.1,
+      "id": "30000000-0000-0000-0000-000000000012",
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000003"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "다시 한 번 읽어 드릴게요",
+        "bubble": "다시 한 번 읽어 드릴게요",
+        "finishPending": true,
+        "queued": [
+          "마지막으로 이것도요"
+        ],
+        "overlay": [
+          "speakingResponse"
+        ],
+        "effects": []
+      }
+    },
+    {
+      "at": 6.35,
+      "id": "30000000-0000-0000-0000-000000000013",
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000003",
+          "speechID": "20000000-0000-0000-0000-000000000003",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "orderedEffects": true,
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "마지막으로 이것도요",
+        "bubble": "마지막으로 이것도요",
+        "overlay": [
+          "speakingResponse"
+        ],
+        "effects": [
+          {
+            "kind": "scheduleMinimumDisplay",
+            "timerID": "10000000-0000-0000-0000-000000000004",
+            "speechID": "20000000-0000-0000-0000-000000000004",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "delay": 0.35
+          },
+          {
+            "kind": "speak",
+            "speechID": "20000000-0000-0000-0000-000000000004",
+            "text": "마지막으로 이것도요",
+            "contextID": "ctx-1"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "name": "07-minimum-display-timer-fires",
+  "description": "A timer that matches nothing is ignored, before a turn and while a reply is spoken. The matching timer, fired while the reply is still speaking, changes nothing users see; the speech ending afterwards ends the turn. A finish for another utterance is ignored.",
+  "machine": "cursor",
+  "steps": [
+    {
+      "at": 0,
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000009"
+        }
+      },
+      "expect": {
+        "cursor": "idle",
+        "effects": []
+      }
+    },
+    {
+      "at": 1,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 2.2,
+      "event": {
+        "pttReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 2.8,
+      "event": {
+        "sttFinal": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "text": "  설정 열어줘  "
+        }
+      }
+    },
+    {
+      "at": 5.0,
+      "event": {
+        "agentReply": {
+          "text": "설정을 열었어요",
+          "shouldSpeak": true,
+          "speechID": "20000000-0000-0000-0000-000000000001",
+          "timerID": "10000000-0000-0000-0000-000000000001",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 5.1,
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000009"
+        }
+      },
+      "expect": {
+        "cursor": "responding",
+        "response": "설정을 열었어요",
+        "effects": []
+      }
+    },
+    {
+      "at": 5.35,
+      "event": {
+        "minimumDisplayTimerFired": {
+          "timerID": "10000000-0000-0000-0000-000000000001"
+        }
+      },
+      "expect": {
+        "cursor": "responding",
+        "response": "설정을 열었어요",
+        "effects": []
+      }
+    },
+    {
+      "at": 6.0,
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000002"
+        }
+      },
+      "expect": {
+        "cursor": "responding",
+        "response": "설정을 열었어요",
+        "effects": []
+      }
+    },
+    {
+      "at": 6.1,
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000001"
+        }
+      },
+      "expect": {
+        "cursor": "idle",
+        "effects": [
+          {
+            "kind": "scheduleTransientHide"
+          }
+        ]
+      }
+    }
+  ]
+}

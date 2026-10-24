@@ -1,0 +1,63 @@
+{
+  "name": "04-reply-arrives",
+  "description": "The agent's reply is spoken: the cursor responds, the prompt bubble gives way to the reply, the minimum display timer is armed, and the text is sent to speech, in that order.",
+  "machine": "cursor",
+  "steps": [
+    {
+      "at": 0,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.2,
+      "event": {
+        "pttReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.8,
+      "event": {
+        "sttFinal": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "text": "  설정 열어줘  "
+        }
+      }
+    },
+    {
+      "at": 4.0,
+      "event": {
+        "agentReply": {
+          "text": "설정을 열었어요",
+          "shouldSpeak": true,
+          "speechID": "20000000-0000-0000-0000-000000000001",
+          "timerID": "10000000-0000-0000-0000-000000000001",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "orderedEffects": true,
+      "expect": {
+        "cursor": "responding",
+        "response": "설정을 열었어요",
+        "effects": [
+          {
+            "kind": "scheduleMinimumDisplay",
+            "timerID": "10000000-0000-0000-0000-000000000001",
+            "speechID": "20000000-0000-0000-0000-000000000001",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "delay": 0.35
+          },
+          {
+            "kind": "speak",
+            "speechID": "20000000-0000-0000-0000-000000000001",
+            "text": "설정을 열었어요"
+          }
+        ]
+      }
+    }
+  ]
+}

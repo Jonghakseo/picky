@@ -112,36 +112,6 @@ struct PickyInteractionStateMachineTests {
         #expect(containsStopSpeech(reason: .superseded, speechID: speechA, in: transition.effects))
     }
 
-    @Test func speakingQuickReplyQueuesBehindCurrentSpeechWithoutPreemption() {
-        var initial = speakingState(
-            contextID: voiceContextID,
-            speechID: speechA,
-            timerID: timerA,
-            minimumDisplayUntil: baseDate.addingTimeInterval(0.35)
-        )
-        initial.contextOwnership[voiceContextID] = .voice(inputID: inputA)
-
-        let transition = reduce(
-            initial,
-            .quickReply(
-                contextID: voiceContextID,
-                text: "second voice reply",
-                originSource: .voice,
-                replyKind: .main,
-                sessionID: nil,
-                inputID: inputA
-            ),
-            id: timerB,
-            correlation: .init(inputID: inputA, contextID: voiceContextID, speechID: speechB, source: .agent)
-        )
-
-        #expect(transition.state.output == initial.output)
-        #expect(transition.state.queuedSpeechReplies.map(\.text) == ["second voice reply"])
-        #expect(transition.effects == [.prefetchSpeech(text: "second voice reply")])
-        #expect(!containsStopSpeech(reason: .superseded, in: transition.effects))
-        #expect(isSpeakingResponseOverlayActive(transition.state))
-    }
-
     @Test func speakingPreemptedByQuickInputTextSubmittedEmitsStopSpeechAndShowsWaiting() {
         let initial = speakingState(contextID: voiceContextID, speechID: speechA, timerID: timerA)
 
@@ -335,24 +305,6 @@ struct PickyInteractionStateMachineTests {
         #expect(!containsStopSpeech(reason: .superseded, in: transition.effects))
     }
 
-    @Test func speakingPreemptedByVoicePressedEmitsUserInterruptedStopSpeech() {
-        let initial = speakingState(contextID: voiceContextID, speechID: speechA, timerID: timerA)
-
-        let transition = reduce(
-            initial,
-            .voicePressed(targetSessionID: nil),
-            id: timerB,
-            correlation: .init(inputID: inputB, source: .voice)
-        )
-
-        #expect(transition.state.output == .idle)
-        #expect(!isSpeakingResponseOverlayActive(transition.state))
-        // voicePressed semantically encodes a *user* action, so its stop reason
-        // stays `.userInterrupted`, not `.superseded`.
-        #expect(containsStopSpeech(reason: .userInterrupted, speechID: speechA, in: transition.effects))
-        #expect(!containsStopSpeech(reason: .superseded, in: transition.effects))
-    }
-
     // MARK: - Group B: `.speechFinished` / `.speechFailed` race & staleness
     //
     // `.speechFinished` and `.speechFailed` only fire the `.speaking → .idle` cleanup
@@ -361,18 +313,6 @@ struct PickyInteractionStateMachineTests {
     // preemption cleanup, the duplicate stale events from preempted utterances
     // are silently absorbed.
 
-    @Test func speechFinishedAfterMinimumDisplayTransitionsSpeakingToIdle() {
-        // timerID == nil signals "minimum display already satisfied" — speech
-        // completion can transition straight to .idle.
-        let initial = speakingState(contextID: voiceContextID, speechID: speechA, timerID: nil)
-
-        let transition = reduce(initial, .speechFinished(speechID: speechA), id: envelopeA)
-
-        #expect(transition.state.output == .idle)
-        #expect(!isSpeakingResponseOverlayActive(transition.state))
-        #expect(transition.journalRecords.last?.kind == .stateChanged)
-    }
-
     @Test func speechFailedAfterMinimumDisplayTransitionsSpeakingToIdle() {
         let initial = speakingState(contextID: voiceContextID, speechID: speechA, timerID: nil)
 
@@ -380,27 +320,6 @@ struct PickyInteractionStateMachineTests {
 
         #expect(transition.state.output == .idle)
         #expect(!isSpeakingResponseOverlayActive(transition.state))
-    }
-
-    @Test func speechFinishedBeforeMinimumDisplaySetsFinishPendingTrue() {
-        let initial = speakingState(
-            contextID: voiceContextID,
-            speechID: speechA,
-            timerID: timerA,
-            minimumDisplayUntil: baseDate.addingTimeInterval(PickyInteractionReducer.minimumDisplayDuration)
-        )
-
-        // Fire speech completion well before the min-display window closes.
-        let transition = reduce(initial, .speechFinished(speechID: speechA), id: envelopeA, offset: 0)
-
-        guard case .speaking(_, _, _, _, _, let finishPending) = transition.state.output else {
-            Issue.record("Expected still-speaking output with finishPending=true, got \(transition.state.output)")
-            return
-        }
-        #expect(finishPending == true)
-        // overlay reason must remain so the response bubble keeps rendering
-        // until the min-display timer fires.
-        #expect(isSpeakingResponseOverlayActive(transition.state))
     }
 
     @Test func speechFailedBeforeMinimumDisplaySetsFinishPendingTrue() {
@@ -419,17 +338,6 @@ struct PickyInteractionStateMachineTests {
         }
         #expect(finishPending == true)
         #expect(isSpeakingResponseOverlayActive(transition.state))
-    }
-
-    @Test func speechFinishedWithMismatchedSpeechIDIsStaleEvenWhileSpeaking() {
-        let initial = speakingState(contextID: voiceContextID, speechID: speechA, timerID: nil)
-
-        let transition = reduce(initial, .speechFinished(speechID: speechB), id: envelopeA)
-
-        // State must be unchanged.
-        #expect(transition.state == initial)
-        #expect(transition.effects.isEmpty)
-        #expect(transition.journalRecords.last?.kind == .staleEvent)
     }
 
     @Test func speechFinishedAfterSilentReplyForAnotherRequestEndsTheSpeech() {
@@ -484,53 +392,6 @@ struct PickyInteractionStateMachineTests {
 
     // MARK: - Group C: `.minimumDisplayTimerFired` transitions
 
-    @Test func minDisplayTimerOnFinishPendingSpeakingTransitionsToIdle() {
-        let initial = speakingState(
-            contextID: voiceContextID,
-            speechID: speechA,
-            timerID: timerA,
-            minimumDisplayUntil: baseDate,
-            finishPending: true
-        )
-
-        let transition = reduce(
-            initial,
-            .minimumDisplayTimerFired(timerID: timerA, speechID: speechA, inputID: nil),
-            id: envelopeA,
-            offset: PickyInteractionReducer.minimumDisplayDuration
-        )
-
-        #expect(transition.state.output == .idle)
-        #expect(!isSpeakingResponseOverlayActive(transition.state))
-    }
-
-    @Test func minDisplayTimerOnActiveSpeakingClearsTimerKeepsSpeaking() {
-        let initial = speakingState(
-            contextID: voiceContextID,
-            speechID: speechA,
-            timerID: timerA,
-            minimumDisplayUntil: baseDate.addingTimeInterval(PickyInteractionReducer.minimumDisplayDuration),
-            finishPending: false
-        )
-
-        let transition = reduce(
-            initial,
-            .minimumDisplayTimerFired(timerID: timerA, speechID: speechA, inputID: nil),
-            id: envelopeA,
-            offset: PickyInteractionReducer.minimumDisplayDuration
-        )
-
-        guard case .speaking(_, _, _, let timerID, let until, let finishPending) = transition.state.output else {
-            Issue.record("Expected still speaking output, got \(transition.state.output)")
-            return
-        }
-        // Timer is consumed but speech keeps going; min-display is now satisfied.
-        #expect(timerID == nil)
-        #expect(until == nil)
-        #expect(finishPending == false)
-        #expect(isSpeakingResponseOverlayActive(transition.state))
-    }
-
     @Test func minDisplayTimerOnShowingTextReplyTransitionsToIdle() {
         var initial = PickyInteractionState()
         initial.output = .showingTextReply(
@@ -568,37 +429,6 @@ struct PickyInteractionStateMachineTests {
         )
 
         #expect(transition.state.output == .idle)
-    }
-
-    @Test func staleMinDisplayTimerOnSpeakingWithDifferentTimerIDIsIgnored() {
-        let initial = speakingState(
-            contextID: voiceContextID,
-            speechID: speechA,
-            timerID: timerA,
-            minimumDisplayUntil: baseDate.addingTimeInterval(PickyInteractionReducer.minimumDisplayDuration)
-        )
-
-        let transition = reduce(
-            initial,
-            .minimumDisplayTimerFired(timerID: timerB, speechID: speechA, inputID: nil),
-            id: envelopeA
-        )
-
-        #expect(transition.state == initial)
-        #expect(transition.journalRecords.last?.kind == .staleEvent)
-    }
-
-    @Test func staleMinDisplayTimerOnIdleStateIsIgnored() {
-        let initial = PickyInteractionState()
-
-        let transition = reduce(
-            initial,
-            .minimumDisplayTimerFired(timerID: timerA, speechID: nil, inputID: nil),
-            id: envelopeA
-        )
-
-        #expect(transition.state == initial)
-        #expect(transition.journalRecords.last?.kind == .staleEvent)
     }
 
     // MARK: - Group D: Realistic race scenarios drive the full event timeline

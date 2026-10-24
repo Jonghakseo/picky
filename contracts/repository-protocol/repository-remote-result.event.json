@@ -1,0 +1,9 @@
+{
+  "id": "repo-event-010",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:02.000Z",
+  "type": "repositoryRemoteResult",
+  "commandId": "repo-cmd-200",
+  "exitCode": 0,
+  "output": "To example.com:team/work.git\n   4b825dc..e3b0c44  main -> main"
+}

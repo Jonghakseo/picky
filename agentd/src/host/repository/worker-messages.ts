@@ -6,12 +6,15 @@
 // handed the previous part to the client's socket. So the text exists once, in the worker, and the main thread holds one part.
 
 import type { RepositoryQuery } from "./repository-types.js";
+import type { RepositoryRemoteAction } from "./repository-service.js";
 
 /** The answer text is cut into parts of at most this many UTF-16 code units (the plan's 512 KiB). A part never splits a surrogate pair. */
 export const ANSWER_PART_CHARS = 512 * 1024;
 
 export type ToWorkerMessage =
   | { type: "query"; id: number; cwd: string; query: RepositoryQuery; fingerprintOnly: boolean }
+  /** `git push` or `git pull`. It has no cancel: only `shutdown` ends it. */
+  | { type: "remote"; id: number; cwd: string; action: RepositoryRemoteAction }
   /** The next part of an answer the worker already built. */
   | { type: "next"; id: number }
   /** Ends the query: its git processes are ended and nothing more is sent for it. */
@@ -28,6 +31,8 @@ export interface AnswerStats {
 
 export type FromWorkerMessage =
   | { type: "part"; id: number; part: number; final: boolean; body: string; fingerprint?: string; stats?: AnswerStats }
+  /** The end of a `remote` run (`exitCode` -1: git could not run, timed out, or was ended). */
+  | { type: "remoteResult"; id: number; exitCode: number; output: string; durationMs: number }
   /** The query could not be answered at all (the service answers its own failures as documents, so this is a bug). */
   | { type: "failed"; id: number; message: string }
   /**

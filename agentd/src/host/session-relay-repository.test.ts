@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { FakeClient, FakeNetwork, FakeTopology, completionFrame, snapshotFrame, transactionFrame, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { RepositoryClientQueries, HANDOFF_BYTES } from "./repository-queries.js";
 import type { RepositoryQuery } from "./repository/repository-types.js";
-import type { AnswerPart, AnswerSink, QueryHandle, RepositoryQueryRunner } from "./repository/repository-worker-host.js";
+import type { RepositoryRemoteAction } from "./repository/repository-service.js";
+import type { AnswerPart, AnswerSink, QueryHandle, RemoteSink, RepositoryQueryRunner } from "./repository/repository-worker-host.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 
@@ -15,9 +16,19 @@ interface StartedQuery {
   cancelled: boolean;
 }
 
+interface StartedRemote {
+  request: { cwd: string; action: RepositoryRemoteAction };
+  sink: RemoteSink;
+}
+
 /** A worker the test drives by hand: it sees the requests, and answers when the test says so. */
 class ScriptedRunner implements RepositoryQueryRunner {
   readonly started: StartedQuery[] = [];
+  readonly remotes: StartedRemote[] = [];
+
+  runRemote(request: StartedRemote["request"], sink: RemoteSink): void {
+    this.remotes.push({ request, sink });
+  }
 
   start(request: StartedQuery["request"], sink: AnswerSink): QueryHandle {
     const query: StartedQuery = { request, sink, nextCalls: 0, cancelled: false };
@@ -179,6 +190,70 @@ describe("repository queries through the relay", () => {
     expect(errorsOf(peer.client)).toMatchObject([{ code: "invalidCommand", commandId: "q1" }]);
     runner.started[0]?.sink.part(part(0, true));
     expect(resultsOf(peer.client)).toHaveLength(1);
+  });
+});
+
+const remoteCommand = (id: string, fields: object = {}) => ({ id, protocolVersion: PROTOCOL, type: "runRepositoryRemote", cwd: "/work", action: "push", ...fields });
+const remoteResultsOf = (client: FakeClient) => client.framesOfType("repositoryRemoteResult");
+
+describe("push and pull through the relay", () => {
+  it("hands the run to the worker and sends its result to the asking client only", async () => {
+    const asker = await registered();
+    const other = await registered();
+    asker.send(remoteCommand("r1", { action: "pull" }));
+    await network.quiesce();
+
+    expect(runner.remotes.map((remote) => remote.request)).toEqual([{ cwd: "/work", action: "pull" }]);
+    runner.remotes[0]?.sink.result({ exitCode: 1, output: "fatal: no remote", durationMs: 12 });
+    expect(remoteResultsOf(asker.client)).toMatchObject([{ commandId: "r1", exitCode: 1, output: "fatal: no remote" }]);
+    expect(remoteResultsOf(other.client)).toEqual([]);
+    expect(errorsOf(asker.client)).toEqual([]);
+  });
+
+  it("refuses a client without the capability and a command that is not valid, without starting anything", async () => {
+    const plain = await registered([]);
+    plain.send(remoteCommand("r1"));
+    const peer = await registered();
+    peer.send(remoteCommand("r2", { action: "fetch" }));
+    peer.send(remoteCommand("r3", { cwd: "relative" }));
+    await network.quiesce();
+    expect(errorsOf(plain.client)).toMatchObject([{ code: "repositoryNotRegistered", commandId: "r1" }]);
+    expect(errorsOf(peer.client)).toMatchObject([{ code: "invalidCommand", commandId: "r2" }, { code: "invalidCommand", commandId: "r3" }]);
+    expect(runner.remotes).toEqual([]);
+  });
+
+  it("does not stop a run when its client cancels or disconnects, and drops the result of a client that is gone", async () => {
+    const leaving = await registered();
+    const staying = await registered();
+    leaving.send(remoteCommand("r1"));
+    staying.send(remoteCommand("r1"));
+    await network.quiesce();
+    staying.send({ id: "c1", protocolVersion: PROTOCOL, type: "cancelRepositoryQuery", commandId: "r1" });
+    await network.quiesce();
+
+    leaving.close();
+    expect(runner.started).toEqual([]);
+    runner.remotes[0]?.sink.result({ exitCode: 0, output: "pushed", durationMs: 5 });
+    runner.remotes[1]?.sink.result({ exitCode: 0, output: "pushed", durationMs: 5 });
+    expect(remoteResultsOf(leaving.client)).toEqual([]);
+    expect(remoteResultsOf(staying.client)).toMatchObject([{ commandId: "r1", exitCode: 0 }]);
+  });
+
+  it("refuses an id that is already running, a query or a push, and tells the client when the worker fails the run", async () => {
+    const peer = await registered();
+    peer.send(remoteCommand("r1"));
+    peer.send(remoteCommand("r1"));
+    peer.send(queryCommand("r1"));
+    await network.quiesce();
+    expect(runner.remotes).toHaveLength(1);
+    expect(runner.started).toHaveLength(0);
+    expect(errorsOf(peer.client)).toMatchObject([{ code: "invalidCommand", commandId: "r1" }, { code: "invalidCommand", commandId: "r1" }]);
+
+    runner.remotes[0]?.sink.failed();
+    expect(errorsOf(peer.client).at(-1)).toMatchObject({ code: "repositoryUnavailable", commandId: "r1" });
+    peer.send(remoteCommand("r1"));
+    await network.quiesce();
+    expect(runner.remotes).toHaveLength(2);
   });
 });
 

@@ -418,6 +418,7 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/dock-layout-protocol.ts", "DockLayoutCommandSchema", "DockLayoutSnapshotEventSchema"],
     ["agentd/src/host/pickle-folders-protocol.ts", "PickleFoldersCommandSchema", "PickleFoldersSnapshotEventSchema"],
     ["agentd/src/host/repository-protocol.ts", "RepositoryCommandSchema", "RepositoryResultEventSchema"],
+    ["agentd/src/host/repository-protocol.ts", undefined, "RepositoryRemoteResultEventSchema"],
     ["agentd/src/host/session-removal-protocol.ts", undefined, "SessionProjectionRemovedEventSchema"],
   ]) {
     const source = read(file);

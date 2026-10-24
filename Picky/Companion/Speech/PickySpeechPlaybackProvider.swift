@@ -511,8 +511,9 @@ final class PickySystemSpeechPlaybackProvider: PickySpeechPlaybackProvider {
         }
 
         PickyLog.notice(.speech, prefix: "🔊 Picky speech —", message: "system provider preroll scheduled speechID=\(speechID) delayMs=\(Int(prerollDelay * 1000)) chars=\(trimmedUtterance.count)")
+        let delay = prerollDelay
         prerollTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(prerollDelay * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, self.activeSpeechID == speechID else { return }

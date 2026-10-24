@@ -50,7 +50,8 @@ enum PickyToolDescriptorRegistry {
             return .init(displayName: name, glyph: .memory, summary: args.string("query") ?? args.string("id"))
         case "vcc_recall", "session_recall":
             let expand = args.stringList("expand").map { $0.joined(separator: ", ") }
-            return .init(displayName: name, glyph: .memory, summary: args.string("query") ?? expand ?? args.string("mode"))
+            let summary: String? = args.string("query") ?? expand ?? args.string("mode")
+            return .init(displayName: name, glyph: .memory, summary: summary)
         case "remember", "memory_remember":
             return .init(displayName: name, glyph: .memory, summary: args.string("title") ?? args.string("content"))
         case "forget", "memory_forget":

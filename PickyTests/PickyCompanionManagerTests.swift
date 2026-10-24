@@ -1783,6 +1783,21 @@ struct PickyCompanionManagerTests {
         try await waitUntil { synthesizer.spokenStrings == ["안녕하세요"] }
     }
 
+    @Test func systemSpeechProviderDoesNotRetainItselfDuringPreroll() {
+        let synthesizer = FakeNSSpeechSynthesizer()
+        var provider: PickySystemSpeechPlaybackProvider? = PickySystemSpeechPlaybackProvider(
+            speechSynthesizer: synthesizer,
+            prerollDelay: 0.01
+        )
+        weak var releasedProvider = provider
+        defer { releasedProvider?.stopSpeaking() }
+
+        #expect(provider?.speak("Pending speech") { _ in } == true)
+        provider = nil
+
+        #expect(releasedProvider == nil)
+    }
+
     @Test func systemSpeechProviderSuppressesRealAudioDuringUnitTests() async throws {
         let provider = PickySystemSpeechPlaybackProvider(prerollDelay: 0, suppressedPlaybackDuration: 0.01)
         var finishes: [Bool] = []

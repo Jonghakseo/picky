@@ -15,3 +15,21 @@ swiftc -O tools/ax-control-poc/fixture-app.swift -o /tmp/axpoc/fixture
 - `ax-act <pid> <step>...`: AX로 조작하고 단계마다 맨 앞 앱, 마우스 위치, HID 유휴 시간을 전후로 기록한다. 단계 문법은 파일 머리 주석에 있다. `role`을 `창제목일부/role`로 쓰면 창 범위를 좁힌다.
 
 사용자 앱에는 `ax-snapshot`만 쓰고, `ax-act`는 픽스처나 임시 프로필 브라우저에만 쓴다.
+
+## Cua Driver 비교 (`docs/device-control-plan.md` 2.6절)
+
+```bash
+swiftc -O tools/ax-control-poc/observe.swift -o /tmp/cuapoc/observe
+# 릴리스 tarball을 /tmp/cuapoc에 받아 checksums.txt와 SHA-256을 대조한 뒤 압축을 푼다.
+# CuaDriver.app은 실행하지 않는다(LaunchServices 등록과 자체 권한 요청을 피한다).
+CUA_DRIVER_EMBEDDED=1 CUA_DRIVER_RS_TELEMETRY_ENABLED=false DO_NOT_TRACK=1 CUA_DRIVER_RS_UPDATE_CHECK=false \
+  <압축 해제 경로>/cua-driver serve --embedded --socket /tmp/cuapoc/cua.sock --no-overlay --no-permissions-gate &
+python3 tools/ax-control-poc/cua-compare.py --cua <cua-driver> --socket /tmp/cuapoc/cua.sock \
+  --observe /tmp/cuapoc/observe --fixture-log <fixture 로그> --fixture-pid <pid> \
+  --fixture-html "$PWD/tools/ax-control-poc/fixture.html" --hidden --chrome
+```
+
+- `observe <pid>`: 맨 앞 앱, 마우스 위치, HID 유휴 시간, 대상 앱 숨김·활성 상태를 JSON 한 줄로 출력한다.
+- `cua-compare.py`: 픽스처(네이티브, WKWebView), 숨긴 앱, `--chrome`이면 임시 프로필 Chrome까지 같은 시나리오를 돌리고, 단계마다 "실제로 적용됐는가, Cua가 뭐라고 보고했는가, 맨 앞 앱·커서가 그대로였는가, 사용자 입력이 섞였는가"를 표로 낸다.
+- Chrome 브라우저 도구(CDP) 경로는 `browser_navigate`가 `file://`을 받지 않아 픽스처를 `python3 -m http.server`로 띄워 손으로 돌렸다(2.6절 표의 마지막 열).
+- 끝나면 `end_session`, 데몬 종료, 픽스처와 HTTP 서버 종료를 확인한다. Cua는 `~/.cua-driver`와 `~/Library/{Caches,Application Support}/CuaDriver`를 남긴다.

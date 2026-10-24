@@ -1,6 +1,6 @@
 # Picky 기기 제어(AX) 계획
 
-_상태: 계획, AX PoC, 외부 사례 조사(Peekaboo 실측 포함) 완료, 제품 구현 전 · 작성일: 2026-10-21 · 갱신: 2026-10-22_
+_상태: 계획, AX PoC, 외부 사례 조사(Peekaboo 실측 포함), Cua Driver 비교 실측 완료, 제품 구현 전 · 작성일: 2026-10-21 · 갱신: 2026-10-24_
 
 에이전트가 사용자의 Mac 앱을 직접 조작하는 기능의 계획이다. 화면에 그리는 오버레이 DSL과 비슷한
 모양의 전용 DSL로 동작을 적고, 전용 도구 하나가 실행한다. 기본 원칙은 **사용자의 커서와 포커스를
@@ -24,9 +24,9 @@ _상태: 계획, AX PoC, 외부 사례 조사(Peekaboo 실측 포함) 완료, �
 | 8 | 원격(PWA) 경로에서 시작한 세션은 이 도구를 쓸 수 없다 | `AGENTS.md`의 원격 규칙: 원격 동작은 데스크톱 입력·커서 표현·권한 창을 일으키지 않는다 |
 | 9 | 동의는 두 축으로 나눈다. "내 Mac을 조작해도 되나"는 턴 단위 승인(설정에서 항상 허용 가능), "내 커서를 가져가도 되나"는 결정 3의 30초 규칙이다. 관찰(SNAPSHOT, WAIT_FOR, READ)은 승인 없이 된다 | 백그라운드 AX 조작은 포커스를 뺏지 않지만 사용자 데이터는 바꾼다. Clicky와 Codex 모두 앱 조작 자체에 승인을 받는다(3.3절) |
 | 10 | 승인 전 입력 거부는 프롬프트가 아니라 앱의 실행기가 강제한다 | 모델 지시만으로는 막을 수 없다. Clicky는 드라이버 정책 파일을 다시 쓰고 데몬을 재시작해서 막는다 |
-| 11 | 브라우저 작업은 사용자의 기본 브라우저에 피키 전용 창을 새로 열어서 한다. 사용자 탭은 명시적으로 지시받았을 때만 쓴다. 주소창·탭 전환 단축키는 실행기가 거부하고, URL 이동은 전용 창 열기로 한다 | 백그라운드로 보낸 탭 전환 단축키도 사용자 눈앞의 탭을 바꾼다 |
+| 11 | 브라우저 작업은 Chromium 계열이면 Cua 브라우저 도구(CDP)로 한다. 기본은 Cua가 띄우는 격리 프로필이고(로그인 없음), 사용자의 로그인된 프로필은 명시적 승인 뒤에만 붙는다. 사용자 탭은 명시적으로 지시받았을 때만 쓴다. 주소창·탭 전환 단축키는 실행기가 거부한다 | 백그라운드로 보낸 탭 전환 단축키도 사용자 눈앞의 탭을 바꾼다. Chrome 웹 요소에 AX 클릭은 효과가 없었고 CDP 경로는 모두 적용됐다(2.6절). 로그인 프로필 연결은 Chrome 원격 디버깅을 켜는 화면 변화가 따른다 |
 | 12 | 사용자가 활동 중이라 커서를 가져갈 수 없을 때, 묻기 대신 "보여 드릴게요" 안내 모드를 고를 수 있다. 피키가 대상 위에 `TARGET`을 띄우고 사용자가 직접 누르면 다음 단계로 넘어간다 | 커서를 뺏지 않는 원칙에 가장 잘 맞는다. 화면 그리기 DSL에 붙는 기능이라 기기 제어보다 먼저 만들 수 있다 |
-| 13 | 실행 엔진의 기본안은 Cua Driver를 앱에 임베드하는 것이다. 우리 픽스처와 Chrome 실측(8절 1번)을 통과하면 확정한다. DSL, 동의·빼앗기 정책, 마스코트 연출, 승인 UX는 Picky가 소유한다 | Chromium 백그라운드 클릭, 가려진 Electron 트리, 다른 Space 창은 비공개 SPI가 필요하다. 직접 구현하면 같은 SPI를 다시 파야 한다. Clicky가 같은 임베드 방식으로 출시했다(3.3절) |
+| 13 | 실행 엔진은 Cua Driver를 앱에 임베드한다. 2026-10-24 실측(2.6절)에서 네이티브, WKWebView, Chrome(CDP) 조작이 맨 앞 앱과 커서를 건드리지 않고 적용됐다. 단 외부 전송 여부(2.6절 5번)를 확인하기 전에는 제품에 넣지 않는다. DSL, 동의·빼앗기 정책, 마스코트 연출, 승인 UX는 Picky가 소유한다 | Chromium 백그라운드 클릭, 가려진 Electron 트리, 다른 Space 창은 비공개 SPI가 필요하다. 직접 구현하면 같은 SPI를 다시 파야 한다. Clicky가 같은 임베드 방식으로 출시했다(3.3절) |
 | 14 | Cua Driver를 Picky 실행기가 감싸고, 실행기가 7절의 계약(스냅샷 영수증, 결과 봉투, 키보드 포커스 확인, 세션 권한 고정, 모호하면 거부)을 강제한다. 모델은 Cua를 직접 호출하지 않는다 | Cua는 조작 수단이고 안전 규칙의 주인은 Picky여야 한다. 이 규칙들은 Peekaboo 4.3이 가장 엄격하게 구현해 두었다(3.4절). Cua 정책 파일은 실행기 아래의 두 번째 잠금으로 쓴다 |
 | 15 | Peekaboo는 제품 의존성으로 쓰지 않고, 개발 중 실행기 결과를 교차 확인하는 기준 도구로 쓴다 | SPM 라이브러리가 `swift-tools-version: 6.2`라 Picky의 Xcode 16.3(Swift 6.1)으로 빌드할 수 없다. CLI는 Homebrew 설치와 별도 권한 승인이 필요해서 추가 설치 없는 제품 원칙과 맞지 않는다 |
 
@@ -86,6 +86,41 @@ _상태: 계획, AX PoC, 외부 사례 조사(Peekaboo 실측 포함) 완료, �
 - Electron 앱의 `AXManualAccessibility` 효과 (Slack·Discord는 플래그 없이도 웹 트리와 `AXPress`가 나왔다)
 - 스크롤 영역 밖 요소에 대한 `AXScrollToVisible`
 - 보안 입력칸(비밀번호), 시스템 설정, 권한 대화상자의 거부 동작
+
+### 2.6 Cua Driver 0.38.0 비교 실측 (2026-10-24)
+
+`cua-driver-rs-v0.38.0` darwin-arm64 릴리스를 `/tmp`에 받아(SHA-256이 릴리스 `checksums.txt`와 일치)
+`CuaDriver.app`은 실행하지 않고 CLI만 썼다. 데몬은 `serve --embedded --socket <비공개 경로> --no-overlay`로
+띄웠고 `check_permissions`가 `attribution: host`, 손쉬운 사용·화면 기록 허용을 돌려줬다. Picky 아래에서 띄운
+자식 프로세스가 Picky의 권한을 그대로 이어받는다는 뜻이다. 하네스는
+[`tools/ax-control-poc/cua-compare.py`](../tools/ax-control-poc/cua-compare.py)이고, 단계마다 픽스처 상태줄이나
+탭 제목이 실제로 바뀌었는지와 맨 앞 앱·커서를 확인했다. 측정 중 사용자가 Mac을 쓰고 있었으므로 HID 유휴 시간으로
+사용자 입력이 섞인 단계를 따로 표시했다.
+
+| 동작 | 네이티브 AppKit | WKWebView | Chrome AX 경로 | Chrome 브라우저 도구(CDP) |
+|---|---|---|---|---|
+| 버튼·div 버튼 클릭 | 적용, `unverifiable` | 적용, `unverifiable` | **적용 안 됨**(대상 못 찾음 또는 `suspected_noop`) | 적용, `unverifiable` |
+| 체크박스 클릭 | 적용 | 적용 | **`suspected_noop`** | 적용 |
+| 텍스트 `set_value` | 적용, `confirmed` | **적용 안 됨**, `unverifiable` | 적용, `unverifiable` | - |
+| 텍스트 `type_text` 한글 | 적용, `confirmed` | 적용(합성 키 이벤트) | 적용(합성 키 이벤트) | `browser_type` 적용 |
+| select | `set_value Pro` 적용 | **실패**(옵션 노출 안 됨) | `set_value` 적용, `click`은 거부(`select_menu_would_raise_window`) | `browser_select` 적용 |
+| 메뉴 경로 `invoke_menu` | 적용 | - | - | - |
+| 링크 이동 뒤 제목 대기 | - | - | 7초 안에 못 찾음 | 1.7초에 찾음(페이지 타이머 1.2초 포함) |
+| 숨긴 앱 버튼 클릭 | 2번 중 1번만 적용, 앱은 숨김 유지 | - | - | - |
+
+- 맨 앞 앱은 모든 조작 단계에서 그대로였다. 커서가 바뀐 단계는 모두 사용자 입력이 섞인 단계였다.
+- `launch_app`(새 Chrome 인스턴스)은 `self_activation_suppressed: true`를 돌려줬지만, 맨 앞 앱이 바뀌었는지는 사용자 입력과 겹쳐 판정하지 못했다. `browser_prepare`로 띄운 격리 Chrome은 `side_effects.foregrounded_window: false`를 포함한 부작용 목록을 함께 돌려줬다.
+- 시간: 창 스냅샷 80~130ms(요소 수십 개 기준), AX 조작 호출 0.4~0.75초(조작 뒤 새 창을 300ms 지켜보는 대기 포함), 합성 키 입력 0.75~1.35초, `browser_navigate` 0.17초.
+- 사용자 Chrome의 `AXEnhancedUserInterface`는 건드리지 않았다. Cua는 자기가 띄운 테스트 Chrome에만 켰다.
+
+알게 된 것:
+
+1. **WKWebView 첫 스냅샷이 비어 있다.** 픽스처를 띄운 직후 첫 `get_window_state`에는 웹 영역이 없었고 두 번째 읽기부터 나왔다. 대상이 없으면 한 번 더 읽는 규칙이 필요하다.
+2. **토큰은 세션에 묶이고, 조작 뒤에도 재사용된다.** `cua call`은 호출마다 일회용 세션이라 `session` 이름을 고정해야 이전 스냅샷 토큰이 통한다. 같은 토큰으로 두 번째 조작을 해도 거부하지 않았다. 7절 1번의 1회용 영수증은 실행기가 직접 강제해야 한다.
+3. **대상 앱이 자기를 활성 앱으로 여긴다.** 조작마다 픽스처의 `NSApp.isActive`가 `true`로 바뀌었다(창을 올리지 않고 입력 라우팅만 바꾸는 기법). 사용자의 맨 앞 앱은 그대로였다. 활성 여부에 따라 동작이 달라지는 앱에서는 부작용이 있을 수 있다.
+4. **팝업 select 중 키 입력이 샜을 가능성.** 네이티브 select를 `set_value`로 바꾸는 단계에서 픽스처 입력칸에 하네스가 넣지 않은 `ㅗ`가 들어갔다. 이 단계는 팝업 메뉴를 실제로 열었다 닫는데, 열려 있는 메뉴가 사용자의 키 입력을 가로챈 것으로 보인다. 그 순간 사용자가 `h`를 쳤는지는 확인하지 못했다. 사용자 협조를 받아 재현하기 전까지 팝업을 여는 조작은 4절의 빼앗기 규칙(최근 30초 입력 없음)을 거치게 한다.
+5. **외부 전송 여부를 확인하지 못했다.** `CUA_DRIVER_RS_TELEMETRY_ENABLED=false`로 띄웠고 `telemetry status`도 꺼짐으로 나왔지만, 데몬 시작 때 `~/.cua-driver/.installation_recorded`, `.release_installed`, `.telemetry_id`가 생겼다. 바이너리에는 `cua_driver_installation_registered`, `cua_driver_release_installed` 이벤트 이름과 `DO_NOT_TRACK`, `CUA_DRIVER_TELEMETRY_HOME` 설정이 있다. 측정 중 데몬의 열린 연결은 격리 Chrome과의 루프백뿐이었지만 이것으로 전송이 없었다고 할 수 없다. Picky는 원격 분석을 넣지 않으므로(`AGENTS.md`) 네트워크 차단·관찰 상태에서 데몬 시작부터 종료까지 외부 연결이 없음을 확인해야 임베드할 수 있다.
+6. **Cua가 남기는 파일.** `~/.cua-driver`, `~/Library/Caches/CuaDriver/BrowserProfiles`, `~/Library/Application Support/CuaDriver/BrowserProfiles`가 생겼다. 제품에서는 텔레메트리 홈과 브라우저 프로필 위치를 Picky 앱 지원 폴더 아래로 옮길 수 있는지 확인한다.
 
 ## 3. 외부 사례 조사 (2026-10-21)
 
@@ -161,6 +196,7 @@ Homebrew로 설치된 CLI를 PoC 픽스처(비활성 네이티브 창, WKWebView
 - 4절 흐름에 조작 승인과 안내 모드를 넣었다.
 - 7절에 실행기 계약을 새로 두고, 6절의 결과 형식을 그쪽으로 옮겼다.
 - 피키 마스코트는 에이전트가 찍는 스크린샷에서 빠져야 한다(5절).
+- 2.6절 실측 뒤 결정 11, 13을 고치고, 7절에 세션 이름 고정, 1회용 영수증 강제, 팝업 조작 제한, 텔레메트리 차단을 넣었다.
 
 ## 4. 동의와 빼앗기 정책
 
@@ -253,10 +289,11 @@ flowchart LR
 
    `confirmed`는 AX로 값을 다시 읽어 확인한 경우에만 쓴다. 성공 코드만 받은 쓰기는 `unverifiable`이다(2.4절 2번).
 3. **키보드 포커스 확인.** TYPE, KEY, 웹 SET_VALUE의 키 입력 경로는 대상 창이 그 앱의 키보드 포커스를 가졌을 때만 보낸다. 아니면 `refused`와 `next: needs_takeover`를 돌려준다.
-4. **UI를 띄우는 동작.** 팝업, 메뉴, 시트를 열 수 있는 동작은 같은 단계 안에서 닫히거나 항목 선택까지 끝나야 한다(SELECT, MENU). 끝내지 못하면 `AXCancel`로 닫고 `partial`로 보고한다.
+4. **UI를 띄우는 동작.** 팝업, 메뉴, 시트를 열 수 있는 동작은 같은 단계 안에서 닫히거나 항목 선택까지 끝나야 한다(SELECT, MENU). 끝내지 못하면 `AXCancel`로 닫고 `partial`로 보고한다. 웹 select는 메뉴를 열지 않는 `browser_select`를 쓰고, 네이티브 팝업을 여는 경로는 2.6절 4번이 풀릴 때까지 빼앗기 규칙을 거친다. 메뉴 막대 명령은 `invoke_menu`를 쓴다.
 5. **세션 권한 고정.** 실행기는 턴마다 `observe_only`, `background`, `takeover_allowed` 중 하나를 쥔다. 처음은 `observe_only`이고, 조작 승인(결정 9)이 `background`로, 빼앗기 흐름(4절)이 그 단계에 한해 `takeover_allowed`로 올린다. 스크립트 인자로는 올릴 수 없다. 같은 범위를 Cua 정책 파일에도 써서 실행기에 버그가 있어도 드라이버가 막게 한다.
 6. **모호하면 거부.** 대상 지정자가 둘 이상의 요소에 맞거나, 스냅샷 이후 창이 사라지거나 다른 세대의 프로세스가 됐으면 실행하지 않고 `effect: refused`, `next: correct_request` 또는 `observe_before_retry`를 돌려준다. 실행기가 비슷한 요소를 골라 추측 실행하지 않는다.
 7. **차단 목록.** 터미널, Picky 자신, 비밀번호 관리자, 시스템 인증·권한 창, Secure Input 입력칸은 조작하지 않는다(3.2절 7번). 주소창·탭 전환 단축키 거부는 결정 11을 따른다.
+8. **드라이버 실행 조건.** Cua 데몬은 Picky가 자식 프로세스로 `--embedded`, 비공개 소켓, `--no-overlay`(마스코트는 Picky가 그린다)로 띄운다. 텔레메트리와 업데이트 확인은 환경 변수(`CUA_DRIVER_RS_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK=1`, `CUA_DRIVER_RS_UPDATE_CHECK=false`)로 끄고 2.6절 5번 확인을 통과해야 한다. Picky 세션마다 고정된 Cua `session` 이름을 쓰고, 세션이 끝나면 `end_session`으로 격리 브라우저까지 정리한다.
 
 이 계약은 픽스처 기반 계약 테스트로 지킨다. 각 동작과 대상 종류(네이티브, WKWebView, Chrome, Electron)마다
 "앱 상태가 실제로 바뀌었고, 맨 앞 앱·커서·키보드 포커스는 그대로였는가"를 확인한다. Cua의 검증 방식과 같다
@@ -264,13 +301,15 @@ flowchart LR
 
 ## 8. 다음 단계
 
-1. Cua Driver를 `/Applications`에 설치하지 않고 임시 폴더에 받아, `tools/ax-control-poc`의 픽스처와 비활성 Chrome에 같은 시나리오를 돌려 2.2절, 3.4절과 비교한다. 결과로 결정 13을 확정한다.
-2. 7절 계약 테스트의 픽스처 시나리오를 `tools/ax-control-poc`에 정리한다. 엔진과 무관한 기준선이 된다.
-3. 화면 그리기 DSL에 `TARGET`/`HOVER` 안내 모드를 붙인다. 기기 제어 없이 출시할 수 있는 가장 작은 단계다.
-4. 2.5의 남은 항목을 사용자 확인을 받아 측정한다(다른 Space 앱은 사용자가 그 Space에 있을 때).
-5. 실행기를 앱 쪽 서비스로 두고 Cua Driver를 자식 프로세스로 띄운다. agentd 도구와 앱 사이 요청·결과 프로토콜은 7절 결과 봉투를 그대로 쓴다.
-6. `PickyInteractionState`에 기기 제어 상태를 추가하고 마스코트 누르기 모션을 만든다.
-7. 동의와 빼앗기 정책(조작 승인 카드, 유휴 감지, 입력 시 즉시 반환)을 붙인다. 카드 문구는 `picky-ux-writing` 스킬로 정한다.
+1. (완료, 2.6절) Cua Driver를 임시 폴더에 받아 픽스처, 숨긴 앱, 테스트 Chrome에서 비교 실측했다.
+2. 네트워크를 관찰하는 상태에서 임베드 데몬을 시작·사용·종료해 외부 연결이 없는지 확인한다(2.6절 5번). 통과해야 결정 13을 제품에 적용한다.
+3. 사용자 협조를 받아 팝업 select 중 키 입력 누출을 재현한다(2.6절 4번). 다른 Space 창과 Electron 앱(Slack, Discord) 조작도 이때 측정한다.
+4. `cua-compare.py`를 7절 계약 테스트의 기준선으로 키운다. 엔진과 무관하게 같은 시나리오를 돌린다.
+5. 화면 그리기 DSL에 `TARGET`/`HOVER` 안내 모드를 붙인다. 기기 제어 없이 출시할 수 있는 가장 작은 단계다.
+6. 2.5의 남은 항목을 사용자 확인을 받아 측정한다(다른 Space 앱은 사용자가 그 Space에 있을 때).
+7. 실행기를 앱 쪽 서비스로 두고 Cua Driver를 자식 프로세스로 띄운다. agentd 도구와 앱 사이 요청·결과 프로토콜은 7절 결과 봉투를 그대로 쓴다.
+8. `PickyInteractionState`에 기기 제어 상태를 추가하고 마스코트 누르기 모션을 만든다.
+9. 동의와 빼앗기 정책(조작 승인 카드, 유휴 감지, 입력 시 즉시 반환)을 붙인다. 카드 문구는 `picky-ux-writing` 스킬로 정한다.
 
 [cua-how]: https://cua.ai/docs/cua-driver/concepts/how-cua-driver-works
 [cua-platform]: https://cua.ai/docs/cua-driver/concepts/platform-support

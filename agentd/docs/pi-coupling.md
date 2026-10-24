@@ -679,6 +679,29 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
   기존 패치를 `patches/pi-coding-agent@1.3.0.patch`로 옮긴다(내용과 hash 동일).
 - async task 특성 테스트의 SDK 버전 가드를 `1.3.0`으로 바꾼다. 기대 동작은 그대로다.
 
+### 1.3.0 -> 1.4.0
+
+공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md).
+`pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. 제거·이름 변경된 공개 API는 없다.
+
+- compaction·branch summary가 고정 출력 상한 대신 모델 출력 한도를 쓰게 됐다(#9512, #9075).
+  Picky는 `handle.compact()`로 Pi compaction을 그대로 부르므로 수정만 상속한다.
+  `generateSummary()`의 `reserveTokens` 무시 변경은 Picky가 그 함수를 직접 부르지 않아 영향이 없다.
+- `before_provider_headers`에서 attribution 헤더가 빠진 변경은 Picky가 그 이벤트를 쓰지 않아
+  영향이 없다. `picky-fast-mode-extension.ts`는 `before_provider_request`만 쓴다.
+- 재개 세션의 extension tool 활성화 수정(#11062)과 출력 한도 잘림 뒤 tool result 정리(#11227),
+  공백 전용 tool 출력 400 수정(#8720), retry 대상 오류 추가는 upstream에서 그대로 상속한다.
+  Picky 이벤트 정규화가 읽는 필드는 바뀌지 않았다.
+- interactive mode의 동시 dialog 수정(#11166)은 TUI 경로다. Picky는 `ExtensionUIContext`를
+  `extension-ui-bridge.ts`에서 직접 구현하므로 해당하지 않는다.
+- `mcp.json` BOM 수정(#11191)은 `mcp.json`만 다룬다. `pi-global-settings-cas-storage.ts`의
+  `stripBOM`은 `settings.json`용이라 그대로 둔다.
+- lockfile 변화는 Pi 계열 패키지와 pi-tui의 CJK Markdown 수정이 가져온 `marked-cjk-friendly`뿐이다.
+- `createLocalShellOperations`는 1.4.0에서도 cwd 검사 뒤 abort를 다시 확인하지 않는다.
+  기존 패치를 `patches/pi-coding-agent@1.4.0.patch`로 옮긴다(내용 동일). Unreleased의
+  macOS bash abort 수정(#11252)은 다른 경로(process group 종료)라 다음 bump에서 다시 확인한다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.4.0`으로 바꾼다. 기대 동작은 그대로다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

@@ -580,6 +580,32 @@ struct PickyAgentAnnotationOverlayTests {
         #expect(PickyPointerMotionPolicy.bubbleDismissalDelay(reduceMotion: false) == DS.Animation.fast)
     }
 
+    /// A guide target drawn with nothing else on screen must sit on its rectangle. The ring
+    /// used to be laid out with `.offset` inside a stack that shrank to the ring and was then
+    /// centered on the screen, so it showed up far from the button it pointed at.
+    @Test func loneGuideTargetRingIsDrawnOnItsRectangle() throws {
+        let screen = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let target = PickyAgentAnnotation(
+            id: "naver",
+            shape: .target,
+            displayFrame: screen,
+            rect: CGRect(x: 40, y: 200, width: 60, height: 30),
+            label: "Naver"
+        )
+        let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+            PickyAgentAnnotationOverlayView(screenFrame: screen, annotations: [target]),
+            logicalSize: screen.size,
+            scale: 1,
+            appearance: .darkAqua
+        ))
+        // Local (top-left) frame of the target: x 40...100, y 70...100. The ring is 8 pt outside it,
+        // so its left stroke runs along x 32...34 between y 62 and 108.
+        func alpha(_ x: Int, _ y: Int) -> CGFloat { bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+        #expect(alpha(33, 85) > 0.5, "ring stroke should be drawn left of the target")
+        // Where the old layout put it: the 76x46 stack centered at (162, 127), then offset by (32, 62).
+        #expect(alpha(195, 212) < 0.05, "nothing should be drawn at the centered-and-offset position")
+    }
+
     @Test func rectLabelsAnchorAboveTheOutlineWithoutLeavingTheScreen() {
         let annotation = PickyAgentAnnotation(
             id: "save-area",

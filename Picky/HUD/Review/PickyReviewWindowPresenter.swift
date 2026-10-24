@@ -29,6 +29,8 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
     private var appearanceStore = PickyAppearanceStore()
     private var fontScaleStore = PickyAppFontScaleStore()
     private var settingsStore = PickySettingsStore()
+    /// The Host's repository answers. Without them (tests, previews) a window reads through git processes of the app.
+    private var repositoryQueries: (any PickyRepositoryQuerying)?
     private var stores: [String: PickyReviewStore] = [:]
     private var windows: [String: Record] = [:]
 
@@ -51,15 +53,28 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
     }
 
     /// Wires the live appearance and font scale. Called once at startup.
-    func configure(appearanceStore: PickyAppearanceStore, fontScaleStore: PickyAppFontScaleStore, settingsStore: PickySettingsStore) {
+    func configure(
+        appearanceStore: PickyAppearanceStore,
+        fontScaleStore: PickyAppFontScaleStore,
+        settingsStore: PickySettingsStore,
+        repositoryQueries: (any PickyRepositoryQuerying)? = nil
+    ) {
         self.appearanceStore = appearanceStore
         self.fontScaleStore = fontScaleStore
         self.settingsStore = settingsStore
+        self.repositoryQueries = repositoryQueries
+    }
+
+    /// One loader per store: it remembers the fingerprints of what that window shows.
+    private func makeLoader() -> PickyReviewLoading {
+        guard let repositoryQueries else { return PickyReviewLiveLoader() }
+        return PickyReviewHostLoader(queries: repositoryQueries, log: { message in Task { @MainActor in pickySessionLog(message) } })
     }
 
     func openReview(context: PickyReviewSessionContext, request: PickyReviewOpenRequest) {
         let store = stores[context.sessionID] ?? PickyReviewStore(
             context: context,
+            loader: makeLoader(),
             layoutPreference: .backed(by: settingsStore),
             draftPersistence: .userDefaults(),
             branchPins: .userDefaults()

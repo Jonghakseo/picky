@@ -36762,6 +36762,22 @@
         }
       }
     },
+    "hud.review.error.tooLarge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too large to load at once. Pick a smaller view, such as a single commit."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용이 너무 커서 한 번에 불러오지 못했어요. 커밋 하나처럼 더 작은 보기를 골라 보세요."
+          }
+        }
+      }
+    },
     "hud.review.notGitRepository.detail": {
       "localizations": {
         "en": {

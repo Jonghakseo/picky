@@ -268,6 +268,43 @@ describe("the primary never runs a child session", () => {
     expect(runtime.resumeCalls).toEqual([]);
   });
 
+  // The subagent list is a display mirror. Its `running` record can outlive the run (a run that outlived a resource reload,
+  // a run number reused after a runtime replacement), and the real work is in the async task records.
+  const staleRunningRecord = { runId: 7, agent: "worker", task: "Check the build", status: "running" as const, startedAt: "2026-05-01T00:00:01.000Z" };
+  const settledSubagentTask = {
+    sessionId: "x", piSessionId: "pi-1", runtimeInstanceId: "runtime-1", providerId: "subagent", providerInstanceId: "p-1",
+    taskId: "task-7", rootTaskId: "task-7", kind: "subagent", title: "worker", execution: "succeeded" as const, presence: "settled" as const,
+    registration: "spawned" as const, providerRevision: 1, controlGeneration: 1,
+    createdAt: "2026-05-01T00:00:01.000Z", updatedAt: "2026-05-01T00:00:05.000Z",
+  };
+
+  it("keeps a finished child Pickle completed when only a subagent display record still says running", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, idleTrackedAfterAStart("stale-record", {
+      subagentRuns: [staleRunningRecord],
+      asyncTasks: [{ ...settledSubagentTask, sessionId: "stale-record" }],
+    }));
+    const { supervisor } = await startPrimary(root);
+    await supervisor.drainWrites(2_000);
+
+    expect(supervisor.get("stale-record")).toMatchObject({ status: "completed", lastSummary: "The answer" });
+    expect((await readChildFile(root, "stale-record")).status).toBe("completed");
+    // The record that no longer has a run behind it stops showing a running subagent.
+    expect(supervisor.get("stale-record")?.subagentRuns?.map((run) => run.status)).toEqual(["error"]);
+  });
+
+  it("still shows blocked a child Pickle with a running subagent record and an async task still in flight", async () => {
+    const root = await tmpRoot();
+    await childWrites(root, idleTrackedAfterAStart("live-subagent", {
+      subagentRuns: [staleRunningRecord],
+      asyncTasks: [{ ...settledSubagentTask, sessionId: "live-subagent", execution: "running", presence: "active" }],
+    }));
+    const { supervisor } = await startPrimary(root);
+    await supervisor.drainWrites(2_000);
+
+    expect(supervisor.get("live-subagent")).toMatchObject({ status: "blocked", lastSummary: ASYNC_RESTART_SUMMARY });
+  });
+
   it("still runs a session that has no child home itself, in a primary no Host started", async () => {
     const root = await tmpRoot();
     await new SessionStore(root).save(makeSession({ id: "flat-1", status: "blocked" }));

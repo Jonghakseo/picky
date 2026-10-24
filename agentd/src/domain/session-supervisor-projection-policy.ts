@@ -1,6 +1,6 @@
 import { changesReleaseSafety, hasAsyncExecutionObligations, isAsyncTracked } from "./async-work-aggregate.js";
 import { summaryFromFinalAnswer } from "./session-summary.js";
-import type { PickyActivitySummary, PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState, PickyMessagePresentation } from "../protocol.js";
+import type { PickyActivitySummary, PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState, PickyMessagePresentation, PickySubagentRun } from "../protocol.js";
 import { zeroActivitySummary } from "./activity-summary.js";
 import type { MainRolloverPickleSession } from "./main-agent-policy.js";
 import { quickReplyOriginFromContextSource } from "./main-agent-policy.js";
@@ -168,14 +168,17 @@ export function buildVisibleSession(input: {
   };
 }
 
+/** No run survives a restart of the runtime that tracked it; one still recorded as running ended with it, outcome unknown. */
+function settleRunningSubagentRuns(runs: readonly PickySubagentRun[]): PickySubagentRun[] {
+  return runs.map((run) => (run.status === "running" ? { ...run, status: "error", errorClass: "interrupted" } : run));
+}
+
 export function buildInterruptedRuntimeLiveStatePatch(session: PickyAgentSession): Partial<PickyAgentSession> {
   return {
     pendingExtensionUiRequest: undefined,
     thinkingPreview: undefined,
     tools: settleActiveTools(session.tools, "Tool was interrupted by a Picky daemon restart."),
-    subagentRuns: (session.subagentRuns ?? []).map((run) => (
-      run.status === "running" ? { ...run, status: "error", errorClass: "interrupted" } : run
-    )),
+    subagentRuns: settleRunningSubagentRuns(session.subagentRuns ?? []),
     queuedSteers: [],
     queuedFollowUps: [],
     activitySummary: zeroActivitySummary(),
@@ -442,7 +445,22 @@ export function isAsyncRestartPlaceholder(session: Pick<PickyAgentSession, "stat
 function hasNoInterruptedSessionActivity(session: PickyAgentSession): boolean {
   return !session.pendingExtensionUiRequest && !(session.queuedSteers?.length || session.queuedFollowUps?.length)
     && !session.tools.some((tool) => tool.status === "running")
-    && !(session.subagentRuns ?? []).some((run) => run.status === "running");
+    && !subagentMirrorShowsRunningWork(session);
+}
+
+/**
+ * The subagent list is a display mirror of work the async task records track. A tracked session's tasks say what was in
+ * flight, so a `running` mirror record alone is not evidence of cut-off work: it can outlive its run (a number reused
+ * after a runtime replacement, a missed settle). Only a session without work records has nothing but the mirror to go by.
+ */
+function subagentMirrorShowsRunningWork(session: PickyAgentSession): boolean {
+  return !isAsyncTracked(session) && (session.subagentRuns ?? []).some((run) => run.status === "running");
+}
+
+/** A tracked session whose work records owe nothing has no live run; mirror records still `running` are stale and are settled. */
+function settleStaleSubagentRuns(session: PickyAgentSession): PickyAgentSession {
+  if (!isAsyncTracked(session) || !(session.subagentRuns ?? []).some((run) => run.status === "running")) return session;
+  return { ...session, subagentRuns: settleRunningSubagentRuns(session.subagentRuns ?? []) };
 }
 
 function hasNoAsyncReentryObligations(session: PickyAgentSession): boolean {
@@ -516,8 +534,8 @@ function owesAsyncWork(session: PickyAgentSession): boolean {
 export function recoverHeldChildSession(persisted: PickyAgentSession): PickyAgentSession {
   if (!isAsyncTracked(persisted) || hasQuiescentReleasedAsyncOwner(persisted)) return persisted;
   if (wasInterruptedMidTurn(persisted) || owesAsyncWork(persisted)) return recoverAsyncSession(persisted);
-  if (!isAsyncRestartPlaceholder(persisted)) return persisted;
-  return { ...persisted, status: persisted.finalAnswer ? "completed" : "waiting_for_input",
+  if (!isAsyncRestartPlaceholder(persisted)) return settleStaleSubagentRuns(persisted);
+  return { ...settleStaleSubagentRuns(persisted), status: persisted.finalAnswer ? "completed" : "waiting_for_input",
     lastSummary: persisted.finalAnswer ? summaryFromFinalAnswer(persisted.finalAnswer) : "Ready for instructions" };
 }
 
@@ -529,7 +547,7 @@ export function recoverAsyncSession(persisted: PickyAgentSession): PickyAgentSes
     ? session.status === "blocked" && session.lastSummary && session.lastSummary !== ASYNC_RESTART_SUMMARY ? session.lastSummary : ASYNC_RESTART_SUMMARY
     : session.status !== "blocked" ? session.lastSummary
       : session.finalAnswer ? summaryFromFinalAnswer(session.finalAnswer) : "Ready for instructions";
-  return { ...session, status: idleStatus ?? "blocked", lastSummary,
+  return { ...(idleStatus === undefined ? session : settleStaleSubagentRuns(session)), status: idleStatus ?? "blocked", lastSummary,
     asyncTasks: session.asyncTasks?.map((task) => hasAsyncExecutionObligations([task]) && task.presence !== "unknown" ? { ...task, presence: "unknown", execution: "interrupted" } : task),
     completionTickets: session.completionTickets?.map((ticket) => ["handled", "suppressed"].includes(ticket.state) ? ticket : { ...ticket, state: "unknown" }),
     asyncControl: session.asyncControl ? { ...session.asyncControl, admissionState: "closed", releasePrepared: undefined,

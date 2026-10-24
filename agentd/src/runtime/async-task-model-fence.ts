@@ -7,9 +7,11 @@ import type { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { RuntimeAsyncTaskEvent } from "./async-task-types.js";
 
 type RequestObservation = { generation: number; deliveries: AsyncCompletionDelivery[]; invalid: boolean };
+/** A Picky-authorized prompt, valid only until that prompt's run ends. */
+type PromptGrant = { generation: number; active: boolean };
 /** Uses only public context hooks and agent.streamFunction, before the provider is called. */
 export class AsyncTaskModelFence {
-  private authorization = new AsyncLocalStorage<number>();
+  private authorization = new AsyncLocalStorage<PromptGrant>();
   private observation?: RequestObservation;
   private session?: AgentSession;
   private originalStream?: AgentSession["agent"]["streamFunction"];
@@ -33,9 +35,14 @@ export class AsyncTaskModelFence {
         // transaction must finish before this hook validates the delivered identity.
         await bridge.drain();
         const generation = bridge.generation;
-        const authorized = this.authorization.getStore() === generation;
+        // Async context outlives the prompt: a timer an extension armed during an authorized run
+        // (e.g. delayed prompts re-armed by a reload) still carries its grant. Once that run has
+        // ended, the grant must not mark the extension's later prompt stale.
+        const grant = this.authorization.getStore();
+        const liveGrant = grant?.active ? grant : undefined;
+        const authorized = liveGrant?.generation === generation;
         const deliveries: AsyncCompletionDelivery[] = [];
-        let invalid = this.authorization.getStore() !== undefined && !authorized;
+        let invalid = liveGrant !== undefined && !authorized;
         const messages = event.messages.filter((message) => {
           if (message.role !== "custom") return true;
           const details = (message.details as Record<string, unknown> | undefined)?.asyncTasks;
@@ -57,7 +64,14 @@ export class AsyncTaskModelFence {
     } };
   }
   get currentCycleId(): string | undefined { return this.cycle?.cycleId; }
-  runAuthorized<T>(work: () => T): T { return this.authorization.run(this.bridge.generation, work); }
+  runAuthorized<T>(work: () => T): T {
+    const grant: PromptGrant = { generation: this.bridge.generation, active: true };
+    const end = () => { grant.active = false; };
+    let result: T;
+    try { result = this.authorization.run(grant, work); } catch (error) { end(); throw error; }
+    if (result instanceof Promise) void result.then(end, end); else end();
+    return result;
+  }
   bind(session: AgentSession): void {
     if (this.session === session && session.agent.streamFunction === this.wrappedStream) return;
     if (this.session && this.originalStream && this.session.agent.streamFunction === this.wrappedStream) this.session.agent.streamFunction = this.originalStream;

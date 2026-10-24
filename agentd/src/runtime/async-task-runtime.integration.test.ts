@@ -18,7 +18,7 @@ import type { RuntimeEvent, RuntimeSessionHandle } from "./types.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.unstubAllEnvs(); });
-async function fixture(options: { onTool?: () => Promise<void>; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number } = {}) {
+async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number } = {}) {
   const rateLimitedRequests = options.rateLimitedRequests ?? 0;
   const root = await mkdtemp(join(tmpdir(), "picky-w3-sdk-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -56,7 +56,8 @@ async function fixture(options: { onTool?: () => Promise<void>; failModel?: bool
           if (options.holdCloseAck) void closeAcknowledged.then(ack); else ack();
         }
       });
-      pi.on("session_start", (_event, context) => {
+      pi.on("session_start", (event, context) => {
+        if (event.reason === "reload") options.onReloadStart?.(pi);
         pi.events.emit(ASYNC_TASK_CONTRACT, { contract: ASYNC_TASK_CONTRACT, type: "host-query", requestId: "discover", sessionId: null, runtimeInstanceId: null, piSessionId: context.sessionManager.getSessionId(), providerId: "bash-async", providerInstanceId: "fixture-instance", providerRevision: 0, controlGeneration: 0 });
       });
       pi.registerProvider("w3-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "w3-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context) {
@@ -489,6 +490,34 @@ it("reopens admission for an idle Pickle after a plugin reload so an extension-i
   await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Scheduled delivery after plugin reload"));
   expect(f.requests.length).toBe(requestsBefore + 1);
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
+}, 20_000);
+
+it("admits a prompt from a timer an extension armed while reloading after a user turn", async () => {
+  let releaseTool!: () => void;
+  const toolGate = new Promise<void>((resolve) => { releaseTool = resolve; });
+  let toolStarted!: () => void;
+  const started = new Promise<void>((resolve) => { toolStarted = resolve; });
+  let fireTimer!: () => void;
+  const timerReady = new Promise<void>((resolve) => { fireTimer = resolve; });
+  // Scheduling extensions (delayed prompts, cron) re-arm their timers in session_start after a reload.
+  const f = await fixture({ readyOnDiscovery: true, onTool: async () => { toolStarted(); await toolGate; },
+    onReloadStart: (pi) => { setTimeout(() => { void timerReady.then(() => pi.sendUserMessage("Scheduled after reload")); }, 0); } });
+  await f.drainEvents();
+  const turn = f.supervisor.followUp("session-sdk", "Long work");
+  await started;
+  // A plugin change reaches this Pickle mid-turn; the reload runs once the user's turn settles.
+  await expect(f.currentHandle().requestResourceReload!()).resolves.toBe("deferred");
+  releaseTool();
+  await turn;
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
+  await vi.waitFor(() => expect(f.currentHandle().hasPendingResourceReload).toBe(false), { timeout: 5_000 });
+  await f.drainEvents();
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.asyncControl?.admissionState).toBe("open"), { timeout: 5_000 });
+  const requestsBefore = f.requests.length;
+  fireTimer();
+  await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Scheduled after reload"));
+  expect(f.requests.length).toBe(requestsBefore + 1);
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
 }, 20_000);
 
 it("keeps admission closed after restart while async work from the previous owner remains unresolved", async () => {

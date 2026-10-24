@@ -1290,6 +1290,9 @@ describe("annotation overlay rect translation body", () => {
     expect(PickyAnnotationOverlayAnnotationSchema.safeParse({ id: "r", shape: "rect", x: 1, y: 2, w: 3, h: 4, text: "   " }).success).toBe(false);
     expect(PickyAnnotationOverlayAnnotationSchema.safeParse({ id: "r", shape: "rect", x: 1, y: 2, w: 3, h: 4, text: "가".repeat(501) }).success).toBe(false);
     expect(PickyAnnotationOverlayAnnotationSchema.safeParse({ id: "l", shape: "line", x1: 1, y1: 2, x2: 3, y2: 4, text: "번역" }).success).toBe(false);
+    expect(PickyAnnotationOverlayAnnotationSchema.safeParse({ id: "r", shape: "rect", x: 1, y: 2, w: 3, h: 4, replaceText: "시작하기", text: "설명" }).success).toBe(true);
+    expect(PickyAnnotationOverlayAnnotationSchema.safeParse({ id: "r", shape: "rect", x: 1, y: 2, w: 3, h: 4, replaceText: " " }).success).toBe(false);
+    expect(PickyAnnotationOverlayAnnotationSchema.safeParse({ id: "l", shape: "line", x1: 1, y1: 2, x2: 3, y2: 4, replaceText: "번역" }).success).toBe(false);
     expect(PickyAnnotationOverlayAnnotationSchema.safeParse({
       id: "p",
       shape: "path",

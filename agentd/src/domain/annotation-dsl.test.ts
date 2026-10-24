@@ -280,6 +280,24 @@ describe("AnnotationDslParser", () => {
     expect(result.streamItems[0]).toEqual({ kind: "visualBoundary", verb: "RECT" });
   });
 
+  it("parses an in-place replaceText alongside an optional note and drops an empty replaceText", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed('[RECT: x=40 y=300 w=96 h=28 replaceText="시작하기"] [RECT: x=40 y=92 w=520 h=36 replaceText="회의는 줄이고\\n출시는 빠르게" text="원문은 마케팅 문구예요"] [RECT: x=1 y=2 w=3 h=4 replaceText=""] 번역했어요.');
+
+    expect(result.droppedTags).toEqual(["RECT replaceText must be 1 to 500 characters"]);
+    expect(result.completedTags).toEqual([
+      { kind: "annotation", annotation: { id: "dsl-1", shape: "rect", x: 40, y: 300, w: 96, h: 28, replaceText: "시작하기" } },
+      {
+        kind: "annotation",
+        annotation: {
+          id: "dsl-2", shape: "rect", x: 40, y: 92, w: 520, h: 36,
+          text: "원문은 마케팅 문구예요",
+          replaceText: "회의는 줄이고\n출시는 빠르게",
+        },
+      },
+    ]);
+  });
+
   it("keeps a plain RECT textless and drops a RECT whose body is empty or beyond 500 characters", () => {
     const parser = new AnnotationDslParser();
     const tooLong = "가".repeat(501);

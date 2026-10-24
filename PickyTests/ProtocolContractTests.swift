@@ -1186,6 +1186,18 @@ struct ProtocolContractTests {
         #expect(roundTripped == request)
     }
 
+    @Test func decodesRectInPlaceTranslationAlongsideNote() throws {
+        let request = try annotationOverlayRequest(
+            from: JSONDecoder.pickyAgentProtocolDecoder(),
+            annotation: #"{"id":"replace","shape":"rect","x":10,"y":20,"w":96,"h":28,"replaceText":"시작하기","text":"가입 버튼"}"#
+        )
+        let annotation = try #require(request.annotations.first)
+        #expect(annotation.replaceText == "시작하기")
+        #expect(annotation.text == "가입 버튼")
+        let roundTripped = try JSONDecoder().decode(PickyAnnotationOverlayRequest.self, from: JSONEncoder().encode(request))
+        #expect(roundTripped == request)
+    }
+
     @Test func decodesStructuredPATHCommands() throws {
         let request = try annotationOverlayRequest(
             from: JSONDecoder.pickyAgentProtocolDecoder(),

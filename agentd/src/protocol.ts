@@ -688,10 +688,14 @@ export const PickyAnnotationOverlayAnnotationSchema = z.object({
   spotlight: z.boolean().optional(),
   label: z.string().optional(),
   text: z.string().trim().min(1).max(ANNOTATION_TEXT_MAX_LENGTH).optional(),
+  replaceText: z.string().trim().min(1).max(ANNOTATION_TEXT_MAX_LENGTH).optional(),
   clamped: z.boolean().optional(),
 }).superRefine((annotation, context) => {
   if (annotation.shape !== "rect" && annotation.text !== undefined) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support text`, path: ["text"] });
+  }
+  if (annotation.shape !== "rect" && annotation.replaceText !== undefined) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support replaceText`, path: ["replaceText"] });
   }
   if (annotation.shape === "path") {
     if (!annotation.commands) context.addIssue({ code: z.ZodIssueCode.custom, message: "path requires commands", path: ["commands"] });

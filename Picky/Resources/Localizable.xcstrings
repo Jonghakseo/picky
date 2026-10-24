@@ -27195,6 +27195,22 @@
         }
       }
     },
+    "overlay.annotation.replace.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translated on screen: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면에 표시된 번역: %@"
+          }
+        }
+      }
+    },
     "overlay.annotation.text.summary": {
       "localizations": {
         "en": {

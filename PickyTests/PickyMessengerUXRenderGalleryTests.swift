@@ -92,6 +92,12 @@ struct PickyMessengerUXRenderGalleryTests {
                 AnyView(self.translateOverlay())
             })
         }
+        let replaceAnnotations = try replaceTranslationAnnotations()
+        for appearance in [Appearance.dark, .light] {
+            scenes.append(Scene(name: "translate-replace-\(appearance.rawValue)-ko.png", appearance: appearance, fixedSize: Self.screenSize) {
+                AnyView(self.replaceOverlay(replaceAnnotations))
+            })
+        }
         scenes.append(Scene(name: "translate-original.png", appearance: .light, fixedSize: Self.screenSize) {
             AnyView(TranslationBackdrop())
         })
@@ -237,6 +243,38 @@ struct PickyMessengerUXRenderGalleryTests {
                              width: block.rect.width, height: block.rect.height),
                 label: nil, text: block.translation)
         }
+        return ZStack(alignment: .topLeading) {
+            TranslationBackdrop()
+            PickyAgentAnnotationOverlayView(screenFrame: frame, annotations: annotations)
+        }
+        .frame(width: Self.screenSize.width, height: Self.screenSize.height, alignment: .topLeading)
+    }
+
+    /// RECT replaceText over the same backdrop. The style of every box comes from
+    /// sampling the rendered backdrop pixels with the production analyzer; the
+    /// billing line also carries a `text` note to show both layers together.
+    private func replaceTranslationAnnotations() throws -> [PickyAgentAnnotation] {
+        let frame = CGRect(origin: .zero, size: Self.screenSize)
+        guard let bitmap = PickyRenderGalleryRasterizer.rasterize(
+            TranslationBackdrop(), logicalSize: Self.screenSize, scale: Self.renderScale, appearance: .aqua
+        ), let image = bitmap.cgImage,
+            let pixels = PickyReplaceTextPixels(image: image, scale: Self.renderScale, origin: .zero)
+        else { throw RenderError.bitmap("translate-replace backdrop") }
+        return TranslationBackdrop.blocks.map { block in
+            let replaceText = block.id == "billing" ? "결제 주기: 연간, 업그레이드하면 일할 계산" : block.translation
+            let note = block.id == "billing" ? "남은 기간만큼만 차액을 청구하고, 하위 요금제로 내리면 다음 결제일부터 적용돼요." : nil
+            return PickyAgentAnnotation(
+                id: block.id, shape: .rect, displayFrame: frame,
+                rect: CGRect(x: block.rect.minX, y: Self.screenSize.height - block.rect.maxY,
+                             width: block.rect.width, height: block.rect.height),
+                label: nil, text: note, replaceText: replaceText,
+                replaceAppearance: PickyReplaceTextStyleAnalyzer.analyze(pixels, rect: block.rect).map { .sampled($0) }
+            )
+        }
+    }
+
+    private func replaceOverlay(_ annotations: [PickyAgentAnnotation]) -> some View {
+        let frame = CGRect(origin: .zero, size: Self.screenSize)
         return ZStack(alignment: .topLeading) {
             TranslationBackdrop()
             PickyAgentAnnotationOverlayView(screenFrame: frame, annotations: annotations)

@@ -66,6 +66,8 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
     let label: String?
     /// Optional callout body for `.rect` annotations.
     let text: String?
+    /// Optional in-place translation drawn over a `.rect` annotation's area.
+    let replaceText: String?
     let clamped: Bool?
 
     init(
@@ -83,6 +85,7 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
         spotlight: Bool? = nil,
         label: String? = nil,
         text: String? = nil,
+        replaceText: String? = nil,
         clamped: Bool? = nil
     ) {
         self.id = id
@@ -99,6 +102,7 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
         self.spotlight = spotlight
         self.label = label
         self.text = text
+        self.replaceText = replaceText
         self.clamped = clamped
     }
 }

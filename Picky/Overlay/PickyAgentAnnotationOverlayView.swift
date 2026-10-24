@@ -33,21 +33,47 @@ struct PickyAgentAnnotationOverlayView: View {
         }
     }
 
-    /// RECT callouts, in tag order, with their source box in local coordinates.
-    private var textItems: [PickyAnnotationTextItem] {
+    /// RECT replaceText translations whose pixels were sampled, drawn over the original.
+    private var replaceItems: [PickyReplaceTextItem] {
         annotationsForScreen.compactMap { annotation in
-            guard annotation.shape == .rect, let text = annotation.text, let rect = localRect(annotation.rect) else {
+            guard annotation.shape == .rect, let text = annotation.replaceText,
+                  case .sampled(let style) = annotation.replaceAppearance,
+                  let rect = localRect(annotation.rect) else {
                 return nil
             }
-            return PickyAnnotationTextItem(id: annotation.id, rect: rect, text: text, visualStyle: annotation.visualStyle)
+            return PickyReplaceTextItem(id: annotation.id, rect: rect, text: text, style: style)
         }
     }
 
-    /// Labels and uncaptioned rectangles also occupy screen space.
+    /// RECT callouts, in tag order, with their source box in local coordinates.
+    /// A replaceText without a pixel sample is shown here too, so the
+    /// translation stays visible when capture is unavailable.
+    private var textItems: [PickyAnnotationTextItem] {
+        let replaced = Dictionary(replaceItems.map { ($0.id, $0.layout.frame) }, uniquingKeysWith: { first, _ in first })
+        return annotationsForScreen.compactMap { annotation in
+            guard annotation.shape == .rect, let rect = localRect(annotation.rect) else { return nil }
+            // Pending boxes stay hidden for the short capture instead of flashing as a callout.
+            let unsampledReplacement = replaced[annotation.id] == nil && annotation.replaceAppearance != .pending
+                ? annotation.replaceText
+                : nil
+            let body = [unsampledReplacement, annotation.text].compactMap { $0 }.joined(separator: "\n\n")
+            guard !body.isEmpty else { return nil }
+            return PickyAnnotationTextItem(
+                id: annotation.id,
+                // The note's source box surrounds the replaced text without touching its glyphs.
+                rect: replaced[annotation.id]?.insetBy(dx: -3, dy: -3) ?? rect,
+                text: body,
+                visualStyle: annotation.visualStyle
+            )
+        }
+    }
+
+    /// Labels, uncaptioned rectangles, and replaced text also occupy screen space.
     private var calloutObstacles: [CGRect] {
-        annotationsForScreen.flatMap { annotation -> [CGRect] in
+        let replaced = replaceItems.map { $0.layout.frame }
+        return replaced + annotationsForScreen.flatMap { annotation -> [CGRect] in
             var rects: [CGRect] = []
-            if annotation.text == nil, let rect = localRect(annotation.rect) {
+            if annotation.text == nil, annotation.replaceText == nil, let rect = localRect(annotation.rect) {
                 rects.append(rect)
             }
             if let label = annotation.label {
@@ -65,9 +91,11 @@ struct PickyAgentAnnotationOverlayView: View {
 
     private var accessibilitySummary: String {
         let labelTexts = annotationsForScreen.compactMap(\.label)
+        let replacedTexts = annotationsForScreen.compactMap(\.replaceText)
         let calloutTexts = annotationsForScreen.compactMap(\.text)
         let parts = [
             labelTexts.isEmpty ? nil : L10n.t("overlay.annotation.summary", labelTexts.joined(separator: ", ")),
+            replacedTexts.isEmpty ? nil : L10n.t("overlay.annotation.replace.summary", replacedTexts.joined(separator: ", ")),
             calloutTexts.isEmpty ? nil : L10n.t("overlay.annotation.text.summary", calloutTexts.joined(separator: ", ")),
         ].compactMap { $0 }
         return parts.isEmpty ? L10n.t("overlay.annotation.visible") : parts.joined(separator: " ")
@@ -75,6 +103,9 @@ struct PickyAgentAnnotationOverlayView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            if !replaceItems.isEmpty {
+                PickyReplaceTextOverlayView(items: replaceItems, screenSize: screenFrame.size)
+            }
             spotlightMask
             ForEach(outlineShapes) { annotation in
                 shape(annotation)
@@ -105,7 +136,7 @@ struct PickyAgentAnnotationOverlayView: View {
     private func shape(_ annotation: PickyAgentAnnotation) -> some View {
         switch annotation.shape {
         case .rect:
-            if annotation.text == nil, let rect = localRect(annotation.rect) {
+            if annotation.text == nil, annotation.replaceText == nil, let rect = localRect(annotation.rect) {
                 PickyRoughStrokeView(
                     paths: PickyAnnotationRoughGeometry.rectanglePaths(id: annotation.id, rect: rect),
                     visualStyle: annotation.visualStyle

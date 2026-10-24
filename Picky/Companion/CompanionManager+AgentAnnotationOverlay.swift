@@ -141,6 +141,7 @@ extension CompanionManager {
 
     func applyAnnotationOverlayRequest(_ request: PickyAnnotationOverlayRequest) {
         if request.mode == .clear {
+            forgetReplaceTextSamples()
             annotationBasePaletteByTurnScreen.removeAll()
             annotationSceneMonitor?.stop()
             activeAnnotationSceneIdentity = nil
@@ -196,7 +197,37 @@ extension CompanionManager {
         if let basePalette {
             annotationBasePaletteByTurnScreen[paletteKey] = basePalette
         }
+        startReplaceTextSampling(for: annotations)
         return (annotations, screenshot)
+    }
+
+    /// Samples the pixels under replaceText boxes while the annotations wait
+    /// for their narration. The result is joined into `agentAnnotations` by id;
+    /// a newer request for the same id wins over an older sample still in flight.
+    func startReplaceTextSampling(for annotations: [PickyAgentAnnotation]) {
+        let targets = annotations.filter { $0.shape == .rect && $0.replaceText != nil }
+        guard !targets.isEmpty else { return }
+        let token = UUID()
+        for annotation in targets {
+            annotationReplaceAppearances[annotation.id] = .pending
+            annotationReplaceSampleTokens[annotation.id] = token
+        }
+        refreshAgentAnnotations()
+        let sampler = annotationReplaceTextSampler
+        Task { @MainActor [weak self] in
+            let styles = await sampler(targets)
+            guard let self else { return }
+            for annotation in targets where self.annotationReplaceSampleTokens[annotation.id] == token {
+                self.annotationReplaceAppearances[annotation.id] = styles[annotation.id].map { .sampled($0) } ?? .unavailable
+                self.annotationReplaceSampleTokens[annotation.id] = nil
+            }
+            self.refreshAgentAnnotations()
+        }
+    }
+
+    func forgetReplaceTextSamples() {
+        annotationReplaceAppearances.removeAll()
+        annotationReplaceSampleTokens.removeAll()
     }
 
     func noteMainOverlayContext(_ context: PickyContextPacket) {

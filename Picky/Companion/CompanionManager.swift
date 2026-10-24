@@ -122,6 +122,15 @@ final class CompanionManager: ObservableObject {
     /// Stable base palette for each streamed context-generation/screen. Individual
     /// shapes may override it only when local contrast falls below the threshold.
     var annotationBasePaletteByTurnScreen: [String: PickyAnnotationPaletteRole] = [:]
+    /// Samples the pixels under replaceText boxes. Tests replace it; unit-test
+    /// runs reject screen capture, which leaves the boxes as callouts.
+    var annotationReplaceTextSampler: PickyReplaceTextSampler.Sample = PickyReplaceTextSampler.styles
+    /// Pixel samples for replaceText boxes by annotation id, joined into
+    /// `agentAnnotations`. Kept outside the interaction reducer because they
+    /// arrive asynchronously and only change how a box is drawn.
+    var annotationReplaceAppearances: [String: PickyReplaceTextAppearance] = [:]
+    var annotationReplaceSampleTokens: [String: UUID] = [:]
+    private var projectedAgentAnnotations: [PickyAgentAnnotation] = []
 
     let buddyDictationManager: BuddyDictationManager
     /// Per-Pickle composer mic. Shares the dictation engine with global PTT but
@@ -645,6 +654,7 @@ final class CompanionManager: ObservableObject {
     /// Stop scene monitoring immediately; the reducer clear then removes projection state.
     func dismissAgentAnnotations() {
         guard showsAgentAnnotationDismissControl else { return }
+        forgetReplaceTextSamples()
         annotationBasePaletteByTurnScreen.removeAll()
         annotationSceneMonitor?.stop()
         activeAnnotationSceneIdentity = nil
@@ -1648,10 +1658,22 @@ final class CompanionManager: ObservableObject {
         }
     }
 
+    /// Publishes the reducer's annotations with their replaceText samples joined in.
+    func refreshAgentAnnotations() {
+        let merged = projectedAgentAnnotations.map { annotation -> PickyAgentAnnotation in
+            guard annotation.replaceText != nil else { return annotation }
+            var annotation = annotation
+            annotation.replaceAppearance = annotationReplaceAppearances[annotation.id]
+            return annotation
+        }
+        agentAnnotations = merged
+    }
+
     private func applyInteractionProjection(_ projection: PickyInteractionProjection) {
         isSendingDirectMessage = projection.hasPendingTextSubmission
         isWaitingForCursorResponse = projection.isWaitingForCursorResponse
-        agentAnnotations = projection.agentAnnotations
+        projectedAgentAnnotations = projection.agentAnnotations
+        refreshAgentAnnotations()
         showsAgentAnnotationDismissControl = projection.showsAgentAnnotationDismissControl
         hasActiveVisualNarration = projection.state.activeVisualNarrationIdentity != nil
         hasActivePointVisualNarration = projection.hasActivePointVisualNarration
@@ -2023,6 +2045,7 @@ final class CompanionManager: ObservableObject {
 
         do {
             try await agentClient.send(PickyCommandEnvelope(type: .resetMainAgent))
+            forgetReplaceTextSamples()
             annotationBasePaletteByTurnScreen.removeAll()
             annotationSceneMonitor?.stop()
             activeAnnotationSceneIdentity = nil

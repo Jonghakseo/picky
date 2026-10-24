@@ -284,3 +284,13 @@ extension PickyDeviceControlRunResult {
         ])
     }
 }
+
+/// Decodes the two device control events of the wire (`PickyEvent` calls this for both type names).
+enum PickyDeviceControlEventDecoding {
+    private struct Cancelled: Decodable { let requestId: String }
+
+    static func decode(type: String, from decoder: Decoder) throws -> PickyEvent {
+        if type == "deviceControlCancelled" { return .deviceControlCancelled(requestId: try Cancelled(from: decoder).requestId) }
+        return .deviceControlRequested(try PickyDeviceControlRequestedEvent(from: decoder))
+    }
+}

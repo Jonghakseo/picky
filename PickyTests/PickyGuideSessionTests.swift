@@ -287,6 +287,24 @@ struct PickyGuideSessionTests {
         #expect(PickyGuideModeCoordinator.followUpSubmissionEnabled)
     }
 
+    /// Guide mode and device control both act on the user's screen, so they never run together.
+    @Test func aGuideTargetIsIgnoredWhileADeviceControlRunIsActiveAndStartsOnceItEnds() {
+        let coordinator = PickyGuideModeCoordinator()
+        var running = true
+        coordinator.isDeviceControlActive = { running }
+        let target = PickyAgentAnnotation(
+            id: "t1", shape: .target, displayFrame: CGRect(x: 0, y: 0, width: 1000, height: 700),
+            rect: CGRect(x: 100, y: 100, width: 40, height: 20), label: "보내기"
+        )
+
+        coordinator.observe([target])
+        #expect(!coordinator.isActive)
+
+        running = false
+        coordinator.observe([target])
+        #expect(coordinator.isActive)
+    }
+
     /// The follow-up turn the app raises after a step carries a `displayTranscript`; it is not the user's goal.
     @Test func aGuideFollowUpTurnDoesNotReplaceTheRememberedGoal() {
         let coordinator = PickyGuideModeCoordinator()

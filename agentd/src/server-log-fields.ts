@@ -251,7 +251,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "sessionRuntimeOptionsSnapshot": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, models: event.models.length, thinkingLevels: event.thinkingLevels.length };
     case "mainActivityUpdated":
       return { eventId: event.id, type: event.type, kind: event.activity?.kind, tool: event.activity?.toolName, status: event.activity?.status };
-    case "mainExtensionUiCancelled":
+    case "mainExtensionUiCancelled": case "deviceControlCancelled":
       return { eventId: event.id, type: event.type, requestId: event.requestId };
     case "piOAuthStatus":
       return { eventId: event.id, type: event.type, requestId: event.requestId, providerId: event.providerId, configured: event.configured ? 1 : 0 };

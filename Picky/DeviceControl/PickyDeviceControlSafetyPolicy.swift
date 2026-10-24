@@ -55,6 +55,8 @@ enum PickyDeviceControlSafetyPolicy {
     private static let keyAliases: [String: String] = [
         "enter": "return", "esc": "escape", "backspace": "delete",
         "arrowleft": "left", "arrowright": "right", "arrowup": "up", "arrowdown": "down",
+        "page_up": "pageup", "page-up": "pageup", "pgup": "pageup",
+        "page_down": "pagedown", "page-down": "pagedown", "pgdn": "pagedown",
     ]
 
     /// `key` is already canonical (what `parseCombo` returns); other spellings map to the engine's name.
@@ -90,7 +92,7 @@ enum PickyDeviceControlSafetyPolicy {
         if command, mods.contains("option"), key == "left" || key == "right" {
             return "Tab switching shortcuts are not sent."
         }
-        if control, key == "tab" { return "Tab switching shortcuts are not sent." }
+        if control, key == "tab" || key == "pageup" || key == "pagedown" { return "Tab switching shortcuts are not sent." }
         return nil
     }
 }

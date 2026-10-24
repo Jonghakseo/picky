@@ -249,7 +249,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// Device control (docs/device-control-design.md 8.5): the embedded Cua engine starts on the first request.
     private lazy var deviceControlCoordinator = PickyDeviceControlCoordinator(
         activity: companionManager.mainActivity,
-        questionPanel: { [weak self] in self?.companionManager.mainQuestionPanelManager }
+        questionPanel: { [weak self] in self?.companionManager.mainQuestionPanelManager },
+        isGuideActive: { [weak self] in self?.companionManager.guideMode.isActive ?? false }
     )
     /// Bounded, redacted `picky-debug` trace buffer. Always on: it records
     /// metadata about ordinary keyboard/voice input too, not just injected
@@ -418,6 +419,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return .refused(next: .appUnavailable, detail: "Picky is shutting down.") }
             return await self.deviceControlCoordinator.handle(event)
         }
+        hudAgentClientRouter.deviceControlCancelHandler = { [weak self] requestID in
+            self?.deviceControlCoordinator.cancel(requestID: requestID)
+        }
+        // Guide mode and device control never run together: the guide stays out while a run is active,
+        // and a run with input is refused while a guide is up.
+        companionManager.guideMode.isDeviceControlActive = { [weak self] in self?.deviceControlCoordinator.executor.isBusy ?? false }
+        // The main stop control (the cancel pill, esc twice) also ends a device control run, which belongs to no main turn.
+        companionManager.mainCancelPillPanelManager.onCancelRequested = { [weak self] _ in self?.deviceControlCoordinator.cancelActiveRun() }
         wireCoreSettingsMirror(on: hudAgentClientRouter)
         wireDebugControl(on: hudAgentClientRouter)
         // Wire the appearance store and shared settings store into singletons that live

@@ -1045,7 +1045,7 @@ final class CompanionManager: ObservableObject {
             hasPendingAgentResponse: pendingAgentResponseStartedAt != nil,
             voiceState: voiceState,
             isWaitingForCursorResponse: isWaitingForCursorResponse,
-            hasLiveActivities: mainActivity.hasLiveTurnActivities,
+            hasLiveActivities: mainActivity.hasLiveTurnActivities || mainActivity.deviceControl != nil,
             hasActiveFollowUpTurn: activeMainTurnFollowUpSessionID != nil
         )
         // Only the panels that use ESC as their own close/cancel key may
@@ -2198,7 +2198,7 @@ final class CompanionManager: ObservableObject {
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
              .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionDiffResult, .sessionRewound, .ack, .commandFanout, .unknown,
              .sessionReplyWritingUpdated, .sessionToolCallPreparingUpdated, .sessionAutoRetryUpdated, .terminalSessionSyncOutcome,
-             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .pickySettingsRequested, .deviceControlRequested, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .repositoryResult, .repositoryRemoteResult:
+             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlCancelled, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .repositoryResult, .repositoryRemoteResult:
             break
         }
     }

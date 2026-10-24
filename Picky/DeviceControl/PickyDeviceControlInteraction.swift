@@ -61,6 +61,12 @@ enum PickyDeviceControlCallerName {
 protocol PickyDeviceControlApproving: AnyObject {
     /// Returns true only for an explicit allow. Closing, timing out, and denying all return false.
     func requestApproval(_ request: PickyDeviceControlApprovalRequest) async -> Bool
+    /// Withdraws the question on screen, if any; its `requestApproval` then returns false.
+    func cancelPending()
+}
+
+extension PickyDeviceControlApproving {
+    func cancelPending() {}
 }
 
 @MainActor

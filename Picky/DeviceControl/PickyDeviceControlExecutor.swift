@@ -83,6 +83,10 @@ final class PickyDeviceControlExecutor {
         var approvalWaitRemaining = PickyDeviceControlApprovalRequest.runWaitBudget
         var usedBrowser = false
         var snapshotRefs: [String] = []
+        /// The engine process this run started on. Nil until the run's first call answers.
+        var engineGeneration: Int?
+        /// The engine restarted under this run: nothing it learned from the old process is valid.
+        var engineRestarted = false
 
         init(request: PickyDeviceControlRequest, started: TimeInterval) {
             self.request = request
@@ -101,6 +105,7 @@ final class PickyDeviceControlExecutor {
     private let isAccessibilityTrusted: () -> Bool
     private let isEngineAvailable: () -> Bool
     private let frontmostBundleID: () -> String?
+    private let isGuideActive: () -> Bool
     private let now: () -> TimeInterval
     private let sleep: (Duration) async throws -> Void
 
@@ -111,6 +116,10 @@ final class PickyDeviceControlExecutor {
     private var browser: BrowserSession?
     private var activeRun: Run?
     private var cancelRequested = false
+    /// Ends the engine call in flight, if any, so a cancel does not wait for it.
+    private var abortInFlightCall: (() -> Void)?
+    /// The engine process the receipts, windows, and browser session above belong to.
+    private var knownEngineGeneration: Int?
 
     var isBusy: Bool { activeRun != nil }
 
@@ -123,6 +132,7 @@ final class PickyDeviceControlExecutor {
         isAccessibilityTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
         isEngineAvailable: @escaping () -> Bool = { PickyCuaDriverLocator.locate() != nil },
         frontmostBundleID: @escaping () -> String? = { nil },
+        isGuideActive: @escaping () -> Bool = { false },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -134,12 +144,20 @@ final class PickyDeviceControlExecutor {
         self.isAccessibilityTrusted = isAccessibilityTrusted
         self.isEngineAvailable = isEngineAvailable
         self.frontmostBundleID = frontmostBundleID
+        self.isGuideActive = isGuideActive
         self.now = now
         self.sleep = sleep
     }
 
-    /// Stops the active run before its next step. The current engine call finishes.
-    func cancel() { cancelRequested = true }
+    /// Stops the active run: the engine call in flight is abandoned (an input already sent may still land,
+    /// and its step then reports `partial`), a waiting approval is withdrawn, and no further step starts.
+    /// Does nothing when no run is active.
+    func cancel() {
+        guard activeRun != nil else { return }
+        cancelRequested = true
+        approver.cancelPending()
+        abortInFlightCall?()
+    }
 
     // MARK: - Run
 
@@ -152,6 +170,9 @@ final class PickyDeviceControlExecutor {
         }
         guard isEngineAvailable() else {
             return .refused(next: .engineUnavailable, detail: "The device control engine is not installed with this build.")
+        }
+        if isGuideActive(), request.steps.contains(where: { $0.op.isInput }) {
+            return .refused(next: .windowBusy, detail: "Picky is guiding you on screen right now.")
         }
         if let refusal = preflightRefusal(request) { return refusal }
 
@@ -170,6 +191,7 @@ final class PickyDeviceControlExecutor {
             _ = try await call("start_session", ["session": .string(run.nativeSession)], run: run)
             knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? []
         } catch {
+            if error is CancellationError { return .refused(next: .cancelled, detail: "The run was cancelled.") }
             return .refused(next: .engineUnavailable, detail: describe(error))
         }
 
@@ -186,6 +208,13 @@ final class PickyDeviceControlExecutor {
             do {
                 var result = try await execute(step, index: index, run: run)
                 result.elapsedMs = elapsedMs(since: started)
+                if run.engineRestarted {
+                    // A re-read that failed quietly can hide the restart; the run still ends here.
+                    result.detail = [result.detail, describe(PickyCuaDriverError.engineRestarted)].compactMap { $0 }.joined(separator: " ")
+                    if result.dispatched { result.effect = .partial; result.retrySafe = false }
+                    result.next = .observeBeforeRetry
+                    status = .stopped
+                }
                 results.append(result)
                 if !result.allowsContinuing { status = .stopped }
             } catch let stop as StepStop {
@@ -261,6 +290,9 @@ final class PickyDeviceControlExecutor {
         if let interruption = intervention.interruption {
             return StepStop(effect: .partial, evidence: nil, retrySafe: false, next: .userTookOver, detail: interruption.detail)
         }
+        if run.engineRestarted {
+            return StepStop(effect: .refused, evidence: .requestRefused, retrySafe: true, next: .observeBeforeRetry, detail: describe(PickyCuaDriverError.engineRestarted))
+        }
         if now() >= run.deadline {
             return StepStop(effect: .refused, evidence: .requestRefused, retrySafe: true, next: .observeBeforeRetry, detail: "The run reached its time limit.")
         }
@@ -278,16 +310,28 @@ final class PickyDeviceControlExecutor {
         if let extraBundleID { bundleIDs.append(extraBundleID) }
         var seen = Set<String>()
         let names = bundleIDs.filter { seen.insert($0).inserted }.map(displayName(forBundleID:))
-        guard await askUser(run, kind: .operate, appNames: names) else {
-            throw StepStop.refused(.needsApproval, "The user did not allow this run.")
+        switch await askUser(run, kind: .operate, appNames: names) {
+        case .allowed: run.approved = true
+        case .declined: throw approvalStop(run, "The user did not allow this run.")
+        case .outOfTime: throw approvalStop(run, Self.approvalOutOfTimeDetail)
         }
-        run.approved = true
     }
 
+    private static let approvalOutOfTimeDetail = "This run ran out of time to ask you."
+
+    /// A no to a question. A cancel that withdrew the question is a cancel, not a refusal.
+    private func approvalStop(_ run: Run, _ detail: String) -> StepStop {
+        if cancelRequested { return interruptionStop(run) ?? StepStop.refused(.needsApproval, detail) }
+        return StepStop.refused(.needsApproval, detail)
+    }
+
+    private enum AskOutcome { case allowed, declined, outOfTime }
+
     /// One question to the user. All asks of a run share one waiting allowance, so a run cannot keep
-    /// the daemon's approval wait open by asking again and again; once it is spent the answer is no.
-    private func askUser(_ run: Run, kind: PickyDeviceControlApprovalRequest.Kind, appNames: [String]) async -> Bool {
-        guard run.approvalWaitRemaining > 0 else { return false }
+    /// the daemon's approval wait open by asking again and again; once it is spent the answer is no,
+    /// and the run says that it ran out of time rather than that the user declined.
+    private func askUser(_ run: Run, kind: PickyDeviceControlApprovalRequest.Kind, appNames: [String]) async -> AskOutcome {
+        guard run.approvalWaitRemaining > 0 else { return .outOfTime }
         let asked = now()
         let allowed = await approver.requestApproval(PickyDeviceControlApprovalRequest(
             kind: kind, callerLabel: PickyDeviceControlCallerName.display(for: run.request.caller), appNames: appNames,
@@ -297,7 +341,8 @@ final class PickyDeviceControlExecutor {
         run.approvalWaitRemaining = max(0, run.approvalWaitRemaining - waited)
         // Waiting for the user is not the run's work budget.
         run.deadline += waited
-        return allowed
+        if allowed { return .allowed }
+        return run.approvalWaitRemaining <= 0 ? .outOfTime : .declined
     }
 
     private func bundleID(ofRef ref: String) -> String? {
@@ -320,7 +365,72 @@ final class PickyDeviceControlExecutor {
     private func call(_ tool: String, _ arguments: [String: JSONValue], run: Run, session: String? = nil, timeout: TimeInterval? = nil) async throws -> PickyCuaToolResult {
         var args = arguments
         args["session"] = .string(session ?? run.nativeSession)
-        return try await engine.call(tool, arguments: args, timeout: timeout ?? configuration.callTimeout)
+        if run.engineRestarted { throw PickyCuaDriverError.engineRestarted }
+        let limit = boundedTimeout(timeout ?? configuration.callTimeout, run: run)
+        let engine = self.engine
+        let result: PickyCuaToolResult
+        do {
+            result = try await abandonableCall { try await engine.call(tool, arguments: args, timeout: limit) }
+        } catch {
+            if error is CancellationError { throw error }
+            try verifyEngineGeneration(run)
+            throw error
+        }
+        try verifyEngineGeneration(run)
+        return result
+    }
+
+    /// No engine call may outlive the run: its timeout never passes what is left of the run's budget
+    /// (at least a second, so a call made right at the deadline can still answer).
+    private func boundedTimeout(_ requested: TimeInterval, run: Run) -> TimeInterval {
+        max(1, min(requested, run.deadline - now()))
+    }
+
+    /// Waits for `work`, or ends the wait at once when `cancel()` is called. The engine call itself cannot
+    /// be recalled, so it finishes in the background and its answer is dropped.
+    private func abandonableCall(_ work: @escaping () async throws -> PickyCuaToolResult) async throws -> PickyCuaToolResult {
+        if cancelRequested { throw CancellationError() }
+        return try await withCheckedThrowingContinuation { continuation in
+            var settled = false
+            let settle: (Result<PickyCuaToolResult, Error>) -> Void = { [weak self] outcome in
+                guard !settled else { return }
+                settled = true
+                self?.abortInFlightCall = nil
+                continuation.resume(with: outcome)
+            }
+            abortInFlightCall = { settle(.failure(CancellationError())) }
+            Task { @MainActor in
+                do { settle(.success(try await work())) } catch { settle(.failure(error)) }
+            }
+        }
+    }
+
+    /// A restarted engine process has none of the old one's sessions, windows, or snapshots, so what
+    /// this executor learned from the old one is dropped, and a run that was using it stops.
+    private func verifyEngineGeneration(_ run: Run) throws {
+        let current = engine.engineGeneration
+        guard let expected = run.engineGeneration else {
+            // The run's first answer: this call may be the one that started the engine.
+            run.engineGeneration = current
+            if let known = knownEngineGeneration, known != current { forgetEngineState(run) }
+            knownEngineGeneration = current
+            return
+        }
+        guard current != expected else { return }
+        run.engineRestarted = true
+        knownEngineGeneration = current
+        forgetEngineState(run)
+        throw PickyCuaDriverError.engineRestarted
+    }
+
+    private func forgetEngineState(_ run: Run) {
+        receipts = PickyDeviceControlReceiptStore()
+        windows = [:]
+        readWindowIDs = []
+        knownApps = []
+        browser = nil
+        run.usedBrowser = false
+        intervention.watch(pids: [], frames: [])
     }
 
     private func describe(_ error: Error) -> String {
@@ -329,6 +439,9 @@ final class PickyDeviceControlExecutor {
 
     /// An engine transport failure. Before dispatch nothing happened; after it the effect is unknown.
     private func engineFailure(_ error: Error, step: PickyDeviceControlStep, dispatched: Bool = false) -> StepStop {
+        if error is CancellationError {
+            return StepStop(effect: .partial, evidence: nil, retrySafe: false, next: .cancelled, detail: "The run was cancelled.", dispatched: dispatched || step.op.isInput)
+        }
         if case PickyCuaDriverError.engineUnavailable = error {
             return StepStop.refused(.engineUnavailable, describe(error))
         }
@@ -519,6 +632,16 @@ final class PickyDeviceControlExecutor {
         }
     }
 
+    /// Background input into the window the user is looking at would type over them. The step is refused
+    /// instead; looking at the window stays allowed. The Picky browser is Picky's own window, not the user's.
+    private func refuseIfFrontmost(_ located: LocatedWindow) throws {
+        guard located.route == .accessibility, frontmostBundleID() == located.bundleID else { return }
+        throw StepStop.refused(
+            .needsTakeover,
+            "\(displayName(forBundleID: located.bundleID)) is the app in front right now, so Picky did not send input into the window you are looking at. Switch to another app and try again."
+        )
+    }
+
     private func render(_ tracked: TrackedWindow, query: String?, max: Int?) -> String {
         PickyDeviceControlSnapshotRenderer.render(
             windowID: tracked.located.windowID, snapshotID: tracked.snapshotID, title: tracked.located.title,
@@ -659,6 +782,7 @@ final class PickyDeviceControlExecutor {
             }
         }
 
+        try refuseIfFrontmost(tracked.located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         if let frame = element.frame, tracked.located.route == .accessibility { presenter.highlight(frame: frame) }
@@ -843,6 +967,7 @@ final class PickyDeviceControlExecutor {
         }
         let located = try await locate(app: app, window: step.window, run: run)
         let tracked = try await readWindow(located, run: run, settle: false)
+        try refuseIfFrontmost(located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         var args: [String: JSONValue] = ["pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID))]
@@ -863,6 +988,7 @@ final class PickyDeviceControlExecutor {
         guard let app = step.app, let path = step.path, !path.isEmpty else { throw StepStop.refused(.correctRequest, "menu needs an app and a path.") }
         var located = try await locate(app: app, window: nil, run: run)
         var tracked = try await readWindow(located, run: run, settle: false)
+        try refuseIfFrontmost(located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         var result = try await invokeMenu(step, path: path, located: located, run: run)
@@ -951,8 +1077,11 @@ final class PickyDeviceControlExecutor {
     }
 
     private func executeConfirm(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
-        let allowed = await askUser(run, kind: .confirm(label: step.label ?? ""), appNames: [])
-        guard allowed else { throw StepStop.refused(.needsApproval, "The user did not confirm this step.") }
+        switch await askUser(run, kind: .confirm(label: step.label ?? ""), appNames: []) {
+        case .allowed: break
+        case .declined: throw approvalStop(run, "The user did not confirm this step.")
+        case .outOfTime: throw approvalStop(run, Self.approvalOutOfTimeDetail)
+        }
         var result = base(step, index)
         result.effect = .confirmed
         result.detail = "The user confirmed."
@@ -978,7 +1107,7 @@ final class PickyDeviceControlExecutor {
         run.usedBrowser = true
         // The launched window can take a moment to exist, and the tab list a moment more: try each
         // of the process's windows until one binds to a page.
-        let limit = now() + configuration.browserWindowTimeout
+        let limit = min(now() + configuration.browserWindowTimeout, run.deadline)
         var windowID: Int?
         var target: String?
         var tab: String?
@@ -1018,7 +1147,8 @@ final class PickyDeviceControlExecutor {
 
     private func endBrowserSession(_ run: Run) async {
         guard run.usedBrowser || browser?.label == run.browserSessionLabel else { return }
-        _ = try? await engine.call("end_session", arguments: ["session": .string(run.browserSessionLabel)], timeout: 10)
+        // Not through `call`: this must still go out after a cancel. It is bounded by the run's own budget like any call.
+        _ = try? await engine.call("end_session", arguments: ["session": .string(run.browserSessionLabel)], timeout: boundedTimeout(10, run: run))
         if let session = browser, session.label == run.browserSessionLabel {
             receipts.forget(windowID: session.windowID)
             windows[session.windowID] = nil

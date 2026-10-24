@@ -52,8 +52,13 @@ struct PickyCuaDriverLaunchPlan: Equatable {
         environment["CUA_DRIVER_RS_TELEMETRY_ENABLED"] = "false"
         environment["CUA_DRIVER_RS_UPDATE_CHECK"] = "false"
         environment["CUA_DRIVER_TELEMETRY_HOME"] = home.path
+        // The flag alone is undocumented, and an engine that does not know a flag ignores it; the variable is the documented switch.
+        environment["CUA_DRIVER_PARENT_LIVENESS_STDIN"] = "1"
         self.environment = environment
     }
+
+    /// The pids of browsers the engine launched, kept next to its other files (`PickyCuaBrowserOrphanReaper`).
+    static let browserRecordFileName = "browser-pids.json"
 
     /// Written before every start so a fresh machine never reports even its install once.
     static let telemetryConfig = Data(#"{"telemetry_enabled":false}"#.utf8)
@@ -79,6 +84,9 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
     private var idleTask: Task<Void, Never>?
     private var startTask: Task<PickyCuaDriverLaunchPlan, Error>?
     private var inFlightCalls = 0
+    /// Counts child starts. A new child has none of the old one's sessions, windows, or snapshots, so a
+    /// run that sees this change knows everything it learned from the engine is gone.
+    private(set) var engineGeneration = 0
 
     init(
         locate: @escaping () -> URL? = { PickyCuaDriverLocator.locate() },
@@ -112,15 +120,30 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
             if inFlightCalls == 0 { scheduleIdleStop() }
         }
         let plan = try await ensureRunning()
+        let result: PickyCuaToolResult
         do {
-            return try await PickyCuaDriverClient(socketPath: plan.socketPath).call(tool, arguments: arguments, timeout: timeout)
+            result = try await PickyCuaDriverClient(socketPath: plan.socketPath).call(tool, arguments: arguments, timeout: timeout)
         } catch PickyCuaDriverError.connectFailed(let detail) where !isRunning {
             // The child died between calls: the connection never opened, so nothing was sent and the
             // call may be repeated. A failure after the request was written is never replayed here.
             logger.error("Cua driver was not running at call time (\(detail, privacy: .public)); restarting once")
             let restarted = try await ensureRunning()
-            return try await PickyCuaDriverClient(socketPath: restarted.socketPath).call(tool, arguments: arguments, timeout: timeout)
+            result = try await PickyCuaDriverClient(socketPath: restarted.socketPath).call(tool, arguments: arguments, timeout: timeout)
+            noteBrowser(from: result, tool: tool, plan: restarted)
+            return result
         }
+        noteBrowser(from: result, tool: tool, plan: plan)
+        return result
+    }
+
+    /// A browser the engine launched outlives a killed engine, so its pid is kept until it is known gone.
+    private func noteBrowser(from result: PickyCuaToolResult, tool: String, plan: PickyCuaDriverLaunchPlan) {
+        guard tool == "browser_prepare", !result.isError, let pid = result.int("prepared_pid") else { return }
+        orphanReaper(for: plan).record(pid: pid)
+    }
+
+    private func orphanReaper(for plan: PickyCuaDriverLaunchPlan) -> PickyCuaBrowserOrphanReaper {
+        PickyCuaBrowserOrphanReaper(recordURL: plan.telemetryHome.appendingPathComponent(PickyCuaDriverLaunchPlan.browserRecordFileName))
     }
 
     // MARK: - Lifecycle
@@ -152,6 +175,9 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
             throw PickyCuaDriverError.engineUnavailable("could not prepare \(plan.telemetryHome.path): \(error.localizedDescription)")
         }
 
+        // Any browser still alive from an earlier engine has no owner now.
+        orphanReaper(for: plan).reap()
+
         let child = Process()
         child.executableURL = plan.executableURL
         child.arguments = plan.arguments
@@ -169,6 +195,7 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         try? liveness.fileHandleForReading.close()
         livenessPipe = liveness
         process = child
+        engineGeneration += 1
         self.plan = plan
         logger.notice("Cua driver started pid=\(child.processIdentifier, privacy: .public)")
 
@@ -176,6 +203,9 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         while Date() < deadline {
             if !child.isRunning {
                 process = nil
+                // Nothing reads this pipe any more; do not keep its write end open.
+                try? livenessPipe?.fileHandleForWriting.close()
+                livenessPipe = nil
                 throw PickyCuaDriverError.engineUnavailable("cua-driver exited during startup (status \(child.terminationStatus))")
             }
             if PickyCuaDriverClient.canConnect(path: plan.socketPath) { return plan }
@@ -218,6 +248,8 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         let deadline = Date().addingTimeInterval(grace)
         while child.isRunning, Date() < deadline { usleep(20_000) }
         if child.isRunning { kill(child.processIdentifier, SIGKILL) }
+        // The engine is gone; a browser it launched may not have followed it.
+        if let plan { orphanReaper(for: plan).reap() }
     }
 
     /// Asks the child to end and forgets it. The caller decides how long to wait before killing.

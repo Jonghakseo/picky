@@ -9,7 +9,9 @@ import {
   type DeviceControlStepResult,
 } from "./schema.js";
 
-type DeviceControlRequestedEvent = { type: "deviceControlRequested"; requestId: string; request: DeviceControlRequest };
+export type DeviceControlAppEvent =
+  | { type: "deviceControlRequested"; requestId: string; request: DeviceControlRequest }
+  | { type: "deviceControlCancelled"; requestId: string };
 
 interface DeviceControlPending {
   resolve: (result: DeviceControlRunResult) => void;
@@ -21,7 +23,7 @@ interface DeviceControlPending {
 
 interface DeviceControlBrokerDependencies {
   firstDeviceControlApp: () => WebSocket | undefined;
-  send: (ws: WebSocket, event: DeviceControlRequestedEvent) => void;
+  send: (ws: WebSocket, event: DeviceControlAppEvent) => void;
 }
 
 /**
@@ -42,26 +44,44 @@ export class DeviceControlBroker {
     return this.dependencies.firstDeviceControlApp() !== undefined;
   }
 
-  request(request: DeviceControlRequest): Promise<DeviceControlRunResult> {
+  /**
+   * `signal` aborts when the client that asked for the run goes away: the app is told to stop, and
+   * the caller (already gone) gets the stopped result it will never read.
+   */
+  request(request: DeviceControlRequest, signal?: AbortSignal): Promise<DeviceControlRunResult> {
     const app = this.dependencies.firstDeviceControlApp();
     if (!app) return Promise.resolve(appUnavailable(request, "The Picky app is not connected."));
 
     const requestId = `device-control-${randomUUID()}`;
     return new Promise<DeviceControlRunResult>((resolve) => {
-      const timer = setTimeout(() => {
-        const pending = this.pendingRequests.get(requestId);
-        if (!pending) return;
-        this.pendingRequests.delete(requestId);
-        pending.resolve(timedOut(request));
-      }, request.limits.maxDurationMs + DEVICE_CONTROL_APPROVAL_WAIT_MS);
+      const timer = setTimeout(() => this.cancel(requestId, timedOut(request)), request.limits.maxDurationMs + DEVICE_CONTROL_APPROVAL_WAIT_MS);
       this.pendingRequests.set(requestId, { resolve, timer, request, app });
       this.dependencies.send(app, { type: "deviceControlRequested", requestId, request });
+      if (signal?.aborted) {
+        this.cancel(requestId, timedOut(request));
+      } else {
+        signal?.addEventListener("abort", () => this.cancel(requestId, timedOut(request)), { once: true });
+      }
     });
+  }
+
+  /** Ends a run the daemon no longer waits for, and tells the app to stop it. A no-op once it has ended. */
+  private cancel(requestId: string, result: DeviceControlRunResult): void {
+    const pending = this.pendingRequests.get(requestId);
+    if (!pending) return;
+    this.pendingRequests.delete(requestId);
+    clearTimeout(pending.timer);
+    this.dependencies.send(pending.app, { type: "deviceControlCancelled", requestId });
+    pending.resolve(result);
   }
 
   complete(ws: WebSocket, command: { requestId: string; result?: unknown }): void {
     const pending = this.pendingRequests.get(command.requestId);
-    if (!pending) throw new Error(`Unknown device control request: ${command.requestId}`);
+    if (!pending) {
+      // The run ended here already (deadline, client gone, app disconnect): the app's late answer has nobody to go to.
+      logAgentd("ignored late device control completion", { requestId: command.requestId });
+      return;
+    }
     if (pending.app !== ws) {
       logAgentd("ignored device control completion from non-recipient app socket", { requestId: command.requestId });
       return;

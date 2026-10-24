@@ -502,7 +502,7 @@ enum PickyEvent: Equatable {
     case externalEntryRequested(PickyExternalEntryRequest)
     case externalEntryAccepted(PickyExternalEntryAcceptedEvent)
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
-    case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent)
+    case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent), deviceControlCancelled(requestId: String)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
     case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent) // the Host's: to a client that registered `dockLayout` / `pickleFolders` (`repositoryResult`: one part of an answer; `repositoryRemoteResult`: the end of a push or pull; both to the client that asked); to a client with a projection view when another client deleted a session
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
@@ -692,7 +692,7 @@ enum PickyEvent: Equatable {
         case "pushToTalkControlRequested":
             return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
         case "pickySettingsRequested": return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
-        case "deviceControlRequested": return .deviceControlRequested(try PickyDeviceControlRequestedEvent(from: decoder))
+        case "deviceControlRequested", "deviceControlCancelled": return try PickyDeviceControlEventDecoding.decode(type: type, from: decoder)
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
         case "dockLayoutSnapshot": return .dockLayoutSnapshot(try PickyDockLayoutSnapshot(from: decoder))
         case "pickleFoldersSnapshot": return .pickleFoldersSnapshot(try PickyPickleFoldersSnapshot(from: decoder))

@@ -32,12 +32,22 @@ struct PickyDeviceControlExecutorTests {
         var menuKeyWindowReport: (focused: Int?, main: Int?)?
         /// Runs after a call is recorded and before it answers; lets a test act "while" the call is in flight.
         var afterCall: ((String) -> Void)?
+        /// A call to this tool never answers until `releaseHeld()`; the executor must be able to stop waiting for it.
+        var holdTool: String?
+        private var held: CheckedContinuation<Void, Never>?
+        var holdIsActive: Bool { held != nil }
+        func releaseHeld() { held?.resume(); held = nil }
+        /// What a restarted engine process would change.
+        var engineGeneration = 0
+        private(set) var timeouts: [(tool: String, seconds: TimeInterval)] = []
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
         func call(_ tool: String, arguments: [String: JSONValue], timeout: TimeInterval) async throws -> PickyCuaToolResult {
             calls.append((tool, arguments))
+            timeouts.append((tool, timeout))
             afterCall?(tool)
+            if tool == holdTool { await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in held = continuation } }
             if tool == "start_session", let gate { await gate() }
             if transportFailureOnTool == tool { throw PickyCuaDriverError.connectionFailed("gone") }
             switch tool {
@@ -163,11 +173,22 @@ struct PickyDeviceControlExecutorTests {
     final class FakeApprover: PickyDeviceControlApproving {
         var allow = true
         var onAsk: (() -> Void)?
+        /// The question stays open until `cancelPending()`, like a panel the user has not answered.
+        var holdsUntilCancelled = false
+        private var open: CheckedContinuation<Bool, Never>?
         private(set) var requests: [PickyDeviceControlApprovalRequest] = []
+        private(set) var cancelCount = 0
+        var isAsking: Bool { open != nil }
         func requestApproval(_ request: PickyDeviceControlApprovalRequest) async -> Bool {
             requests.append(request)
             onAsk?()
+            if holdsUntilCancelled { return await withCheckedContinuation { open = $0 } }
             return allow
+        }
+        func cancelPending() {
+            cancelCount += 1
+            open?.resume(returning: false)
+            open = nil
         }
     }
 
@@ -206,6 +227,8 @@ struct PickyDeviceControlExecutorTests {
         let clock = FakeClock()
         var trusted = true
         var engineAvailable = true
+        var frontmost: String?
+        var guideActive = false
 
         func makeExecutor() -> PickyDeviceControlExecutor {
             let clock = self.clock
@@ -214,6 +237,8 @@ struct PickyDeviceControlExecutorTests {
                 configuration: .init(pickyBundleID: "com.example.picky"),
                 isAccessibilityTrusted: { [trusted] in trusted },
                 isEngineAvailable: { [engineAvailable] in engineAvailable },
+                frontmostBundleID: { [frontmost] in frontmost },
+                isGuideActive: { [guideActive] in guideActive },
                 now: { clock.seconds },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )
@@ -440,6 +465,7 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.steps.count == 2)
         #expect(result.steps[0].effect == .observed)
         #expect(result.steps[1].effect == .refused && result.steps[1].next == .needsApproval && result.steps[1].dispatched == false)
+        #expect(result.steps[1].detail == "The user did not allow this run.")
         #expect(h.world.count("click") == 0 && h.world.counter == 0)
     }
 
@@ -630,6 +656,8 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.status == .stopped)
         #expect(result.steps.count == 3)
         #expect(result.steps[2].effect == .refused && result.steps[2].next == .needsApproval)
+        // The user said yes twice; the third question never came, and the run says time ran out rather than "declined".
+        #expect(result.steps[2].detail == "This run ran out of time to ask you.")
     }
 
     @Test func theApprovalAllowanceStartsFreshForEveryRun() async throws {
@@ -675,5 +703,187 @@ struct PickyDeviceControlExecutorTests {
         #expect(sneaky == "Notes asked to allow all apps")
         #expect(PickyDeviceControlCallerName.sanitizedTitle("  \n ") == nil)
         #expect(PickyDeviceControlCallerName.sanitizedTitle(nil) == nil)
+    }
+
+    // MARK: Cancellation, deadline, frontmost, restart, guide
+
+    @Test func cancellingStopsWaitingForTheEngineCallInFlightAndTheInputReportsPartial() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        h.world.holdTool = "click"
+        let world = h.world
+        h.world.afterCall = { tool in if tool == "click" { executor.cancel() } }
+
+        let result = await executor.run(request([.init(op: .click, target: button()), snapshotStep]))
+
+        // The click is still unanswered inside the engine; the run did not wait for it.
+        #expect(world.holdIsActive)
+        #expect(result.status == .stopped && result.steps.count == 1)
+        #expect(result.steps[0].effect == .partial && result.steps[0].next == .cancelled)
+        #expect(result.steps[0].dispatched && result.steps[0].retrySafe == false)
+        #expect(world.count("end_session") == 0 && !executor.isBusy)
+        world.releaseHeld()
+    }
+
+    @Test func cancellingWhileTheApprovalQuestionIsOpenWithdrawsItAndSendsNothing() async throws {
+        let h = Harness()
+        h.approver.holdsUntilCancelled = true
+        let executor = h.makeExecutor()
+        let run = Task { await executor.run(request([.init(op: .click, target: button())])) }
+        while !h.approver.isAsking { await Task.yield() }
+
+        executor.cancel()
+        let result = await run.value
+
+        #expect(h.approver.cancelCount == 1)
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].next == .cancelled && result.steps[0].dispatched == false)
+        #expect(h.world.count("click") == 0)
+    }
+
+    @Test func aCancelWithNoActiveRunDoesNotStopTheNextOne() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        executor.cancel()
+        let result = await executor.run(request([snapshotStep]))
+        #expect(result.status == .completed)
+    }
+
+    @Test func aCancelledRunStillEndsItsBrowserSession() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        h.world.afterCall = { tool in if tool == "browser_prepare" { executor.cancel() } }
+        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
+        #expect(h.world.calls.contains { $0.tool == "end_session" && $0.args["session"] == .string("picky-pickle-1-browser") })
+    }
+
+    @Test func everyEngineCallIsBoundedByWhatIsLeftOfTheRunsBudget() async throws {
+        let h = Harness()
+        let clock = h.clock
+        // The click lands late: 2.5 s of the 3 s budget go while it is in flight.
+        h.world.afterCall = { tool in if tool == "click" { clock.seconds += 2.5 } }
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button())], maxDurationMs: 3000))
+        #expect(result.status == .completed)
+        let timeouts = h.world.timeouts
+        #expect(timeouts.allSatisfy { $0.seconds <= 3 })
+        // The re-read after the click had half a second left and is given the one-second floor, not the default 30.
+        let reread = try #require(timeouts.last { $0.tool == "get_window_state" })
+        #expect(reread.seconds == 1)
+    }
+
+    @Test func aBrowserSessionIsEndedWithinTheRunsBudgetToo() async throws {
+        let h = Harness()
+        _ = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/")], maxDurationMs: 4000))
+        let end = try #require(h.world.timeouts.last { $0.tool == "end_session" })
+        #expect(end.seconds <= 4)
+    }
+
+    @Test func inputIntoTheAppInFrontIsRefusedBeforeAnythingIsAskedOrSent() async throws {
+        var h = Harness()
+        h.frontmost = FakeCuaWorld.bundleID
+        let executor = h.makeExecutor()
+        let result = await executor.run(request([snapshotStep, .init(op: .click, target: button()), snapshotStep]))
+        #expect(result.status == .stopped && result.steps.count == 2)
+        #expect(result.steps[0].effect == .observed)
+        #expect(result.steps[1].effect == .refused && result.steps[1].next == .needsTakeover && result.steps[1].dispatched == false)
+        #expect(result.steps[1].detail?.contains("in front") == true)
+        #expect(h.approver.requests.isEmpty && h.world.count("click") == 0)
+
+        let key = await h.makeExecutor().run(request([.init(op: .key, app: FakeCuaWorld.bundleID, combo: "cmd+s")]))
+        #expect(key.steps[0].next == .needsTakeover)
+        let menu = await h.makeExecutor().run(request([menuStep()]))
+        #expect(menu.steps[0].next == .needsTakeover)
+        #expect(h.world.count("hotkey") == 0 && h.world.count("invoke_menu") == 0)
+
+        // Another app in front: input goes through as usual.
+        h.frontmost = "com.example.other"
+        let fine = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
+        #expect(fine.status == .completed)
+    }
+
+    @Test func anEngineThatRestartsMidRunEndsTheRunAtThatStepAndForgetsEveryRef() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        let world = h.world
+        let first = await executor.run(request([snapshotStep]))
+        let line = try #require(first.steps.first?.snapshot?.split(separator: "\n").first { $0.contains("button \"Increment\"") })
+        let ref = String(line.split(separator: " ")[0])
+
+        // The engine process is replaced while the click is being delivered.
+        world.afterCall = { tool in if tool == "click" { world.engineGeneration += 1 } }
+        let result = await executor.run(request([.init(op: .click, target: button()), snapshotStep]))
+        #expect(result.status == .stopped && result.steps.count == 1)
+        #expect(result.steps[0].effect == .partial && result.steps[0].retrySafe == false && result.steps[0].next == .observeBeforeRetry)
+        #expect(result.steps[0].detail?.contains("restarted") == true)
+
+        // The new engine knows none of the old snapshots: the old ref is not accepted.
+        world.afterCall = nil
+        let reuse = await executor.run(request([.init(op: .read, target: .ref(ref))]))
+        #expect(reuse.steps[0].effect == .refused && reuse.steps[0].next == .correctRequest)
+    }
+
+    @Test func anObservationThatMeetsARestartedEngineIsRefusedNotPartial() async throws {
+        let h = Harness()
+        let world = h.world
+        world.afterCall = { tool in if tool == "list_windows" { world.engineGeneration += 1 } }
+        let result = await h.makeExecutor().run(request([snapshotStep, snapshotStep]))
+        #expect(result.status == .stopped && result.steps.count == 1)
+        #expect(result.steps[0].effect == .refused && result.steps[0].dispatched == false && result.steps[0].next == .observeBeforeRetry)
+    }
+
+    @Test func refsFromBeforeAnEngineRestartBetweenRunsAreForgotten() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        let first = await executor.run(request([snapshotStep]))
+        let line = try #require(first.steps.first?.snapshot?.split(separator: "\n").first { $0.contains("button \"Increment\"") })
+        let ref = String(line.split(separator: " ")[0])
+        h.world.engineGeneration += 1
+
+        let result = await executor.run(request([.init(op: .read, target: .ref(ref))]))
+
+        #expect(result.steps[0].effect == .refused && result.steps[0].next == .correctRequest)
+    }
+
+    @Test func aRunWithInputIsRefusedWhileGuideModeIsUpButLookingIsNot() async throws {
+        var h = Harness()
+        h.guideActive = true
+        let refused = await h.makeExecutor().run(request([snapshotStep, .init(op: .click, target: button())]))
+        #expect(refused.status == .refused)
+        #expect(refused.steps[0].next == .windowBusy && refused.steps[0].detail == "Picky is guiding you on screen right now.")
+        #expect(h.world.calls.isEmpty)
+
+        let looking = await h.makeExecutor().run(request([snapshotStep]))
+        #expect(looking.status == .completed)
+    }
+}
+
+/// The coordinator's own rules around the executor: which daemon request a cancel belongs to.
+@MainActor
+struct PickyDeviceControlCoordinatorTests {
+    private func coordinator() -> PickyDeviceControlCoordinator {
+        PickyDeviceControlCoordinator(
+            activity: PickyMainAgentActivityStore(), questionPanel: { nil },
+            process: PickyCuaDriverProcess(locate: { nil })
+        )
+    }
+
+    private func event(_ id: String) -> PickyDeviceControlRequestedEvent {
+        let json = """
+        {"requestId":"\(id)","request":{"version":1,"caller":{"surface":"cli","origin":"external"},"steps":[{"op":"snapshot","app":"test.app.fixture"}],"limits":{"maxDurationMs":60000}}}
+        """
+        return try! JSONDecoder().decode(PickyDeviceControlRequestedEvent.self, from: Data(json.utf8))
+    }
+
+    /// Both daemon events can arrive in one main-actor turn, before the run's task has started.
+    @Test func aCancelThatArrivesBeforeItsRunStartsEndsThatRunAsCancelledAndNoOther() async {
+        let coordinator = coordinator()
+        coordinator.cancel(requestID: "device-control-1")
+
+        let cancelled = await coordinator.handle(event("device-control-1"))
+        #expect(cancelled.status == .refused && cancelled.steps[0].next == .cancelled)
+
+        // Only that request: the next one runs (here it ends at the missing engine, which is not a cancel).
+        let other = await coordinator.handle(event("device-control-2"))
+        #expect(other.steps[0].next != .cancelled)
     }
 }

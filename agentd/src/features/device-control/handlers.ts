@@ -32,7 +32,16 @@ export function deviceControlCommandHandlers(ctx: DeviceControlFeatureContext): 
         steps: command.request.steps,
         limits: { maxDurationMs: command.request.limits?.maxDurationMs ?? DEVICE_CONTROL_DEFAULT_DURATION_MS },
       };
-      const result = await ctx.deviceControl.request(request);
+      // When the client that started this run goes away, nobody is waiting for it: have the app stop it.
+      const clientGone = new AbortController();
+      const onClose = () => clientGone.abort();
+      ctx.socket.once("close", onClose);
+      let result;
+      try {
+        result = await ctx.deviceControl.request(request, clientGone.signal);
+      } finally {
+        ctx.socket.off("close", onClose);
+      }
       ctx.send(ctx.socket, { type: "deviceControlResult", commandId: command.id, result });
     },
     getDeviceControlStatus: (command) => {

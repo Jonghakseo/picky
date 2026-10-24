@@ -62,12 +62,13 @@ flowchart TB
 | 표면 | 누가 | 입력 | 출력 | 동의 |
 |---|---|---|---|---|
 | `device_control` 도구 | 메인 에이전트, Pickle | DSL 텍스트(`script`) | 결과 봉투 요약 텍스트 + 스냅샷 | 턴 단위(4.6절) |
-| `picky device …` CLI | Picky 안의 bash(Pickle, Task 워커), 사용자 셸 | 하위 명령 또는 `run --script`/`--json` | 사람이 읽는 텍스트, `--json`이면 IR 결과 그대로 | `PICKY_CLI_CONTEXT`가 있으면 그 세션의 턴, 없으면 매번 승인 |
+| `picky device …` CLI | Picky 안의 bash(Pickle), 사용자 셸. Task 워커는 쓸 수 없다(아래) | 하위 명령 또는 `run --script`/`--json` | 사람이 읽는 텍스트, `--json`이면 IR 결과 그대로 | `PICKY_CLI_CONTEXT`가 있으면 그 세션의 턴, 없으면 매번 승인 |
 | `picky-device` 스킬 | Picky 밖의 Pi, Pickle | 스킬 문서가 CLI 사용법과 DSL을 안내 | CLI와 같음 | CLI와 같음 |
 | 저장된 자동화 | 사용자(알람·일정·버튼으로 실행) | `.picky-device` 파일 + 매개변수 | 실행 기록, 실패 시 Pickle로 넘김 | 파일 단위 사전 승인(5.2절) |
 
 도구와 CLI는 둘 다 둔다. 도구는 인자 형식이 고정돼 모델이 실수하기 어렵고 결과가 바로 대화에 붙는다. CLI는 셸만
-있는 실행자(Task 워커, 외부 Pi, 스크립트)가 쓸 수 있다. 메인의 Pickle 위임이 CLI를 쓰는 것과 같은 이유로, 메인은
+있는 실행자(외부 Pi, 스크립트)가 쓸 수 있다. Task 워커는 0~2단계에서 `picky device`를 쓸 수 없다. 워커는 `PICKY_*`
+변수와 내부 `picky` 폴더를 PATH에서 뺀 환경으로 돌아 호출자 신원이 없고, 앱에는 이름 모를 외부 호출자로 보이기 때문이다. 메인의 Pickle 위임이 CLI를 쓰는 것과 같은 이유로, 메인은
 기본적으로 도구를, 그 밖의 실행자는 CLI를 쓴다.
 
 ## 3. IR (중간 표현)
@@ -346,7 +347,8 @@ authority: background
 
 - **capability.** `deviceControl`. 앱(desktop)만 등록하며 `DESKTOP_BRIDGE_CAPABILITIES`에 넣는다.
 - **요청 이벤트.** `deviceControlRequested { requestId, request: DeviceControlRequest }`. `DESKTOP_ONLY_EVENT_TYPES`에 넣고, 데몬은 capability를 가진 첫 앱 소켓 하나에만 보낸다(설정 브로커와 같은 방식).
-- **응답 명령.** `completeDeviceControl { requestId, result: DeviceControlRunResult }`. Host는 기존 규칙대로 요청한 데몬으로 돌려보낸다.
+- **응답 명령.** `completeDeviceControl { requestId, result: DeviceControlRunResult }`. Host는 기존 규칙대로 요청한 데몬으로 돌려보낸다. 이미 끝난 요청(시간 초과, 호출한 쪽이 끊김)에 대한 늦은 응답은 오류 없이 로그만 남기고 버린다.
+- **취소 이벤트.** `deviceControlCancelled { requestId }`(`DESKTOP_ONLY_EVENT_TYPES`). 브로커가 자기 시간 제한에 도달하거나 `runDeviceControl`을 보낸 소켓이 닫히면 요청을 받은 앱 소켓에 보낸다(Host를 거치는 경우 데몬이 보는 소켓은 Host 링크라서 후자는 직접 연결에서만 동작한다). 앱은 그 실행을 멈추고(진행 중인 엔진 호출을 놓고, 승인 질문을 거두고, 다음 단계를 시작하지 않고, 브라우저 세션을 끝낸다) 메인 취소 pill·esc 두 번도 같은 취소를 쓴다.
 - **브로커.** `agentd/src/features/device-control/`에 `SettingsControlBroker` 형태로 둔다. 시간 제한은 `limits.maxDurationMs + 120000`(승인 대기)이고, 앱 소켓이 끊기거나 앱이 없으면 `status: "refused"`, `next: "app_unavailable"` 결과로 끝낸다. 브로커가 `caller`를 채우고 표면이 보낸 값은 버린다.
 
 ### 8.3 IR (`DeviceControlRequest`, version 1)
@@ -404,9 +406,13 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 ### 8.5 실행기 (1단계, `Picky/DeviceControl/`)
 
 - **엔진 위치.** `PICKY_CUA_DRIVER_PATH` → 번들 `Contents/Helpers/cua-driver` 순으로 찾는다. 없으면 모든 요청을 `refused`, `next: "engine_unavailable"`로 끝낸다.
-- **프로세스.** `Process`로 직접 띄운다(LaunchServices 금지). 인자 `serve --embedded --socket <socket> --no-overlay --no-permissions-gate --host-bundle-id <번들 ID>`. 환경 변수 `CUA_DRIVER_EMBEDDED=1`, `DO_NOT_TRACK=1`, `CUA_DRIVER_RS_TELEMETRY_ENABLED=false`, `CUA_DRIVER_RS_UPDATE_CHECK=false`, `CUA_DRIVER_TELEMETRY_HOME=<앱 지원 폴더>/cua`. 띄우기 전에 그 폴더의 `config.json`에 `telemetry_enabled: false`를 쓴다. 소켓은 같은 폴더 안 `cua.sock`이다(경로 길이 104바이트 제한을 넘으면 `/tmp/picky-cua-<uid>.sock`). 첫 요청 때 띄우고, 5분 동안 요청이 없거나 앱이 끝날 때 멈춘다.
+- **프로세스.** `Process`로 직접 띄운다(LaunchServices 금지). 인자 `serve --embedded --socket <socket> --no-overlay --no-permissions-gate --host-bundle-id <번들 ID>`. 환경 변수 `CUA_DRIVER_EMBEDDED=1`, `DO_NOT_TRACK=1`, `CUA_DRIVER_RS_TELEMETRY_ENABLED=false`, `CUA_DRIVER_RS_UPDATE_CHECK=false`, `CUA_DRIVER_TELEMETRY_HOME=<앱 지원 폴더>/cua`, `CUA_DRIVER_PARENT_LIVENESS_STDIN=1`(인자 `--parent-liveness-stdio`만으로는 문서화되지 않았고 모르는 플래그는 무시되므로 환경 변수도 준다). 띄우기 전에 그 폴더의 `config.json`에 `telemetry_enabled: false`를 쓴다. 소켓은 같은 폴더 안 `cua.sock`이다(경로 길이 104바이트 제한을 넘으면 `/tmp/picky-cua-<uid>.sock`). 첫 요청 때 띄우고, 5분 동안 요청이 없거나 앱이 끝날 때 멈춘다. 엔진이 SIGKILL로 죽으면 격리 Chromium과 그 프로필 폴더(`~/Library/Application Support/CuaDriver/BrowserProfiles/isolated-*`)가 남는 것을 0.38.0에서 확인했다(실측). 그래서 앱은 `browser_prepare`가 돌려준 `prepared_pid`를 `<앱 지원 폴더>/cua/browser-pids.json`에 적어 두고, 다음 엔진 시작과 앱 종료 때 아직 살아 있으면서 명령줄에 그 프로필 경로가 있는 것만 끝내고 프로필 폴더를 지운다(재활용된 pid는 건드리지 않는다).
 - **소켓.** 호출마다 연결 하나를 열고 `{"method":"call","name":<tool>,"args":<json>}\n`을 보내 응답 한 줄 `{"ok":bool,"result"?,"error"?,"exit_code"?}`을 읽는다. 모든 호출에 `args.session = "picky-<sessionId 또는 external>"`을 넣는다.
 - **경로.** 대상 앱이 `com.google.Chrome`, `com.microsoft.edgemac`, `com.brave.Browser`면 브라우저 도구(`browser_prepare` 격리 프로필 → `get_browser_state` → `browser_click`/`browser_type`/`browser_select`/`browser_navigate`)를 쓰고, 나머지는 AX 도구(`get_window_state`, `click`, `set_value`, `type_text`, `press_key`/`hotkey`, `invoke_menu`, `launch_app`)를 쓴다. `open url`은 격리 Chrome에서 연다. 포그라운드 전달은 쓰지 않는다. 엔진이 포그라운드를 권하면 `refused`, `next: "needs_takeover"`다.
+- **시간 제한.** 엔진 호출 하나하나(재읽기와 브라우저 세션 종료 포함)의 시간 제한은 실행의 남은 시간을 넘지 않는다(최소 1초). 승인 대기 시간은 실행 시간에서 빼 주고, 사용자 응답 대기 총량은 110초다. 사용자가 거절한 경우와 질문할 시간이 다 된 경우는 같은 `needs_approval`이지만 `detail`이 다르다.
+- **엔진 재시작.** 실행 중에 엔진 프로세스가 다시 뜨면(새 데몬에는 세션·창·스냅샷이 없다) 그 단계에서 실행을 멈춘다. 입력을 보냈을 수 있으면 `partial`, 아니면 `refused`이고 `next`는 `observe_before_retry`다. 영수증과 브라우저 세션 상태도 버린다.
+- **앞에 있는 앱.** 입력 동작은 대상 앱이 지금 맨 앞 앱이면 `refused`, `next: "needs_takeover"`로 거절한다(사용자가 보고 있는 창에 백그라운드 입력을 보내지 않는다). 관찰은 막지 않는다. 격리 브라우저는 Picky의 창이라 해당하지 않는다.
+- **안내 모드와 동시 실행.** 안내 모드와 기기 제어 실행은 함께 돌지 않는다. 실행 중에는 안내가 시작되지 않고(타깃은 무시하고 로그만), 안내가 떠 있으면 입력 동작이 있는 실행은 `refused`, `next: "window_busy"`다.
 - **영수증.** 실행기가 낸 `ref`만 받는다. 입력 동작 하나가 끝나면 그 창의 `ref`는 모두 무효가 되고, 다음 입력 동작 전에 실행기가 다시 읽는다. 선택자는 매 단계 새 스냅샷에서 푼다. 0개면 `timeoutMs`(기본 5000)까지 기다리고, 2개 이상이면 `index`가 없을 때 `refused`, `next: "correct_request"`와 후보 목록을 낸다.
 - **판정.** 엔진이 `confirmed`면 그대로 둔다. 아니면 동작 뒤 `since: "latest"` 다시 읽기로 대상 창에 변화가 있으면 `changed`, 없으면 `suspected_noop`다. `set checked=`는 현재 값과 같으면 보내지 않고 `confirmed`다.
 - **차단.** 터미널(`com.apple.Terminal`, `com.googlecode.iterm2`, `com.mitchellh.ghostty`, `dev.warp.Warp-Stable`, `net.kovidgoyal.kitty`, `io.alacritty`), Picky 자신, 비밀번호 관리자(`com.1password.1password`, `com.agilebits.onepassword7`, `com.bitwarden.desktop`), `com.apple.systempreferences`, `com.apple.keychainaccess`, `com.apple.SecurityAgent`, `com.apple.loginwindow`는 `refused`, `next: "blocked_target"`다. `key`의 주소창(cmd/ctrl+L)·탭 전환(cmd+1~9, cmd+[ ], cmd+option+←→, ctrl+tab) 조합도 거부한다.
@@ -425,7 +431,7 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 
 종료 코드: 0 `completed`, 1 `stopped`, 2 `refused`, 64 입력 오류. `status`는 앱이 연결돼 있으면 0, 아니면 2다.
 엔진이 없거나 시작하지 못하면 `run`의 단계 결과가 `next: "engine_unavailable"`로 알린다. 사람용 출력은 단계마다 한 줄과 마지막 스냅샷이다.
-`--from-main`과 함께 쓰지 않는다(메인은 3단계의 도구를 쓴다).
+`--from-main`과 함께 쓰지 않는다(메인은 3단계의 도구를 쓴다). Task 워커는 기존 거부 문구를 받는다(`task-worker-cli-policy.ts`, 2.2절).
 
 ### 8.7 패키징 (1단계)
 

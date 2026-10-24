@@ -21,11 +21,15 @@ const completed: DeviceControlRunResult = {
 function harness(initialApp: WebSocket | null = app) {
   const recipient: WebSocket | undefined = initialApp ?? undefined;
   const sent: Array<{ ws: WebSocket; requestId: string; request: DeviceControlRequest }> = [];
+  const cancelled: Array<{ ws: WebSocket; requestId: string }> = [];
   const broker = new DeviceControlBroker({
     firstDeviceControlApp: () => recipient,
-    send: (ws, event) => { sent.push({ ws, requestId: event.requestId, request: event.request }); },
+    send: (ws, event) => {
+      if (event.type === "deviceControlCancelled") cancelled.push({ ws, requestId: event.requestId });
+      else sent.push({ ws, requestId: event.requestId, request: event.request });
+    },
   });
-  return { broker, sent };
+  return { broker, sent, cancelled };
 }
 
 describe("DeviceControlBroker", () => {
@@ -64,7 +68,7 @@ describe("DeviceControlBroker", () => {
 
     const result = await pending;
     expect(result).toMatchObject({ status: "refused", steps: [{ next: "app_unavailable" }] });
-    expect(() => broker.complete(app, { requestId: sent[0]!.requestId, result: completed })).toThrow("Unknown device control request");
+    expect(() => broker.complete(app, { requestId: sent[0]!.requestId, result: completed })).not.toThrow();
   });
 
   it("refuses every pending run when the daemon stops", async () => {
@@ -120,8 +124,43 @@ describe("DeviceControlBroker", () => {
     expect(result.steps[0]).toMatchObject({ next: "observe_before_retry", retrySafe: false });
   });
 
-  it("rejects a completion for a request it does not know", () => {
+  it("tells the app to stop the run when its own deadline passes, and ignores the app's late answer without an error", async () => {
+    const { broker, sent, cancelled } = harness();
+    const pending = broker.request({ ...request, limits: { maxDurationMs: 10_000 } });
+
+    await vi.advanceTimersByTimeAsync(10_000 + 120_000);
+    await expect(pending).resolves.toMatchObject({ status: "stopped" });
+
+    expect(cancelled).toEqual([{ ws: app, requestId: sent[0]!.requestId }]);
+    expect(() => broker.complete(app, { requestId: sent[0]!.requestId, result: completed })).not.toThrow();
+  });
+
+  it("tells the app to stop the run when the client that started it goes away", async () => {
+    const { broker, sent, cancelled } = harness();
+    const gone = new AbortController();
+    const pending = broker.request(request, gone.signal);
+    expect(cancelled).toEqual([]);
+
+    gone.abort();
+
+    await expect(pending).resolves.toMatchObject({ status: "stopped" });
+    expect(cancelled).toEqual([{ ws: app, requestId: sent[0]!.requestId }]);
+  });
+
+  it("does not cancel a run that already finished when its client goes away", async () => {
+    const { broker, sent, cancelled } = harness();
+    const gone = new AbortController();
+    const pending = broker.request(request, gone.signal);
+    broker.complete(app, { requestId: sent[0]!.requestId, result: completed });
+    await pending;
+
+    gone.abort();
+
+    expect(cancelled).toEqual([]);
+  });
+
+  it("ignores a completion for a request it does not know", () => {
     const { broker } = harness();
-    expect(() => broker.complete(app, { requestId: "device-control-unknown", result: completed })).toThrow("Unknown device control request");
+    expect(() => broker.complete(app, { requestId: "device-control-unknown", result: completed })).not.toThrow();
   });
 });

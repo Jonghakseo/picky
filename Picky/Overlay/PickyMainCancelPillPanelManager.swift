@@ -73,6 +73,9 @@ final class PickyMainCancelPillPanelManager {
     private var dismissGeneration = 0
 
     var onCancel: (PickyMainTurnCancellationSource) async -> Bool = { _ in false }
+    /// Called once when a cancel starts, whatever the main turn does with it. Lets another owner of the
+    /// pill's presence (a device control run) end with the same control.
+    var onCancelRequested: (PickyMainTurnCancellationSource) -> Void = { _ in }
     /// Called after either a successful or failed cancellation attempt has
     /// restored its visual state, so the panel converges against current
     /// in-flight and key-window state rather than a stale pre-attempt snapshot.
@@ -235,6 +238,7 @@ final class PickyMainCancelPillPanelManager {
         escapeResetTask = nil
         let attemptID = UUID()
         cancellationAttemptID = attemptID
+        onCancelRequested(source)
 
         Task { @MainActor [weak self] in
             guard let self else { return }

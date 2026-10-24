@@ -3,6 +3,7 @@
 // module is loaded inside a worker thread later, so it imports no Host routing, relay, or server code.
 
 import type { RepositoryBranch, RepositoryCommit } from "../../domain/repository/git-output.js";
+import type { PullRequest } from "../../domain/repository/pull-request.js";
 import type { RepositoryDiffDocument } from "../../domain/repository/unified-diff.js";
 import type { UntrackedFileContent } from "./plain-files.js";
 import type { ProcessRequest, ProcessResult } from "./process-runner.js";
@@ -43,7 +44,9 @@ export type RepositoryQuery =
   | { kind: "branches"; repository: RepositoryFacts }
   | { kind: "workingTreeSummary"; repository: RepositoryFacts }
   | { kind: "files"; revision?: RepositoryRevision; repository: RepositoryFacts }
-  | { kind: "file"; path: string; revision?: RepositoryRevision; repository: RepositoryFacts };
+  | { kind: "file"; path: string; revision?: RepositoryRevision; repository: RepositoryFacts }
+  /** The PR badge (step 3a-6): the pull request of `branch` in the repository `repositoryURL` (the chip's remote web URL) names. */
+  | { kind: "pullRequest"; repositoryURL: string; branch: string; artifactURLs: string[] };
 
 export type RepositoryQueryKind = RepositoryQuery["kind"];
 
@@ -109,6 +112,12 @@ export type RepositoryFileDocument =
   | { kind: "file"; state: "text"; lines: string[]; isTruncated: boolean }
   | { kind: "file"; state: "binary" | "missing" | "unreadable" };
 
+/** The pull request the badge shows; absent when there is none (also when `gh` is missing, fails, or runs out of time). */
+export interface RepositoryPullRequestDocument {
+  kind: "pullRequest";
+  pullRequest?: PullRequest;
+}
+
 /** What a successful query answers. */
 export type RepositoryAnswerDocument =
   | RepositorySummaryDocument
@@ -119,7 +128,8 @@ export type RepositoryAnswerDocument =
   | RepositoryBranchesDocument
   | RepositoryWorkingTreeSummaryDocument
   | RepositoryFilesDocument
-  | RepositoryFileDocument;
+  | RepositoryFileDocument
+  | RepositoryPullRequestDocument;
 
 export type RepositoryDocument = RepositoryAnswerDocument | RepositoryErrorDocument;
 

@@ -26,6 +26,7 @@ import {
   type RepositoryQuery,
   type RepositoryServiceDeps,
 } from "./repository-types.js";
+import { pullRequestQuery } from "./pull-request-query.js";
 import { summaryQuery } from "./summary-query.js";
 
 /**
@@ -43,6 +44,7 @@ export async function queryRepository(deps: RepositoryServiceDeps, cwd: string, 
 
 async function answer(git: GitContext, cwd: string, query: RepositoryQuery): Promise<RepositoryDocument> {
   if (query.kind === "summary") return summaryQuery(git, cwd);
+  if (query.kind === "pullRequest") return pullRequestQuery(git, cwd, query);
 
   if (query.kind === "probe") {
     const probed = await probeRepository(git, cwd);

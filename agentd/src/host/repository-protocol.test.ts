@@ -91,6 +91,15 @@ describe("a repository query that is not valid", () => {
     expect(refused({ query: { kind: "branches", repository: { isGitRepository: true, baseRef: "" } } })).toBe(true);
   });
 
+  it("is refused for a pull request question that lacks a field or has the wrong type, and takes no facts of a probe", () => {
+    const ask = { kind: "pullRequest", repositoryURL: "https://github.com/acme/product", branch: "main", artifactURLs: [] };
+    expect(refused({ query: ask })).toBe(false);
+    expect(refused({ query: { ...ask, artifactURLs: ["https://github.com/acme/product/pull/1"] } })).toBe(false);
+    for (const broken of [{ repositoryURL: undefined }, { repositoryURL: "" }, { branch: undefined }, { branch: "" }, { artifactURLs: undefined }, { artifactURLs: "https://x" }, { artifactURLs: [1] }]) {
+      expect(refused({ query: { ...ask, ...broken } }), JSON.stringify(broken)).toBe(true);
+    }
+  });
+
   it("is refused for a cancel without the id of the query", () => {
     expect(RepositoryCommandSchema.safeParse({ id: "c", protocolVersion: "2026-08-25", type: "cancelRepositoryQuery" }).success).toBe(false);
   });

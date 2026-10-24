@@ -9,7 +9,8 @@
  * touches the user's Picky or its support folder.
  */
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { bigText, createRepository, hangEveryGitCommand, isAlive, type TestRepository } from "./__tests__/repository-fixture.js";
@@ -23,13 +24,31 @@ const IDLE_MS = 2_000;
 let host: RealHost;
 const repositories: TestRepository[] = [];
 
+/**
+ * A stand-in for the user's `gh`, first on the Host's `PATH`: the PR badge's query never reaches GitHub in a test. It records its
+ * folder and arguments, then prints what `mode` holds (`rows` prints the fixture list, `fail` exits 1).
+ */
+const standIn = mkdtempSync(path.join(tmpdir(), "picky-stand-in-gh-"));
+const GH_ROWS = [{ number: 7, title: "Stand-in pull request", url: "https://github.com/acme/product/pull/7", state: "OPEN", isDraft: true, headRefName: "feature/x", headRepositoryOwner: { login: "acme" } }];
+
+function writeStandIn(): void {
+  writeFileSync(path.join(standIn, "rows.json"), JSON.stringify(GH_ROWS));
+  writeFileSync(path.join(standIn, "mode"), "rows");
+  const script = `#!/bin/sh\npwd >> '${path.join(standIn, "calls")}'\nprintf '%s\\n' "$*" >> '${path.join(standIn, "calls")}'\nif [ "$(cat '${path.join(standIn, "mode")}')" = fail ]; then echo 'not logged in' >&2; exit 1; fi\ncat '${path.join(standIn, "rows.json")}'\n`;
+  writeFileSync(path.join(standIn, "gh"), script, { mode: 0o755 });
+}
+
 beforeAll(async () => {
+  writeStandIn();
   // A heap this small stops a worker that reads a 19 MB commit; every other answer here is a few MB and fits.
-  host = await startRealHost({ env: { PICKY_REPOSITORY_WORKER_IDLE_MS: String(IDLE_MS), PICKY_REPOSITORY_WORKER_HEAP_MB: "48" } });
+  host = await startRealHost({
+    env: { PICKY_REPOSITORY_WORKER_IDLE_MS: String(IDLE_MS), PICKY_REPOSITORY_WORKER_HEAP_MB: "48", PATH: `${standIn}${path.delimiter}${process.env.PATH ?? ""}` },
+  });
 }, 180_000);
 
 afterAll(async () => {
   await host?.stop();
+  rmSync(standIn, { recursive: true, force: true });
   for (const repository of repositories.splice(0)) repository.cleanUp();
 });
 
@@ -321,6 +340,52 @@ describe("repository queries through a real Host", () => {
       expect(line).not.toContain("main -> main");
       expect(line).not.toContain(repository.root);
     }, 120_000);
+  });
+
+  describe("the PR badge's question", () => {
+    const calls = (): string[] => (existsSync(path.join(standIn, "calls")) ? readFileSync(path.join(standIn, "calls"), "utf8").split("\n").filter(Boolean) : []);
+    const badge = (extra: Record<string, unknown> = {}): RepositoryQuery => ({ kind: "pullRequest", repositoryURL: "https://github.com/acme/product", branch: "feature/x", artifactURLs: [], ...extra }) as RepositoryQuery;
+
+    it("runs gh in the session folder and answers the pull request it prints", async () => {
+      const repository = createRepository();
+      repositories.push(repository);
+      writeFileSync(path.join(standIn, "mode"), "rows");
+      const before = calls().length;
+      const peer = await client();
+
+      const answer = await ask(peer, repository.root, badge());
+      expect(JSON.parse(answer.text)).toEqual({ kind: "pullRequest", pullRequest: { number: 7, title: "Stand-in pull request", url: GH_ROWS[0]?.url, state: "draft" } });
+      expect(answer.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+      expect(calls().slice(before, before + 2)).toEqual([
+        // `pwd` prints the real path of the folder the Host started gh in.
+        expect.stringContaining(path.basename(repository.root)),
+        "pr list --repo acme/product --state all --head feature/x --limit 20 --json number,title,url,state,isDraft,headRefName,headRepositoryOwner",
+      ]);
+    });
+
+    it("answers no pull request, not an error, when gh fails", async () => {
+      const repository = createRepository();
+      repositories.push(repository);
+      writeFileSync(path.join(standIn, "mode"), "fail");
+      try {
+        const answer = await ask(await client(), repository.root, badge());
+        expect(JSON.parse(answer.text)).toEqual({ kind: "pullRequest" });
+      } finally {
+        writeFileSync(path.join(standIn, "mode"), "rows");
+      }
+    });
+
+    it("refuses a branch that could read as an option before gh starts, and a request that lacks a field", async () => {
+      const repository = createRepository();
+      repositories.push(repository);
+      const peer = await client();
+      const before = calls().length;
+
+      const refused = await ask(peer, repository.root, badge({ branch: "--repo=evil/repo" }));
+      expect(JSON.parse(refused.text)).toMatchObject({ kind: "pullRequest", error: { code: "gitFailed" } });
+      expect(await peer.requestRaw({ type: "queryRepository", cwd: repository.root, query: { kind: "pullRequest", repositoryURL: "https://github.com/acme/product" } })).toMatchObject({ type: "error", code: "invalidCommand" });
+      expect(calls().length).toBe(before);
+    });
   });
 
   // Last: it stops the Host.

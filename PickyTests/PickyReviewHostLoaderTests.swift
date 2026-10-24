@@ -167,13 +167,35 @@ struct PickyReviewHostLoaderTests {
         #expect(host.recordedCalls.isEmpty)
     }
 
+    /// Every way the Host can fail to answer reads the same in the window, and none of them shows an internal type's text.
     @Test func aHostThatCannotAnswerIsAFailedReadNotAnEmptyFolder() async throws {
+        let failures: [Error] = [
+            PickyRepositoryQueryError.disconnected,
+            PickyRepositoryQueryError.timedOut(seconds: 60),
+            PickyRepositoryQueryError.hostRejected(code: "repositoryUnavailable", message: "The repository worker stopped."),
+            PickyRepositoryQueryError.sendFailed("closed"),
+            PickyRepositoryQueryError.malformedAnswer("the answer has a missing part"),
+            HostDown(),
+        ]
+        for failure in failures {
+            let host = host()
+            host.fail(with: failure)
+            let loader = PickyReviewHostLoader(queries: host)
+            await #expect(throws: PickyReviewLoadError.hostUnavailable) { try await loader.probe(cwd: Self.folder) }
+            let repository = PickyReviewRepository(root: Self.folder, isGitRepository: true, branchName: "main", baseRef: nil, baseCommit: nil)
+            await #expect(throws: PickyReviewLoadError.hostUnavailable) { try await loader.loadDiff(repository: repository, scope: .uncommitted) }
+            await #expect(throws: PickyReviewLoadError.hostUnavailable) { try await loader.listCommits(repository: repository) }
+        }
+        #expect(await PickyReviewStore.message(for: PickyReviewLoadError.hostUnavailable) == L10n.t("hud.review.error.hostUnavailable"))
+        #expect(await PickyReviewStore.message(for: HostDown()) == L10n.t("hud.review.error.hostUnavailable"))
+    }
+
+    /// A cancelled load was replaced by a newer one or the window went away: the loader must not turn it into a message.
+    @Test func aCancelledQueryStaysACancellation() async throws {
         let host = host()
-        host.fail(with: HostDown())
+        host.fail(with: CancellationError())
         let loader = PickyReviewHostLoader(queries: host)
-        await #expect(throws: HostDown.self) { try await loader.probe(cwd: Self.folder) }
-        let repository = PickyReviewRepository(root: Self.folder, isGitRepository: true, branchName: "main", baseRef: nil, baseCommit: nil)
-        await #expect(throws: HostDown.self) { try await loader.loadDiff(repository: repository, scope: .uncommitted) }
+        await #expect(throws: CancellationError.self) { try await loader.probe(cwd: Self.folder) }
     }
 
     @Test func aDiffTooLargeForTheHostIsTheWindowsTooLargeError() async throws {

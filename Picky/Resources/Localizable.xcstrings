@@ -36762,6 +36762,22 @@
         }
       }
     },
+    "hud.review.error.hostUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky didn't answer, so this couldn't be loaded. Refresh to try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 응답하지 않아 불러오지 못했어요. 새로고침하면 다시 시도해요."
+          }
+        }
+      }
+    },
     "hud.review.error.tooLarge": {
       "localizations": {
         "en": {

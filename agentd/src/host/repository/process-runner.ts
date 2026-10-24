@@ -1,0 +1,349 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { extraToolDirectories } from "../../platform/tool-path.js";
+
+/**
+ * Starts every `git` and `gh` process the Host runs for review, with the guarantees the Mac app's
+ * Swift code gives today (`PickyGitRepositoryStatus.runProcessWithTimeoutData` and its queues):
+ * a wall-clock timeout, SIGTERM then SIGKILL, a drain that cannot hang on a pipe someone else holds,
+ * and a fixed number of processes at once per lane.
+ *
+ * This module is loaded inside a worker thread: keep it free of Host routing imports.
+ */
+
+/** Which queue a request waits in. The widths are the Swift queues' (`maxConcurrentOperationCount = 2`). */
+export type ProcessLane =
+  /** HUD chip probes and `gh` (Swift: `subprocessQueue`). */
+  | "summary"
+  /** The review window's loads (Swift: `PickyReviewLiveLoader.queue`). */
+  | "review"
+  /** User-initiated push and pull (Swift: `userInitiatedSubprocessQueue`). */
+  | "remote";
+
+export const LANE_WIDTH: Readonly<Record<ProcessLane, number>> = { summary: 2, review: 2, remote: 2 };
+
+/** Swift's budgets: `subprocessTimeout`, `PickyReviewGitService.commandTimeout`, `userInitiatedSubprocessTimeout`. */
+export const SUMMARY_TIMEOUT_MS = 5_000;
+export const REVIEW_TIMEOUT_MS = 30_000;
+export const REMOTE_TIMEOUT_MS = 300_000;
+
+export const DEFAULT_MAX_STDOUT_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_MAX_STDERR_BYTES = 64 * 1024;
+
+export interface ProcessRequest {
+  lane: ProcessLane;
+  command: "git" | "gh";
+  /**
+   * Arguments after the command. For `git` the runner prepends `-C <cwd>` (as Swift does), so a
+   * folder that is gone is a git failure (exit 128), not a spawn failure.
+   */
+  args: readonly string[];
+  cwd: string;
+  timeoutMs: number;
+  /** Stdout past this many bytes ends the process and sets `outputTruncated`. */
+  maxStdoutBytes?: number;
+  /** Stderr past this many bytes is dropped; it never ends the process. */
+  maxStderrBytes?: number;
+  /**
+   * Adds `GIT_OPTIONAL_LOCKS=0` so a background probe does not refresh the index under a foreground
+   * git command. Default true; push and pull pass false to run with an unchanged environment.
+   */
+  disablesOptionalLocks?: boolean;
+  /** Added to the environment; an `undefined` value removes the variable. For tests. */
+  env?: Readonly<Record<string, string | undefined>>;
+  signal?: AbortSignal;
+}
+
+export interface ProcessResult {
+  /** Null when a signal ended the process, or when it never started. */
+  exitCode: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: Uint8Array;
+  /** Decoded leniently; at most `maxStderrBytes` of the start of it. */
+  stderr: string;
+  timedOut: boolean;
+  /** The caller's signal aborted, or `killAll` ran. A request cancelled while queued never started. */
+  cancelled: boolean;
+  outputTruncated: boolean;
+  /** The process could not start (for example `gh` is not installed). The other fields are empty. */
+  spawnError?: string;
+}
+
+export interface ProcessRunnerOptions {
+  /** Time between SIGTERM and SIGKILL. Default 500 ms, Swift's. */
+  killGraceMs?: number;
+  /** Time a closed process may keep its pipes open before the runner stops waiting. Default 500 ms. */
+  drainGraceMs?: number;
+  /** Read at each start, so it follows the process environment. */
+  baseEnv?: () => NodeJS.ProcessEnv;
+  /** Directories appended to `PATH` when missing from it. Default: `extraToolDirectories()`. For tests. */
+  extraPathDirectories?: readonly string[];
+}
+
+type EndReason = "timedOut" | "cancelled" | "outputTruncated";
+
+interface QueuedJob {
+  request: ProcessRequest;
+  resolve: (result: ProcessResult) => void;
+  /** Present once the job has started. */
+  live?: LiveProcess;
+  removeAbortListener: () => void;
+}
+
+interface LiveProcess {
+  end(reason: EndReason): void;
+  done: Promise<ProcessResult>;
+}
+
+interface Lane {
+  width: number;
+  running: number;
+  queue: QueuedJob[];
+}
+
+export class ProcessRunner {
+  private readonly lanes: Record<ProcessLane, Lane> = {
+    summary: { width: LANE_WIDTH.summary, running: 0, queue: [] },
+    review: { width: LANE_WIDTH.review, running: 0, queue: [] },
+    remote: { width: LANE_WIDTH.remote, running: 0, queue: [] },
+  };
+  private readonly live = new Set<LiveProcess>();
+  private readonly killGraceMs: number;
+  private readonly drainGraceMs: number;
+  private readonly baseEnv: () => NodeJS.ProcessEnv;
+  private readonly extraPathDirectories: readonly string[];
+
+  constructor(options: ProcessRunnerOptions = {}) {
+    this.killGraceMs = options.killGraceMs ?? 500;
+    this.drainGraceMs = options.drainGraceMs ?? 500;
+    this.baseEnv = options.baseEnv ?? (() => process.env);
+    this.extraPathDirectories = options.extraPathDirectories ?? extraToolDirectories();
+  }
+
+  /** Never rejects: every outcome, including a failed start, is a result. */
+  run(request: ProcessRequest): Promise<ProcessResult> {
+    return new Promise<ProcessResult>((resolve) => {
+      const { signal } = request;
+      if (signal?.aborted) {
+        resolve(emptyResult({ cancelled: true }));
+        return;
+      }
+      const job: QueuedJob = { request, resolve, removeAbortListener: () => {} };
+      if (signal) {
+        const onAbort = () => this.cancel(job);
+        signal.addEventListener("abort", onAbort, { once: true });
+        job.removeAbortListener = () => signal.removeEventListener("abort", onAbort);
+      }
+      const lane = this.lanes[request.lane];
+      lane.queue.push(job);
+      this.pump(lane);
+    });
+  }
+
+  /**
+   * For Host shutdown: drops every queued request, ends every live process group (SIGTERM, then
+   * SIGKILL), and resolves when they are gone. The runner stays usable afterwards.
+   */
+  async killAll(): Promise<void> {
+    for (const lane of Object.values(this.lanes)) {
+      for (const job of lane.queue.splice(0)) this.settleQueued(job);
+    }
+    const ending = [...this.live];
+    for (const process of ending) process.end("cancelled");
+    await Promise.all(ending.map((process) => process.done));
+  }
+
+  private cancel(job: QueuedJob): void {
+    if (job.live) {
+      job.live.end("cancelled");
+      return;
+    }
+    const queue = this.lanes[job.request.lane].queue;
+    const index = queue.indexOf(job);
+    if (index < 0) return;
+    queue.splice(index, 1);
+    this.settleQueued(job);
+  }
+
+  private settleQueued(job: QueuedJob): void {
+    job.removeAbortListener();
+    job.resolve(emptyResult({ cancelled: true }));
+  }
+
+  private pump(lane: Lane): void {
+    while (lane.running < lane.width) {
+      const job = lane.queue.shift();
+      if (!job) return;
+      lane.running += 1;
+      const live = this.start(job.request);
+      job.live = live;
+      this.live.add(live);
+      void live.done.then((result) => {
+        this.live.delete(live);
+        lane.running -= 1;
+        job.removeAbortListener();
+        job.resolve(result);
+        this.pump(lane);
+      });
+    }
+  }
+
+  private start(request: ProcessRequest): LiveProcess {
+    let ended: ((reason: EndReason) => void) | undefined;
+    const done = new Promise<ProcessResult>((resolve) => {
+      ended = this.launch(request, resolve);
+    });
+    return { end: (reason) => ended?.(reason), done };
+  }
+
+  /** Spawns the process and returns the function that ends it; `resolve` is called exactly once. */
+  private launch(request: ProcessRequest, resolve: (result: ProcessResult) => void): (reason: EndReason) => void {
+    const maxStdout = request.maxStdoutBytes ?? DEFAULT_MAX_STDOUT_BYTES;
+    const maxStderr = request.maxStderrBytes ?? DEFAULT_MAX_STDERR_BYTES;
+    const grouped = process.platform !== "win32";
+
+    let child: ChildProcess;
+    try {
+      child = spawn(request.command, spawnArguments(request), {
+        // Swift passes `git -C <cwd>` and leaves the working folder alone; `gh` has no such flag.
+        cwd: request.command === "gh" ? request.cwd : undefined,
+        env: this.environment(request),
+        detached: grouped,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      resolve(emptyResult({ spawnError: describeError(error) }));
+      return () => {};
+    }
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let endReason: EndReason | undefined;
+    let exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    let spawnError: string | undefined;
+    let settled = false;
+    let timeoutTimer: NodeJS.Timeout | undefined;
+    let killTimer: NodeJS.Timeout | undefined;
+    let drainTimer: NodeJS.Timeout | undefined;
+    let backstopTimer: NodeJS.Timeout | undefined;
+
+    const signalGroup = (signal: NodeJS.Signals) => {
+      try {
+        if (grouped && child.pid !== undefined) process.kill(-child.pid, signal);
+        else child.kill(signal);
+      } catch {
+        // The group is already gone.
+      }
+    };
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutTimer);
+      clearTimeout(killTimer);
+      clearTimeout(drainTimer);
+      clearTimeout(backstopTimer);
+      // A group we ended must not outlive its result, even a member that ignored SIGTERM.
+      if (endReason) signalGroup("SIGKILL");
+      // A grandchild outside the group may still hold the pipes; stop reading them.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      resolve({
+        exitCode: exit?.code ?? null,
+        signal: exit?.signal ?? null,
+        stdout: Buffer.concat(stdoutChunks),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        timedOut: endReason === "timedOut",
+        cancelled: endReason === "cancelled",
+        outputTruncated: endReason === "outputTruncated",
+        ...(spawnError === undefined ? {} : { spawnError }),
+      });
+    };
+
+    const end = (reason: EndReason) => {
+      if (settled || exit || endReason) return;
+      endReason = reason;
+      clearTimeout(timeoutTimer);
+      signalGroup("SIGTERM");
+      killTimer = setTimeout(() => {
+        signalGroup("SIGKILL");
+        // If even SIGKILL produces no exit event, stop waiting for one.
+        backstopTimer = setTimeout(finish, this.killGraceMs);
+      }, this.killGraceMs);
+    };
+
+    child.stdout?.on("data", (chunk: Buffer) => {
+      if (endReason === "outputTruncated") return;
+      const room = maxStdout - stdoutBytes;
+      stdoutChunks.push(chunk.length > room ? chunk.subarray(0, room) : chunk);
+      stdoutBytes += Math.min(chunk.length, room);
+      if (chunk.length > room) end("outputTruncated");
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      const room = maxStderr - stderrBytes;
+      if (room <= 0) return;
+      stderrChunks.push(chunk.length > room ? chunk.subarray(0, room) : chunk);
+      stderrBytes += Math.min(chunk.length, room);
+    });
+    // The streams are done and the process is gone: nothing more can arrive.
+    child.on("close", finish);
+    child.on("exit", (code, signal) => {
+      exit = { code, signal };
+      clearTimeout(timeoutTimer);
+      clearTimeout(killTimer);
+      // The pipes normally close with the process. Something outside its group may hold them open.
+      drainTimer = setTimeout(finish, this.drainGraceMs);
+    });
+    child.on("error", (error) => {
+      // A start failure never emits `exit`. Any later error (a failed kill) leaves the outcome alone.
+      if (child.pid !== undefined) return;
+      spawnError = describeError(error);
+      finish();
+    });
+
+    if (child.pid !== undefined) {
+      timeoutTimer = setTimeout(() => end("timedOut"), request.timeoutMs);
+    }
+    return end;
+  }
+
+  private environment(request: ProcessRequest): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { ...this.baseEnv() };
+    if (request.disablesOptionalLocks ?? true) env.GIT_OPTIONAL_LOCKS = "0";
+    for (const [key, value] of Object.entries(request.env ?? {})) {
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    }
+    env.PATH = withExtraDirectories(env.PATH, this.extraPathDirectories);
+    return env;
+  }
+}
+
+function spawnArguments(request: ProcessRequest): string[] {
+  return request.command === "git" ? ["-C", request.cwd, ...request.args] : [...request.args];
+}
+
+/** Appends the platform's extra tool directories (Swift's `runGHProcess` does the same), skipping any already on the path. */
+function withExtraDirectories(pathValue: string | undefined, extraDirectories: readonly string[]): string {
+  const existing = (pathValue ?? "").split(":").filter((entry) => entry.length > 0);
+  const missing = extraDirectories.filter((directory) => !existing.includes(directory));
+  return [...existing, ...missing].join(":");
+}
+
+function emptyResult(overrides: Partial<ProcessResult>): ProcessResult {
+  return {
+    exitCode: null,
+    signal: null,
+    stdout: new Uint8Array(0),
+    stderr: "",
+    timedOut: false,
+    cancelled: false,
+    outputTruncated: false,
+    ...overrides,
+  };
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

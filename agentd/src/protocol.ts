@@ -78,6 +78,28 @@ export const BrowserMetadataSchema = z.object({
   selectedText: z.string().optional(),
 });
 
+/**
+ * The screen context that actually travelled with one user message, kept on the journal entry
+ * so the conversation can show it again. Only the local paths and a few plain fields are kept;
+ * the image bytes stay in Picky's temporary screenshot folder and can disappear later, in which
+ * case clients simply draw nothing. Built by `domain/screen-context-attachment.ts`.
+ */
+export const PickyScreenContextAttachmentSchema = z.object({
+  screenshots: z.array(z.object({
+    path: z.string().min(1),
+    label: z.string().optional(),
+    widthInPixels: z.number().int().positive().optional(),
+    heightInPixels: z.number().int().positive().optional(),
+    isCursorScreen: z.boolean().optional(),
+  })).min(1),
+  appName: z.string().optional(),
+  windowTitle: z.string().optional(),
+  url: z.string().optional(),
+  selectedText: z.string().optional(),
+  capturedAt: isoTimestamp.optional(),
+});
+export type PickyScreenContextAttachment = z.infer<typeof PickyScreenContextAttachmentSchema>;
+
 export const PickyContextPacketSchema = z.object({
   id: z.string().min(1),
   source: z.enum(["voice", "text", "voice-follow-up", "text-follow-up", "system", "cli"]),
@@ -143,6 +165,8 @@ export const PickyMainAgentMessageSchema = z.object({
   // Set only on a reply Picky authored instead of the agent (see PickyMessagePresentationSchema);
   // `text` keeps the English or verbatim fallback for the CLI, the web app, and older apps.
   presentation: PickyMessagePresentationSchema.optional().catch(undefined),
+  // Screen context sent with a user message. Malformed values are dropped, like `toolImage`.
+  screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
 });
 export type PickyMainAgentMessage = z.infer<typeof PickyMainAgentMessageSchema>;
 const PickyMainAgentContextUsageSchema = z.object({
@@ -444,11 +468,12 @@ export const PickySessionMessageSchema = z.object({
   compaction: PickyCompactionResultSchema.optional(),
   subagentInvocation: PickySubagentInvocationSchema.optional(),
   // Count of image attachments that travelled with this user_text via the
-  // structured context channel (PTT / QuickInput screenshots). HUD renders a
-  // small "\ud83d\uddbc N attached" affordance on the user bubble so the user
-  // can tell the model received screenshots even though no path appears in
-  // the message body. Absent on messages that have no attachments.
+  // structured context channel (PTT / QuickInput screenshots). Kept for older
+  // readers; clients draw `screenContext` instead. Absent without attachments.
   attachedImagesCount: z.number().int().nonnegative().optional(),
+  // What those screenshots were (paths plus app, window, URL, and selection) so clients can show
+  // the sent images under the bubble. Absent on older entries; malformed values are dropped.
+  screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
   // Carried on a `system` message (not a new kind) so an older daemon still loads the journal
   // and an older app falls back to the plain `text`. Malformed values are dropped.
   toolImage: PickyToolImageSchema.optional().catch(undefined),

@@ -18,7 +18,15 @@ extension IntermediateGuides {
     static func renderArmLayers() throws {
         let F = StageFixtures.self
         let done = Array(F.loginDoneMessages.prefix(3))
-        let landed = done + [IntermediateStage.message("u4", .userText, ago: 3, armVoice, images: 1)]
+        // The request carried the staged pricing page as its screenshot; the card shows it under the bubble.
+        let shot = StageLayers.directory.appendingPathComponent("landing.png").path
+        let screenContext = PickyScreenContextAttachment(
+            screenshots: [.init(path: shot, isCursorScreen: true)],
+            appName: "Safari",
+            url: "https://" + tr("acme.com/pricing", "acme.co.kr/pricing")
+        )
+        preloadScreenThumbnail(path: shot)
+        let landed = done + [IntermediateStage.message("u4", .userText, ago: 3, armVoice, images: 1, screenContext: screenContext)]
         let idle = IntermediateStage.session(status: .completed, messages: done, summary: tr("테스트 18개 통과", "18 tests passing"))
         let running = IntermediateStage.session(status: .running, messages: landed, summary: tr("테스트 추가 중", "Adding a test"), running: true)
 
@@ -57,6 +65,14 @@ extension IntermediateGuides {
         try StageLayers.renderFixture("ia-menu", size: IntermediateDockMenu.size) { IntermediateDockMenu(highlight: -1) }
         try StageLayers.renderFixture("ia-menu-pin", size: IntermediateDockMenu.size) { IntermediateDockMenu(highlight: 0) }
     }
+}
+
+/// The card decodes thumbnails in a task, which an offscreen frame never waits for.
+@MainActor
+private func preloadScreenThumbnail(path: String) {
+    let maxPixel = PickyScreenContextThumbnailsView.maxThumbnailPixel
+    PickyToolImageLoader.preloadThumbnailSynchronously(path: path, maxPixel: maxPixel)
+    precondition(PickyToolImageLoader.knownState(path: path, maxPixel: maxPixel).thumbnail != nil, "screen thumbnail did not decode: \(path)")
 }
 
 /// A macOS context menu as the Dock row opens it for a finished Pickle (Stop is disabled once a Pickle is terminal). NSMenu cannot be drawn

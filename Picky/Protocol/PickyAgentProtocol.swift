@@ -924,9 +924,7 @@ struct PickyRewindTarget: Decodable, Equatable, Identifiable {
 }
 
 struct PickyMainAgentMessage: Codable, Equatable, Identifiable {
-    enum Role: String, Codable, Equatable {
-        case user, assistant
-    }
+    enum Role: String, Codable, Equatable { case user, assistant }
 
     var id: String { "\(createdAt.timeIntervalSince1970)-\(role.rawValue)-\(text.hashValue)" }
     let role: Role
@@ -935,6 +933,8 @@ struct PickyMainAgentMessage: Codable, Equatable, Identifiable {
     /// Set on a reply Picky authored instead of the agent; `text` keeps the
     /// daemon's English or verbatim fallback.
     var presentation: PickyMessagePresentation? = nil
+    /// Screen context sent with a user message; drawn as thumbnails under it.
+    var screenContext: PickyScreenContextAttachment? = nil
 
     /// What the conversation shows: Picky's own sentence when it authored the
     /// reply, otherwise the message text as it arrived.

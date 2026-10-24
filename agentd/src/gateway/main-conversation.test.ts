@@ -233,6 +233,14 @@ describe("images the main agent read", () => {
     main.handleEvent({ type: "mainMessageAppended", message: { role: "assistant", text: "[보고서](/tmp/report.md)", createdAt: "2999-01-01T00:00:00.000Z" } });
     expect(extractFileReferences(main.fileReferences()).sort()).toEqual(["/tmp/report.md", "/uploads/7973.jpg"]);
   });
+
+  it("carry the screenshots a user message sent, which the room may then open", () => {
+    const { main } = room();
+    const screenContext = { screenshots: [{ path: "/tmp/Picky/Screenshots/ctx/shot-1.jpg", isCursorScreen: true }], appName: "Safari" };
+    main.handleEvent({ type: "mainMessageAppended", message: { role: "user", text: "이 화면 봐줘", createdAt: "2999-01-01T00:00:00.000Z", screenContext } });
+    expect(main.state().messages.at(-1)?.screenContext).toEqual(screenContext);
+    expect(extractFileReferences(main.fileReferences())).toEqual(["/tmp/Picky/Screenshots/ctx/shot-1.jpg"]);
+  });
 });
 
 describe("the Picky room's pending question", () => {

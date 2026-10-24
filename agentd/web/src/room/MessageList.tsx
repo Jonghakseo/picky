@@ -17,6 +17,7 @@ import {
   PendingQueueRow,
   PresenceRow,
   ScheduledRow,
+  ScreenContextThumbnails,
   SubagentRuns,
   ToolImageBubble,
   UserBubble,
@@ -94,6 +95,16 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
       case "userText":
         turnStartedAt = at;
         rows.push(<UserBubble key={message.id} text={message.text ?? ""} time={time} {...links} />);
+        if (message.screenContext) {
+          rows.push(
+            <ScreenContextThumbnails
+              key={`${message.id}-screen`}
+              screenContext={message.screenContext}
+              fileUrl={actions.fileUrl}
+              onOpen={actions.openFile}
+            />,
+          );
+        }
         break;
       case "agentText":
         rows.push(<AgentBubble key={message.id} text={message.text ?? ""} time={time} {...links} />);
@@ -305,6 +316,16 @@ function MainRows({ main, send, actions, now }: MessageListProps & { main: Remot
         />
       ),
     );
+    if (message.role === "user" && message.screenContext) {
+      rows.push(
+        <ScreenContextThumbnails
+          key={`${message.id}-screen`}
+          screenContext={message.screenContext}
+          fileUrl={actions.fileUrl}
+          onOpen={actions.openFile}
+        />,
+      );
+    }
   }
 
   const request = main.pendingQuestion;

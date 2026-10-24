@@ -140,7 +140,22 @@ const toolImageSession = session({
   },
   tools: [tool({ toolCallId: "t9", name: "read", status: "succeeded", preview: "build/render-gallery/read-image/tool-image-landscape.png", endedAt: at(9) })],
   messages: [
-    message({ id: "p1", kind: "user_text", text: "수집기 대시보드 스크린샷 좀 봐 줘", createdAt: at(12), originatedBy: "user" }),
+    message({
+      id: "p1",
+      kind: "user_text",
+      text: "수집기 대시보드 스크린샷 좀 봐 줘",
+      createdAt: at(12),
+      originatedBy: "user",
+      attachedImagesCount: 1,
+      screenContext: {
+        screenshots: [{ path: "/var/folders/xy/T/Picky/Screenshots/ctx-demo/shot-1.png", isCursorScreen: true, widthInPixels: 1120, heightInPixels: 700 }],
+        appName: "Google Chrome",
+        windowTitle: "Collector dashboard",
+        url: "https://grafana.example.com/d/collector",
+        selectedText: "수집기 지연이 5분을 넘으면 경고가 울리지만, 재시도 큐가 비어 있을 때는 경고를 끄고 대시보드 상단 배너에 마지막 성공 시각만 남기도록 바뀌었습니다. 이 동작은 다음 배포부터 적용됩니다.",
+        capturedAt: at(12),
+      },
+    }),
     message({
       id: "p2",
       kind: "system",

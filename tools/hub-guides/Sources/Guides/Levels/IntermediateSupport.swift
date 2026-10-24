@@ -112,11 +112,13 @@ enum IntermediateStage {
 
     static func message(_ id: String, _ kind: PickySessionMessageKind, ago: TimeInterval, _ text: String?,
                         activity: PickyActivitySummary? = nil, images: Int? = nil,
+                        screenContext: PickyScreenContextAttachment? = nil,
                         question: PickyExtensionUiRequest? = nil) -> PickySessionMessage {
         var message = PickySessionMessage(id: id, kind: kind, createdAt: StageClock.ago(ago), originatedBy: nil, text: text,
                                           question: question, cancelledAt: nil, activitySnapshot: activity,
                                           errorContext: nil, errorMessage: nil)
         message.attachedImagesCount = images
+        message.screenContext = screenContext
         return message
     }
 

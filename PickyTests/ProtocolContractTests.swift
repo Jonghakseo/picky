@@ -202,6 +202,35 @@ struct ProtocolContractTests {
         #expect(legacy.customType == nil)
     }
 
+    @Test func decodesScreenContextSentWithUserMessage() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "session-projection-message-screen-context.event.json"
+        })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+
+        guard case .sessionProjectionTransaction(let transaction) = envelope.event,
+              case .messageAppend(let message) = transaction.mutations.first else {
+            Issue.record("Expected a messageAppend projection mutation")
+            return
+        }
+        let screenContext = try #require(message.screenContext)
+        #expect(screenContext.screenshots.map(\.path) == [
+            "/tmp/Picky/Screenshots/ctx-001/shot-1.jpg",
+            "/tmp/Picky/Screenshots/ctx-001/shot-2.jpg",
+        ])
+        #expect(screenContext.screenshots.first?.isCursorScreen == true)
+        #expect(screenContext.screenshots.first?.widthInPixels == 3024)
+        #expect(screenContext.appName == "Safari")
+        #expect(screenContext.selectedText == "Marks are mapped into the screenshot.")
+        #expect(screenContext.capturedAt == "2026-10-24T05:39:58.000Z")
+
+        let mainJSON = #"{"role":"user","text":"look","createdAt":"2026-10-24T05:40:00.000Z","screenContext":{"screenshots":[{"path":"/tmp/a.jpg"}]}}"#
+        let mainMessage = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyMainAgentMessage.self, from: Data(mainJSON.utf8))
+        #expect(mainMessage.screenContext?.screenshots.map(\.path) == ["/tmp/a.jpg"])
+    }
+
     @Test func decodesPickyAuthoredMessagePresentationFromFixture() throws {
         let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
             $0.lastPathComponent == "session-projection-message-presentation.event.json"

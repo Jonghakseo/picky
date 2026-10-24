@@ -1,3 +1,4 @@
+import { screenContextAttachment } from "../domain/screen-context-attachment.js";
 import { stat } from "node:fs/promises";
 import { PickleCompletionCoordinator, type ExternalPickleCompletionRequest } from "./pickle-completion-coordinator.js";
 import type { SessionSupervisorOptions } from "./session-supervisor-options.js";
@@ -716,7 +717,7 @@ export class MainAgentCoordinator {
       if (interactionGeneration !== this.mainInteractionGeneration) return;
       await this.deliverMainPrompt(this.mainHandle, prompt);
     } finally {
-      if (transcript) await this.appendMainMessage("user", transcript);
+      if (transcript) await this.appendMainMessage("user", transcript, undefined, screenContextAttachment(context, prompt.imagePaths));
     }
   }
 
@@ -996,7 +997,7 @@ export class MainAgentCoordinator {
     handle.setThinkingLevel(level);
   }
 
-  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string, presentation?: PickyMainAgentMessage["presentation"]): Promise<void> {
+  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string, presentation?: PickyMainAgentMessage["presentation"], screenContext?: PickyMainAgentMessage["screenContext"]): Promise<void> {
     const trimmed = text.trim();
     if (!trimmed) return;
     const { message, patch } = buildAppendedMainMessageState(
@@ -1006,6 +1007,7 @@ export class MainAgentCoordinator {
       new Date().toISOString(),
       MAIN_AGENT_MESSAGE_LIMIT,
       presentation,
+      screenContext,
     );
     await this.patchMainState(patch);
     this.deps.emit("mainMessage", message);

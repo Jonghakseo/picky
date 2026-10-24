@@ -44,6 +44,19 @@ describe("session file references", () => {
     expect(references).not.toContain("https://example.com");
   });
 
+  it("collects the screenshots a user message sent, so the phone can show them under the bubble", () => {
+    const references = extractFileReferences(session({
+      messages: [{
+        id: "m1",
+        kind: "user_text",
+        createdAt: "2026-01-01T00:00:00Z",
+        text: "look at this",
+        screenContext: { screenshots: [{ path: "/var/folders/x/T/Picky/Screenshots/ctx/shot-1.jpg" }] },
+      }],
+    }));
+    expect(references).toEqual(["/var/folders/x/T/Picky/Screenshots/ctx/shot-1.jpg"]);
+  });
+
   it("collects path arguments of tool calls", () => {
     const references = extractFileReferences(session({
       tools: [

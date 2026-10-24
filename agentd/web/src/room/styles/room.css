@@ -829,6 +829,129 @@
   color: var(--ds-color-text-tertiary);
 }
 
+/* ---------- screen context sent with a user message ----------
+ * PickyScreenContextThumbnailsView.swift: thumbnails right-aligned under the
+ * user bubble, 132pt wide (103pt each when several), control radius, surface2
+ * fill and a 0.5 borderSubtle stroke. The info button is the hover-only one on
+ * the Mac; here it stays small and dim so the row reads as images first. */
+.screen-context {
+  margin-top: calc(var(--ds-space-1) - var(--ds-space-2));
+}
+
+.screen-context-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ds-space-2);
+  max-width: min(96%, calc(100% - 16px));
+}
+
+.screen-context-thumbs {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-1);
+}
+
+.screen-context-cell {
+  position: relative;
+}
+
+.screen-context-thumb {
+  display: block;
+  width: 132px;
+  max-height: 120px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+.screen-context-thumb.is-multi {
+  width: 103px;
+}
+
+.screen-context-thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 120px;
+  object-fit: cover;
+}
+
+.screen-context-info {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(0 0 0 / 0.45);
+  --screen-context-info-mark: rgb(255 255 255 / 0.9);
+  opacity: 0.75;
+}
+
+.screen-context-info[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.screen-context-details {
+  box-sizing: border-box;
+  width: min(320px, 100%);
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-extra-large);
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+.screen-context-details-title {
+  margin-bottom: var(--ds-space-2);
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.screen-context-details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px var(--ds-space-3);
+  margin: 0;
+}
+
+.screen-context-details-row {
+  display: contents;
+}
+
+.screen-context-details dt {
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-tertiary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.screen-context-details dd {
+  margin: 0;
+  min-width: 0;
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-secondary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.screen-context-details dd.is-clamped-2 {
+  -webkit-line-clamp: 2;
+}
+
+.screen-context-details dd.is-clamped-3 {
+  -webkit-line-clamp: 3;
+}
+
 /* ====================================================================
  * Presence row and tool activity
  * Source prototype: docs/prototypes/picky-remote-pwa/presence-and-activity.css

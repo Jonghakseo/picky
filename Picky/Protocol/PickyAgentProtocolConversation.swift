@@ -186,6 +186,27 @@ struct PickyToolImage: Codable, Equatable {
     var mimeType: String? = nil
 }
 
+/// The screen context that travelled with one user message: the screenshots the
+/// model received plus plain details. Files live in Picky's temporary screenshot
+/// folder and can disappear; the conversation then draws nothing for them.
+struct PickyScreenContextAttachment: Codable, Equatable {
+    struct Screenshot: Codable, Equatable {
+        let path: String
+        var label: String? = nil
+        var widthInPixels: Int? = nil
+        var heightInPixels: Int? = nil
+        var isCursorScreen: Bool? = nil
+    }
+
+    let screenshots: [Screenshot]
+    var appName: String? = nil
+    var windowTitle: String? = nil
+    var url: String? = nil
+    var selectedText: String? = nil
+    /// ISO-8601 text, kept as a string so every decoder this model passes through accepts it.
+    var capturedAt: String? = nil
+}
+
 /// One "label · answer" line agentd records on an answered question message.
 struct PickyQuestionAnswerRow: Codable, Equatable {
     let label: String
@@ -216,6 +237,8 @@ struct PickySessionMessage: Codable, Equatable, Identifiable {
     /// structured context channel (PTT / QuickInput screenshots). Nil for
     /// messages that have no attachments or for non-user kinds.
     var attachedImagesCount: Int? = nil
+    /// What those screenshots were; drawn as thumbnails under the user bubble.
+    var screenContext: PickyScreenContextAttachment? = nil
     /// Image a tool handed to the model (Pi `read` on an image file). Rides on a
     /// `system` message; the HUD loads the local file, the journal keeps only the path.
     var toolImage: PickyToolImage? = nil

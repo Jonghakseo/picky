@@ -1951,10 +1951,23 @@ struct PickyConversationCardViewTests {
         #expect(!bubble.shouldOfferExpansion)
     }
 
-    @Test func userBubbleUsesDesktopEmojiForAttachedScreenContext() {
-        let bubble = PickyUserBubbleView(message: message("m-screen", kind: .userText, text: "use this", attachedImagesCount: 1))
+    @Test func screenContextDetailsShowTwoLinesOfALongSelectionAndSkipEmptyFields() {
+        let attachment = PickyScreenContextAttachment(
+            screenshots: [.init(path: "/tmp/a.jpg", widthInPixels: 1920, heightInPixels: 1200, isCursorScreen: true)],
+            appName: "Safari",
+            windowTitle: "   ",
+            selectedText: String(repeating: "긴 선택 ", count: 300)
+        )
 
-        #expect(bubble.displayedAttachedImagesLabel == "🖥️ 1 attached")
+        let rows = PickyScreenContextDetailsPresentation.rows(for: attachment)
+
+        #expect(rows.map(\.label) == [
+            L10n.t("hud.screenContext.details.app"),
+            L10n.t("hud.screenContext.details.selection"),
+            L10n.t("hud.screenContext.details.screens"),
+        ])
+        #expect(rows.first { $0.label == L10n.t("hud.screenContext.details.selection") }?.lineLimit == 2)
+        #expect(rows.last?.value == "\(L10n.t("hud.screenContext.details.screen.cursor")) 1920×1200")
     }
 
     @Test func userBubblePreviewUsesSameLineAndCharacterLimitsAsAgentResponses() {

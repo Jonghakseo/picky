@@ -302,7 +302,7 @@ Details:
 
 When a reply refers to a location in a captured screenshot, Picky can point at it or draw boxes, lines, and labelled shapes on that display. Each pointer or drawing appears alongside the sentence that explains it.
 
-To translate or explain on-screen text, Picky boxes the original text and connects it to a numbered translation card beside it. The original stays visible, and the cards sit beside the areas they explain.
+To translate on-screen text, Picky draws the translation over the original in the same background color, text color, and size, so buttons, headings, and paragraphs read as if the screen were already in your language. A translation longer than the original widens or shrinks to fit, and a paragraph can extend below its original area. If Picky cannot read the screen pixels, the translation appears in a card beside the original instead. To explain on-screen text, Picky boxes the original and connects it to a numbered note card beside it, keeping the original visible.
 
 These overlays are grounded in the screenshot captured for the current turn. Picky validates the current screen pixels before revealing them, hides drawings when the referenced area changes substantially, and can restore them if the original scene returns during narration or within the roughly 30-second recovery window afterward. Drawings that remain after narration show a lower-center **Clear drawing** control. Agent-authored overlays are visual-only and are not added to the conversation transcript.
 

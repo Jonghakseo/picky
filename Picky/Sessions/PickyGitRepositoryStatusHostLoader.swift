@@ -20,11 +20,32 @@ nonisolated final class PickyGitRepositoryStatusHostSource: @unchecked Sendable 
     static let shared = PickyGitRepositoryStatusHostSource()
 
     private let lock = NSLock()
-    private var current: (any PickyRepositoryQuerying)?
+    private var currentQueries: (any PickyRepositoryQuerying)?
+    private var currentRemote: (any PickyRepositoryRemoteRunning)?
 
     var queries: (any PickyRepositoryQuerying)? {
-        get { lock.lock(); defer { lock.unlock() }; return current }
-        set { lock.lock(); defer { lock.unlock() }; current = newValue }
+        get { lock.lock(); defer { lock.unlock() }; return currentQueries }
+        set { lock.lock(); defer { lock.unlock() }; currentQueries = newValue }
+    }
+
+    var remote: (any PickyRepositoryRemoteRunning)? {
+        get { lock.lock(); defer { lock.unlock() }; return currentRemote }
+        set { lock.lock(); defer { lock.unlock() }; currentRemote = newValue }
+    }
+}
+
+/// How a push or pull ended, as far as the app can tell.
+nonisolated enum PickyGitRemoteRunResult: Equatable, Sendable {
+    /// git ran (or could not run) and its end is known.
+    case finished(PickyGitRepositoryStatus.GitCommandOutcome)
+    /// The connection dropped, or the Host's worker died, while git may still have been running or may have finished. Not a failure:
+    /// the chip, refreshed, shows what happened.
+    case unknown
+
+    /// Whether the user is told the push or pull failed. An unknown end is not reported, as it may well have worked.
+    var reportsFailure: Bool {
+        if case .finished(let outcome) = self { return !outcome.isSuccess }
+        return false
     }
 }
 
@@ -50,6 +71,29 @@ nonisolated enum PickyGitRepositoryStatusHostLoader {
             return .status(PickyGitRepositoryStatus(document: document))
         case .failure(let code):
             return code == "notGitRepository" || code == "folderMissing" ? .status(nil) : .unavailable
+        }
+    }
+}
+
+extension PickyGitRepositoryStatusHostLoader {
+    /// A push or pull started by the user. The Host's own limit is 300 seconds (`userInitiatedSubprocessTimeout`), so this waits
+    /// a little longer for a Host that stops answering.
+    static let remoteTimeLimit: Duration = .seconds(330)
+
+    static func runRemote(action: PickyRepositoryRemoteAction, cwd: String, remote: any PickyRepositoryRemoteRunning) async -> PickyGitRemoteRunResult {
+        do {
+            let result = try await remote.runRemote(cwd: cwd, action: action, timeout: remoteTimeLimit)
+            let exitCode = Int32(clamping: result.exitCode)
+            return .finished(PickyGitRepositoryStatus.GitCommandOutcome(exitCode: exitCode, combinedOutput: result.output))
+        } catch PickyRepositoryQueryError.hostRejected(let code, _) where code == PickyRepositoryCommandErrorCode.unavailable {
+            // The Host's worker died under it: git may have been past the point of no return.
+            return .unknown
+        } catch PickyRepositoryQueryError.hostRejected, PickyRepositoryQueryError.sendFailed {
+            // Refused, or never written to the connection: git did not run.
+            return .finished(PickyGitRepositoryStatus.GitCommandOutcome(exitCode: -1, combinedOutput: ""))
+        } catch {
+            // Disconnected, timed out, or an answer that made no sense.
+            return .unknown
         }
     }
 }

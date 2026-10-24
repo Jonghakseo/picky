@@ -12,6 +12,11 @@
 //  `cancelRepositoryQuery` and stops listening, so parts that arrive later are dropped. The Host never
 //  answers a cancelled query or one whose client disconnected, so the broker fails its own requests then.
 //
+//  A push or pull (`runRepositoryRemote`, step 3a-4) is the one command of another kind: it ends in git's exit code and output
+//  (`repositoryRemoteResult`), an `error` for its id, a dropped connection, or its time limit, and no caller ever cancels it. The
+//  Host never ends a push or pull because a client went away (a push cut halfway is worse than a result nobody reads), so the
+//  broker sends no cancel for it either, and a caller that stops waiting leaves it running.
+//
 //  Every command the broker sends carries an id with `commandIDPrefix`. The router keeps every `error` for such an
 //  id to itself, also one that comes after the broker stopped waiting (its time limit, a cancel): the id says
 //  whose it is, so nothing has to be remembered and nothing can leak. Left to travel on, a late refusal of a git
@@ -53,8 +58,13 @@ nonisolated protocol PickyRepositoryQuerying: Sendable {
     func answer(cwd: String, query: PickyRepositoryQuery, fingerprintOnly: Bool, timeout: Duration) async throws -> PickyRepositoryRawAnswer
 }
 
+/// What the chip's push and pull buttons need from the connection: one run, one result.
+nonisolated protocol PickyRepositoryRemoteRunning: Sendable {
+    func runRemote(cwd: String, action: PickyRepositoryRemoteAction, timeout: Duration) async throws -> PickyRepositoryRemoteResultEvent
+}
+
 @MainActor
-final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
+final class PickyRepositoryQueryBroker: PickyRepositoryQuerying, PickyRepositoryRemoteRunning {
 #if compiler(>=6.2)
     /// See `PickyCoreSettingsMirror.deinit`: every `@MainActor` class an XCTest suite releases inline opts out of the
     /// synthesized isolated deinit (swiftlang/swift#87316, #88036).
@@ -70,7 +80,12 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         let kind: String
     }
 
-    /// Starts the id of every command the broker sends (queries and cancels).
+    private struct PendingRemote {
+        let continuation: CheckedContinuation<PickyRepositoryRemoteResultEvent, Error>
+        let timeoutTask: Task<Void, Never>
+    }
+
+    /// Starts the id of every command the broker sends (queries, cancels, pushes and pulls).
     nonisolated static let commandIDPrefix = "repo-"
 
     nonisolated private static func newCommandID() -> String { commandIDPrefix + UUID().uuidString }
@@ -78,6 +93,7 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
     private let send: (PickyCommandEnvelope) async throws -> Void
     private let log: (String) -> Void
     private var pending: [String: Pending] = [:]
+    private var pendingRemote: [String: PendingRemote] = [:]
     /// Commands go out one after the other, so a cancel never overtakes the query it ends.
     private var sendTail: Task<Void, Never> = Task {}
 
@@ -86,7 +102,7 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         self.log = log
     }
 
-    var pendingCount: Int { pending.count }
+    var pendingCount: Int { pending.count + pendingRemote.count }
 
     // MARK: - Asking
 
@@ -118,7 +134,32 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         }
     }
 
+    /// Runs `git push` or `git pull` in `cwd` on the Host and waits for the end. `timeout` is a backstop above the Host's own
+    /// 300 seconds. Task cancellation does not stop the run or the wait: nothing but the Host's shutdown ends a push or pull.
+    nonisolated func runRemote(cwd: String, action: PickyRepositoryRemoteAction, timeout: Duration) async throws -> PickyRepositoryRemoteResultEvent {
+        try await runRemoteOnMain(cwd: cwd, action: action, timeout: timeout)
+    }
+
+    func runRemoteOnMain(cwd: String, action: PickyRepositoryRemoteAction, timeout: Duration) async throws -> PickyRepositoryRemoteResultEvent {
+        let command = PickyCommandEnvelope.runRepositoryRemote(cwd: cwd, action: action, id: Self.newCommandID())
+        let id = command.id
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PickyRepositoryRemoteResultEvent, Error>) in
+            let timeoutTask = Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                guard !Task.isCancelled else { return }
+                self?.timeOutRemote(id: id, timeout: timeout)
+            }
+            pendingRemote[id] = PendingRemote(continuation: continuation, timeoutTask: timeoutTask)
+            enqueue(command, failing: id)
+        }
+    }
+
     // MARK: - Events from the Host
+
+    func receive(_ event: PickyRepositoryRemoteResultEvent) {
+        // The end of a push or pull nobody waits for (the time limit passed) has no listener.
+        finishRemote(id: event.commandId, with: .success(event))
+    }
 
     func receive(_ event: PickyRepositoryResultEvent) {
         // A part of a query that ended (cancelled, timed out, failed) has no listener.
@@ -144,6 +185,8 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         guard let commandID, commandID.hasPrefix(Self.commandIDPrefix) else { return false }
         if pending[commandID] != nil {
             finish(id: commandID, with: .failure(PickyRepositoryQueryError.hostRejected(code: code, message: message)))
+        } else if pendingRemote[commandID] != nil {
+            finishRemote(id: commandID, with: .failure(PickyRepositoryQueryError.hostRejected(code: code, message: message)))
         } else {
             // The query already ended (time limit, cancel) or this answers a cancel: nobody is waiting. Only the code is logged.
             log("repository error \(code) for a command that is no longer waiting")
@@ -154,6 +197,8 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
     /// The Host answers neither a cancelled query nor one of a client that disconnected, so every waiting caller fails here.
     func connectionLost() {
         for id in Array(pending.keys) { finish(id: id, with: .failure(PickyRepositoryQueryError.disconnected)) }
+        // The Host keeps running a push or pull whose client went away, so this ends the wait, not the run: the caller cannot know how it ended.
+        for id in Array(pendingRemote.keys) { finishRemote(id: id, with: .failure(PickyRepositoryQueryError.disconnected)) }
     }
 
     // MARK: - Ending
@@ -170,6 +215,19 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         finish(id: id, with: .failure(PickyRepositoryQueryError.timedOut(seconds: seconds)))
         // The Host would end it at its own limit, but a stuck worker should not keep a git process for the user's window.
         enqueue(.cancelRepositoryQuery(commandId: id, id: Self.newCommandID()), failing: nil)
+    }
+
+    private func timeOutRemote(id: String, timeout: Duration) {
+        guard pendingRemote[id] != nil else { return }
+        let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
+        // No cancel goes out: the Host would not end a push or pull because of one.
+        finishRemote(id: id, with: .failure(PickyRepositoryQueryError.timedOut(seconds: seconds)))
+    }
+
+    private func finishRemote(id: String, with result: Result<PickyRepositoryRemoteResultEvent, Error>) {
+        guard let entry = pendingRemote.removeValue(forKey: id) else { return }
+        entry.timeoutTask.cancel()
+        entry.continuation.resume(with: result)
     }
 
     private func finish(id: String, with result: Result<PickyRepositoryRawAnswer, Error>) {
@@ -192,6 +250,8 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
     }
 
     private func sendFailed(id: String, error: Error) {
-        finish(id: id, with: .failure(PickyRepositoryQueryError.sendFailed(error.localizedDescription)))
+        let failure = PickyRepositoryQueryError.sendFailed(error.localizedDescription)
+        finish(id: id, with: .failure(failure))
+        finishRemote(id: id, with: .failure(failure))
     }
 }

@@ -2,9 +2,10 @@
 //  PickyGitRepositoryStatusHostTests.swift
 //  PickyTests
 //
-//  The HUD chip asks the Host (docs/multi-platform-plan.md, section 7, step 3a-4).
+//  The HUD chip and its push and pull buttons ask the Host (docs/multi-platform-plan.md, section 7, step 3a-4).
 //  What the user sees must not change: every summary the Host can answer (30 recorded from today's Swift git
-//  code) reads into the same chip, and a Host that does not answer never blanks a chip.
+//  code) reads into the same chip, a Host that does not answer never blanks a chip, and a push or pull whose
+//  end the app cannot know is never reported as a failure.
 //
 
 import Foundation
@@ -13,13 +14,15 @@ import Testing
 
 struct PickyGitRepositoryStatusHostTests {
     /// Answers the questions of one scripted Host: a document, or a failure of the command.
-    private final class FakeHost: PickyRepositoryQuerying, @unchecked Sendable {
+    private final class FakeHost: PickyRepositoryQuerying, PickyRepositoryRemoteRunning, @unchecked Sendable {
         private let lock = NSLock()
         private var answers: [Result<String, Error>]
+        private var remote: [Result<PickyRepositoryRemoteResultEvent, Error>]
         private(set) var asked: [String] = []
 
-        init(answers: [Result<String, Error>] = []) {
+        init(answers: [Result<String, Error>] = [], remote: [Result<PickyRepositoryRemoteResultEvent, Error>] = []) {
             self.answers = answers
+            self.remote = remote
         }
 
         func answer(cwd: String, query: PickyRepositoryQuery, fingerprintOnly: Bool, timeout: Duration) async throws -> PickyRepositoryRawAnswer {
@@ -28,6 +31,13 @@ struct PickyGitRepositoryStatusHostTests {
                 return answers.isEmpty ? .failure(PickyRepositoryQueryError.disconnected) : answers.removeFirst()
             }
             return PickyRepositoryRawAnswer(parts: [try next.get()], fingerprint: "f")
+        }
+
+        func runRemote(cwd: String, action: PickyRepositoryRemoteAction, timeout: Duration) async throws -> PickyRepositoryRemoteResultEvent {
+            let next: Result<PickyRepositoryRemoteResultEvent, Error> = lock.withLock {
+                remote.isEmpty ? .failure(PickyRepositoryQueryError.disconnected) : remote.removeFirst()
+            }
+            return try next.get()
         }
     }
 
@@ -139,6 +149,54 @@ struct PickyGitRepositoryStatusHostTests {
         })
         #expect(await cache.load(cwd: "/work", maximumAge: .greatestFiniteMagnitude) == nil)
         #expect(await cache.load(cwd: "/work", maximumAge: .greatestFiniteMagnitude) == status, "the failure was not remembered as 'no chip'")
+    }
+
+    // MARK: - Push and pull
+
+    private func event(_ exitCode: Int, _ output: String = "") -> PickyRepositoryRemoteResultEvent {
+        PickyRepositoryRemoteResultEvent(commandId: "repo-1", exitCode: exitCode, output: output)
+    }
+
+    @Test func aPushThatWorkedIsNotReportedAsAFailure() async {
+        let host = FakeHost(remote: [.success(event(0, "To example.com:team/work.git"))])
+        let result = await PickyGitRepositoryStatusHostLoader.runRemote(action: .push, cwd: "/work", remote: host)
+        #expect(result == .finished(.init(exitCode: 0, combinedOutput: "To example.com:team/work.git")))
+        #expect(!result.reportsFailure)
+    }
+
+    @Test func aPullThatGitRefusedIsReportedAsAFailure() async {
+        let host = FakeHost(remote: [.success(event(1, "error: Your local changes would be overwritten")), .success(event(-1, "timed out"))])
+        for _ in 0..<2 {
+            let result = await PickyGitRepositoryStatusHostLoader.runRemote(action: .pull, cwd: "/work", remote: host)
+            #expect(result.reportsFailure)
+        }
+    }
+
+    /// The connection dropped, or the Host's worker died, while git may have been running: it may have finished fine,
+    /// so the user is told nothing went wrong and the chip is refreshed to show the truth.
+    @Test func anEndTheAppCannotKnowIsNotAFailure() async {
+        let host = FakeHost(remote: [
+            .failure(PickyRepositoryQueryError.disconnected),
+            .failure(PickyRepositoryQueryError.timedOut(seconds: 330)),
+            .failure(PickyRepositoryQueryError.hostRejected(code: "repositoryUnavailable", message: "The repository worker stopped.")),
+        ])
+        for _ in 0..<3 {
+            let result = await PickyGitRepositoryStatusHostLoader.runRemote(action: .push, cwd: "/work", remote: host)
+            #expect(result == .unknown)
+            #expect(!result.reportsFailure)
+        }
+    }
+
+    /// A push the Host refused, or that never left the app, did not run: that is a failure the user should hear about.
+    @Test func aPushThatNeverRanIsReportedAsAFailure() async {
+        let host = FakeHost(remote: [
+            .failure(PickyRepositoryQueryError.hostRejected(code: "repositoryNotRegistered", message: "no")),
+            .failure(PickyRepositoryQueryError.sendFailed("closed")),
+        ])
+        for _ in 0..<2 {
+            let result = await PickyGitRepositoryStatusHostLoader.runRemote(action: .push, cwd: "/work", remote: host)
+            #expect(result.reportsFailure)
+        }
     }
 }
 

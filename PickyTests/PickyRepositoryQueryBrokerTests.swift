@@ -207,4 +207,100 @@ struct PickyRepositoryQueryBrokerTests {
         #expect(answer.joined().isEmpty)
         #expect(answer.fingerprint == "ff")
     }
+
+    // MARK: - Push and pull
+
+    private func remoteResult(_ id: String, exitCode: Int, output: String = "") -> PickyRepositoryRemoteResultEvent {
+        PickyRepositoryRemoteResultEvent(commandId: id, exitCode: exitCode, output: output)
+    }
+
+    private func runRemote(_ connection: Connection, timeout: Duration = .seconds(30)) -> Task<PickyRepositoryRemoteResultEvent, Error> {
+        Task { try await connection.broker.runRemote(cwd: "/work", action: .push, timeout: timeout) }
+    }
+
+    private func remoteRuns(_ connection: Connection) -> [PickyCommandEnvelope] { connection.sent.filter { $0.type == .runRepositoryRemote } }
+
+    @Test func aPushIsSentAsOneCommandAndEndsWithGitsResult() async throws {
+        let connection = Connection()
+        let task = runRemote(connection)
+        try await eventually { remoteRuns(connection).count == 1 }
+        let command = try #require(remoteRuns(connection).first)
+        #expect(command.cwd == "/work")
+        #expect(command.action == .push)
+        #expect(command.id.hasPrefix(PickyRepositoryQueryBroker.commandIDPrefix))
+
+        connection.broker.receive(remoteResult(command.id, exitCode: 1, output: "rejected"))
+        let result = try await task.value
+        #expect(result.exitCode == 1)
+        #expect(result.output == "rejected")
+        #expect(connection.broker.pendingCount == 0)
+    }
+
+    /// A push cut halfway is worse than a result nobody reads, so a caller that stops waiting never makes the Host stop it.
+    @Test func cancellingTheCallerOfAPushSendsNothingAndKeepsWaiting() async throws {
+        let connection = Connection()
+        let task = runRemote(connection)
+        try await eventually { remoteRuns(connection).count == 1 }
+        let id = try #require(remoteRuns(connection).first?.id)
+
+        task.cancel()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(connection.cancels.isEmpty)
+        #expect(connection.broker.pendingCount == 1)
+
+        connection.broker.receive(remoteResult(id, exitCode: 0))
+        #expect(try await task.value.exitCode == 0)
+    }
+
+    @Test func aDroppedConnectionEndsTheWaitForAPushWithoutCancellingIt() async throws {
+        let connection = Connection()
+        let task = runRemote(connection)
+        try await eventually { remoteRuns(connection).count == 1 }
+
+        connection.broker.connectionLost()
+        guard case .failure(let error) = await task.result, error as? PickyRepositoryQueryError == .disconnected else {
+            Issue.record("a dropped connection should end the wait")
+            return
+        }
+        #expect(connection.cancels.isEmpty)
+    }
+
+    @Test func anErrorForThePushEndsItAndALateResultIsDropped() async throws {
+        let connection = Connection()
+        let task = runRemote(connection)
+        try await eventually { remoteRuns(connection).count == 1 }
+        let id = try #require(remoteRuns(connection).first?.id)
+
+        #expect(connection.broker.rejected(commandID: id, code: "repositoryUnavailable", message: "The repository worker stopped."))
+        guard case .failure(let error) = await task.result,
+              error as? PickyRepositoryQueryError == .hostRejected(code: "repositoryUnavailable", message: "The repository worker stopped.") else {
+            Issue.record("expected the Host's refusal")
+            return
+        }
+        connection.broker.receive(remoteResult(id, exitCode: 0))
+        #expect(connection.broker.pendingCount == 0)
+    }
+
+    @Test func theTimeLimitEndsTheWaitForAPushAndSendsNoCancel() async throws {
+        let connection = Connection()
+        let task = runRemote(connection, timeout: .milliseconds(50))
+        guard case .failure(let error) = await task.result, case .timedOut = error as? PickyRepositoryQueryError else {
+            Issue.record("expected the time limit to end the wait")
+            return
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(connection.cancels.isEmpty)
+        #expect(connection.broker.pendingCount == 0)
+    }
+
+    @Test func aPushThatCouldNotBeSentFailsRightAway() async throws {
+        let connection = Connection()
+        connection.failure = SendRefused()
+        let task = runRemote(connection)
+        guard case .failure(let error) = await task.result, case .sendFailed = error as? PickyRepositoryQueryError else {
+            Issue.record("expected the send failure")
+            return
+        }
+        #expect(connection.broker.pendingCount == 0)
+    }
 }

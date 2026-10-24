@@ -62,6 +62,7 @@ import type { HubStatisticsServiceLike } from "./application/hub-statistics-serv
 import type { PickleClassifier } from "./application/pickle-classifier.js";
 import { PiModelScopeConflictError } from "./runtime/model-scope-errors.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
+import { firstAccountModelBundle, MODEL_BUNDLES, modelBundleForProvider, modelBundlePatterns } from "./domain/model-bundles.js";
 export { APP_SETTINGS_CONTROL_UNAVAILABLE } from "./features/settings/settings-control-broker.js";
 export interface AgentdServerOptions {
   port: number;
@@ -365,6 +366,30 @@ export class AgentdServer {
   /** Whether a plugin or Pi authentication reload is running in this daemon. */
   reloadInFlight(): boolean { return this.reloadsInFlight > 0; }
 
+  /**
+   * A new user's first account picks the matching model bundle. The main agent's credentials are
+   * reloaded first: it was created before the sign-in and must resolve the bundle's model now. A
+   * bundle whose models the account cannot use is not written.
+   */
+  private async applyFirstAccountModelBundle(providerId: string): Promise<void> {
+    const service = this.coreSettings;
+    if (!service) return;
+    const bundleId = modelBundleForProvider(providerId);
+    if (!bundleId) return;
+    await this.trackReload(() => this.options.supervisor.reloadPiAuthentication());
+    const usable = new Set((await this.options.supervisor.listMainAgentModels()).map((model) => model.pattern));
+    const missing = modelBundlePatterns(MODEL_BUNDLES[bundleId]).filter((pattern) => !usable.has(pattern));
+    if (missing.length > 0) {
+      logAgentd("first account model bundle skipped", { providerId, missing: missing.join(",") });
+      return;
+    }
+    // Read last, right before the write: a model chosen during the waits above is kept.
+    const bundle = firstAccountModelBundle({ providerId, hadUsableModels: false, settings: await service.values() });
+    if (!bundle) return;
+    const result = await service.update(bundle);
+    logAgentd("first account model bundle applied", { providerId, changed: result.changed ? 1 : 0, failures: result.failures.length });
+  }
+
   private async trackReload<T>(work: () => Promise<T>): Promise<T> {
     this.reloadsInFlight += 1;
     try { return await work(); } finally { this.reloadsInFlight -= 1; }
@@ -602,6 +627,15 @@ export class AgentdServer {
         socket: ws,
         requirePiOAuth: () => this.requirePiOAuth(),
         reloadAuthentication: () => this.trackReload(() => this.options.supervisor.reloadPiAuthentication()),
+        ...(this.coreSettings ? {
+          firstAccount: {
+            // Someone who signed out of their only account has history; they keep automatic.
+            isNewUser: async () => this.options.supervisor.listMainMessages().length === 0
+              && this.options.supervisor.listPickleSessions().length === 0
+              && (await this.options.supervisor.listMainAgentModels()).length === 0,
+            applyModelBundle: (providerId) => this.applyFirstAccountModelBundle(providerId),
+          },
+        } : {}),
         send: (socket, event) => { this.send(socket, event); },
       }),
       setDefaultCwd: (cmd) => this.options.setDefaultCwd?.(cmd.defaultCwd.trim()),

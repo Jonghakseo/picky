@@ -1,0 +1,60 @@
+{
+  "claudeSubscription": {
+    "mainAgent.model": "anthropic/claude-opus-5-5",
+    "mainAgent.thinkingLevel": "off",
+    "pickleAgent.model": "anthropic/claude-opus-5-5",
+    "pickleAgent.thinkingLevel": "medium",
+    "mainAgent.taskModelPresets": {
+      "fast": {
+        "model": {
+          "provider": "anthropic",
+          "id": "claude-haiku-5-5"
+        },
+        "thinking": "high"
+      },
+      "balanced": {
+        "model": {
+          "provider": "anthropic",
+          "id": "claude-opus-5-5"
+        },
+        "thinking": "medium"
+      },
+      "powerful": {
+        "model": {
+          "provider": "anthropic",
+          "id": "claude-opus-5-5"
+        },
+        "thinking": "high"
+      }
+    }
+  },
+  "openAISubscription": {
+    "mainAgent.model": "openai-codex/gpt-6.1-sol",
+    "mainAgent.thinkingLevel": "off",
+    "pickleAgent.model": "openai-codex/gpt-6.1-sol",
+    "pickleAgent.thinkingLevel": "medium",
+    "mainAgent.taskModelPresets": {
+      "fast": {
+        "model": {
+          "provider": "openai-codex",
+          "id": "gpt-6-luna"
+        },
+        "thinking": "high"
+      },
+      "balanced": {
+        "model": {
+          "provider": "openai-codex",
+          "id": "gpt-6-sol"
+        },
+        "thinking": "medium"
+      },
+      "powerful": {
+        "model": {
+          "provider": "openai-codex",
+          "id": "gpt-6-sol"
+        },
+        "thinking": "high"
+      }
+    }
+  }
+}

@@ -49,41 +49,6 @@ struct PickyTaskModelPresetSetting: Codable, Equatable {
     }
 }
 
-/// A one-pick set of models and reasoning levels for all three levels. Fast runs the small
-/// model on high reasoning; balanced and powerful share the strong model at medium and high.
-/// Every model id exists in Pi's catalog for its provider and accepts these levels:
-/// `anthropic` is the Claude subscription login and `openai-codex` the ChatGPT one.
-enum PickyTaskModelPresetBundle: Hashable, CaseIterable {
-    case automatic
-    case claudeSubscription
-    case openAISubscription
-    /// The choices match no bundle. Shown only as the current state, never applied.
-    case custom
-
-    static let selectable: [PickyTaskModelPresetBundle] = [.automatic, .claudeSubscription, .openAISubscription]
-
-    var settings: PickyTaskModelPresetSettings? {
-        switch self {
-        case .automatic:
-            return .automatic
-        case .claudeSubscription:
-            return Self.models("anthropic", fast: "claude-haiku-5-5", balanced: "claude-opus-5-5", powerful: "claude-opus-5-5")
-        case .openAISubscription:
-            return Self.models("openai-codex", fast: "gpt-6-luna", balanced: "gpt-6-sol", powerful: "gpt-6-sol")
-        case .custom:
-            return nil
-        }
-    }
-
-    private static func models(_ provider: String, fast: String, balanced: String, powerful: String) -> PickyTaskModelPresetSettings {
-        PickyTaskModelPresetSettings(
-            fast: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(fast)", thinkingLevel: .high),
-            balanced: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(balanced)", thinkingLevel: .medium),
-            powerful: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(powerful)", thinkingLevel: .high)
-        )
-    }
-}
-
 struct PickyTaskModelPresetSettings: Codable, Equatable {
     var fast = PickyTaskModelPresetSetting()
     var balanced = PickyTaskModelPresetSetting()
@@ -136,18 +101,6 @@ struct PickyTaskModelPresetSettings: Codable, Equatable {
             copy[tier].modelPattern = self[tier].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return copy
-    }
-
-    /// Which bundle the current choices match; `.custom` once any level differs from every bundle.
-    var bundle: PickyTaskModelPresetBundle {
-        let current = normalized
-        return PickyTaskModelPresetBundle.selectable.first { $0.settings == current } ?? .custom
-    }
-
-    /// Replaces every level with the bundle's choices. `.custom` keeps the current choices.
-    mutating func apply(_ bundle: PickyTaskModelPresetBundle) {
-        guard let settings = bundle.settings else { return }
-        self = settings
     }
 
     /// The whole set replaces the daemon's, so a level set back to automatic clears its old choice.

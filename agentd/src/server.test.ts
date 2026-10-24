@@ -17,6 +17,9 @@ import { EdgeTTSService, type EdgeTTSClient } from "./edge-tts-service.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import type { PiOAuthHandling } from "./runtime/pi-oauth-service.js";
+import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
+import { defaultCoreSettings } from "./features/core-settings/defaults.js";
+import { MODEL_BUNDLES, modelBundlePatterns, type ModelBundleSettings } from "./domain/model-bundles.js";
 import type { PickleClassifier } from "./application/pickle-classifier.js";
 import { attachCreationHost, type CreationHost, type CreationHostOptions } from "./__tests__/creation-host.js";
 
@@ -887,6 +890,56 @@ describe("AgentdServer", () => {
     await expect(nextEventWithin(observer.ws, 50)).resolves.toBeUndefined();
     requester.ws.close();
     observer.ws.close();
+  });
+
+  const modelOptions = (patterns: string[]) => patterns.map((pattern) => {
+    const [provider, modelId] = pattern.split("/") as [string, string];
+    return { provider, modelId, pattern, displayName: pattern };
+  });
+  const usableAfterSignIn = (bundle: ModelBundleSettings) => modelOptions(modelBundlePatterns(bundle));
+
+  it.each([
+    { name: "a new user's first account sets its model bundle", providerId: "anthropic", before: [], after: usableAfterSignIn(MODEL_BUNDLES.claudeSubscription), history: false, expected: MODEL_BUNDLES.claudeSubscription },
+    { name: "a ChatGPT first account sets the OpenAI bundle", providerId: "openai-codex", before: [], after: usableAfterSignIn(MODEL_BUNDLES.openAISubscription), history: false, expected: MODEL_BUNDLES.openAISubscription },
+    { name: "a user who could already work keeps automatic", providerId: "anthropic", before: modelOptions(["openai/gpt-5.5"]), after: usableAfterSignIn(MODEL_BUNDLES.claudeSubscription), history: false, expected: undefined },
+    { name: "a user signing back in after signing out keeps automatic", providerId: "anthropic", before: [], after: usableAfterSignIn(MODEL_BUNDLES.claudeSubscription), history: true, expected: undefined },
+    { name: "a bundle whose models the account cannot use is not written", providerId: "anthropic", before: [], after: modelOptions(["anthropic/claude-haiku-5-5"]), history: false, expected: undefined },
+  ])("$name", async ({ providerId, before, after, history, expected }) => {
+    await server.stop();
+    const dir = await mkdtemp(join(tmpdir(), "picky-first-account-"));
+    try {
+      const coreSettings = new CoreSettingsStore(join(dir, "core-settings.json"), defaultCoreSettings(dir));
+      const piOAuth: PiOAuthHandling = {
+        status: vi.fn(async () => ({ configured: false })),
+        login: vi.fn(async () => ({ configured: true, source: "stored" })),
+        logout: vi.fn(async () => ({ configured: false })),
+        answerPrompt: vi.fn(),
+        cancel: vi.fn(() => true),
+        cancelOwnedBy: vi.fn(() => 1),
+      };
+      vi.spyOn(supervisor, "listMainAgentModels").mockResolvedValueOnce(before).mockResolvedValue(after);
+      vi.spyOn(supervisor, "listMainMessages").mockReturnValue(history ? [{ id: "m1", role: "user", text: "hi", createdAt: new Date(0).toISOString() }] as never : []);
+      vi.spyOn(supervisor, "reloadPiAuthentication").mockResolvedValue(1);
+      const setMainAgentModel = vi.spyOn(supervisor, "setMainAgentModel").mockResolvedValue();
+      server = new AgentdServer({ port: 0, token: "test-token", supervisor, piOAuth, coreSettings });
+      port = await server.start();
+      const client = await connectWithHello();
+
+      client.ws.send(JSON.stringify({ id: "cmd-first-login", protocolVersion: PROTOCOL_VERSION, type: "signInPiOAuth", providerId }));
+      await expect(waitForEvent(client.ws, "piOAuthStatus")).resolves.toMatchObject({ requestId: "cmd-first-login", configured: true });
+
+      const stored = coreSettings.snapshot().settings;
+      if (expected) {
+        expect(stored).toMatchObject(expected);
+        expect(setMainAgentModel).toHaveBeenCalledWith(expected["mainAgent.model"]);
+      } else {
+        expect(stored).toMatchObject({ "mainAgent.model": "", "pickleAgent.model": "", "mainAgent.taskModelPresets": {} });
+        expect(setMainAgentModel).not.toHaveBeenCalled();
+      }
+      client.ws.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("keeps OAuth interactions owned by the requesting websocket and reloads active runtimes", async () => {

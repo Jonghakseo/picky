@@ -30,6 +30,8 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     @Binding var mainAgentThinkingLevel: PickyMainAgentThinkingLevel
     @Binding var mainAgentFastMode: Bool
     @Binding var taskModelPresets: PickyTaskModelPresetSettings
+    @Binding var pickleAgentModelPattern: String
+    @Binding var pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel
     @Binding var screenContextScope: PickyScreenContextScope
     @Binding var attachScreenshotsOnlyWhenInked: Bool
     @Binding var screenshotQuality: PickyScreenshotQuality
@@ -69,6 +71,8 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         _mainAgentThinkingLevel = settings.mainAgentThinkingLevel
         _mainAgentFastMode = settings.mainAgentFastMode
         _taskModelPresets = settings.taskModelPresets
+        _pickleAgentModelPattern = settings.pickleAgentModelPattern
+        _pickleAgentThinkingLevel = settings.pickleAgentThinkingLevel
         _screenContextScope = settings.screenContextScope
         _attachScreenshotsOnlyWhenInked = settings.attachScreenshotsOnlyWhenInked
         _screenshotQuality = settings.screenshotQuality
@@ -129,9 +133,11 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             settingsGroup(
                 "settings.mainAgent.group.model",
                 summary: "settings.mainAgent.summary.model",
-                details: ["settings.field.piModel.helpText"]
+                details: ["settings.modelBundle.note", "settings.field.piModel.helpText"]
             ) {
                 VStack(alignment: .leading, spacing: DS.Spacing.space6) {
+                    modelBundlePicker
+
                     modelPicker
 
                     VStack(alignment: .leading, spacing: DS.Spacing.space2) {
@@ -160,7 +166,6 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
                 ]
             ) {
                 VStack(alignment: .leading, spacing: DS.Spacing.space6) {
-                    taskModelBundlePicker
                     ForEach(PickyTaskModelPresetSettings.tiers, id: \.self) { tier in
                         taskModelRow(tier)
                     }
@@ -321,26 +326,49 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         }
     }
 
-    /// Fills all three levels at once. Shows "Custom" while the levels match no bundle.
-    private var taskModelBundlePicker: some View {
-        let current = taskModelPresets.bundle
-        let bundles = PickyTaskModelPresetBundle.selectable + (current == .custom ? [.custom] : [])
+    private var modelChoices: PickyModelChoices {
+        PickyModelChoices(
+            mainModelPattern: mainAgentModelPattern,
+            mainThinkingLevel: mainAgentThinkingLevel,
+            pickleModelPattern: pickleAgentModelPattern,
+            pickleThinkingLevel: pickleAgentThinkingLevel,
+            taskModels: taskModelPresets
+        )
+    }
+
+    /// Sets the main agent, new Pickles, and every Task level at once. Shows "Custom"
+    /// while the choices match no bundle.
+    private var modelBundlePicker: some View {
+        let current = modelChoices.bundle
+        let bundles = PickyModelBundle.selectable + (current == .custom ? [.custom] : [])
         return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             fieldLabel("settings.taskModels.bundle")
             PickyNativeMenuPicker(
                 title: L10n.t("settings.taskModels.bundle"),
                 selection: Binding(
-                    get: { taskModelPresets.bundle },
-                    set: { taskModelPresets.apply($0) }
+                    get: { modelChoices.bundle },
+                    set: { applyModelBundle($0) }
                 ),
                 options: bundles.map { .init(value: $0, title: Self.bundleTitle($0)) }
             )
             .frame(maxWidth: menuMaximumWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+            standaloneNote("settings.modelBundle.note")
         }
     }
 
-    private static func bundleTitle(_ bundle: PickyTaskModelPresetBundle) -> String {
+    private func applyModelBundle(_ bundle: PickyModelBundle) {
+        guard let choices = bundle.choices, choices != modelChoices.normalized else { return }
+        mainAgentModelPattern = choices.mainModelPattern
+        mainAgentThinkingLevel = choices.mainThinkingLevel
+        pickleAgentModelPattern = choices.pickleModelPattern
+        pickleAgentThinkingLevel = choices.pickleThinkingLevel
+        taskModelPresets = choices.taskModels
+        // The Pickle values have no change handler on this screen.
+        save()
+    }
+
+    private static func bundleTitle(_ bundle: PickyModelBundle) -> String {
         switch bundle {
         case .automatic: L10n.t("settings.taskModels.option.automatic")
         case .claudeSubscription: L10n.t("settings.taskModels.bundle.claudeSubscription")

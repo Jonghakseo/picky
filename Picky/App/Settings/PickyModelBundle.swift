@@ -1,0 +1,114 @@
+//
+//  PickyModelBundle.swift
+//  Picky
+//
+//  One choice that sets every model Picky uses: the main agent, new Pickles,
+//  and the three Task levels. The daemon gives a new user the bundle of the
+//  first account they connect; `contracts/core-settings/model-bundles.json`,
+//  generated from `agentd/src/domain/model-bundles.ts`, keeps both sides equal.
+//
+
+import Foundation
+
+/// The model choices a bundle sets. Patterns are `provider/model`; empty is automatic.
+struct PickyModelChoices: Equatable {
+    var mainModelPattern: String
+    var mainThinkingLevel: PickyMainAgentThinkingLevel
+    var pickleModelPattern: String
+    var pickleThinkingLevel: PickyPickleAgentThinkingLevel
+    var taskModels: PickyTaskModelPresetSettings
+
+    init(
+        mainModelPattern: String = "",
+        mainThinkingLevel: PickyMainAgentThinkingLevel = .off,
+        pickleModelPattern: String = "",
+        pickleThinkingLevel: PickyPickleAgentThinkingLevel = .automatic,
+        taskModels: PickyTaskModelPresetSettings = .automatic
+    ) {
+        self.mainModelPattern = mainModelPattern
+        self.mainThinkingLevel = mainThinkingLevel
+        self.pickleModelPattern = pickleModelPattern
+        self.pickleThinkingLevel = pickleThinkingLevel
+        self.taskModels = taskModels
+    }
+
+    init(_ settings: PickySettings) {
+        self.init(
+            mainModelPattern: settings.mainAgentModelPattern,
+            mainThinkingLevel: settings.mainAgentThinkingLevel,
+            pickleModelPattern: settings.pickleAgentModelPattern,
+            pickleThinkingLevel: settings.pickleAgentThinkingLevel,
+            taskModels: settings.taskModelPresets
+        )
+    }
+
+    var normalized: PickyModelChoices {
+        var copy = self
+        copy.mainModelPattern = mainModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.pickleModelPattern = pickleModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.taskModels = taskModels.normalized
+        return copy
+    }
+
+    /// Which bundle these choices match; `.custom` once any value differs from every bundle.
+    var bundle: PickyModelBundle {
+        let current = normalized
+        return PickyModelBundle.selectable.first { $0.choices == current } ?? .custom
+    }
+
+    func apply(to settings: inout PickySettings) {
+        settings.mainAgentModelPattern = mainModelPattern
+        settings.mainAgentThinkingLevel = mainThinkingLevel
+        settings.pickleAgentModelPattern = pickleModelPattern
+        settings.pickleAgentThinkingLevel = pickleThinkingLevel
+        settings.taskModelPresets = taskModels
+    }
+}
+
+/// `anthropic` is the Claude subscription login and `openai-codex` the ChatGPT one. The main
+/// agent's reasoning stays off, which Pi raises to the lowest level the model supports.
+enum PickyModelBundle: Hashable, CaseIterable {
+    case automatic
+    case claudeSubscription
+    case openAISubscription
+    /// The choices match no bundle. Shown only as the current state, never applied.
+    case custom
+
+    static let selectable: [PickyModelBundle] = [.automatic, .claudeSubscription, .openAISubscription]
+
+    var choices: PickyModelChoices? {
+        switch self {
+        case .automatic:
+            return PickyModelChoices()
+        case .claudeSubscription:
+            return Self.choices("anthropic", main: "claude-opus-5-5", pickle: "claude-opus-5-5",
+                                fast: "claude-haiku-5-5", balanced: "claude-opus-5-5", powerful: "claude-opus-5-5")
+        case .openAISubscription:
+            return Self.choices("openai-codex", main: "gpt-6.1-sol", pickle: "gpt-6.1-sol",
+                                fast: "gpt-6-luna", balanced: "gpt-6-sol", powerful: "gpt-6-sol")
+        case .custom:
+            return nil
+        }
+    }
+
+    private static func choices(
+        _ provider: String,
+        main: String,
+        pickle: String,
+        fast: String,
+        balanced: String,
+        powerful: String
+    ) -> PickyModelChoices {
+        PickyModelChoices(
+            mainModelPattern: "\(provider)/\(main)",
+            mainThinkingLevel: .off,
+            pickleModelPattern: "\(provider)/\(pickle)",
+            pickleThinkingLevel: .medium,
+            taskModels: PickyTaskModelPresetSettings(
+                fast: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(fast)", thinkingLevel: .high),
+                balanced: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(balanced)", thinkingLevel: .medium),
+                powerful: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(powerful)", thinkingLevel: .high)
+            )
+        )
+    }
+}

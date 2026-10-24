@@ -161,6 +161,7 @@ these files. Everything else is compared as recorded: `commits`, `commitHashes` 
 | `large-untracked-file` | one hundred bytes over 1 MiB is cut and flagged, exactly 1 MiB is not |
 | `many-untracked-files` | 600 untracked files, counted up to 500 |
 | `unreadable-untracked-file` | an untracked file without read access |
+| `untracked-nested-repository` | an untracked folder holding its own repository: one entry with a trailing slash, unreadable |
 | `empty-repository` | no `HEAD`: empty-tree base, empty lists, a missing commit |
 | `detached-head` | branch name is the short hash, no branch base |
 | `subfolder-cwd` | the Pickle folder is a subfolder (known untracked miscount in the chip) |

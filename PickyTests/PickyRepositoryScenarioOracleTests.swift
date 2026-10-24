@@ -44,6 +44,7 @@ private let repositoryScenarioNames = [
     "subfolder-cwd",
     "type-change-symlink",
     "unreadable-untracked-file",
+    "untracked-nested-repository",
     "untracked-symlinks",
 ]
 

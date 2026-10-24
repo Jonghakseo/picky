@@ -120,8 +120,6 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "getAutocompleteCapabilities":
     case "listRewindTargets":
     case "getToolHistoryDetail":
-    case "getSessionDiff":
-    case "getSessionGitSummary":
     case "duplicatePickleSession":
     case "markSessionRead":
     case "warmSession":
@@ -329,10 +327,6 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, generation: event.generation, draftRevision: event.draftRevision, lines: event.lines.length };
     case "rewindTargetsSnapshot":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, targets: event.targets.length };
-    case "sessionDiffResult":
-      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, view: event.view, isGitRepo: event.isGitRepo ? 1 : 0, files: event.files.length, errorChars: event.errorMessage?.length };
-    case "sessionGitSummaryResult":
-      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, isGitRepo: event.isGitRepo ? 1 : 0, ahead: event.aheadCount, behind: event.behindCount };
     case "sessionRewound":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, editorTextChars: event.editorText?.length, removedIds: event.removedIds.length };
     case "sessionReplyWritingUpdated":

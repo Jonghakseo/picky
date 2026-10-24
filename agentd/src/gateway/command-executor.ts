@@ -6,7 +6,6 @@
  * without sockets.
  */
 import { isAbsolute } from "node:path";
-import { SESSION_DIFF_MAX_FILES, SESSION_DIFF_PER_FILE_BYTES, SESSION_DIFF_TOTAL_BYTES } from "../domain/git-diff.js";
 import type { RepositoryDiffLimits } from "../domain/repository/diff-limits.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { AuditLog } from "./audit.js";
@@ -239,13 +238,13 @@ const NOT_A_REPOSITORY_SUMMARY = { kind: "summary", error: { code: "notGitReposi
 const NOT_A_REPOSITORY_DIFF = { kind: "diff", error: { code: "notGitRepository" } } as const;
 
 /**
- * What the phone takes of a diff: the numbers the daemon's own diff used (`domain/git-diff.ts`), which the Host now applies
- * to the document it answers with (plan 7.2 decision 3).
+ * What the phone takes of a diff: 200 KiB a file, 2 MiB in all, 200 files. The phone's own policy; the Host applies it to the
+ * document it answers with (plan 7.2 decision 3).
  */
 const PHONE_DIFF_LIMITS: RepositoryDiffLimits = {
-  maxFileBytes: SESSION_DIFF_PER_FILE_BYTES,
-  maxTotalBytes: SESSION_DIFF_TOTAL_BYTES,
-  maxFiles: SESSION_DIFF_MAX_FILES,
+  maxFileBytes: 200 * 1024,
+  maxTotalBytes: 2 * 1024 * 1024,
+  maxFiles: 200,
 };
 
 /**

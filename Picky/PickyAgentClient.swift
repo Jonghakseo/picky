@@ -541,7 +541,6 @@ private extension PickyCommandEnvelope {
         if let text { parts.append("textChars=\(text.count)") }
         if let source { parts.append("sourceChars=\(source.count)") }
         if let requestId { parts.append("request=\(requestId)") }
-        if let view { parts.append("view=\(view.rawValue)") }
         if let providerId { parts.append("provider=\(providerId.rawValue)") }
         if let promptId { parts.append("prompt=\(promptId)") }
         if let artifactId { parts.append("artifact=\(artifactId)") }
@@ -697,8 +696,6 @@ private extension PickyEventEnvelope {
             return "type=rewindTargetsSnapshot id=\(id) session=\(sessionId) request=\(requestId ?? "none") targets=\(targets.count)"
         case .toolHistoryDetailResult(let result):
             return "type=toolHistoryDetailResult id=\(id) session=\(result.sessionId) request=\(result.requestId) status=\(result.status.rawValue)"
-        case .sessionDiffResult(let result):
-            return "type=sessionDiffResult id=\(id) session=\(result.sessionId) view=\(result.view.rawValue) files=\(result.files.count) request=\(result.requestID ?? "none")"
         case .sessionRewound(let sessionId, let editorText, let removedIds):
             return "type=sessionRewound id=\(id) session=\(sessionId) editorTextChars=\(editorText?.count ?? 0) removed=\(removedIds.count)"
         case .sessionReplyWritingUpdated(let sessionId, let writing):

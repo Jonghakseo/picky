@@ -968,7 +968,7 @@ describe("every way a handover can fail ends with the lease back or the session 
 });
 
 describe("a record command", () => {
-  it.each(["markSessionRead", "renameSession", "setNotifyMainOnCompletion", "getSessionGitSummary", "getSessionDiff", "getAsyncControlContext", "awaitPickleSessionTerminal", "getSessionProjectionSnapshot", "abort", "answerExtensionUi"])("%s goes to the primary while it holds the lease and starts no child", async (type) => {
+  it.each(["markSessionRead", "renameSession", "setNotifyMainOnCompletion", "getAsyncControlContext", "awaitPickleSessionTerminal", "getSessionProjectionSnapshot", "abort", "answerExtensionUi"])("%s goes to the primary while it holds the lease and starts no child", async (type) => {
     const world = new World();
     const { send } = world.connect();
     world.seed("c1");

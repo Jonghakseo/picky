@@ -67,10 +67,8 @@ describe("parseGitSummary", () => {
     expect(parseGitSummary({ kind: "summary", error: {} })).toBeNull();
   });
 
-  it("reads the summary shape an older daemon sent as 'not a repository', not as a crash", () => {
+  it("reads a document that is not a Host summary as 'not a repository', not as a crash", () => {
     const old = parseGitSummary({
-      type: "sessionGitSummaryResult",
-      sessionId: "s1",
       isGitRepo: true,
       branchName: "main",
       uncommitted: { insertions: 5, deletions: 1 },

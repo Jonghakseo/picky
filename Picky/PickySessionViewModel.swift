@@ -1703,7 +1703,7 @@ final class PickySessionListViewModel: ObservableObject {
             autocompleteEvents.send(.suggestions(snapshot))
         case .autocompleteCompletionApplied(let completion):
             autocompleteEvents.send(.completion(completion))
-        case .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionDiffResult: break
+        case .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult: break
         case .sessionRewound(let sessionId, let editorText, _): applySessionRewound(sessionID: sessionId, editorText: editorText)
         case .error(let error):
             pickySessionLog("protocol error code=\(error.code) command=\(error.commandId ?? "none")")

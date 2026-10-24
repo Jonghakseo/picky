@@ -359,8 +359,6 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   // `picky device`: the CLI runs the app's device-control executor through the daemon; the app only answers with `completeDeviceControl`.
   "runDeviceControl",
   "getDeviceControlStatus",
-  // The remote gateway's work panel; the HUD reads Git state in Swift.
-  "getSessionGitSummary",
   // Host-only lease commands: the Host moves a child session's write lease on its own connection to the primary (step 2c-2b-2).
   "lendSessionLease",
   "returnSessionLease",
@@ -384,7 +382,6 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "deviceControlResult",
   "deviceControlStatus",
   "pushToTalkControlAck",
-  "sessionGitSummaryResult",
   // `picky-debug` replies: the daemon answers the CLI socket that asked. The app
   // sends debug commands and app-side trace records, and never decodes these.
   "debugAppResult",

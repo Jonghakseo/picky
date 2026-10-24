@@ -1,0 +1,13 @@
+/**
+ * Directories appended to `PATH` when the Host starts `git` and `gh`, so a process launched from a
+ * desktop shell with a minimal environment (Finder on macOS) still finds the user's tools.
+ *
+ * This is the one place agentd decides those directories per operating system
+ * (docs/multi-platform-plan.md, section 4.1). The macOS list is what `runGHProcess` in
+ * `Picky/Sessions/PickyGitHubPullRequestStatus.swift` appends today.
+ */
+export function extraToolDirectories(platform: NodeJS.Platform = process.platform): readonly string[] {
+  if (platform === "darwin") return ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
+  if (platform === "win32") return [];
+  return ["/usr/local/bin", "/usr/bin", "/bin"];
+}

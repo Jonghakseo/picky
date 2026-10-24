@@ -1,0 +1,250 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ProcessRunner, type ProcessLane, type ProcessRequest } from "./process-runner.js";
+
+let dir: string;
+let runner: ProcessRunner;
+
+beforeEach(async () => {
+  dir = await realpath(await mkdtemp(path.join(tmpdir(), "picky-process-runner-")));
+  runner = new ProcessRunner({ killGraceMs: 150, drainGraceMs: 150 });
+});
+
+afterEach(async () => {
+  await runner.killAll();
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** A shell script under the temp folder, run through a git alias so the runner starts a real `git`. */
+async function script(name: string, body: string): Promise<string> {
+  const file = path.join(dir, name);
+  await writeFile(file, body);
+  return file;
+}
+
+function aliasRequest(scriptFile: string, overrides: Partial<ProcessRequest> = {}): ProcessRequest {
+  return {
+    lane: "review",
+    command: "git",
+    cwd: dir,
+    args: ["-c", `alias.probe=!sh "${scriptFile}"`, "probe"],
+    timeoutMs: 10_000,
+    ...overrides,
+  };
+}
+
+async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await condition())) {
+    if (Date.now() > deadline) throw new Error("condition not met in time");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readPid(file: string): Promise<number> {
+  await waitFor(() => existsSync(file));
+  await waitFor(async () => (await readFile(file, "utf8")).trim().length > 0);
+  return Number((await readFile(file, "utf8")).trim());
+}
+
+describe("ProcessRunner", () => {
+  it("returns exit code, stdout bytes, and stderr text", async () => {
+    const file = await script("ok.sh", `echo out; echo err >&2; exit 3\n`);
+    const result = await runner.run(aliasRequest(file));
+    expect(result.exitCode).toBe(3);
+    expect(Buffer.from(result.stdout).toString()).toBe("out\n");
+    expect(result.stderr).toBe("err\n");
+    expect([result.timedOut, result.cancelled, result.outputTruncated]).toEqual([false, false, false]);
+  });
+
+  it("keeps bytes that are not UTF-8 intact", async () => {
+    const file = await script("bytes.sh", `printf '\\377\\376ab\\000c'\n`);
+    const result = await runner.run(aliasRequest(file));
+    expect([...result.stdout]).toEqual([0xff, 0xfe, 0x61, 0x62, 0x00, 0x63]);
+  });
+
+  it("reports a folder that is gone as a git failure, not a spawn failure", async () => {
+    const result = await runner.run({ lane: "summary", command: "git", cwd: path.join(dir, "missing"), args: ["status"], timeoutMs: 5_000 });
+    expect(result.spawnError).toBeUndefined();
+    expect(result.exitCode).toBe(128);
+  });
+
+  it("ends a hung command at the timeout and leaves no grandchild behind", async () => {
+    const pidFile = path.join(dir, "grandchild.pid");
+    const file = await script("hang.sh", `sleep 30 &\necho $! > "${pidFile}"\nwait\n`);
+    const started = Date.now();
+    const result = await runner.run(aliasRequest(file, { timeoutMs: 300 }));
+    const grandchild = await readPid(pidFile);
+    expect(result.timedOut).toBe(true);
+    expect(Date.now() - started).toBeLessThan(3_000);
+    await waitFor(() => !isAlive(grandchild));
+  });
+
+  it("escalates to SIGKILL when the command ignores SIGTERM", async () => {
+    const pidFile = path.join(dir, "stubborn.pid");
+    const file = await script("stubborn.sh", `trap '' TERM\nsleep 30 &\necho $! > "${pidFile}"\nwait\nsleep 30\n`);
+    const result = await runner.run(aliasRequest(file, { timeoutMs: 200 }));
+    const grandchild = await readPid(pidFile);
+    expect(result.timedOut).toBe(true);
+    expect(result.signal).toBe("SIGKILL");
+    await waitFor(() => !isAlive(grandchild));
+  });
+
+  it("stops a command whose output passes the cap and reports it", async () => {
+    const file = await script("flood.sh", `yes\n`);
+    const result = await runner.run(aliasRequest(file, { maxStdoutBytes: 1_000, timeoutMs: 10_000 }));
+    expect(result.outputTruncated).toBe(true);
+    expect(result.timedOut).toBe(false);
+    expect(result.stdout.length).toBe(1_000);
+  });
+
+  it("cancels a running request through its abort signal and ends its processes", async () => {
+    const pidFile = path.join(dir, "cancelled.pid");
+    const file = await script("cancel.sh", `sleep 30 &\necho $! > "${pidFile}"\nwait\n`);
+    const controller = new AbortController();
+    const pending = runner.run(aliasRequest(file, { signal: controller.signal }));
+    const grandchild = await readPid(pidFile);
+    controller.abort();
+    const result = await pending;
+    expect(result.cancelled).toBe(true);
+    expect(result.timedOut).toBe(false);
+    await waitFor(() => !isAlive(grandchild));
+  });
+
+  it("never starts a queued request that was cancelled, and starts the others in arrival order", async () => {
+    const hold = await script("hold.sh", `sleep 30\n`);
+    const marker = (name: string) => path.join(dir, `${name}.started`);
+    const mark = async (name: string) => script(`${name}.sh`, `echo started > "${marker(name)}"\n`);
+    const blockers = [new AbortController(), new AbortController()];
+    const running = blockers.map((controller) => runner.run(aliasRequest(hold, { signal: controller.signal })));
+    const cancelledController = new AbortController();
+    const cancelled = runner.run(aliasRequest(await mark("cancelled"), { signal: cancelledController.signal }));
+    const first = runner.run(aliasRequest(await mark("first")));
+    const second = runner.run(aliasRequest(await mark("second")));
+
+    cancelledController.abort();
+    expect(await cancelled).toMatchObject({ cancelled: true, exitCode: null });
+    expect(existsSync(marker("first"))).toBe(false);
+
+    blockers.forEach((controller) => controller.abort());
+    await Promise.all(running);
+    await Promise.all([first, second]);
+    expect(existsSync(marker("first"))).toBe(true);
+    expect(existsSync(marker("second"))).toBe(true);
+    expect(existsSync(marker("cancelled"))).toBe(false);
+  });
+
+  it("starts an already aborted request as cancelled without spawning", async () => {
+    const file = await script("never.sh", `echo started > "${path.join(dir, "never.started")}"\n`);
+    const controller = new AbortController();
+    controller.abort();
+    const result = await runner.run(aliasRequest(file, { signal: controller.signal }));
+    expect(result.cancelled).toBe(true);
+    expect(existsSync(path.join(dir, "never.started"))).toBe(false);
+  });
+
+  it("runs at most two processes at once in a lane, without blocking the other lanes", async () => {
+    const log = path.join(dir, "concurrency.log");
+    const timed = await script("timed.sh", `echo start >> "${log}"\nsleep 0.3\necho end >> "${log}"\n`);
+    const results = await Promise.all(Array.from({ length: 5 }, () => runner.run(aliasRequest(timed))));
+    expect(results.every((result) => result.exitCode === 0)).toBe(true);
+    let running = 0;
+    let peak = 0;
+    for (const line of (await readFile(log, "utf8")).trim().split("\n")) {
+      running += line === "start" ? 1 : -1;
+      peak = Math.max(peak, running);
+    }
+    expect(peak).toBe(2);
+
+    const hold = await script("hold-lane.sh", `sleep 30\n`);
+    const controller = new AbortController();
+    const lane: ProcessLane = "review";
+    const blockers = [0, 1, 2].map(() => runner.run(aliasRequest(hold, { lane, signal: controller.signal })));
+    const quick = await script("quick.sh", `echo quick\n`);
+    const other = await runner.run(aliasRequest(quick, { lane: "summary" }));
+    expect(Buffer.from(other.stdout).toString()).toBe("quick\n");
+    controller.abort();
+    expect((await Promise.all(blockers)).every((result) => result.cancelled)).toBe(true);
+  });
+
+  it("disables optional locks for a read probe and leaves push and pull environments unchanged", async () => {
+    const file = await script("locks.sh", `echo "locks=\${GIT_OPTIONAL_LOCKS-unset}"\n`);
+    const inherited = new ProcessRunner({ baseEnv: () => ({ PATH: process.env.PATH }) });
+    const read = await inherited.run(aliasRequest(file));
+    const push = await inherited.run(aliasRequest(file, { lane: "remote", disablesOptionalLocks: false }));
+    expect(Buffer.from(read.stdout).toString()).toBe("locks=0\n");
+    expect(Buffer.from(push.stdout).toString()).toBe("locks=unset\n");
+  });
+
+  it("finds `gh` through the appended directories and reports a missing executable as a spawn failure", async () => {
+    const bin = path.join(dir, "bin");
+    await mkdir(bin);
+    await writeFile(path.join(bin, "gh"), `#!/bin/sh\necho "gh $*"\n`, { mode: 0o755 });
+    const request: ProcessRequest = { lane: "summary", command: "gh", cwd: dir, args: ["pr", "list"], timeoutMs: 5_000, env: { PATH: "/usr/bin:/bin" } };
+
+    const appended = new ProcessRunner({ extraPathDirectories: [bin] });
+    expect(Buffer.from((await appended.run(request)).stdout).toString()).toBe("gh pr list\n");
+
+    const bare = new ProcessRunner({ extraPathDirectories: [] });
+    expect(await bare.run(request)).toMatchObject({ exitCode: null, stderr: "", spawnError: expect.stringContaining("ENOENT") });
+  });
+
+  it("settles when a process outside the group keeps the pipes open", async () => {
+    const pidFile = path.join(dir, "outside.pid");
+    const spawner = await script(
+      "outside.mjs",
+      `import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const child = spawn("sleep", ["30"], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
+writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+child.unref();
+`,
+    );
+    const request: ProcessRequest = {
+      lane: "review",
+      command: "git",
+      cwd: dir,
+      args: ["-c", `alias.probe=!${JSON.stringify(process.execPath)} "${spawner}"`, "probe"],
+      timeoutMs: 10_000,
+    };
+    const started = Date.now();
+    const result = await runner.run(request);
+    const outsider = await readPid(pidFile);
+    try {
+      expect(result.exitCode).toBe(0);
+      expect(result.timedOut).toBe(false);
+      expect(Date.now() - started).toBeLessThan(3_000);
+    } finally {
+      process.kill(outsider, "SIGKILL");
+    }
+  });
+
+  it("killAll ends live processes, drops queued ones, and leaves nothing running", async () => {
+    const pidFiles = [0, 1].map((index) => path.join(dir, `all-${index}.pid`));
+    const live = await Promise.all(
+      pidFiles.map(async (pidFile, index) => aliasRequest(await script(`all-${index}.sh`, `sleep 30 &\necho $! > "${pidFile}"\nwait\n`))),
+    );
+    const queuedMarker = path.join(dir, "queued.started");
+    const queued = aliasRequest(await script("queued.sh", `echo started > "${queuedMarker}"\n`));
+    const results = [...live, queued].map((request) => runner.run(request));
+    const grandchildren = await Promise.all(pidFiles.map(readPid));
+
+    await runner.killAll();
+
+    expect((await Promise.all(results)).every((result) => result.cancelled)).toBe(true);
+    expect(existsSync(queuedMarker)).toBe(false);
+    await waitFor(() => grandchildren.every((pid) => !isAlive(pid)));
+  });
+});

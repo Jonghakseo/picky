@@ -1,0 +1,34 @@
+{
+  "id": "event-projection-message-screen-context",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-24T05:40:00.000Z",
+  "type": "sessionProjectionTransaction",
+  "sessionId": "session-001",
+  "epoch": "epoch-001",
+  "baseRevision": 0,
+  "revision": 1,
+  "mutations": [
+    {
+      "type": "messageAppend",
+      "message": {
+        "id": "message-003",
+        "kind": "user_text",
+        "createdAt": "2026-10-24T05:40:00.000Z",
+        "originatedBy": "user",
+        "text": "Check the highlighted sentence on this screen",
+        "attachedImagesCount": 2,
+        "screenContext": {
+          "screenshots": [
+            { "path": "/tmp/Picky/Screenshots/ctx-001/shot-1.jpg", "label": "Main", "widthInPixels": 3024, "heightInPixels": 1964, "isCursorScreen": true },
+            { "path": "/tmp/Picky/Screenshots/ctx-001/shot-2.jpg", "label": "Secondary" }
+          ],
+          "appName": "Safari",
+          "windowTitle": "Picky Manual",
+          "url": "https://picky.day/manual",
+          "selectedText": "Marks are mapped into the screenshot.",
+          "capturedAt": "2026-10-24T05:39:58.000Z"
+        }
+      }
+    }
+  ]
+}

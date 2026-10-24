@@ -13,7 +13,6 @@ import SwiftUI
 struct PickyUserBubbleSurfaceView: NSViewRepresentable {
     let markdown: String
     let header: PickyUserBubbleHeader?
-    let attachedImagesLabel: String?
     let originLabel: String?
     let isPiExtensionMessage: Bool
     let maxBubbleWidth: CGFloat
@@ -43,7 +42,6 @@ struct PickyUserBubbleSurfaceView: NSViewRepresentable {
         view.configure(
             markdown: markdown,
             header: header,
-            attachedImagesLabel: attachedImagesLabel,
             originLabel: originLabel,
             isPiExtensionMessage: isPiExtensionMessage,
             maxBubbleWidth: maxBubbleWidth,
@@ -93,7 +91,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
         get { markdownView.linkContext }
         set { markdownView.linkContext = newValue }
     }
-    private let attachedImagesField = NSTextField(labelWithString: "")
     private let originField = NSTextField(labelWithString: "")
     private let expansionButton = NSButton(title: "", target: nil, action: nil)
     private let skillIconView = NSImageView()
@@ -106,7 +103,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
     private var maxBubbleWidth: CGFloat = Metrics.maxBubbleWidthFallback
     private var header: PickyUserBubbleHeader?
     private var hasBodyText = false
-    private var attachedImagesLabel: String?
     private var originLabel: String?
     private var isPiExtensionMessage = false
     private var expansionTitle: String?
@@ -129,7 +125,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
 
         addSubview(markdownView)
 
-        configureLabel(attachedImagesField)
         configureLabel(originField)
         configureSkillHeaderViews()
 
@@ -193,7 +188,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
     func configure(
         markdown: String,
         header: PickyUserBubbleHeader?,
-        attachedImagesLabel: String?,
         originLabel: String?,
         isPiExtensionMessage: Bool,
         maxBubbleWidth: CGFloat,
@@ -215,7 +209,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
 
         self.header = header
         self.hasBodyText = !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        self.attachedImagesLabel = attachedImagesLabel
         self.originLabel = originLabel
         self.isPiExtensionMessage = isPiExtensionMessage
         self.maxBubbleWidth = max(0, maxBubbleWidth)
@@ -225,11 +218,9 @@ final class PickyUserBubbleSurfaceNSView: NSView {
         self.onToggleExpansion = onToggleExpansion
         self.onOpenAsReport = onOpenAsReport
 
-        configureLabel(attachedImagesField)
         configureLabel(originField)
         configureSkillHeaderViews()
         configureExpansionButton(title: expansionTitle, systemImageName: expansionSystemImageName)
-        setLabel(attachedImagesField, text: attachedImagesLabel)
         setLabel(originField, text: originLabel)
         skillNameField.stringValue = header?.title ?? ""
         skillMetaField.stringValue = header?.kind.metaText ?? ""
@@ -276,7 +267,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
         )
         y = markdownView.frame.maxY
 
-        layoutLabel(attachedImagesField, in: bubbleRect, y: &y, textWidth: textWidth)
         layoutLabel(originField, in: bubbleRect, y: &y, textWidth: textWidth)
         if header == nil {
             layoutExpansionButton(in: bubbleRect, y: &y, textWidth: textWidth)
@@ -333,7 +323,7 @@ final class PickyUserBubbleSurfaceNSView: NSView {
         let interiorCap = max(0, bubbleCap - 2 * Metrics.horizontalPadding)
         let hasSkillHeader = header != nil
         let textSize = hasBodyText ? measuredTextContentSize(forWidth: interiorCap) : .zero
-        let labelWidth = max(labelWidth(attachedImagesField), labelWidth(originField))
+        let labelWidth = labelWidth(originField)
         let expansionWidth = hasSkillHeader ? 0 : expansionButtonWidth()
         let headerWidth = hasSkillHeader ? skillHeaderNaturalWidth() : 0
         let contentWidth = min(interiorCap, ceil(max(textSize.width, labelWidth, expansionWidth, headerWidth)))
@@ -346,9 +336,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
             if hasBodyText { bubbleHeight += Metrics.headerBodySpacing + textHeight }
         } else {
             bubbleHeight += textHeight
-        }
-        if attachedImagesLabel != nil {
-            bubbleHeight += Metrics.labelSpacing + ceil(attachedImagesField.fittingSize.height)
         }
         if originLabel != nil {
             bubbleHeight += Metrics.labelSpacing + ceil(originField.fittingSize.height)

@@ -275,6 +275,16 @@ enum PickyToolImageLoader {
         return image
     }
 
+    /// Decodes on the calling thread and fills the cache. Only for offscreen
+    /// renders (Hub guides, galleries) whose frame cannot wait for a view task.
+    static func preloadThumbnailSynchronously(path: String, maxPixel: Int) {
+        let state = revalidatedState(path: path, maxPixel: maxPixel)
+        guard state.thumbnail == nil, let modified = snapshots.object(forKey: path as NSString)?.modified,
+              let pixels = decodeThumbnail(path: path, maxPixel: maxPixel) else { return }
+        let image = NSImage(cgImage: pixels, size: CGSize(width: pixels.width, height: pixels.height))
+        thumbnails.setObject(image, forKey: thumbnailKey(path: path, modified: modified, maxPixel: maxPixel) as NSString)
+    }
+
     private nonisolated static func decodeThumbnail(path: String, maxPixel: Int) -> CGImage? {
         let url = URL(fileURLWithPath: path) as CFURL
         guard let source = CGImageSourceCreateWithURL(url, nil) else { return nil }

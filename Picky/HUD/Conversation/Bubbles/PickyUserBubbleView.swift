@@ -23,10 +23,22 @@ struct PickyUserBubbleView: View {
         let _ = PickyPerf.event("user_bubble_body")
         HStack(spacing: PickyConversationBubbleLayout.horizontalStackSpacing) {
             Spacer(minLength: PickyConversationBubbleLayout.oppositeSideReserve)
-            PickyUserBubbleSurfaceView(
+            VStack(alignment: .trailing, spacing: 0) {
+                surface
+                if let screenContext = message.screenContext {
+                    PickyScreenContextThumbnailsView(attachment: screenContext, topSpacing: DS.Spacing.space1)
+                }
+            }
+            .frame(width: bubbleMaxWidth, alignment: .trailing)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .onChange(of: message.id) { _, _ in isExpanded = false }
+    }
+
+    private var surface: some View {
+        PickyUserBubbleSurfaceView(
                 markdown: displayedMarkdown,
                 header: displayedHeader,
-                attachedImagesLabel: displayedAttachedImagesLabel,
                 originLabel: originLabel,
                 isPiExtensionMessage: isPiExtensionMessage,
                 maxBubbleWidth: bubbleMaxWidth,
@@ -40,9 +52,6 @@ struct PickyUserBubbleView: View {
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .trailing)
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .onChange(of: message.id) { _, _ in isExpanded = false }
     }
 
     var displayedSkillName: String? {
@@ -137,11 +146,6 @@ struct PickyUserBubbleView: View {
     }
 
     var displayedOriginLabel: String? { originLabel }
-
-    var displayedAttachedImagesLabel: String? {
-        guard let count = message.attachedImagesCount, count > 0 else { return nil }
-        return "🖥️ \(count) attached"
-    }
 }
 
 /// Header row drawn above a user bubble body: the invoked skill or slash command.

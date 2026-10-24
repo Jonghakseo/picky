@@ -8,19 +8,21 @@
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { PickySubagentRun, PickyToolImage } from "../../../../src/protocol";
+import type { PickyScreenContextAttachment, PickySubagentRun, PickyToolImage } from "../../../../src/protocol";
 import { Markdown } from "../markdown/Markdown";
 import { fileName } from "../format";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import type { ActivityCategory } from "../policy/message";
 import { isTruncated, truncatedMarkdown } from "../policy/message";
 import type { Presence } from "../policy/presence";
 import { elapsedText, presenceTitleKey } from "../policy/presence";
+import { screenContextRows, screenName } from "../policy/screen-context";
 import {
   ChevronDownSmall,
   ChevronRight,
   ChevronUp,
   Clock,
+  InfoCircleFill,
   OpenReport,
   Photo,
   PhotoMissing,
@@ -78,6 +80,71 @@ export function UserBubble({ text, time, pending, onOpenExternal, onOpenFile }: 
             <span>{expanded ? t("common.collapse") : t("common.showMore")}</span>
             {expanded ? <ChevronUp /> : <ChevronDownSmall />}
           </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export interface ScreenContextThumbnailsProps {
+  screenContext: PickyScreenContextAttachment;
+  fileUrl: (path: string) => string;
+  onOpen: (path: string) => void;
+}
+
+/**
+ * The screenshots sent with a user message, under its bubble
+ * (PickyScreenContextThumbnailsView.swift). A tap opens the image. The other
+ * details stay behind a small info button, the phone's stand-in for the HUD's
+ * hover-only one. Screenshots live in a temporary folder on the Mac, so one
+ * that fails to load is dropped, and the row disappears with the last one.
+ */
+export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: ScreenContextThumbnailsProps): JSX.Element | null {
+  const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
+  const [showsDetails, setShowsDetails] = useState(false);
+  const shots = screenContext.screenshots.filter((shot) => !missing.has(shot.path));
+  if (shots.length === 0) return null;
+  const multi = shots.length > 1;
+  return (
+    <div class="row row--user screen-context">
+      <div class="screen-context-body">
+        <div class="screen-context-thumbs">
+          {shots.map((shot, index) => (
+            <div class="screen-context-cell" key={shot.path}>
+              <button class={`screen-context-thumb${multi ? " is-multi" : ""}`} type="button" onClick={() => onOpen(shot.path)}>
+                <img
+                  src={fileUrl(shot.path)}
+                  alt=""
+                  onError={() => setMissing((held) => new Set([...held, shot.path]))}
+                />
+                <span class="sr-only">{t("hud.screenContext.thumbnail.accessibilityLabel", screenName(shot))}</span>
+              </button>
+              {index === shots.length - 1 ? (
+                <button
+                  class="screen-context-info"
+                  type="button"
+                  aria-expanded={showsDetails}
+                  onClick={() => setShowsDetails((value) => !value)}
+                >
+                  <InfoCircleFill />
+                  <span class="sr-only">{t("hud.screenContext.showDetails")}</span>
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+        {showsDetails ? (
+          <div class="screen-context-details">
+            <div class="screen-context-details-title">{t("hud.screenContext.details.title")}</div>
+            <dl>
+              {screenContextRows(screenContext, locale()).map((row) => (
+                <div class="screen-context-details-row" key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd class={row.clamp === 2 ? "is-clamped-2" : "is-clamped-3"}>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         ) : null}
       </div>
     </div>

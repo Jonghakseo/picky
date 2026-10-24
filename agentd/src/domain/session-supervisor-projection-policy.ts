@@ -306,8 +306,15 @@ export function buildAppendedMainMessageState(
   createdAt: string,
   messageLimit: number,
   presentation?: PickyMainAgentMessage["presentation"],
+  screenContext?: PickyMainAgentMessage["screenContext"],
 ): { message: PickyMainAgentMessage; patch: Partial<PickyMainAgentState> } {
-  const message: PickyMainAgentMessage = { role, text, createdAt, ...(presentation ? { presentation } : {}) };
+  const message: PickyMainAgentMessage = {
+    role,
+    text,
+    createdAt,
+    ...(presentation ? { presentation } : {}),
+    ...(screenContext ? { screenContext } : {}),
+  };
   const patch: Partial<PickyMainAgentState> = { messages: [...state.messages, message].slice(-messageLimit) };
   if (role === "user") {
     patch.epochTurnCount = (state.epochTurnCount ?? 0) + 1;

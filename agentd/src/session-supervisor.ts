@@ -37,7 +37,7 @@ import { TerminalSessionCoordinator } from "./application/terminal-session-coord
 import { NoTurnStateRestores } from "./application/no-turn-state-restores.js";
 import { extensionUiAnswerRows, extensionUiAnswerValues, summarizeExtensionUiAnswer } from "./application/extension-ui-request-mapper.js";
 import { buildFollowUpPrompt, buildInitialTaskPrompt, buildPicklePrompt, buildSteerPrompt, type BuiltPrompt } from "./prompt-builder.js";
-import type { ModelCycleDirection, PickyActivitySummary, PickyAgentSession, PickyAnnotationOverlayRequest, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyQueueItem, PickyQueueMode, PickyScheduledMessage, PickySessionMessage } from "./protocol.js";
+import type { ModelCycleDirection, PickyActivitySummary, PickyAgentSession, PickyAnnotationOverlayRequest, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyQueueItem, PickyQueueMode, PickyScheduledMessage, PickyScreenContextAttachment, PickySessionMessage } from "./protocol.js";
 import { makePointerOverlayRequest, type PickyShowPointerRequest, type PickyShowPointerResult } from "./application/pointer-overlay-request.js";
 import type { PickyShowAnnotationsRequest, PickyShowAnnotationsResult } from "./application/annotation-overlay-request.js";
 import { PickleVisualDslCoordinator, type PickleVisualDslLease } from "./application/pickle-visual-dsl-coordinator.js";
@@ -56,6 +56,7 @@ import { listRewindTargets as rewindListTargets, rewindToEntry as runRewindToEnt
 import { SessionRuntimeControls } from "./application/session-runtime-controls.js";
 import type { SessionDiffView } from "./domain/git-diff.js";
 import { hasActivity, zeroActivitySummary } from "./domain/activity-summary.js";
+import { screenContextAttachment } from "./domain/screen-context-attachment.js";
 import { diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, extractPickyPromptUserInstruction, queueItems, queueSubmissionSummary, queueTextMatchesUserText, sameQueueItems, type PendingQueueDelivery } from "./domain/queue-policy.js";
 import { sameScheduledMessages } from "./domain/delayed-action-store.js";
 import { ScheduledMessageProjector } from "./application/scheduled-message-projector.js";
@@ -1057,11 +1058,11 @@ export class SessionSupervisor extends EventEmitter {
     );
     logAgentd("follow-up requested", { sessionId, textChars: text.length, contextId: context?.id, images: prompt.imagePaths.length, visualDsl: visualDslLease ? 1 : 0 });
     await this.appendLog(sessionId, `${FOLLOWUP_PREFIX}${text}`);
-    await this.queueFollowUpDelivery(sessionId, handle, text, prompt, visualDslLease, runtimeActiveWhileTerminal);
+    await this.queueFollowUpDelivery(sessionId, handle, text, prompt, visualDslLease, runtimeActiveWhileTerminal, screenContextAttachment(context, prompt.imagePaths));
     return this.mustGet(sessionId);
   }
 
-  private async queueFollowUpDelivery(sessionId: string, handle: RuntimeSessionHandle, text: string, prompt: BuiltPrompt, visualDslLease: PickleVisualDslLease | undefined, runtimeActiveWhileTerminal: boolean): Promise<void> {
+  private async queueFollowUpDelivery(sessionId: string, handle: RuntimeSessionHandle, text: string, prompt: BuiltPrompt, visualDslLease: PickleVisualDslLease | undefined, runtimeActiveWhileTerminal: boolean, screenContext?: PickyScreenContextAttachment): Promise<void> {
     // Non-skill slash commands never enter the pending queue, so track them until Pi finishes
     // the command handler (the follow-up delivery settles) to keep the card visibly running.
     const releaseCommand = isNonSkillSlashCommand(text) ? this.userOperations.begin(sessionId) : undefined;
@@ -1072,6 +1073,7 @@ export class SessionSupervisor extends EventEmitter {
         kind: "followUp",
         queueText: prompt.text,
         attachedImagesCount: prompt.imagePaths.length,
+        screenContext,
         visualDslLease,
       });
       this.activateImmediatePickleVisualDslDelivery(sessionId, delivery, visualDslLease, handle.isStreaming);
@@ -1194,9 +1196,7 @@ export class SessionSupervisor extends EventEmitter {
     if (options.activateVisualDsl) this.activatePickleVisualDslDelivery(sessionId, entry);
     this.rememberMaterializedQueueDelivery(sessionId, entry);
     await this.removeMaterializedQueueItem(sessionId, entry);
-    await this.messageBuilder.recordUserText(sessionId, entry.text, entry.originatedBy, {
-      attachedImagesCount: entry.attachedImagesCount,
-    });
+    await this.messageBuilder.recordUserText(sessionId, entry.text, entry.originatedBy, { attachedImagesCount: entry.attachedImagesCount, screenContext: entry.screenContext });
     return entry;
   }
 
@@ -1288,7 +1288,7 @@ export class SessionSupervisor extends EventEmitter {
     sessionId: string,
     text: string,
     originatedBy: "user" | "main_agent",
-    options: { kind: "steering" | "followUp"; queueText?: string; attachedImagesCount?: number; visualDslLease?: PickleVisualDslLease },
+    options: { kind: "steering" | "followUp"; queueText?: string; attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; visualDslLease?: PickleVisualDslLease },
   ): PendingQueueDelivery | undefined {
     // Slash commands like /diff, /fix-tests, /name, /compact are not really chat input — they
     // either run an extension overlay, fire a prompt template, or trigger a Picky-intercepted
@@ -1313,6 +1313,7 @@ export class SessionSupervisor extends EventEmitter {
       ...(options.attachedImagesCount && options.attachedImagesCount > 0
         ? { attachedImagesCount: options.attachedImagesCount }
         : {}),
+      ...(options.screenContext ? { screenContext: options.screenContext } : {}),
       ...(options.visualDslLease ? { visualDslLeaseId: options.visualDslLease.id } : {}),
     };
     list.push(entry);
@@ -1332,9 +1333,7 @@ export class SessionSupervisor extends EventEmitter {
       if (!entry) continue;
       this.followUpLifecycleDiagnostics.clearFollowUpStall(entry.id);
       this.activatePickleVisualDslDelivery(sessionId, entry);
-      await this.messageBuilder.recordUserText(sessionId, entry.text, entry.originatedBy, {
-        attachedImagesCount: entry.attachedImagesCount,
-      });
+      await this.messageBuilder.recordUserText(sessionId, entry.text, entry.originatedBy, { attachedImagesCount: entry.attachedImagesCount, screenContext: entry.screenContext });
     }
     if (pending.length === 0) this.pendingQueueDeliveries.delete(sessionId);
   }
@@ -1609,6 +1608,7 @@ export class SessionSupervisor extends EventEmitter {
       kind: "steering",
       queueText: prompt.text,
       attachedImagesCount: prompt.imagePaths.length,
+      screenContext: screenContextAttachment(context, prompt.imagePaths),
       visualDslLease,
     });
     this.activateImmediatePickleVisualDslDelivery(sessionId, delivery, visualDslLease, handle.isStreaming);

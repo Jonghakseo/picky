@@ -370,6 +370,17 @@ private struct PickyHubConversationMessage: View {
     let mainAgentName: String
 
     var body: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            content
+            // Outside the combined element so each thumbnail stays its own button.
+            if message.role == .user, let screenContext = message.screenContext {
+                PickyScreenContextThumbnailsView(attachment: screenContext, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)
+    }
+
+    private var content: some View {
         VStack(alignment: message.role == .user ? .trailing : .leading, spacing: PickyHubTheme.Spacing.related) {
             Text(verbatim: metadata)
                 .pickyFont(size: 11, weight: .medium)

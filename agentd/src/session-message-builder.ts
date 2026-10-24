@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hasActivity } from "./domain/activity-summary.js";
 import { stripAnsiEscapeSequences } from "./domain/ansi.js";
 import { toolImageMessage } from "./domain/tool-image-message.js";
-import type { PickyActivitySummary, PickyAssistantRunMetadata, PickyCommandReceipt, PickyCompactionResult, PickyExtensionUiRequest, PickyMessagePresentation, PickyQuestionAnswerRow, PickyQuestionAnswerValues, PickySessionMessage, PickySubagentInvocation, PickyToolImage } from "./protocol.js";
+import type { PickyActivitySummary, PickyAssistantRunMetadata, PickyCommandReceipt, PickyCompactionResult, PickyExtensionUiRequest, PickyMessagePresentation, PickyQuestionAnswerRow, PickyQuestionAnswerValues, PickyScreenContextAttachment, PickySessionMessage, PickySubagentInvocation, PickyToolImage } from "./protocol.js";
 
 type MessageOrigin = "user" | "main_agent" | "pi_extension";
 
@@ -58,7 +58,7 @@ export class SessionMessageBuilder {
     sessionId: string,
     text: string,
     originatedBy: MessageOrigin,
-    options: { attachedImagesCount?: number } = {},
+    options: { attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment } = {},
   ): Promise<void> {
     await this.flushAssistantText(sessionId);
     await this.flushThinking(sessionId);
@@ -75,6 +75,7 @@ export class SessionMessageBuilder {
       originatedBy,
       text: trimmed,
       ...(attachedImagesCount !== undefined ? { attachedImagesCount } : {}),
+      ...(options.screenContext ? { screenContext: options.screenContext } : {}),
     });
   }
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import type { ModelCycleDirection, PickyAgentSession, PickyContextPacket, PickyMainAgentState, PickyPreparedVisualNarrationVisual, PickyQueueItem, PickySessionMessage, PickySessionProjectionMutation, PickyVisualNarrationSegmentIdentity } from "./protocol.js";
+import type { ModelCycleDirection, PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState, PickyPreparedVisualNarrationVisual, PickyQueueItem, PickySessionMessage, PickySessionProjectionMutation, PickyVisualNarrationSegmentIdentity } from "./protocol.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import type { BuiltPrompt } from "./prompt-builder.js";
 import { buildPickyRuntimeContract } from "./domain/picky-runtime-contract.js";
@@ -5001,6 +5001,25 @@ describe("SessionSupervisor", () => {
     ]);
   });
 
+  it("keeps the screenshots a main-agent request sent on its user message", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-screen-context-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const appended: PickyMainAgentMessage[] = [];
+    supervisor.on("mainMessage", (message) => appended.push(message));
+
+    await supervisor.route({
+      ...context("이 화면 봐줘"),
+      activeApp: { name: "Figma" },
+      screenshots: [{ id: "s1", label: "Main", path: "/tmp/main.jpg", isCursorScreen: true }],
+    });
+    await waitUntil(() => supervisor.listMainMessages().length === 1);
+
+    const expected = { screenshots: [{ path: "/tmp/main.jpg", label: "Main", isCursorScreen: true }], appName: "Figma" };
+    expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "이 화면 봐줘", screenContext: expected });
+    expect(appended[0]?.screenContext).toMatchObject(expected);
+  });
+
   it("emits main tool activity with the runtime preview", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-activity-tool-"));
     const mainRuntime = new ManualRuntime();
@@ -7622,9 +7641,13 @@ describe("SessionSupervisor", () => {
     await supervisor.steer(session.id, "refocus on this", {
       ...context("new direction"),
       id: "ctx-attached-steer",
+      capturedAt: "2026-10-24T05:40:00.000Z",
+      activeApp: { name: "Safari" },
+      activeWindow: { title: "Manual" },
+      browser: { url: "https://picky.day/manual", selectedText: "  the sentence  " },
       screenshots: [
+        { id: "s2", label: "Sec", path: "/tmp/b.png", screenId: "sec", screenshotWidthInPixels: 1120, screenshotHeightInPixels: 700 },
         { id: "s1", label: "Main", path: "/tmp/a.png", screenId: "main", isCursorScreen: true },
-        { id: "s2", label: "Sec", path: "/tmp/b.png", screenId: "sec" },
       ],
     });
     await waitUntil(() => userTexts(supervisor.get(session.id)).length === 1);
@@ -7635,6 +7658,21 @@ describe("SessionSupervisor", () => {
     expect(userMessages.map((m) => ({ text: m.text, count: m.attachedImagesCount }))).toEqual([
       { text: "refocus on this", count: 2 },
     ]);
+    // The bubble shows the images that went to the model, cursor screen first, with the details.
+    expect(userMessages[0]?.screenContext).toEqual({
+      screenshots: [
+        { path: "/tmp/a.png", label: "Main", isCursorScreen: true },
+        { path: "/tmp/b.png", label: "Sec", widthInPixels: 1120, heightInPixels: 700 },
+      ],
+      appName: "Safari",
+      windowTitle: "Manual",
+      url: "https://picky.day/manual",
+      selectedText: "the sentence",
+      capturedAt: "2026-10-24T05:40:00.000Z",
+    });
+    const persisted = (await new SessionStore(dir).loadAll()).find((entry) => entry.id === session.id);
+    expect(persisted?.messages?.find((m) => m.kind === "user_text")?.screenContext?.screenshots.map((shot) => shot.path))
+      .toEqual(["/tmp/a.png", "/tmp/b.png"]);
   });
 
   it("carries attachedImagesCount from the context screenshots to the journaled user_text on follow-up", async () => {
@@ -7664,6 +7702,7 @@ describe("SessionSupervisor", () => {
     expect(userMessages.map((m) => ({ text: m.text, count: m.attachedImagesCount }))).toEqual([
       { text: "check the screen", count: 1 },
     ]);
+    expect(userMessages[0]?.screenContext?.screenshots).toEqual([{ path: "/tmp/a.png", label: "Main", isCursorScreen: true }]);
   });
 
   it("omits attachedImagesCount when no screenshots are attached", async () => {
@@ -7682,6 +7721,7 @@ describe("SessionSupervisor", () => {
     expect(userMessages).toHaveLength(1);
     expect(userMessages[0]?.text).toBe("plain text steer");
     expect(userMessages[0]?.attachedImagesCount).toBeUndefined();
+    expect(userMessages[0]?.screenContext).toBeUndefined();
   });
 
   it("discards pending follow-up text when runtime delivery fails", async () => {

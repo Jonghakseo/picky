@@ -364,3 +364,13 @@ export function Checkmark({ size = 11, class: className }: IconProps): JSX.Eleme
     </svg>
   );
 }
+
+export function InfoCircleFill({ size = 14, class: className }: IconProps): JSX.Element {
+  return (
+    <svg {...svgProps("info.circle.fill", size, className)} viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="7" fill="currentColor" />
+      <circle cx="8" cy="4.9" r="1" fill="var(--screen-context-info-mark, #fff)" />
+      <path d="M8 7.2v4.4" stroke="var(--screen-context-info-mark, #fff)" stroke-width={1.6} stroke-linecap="round" />
+    </svg>
+  );
+}

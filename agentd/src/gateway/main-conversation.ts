@@ -10,15 +10,21 @@
 import type { MainDelegationDecision, MainTask } from "../features/main-tasks/schema.js";
 import type { PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage } from "../protocol.js";
 import type { RemoteMainMessage, RemoteMainState } from "../remote/protocol.js";
+import type { FileReferenceSource } from "./file-references.js";
 import { activeMainTaskCount, hasPendingMainDecision, remoteMainTasksView, type RemoteMainTasksView } from "./main-tasks.js";
 
 export function remoteMainMessages(messages: readonly PickyMainAgentMessage[]): RemoteMainMessage[] {
-  return messages.map((message, index) => ({
+  return messages.map((message, index) => remoteMainMessage(message, index));
+}
+
+function remoteMainMessage(message: PickyMainAgentMessage, index: number): RemoteMainMessage {
+  return {
     id: `${message.createdAt}#${index}`,
     role: message.role,
     text: message.text,
     createdAt: message.createdAt,
-  }));
+    ...(message.screenContext ? { screenContext: message.screenContext } : {}),
+  };
 }
 
 /**
@@ -117,9 +123,12 @@ export class MainConversation {
    * replies and the images it read. Same rule as a Pickle room: the phone opens
    * a file only because the conversation already points at it.
    */
-  fileReferences(): { messages: Array<{ text: string }>; artifacts: Array<{ path: string }> } {
+  fileReferences(): FileReferenceSource {
     return {
-      messages: this.messages.map((message) => ({ text: message.text })),
+      messages: this.messages.map((message) => ({
+        text: message.text,
+        ...(message.screenContext ? { screenContext: message.screenContext } : {}),
+      })),
       artifacts: this.images.flatMap((message) => (message.image ? [{ path: message.image.path }] : [])),
     };
   }
@@ -166,12 +175,7 @@ export class MainConversation {
       case "mainMessageAppended": {
         const message = event.message as PickyMainAgentMessage | undefined;
         if (!message) return true;
-        const remote: RemoteMainMessage = {
-          id: `${message.createdAt}#${this.messages.length}`,
-          role: message.role,
-          text: message.text,
-          createdAt: message.createdAt,
-        };
+        const remote = remoteMainMessage(message, this.messages.length);
         this.messages = [...this.messages, remote];
         this.listener.onMessage(remote);
         return true;

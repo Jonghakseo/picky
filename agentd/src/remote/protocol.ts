@@ -14,6 +14,7 @@ import {
   type PickyAgentSession,
   type PickyExtensionUiRequest,
   type PickyMainActivity,
+  type PickyScreenContextAttachment,
   type PickySessionProjectionMutation,
   type SessionStatus,
 } from "../protocol.js";
@@ -91,6 +92,8 @@ export interface RemoteMainMessage {
    * they last as long as the gateway process.
    */
   image?: { path: string; mimeType?: string; toolName: string };
+  /** Screenshots and details sent with a user message, as on the daemon's transcript entry. */
+  screenContext?: PickyScreenContextAttachment;
 }
 
 /**

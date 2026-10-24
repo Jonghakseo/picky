@@ -14,7 +14,7 @@
  */
 export interface FileReferenceSource {
   cwd?: string;
-  messages?: ReadonlyArray<{ text?: string }>;
+  messages?: ReadonlyArray<{ text?: string; screenContext?: { screenshots: ReadonlyArray<{ path: string }> } }>;
   tools?: ReadonlyArray<{ argsPreview?: string }>;
   artifacts?: ReadonlyArray<{ path?: string }>;
   changedFiles?: ReadonlyArray<{ path?: string }>;
@@ -31,6 +31,8 @@ export function extractFileReferences(session: FileReferenceSource): string[] {
 
   for (const message of session.messages ?? []) {
     if (message.text) collectMarkdownLinks(message.text, references);
+    // Screenshots the user sent with a message are shown under that bubble.
+    for (const screenshot of message.screenContext?.screenshots ?? []) references.add(screenshot.path);
   }
   for (const tool of session.tools ?? []) {
     if (tool.argsPreview) collectToolArgumentPaths(tool.argsPreview, references);

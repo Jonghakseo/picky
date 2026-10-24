@@ -2,7 +2,13 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CommandEnvelopeSchema } from "../protocol.js";
-import { REPOSITORY_COMMAND_TYPES, RepositoryCommandSchema, RepositoryQuerySchema, RepositoryResultEventSchema } from "./repository-protocol.js";
+import {
+  REPOSITORY_COMMAND_TYPES,
+  RepositoryCommandSchema,
+  RepositoryQuerySchema,
+  RepositoryRemoteResultEventSchema,
+  RepositoryResultEventSchema,
+} from "./repository-protocol.js";
 
 const contracts = join(process.cwd(), "..", "contracts", "repository-protocol");
 
@@ -22,7 +28,12 @@ describe("repository protocol contract fixtures", () => {
 
   it("parses every event fixture without dropping a field", () => {
     expect(fixtures(".event.json").length).toBeGreaterThan(0);
-    for (const { name, json } of fixtures(".event.json")) expect(RepositoryResultEventSchema.parse(json), name).toEqual(json);
+    const eventSchemas = { repositoryResult: RepositoryResultEventSchema, repositoryRemoteResult: RepositoryRemoteResultEventSchema };
+    for (const { name, json } of fixtures(".event.json")) {
+      const schema = eventSchemas[(json as { type: keyof typeof eventSchemas }).type];
+      expect(schema, `${name} names an event of the repository protocol`).toBeDefined();
+      expect(schema.parse(json), name).toEqual(json);
+    }
   });
 
   it("has a fixture for every command type and every query kind", () => {
@@ -34,6 +45,21 @@ describe("repository protocol contract fixtures", () => {
 
   it("keeps the repository commands out of the daemon command set", () => {
     for (const { name, json } of fixtures(".command.json")) expect(CommandEnvelopeSchema.safeParse(json).success, name).toBe(false);
+  });
+});
+
+describe("a push or pull command that is not valid", () => {
+  const refused = (fields: object): boolean => !RepositoryCommandSchema.safeParse({ id: "c", protocolVersion: "2026-08-25", type: "runRepositoryRemote", cwd: "/work", action: "push", ...fields }).success;
+
+  it("is refused for another action, a missing or relative folder", () => {
+    expect(refused({})).toBe(false);
+    expect(refused({ action: "pull" })).toBe(false);
+    expect(refused({ action: "fetch" })).toBe(true);
+    expect(refused({ action: "push --force" })).toBe(true);
+    expect(refused({ action: undefined })).toBe(true);
+    expect(refused({ cwd: undefined })).toBe(true);
+    expect(refused({ cwd: "work" })).toBe(true);
+    expect(refused({ cwd: "" })).toBe(true);
   });
 });
 

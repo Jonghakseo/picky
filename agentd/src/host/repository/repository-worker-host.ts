@@ -3,6 +3,7 @@ import { extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import type { LogField } from "../../local-log.js";
+import type { RepositoryRemoteAction } from "./repository-service.js";
 import type { RepositoryQuery } from "./repository-types.js";
 import type { AnswerStats, FromWorkerMessage, ToWorkerMessage } from "./worker-messages.js";
 
@@ -39,9 +40,29 @@ export interface QueryHandle {
   cancel(): void;
 }
 
+/** The end of a push or pull. */
+export interface RemoteOutcome {
+  /** -1 when git could not run, timed out, or was ended. */
+  exitCode: number;
+  /** git's own text. It can hold remote URLs: never log it. */
+  output: string;
+  durationMs: number;
+}
+
+export interface RemoteSink {
+  result(outcome: RemoteOutcome): void;
+  /** The run was cut short: the worker died or the Host shut down. */
+  failed(): void;
+}
+
 /** What the relay's per-connection query code needs from the worker host. */
 export interface RepositoryQueryRunner {
   start(request: { cwd: string; query: RepositoryQuery; fingerprintOnly: boolean }, sink: AnswerSink): QueryHandle;
+  /**
+   * `git push` or `git pull`. There is no handle: nothing but the Host's shutdown ends it (a push cut halfway is worse than a
+   * result nobody reads), and the worker is kept alive while it runs.
+   */
+  runRemote(request: { cwd: string; action: RepositoryRemoteAction }, sink: RemoteSink): void;
 }
 
 /**
@@ -66,9 +87,7 @@ export interface RepositoryWorkerHostOptions {
   onWorkerStarted?: (worker: Worker) => void;
 }
 
-interface Inflight {
-  sink: AnswerSink;
-}
+type Inflight = { kind: "query"; sink: AnswerSink } | { kind: "remote"; sink: RemoteSink };
 
 export class RepositoryWorkerHost implements RepositoryQueryRunner {
   private worker: Worker | undefined;
@@ -110,7 +129,7 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
       queueMicrotask(() => sink.failed());
       return { next: () => {}, cancel: () => {} };
     }
-    this.inflight.set(id, { sink });
+    this.inflight.set(id, { kind: "query", sink });
     worker.postMessage({ type: "query", id, ...request } satisfies ToWorkerMessage);
     return {
       next: () => {
@@ -122,6 +141,25 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
         this.armIdleTimer();
       },
     };
+  }
+
+  runRemote(request: { cwd: string; action: RepositoryRemoteAction }, sink: RemoteSink): void {
+    const id = (this.nextId += 1);
+    if (this.stopped) {
+      queueMicrotask(() => sink.failed());
+      return;
+    }
+    this.clearIdleTimer();
+    let worker: Worker;
+    try {
+      worker = this.ensureWorker();
+    } catch (error) {
+      this.options.log?.("repository worker start failed", { message: error instanceof Error ? error.message : String(error) });
+      queueMicrotask(() => sink.failed());
+      return;
+    }
+    this.inflight.set(id, { kind: "remote", sink });
+    worker.postMessage({ type: "remote", id, ...request } satisfies ToWorkerMessage);
   }
 
   /**
@@ -172,6 +210,14 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
       this.armIdleTimer();
       return;
     }
+    if (message.type === "remoteResult") {
+      this.inflight.delete(message.id);
+      if (entry.kind === "remote") entry.sink.result({ exitCode: message.exitCode, output: message.output, durationMs: message.durationMs });
+      this.armIdleTimer();
+      return;
+    }
+    // A part answers a query, never a push or pull.
+    if (entry.kind !== "query") return;
     if (message.final) this.inflight.delete(message.id);
     entry.sink.part({
       part: message.part,

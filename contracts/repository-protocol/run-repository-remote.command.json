@@ -1,0 +1,7 @@
+{
+  "id": "repo-cmd-200",
+  "protocolVersion": "2026-08-25",
+  "type": "runRepositoryRemote",
+  "cwd": "/Users/example/work",
+  "action": "push"
+}

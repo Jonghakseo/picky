@@ -22,6 +22,13 @@ import type { RepositoryQuery } from "./repository/repository-types.js";
  * The command's own `id` is the correlation id (`commandId` on every result part and every error). A query that was cancelled,
  * or whose client disconnected, ends without a final part and without an error.
  *
+ * `runRepositoryRemote` runs `git push` or `git pull` in the folder (step 3a-4) and answers with one `repositoryRemoteResult`:
+ * git's exit code (-1 when git could not run, ran out of its 300 seconds, or was ended) and its output (stderr then stdout, trimmed;
+ * it can hold remote URLs, so the Host never logs it). Unlike a query, a push or pull is never cancelled by the client:
+ * `cancelRepositoryQuery` does not name it, and a client that disconnects or stops registering `repository` does not stop it,
+ * because a push cut halfway is worse than a result nobody reads. Only the Host's shutdown ends it. If its client is gone the
+ * result is dropped. A worker that dies under it is an `error` event (`repositoryUnavailable`) with the command's id.
+ *
  * Fixtures: `contracts/repository-protocol/*.json`, one per message.
  */
 
@@ -69,11 +76,14 @@ export const RepositoryCommandSchema = z.discriminatedUnion("type", [
     /** Answers with the fingerprint alone: one final part with an empty body. For a change check that must not receive the document. */
     fingerprintOnly: z.boolean().optional(),
   }),
-  /** Ends one of this client's queries. A query that already ended, or never existed, is not an error. */
+  /** Ends one of this client's queries. A query that already ended, or never existed, is not an error. It never ends a `runRepositoryRemote`. */
   CommandBaseSchema.extend({ type: z.literal("cancelRepositoryQuery"), commandId: NonEmptySchema }),
+  /** `git push` or `git pull` in the folder. Answered with one `repositoryRemoteResult`; see the header for what ends it. */
+  CommandBaseSchema.extend({ type: z.literal("runRepositoryRemote"), cwd: FolderSchema, action: z.enum(["push", "pull"]) }),
 ]);
 export type RepositoryCommand = z.infer<typeof RepositoryCommandSchema>;
 export type QueryRepositoryCommand = Extract<RepositoryCommand, { type: "queryRepository" }>;
+export type RunRepositoryRemoteCommand = Extract<RepositoryCommand, { type: "runRepositoryRemote" }>;
 
 /** One part of an answer, sent only to the client that asked. */
 export const RepositoryResultEventSchema = EventBaseSchema.extend({
@@ -87,6 +97,16 @@ export const RepositoryResultEventSchema = EventBaseSchema.extend({
   fingerprint: z.string().optional(),
 });
 export type RepositoryResultEvent = z.infer<typeof RepositoryResultEventSchema>;
+
+/** The end of a `runRepositoryRemote`, sent only to the client that asked. */
+export const RepositoryRemoteResultEventSchema = EventBaseSchema.extend({
+  type: z.literal("repositoryRemoteResult"),
+  commandId: z.string(),
+  /** git's exit status (the signal's number when a signal ended it); -1 when git could not run, timed out, or was ended. */
+  exitCode: z.number().int(),
+  output: z.string(),
+});
+export type RepositoryRemoteResultEvent = z.infer<typeof RepositoryRemoteResultEventSchema>;
 
 export const RepositoryErrorCodeSchema = z.enum(["repositoryNotRegistered", "invalidCommand", "repositoryUnavailable"]);
 export type RepositoryErrorCode = z.infer<typeof RepositoryErrorCodeSchema>;

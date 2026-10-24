@@ -373,11 +373,12 @@ export class SessionRelay {
         notRegisteredCode: "repositoryNotRegistered",
         schema: RepositoryCommandSchema,
         served: this.repositoryQueries !== undefined,
-        // A client that stops registering the capability, or goes away, ends its queries.
+        // A client that stops registering the capability, or goes away, ends its queries (not a push or pull: those run to their end).
         detach: () => this.repositoryQueries?.stop(),
         handle: (command) => {
           const parsed = command as RepositoryCommand;
           if (parsed.type === "queryRepository") this.repositoryQueries?.query(parsed);
+          else if (parsed.type === "runRepositoryRemote") this.repositoryQueries?.remote(parsed);
           else this.repositoryQueries?.cancel(parsed.commandId);
         },
       },

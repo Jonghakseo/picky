@@ -8,6 +8,9 @@
  * Everything is throwaway (`__tests__/real-host.ts`): free ports, a temporary support directory, temporary repositories. It never
  * touches the user's Picky or its support folder.
  */
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { bigText, createRepository, hangEveryGitCommand, isAlive, type TestRepository } from "./__tests__/repository-fixture.js";
 import { contextPacket, startRealHost, type Frame, type Peer, type RealHost } from "./__tests__/real-host.js";
@@ -221,6 +224,104 @@ describe("repository queries through a real Host", () => {
     expect(line).not.toContain("small.txt");
     expect(line).not.toContain(repository.root);
   }, 60_000);
+
+  describe("push and pull", () => {
+    /** A repository with one commit, pushed to a bare origin next to it (both go away with the repository's parent folder). */
+    function repositoryWithOrigin(): { repository: TestRepository; origin: string; headAtOrigin(): string } {
+      const repository = createRepository();
+      repositories.push(repository);
+      const origin = path.join(repository.root, "..", "origin.git");
+      execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+      repository.write("a.txt", "a\n");
+      repository.commitAll("one");
+      repository.git("remote", "add", "origin", origin);
+      repository.git("push", "-q", "-u", "origin", "main");
+      return { repository, origin, headAtOrigin: () => execFileSync("git", ["--git-dir", origin, "rev-parse", "main"], { encoding: "utf8" }).trim() };
+    }
+
+    /** Waits for the one `repositoryRemoteResult` of a command. */
+    async function remote(peer: Peer, cwd: string, action: "push" | "pull"): Promise<{ commandId: string; result: Frame }> {
+      const from = peer.frames.length;
+      const commandId = peer.fire({ type: "runRepositoryRemote", cwd, action });
+      const result = await peer.waitFor((frame) => frame.commandId === commandId && (frame.type === "repositoryRemoteResult" || frame.type === "error"), from, 60_000);
+      return { commandId, result };
+    }
+
+    it("pushes to the origin and answers with git's exit code and output", async () => {
+      const { repository, headAtOrigin } = repositoryWithOrigin();
+      repository.write("a.txt", "b\n");
+      repository.commitAll("two");
+      const peer = await client();
+
+      const { commandId, result } = await remote(peer, repository.root, "push");
+      expect(result).toMatchObject({ type: "repositoryRemoteResult", commandId, exitCode: 0 });
+      expect(String(result.output)).toContain("main -> main");
+      expect(headAtOrigin()).toBe(repository.git("rev-parse", "HEAD").trim());
+    }, 120_000);
+
+    it("answers a pull with git's own message in the output, for a pull that fails and for one that succeeds", async () => {
+      const { repository } = repositoryWithOrigin();
+      const peer = await client();
+
+      const upToDate = await remote(peer, repository.root, "pull");
+      expect(upToDate.result).toMatchObject({ type: "repositoryRemoteResult", exitCode: 0 });
+      expect(String(upToDate.result.output)).toContain("up to date");
+
+      repository.git("remote", "set-url", "origin", path.join(repository.root, "..", "missing.git"));
+      const failed = await remote(peer, repository.root, "pull");
+      expect(failed.result.type).toBe("repositoryRemoteResult");
+      expect(failed.result.exitCode).not.toBe(0);
+      expect(String(failed.result.output)).toContain("missing.git");
+    }, 120_000);
+
+    it("answers a non-zero exit code with git's message for a folder that is not a repository", async () => {
+      const peer = await client();
+      const { result } = await remote(peer, host.supportDir, "push");
+      expect(result.type).toBe("repositoryRemoteResult");
+      expect(result.exitCode).not.toBe(0);
+      expect(String(result.output)).not.toBe("");
+    }, 60_000);
+
+    it("refuses a client without the capability and an action that is not push or pull", async () => {
+      const plain = await client(["sessionProjectionV2"]);
+      expect(await plain.requestRaw({ type: "runRepositoryRemote", cwd: "/tmp", action: "push" })).toMatchObject({ type: "error", code: "repositoryNotRegistered" });
+      const registered = await client();
+      expect(await registered.requestRaw({ type: "runRepositoryRemote", cwd: "/tmp", action: "fetch" })).toMatchObject({ type: "error", code: "invalidCommand" });
+      expect(await registered.requestRaw({ type: "runRepositoryRemote", cwd: "tmp", action: "push" })).toMatchObject({ type: "error", code: "invalidCommand" });
+    }, 60_000);
+
+    it("lets a push finish when its client cancels and disconnects, longer than the worker's idle time, and logs no output", async () => {
+      const { repository, headAtOrigin } = repositoryWithOrigin();
+      const hooks = path.join(repository.root, "..", "hooks");
+      const started = path.join(repository.root, "..", "hook-started");
+      mkdirSync(hooks);
+      // Sleeps for longer than the worker's idle time (`IDLE_MS`): the worker must stay up for a run in flight.
+      writeFileSync(path.join(hooks, "pre-push"), `#!/bin/sh\necho $$ > '${started}'\nsleep ${(IDLE_MS / 1000) + 1}\nexit 0\n`);
+      chmodSync(path.join(hooks, "pre-push"), 0o755);
+      repository.git("config", "core.hooksPath", hooks);
+      repository.write("a.txt", "slow\n");
+      repository.commitAll("two");
+      const before = headAtOrigin();
+      const wanted = repository.git("rev-parse", "HEAD").trim();
+      expect(before).not.toBe(wanted);
+
+      const peer = await client();
+      const commandId = peer.fire({ type: "runRepositoryRemote", cwd: repository.root, action: "push" });
+      await eventually(() => existsSync(started), "the push to reach its hook");
+      peer.fire({ type: "cancelRepositoryQuery", commandId });
+      peer.close();
+
+      await eventually(() => headAtOrigin() === wanted, "the origin to get the commit", 30_000);
+      await eventually(() => logLines(`commandId=${JSON.stringify(commandId)}`).some((line) => line.includes("repository remote finished")), "the log line");
+      const line = logLines(`commandId=${JSON.stringify(commandId)}`).find((entry) => entry.includes("repository remote finished")) ?? "";
+      expect(line).toContain('action="push"');
+      expect(line).toContain("exitCode=0");
+      expect(line).toContain("delivered=false");
+      expect(line).toMatch(/outputBytes=\d+/);
+      expect(line).not.toContain("main -> main");
+      expect(line).not.toContain(repository.root);
+    }, 120_000);
+  });
 
   // Last: it stops the Host.
   it("ends the git processes of a query in flight when the Host shuts down", async () => {

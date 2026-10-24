@@ -8,7 +8,7 @@ import { performance } from "node:perf_hooks";
 import { parentPort } from "node:worker_threads";
 import { ProcessRunner } from "./process-runner.js";
 import { serializeRepositoryDocument } from "./repository-document.js";
-import { queryRepository } from "./repository-service.js";
+import { queryRepository, runRepositoryRemote, type RepositoryRemoteAction } from "./repository-service.js";
 import type { RepositoryQuery } from "./repository-types.js";
 import { ANSWER_PART_CHARS, type AnswerStats, type FromWorkerMessage, type ToWorkerMessage } from "./worker-messages.js";
 
@@ -32,11 +32,16 @@ const runner = new ProcessRunner({
   onGroupEnded: (pid) => post({ type: "processEnded", pid }),
 });
 const answers = new Map<number, Answer>();
+/** The push and pull runs: no message cancels one, only `shutdown` ends them. */
+const remotes = new Set<AbortController>();
 
 port.on("message", (message: ToWorkerMessage) => {
   switch (message.type) {
     case "query":
       void answer(message.id, message.cwd, message.query, message.fingerprintOnly);
+      return;
+    case "remote":
+      void remote(message.id, message.cwd, message.action);
       return;
     case "next":
       sendNextPart(message.id);
@@ -78,6 +83,20 @@ async function answer(id: number, cwd: string, query: RepositoryQuery, fingerpri
   }
 }
 
+async function remote(id: number, cwd: string, action: RepositoryRemoteAction): Promise<void> {
+  const controller = new AbortController();
+  remotes.add(controller);
+  const startedAt = performance.now();
+  try {
+    const result = await runRepositoryRemote({ runner, signal: controller.signal }, cwd, action);
+    post({ type: "remoteResult", id, exitCode: result.exitCode, output: result.output, durationMs: Math.round(performance.now() - startedAt) });
+  } catch (error) {
+    post({ type: "failed", id, message: error instanceof Error ? error.message : String(error) });
+  } finally {
+    remotes.delete(controller);
+  }
+}
+
 function sendNextPart(id: number): void {
   const entry = answers.get(id);
   const built = entry?.built;
@@ -106,6 +125,7 @@ function isHighSurrogate(code: number): boolean {
 async function shutdown(): Promise<void> {
   for (const entry of answers.values()) entry.controller.abort();
   answers.clear();
+  for (const controller of remotes) controller.abort();
   await runner.killAll();
   post({ type: "stopped" });
 }

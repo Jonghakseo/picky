@@ -1,5 +1,5 @@
 import type { LogField } from "../local-log.js";
-import type { QueryRepositoryCommand } from "./repository-protocol.js";
+import type { QueryRepositoryCommand, RunRepositoryRemoteCommand } from "./repository-protocol.js";
 import type { AnswerPart, QueryHandle, RepositoryQueryRunner } from "./repository/repository-worker-host.js";
 
 /**
@@ -11,7 +11,12 @@ import type { AnswerPart, QueryHandle, RepositoryQueryRunner } from "./repositor
  * The command's own id is the correlation id. A client that disconnects (`stop`) or sends `cancelRepositoryQuery` ends its queries:
  * the worker ends their git processes and no more parts are sent.
  *
- * Logs name the command id, the query kind, sizes, and timings. Never a body, a path, or file content.
+ * A push or pull (`remote`, step 3a-4) is different: nothing of the client's ends it. It runs to its end when the client
+ * disconnects, sends `cancelRepositoryQuery`, or stops registering the capability (`stop` only marks it abandoned, so its result
+ * is dropped), because a push cut halfway is worse than a result nobody reads. Only the Host's shutdown ends it.
+ *
+ * Logs name the command id, the query kind or the action, sizes, exit codes, and timings. Never a body, a path, file content, or
+ * the output of a push or pull (it can hold remote URLs).
  */
 
 /** The next part is asked for while the client's socket holds less than this (two parts of the largest ASCII size). */
@@ -45,8 +50,17 @@ interface ActiveQuery {
   waitingSince?: number;
 }
 
+interface ActiveRemote {
+  commandId: string;
+  action: string;
+  startedAt: number;
+  /** The client went away or stopped taking repository answers: the run goes on, its result is dropped. */
+  abandoned: boolean;
+}
+
 export class RepositoryClientQueries {
   private readonly active = new Map<string, ActiveQuery>();
+  private readonly remotes = new Map<string, ActiveRemote>();
   private readonly pollMs: number;
   private readonly stallMs: number;
 
@@ -60,7 +74,7 @@ export class RepositoryClientQueries {
   }
 
   query(command: QueryRepositoryCommand): void {
-    if (this.active.has(command.id)) {
+    if (this.isRunning(command.id)) {
       this.client.sendError(command.id, "invalidCommand", "A repository query with this id is already running.");
       return;
     }
@@ -82,6 +96,40 @@ export class RepositoryClientQueries {
     );
   }
 
+  /** `git push` or `git pull`; see the header for what ends it. */
+  remote(command: RunRepositoryRemoteCommand): void {
+    if (this.isRunning(command.id)) {
+      this.client.sendError(command.id, "invalidCommand", "A repository query with this id is already running.");
+      return;
+    }
+    const entry: ActiveRemote = { commandId: command.id, action: command.action, startedAt: Date.now(), abandoned: false };
+    this.remotes.set(command.id, entry);
+    this.runner.runRemote(
+      { cwd: command.cwd, action: command.action },
+      {
+        result: (outcome) => {
+          this.remotes.delete(entry.commandId);
+          this.options.log?.("repository remote finished", {
+            commandId: entry.commandId,
+            action: entry.action,
+            exitCode: outcome.exitCode,
+            outputBytes: Buffer.byteLength(outcome.output),
+            workerMs: outcome.durationMs,
+            totalMs: Date.now() - entry.startedAt,
+            delivered: !entry.abandoned,
+          });
+          if (entry.abandoned) return;
+          this.client.sendEvent({ type: "repositoryRemoteResult", commandId: entry.commandId, exitCode: outcome.exitCode, output: outcome.output });
+        },
+        failed: () => {
+          this.remotes.delete(entry.commandId);
+          this.options.log?.("repository remote failed", { commandId: entry.commandId, action: entry.action, totalMs: Date.now() - entry.startedAt, delivered: !entry.abandoned });
+          if (!entry.abandoned) this.client.sendError(entry.commandId, "repositoryUnavailable", "The repository service is not available.");
+        },
+      },
+    );
+  }
+
   cancel(commandId: string): void {
     const entry = this.active.get(commandId);
     if (entry) this.end(entry, "repository query cancelled");
@@ -90,6 +138,11 @@ export class RepositoryClientQueries {
   /** The connection is gone, or the client no longer takes repository answers. */
   stop(): void {
     for (const entry of [...this.active.values()]) this.end(entry, "repository query cancelled", { reason: "client gone" });
+    for (const entry of this.remotes.values()) entry.abandoned = true;
+  }
+
+  private isRunning(commandId: string): boolean {
+    return this.active.has(commandId) || this.remotes.has(commandId);
   }
 
   private deliver(entry: ActiveQuery, part: AnswerPart): void {

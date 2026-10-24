@@ -1,0 +1,11 @@
+{
+  "id": "repo-event-003",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:01.200Z",
+  "type": "repositoryResult",
+  "commandId": "repo-cmd-013",
+  "part": 0,
+  "final": true,
+  "body": "",
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

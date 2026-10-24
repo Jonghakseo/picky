@@ -1,0 +1,12 @@
+{
+  "id": "repo-cmd-004",
+  "protocolVersion": "2026-08-25",
+  "type": "queryRepository",
+  "cwd": "/Users/example/work",
+  "query": {
+    "kind": "diff",
+    "scope": {
+      "kind": "branch"
+    }
+  }
+}

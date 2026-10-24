@@ -1,0 +1,10 @@
+{
+  "id": "repo-cmd-007",
+  "protocolVersion": "2026-08-25",
+  "type": "queryRepository",
+  "cwd": "/Users/example/work",
+  "query": {
+    "kind": "commits",
+    "branch": "feature/review"
+  }
+}

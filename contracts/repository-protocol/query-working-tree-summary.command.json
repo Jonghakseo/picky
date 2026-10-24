@@ -1,0 +1,9 @@
+{
+  "id": "repo-cmd-010",
+  "protocolVersion": "2026-08-25",
+  "type": "queryRepository",
+  "cwd": "/Users/example/work",
+  "query": {
+    "kind": "workingTreeSummary"
+  }
+}

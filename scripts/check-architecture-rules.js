@@ -408,8 +408,8 @@ function swiftDecodedEventTypes(source) {
   return types;
 }
 
-// The messages the Host's session endpoint answers or sends itself (step 2e, 2f): the `type: z.literal(...)` of the dock layout and
-// Pickle folder protocols, and the session removal event (no command schema: the Host only sends it).
+// The messages the Host's session endpoint answers or sends itself (step 2e, 2f, 3a-3): the `type: z.literal(...)` of the dock layout,
+// Pickle folder, and repository protocols, and the session removal event (no command schema: the Host only sends it).
 function hostHandledProtocolMessages() {
   const commands = new Set();
   const events = new Set();
@@ -417,6 +417,7 @@ function hostHandledProtocolMessages() {
   for (const [file, commandSchema, eventSchema] of [
     ["agentd/src/host/dock-layout-protocol.ts", "DockLayoutCommandSchema", "DockLayoutSnapshotEventSchema"],
     ["agentd/src/host/pickle-folders-protocol.ts", "PickleFoldersCommandSchema", "PickleFoldersSnapshotEventSchema"],
+    ["agentd/src/host/repository-protocol.ts", "RepositoryCommandSchema", "RepositoryResultEventSchema"],
     ["agentd/src/host/session-removal-protocol.ts", undefined, "SessionProjectionRemovedEventSchema"],
   ]) {
     const source = read(file);

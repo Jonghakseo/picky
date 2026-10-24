@@ -1,0 +1,60 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { CommandEnvelopeSchema } from "../protocol.js";
+import { REPOSITORY_COMMAND_TYPES, RepositoryCommandSchema, RepositoryQuerySchema, RepositoryResultEventSchema } from "./repository-protocol.js";
+
+const contracts = join(process.cwd(), "..", "contracts", "repository-protocol");
+
+function fixtures(suffix: string): Array<{ name: string; json: unknown }> {
+  return readdirSync(contracts)
+    .filter((name) => name.endsWith(suffix))
+    .map((name) => ({ name, json: JSON.parse(readFileSync(join(contracts, name), "utf8")) as unknown }));
+}
+
+const base = { id: "c", protocolVersion: "2026-08-25", type: "queryRepository", cwd: "/work" };
+
+describe("repository protocol contract fixtures", () => {
+  it("parses every command fixture without dropping a field", () => {
+    expect(fixtures(".command.json").length).toBeGreaterThan(0);
+    for (const { name, json } of fixtures(".command.json")) expect(RepositoryCommandSchema.parse(json), name).toEqual(json);
+  });
+
+  it("parses every event fixture without dropping a field", () => {
+    expect(fixtures(".event.json").length).toBeGreaterThan(0);
+    for (const { name, json } of fixtures(".event.json")) expect(RepositoryResultEventSchema.parse(json), name).toEqual(json);
+  });
+
+  it("has a fixture for every command type and every query kind", () => {
+    const commands = fixtures(".command.json").map((item) => item.json as { type: string; query?: { kind: string } });
+    expect([...new Set(commands.map((command) => command.type))].sort()).toEqual([...REPOSITORY_COMMAND_TYPES].sort());
+    const kinds = RepositoryQuerySchema.options.map((option) => option.shape.kind.value as string);
+    expect(new Set(commands.flatMap((command) => (command.query ? [command.query.kind] : []))), "a fixture per query kind").toEqual(new Set(kinds));
+  });
+
+  it("keeps the repository commands out of the daemon command set", () => {
+    for (const { name, json } of fixtures(".command.json")) expect(CommandEnvelopeSchema.safeParse(json).success, name).toBe(false);
+  });
+});
+
+describe("a repository query that is not valid", () => {
+  const refused = (fields: object): boolean => !RepositoryCommandSchema.safeParse({ ...base, ...fields }).success;
+
+  it("is refused for an unknown kind, a missing field, or a blank value", () => {
+    expect(refused({ query: { kind: "blame" } })).toBe(true);
+    expect(refused({})).toBe(true);
+    expect(refused({ query: { kind: "diff" } })).toBe(true);
+    expect(refused({ query: { kind: "diff", scope: { kind: "commit" } } })).toBe(true);
+    expect(refused({ query: { kind: "diff", scope: { kind: "range", from: "" } } })).toBe(true);
+    expect(refused({ query: { kind: "file" } })).toBe(true);
+    expect(refused({ query: { kind: "file", path: "" } })).toBe(true);
+    expect(refused({ query: { kind: "files", revision: { kind: "commit" } } })).toBe(true);
+    expect(refused({ query: { kind: "summary" }, cwd: "" })).toBe(true);
+    expect(refused({ query: { kind: "summary" }, cwd: "work" })).toBe(true);
+    expect(refused({ query: { kind: "summary" }, fingerprintOnly: "yes" })).toBe(true);
+  });
+
+  it("is refused for a cancel without the id of the query", () => {
+    expect(RepositoryCommandSchema.safeParse({ id: "c", protocolVersion: "2026-08-25", type: "cancelRepositoryQuery" }).success).toBe(false);
+  });
+});

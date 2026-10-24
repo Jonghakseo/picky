@@ -1,0 +1,10 @@
+{
+  "id": "repo-cmd-012",
+  "protocolVersion": "2026-08-25",
+  "type": "queryRepository",
+  "cwd": "/Users/example/work",
+  "query": {
+    "kind": "file",
+    "path": "src/main.swift"
+  }
+}

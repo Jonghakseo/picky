@@ -7,6 +7,7 @@ import { PickleFoldersService } from "./pickle-folders-service.js";
 import type { PickleFoldersStore } from "./pickle-folders-store.js";
 import { SessionDirectory, type SessionTopology } from "./session-directory.js";
 import type { PickleCompletionNotice } from "./completion-router.js";
+import type { RepositoryQueryRunner } from "./repository/repository-worker-host.js";
 import { SessionRelay, type RelayClient, type RelayTiming } from "./session-relay.js";
 import type { UpstreamConnector } from "./upstream-link.js";
 
@@ -33,6 +34,8 @@ export interface SessionEndpointOptions {
   dockLayoutStore?: DockLayoutStore;
   /** The Host's recent and pinned Pickle folders, served the same way to clients that register `pickleFolders`. */
   pickleFoldersStore?: PickleFoldersStore;
+  /** The Host's repository worker, served to clients that register `repository` (docs/multi-platform-plan.md step 3a-3). */
+  repository?: RepositoryQueryRunner;
   /**
    * A client registered and was sent the end of its bootstrap. `send` sends it a completion's macOS notice and returns whether it took it (only a desktop client does).
    * The Host uses this to give a desktop client the banners that had nobody to go to when their Pickle finished.
@@ -182,6 +185,7 @@ export class SessionEndpoint {
       connector: this.options.connector,
       ...(this.dockLayout ? { dockLayout: this.dockLayout } : {}),
       ...(this.pickleFolders ? { pickleFolders: this.pickleFolders } : {}),
+      ...(this.options.repository ? { repository: this.options.repository } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

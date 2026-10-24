@@ -1,0 +1,6 @@
+{
+  "id": "repo-cmd-100",
+  "protocolVersion": "2026-08-25",
+  "type": "cancelRepositoryQuery",
+  "commandId": "repo-cmd-003"
+}

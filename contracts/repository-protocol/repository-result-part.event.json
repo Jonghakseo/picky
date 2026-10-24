@@ -1,0 +1,10 @@
+{
+  "id": "repo-event-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:01.000Z",
+  "type": "repositoryResult",
+  "commandId": "repo-cmd-003",
+  "part": 0,
+  "final": false,
+  "body": "{\"files\":[{\"additions\":1,\"deletions\":0,"
+}

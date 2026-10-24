@@ -30,10 +30,11 @@ import {
 import { errorMessage, logGateway } from "./log.js";
 
 /**
- * The Host link registers for the session projections and for the Host's Pickle folder list, where a phone's new Pickle records its
- * folder. The folder snapshots the Host then sends are not needed here (the phone's folder list comes from the app) and are ignored.
+ * The Host link registers for the session projections, for the Host's Pickle folder list, where a phone's new Pickle records its
+ * folder, and for the Host's repository queries, which answer the phone's Git summary. The folder snapshots the Host then sends
+ * are not needed here (the phone's folder list comes from the app) and are ignored.
  */
-const HOST_LINK_CAPABILITIES = ["sessionProjectionV2", "pickleFolders"] as const;
+const HOST_LINK_CAPABILITIES = ["sessionProjectionV2", "pickleFolders", "repository"] as const;
 
 export interface HostEndpoint {
   token: string;

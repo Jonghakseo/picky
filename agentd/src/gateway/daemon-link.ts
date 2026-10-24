@@ -83,6 +83,27 @@ export interface DaemonCommand {
 }
 
 /**
+ * A command the Host answers with events that carry the command's id and no `ack` (the repository queries): the events
+ * go to the listener, and the stream ends when the Host answers the command with an `error`, when the link drops, or when
+ * the owner closes it. An `error` that comes after the stream ended is dropped here and reaches nothing else.
+ */
+export interface DaemonStreamListener {
+  onEvent: (event: DaemonEvent) => void;
+  /** The Host's `error` for this command, or the link dropping. The stream is over. */
+  onFail: (error: Error) => void;
+}
+
+export interface DaemonStream {
+  /** The command's id, for a follow-up command that names it (`cancelRepositoryQuery`). */
+  id: string;
+  /** Stops listening. Later events and errors for the id are dropped. */
+  close: () => void;
+}
+
+/** Events that answer a stream's command and that no other listener of the link ever sees. */
+const STREAM_EVENT_TYPES: ReadonlySet<string> = new Set(["repositoryResult", "repositoryRemoteResult"]);
+
+/**
  * Some daemon commands correlate their reply through a `requestId` that must
  * equal the command id (`getSessionProjectionSnapshot`) or is simply a second
  * copy of it (`getSessionDiff`), so a builder gets the generated id.
@@ -107,6 +128,7 @@ export class DaemonLink {
   /** The command id of the registration on the current socket; its completion is the only one that counts. */
   private registrationId?: string;
   private readonly pending = new Map<string, PendingCommand>();
+  private readonly streams = new Map<string, DaemonStreamListener>();
 
   constructor(
     readonly url: string,
@@ -160,6 +182,29 @@ export class DaemonLink {
     const event = await this.dispatch(command, match, timeoutMs);
     if (!event) throw new Error("daemon returned no reply");
     return event;
+  }
+
+  /**
+   * Sends a command whose answer is a stream of events (see `DaemonStream`). Throws when the link is not connected, so a
+   * caller that is told "not connected" knows nothing was sent.
+   */
+  openStream(input: DaemonCommandInput, listener: DaemonStreamListener): DaemonStream {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN || !this.registered) {
+      throw new Error(`daemon ${this.label} is not connected`);
+    }
+    const id = randomId(9);
+    const command = typeof input === "function" ? input(id) : input;
+    this.streams.set(id, listener);
+    socket.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, ...command }));
+    return { id, close: () => void this.streams.delete(id) };
+  }
+
+  /** Sends a command the Host never answers (`cancelRepositoryQuery`). Does nothing when the link is not connected. */
+  sendUnanswered(command: DaemonCommand): void {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ id: randomId(9), protocolVersion: PROTOCOL_VERSION, ...command }));
   }
 
   private dispatch(
@@ -240,6 +285,7 @@ export class DaemonLink {
       void this.register(socket);
       return;
     }
+    if (this.routeStreamMessage(event)) return;
     if (event.type === "ack" || event.type === "error") {
       this.settle(event);
       return;
@@ -314,11 +360,36 @@ export class DaemonLink {
     pending.resolve(pending.matched);
   }
 
+  /**
+   * The events that answer a stream's command: its parts go to its listener, and an `error` for its id ends it. A part for a
+   * stream that is gone (closed after a time limit) is dropped, never forwarded. Returns whether the event was one of these.
+   */
+  private routeStreamMessage(event: DaemonEvent): boolean {
+    const commandId = typeof event.commandId === "string" ? event.commandId : undefined;
+    const listener = commandId ? this.streams.get(commandId) : undefined;
+    if (event.type === "error") {
+      if (!commandId || !listener) return false;
+      this.streams.delete(commandId);
+      listener.onFail(new DaemonCommandError(
+        typeof event.message === "string" ? event.message : "daemon command failed",
+        typeof event.code === "string" ? event.code : undefined,
+      ));
+      return true;
+    }
+    if (!STREAM_EVENT_TYPES.has(event.type)) return false;
+    listener?.onEvent(event);
+    return true;
+  }
+
   private failPending(error: Error): void {
     for (const [id, pending] of this.pending) {
       this.pending.delete(id);
       clearTimeout(pending.timer);
       pending.reject(error);
+    }
+    for (const [id, listener] of this.streams) {
+      this.streams.delete(id);
+      listener.onFail(error);
     }
   }
 }

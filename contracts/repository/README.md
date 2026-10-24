@@ -1,10 +1,12 @@
 # Repository scenarios
 
 Step 3a-2 of `docs/multi-platform-plan.md` (section 7) moves the Mac's git review work into the Host, in TypeScript.
-Each file in `scenarios/` seeds a repository and asks questions about it. The answers were recorded from today's Swift
-code (`PickyGitRepositoryStatus`, `PickyReviewGitService`, `PickyUnifiedDiffParser`, the folder walk), so they describe
-what the Mac does now, including defects. The Swift half is `PickyTests/PickyRepositoryScenarioOracleTests.swift`
-(temporary, deleted with the Swift git code in step 3a-3/3a-4). The TypeScript service must give the same answers.
+Each file in `scenarios/` seeds a repository and asks questions about it. The answers were recorded from the Swift code
+the Mac had until step 3a-3c (`PickyGitRepositoryStatus`, `PickyReviewGitService`, `PickyUnifiedDiffParser`, the folder
+walk), so they describe what the Mac did then, including defects. That code is deleted: the recorded answers are the spec
+now, and the TypeScript runner replays them. The app's side is the conversion tests over the same answers
+(`PickyReviewHostDocumentsTests`, `PickyGitRepositoryStatusHostTests`), which read a recorded document into the app's models
+and write it back with `PickyTests/PickyRepositoryOracleDocuments.swift`. The TypeScript service must give the same answers.
 
 ## Scenario file
 
@@ -51,7 +53,7 @@ hash, so label every commit a query can return.
 A scenario or a step may carry `"platforms": ["darwin"]` (values of Node's `process.platform`). Where the platform is not
 listed, the step is not performed, and a query step is not asked: the TypeScript runner skips its test with the reason
 (the Linux agentd check, `scripts/check-agentd-linux.sh`, must not fail on what only macOS does), and it does not
-affect the steps around it. The Swift oracle only runs on macOS. Today this marks what the folder walk does only on
+affect the steps around it. Today this marks what the folder walk does only on
 macOS: the hidden flag and packages (`not-a-repository`).
 
 Relative paths are relative to the repository folder. Every `git` and `commit` step advances a fake clock by 60 s
@@ -181,13 +183,13 @@ these files. Everything else is compared as recorded: `commits`, `commitHashes` 
 
 `pull-requests.json` (beside the scenarios, not one of them) records the HUD's PR badge: what `gh pr list` printed, the
 repository and branch, the session's artifact links, and the one pull request the badge shows, or none. It also records the
-arguments `gh` is started with. No repository is needed, because the policy is pure (step 3a-6). The Swift half is
-`PickyTests/PickyPullRequestCasesOracleTests.swift` (temporary, deleted with the Swift policy in step 3a-3c); the TypeScript
-half is `agentd/src/domain/repository/pull-request.test.ts`.
+arguments `gh` is started with. No repository is needed, because the policy is pure (step 3a-6). The cases were recorded
+from the Swift policy, which step 3a-3c deleted with the rest of the app's `gh` code; the TypeScript policy replays them in
+`agentd/src/domain/repository/pull-request.test.ts`.
 
 ## Intended differences from Swift
 
-The service answers some inputs differently from the Swift code on purpose. The scenarios do not record these (or record
+The service answers some inputs differently from the Swift code it replaced, on purpose. The scenarios do not record these (or record
 the TypeScript answer in a unit test); each is a decision of plan 7.2 or of the step 3a-2 review.
 
 - A git command that ends by timeout, cancellation, or the output cap fails the whole query (`gitFailed`,

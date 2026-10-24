@@ -40,6 +40,9 @@ export async function readUntrackedFile(absolutePath: string): Promise<Untracked
     if (entry.isSymbolicLink()) {
       return { kind: "text", bytes: await readlink(absolutePath, { encoding: "buffer" }), isTruncated: false };
     }
+    // `git ls-files --others` names a folder holding its own repository (a nested checkout) as one entry with a trailing
+    // slash. Swift's `FileHandle` refuses to read a folder, so the Mac lists it as unreadable, not as an empty file.
+    if (entry.isDirectory()) return { kind: "unreadable" };
   } catch {
     return { kind: "unreadable" };
   }

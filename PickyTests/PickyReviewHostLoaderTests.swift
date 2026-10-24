@@ -149,7 +149,7 @@ struct PickyReviewHostLoaderTests {
         #expect(afterTheProbes.allSatisfy { $0.cwd == Self.folder })
         for (_, query) in afterTheProbes {
             let named: PickyRepositoryFacts? = switch query {
-            case .diff(_, let repository), .commits(_, let repository), .commitHashes(_, let repository), .branches(let repository),
+            case .diff(_, let repository, _), .commits(_, let repository), .commitHashes(_, let repository), .branches(let repository),
                  .workingTreeSummary(let repository), .files(_, let repository), .file(_, _, let repository): repository
             case .summary, .probe, .pullRequest: nil
             }

@@ -26,7 +26,9 @@ struct PickyReviewHostDocumentsTests {
             let scenario = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
             let steps = try #require(scenario["steps"] as? [[String: Any]])
             for (index, step) in steps.enumerated() {
-                guard let query = step["query"] as? [String: Any], step["digest"] as? Bool != true,
+                // A step that asks with `limits` is the phone's question: the app never sends one, and its models have no field
+                // for the cut-off a limited answer carries (`filesTruncated`).
+                guard let query = step["query"] as? [String: Any], query["limits"] == nil, step["digest"] as? Bool != true,
                       let expect = step["expect"] as? [String: Any], query["kind"] as? String != "summary" else { continue }
                 answers.append(Answer(scenario: url.deletingPathExtension().lastPathComponent, step: index, document: expect))
             }

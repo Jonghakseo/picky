@@ -46,6 +46,8 @@ export interface RepositoryDiffDocument {
   /** The resolved commit the old side's numbers count in, or git's empty tree. */
   oldSideCommit: string;
   files: RepositoryFileDiff[];
+  /** Present (true) only when the query's `limits` left files out; the document then lists the first ones. */
+  filesTruncated?: boolean;
 }
 
 export interface RepositoryFileDiffInit {

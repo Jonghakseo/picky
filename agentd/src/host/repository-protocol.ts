@@ -53,10 +53,17 @@ const RevisionSchema = z.object({ kind: z.literal("commit"), hash: NonEmptySchem
 /** What the client's `probe` answered. The service checks the revisions before git sees them. */
 const FactsSchema = z.object({ isGitRepository: z.boolean(), baseRef: NonEmptySchema.optional(), baseCommit: NonEmptySchema.optional() });
 
+/** For a client that takes only a small answer (the phone): see `applyDiffLimits`. Every number must be a positive integer. */
+const DiffLimitsSchema = z.object({
+  maxFileBytes: z.number().int().positive(),
+  maxTotalBytes: z.number().int().positive(),
+  maxFiles: z.number().int().positive(),
+});
+
 export const RepositoryQuerySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("summary") }),
   z.object({ kind: z.literal("probe") }),
-  z.object({ kind: z.literal("diff"), scope: DiffScopeSchema, repository: FactsSchema }),
+  z.object({ kind: z.literal("diff"), scope: DiffScopeSchema, repository: FactsSchema, limits: DiffLimitsSchema.optional() }),
   z.object({ kind: z.literal("commits"), branch: NonEmptySchema.optional(), repository: FactsSchema }),
   z.object({ kind: z.literal("commitHashes"), branch: NonEmptySchema.optional(), repository: FactsSchema }),
   z.object({ kind: z.literal("branches"), repository: FactsSchema }),

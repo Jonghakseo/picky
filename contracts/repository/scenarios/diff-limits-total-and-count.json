@@ -1,0 +1,503 @@
+{
+  "description": "The total and the count limits of a diff query leave files out and say so with filesTruncated; a limit the answer only reaches, never passes, leaves nothing out.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "base.txt",
+      "text": "base\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a1\na2\n"
+    },
+    {
+      "op": "write",
+      "path": "b.txt",
+      "text": "b1\nb2\n"
+    },
+    {
+      "op": "write",
+      "path": "c.txt",
+      "text": "c1\nc2\n"
+    },
+    {
+      "op": "write",
+      "path": "d.txt",
+      "text": "d1\nd2\n"
+    },
+    {
+      "op": "write",
+      "path": "e.txt",
+      "text": "e1\ne2\n"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 1000000,
+          "maxTotalBytes": 1000000,
+          "maxFiles": 3
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+a1",
+                  "+a2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+b1",
+                  "+b2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "b.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+c1",
+                  "+c2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "c.txt",
+            "status": "added"
+          }
+        ],
+        "filesTruncated": true
+      },
+      "note": "maxFiles 3 of 5 files."
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 1000000,
+          "maxTotalBytes": 1000000,
+          "maxFiles": 5
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+a1",
+                  "+a2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+b1",
+                  "+b2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "b.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+c1",
+                  "+c2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "c.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+d1",
+                  "+d2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "d.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+e1",
+                  "+e2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "e.txt",
+            "status": "added"
+          }
+        ]
+      },
+      "note": "Five files and maxFiles 5: reached, not passed, so nothing is left out."
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 1000000,
+          "maxTotalBytes": 30,
+          "maxFiles": 100
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+a1",
+                  "+a2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+b1",
+                  "+b2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "b.txt",
+            "status": "added"
+          }
+        ],
+        "filesTruncated": true
+      },
+      "note": "Each file is 24 bytes (16 for the header, 4 per line). After two the total is 48, over 30."
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 1000000,
+          "maxTotalBytes": 48,
+          "maxFiles": 100
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+a1",
+                  "+a2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+b1",
+                  "+b2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "b.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+c1",
+                  "+c2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "c.txt",
+            "status": "added"
+          }
+        ],
+        "filesTruncated": true
+      },
+      "note": "After two files the total is 48, not over 48, so a third file is added; then 72 is over."
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 1000000,
+          "maxTotalBytes": 120,
+          "maxFiles": 100
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+a1",
+                  "+a2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+b1",
+                  "+b2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "b.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+c1",
+                  "+c2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "c.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+d1",
+                  "+d2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "d.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+e1",
+                  "+e2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "e.txt",
+            "status": "added"
+          }
+        ]
+      },
+      "note": "Five files make exactly 120 bytes: reached, not passed."
+    }
+  ]
+}

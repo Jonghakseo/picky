@@ -692,8 +692,7 @@ enum PickyEvent: Equatable {
             return .externalEntryAccepted(try PickyExternalEntryAcceptedEvent(from: decoder))
         case "pushToTalkControlRequested":
             return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
-        case "pickySettingsRequested":
-            return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
+        case "pickySettingsRequested": return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
         case "dockLayoutSnapshot": return .dockLayoutSnapshot(try PickyDockLayoutSnapshot(from: decoder))
         case "pickleFoldersSnapshot": return .pickleFoldersSnapshot(try PickyPickleFoldersSnapshot(from: decoder))

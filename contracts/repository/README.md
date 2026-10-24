@@ -225,10 +225,13 @@ of their own each, and re-recorded the steps:
   folder name (`work`). With no origin the folder name stays. The Mac chip shows the new name too. Steps changed:
   `remote-urls` 16, `branch-scope-origin-head` 25, `ahead-behind` 14, `branch-scope-origin-main-only` 11,
   `no-base-ref` 11 (`work` to `origin` or `not-web`).
+- The chip's untracked lines, asked from a subfolder, count every untracked file of the repository, as from the root
+  folder: `git ls-files --others` now runs at the repository root. It listed only the subfolder's files, relative to
+  the subfolder, and the count joined them to the root, so it added nothing (`subfolder-cwd` step 7: `insertions` 1 to
+  6). The review window's working-tree reads already run at the root and were right.
 
 ## Known issues recorded as they are
 
-- `subfolder-cwd`: the chip's untracked count misses files when the folder is a subfolder (`knownIssue`).
 - `empty-repository`: the chip misses staged files without a `HEAD`, the review window's summary does not (`note`).
 - `remote-urls`: an `ssh://` URL keeps its port in the web link (`note`).
 - `file-reads`: `dir/..` is normalized for the working tree but not for a commit (`note`).

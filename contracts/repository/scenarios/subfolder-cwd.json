@@ -1,5 +1,5 @@
 {
-  "description": "The Pickle's folder is a subfolder of the repository. The review window works from the repository root, but the chip counts untracked files relative to the subfolder.",
+  "description": "The Pickle's folder is a subfolder of the repository. The review window and the chip both work from the repository root: the chip counts every untracked file of the repository, as it does from the root folder.",
   "steps": [
     {
       "op": "write",
@@ -51,14 +51,13 @@
         "kind": "summary"
       },
       "cwd": "sub",
-      "knownIssue": "Today the chip adds no untracked lines from a subfolder (it joins paths printed relative to the subfolder onto the root and finds nothing): insertions is 1. The intended answer counts every untracked file of the repository, as the root query does: 6. Plan 7.2 fixes it in its own commit.",
       "expect": {
         "aheadCount": 0,
         "behindCount": 0,
         "branchName": "main",
         "deletions": 0,
         "hasUncommittedChanges": true,
-        "insertions": 1,
+        "insertions": 6,
         "kind": "summary",
         "repositoryName": "work"
       }

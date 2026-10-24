@@ -263,7 +263,7 @@ export async function workingTreeSummary(git: GitContext, repository: ReviewRepo
   const [numstat, untracked] = await Promise.all([git.output(["diff", "--numstat", base, "--"], root), untrackedPaths(git, root)]);
   if (numstat === null) throw new RepositoryQueryError("gitFailed", "git diff --numstat failed");
   const tracked = parseNumstatWithFiles(numstat);
-  const untrackedLines = untracked.length === 0 ? 0 : await countUntrackedTextLines(git, "review", root, root);
+  const untrackedLines = untracked.length === 0 ? 0 : await countUntrackedTextLines(git, "review", root);
   return {
     kind: "workingTreeSummary",
     filesChanged: tracked.files + untracked.length,

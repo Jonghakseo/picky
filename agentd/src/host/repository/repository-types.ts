@@ -4,6 +4,7 @@
 
 import type { RepositoryBranch, RepositoryCommit } from "../../domain/repository/git-output.js";
 import type { RepositoryDiffDocument } from "../../domain/repository/unified-diff.js";
+import type { UntrackedFileContent } from "./plain-files.js";
 import type { ProcessRequest, ProcessResult } from "./process-runner.js";
 
 export type RepositoryErrorCode = "folderMissing" | "notGitRepository" | "noBranchBase" | "gitFailed" | "resultTooLarge";
@@ -119,6 +120,13 @@ export interface RepositoryServiceDeps {
   runner: RepositoryProcessRunner;
   /** Cancels the query: running git processes end and the answer is `gitFailed`. */
   signal?: AbortSignal;
+  /**
+   * How many bytes of text a query may gather before it answers `resultTooLarge` (default: the document limit,
+   * `MAX_DOCUMENT_BYTES`). The exact check on the serialized text stays; this one stops a query early. For tests.
+   */
+  maxDocumentBytes?: number;
+  /** Reads an untracked file for a diff (default: `readUntrackedFile`). A test passes one that counts the files read. */
+  readUntrackedFile?: (absolutePath: string) => Promise<UntrackedFileContent>;
 }
 
 /** A failure the service answers as an error document. */

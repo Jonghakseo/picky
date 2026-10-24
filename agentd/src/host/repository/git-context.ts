@@ -16,6 +16,8 @@ import {
   type ProcessRequest,
   type ProcessResult,
 } from "./process-runner.js";
+import { readUntrackedFile, type UntrackedFileContent } from "./plain-files.js";
+import { MAX_DOCUMENT_BYTES } from "./repository-document.js";
 import { RepositoryQueryError, type RepositoryServiceDeps } from "./repository-types.js";
 
 export interface GitOutcome {
@@ -25,8 +27,42 @@ export interface GitOutcome {
   stderr: string;
 }
 
+/**
+ * The text a query has gathered for its answer. The document limit is checked exactly on the serialized
+ * text, but by then everything is in memory: 500 untracked files of 1 MiB on top of a 64 MiB patch can
+ * fill the worker's heap first, and the client would get `repositoryUnavailable` instead of
+ * `resultTooLarge`. So the query counts what it adds (patch text, file text, paths) and stops as soon as
+ * the total passes the limit. The count is of raw text, so it is never above the serialized size.
+ */
+export class SizeBudget {
+  private used = 0;
+
+  constructor(private readonly limit: number) {}
+
+  add(bytes: number): void {
+    this.used += bytes;
+    this.assertRoom();
+  }
+
+  /** Throws `resultTooLarge` once the total has passed the limit; called before more text is read. */
+  assertRoom(): void {
+    if (this.used > this.limit) {
+      throw new RepositoryQueryError("resultTooLarge", `the answer grew past the ${this.limit} byte limit (${this.used} bytes so far)`);
+    }
+  }
+}
+
 export class GitContext {
-  constructor(readonly deps: RepositoryServiceDeps) {}
+  readonly budget: SizeBudget;
+
+  constructor(readonly deps: RepositoryServiceDeps) {
+    this.budget = new SizeBudget(deps.maxDocumentBytes ?? MAX_DOCUMENT_BYTES);
+  }
+
+  /** An untracked file as a diff shows it (`deps.readUntrackedFile` stands in for tests). */
+  readUntracked(absolutePath: string): Promise<UntrackedFileContent> {
+    return (this.deps.readUntrackedFile ?? readUntrackedFile)(absolutePath);
+  }
 
   /** Ends the query when it was cancelled; the file loops call it between files. */
   throwIfCancelled(): void {

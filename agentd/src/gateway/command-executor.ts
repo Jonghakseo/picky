@@ -29,6 +29,9 @@ export const PICKLE_CREATE_COMMAND_TIMEOUT_MS = 60_000;
 /** The Host's answer to a creation whose session id is taken (`SESSION_ALREADY_EXISTS_CODE` in `host/child-lifecycle.ts`). */
 const SESSION_ALREADY_EXISTS_CODE = "sessionAlreadyExists";
 
+/** The daemon's own refusal text (`async-control-coordinator.ts`), so a phone sees the same words whichever side refuses. */
+export const ARCHIVED_SESSION_REFUSAL = "Cannot send input to an archived session";
+
 export interface CommandContext {
   hubConnected: boolean;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
@@ -39,6 +42,11 @@ export interface CommandContext {
   daemon: () => DaemonLink | undefined;
   resolveUploads: (uploadIds: readonly string[]) => Promise<string[]>;
   waitForSession: (sessionId: string, timeoutMs: number) => Promise<boolean>;
+  /**
+   * Whether the gateway knows a Pickle is archived (`pickleArchivedState` in `rooms.ts`); `undefined` when it does not
+   * know yet, and a context that cannot tell leaves it out. Only a known archive stops a message.
+   */
+  pickleArchivedState?: (sessionId: string) => boolean | undefined;
   audit: AuditLog;
   onMainSend: (deviceId: string) => void;
   /** The main turn ended without a daemon event: aborted, or the submit failed. */
@@ -63,6 +71,12 @@ export async function executeCommand(
   commandId: string,
 ): Promise<unknown> {
   if (!context.hubConnected) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
+
+  // The daemon refuses input to an archived Pickle, but a forwarded command is a runtime command: the Host starts the
+  // Pickle's child first, and an archived Pickle's child is never idle-released. Stop it here, before any of that.
+  if ((command.type === "session.send" || command.type === "session.schedule") && context.pickleArchivedState?.(command.sessionId) === true) {
+    throw new RemoteCommandError("rejected", ARCHIVED_SESSION_REFUSAL);
+  }
 
   const text = await buildCommandText(context, command);
   recordCommandAudit(context, deviceId, command, text, commandId);

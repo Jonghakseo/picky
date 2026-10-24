@@ -351,6 +351,7 @@ export class GatewayCore {
       daemon: () => this.daemons.host(),
       resolveUploads: (uploadIds: readonly string[]) => this.uploads.resolveAll(uploadIds),
       waitForSession: (sessionId: string, timeoutMs: number) => this.waitForSession(sessionId, timeoutMs),
+      pickleArchivedState: (sessionId: string) => pickleArchivedState(sessionId, this.daemons.projection(sessionId), this.hub.overlay),
       audit: this.audit,
       onMainSend: (deviceId: string) => {
         this.lastMainSendAt.set(deviceId, Date.now());

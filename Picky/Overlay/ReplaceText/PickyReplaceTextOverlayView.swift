@@ -47,8 +47,7 @@ struct PickyReplaceTextOverlayView: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: max(1, layout.frame.width - padding * 2), alignment: alignment)
             .frame(width: layout.frame.width, height: layout.frame.height, alignment: alignment)
-            // Anti-aliased glyph edges reach a point past the box the model drew.
-            .background(color(item.style.background).padding(-1))
+            .background(color(item.style.background).padding(-1)) // design-token-exception: bleeds 1pt to cover the other app's anti-aliased glyph edges
             .offset(x: layout.frame.minX, y: layout.frame.minY)
     }
 

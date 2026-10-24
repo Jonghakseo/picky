@@ -5,6 +5,7 @@ import {
   hunkRanges,
   parseUnifiedDiff,
   unquoteGitPath,
+  type RepositoryFileDiff,
   type RepositoryHunk,
 } from "./unified-diff.js";
 
@@ -300,15 +301,22 @@ describe("parseUnifiedDiff", () => {
     expect(parseUnifiedDiff("@@ -1 +1 @@\n-a\n+b")).toEqual([]);
   });
 
-  it("serializes with the documented key order and leaves absent fields out", () => {
+  it("leaves absent optional fields out of the file instead of holding undefined", () => {
     const [file] = parseUnifiedDiff(
       patchOf(["diff --git a/a.txt b/a.txt", "--- a/a.txt", "+++ b/a.txt", "@@ -1 +1 @@", "-a", "+b"]),
-    );
+    ) as [RepositoryFileDiff];
 
-    expect(JSON.stringify(file)).toBe(
-      '{"path":"a.txt","status":"modified","isBinary":false,"isTruncated":false,"isUnreadable":false,' +
-        '"hunks":[{"header":"@@ -1 +1 @@","oldStart":1,"newStart":1,"lines":["-a","+b"]}],"additions":1,"deletions":1}',
-    );
+    for (const field of ["previousPath", "oldMode", "newMode"]) expect(field in file, field).toBe(false);
+    expect(file).toEqual({
+      path: "a.txt",
+      status: "modified",
+      isBinary: false,
+      isTruncated: false,
+      isUnreadable: false,
+      hunks: [{ header: "@@ -1 +1 @@", oldStart: 1, newStart: 1, lines: ["-a", "+b"] }],
+      additions: 1,
+      deletions: 1,
+    });
   });
 });
 

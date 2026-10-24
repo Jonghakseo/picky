@@ -1,5 +1,7 @@
 # subagent
 
+![subagent: Delegates work to async subagents with run, batch, chain, and continue.](./cover.svg)
+
 Asynchronous subagent delegation for [pi](https://github.com/earendil-works/pi). Run specialist agents in dedicated child sessions, share main-session context when needed, and receive results as completion notifications.
 
 > [!WARNING]
@@ -206,6 +208,8 @@ A nearest project `.pi/subagent.json` overrides global values:
 - `symbolMap`: one-character shortcuts mapped to agent names; a valid project map replaces the global map
 
 Set `PI_SUBAGENT_CONTEXT_GUARD_TOKENS` to a positive integer to override the proactive context limit for child runs. Set it to `0` or an empty value to disable the guard.
+
+Set `PI_SUBAGENT_PI_BIN` to an executable path to launch child runs with that binary instead of `pi` from `PATH`. Apps that bundle their own Pi wrapper use this so subagents work without a global Pi install. The path is passed directly to the process (no shell), so spaces are fine. An unset, empty, or whitespace-only value falls back to `pi`.
 
 ## Escalation
 

@@ -8,7 +8,7 @@ import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
-import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli } from "./runtime/bundled-pi-cli.js";
+import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
 
 // pi extensions run in-process within agentd. A throw from a passive hook
 // (e.g. an idle-timer screensaver calling `ctx.ui.custom`, or an extension
@@ -26,6 +26,7 @@ const config = parseAgentdConfig(process.env);
 exposeInternalPickyCli(config.appSupportDir);
 // Children use the primary-owned wrapper; the Cron lifecycle checks it is executable before use.
 process.env[BUNDLED_PI_BIN_ENV] ??= bundledPiWrapperPath(config.appSupportDir);
+useBundledPiForSubagents();
 logAgentd("startup", {
   mode: config.mode,
   port: config.port,
@@ -86,8 +87,10 @@ if (config.mode === "primary" && !shuttingDown) {
   try {
     const piPath = await installBundledPiCli({ appSupportDir: config.appSupportDir });
     logAgentd("bundled Pi CLI wrapper installed", { path: piPath });
+    // On a first start the wrapper did not exist yet when startup looked for it.
+    useBundledPiForSubagents();
   } catch (error) {
-    // Only Cron setup depends on it, and it reports its own failure; never block startup.
+    // Cron setup reports its own failure and subagents fall back to `pi`; never block startup.
     logAgentd("bundled Pi CLI wrapper unavailable", { error: error instanceof Error ? error.message : String(error) });
   }
 }

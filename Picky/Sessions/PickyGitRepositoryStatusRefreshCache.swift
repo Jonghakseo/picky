@@ -11,6 +11,15 @@ final class PickyGitRepositoryStatusRefreshCache: @unchecked Sendable {
     typealias Clock = @Sendable () -> TimeInterval
     typealias Loader = @Sendable (_ cwd: String?) async -> PickyGitRepositoryStatus?
 
+    /// What one load found. `unavailable` is a load that could not tell (the Host did not answer): the cache keeps whatever it
+    /// already holds for the folder instead of recording that the folder has no chip, and the next refresh asks again.
+    enum LoadResult: Sendable {
+        case status(PickyGitRepositoryStatus?)
+        case unavailable
+    }
+
+    typealias ResultLoader = @Sendable (_ cwd: String?) async -> LoadResult
+
     private struct Entry {
         let value: PickyGitRepositoryStatus?
         let refreshedAt: TimeInterval
@@ -29,7 +38,7 @@ final class PickyGitRepositoryStatusRefreshCache: @unchecked Sendable {
 
     private let lock = NSLock()
     private let clock: Clock
-    private let loader: Loader
+    private let loader: ResultLoader
     private var entries: [String: Entry] = [:]
     private var generations: [String: UInt64] = [:]
     private var waiters: [RefreshKey: [CheckedContinuation<RefreshOutcome, Never>]] = [:]
@@ -39,7 +48,15 @@ final class PickyGitRepositoryStatusRefreshCache: @unchecked Sendable {
         loader: @escaping Loader
     ) {
         self.clock = clock
-        self.loader = loader
+        self.loader = { cwd in .status(await loader(cwd)) }
+    }
+
+    init(
+        clock: @escaping Clock = { ProcessInfo.processInfo.systemUptime },
+        resultLoader: @escaping ResultLoader
+    ) {
+        self.clock = clock
+        self.loader = resultLoader
     }
 
     func cached(cwd: String?) -> PickyGitRepositoryStatus? {
@@ -128,25 +145,33 @@ final class PickyGitRepositoryStatusRefreshCache: @unchecked Sendable {
             lock.unlock()
 
             Task { [self] in
-                let value = await loader(cwd)
-                complete(refreshKey: refreshKey, value: value)
+                let result = await loader(cwd)
+                complete(refreshKey: refreshKey, result: result)
             }
         }
     }
 
-    private func complete(refreshKey: RefreshKey, value: PickyGitRepositoryStatus?) {
+    private func complete(refreshKey: RefreshKey, result: LoadResult) {
         lock.lock()
         guard let refreshWaiters = waiters.removeValue(forKey: refreshKey) else {
             lock.unlock()
             return
         }
         let isCurrentGeneration = generations[refreshKey.cwd, default: 0] == refreshKey.generation
-        if isCurrentGeneration {
-            entries[refreshKey.cwd] = Entry(
-                value: value,
-                refreshedAt: clock(),
-                generation: refreshKey.generation
-            )
+        let value: PickyGitRepositoryStatus?
+        switch result {
+        case .status(let loaded):
+            value = loaded
+            if isCurrentGeneration {
+                entries[refreshKey.cwd] = Entry(
+                    value: loaded,
+                    refreshedAt: clock(),
+                    generation: refreshKey.generation
+                )
+            }
+        case .unavailable:
+            // The entry stays as it was, with its old timestamp, so the next refresh is not told it is fresh.
+            value = isCurrentGeneration ? entries[refreshKey.cwd]?.value : nil
         }
         lock.unlock()
 

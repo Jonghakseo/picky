@@ -669,17 +669,17 @@ repositoryRemoteResult { requestId, exitCode, output }
   - 10초 확인은 큰 답 셋(diff, 파일 목록, 열린 파일)을 지문으로 비교한다. 로더는 돌려준 전체 답의 지문을 그 답으로 만든 값과 함께 기억하고, 창이 지금 그 값을 보여 줄 때만 지문을 믿는다. 아니면 전체를 읽어 값을 비교한다. probe와 커밋 해시는 작아서 값으로 비교한다.
   - 한 번 여는 순서와 한 번 확인한 시간을 로더가 한 줄씩 기록한다(`review load ...`, `review check ...`: 질의 종류별 ms와 크기, 저장소 폴더 이름만).
 
-  창을 여는 시간(5개 저장소, 각 5회, 중앙값 ms, 전 -> 후, 임시 XCTest와 앱이 소스에서 띄운 Host. 방법과 원본은 `/private/tmp/picky-step2/s3a3b-timing.md`):
+  창을 여는 시간(5개 저장소, 각 5회, 중앙값 ms, 임시 XCTest와 앱이 소스에서 띄운 Host. 방법과 원본은 `/private/tmp/picky-step2/s3a3b-timing.md`). 각 칸은 전(앱의 git) -> Host(3a-3b 직후) -> Host(`perf: stop re-probing the repository on every review query` 이후)이고, 괄호는 수정 후와 같은 실행에서 잰 앱의 git이다. 두 번째 실행은 기계가 덜 바빠서 git 쪽도 절반 가까이 줄었으므로, 실행 사이가 아니라 괄호와 비교한다.
 
   | 저장소 | 파일 수 | 열기 | 변경 확인 |
   |---|---|---|---|
-  | picky | 3,046 | 635 -> 696 | 262 -> 356 |
-  | product/com-2605-settlement | 26,513 | 1,715 -> 1,659 | 861 -> 759 |
-  | cloudflare/blog-generator-main-category | 4,616 | 878 -> 876 | 392 -> 461 |
-  | picky/speechanalyzer-local-stt | 1,083 | 528 -> 837 | 261 -> 433 |
-  | lambda/slack-deploy-assignee | 969 | 574 -> 639 | 227 -> 349 |
+  | picky | 3,046 | 635 -> 696 -> 321 (git 340) | 262 -> 356 -> 101 (git 124) |
+  | product/com-2605-settlement | 26,513 | 1,715 -> 1,659 -> 973 (git 1,079) | 861 -> 759 -> 416 (git 523) |
+  | cloudflare/blog-generator-main-category | 4,616 | 878 -> 876 -> 401 (git 429) | 392 -> 461 -> 137 (git 157) |
+  | picky/speechanalyzer-local-stt | 1,083 | 528 -> 837 -> 278 (git 235) | 261 -> 433 -> 125 (git 99) |
+  | lambda/slack-deploy-assignee | 969 | 574 -> 639 -> 289 (git 232) | 227 -> 349 -> 137 (git 97) |
 
-  Host를 거치면 열기는 빨라지지 않는다. 질의마다 Host에서 50 ms 안팎이 들고 일곱 질의를 하나씩 기다리기 때문이다. 디코딩은 비용이 아니다(문서 하나가 1 ms 미만, 2.2 MB 목록이 5 ms). 큰 저장소에서는 git이 대부분이라 차이가 없다. 변경 확인은 시간이 줄지 않는다. 질의 다섯 개를 차례로 묻고 각 지문마다 Host가 같은 읽기를 다시 하기 때문이다. 줄어드는 것은 10초마다 받던 diff와 목록의 전송과 디코딩이다. 3a-3c에서 Swift git 코드를 지우기 전에 실제 앱에서 창 내용이 전과 같은지 사용자가 확인해야 한다(앱을 다시 켜야 한다).
+  원인은 Host가 `summary`를 뺀 모든 질의마다 probe(git 프로세스 5개, 작은 저장소에서 40~70 ms)를 다시 돌린 것이다. 창은 이미 probe 답을 갖고 있으므로 이제 `summary`와 `probe`를 뺀 질의는 그 답(`repository`: `isGitRepository`, `baseRef`, `baseCommit`)과 probe의 `root`를 함께 보내고, 서비스는 폴더가 있는지만 확인한 채 git을 띄우지 않는다. 클라이언트가 보낸 `baseRef`, `baseCommit`, 브랜치 이름은 git에 리비전으로 닿으므로 `-`로 시작하거나 `..`, 공백, 제어 문자를 담으면 git 전에 `gitFailed`로 거절한다(앱에서는 아직 나가지 않은 프로토콜이라 호환 경로는 없다). 수정 후 Host는 같은 실행의 앱 git과 비교해 열기가 -10 %~+25 %, 변경 확인이 -20 %~+41 %(작은 저장소에서 25~40 ms)이고 큰 저장소에서는 오히려 빠르다. 변경 확인이 줄이는 것은 10초마다 받던 diff와 목록의 전송과 디코딩이다. 3a-3c에서 Swift git 코드를 지우기 전에 실제 앱에서 창 내용이 전과 같은지 사용자가 확인해야 한다(앱을 다시 켜야 한다).
 
 ## 8. 단계 전에 확인할 것
 

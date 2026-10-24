@@ -26,6 +26,13 @@ import time
 
 SESSION = "poc"
 
+# Every cua-driver process decides telemetry from its own environment, and the
+# CLI client posts lifecycle and per-command events on its own (telemetry.rs in
+# cua-driver-rs v0.38.0). Turning it off only on the daemon is not enough.
+NO_TELEMETRY_ENV = {**os.environ, "DO_NOT_TRACK": "1",
+                    "CUA_DRIVER_RS_TELEMETRY_ENABLED": "false",
+                    "CUA_DRIVER_RS_UPDATE_CHECK": "false"}
+
 
 class Driver:
     def __init__(self, cua, socket):
@@ -39,7 +46,7 @@ class Driver:
         t0 = time.monotonic()
         proc = subprocess.run(
             [self.cua, "call", "--socket", self.socket, tool, json.dumps(args, ensure_ascii=False)],
-            capture_output=True, text=True)
+            capture_output=True, text=True, env=NO_TELEMETRY_ENV)
         ms = int((time.monotonic() - t0) * 1000)
         try:
             out = json.loads(proc.stdout)

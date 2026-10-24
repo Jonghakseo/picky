@@ -326,3 +326,107 @@ authority: background
 5. **자동화.** 파일 형식, 해시 승인, 매개변수, 알람 연결, 실패 시 Pickle 생성, 성공 실행 저장.
 
 각 단계는 사용자가 요청할 때 시작한다. 1단계 전에 계획 8절의 남은 측정(다른 Space, Electron)을 마친다.
+
+## 8. 구현 계약 (0~2단계, 2026-10-25)
+
+7절 0~2단계를 구현할 때 TypeScript·Swift·스크립트가 공유하는 계약이다. 3단계 이후(DSL 파서, `device_control`
+도구, 마스코트 비행, Pickle 승인 카드, 창 잠금, 자동화)는 여기서 다루지 않는다.
+
+### 8.1 안내 모드 (0단계)
+
+- **DSL.** 화면 그리기 DSL에 `[TARGET: x= y= w= h= label="…" step="2/3"]`와 `[HOVER: …]`를 더한다. 좌표는 `RECT`와 같은 스크린샷 픽셀이고 `SCREEN`이 적용된다. 0단계는 좌표만 받는다. 4.9절의 선택자 대상은 실행기가 있는 3단계에서 붙인다. 응답 하나에 둘 중 하나만 받고, 두 번째부터는 버린다(`droppedTags`). `step`은 `^\d{1,2}/\d{1,2}$`일 때만 쓴다.
+- **와이어.** `PickyAnnotationShapeSchema`에 `target`, `hover`를 더한다. 두 모양은 `x`, `y`, `w`, `h`가 필수이고 `label`, 새 선택 필드 `step`(문자열)을 받는다. `text`, `replaceText`, `spotlight`, `commands`는 받지 않는다. 같은 `annotationOverlayRequested`로 간다. Swift 디코더는 같은 스키마를 따르고, `contracts/`에 왕복 픽스처를 둔다.
+- **상시 규칙.** `picky-runtime-contract.ts`의 오버레이 절에 두 태그와 쓰는 법(사용자가 방법을 묻거나 조작 대신 위치만 보여 줄 때, 한 응답에 하나, 태그 뒤 문장에는 그 동작 하나, 다음 단계는 사용자가 누른 뒤 새 화면을 보고 정함)을 더한다. 화면 그리기가 꺼지면 두 태그도 금지 문구에 넣는다. 문구는 영어, 도구 정의처럼 언어 중립으로 쓴다.
+- **앱.** 대상 링(1:1 목업 `TargetRing`: `DS.Colors.overlayCursorBlue` 2pt 테두리, 12% 채움, 반경 7, 대상보다 8pt 바깥)을 그리고, 기존 포인터·어노테이션 흐름으로 마스코트를 대상 옆에 둔다. 문장은 기존 응답 말풍선과 낭독을 그대로 쓴다.
+- **감지.** `TARGET`은 대상 영역(화면 좌표) 안의 왼쪽 클릭을 `NSEvent` 전역·로컬 `leftMouseDown` 모니터로 감지한다. `HOVER`는 `PickyHUDPointerMovementTap`으로 영역 안에 0.6초 머무는 것을 감지한다. `mouseMoved` 전역 모니터는 쓰지 않는다.
+- **끝내기.** 영역 밖 클릭, 60초 무반응, 12단계, 메인 취소(pill·esc 두 번), 화면 그리기 장면 교체(사용자가 닫거나 새 응답이 그림을 바꿈) 중 하나면 링을 거두고 조용히 끝낸다.
+- **후속 턴.** 감지하면 앱이 화면을 새로 캡처해 메인 에이전트에 후속 요청을 보낸다. 사용자가 시작한 안내의 일부이므로 "자동 화면 전송 제한" 설정과 관계없이 캡처한다. 요청 본문은 모델용 영어 지시문이다: 원래 목표(안내를 시작한 사용자 요청), 끝낸 단계 목록, 방금 끝낸 대상의 `label`, "새 스크린샷만 믿을 것, 다음 한 동작만 `TARGET`/`HOVER` 하나로, 끝났으면 태그 없이 짧게"를 담는다. 대화에는 이 지시문 대신 짧은 표시(예: `안내 2단계 완료`)만 보인다. 기존 제출 경로와 출처 표시를 재사용하고 새 프로토콜 명령은 만들지 않는다.
+
+### 8.2 브리지 프로토콜 (2단계)
+
+- **capability.** `deviceControl`. 앱(desktop)만 등록하며 `DESKTOP_BRIDGE_CAPABILITIES`에 넣는다.
+- **요청 이벤트.** `deviceControlRequested { requestId, request: DeviceControlRequest }`. `DESKTOP_ONLY_EVENT_TYPES`에 넣고, 데몬은 capability를 가진 첫 앱 소켓 하나에만 보낸다(설정 브로커와 같은 방식).
+- **응답 명령.** `completeDeviceControl { requestId, result: DeviceControlRunResult }`. Host는 기존 규칙대로 요청한 데몬으로 돌려보낸다.
+- **브로커.** `agentd/src/features/device-control/`에 `SettingsControlBroker` 형태로 둔다. 시간 제한은 `limits.maxDurationMs + 120000`(승인 대기)이고, 앱 소켓이 끊기거나 앱이 없으면 `status: "refused"`, `next: "app_unavailable"` 결과로 끝낸다. 브로커가 `caller`를 채우고 표면이 보낸 값은 버린다.
+
+### 8.3 IR (`DeviceControlRequest`, version 1)
+
+```ts
+{
+  version: 1,
+  caller: { surface: "cli" | "tool", origin: "desktop" | "remote" | "external", sessionId?: string, label: string },
+  steps: Step[],            // 1..32
+  limits: { maxDurationMs: number }  // 기본 60000, 최대 300000
+}
+Target = { ref: string }   // "w<windowId>:s<snapshotId>:<row>" 정확히 이 형식
+       | { app: string, window?: string, role?: Role, name?: string, nameContains?: string, id?: string, index?: number }
+Role   = "button"|"textbox"|"checkbox"|"combobox"|"link"|"menuitem"|"heading"|"dialog"|"sheet"|"window"|"statictext"|"radio"|"tab"|"cell"|"row"|"image"|"other"
+Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: number }
+       | { op: "read", target: Target }
+       | { op: "wait_for", target: Target, gone?: boolean, value?: string, timeoutMs?: number }
+       | { op: "expect", target: Target, value?: string, checked?: boolean }
+       | { op: "click", target: Target, action?: "press"|"open"|"confirm"|"show_menu", timeoutMs?: number, optional?: boolean }
+       | { op: "set", target: Target, value?: string, checked?: boolean, timeoutMs?: number, optional?: boolean }
+       | { op: "type", target: Target, text: string, replace?: boolean, timeoutMs?: number, optional?: boolean }
+       | { op: "key", app: string, window?: string, combo: string }
+       | { op: "menu", app: string, path: string[] }
+       | { op: "open", url?: string, app?: string }   // 둘 중 하나
+       | { op: "confirm", label: string }
+```
+
+`caller.origin`은 `PICKY_CLI_CONTEXT`가 있으면 `desktop`(0~2단계에서는 턴 출처 필드가 없어 원격 여부를 아직 구분하지 못한다), 없으면 `external`이다.
+
+### 8.4 결과 (`DeviceControlRunResult`)
+
+```ts
+{
+  status: "completed" | "stopped" | "refused",
+  steps: Array<{
+    index: number, op: string,
+    dispatched: boolean,
+    effect: "confirmed"|"changed"|"unverifiable"|"suspected_noop"|"partial"|"refused"|"observed",
+    evidence?: "verified_change"|"diff_change"|"delivery_accepted"|"request_refused",
+    retrySafe: boolean,
+    next?: "none"|"observe_before_retry"|"correct_request"|"needs_takeover"|"needs_approval"|"needs_permission"|"app_unavailable"|"engine_unavailable"|"window_busy"|"user_took_over"|"cancelled"|"blocked_target",
+    elapsedMs: number,
+    detail?: string,          // 사람이 읽는 한 줄
+    snapshot?: string,        // snapshot·read·실패 시점: ref가 붙은 압축 트리 텍스트
+    value?: string            // read 결과
+  }>,
+  snapshotRefs?: string[]
+}
+```
+
+관찰 단계(`snapshot`, `read`, `wait_for`, `expect` 성공)는 `effect: "observed"`다. `stopped`는 계속할 수 없는 결과가 나온 단계에서 멈춘 경우다.
+
+### 8.5 실행기 (1단계, `Picky/DeviceControl/`)
+
+- **엔진 위치.** `PICKY_CUA_DRIVER_PATH` → 번들 `Contents/Helpers/cua-driver` 순으로 찾는다. 없으면 모든 요청을 `refused`, `next: "engine_unavailable"`로 끝낸다.
+- **프로세스.** `Process`로 직접 띄운다(LaunchServices 금지). 인자 `serve --embedded --socket <socket> --no-overlay --no-permissions-gate --host-bundle-id <번들 ID>`. 환경 변수 `CUA_DRIVER_EMBEDDED=1`, `DO_NOT_TRACK=1`, `CUA_DRIVER_RS_TELEMETRY_ENABLED=false`, `CUA_DRIVER_RS_UPDATE_CHECK=false`, `CUA_DRIVER_TELEMETRY_HOME=<앱 지원 폴더>/cua`. 띄우기 전에 그 폴더의 `config.json`에 `telemetry_enabled: false`를 쓴다. 소켓은 같은 폴더 안 `cua.sock`이다(경로 길이 104바이트 제한을 넘으면 `/tmp/picky-cua-<uid>.sock`). 첫 요청 때 띄우고, 5분 동안 요청이 없거나 앱이 끝날 때 멈춘다.
+- **소켓.** 호출마다 연결 하나를 열고 `{"method":"call","name":<tool>,"args":<json>}\n`을 보내 응답 한 줄 `{"ok":bool,"result"?,"error"?,"exit_code"?}`을 읽는다. 모든 호출에 `args.session = "picky-<sessionId 또는 external>"`을 넣는다.
+- **경로.** 대상 앱이 `com.google.Chrome`, `com.microsoft.edgemac`, `com.brave.Browser`면 브라우저 도구(`browser_prepare` 격리 프로필 → `get_browser_state` → `browser_click`/`browser_type`/`browser_select`/`browser_navigate`)를 쓰고, 나머지는 AX 도구(`get_window_state`, `click`, `set_value`, `type_text`, `press_key`/`hotkey`, `invoke_menu`, `launch_app`)를 쓴다. `open url`은 격리 Chrome에서 연다. 포그라운드 전달은 쓰지 않는다. 엔진이 포그라운드를 권하면 `refused`, `next: "needs_takeover"`다.
+- **영수증.** 실행기가 낸 `ref`만 받는다. 입력 동작 하나가 끝나면 그 창의 `ref`는 모두 무효가 되고, 다음 입력 동작 전에 실행기가 다시 읽는다. 선택자는 매 단계 새 스냅샷에서 푼다. 0개면 `timeoutMs`(기본 5000)까지 기다리고, 2개 이상이면 `index`가 없을 때 `refused`, `next: "correct_request"`와 후보 목록을 낸다.
+- **판정.** 엔진이 `confirmed`면 그대로 둔다. 아니면 동작 뒤 `since: "latest"` 다시 읽기로 대상 창에 변화가 있으면 `changed`, 없으면 `suspected_noop`다. `set checked=`는 현재 값과 같으면 보내지 않고 `confirmed`다.
+- **차단.** 터미널(`com.apple.Terminal`, `com.googlecode.iterm2`, `com.mitchellh.ghostty`, `dev.warp.Warp-Stable`, `net.kovidgoyal.kitty`, `io.alacritty`), Picky 자신, 비밀번호 관리자(`com.1password.1password`, `com.agilebits.onepassword7`, `com.bitwarden.desktop`), `com.apple.systempreferences`, `com.apple.keychainaccess`, `com.apple.SecurityAgent`, `com.apple.loginwindow`는 `refused`, `next: "blocked_target"`다. `key`의 주소창(cmd/ctrl+L)·탭 전환(cmd+1~9, cmd+[ ], cmd+option+←→, ctrl+tab) 조합도 거부한다.
+- **승인.** 2단계는 입력 동작이 있는 실행마다 한 번 묻는다(관찰만 있으면 묻지 않는다). 기존 메인 질문 패널을 앱 안에서 띄우고, 제목은 호출자와 대상 앱(예: "Pi 터미널에서 Chrome 조작을 요청했어요"), 선택지는 `이번만 허용`, `거절`이다. 거절·닫기·시간 초과는 `refused`, `next: "needs_approval"`. `confirm` 단계도 같은 패널로 묻는다. 문구는 `picky-ux-writing` 기준으로 `Localizable.xcstrings`에 넣는다.
+- **표시.** 실행 중에는 기존 커서 활동 칩에 `<앱> 조작 중`과 `n/m`을 띄우고, 입력 동작 대상에 8.1의 링을 잠깐 보여 준다. 마스코트 비행은 3단계다.
+- **사용자 개입.** 계획 7절 9번 표대로 다룬다. 감지는 `NSWorkspace.didActivateApplicationNotification`과 대상 창 안의 `leftMouseDown`/`keyDown` 전역 모니터다. 실행기가 일으킨 앱 활성화는 무시한다.
+- **권한.** 손쉬운 사용이 없으면 `refused`, `next: "needs_permission"`.
+
+### 8.6 CLI (2단계)
+
+```
+picky device run (--file <path> | --stdin) [--json]   # 본문은 steps만 담은 IR JSON: { "steps": [...], "limits"?: {...} }
+picky device snapshot --app <bundle-id> [--window <title>] [--query <text>] [--json]
+picky device status [--json]                           # 엔진 경로, 앱 연결 여부
+```
+
+종료 코드: 0 `completed`, 1 `stopped`, 2 `refused`, 64 입력 오류. 사람용 출력은 단계마다 한 줄과 마지막 스냅샷이다.
+`--from-main`과 함께 쓰지 않는다(메인은 3단계의 도구를 쓴다).
+
+### 8.7 패키징 (1단계)
+
+- `scripts/fetch-cua-driver.sh`: 버전 0.38.0 고정, darwin-arm64 tarball, SHA-256 `5f71191c082ca07c9dfc13b7c9a6eec60a82818c245a93534cc0eb7911471d72`을 확인하고 `build/cache/cua-driver/0.38.0/`에 `cua-driver`와 `LICENSE`만 풀어 둔다. `CuaDriver.app`, 노드 애드온, dylib은 버린다.
+- `scripts/package-signed-app.sh`: 이 바이너리를 `Contents/Helpers/cua-driver`로 복사하고 앱 봉인 전에 Picky 서명 ID와 hardened runtime으로 따로 서명한다. 받지 못하면 경고하고 넘어간다(기기 제어만 비활성).
+- `THIRD_PARTY_NOTICES.md`와 `licenses/cua-driver-LICENSE.txt`에 MIT 고지를 더한다.
+- 개발 빌드는 `PICKY_CUA_DRIVER_PATH`로 지정한다. Xcode 프로젝트 설정과 기본 서명 설정은 바꾸지 않는다.

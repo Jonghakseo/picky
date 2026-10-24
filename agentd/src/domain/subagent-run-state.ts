@@ -143,7 +143,7 @@ export function subagentRunUpdateFromDiagnostic(data: unknown): SubagentDiagnost
   const recordedAt = isoTimestamp(data.recordedAt);
   if (!identity || !recordedAt) return undefined;
 
-  const status = data.event === "kill_result" && data.cause === "session_done_marker_fallback"
+  const status = data.event === "kill_result" && isFallbackKill(data.cause)
     ? undefined
     : diagnosticStatus(data.event, data.code);
   if (!status) return undefined;
@@ -286,6 +286,15 @@ function diagnosticIdentity(data: Record<string, unknown>): Pick<SubagentDiagnos
   const runId = integer(data.runId);
   const agent = nonEmptyString(data.agent) ? data.agent : undefined;
   return runId !== undefined && runId >= 0 && agent ? { runId, agent } : undefined;
+}
+
+/**
+ * The runner also kills a child that lingers after it already finished (print mode keeps the process alive), under a
+ * `*_fallback*` cause, and then settles the run with the real exit code. That kill says nothing about the outcome; read as
+ * an abort it left finished runs recorded as failed, and the later `settled` could not undo it.
+ */
+function isFallbackKill(cause: unknown): boolean {
+  return typeof cause === "string" && cause.includes("fallback");
 }
 
 function diagnosticStatus(event: unknown, code: unknown): Pick<SubagentDiagnosticRunUpdate, "status" | "errorClass"> | undefined {
@@ -496,9 +505,26 @@ export function applySubagentRunUpdate(runs: readonly PickySubagentRun[], update
 }
 
 function matchingRunIndex(runs: readonly PickySubagentRun[], update: SubagentRunUpdate): number {
-  if (update.invocationId !== undefined) return runs.findIndex((run) => sameRunIdentity(run, update));
+  if (update.invocationId !== undefined) {
+    const exact = runs.findIndex((run) => sameRunIdentity(run, update));
+    return exact >= 0 ? exact : unclaimedRunIndex(runs, update);
+  }
   for (let index = runs.length - 1; index >= 0; index -= 1) {
     if (sameRunIdentity(runs[index]!, update)) return index;
+  }
+  return -1;
+}
+
+/**
+ * A run's first update can arrive before it is tied to its tool call (a runner diagnostic), and the update that ties it
+ * carries the invocation ID. That update completes the unclaimed record still running under the same run number and agent;
+ * it does not start a second record and strand the first as running. A finished record is never claimed: a number reused by
+ * a later run is a different run.
+ */
+function unclaimedRunIndex(runs: readonly PickySubagentRun[], update: SubagentRunUpdate): number {
+  for (let index = runs.length - 1; index >= 0; index -= 1) {
+    const run = runs[index]!;
+    if (run.runId === update.runId && run.invocationId === undefined && run.status === "running" && run.agent === update.agent) return index;
   }
   return -1;
 }

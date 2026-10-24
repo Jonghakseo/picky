@@ -247,6 +247,23 @@ describe("subagent run state", () => {
     ]);
   });
 
+  it("completes the stored record of a run whose first update carried no invocation ID, instead of leaving it running next to a copy", () => {
+    // A runner diagnostic can arrive before the run is tied to its tool call; the update that ties it comes later.
+    const anonymous = { runId: 8, agent: "worker", task: "worker", status: "running" as const, startedAt: "2026-10-24T08:08:03.557Z" };
+    const runs = applySubagentRunUpdate([anonymous], { ...anonymous, task: "Build it", status: "done", elapsedMs: 40, invocationId: "call-1" });
+
+    expect(runs).toEqual([expect.objectContaining({ runId: 8, status: "done", task: "Build it", invocationId: "call-1", elapsedMs: 40 })]);
+  });
+
+  it("keeps a finished earlier run apart from a later run that reuses its number and carries its own invocation ID", () => {
+    const runs = applySubagentRunUpdate(
+      [{ runId: 8, agent: "worker", task: "old", status: "done" as const, invocationId: "call-1" }],
+      { runId: 8, agent: "worker", task: "new", status: "done", invocationId: "call-2" },
+    );
+
+    expect(runs.map((run) => [run.invocationId, run.task])).toEqual([["call-1", "old"], ["call-2", "new"]]);
+  });
+
   it("replaces terminal run state for an unscoped fresh spawn", () => {
     const updated = applySubagentRunUpdate([{
       runId: 4,

@@ -171,6 +171,86 @@ function stripSwiftCommentsAndStrings(source) {
   return result;
 }
 
+// Comments blanked, string literals kept: a rule that looks for the text of an argument (`"git"`) needs the string.
+function stripSwiftComments(source) {
+  let result = "";
+  let index = 0;
+  let blockCommentDepth = 0;
+  let state = "code";
+
+  while (index < source.length) {
+    const character = source[index];
+    const next = source[index + 1];
+    const nextTwo = source.slice(index, index + 3);
+
+    if (state === "code") {
+      if (character === "/" && next === "/") {
+        state = "lineComment";
+        result += "  ";
+        index += 2;
+      } else if (character === "/" && next === "*") {
+        state = "blockComment";
+        blockCommentDepth = 1;
+        result += "  ";
+        index += 2;
+      } else if (nextTwo === '"""') {
+        state = "multilineString";
+        result += nextTwo;
+        index += 3;
+      } else if (character === '"') {
+        state = "string";
+        result += character;
+        index += 1;
+      } else {
+        result += character;
+        index += 1;
+      }
+    } else if (state === "lineComment") {
+      if (character === "\n") {
+        state = "code";
+        result += "\n";
+      } else {
+        result += " ";
+      }
+      index += 1;
+    } else if (state === "blockComment") {
+      if (character === "/" && next === "*") {
+        blockCommentDepth += 1;
+        result += "  ";
+        index += 2;
+      } else if (character === "*" && next === "/") {
+        blockCommentDepth -= 1;
+        if (blockCommentDepth === 0) state = "code";
+        result += "  ";
+        index += 2;
+      } else {
+        result += character === "\n" ? "\n" : " ";
+        index += 1;
+      }
+    } else if (state === "string") {
+      if (character === "\\") {
+        result += character + (next ?? "");
+        index += 2;
+      } else {
+        if (character === '"') state = "code";
+        result += character;
+        index += 1;
+      }
+    } else if (state === "multilineString") {
+      if (nextTwo === '"""') {
+        state = "code";
+        result += nextTwo;
+        index += 3;
+      } else {
+        result += character;
+        index += 1;
+      }
+    }
+  }
+
+  return result;
+}
+
 const permissionPromptAPIs = [
   { capability: "screenRecording", api: "CGRequestScreenCaptureAccess", pattern: /\bCGRequestScreenCaptureAccess\s*\(/ },
   { capability: "screenContent", api: "SCShareableContent.excludingDesktopWindows", pattern: /\bSCShareableContent\s*\.\s*excludingDesktopWindows\s*\(/ },
@@ -1422,6 +1502,52 @@ function checkAppStorageBoundary() {
   }
 }
 
+// The Host runs git and gh now (step 3a of docs/multi-platform-plan.md, section 7): the review window, the HUD chip,
+// push and pull, and the PR badge ask it through PickyRepositoryQueryBroker. The app's own git code lived on only for the
+// field comparison and was deleted in step 3a-3c; a second copy would give the Mac and the phone different answers again,
+// and a Tauri or Electron client would have to copy it too. A source file that starts processes must not name git or gh as
+// the program or its first argument (`/usr/bin/env` + ["git", ...], a path ending in /git, a "git -C ..." shell string).
+const swiftGitProgramPatterns = [
+  /"[^"\n]*\/(?:git|gh)"/, // an absolute path to the program: "/usr/bin/git"
+  /"(?:git|gh)(?:\s[^"\n]*)?"/, // the program as an argument or a shell string: ["git", "-C", cwd], "git status"
+];
+
+function startsSwiftProcess(code) {
+  return /\bProcess\s*\(\s*\)|\bNSTask\b|\bposix_spawn\b|\bPickyProcessRunner\b/.test(code);
+}
+
+function hasSwiftGitProcess(source) {
+  const code = stripSwiftComments(source);
+  return startsSwiftProcess(code) && swiftGitProgramPatterns.some((pattern) => pattern.test(code));
+}
+
+function checkAppRunsNoGit() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    if (hasSwiftGitProcess(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: starts git or gh in the app. The Host runs them (agentd/src/host/repository); ask it through ` +
+          "PickyRepositoryQueryBroker, so the Mac, the phone, and other clients get one answer (docs/multi-platform-plan.md section 7).",
+      );
+    }
+  }
+  const blocked = [
+    'let process = Process()\nprocess.executableURL = URL(fileURLWithPath: "/usr/bin/env")\nprocess.arguments = ["git", "-C", cwd] + arguments',
+    'let process = Process()\nprocess.executableURL = URL(fileURLWithPath: "/usr/bin/git")',
+    'let process = Process()\nprocess.arguments = ["gh"] + arguments',
+    'let task = Process()\ntask.arguments = ["-c", "git status --porcelain"]',
+    'let process = Process()\nlet arguments = ["git"]',
+  ];
+  const allowed = [
+    'let process = Process()\n// process.arguments = ["git", "status"]\nprocess.executableURL = URL(fileURLWithPath: "/usr/bin/sample")',
+    'let process = Process()\nprocess.executableURL = URL(fileURLWithPath: "/usr/bin/env")\nprocess.arguments = ["node", "git-helper.js"]',
+    'Text("git status")', // user-facing text in a file that starts no process
+    'let label = "digit"\nlet process = Process()',
+  ];
+  if (blocked.some((sample) => !hasSwiftGitProcess(sample)) || allowed.some(hasSwiftGitProcess)) {
+    addError("App git boundary self-test failed.");
+  }
+}
+
 // A repeating animation attached with `.animation(_:value:)` or started by
 // `withAnimation` in `onAppear` also animates the view's layout position, so
 // the first-layout shift is replayed forever and indicator dots jump around.
@@ -1601,6 +1727,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=app-git")) {
+    checkAppRunsNoGit();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=test-ocr")) {
     checkTestTextRecognitionBoundary();
     finish();
@@ -1662,6 +1793,7 @@ function main() {
     checkInstantPopoverBoundary();
     checkAppStorageBoundary();
     checkRepeatForeverBoundary();
+    checkAppRunsNoGit();
     checkCursorRectBoundary();
     checkTestTextRecognitionBoundary();
     checkGlobalPointerMonitorBoundary();

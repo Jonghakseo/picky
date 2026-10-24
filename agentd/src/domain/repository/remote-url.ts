@@ -84,6 +84,18 @@ export function repositoryNameFromWebUrl(webUrl: string): string | undefined {
   return name === "" ? undefined : name;
 }
 
+/**
+ * The last path segment of an origin that cannot become a web URL (a local path, an unusual host),
+ * without a trailing slash or `.git`: `/srv/git/picky.git` and `host:picky.git` are both `picky`.
+ * Undefined when nothing is left. The extension rule of `repositoryNameFromWebUrl` does not apply:
+ * only `.git` is cut, the way the daemon's old summary named it.
+ */
+export function repositoryNameFromRemoteUrl(raw: string): string | undefined {
+  const trimmed = raw.trim().replace(/\/+$/, "").replace(/\.git$/i, "");
+  const name = trimmed.split(/[/:]/).pop()?.trim();
+  return name === undefined || name === "" ? undefined : name;
+}
+
 // Characters Foundation leaves alone in a URL path.
 const PATH_SAFE_ESCAPES: ReadonlyArray<readonly [string, string]> = [
   ["%24", "$"],

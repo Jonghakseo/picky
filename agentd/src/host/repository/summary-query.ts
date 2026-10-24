@@ -4,7 +4,7 @@
 
 import path from "node:path";
 import { parseAheadBehind, parseNullSeparatedPaths, parseNumstatTotals } from "../../domain/repository/git-output.js";
-import { branchWebUrl, convertRemoteUrlToWeb, repositoryNameFromWebUrl } from "../../domain/repository/remote-url.js";
+import { branchWebUrl, convertRemoteUrlToWeb, repositoryNameFromRemoteUrl, repositoryNameFromWebUrl } from "../../domain/repository/remote-url.js";
 import type { GitContext } from "./git-context.js";
 import { FILE_READ_CONCURRENCY, MAX_UNTRACKED_FILES, isDirectory, mapConcurrently, untrackedLineCount } from "./plain-files.js";
 import type { ProcessLane } from "./process-runner.js";
@@ -71,7 +71,7 @@ export async function summaryQuery(git: GitContext, cwd: string): Promise<Reposi
 
   return {
     kind: "summary",
-    repositoryName: (remoteWebUrl && repositoryNameFromWebUrl(remoteWebUrl)) || path.basename(topLevel),
+    repositoryName: repositoryNameOf(remoteWebUrl, originRemoteUrl, topLevel),
     branchName,
     hasUncommittedChanges: (statusOutput ?? "").trim() !== "",
     insertions: tracked.insertions + untrackedInsertions,
@@ -82,6 +82,15 @@ export async function summaryQuery(git: GitContext, cwd: string): Promise<Reposi
     ...(remoteWebUrl === undefined ? {} : { remoteWebURL: remoteWebUrl }),
     ...(branchLink === undefined ? {} : { branchWebURL: branchLink }),
   };
+}
+
+/**
+ * The chip's repository name: the web URL's last segment; for an origin that cannot become a web
+ * URL (a local path, an unusual host) the origin's own last segment; the folder name without an origin.
+ */
+function repositoryNameOf(remoteWebUrl: string | undefined, originRemoteUrl: string, topLevel: string): string {
+  if (remoteWebUrl !== undefined) return repositoryNameFromWebUrl(remoteWebUrl) ?? path.basename(topLevel);
+  return repositoryNameFromRemoteUrl(originRemoteUrl) ?? path.basename(topLevel);
 }
 
 async function loadBranchDiff(git: GitContext, cwd: string, untrackedInsertions: number): Promise<RepositorySummaryDocument["branchDiff"]> {

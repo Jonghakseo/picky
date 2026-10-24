@@ -215,11 +215,20 @@ as this user, so asking a repository question widens nothing. A client that acts
 restrict `cwd` itself: the gateway will allow only the folder of a room the phone can see (step 3a-5). The service does
 no check of its own.
 
+## Recorded answers changed on purpose
+
+The answers were recorded from the Swift code that step 3a-3c deleted. Step 3a-5a changed these on purpose, in a commit
+of their own each, and re-recorded the steps:
+
+- The chip's `repositoryName` for an origin that is not a web URL (a local path, an unusual host) is the origin's last
+  path segment without `.git` (`/srv/git/not-web.git` is `not-web`), as the daemon's old summary named it. It was the
+  folder name (`work`). With no origin the folder name stays. The Mac chip shows the new name too. Steps changed:
+  `remote-urls` 16, `branch-scope-origin-head` 25, `ahead-behind` 14, `branch-scope-origin-main-only` 11,
+  `no-base-ref` 11 (`work` to `origin` or `not-web`).
+
 ## Known issues recorded as they are
 
 - `subfolder-cwd`: the chip's untracked count misses files when the folder is a subfolder (`knownIssue`).
-- `branch-scope-origin-head`, `remote-urls`: the repository name is the folder name when the origin is not a web URL
-  (`knownIssue`; the TypeScript summary names it after the origin's last path segment, plan 7.2 adopts that).
 - `empty-repository`: the chip misses staged files without a `HEAD`, the review window's summary does not (`note`).
 - `remote-urls`: an `ssh://` URL keeps its port in the web link (`note`).
 - `file-reads`: `dir/..` is normalized for the working tree but not for a commit (`note`).

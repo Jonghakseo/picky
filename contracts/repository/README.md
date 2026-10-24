@@ -176,6 +176,14 @@ these files. Everything else is compared as recorded: `commits`, `commitHashes` 
 | `file-reads` | text, empty, binary, over 2 MiB, CRLF, missing, deleted, directory, escaping and wandering paths |
 | `remote-urls` | web links from scp-style SSH, HTTPS, `ssh://` with a port, `git://`, HTTP, a local path, a slash in the branch |
 
+## Pull request cases
+
+`pull-requests.json` (beside the scenarios, not one of them) records the HUD's PR badge: what `gh pr list` printed, the
+repository and branch, the session's artifact links, and the one pull request the badge shows, or none. It also records the
+arguments `gh` is started with. No repository is needed, because the policy is pure (step 3a-6). The Swift half is
+`PickyTests/PickyPullRequestCasesOracleTests.swift` (temporary, deleted with the Swift policy in step 3a-3c); the TypeScript
+half is `agentd/src/domain/repository/pull-request.test.ts`.
+
 ## Intended differences from Swift
 
 The service answers some inputs differently from the Swift code on purpose. The scenarios do not record these (or record

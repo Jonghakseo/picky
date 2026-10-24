@@ -133,12 +133,15 @@ struct PickyAgentAnnotationOverlayView: View {
                 PickyAnnotationTextOverlayView(items: textItems, screenSize: screenFrame.size, obstacles: calloutObstacles)
             }
             ForEach(guideRings) { ring in
+                // `.position` fills the stack, so a ring alone still lands at its screen point.
+                // `.offset` left a lone ring's stack at its own size, and the frame below
+                // centered that small stack before the offset was added.
                 PickyGuideTargetRing()
                     .frame(width: ring.rect.width, height: ring.rect.height)
-                    .offset(x: ring.rect.minX, y: ring.rect.minY)
+                    .position(x: ring.rect.midX, y: ring.rect.midY)
             }
         }
-        .frame(width: screenFrame.width, height: screenFrame.height)
+        .frame(width: screenFrame.width, height: screenFrame.height, alignment: .topLeading)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)

@@ -739,8 +739,10 @@ fixture는 `contracts/voice/`에 두고 README에 형식을 적는다. Swift 러
 
 | 하위 단계 | 내용 | 끝났다고 보는 기준 |
 |---|---|---|
-| 3b-1 형식과 첫 조각 | `contracts/voice/` README, Swift 러너와 효과 미러, PTT 한 턴 시나리오 8개, 대신하게 된 Swift 테스트 삭제, 죽은 `CompanionVoicePresentationReducer` 삭제 | 시나리오 8개가 production 머신으로 통과하고, 지운 테스트가 확인하던 것이 모두 fixture에 있다(지운 테스트별 대응표). 일부러 머신을 틀리게 바꾸면 fixture가 실패한다 |
+| 3b-1 형식과 첫 조각 (완료) | `contracts/voice/` README, Swift 러너와 효과 미러, PTT 한 턴 시나리오 8개, 대신하게 된 Swift 테스트 삭제, 죽은 `CompanionVoicePresentationReducer` 삭제 | 시나리오 8개가 production 머신으로 통과하고, 지운 테스트가 확인하던 것이 모두 fixture에 있다(지운 테스트별 대응표). 일부러 머신을 틀리게 바꾸면 fixture가 실패한다 |
 | 3b-2 나머지 (요청 시) | Quick Input, CLI, 원격 입력의 소유권 규칙, 내레이션 | 두 번째 구현이 생기거나 사용자가 요청할 때 |
+
+3b-1 기록 (2026-10-25): `contracts/voice/`에 시나리오 파일 16개를 두었다. 8개 동작(누르기, 놓기, 최종 인식, 답 도착, 두 번째 답 줄 세우기, 0.35초 전에 끝난 읽기, 최소 표시 타이머, 읽는 중 다시 누르기)을 두 머신이 각자 맡은 부분마다 한 파일씩, 상호작용 리듀서 8개와 커서 머신 8개다. 러너 `PickyVoiceScenarioTests`는 production 머신을 그대로 돌리고, 효과 미러의 `switch`에는 기본 분기가 없어 효과 종류가 늘면 빌드가 실패한다. 이 파일들이 대신하게 된 Swift 테스트 17개(커서 머신 6, 상태 전이 9, 리듀서 2)를 지웠고, 지운 테스트별 대응표는 커밋 메시지에 있다. fixture가 다 담지 못하는 확인(`speechFailed`, 텍스트·Quick Input 경로, `abort`, 숨긴 프롬프트, 말하는 중 중단되는 경로)은 그 테스트를 남겼다. 죽은 `CompanionVoicePresentationReducer`와 그것만 부르던 테스트 3개(호출 4곳)도 지웠다. 머신 규칙을 일부러 틀리게 바꿔 보니 해당 fixture가 단계 번호와 두 기록을 보이며 실패했다(중단 신호의 speechID 확인, 중단 신호의 말하는 중 확인, 최소 표시 0.35초, 누를 때 줄 비우기, 최소 표시 유지 판정). 말하는 중 확인은 지운 테스트도 잡지 못하던 것이라, 이름 없는 중단 신호 단계를 fixture에 더해 잡게 했다. 효과 순서는 답이 읽히기 시작하는 단계에서만 요점으로 두었고(타이머가 먼저, 읽기가 그다음), 나머지는 집합으로 비교한다. 말풍선 글(`bubble`)은 리듀서 투영의 값이라 턴이 끝난 뒤에도 남는다. 화면에 보이는지는 `overlay`로 정해진다.
 
 ## 8. 단계 전에 확인할 것
 

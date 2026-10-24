@@ -1,0 +1,296 @@
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ProcessRunner, type ProcessRequest, type ProcessResult } from "./process-runner.js";
+import { serializeRepositoryDocument } from "./repository-document.js";
+import { queryRepository, runRepositoryRemote } from "./repository-service.js";
+import type { RepositoryProcessRunner, RepositoryQuery } from "./repository-types.js";
+import { clearGitLocalEnvironment, ScenarioWorkspace, type ScenarioFile } from "./__tests__/scenario-workspace.js";
+
+// A run inside a git hook or a linked worktree must not reach this repository.
+clearGitLocalEnvironment();
+
+// The scenario files (repository-scenarios.test.ts) pin what the service answers. These tests cover
+// the service's own decisions: stable fingerprints, what an unusual end of a git process does to an
+// answer, and push and pull.
+
+const cleanups: Array<() => void | Promise<void>> = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+function workspaceFor(scenario: ScenarioFile): ScenarioWorkspace {
+  const workspace = new ScenarioWorkspace(scenario);
+  // Nothing in these tests may touch a repository outside its own temporary folder.
+  expect(workspace.root.startsWith(realpathSync(tmpdir()))).toBe(true);
+  workspace.prepare();
+  cleanups.push(() => workspace.cleanUp());
+  return workspace;
+}
+
+function build(workspace: ScenarioWorkspace, steps: ScenarioFile["steps"]): void {
+  steps.forEach((step, index) => workspace.perform(step, index));
+}
+
+function realRunner(options: ConstructorParameters<typeof ProcessRunner>[0] = {}): ProcessRunner {
+  const runner = new ProcessRunner(options);
+  cleanups.push(() => runner.killAll());
+  return runner;
+}
+
+/** A runner that answers every request with the same canned result. */
+function stubRunner(result: Partial<ProcessResult>): RepositoryProcessRunner {
+  return {
+    run: async () => ({
+      exitCode: 0,
+      signal: null,
+      stdout: new Uint8Array(0),
+      stderr: "",
+      timedOut: false,
+      cancelled: false,
+      outputTruncated: false,
+      ...result,
+    }),
+  };
+}
+
+/** A real runner whose processes start and finish after random delays, so completion order differs between reads. */
+function jitteredRunner(real: ProcessRunner): RepositoryProcessRunner {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, Math.random() * 15));
+  return {
+    run: async (request: ProcessRequest) => {
+      await pause();
+      const result = await real.run(request);
+      await pause();
+      return result;
+    },
+  };
+}
+
+const ALL_QUERIES: RepositoryQuery[] = [
+  { kind: "summary" },
+  { kind: "probe" },
+  { kind: "diff", scope: { kind: "uncommitted" } },
+  { kind: "diff", scope: { kind: "branch" } },
+  { kind: "commits" },
+  { kind: "commitHashes" },
+  { kind: "branches" },
+  { kind: "workingTreeSummary" },
+  { kind: "files" },
+  { kind: "file", path: "tracked-0.txt" },
+  { kind: "file", path: "untracked/f000.txt" },
+];
+
+async function fingerprints(runner: RepositoryProcessRunner, cwd: string): Promise<string[]> {
+  const result: string[] = [];
+  for (const query of ALL_QUERIES) {
+    const answer = await queryRepository({ runner }, cwd, query);
+    result.push(serializeRepositoryDocument(answer).fingerprint);
+  }
+  return result;
+}
+
+describe("fingerprints", () => {
+  it("are equal for two reads of an unchanged repository with several hundred untracked files", async () => {
+    const workspace = workspaceFor({
+      steps: [
+        { op: "write", path: "tracked-0.txt", text: "zero\n" },
+        { op: "write", path: "tracked-1.txt", text: "one\n" },
+        { op: "git", args: ["remote", "add", "origin", "$PARENT/nowhere.git"] },
+        { op: "commit", message: "base" },
+        { op: "write", path: "tracked-0.txt", text: "zero\nchanged\n" },
+        { op: "writeMany", pattern: "untracked/f%03d.txt", count: 300, text: "line a\nline b\n" },
+        { op: "write", path: "untracked/big.txt", text: "x".repeat(300_000) },
+      ],
+    });
+    build(workspace, workspace.scenarioSteps());
+    const runner = jitteredRunner(realRunner());
+
+    const first = await fingerprints(runner, workspace.root);
+    const second = await fingerprints(runner, workspace.root);
+
+    expect(second).toEqual(first);
+    // Not an artifact of every answer being an error: the working-tree diff lists all 301 untracked files.
+    const diff = await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" } });
+    expect("files" in diff ? diff.files.length : 0).toBe(302);
+  });
+
+  it("change when the repository changes", async () => {
+    const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base" }] });
+    build(workspace, workspace.scenarioSteps());
+    const runner = realRunner();
+    const read = async () => serializeRepositoryDocument(await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" } }));
+
+    const before = await read();
+    writeFileSync(path.join(workspace.root, "a.txt"), "a\nb\n");
+    expect((await read()).fingerprint).not.toBe(before.fingerprint);
+  });
+
+  it("do not depend on the order of an object's keys", () => {
+    const one = serializeRepositoryDocument({ kind: "workingTreeSummary", filesChanged: 1, additions: 2, deletions: 3 });
+    const other = serializeRepositoryDocument({ deletions: 3, additions: 2, filesChanged: 1, kind: "workingTreeSummary" });
+    expect(other.fingerprint).toBe(one.fingerprint);
+  });
+});
+
+describe("answers too large to send", () => {
+  it("become resultTooLarge when the text passes the limit", () => {
+    const document = { kind: "files", paths: Array.from({ length: 100 }, (_, index) => `folder/file-${index}.txt`), isTruncated: false } as const;
+
+    const small = serializeRepositoryDocument(document, 200);
+    expect(small.document).toMatchObject({ kind: "files", error: { code: "resultTooLarge" } });
+    expect(JSON.parse(small.text)).toEqual(small.document);
+
+    const fits = serializeRepositoryDocument(document, Buffer.byteLength(small.text) + 10_000);
+    expect(fits.document).toBe(document);
+  });
+
+  it("are never built from a git output the runner cut at its cap", async () => {
+    const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base" }] });
+    build(workspace, workspace.scenarioSteps());
+    const real = realRunner();
+    // Everything the review lane prints is reported as cut, but the probe's own commands must still run.
+    const runner: RepositoryProcessRunner = {
+      run: async (request) => {
+        const result = await real.run(request);
+        return request.args.includes("diff") ? { ...result, outputTruncated: true } : result;
+      },
+    };
+
+    const diff = await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" } });
+
+    expect(diff).toMatchObject({ kind: "diff", error: { code: "resultTooLarge" } });
+    expect(diff).not.toHaveProperty("files");
+  });
+});
+
+describe("a git process that does not end normally", () => {
+  const folder = () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "picky-repository-service-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    return dir;
+  };
+
+  it.each([
+    ["a timeout", { timedOut: true }, /timed out/],
+    ["a cancellation", { cancelled: true }, /cancelled/],
+    ["a process that cannot start", { spawnError: "spawn git ENOENT" }, /ENOENT/],
+  ] as const)("is gitFailed for %s, not a partial answer", async (_name, result, message) => {
+    for (const query of [{ kind: "summary" }, { kind: "probe" }, { kind: "branches" }] as const) {
+      const answer = await queryRepository({ runner: stubRunner(result) }, folder(), query);
+      expect(answer).toMatchObject({ kind: query.kind, error: { code: "gitFailed" } });
+      expect(JSON.stringify(answer)).toMatch(message);
+    }
+  });
+
+  it("answers gitFailed for a query that was cancelled before it started", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const answer = await queryRepository({ runner: realRunner(), signal: controller.signal }, folder(), { kind: "probe" });
+    expect(answer).toMatchObject({ kind: "probe", error: { code: "gitFailed", message: expect.stringContaining("cancelled") } });
+  });
+});
+
+describe("revisions typed by a client", () => {
+  it("cannot reach git as an option", async () => {
+    const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base", label: "base" }] });
+    build(workspace, workspace.scenarioSteps());
+    const runner = realRunner();
+    const leak = path.join(workspace.parent, "leak.patch");
+
+    const answers = await Promise.all([
+      queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "range", from: workspace.substitute("$base"), to: `--output=${leak}` } }),
+      queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "commit", hash: `--output=${leak}` } }),
+      queryRepository({ runner }, workspace.root, { kind: "file", path: "a.txt", revision: { kind: "commit", hash: `--output=${leak}` } }),
+      queryRepository({ runner }, workspace.root, { kind: "files", revision: { kind: "commit", hash: `--output=${leak}` } }),
+    ]);
+
+    expect(answers[0]).toMatchObject({ error: { code: "gitFailed" } });
+    expect(answers[1]).toMatchObject({ error: { code: "gitFailed" } });
+    expect(answers[2]).toEqual({ kind: "file", state: "missing" });
+    expect(answers[3]).toEqual({ kind: "files", paths: [], isTruncated: false });
+    expect(existsSync(leak)).toBe(false);
+  });
+});
+
+describe("a folder that is not a repository", () => {
+  it("is listed with names as the filesystem holds them, skipping hidden and heavy folders", async () => {
+    const workspace = workspaceFor({
+      repository: "plain",
+      steps: [
+        { op: "write", path: "\u00dcn\u00ef/c.txt", text: "c\n" },
+        { op: "write", path: "a.txt", text: "a\n" },
+        { op: "write", path: "node_modules/x.js", text: "x\n" },
+        { op: "write", path: "src/build/inner.txt", text: "i\n" },
+        { op: "write", path: "build", text: "a file named build is a file\n" },
+        { op: "write", path: ".hidden/h.txt", text: "h\n" },
+        { op: "symlink", path: "link-to-dir", target: "src" },
+      ],
+    });
+    build(workspace, workspace.scenarioSteps());
+
+    const answer = await queryRepository({ runner: realRunner() }, workspace.root, { kind: "files" });
+
+    expect(answer).toEqual({
+      kind: "files",
+      paths: ["a.txt", "build", "link-to-dir", "\u00dcn\u00ef/c.txt"],
+      isTruncated: false,
+    });
+  });
+});
+
+describe("push and pull", () => {
+  /** Git without the developer's configuration and without any prompt. */
+  function hermeticEnvironment(): NodeJS.ProcessEnv {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+    return { ...env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
+  }
+
+  it("pushes a commit to a local bare origin", async () => {
+    const workspace = workspaceFor({
+      steps: [
+        { op: "git", args: ["init", "-q", "--bare", "-b", "main", "$ORIGIN"], in: "$PARENT" },
+        { op: "write", path: "a.txt", text: "a\n" },
+        { op: "commit", message: "first" },
+        { op: "git", args: ["remote", "add", "origin", "$ORIGIN"] },
+        { op: "git", args: ["push", "-q", "-u", "origin", "main"] },
+        { op: "write", path: "b.txt", text: "b\n" },
+        { op: "commit", message: "second", label: "second" },
+      ],
+    });
+    build(workspace, workspace.scenarioSteps());
+    const origin = path.join(workspace.parent, "origin.git");
+    expect(workspace.git(["rev-parse", "main"], origin).trim()).not.toBe(workspace.substitute("$second"));
+
+    const result = await runRepositoryRemote({ runner: realRunner({ baseEnv: hermeticEnvironment }) }, workspace.root, "push");
+
+    expect(result.exitCode).toBe(0);
+    expect(workspace.git(["rev-parse", "main"], origin).trim()).toBe(workspace.substitute("$second"));
+  });
+
+  it("reports git's message when a pull fails", async () => {
+    const workspace = workspaceFor({
+      steps: [
+        { op: "write", path: "a.txt", text: "a\n" },
+        { op: "commit", message: "first" },
+        { op: "git", args: ["remote", "add", "origin", "$PARENT/does-not-exist.git"] },
+        { op: "git", args: ["config", "branch.main.remote", "origin"] },
+        { op: "git", args: ["config", "branch.main.merge", "refs/heads/main"] },
+      ],
+    });
+    build(workspace, workspace.scenarioSteps());
+
+    const result = await runRepositoryRemote({ runner: realRunner({ baseEnv: hermeticEnvironment }) }, workspace.root, "pull");
+
+    expect(result.exitCode).toBeGreaterThan(0);
+    expect(result.output).toContain("does-not-exist.git");
+    expect(result.output).toMatch(/does not appear to be a git repository/);
+  });
+
+  it("is exit code -1 with the reason when git cannot run", async () => {
+    const result = await runRepositoryRemote({ runner: stubRunner({ spawnError: "spawn git ENOENT" }) }, tmpdir(), "push");
+    expect(result).toEqual({ exitCode: -1, output: "spawn git ENOENT" });
+  });
+});

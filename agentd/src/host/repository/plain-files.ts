@@ -1,0 +1,201 @@
+// The plain-file side of repository queries: untracked files, working-tree reads, and the walk of
+// a folder that is not a repository. Ports Picky/Sessions/PickyGitRepositoryStatus.swift
+// (`untrackedFileContent`, `textFileLineCount`) and Picky/HUD/Review/PickyReviewGitService.swift
+// (`readFile`, `resolvedURL`, `isInside`, `listFolder`).
+
+import type { Dirent } from "node:fs";
+import { lstat, open, readdir, readlink, realpath, stat } from "node:fs/promises";
+import path from "node:path";
+import { countTextLines, isBinaryContent } from "../../domain/repository/file-content.js";
+
+/** Cap on how many bytes of an untracked file are read: the chip's 1 MiB. */
+export const MAX_UNTRACKED_FILE_BYTES = 1024 * 1024;
+/** Untracked files looked at per query. */
+export const MAX_UNTRACKED_FILES = 500;
+/** A working-tree or committed file is cut at this many bytes. */
+export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+/** A file at a commit over this size is not read at all. */
+export const MAX_COMMITTED_FILE_BYTES = 32 * 1024 * 1024;
+export const MAX_LISTED_FILES = 50_000;
+/** Untracked files read at once. */
+export const FILE_READ_CONCURRENCY = 8;
+const READ_CHUNK_BYTES = 64 * 1024;
+
+/** Heavy folders skipped when a folder that is not a repository is listed. */
+const SKIPPED_FOLDER_NAMES: ReadonlySet<string> = new Set(["node_modules", ".build", "build", "DerivedData", "Pods", ".git"]);
+
+/** An untracked file as Git would add it. */
+export type UntrackedFileContent =
+  /** The first `MAX_UNTRACKED_FILE_BYTES`, or a symlink's target path (never followed). */
+  | { kind: "text"; bytes: Uint8Array; isTruncated: boolean }
+  | { kind: "binary" }
+  | { kind: "unreadable" };
+
+export async function readUntrackedFile(absolutePath: string): Promise<UntrackedFileContent> {
+  try {
+    const entry = await lstat(absolutePath);
+    if (entry.isSymbolicLink()) {
+      return { kind: "text", bytes: await readlink(absolutePath, { encoding: "buffer" }), isTruncated: false };
+    }
+  } catch {
+    return { kind: "unreadable" };
+  }
+  const read = await readPrefix(absolutePath, MAX_UNTRACKED_FILE_BYTES);
+  if (read === undefined) return { kind: "unreadable" };
+  if (isBinaryContent(read.bytes)) return { kind: "binary" };
+  return { kind: "text", bytes: read.bytes, isTruncated: read.isTruncated };
+}
+
+/**
+ * The first `limit` bytes of a file, and whether more followed. `undefined` when it cannot be
+ * opened. A read that fails after the open (a directory) is an empty file, as in Swift.
+ */
+export async function readPrefix(absolutePath: string, limit: number): Promise<{ bytes: Uint8Array; isTruncated: boolean } | undefined> {
+  let handle;
+  try {
+    handle = await open(absolutePath, "r");
+  } catch {
+    return undefined;
+  }
+  try {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (total <= limit) {
+      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, limit + 1 - total));
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+      if (bytesRead === 0) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      total += bytesRead;
+    }
+    const bytes = Buffer.concat(chunks, total);
+    return total > limit ? { bytes: bytes.subarray(0, limit), isTruncated: true } : { bytes, isTruncated: false };
+  } catch {
+    return { bytes: new Uint8Array(0), isTruncated: false };
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+/** Lines in an untracked file as `git diff --numstat` counts them; `undefined` for a binary or unreadable file. */
+export async function untrackedLineCount(absolutePath: string): Promise<number | undefined> {
+  const content = await readUntrackedFile(absolutePath);
+  return content.kind === "text" ? countTextLines(content.bytes) : undefined;
+}
+
+/** Whether `folder` exists and is a folder, following a symlink (Swift `fileExists(atPath:isDirectory:)`). */
+export async function isDirectory(folder: string): Promise<boolean> {
+  try {
+    return (await stat(folder)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Runs `work` on every item, `limit` at a time, and returns the results in the items' order. */
+export async function mapConcurrently<Item, Result>(
+  items: readonly Item[],
+  limit: number,
+  work: (item: Item, index: number) => Promise<Result>,
+): Promise<Result[]> {
+  const results = new Array<Result>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      results[index] = await work(items[index] as Item, index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/**
+ * `relativePath` under `root` with `.` and `..` resolved, or `undefined` when the result is not
+ * strictly inside `root` (Swift `resolvedURL`). The check is on the text of the path; a symlink on
+ * the way is `isInsideByRealPath`'s job.
+ */
+export function resolveInsideRoot(root: string, relativePath: string): string | undefined {
+  const rootPath = trimTrailingSlashes(path.posix.normalize(root));
+  const candidate = trimTrailingSlashes(path.posix.normalize(`${rootPath}/${relativePath}`));
+  const prefix = rootPath.endsWith("/") ? rootPath : `${rootPath}/`;
+  return candidate.startsWith(prefix) && candidate.length > prefix.length ? candidate : undefined;
+}
+
+function trimTrailingSlashes(value: string): string {
+  return value.length > 1 ? value.replace(/\/+$/, "") : value;
+}
+
+/** Whether the existing path is inside `root` once every symlink is followed. */
+export async function isInsideByRealPath(root: string, target: string): Promise<boolean> {
+  try {
+    const [realRoot, real] = await Promise.all([realpath(root), realpath(target)]);
+    return real === realRoot || real.startsWith(realRoot.endsWith("/") ? realRoot : `${realRoot}/`);
+  } catch {
+    return false;
+  }
+}
+
+export type WorkingTreeRead =
+  | { state: "read"; bytes: Uint8Array; isTruncated: boolean }
+  | { state: "missing" | "unreadable" };
+
+/** Reads a working-tree file inside `root`; a path or symlink that leaves it is `unreadable`. */
+export async function readWorkingTreeFile(root: string, relativePath: string): Promise<WorkingTreeRead> {
+  const resolved = resolveInsideRoot(root, relativePath);
+  if (resolved === undefined) return { state: "unreadable" };
+  let entry;
+  try {
+    entry = await stat(resolved);
+  } catch {
+    return { state: "missing" };
+  }
+  // The name stays inside the root, but a symlink on the way may not.
+  if (!(await isInsideByRealPath(root, resolved))) return { state: "unreadable" };
+  if (entry.isDirectory()) return { state: "unreadable" };
+  const read = await readPrefix(resolved, MAX_FILE_BYTES);
+  if (read === undefined) return { state: "unreadable" };
+  return { state: "read", bytes: read.bytes, isTruncated: read.isTruncated };
+}
+
+/**
+ * The files of a folder that is not a repository: hidden entries and the heavy folders skipped at
+ * any depth, a symlink to a folder listed as a file. Entries are visited in byte order so a listing
+ * cut at `MAX_LISTED_FILES` keeps the same files every time.
+ */
+export async function listPlainFolder(root: string): Promise<{ paths: string[]; isTruncated: boolean }> {
+  const paths: string[] = [];
+  let isTruncated = false;
+
+  const walk = async (folder: string, prefix: string): Promise<void> => {
+    let entries: Dirent[];
+    try {
+      entries = await readdir(folder, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((left, right) => Buffer.compare(Buffer.from(left.name), Buffer.from(right.name)));
+    for (const entry of entries) {
+      if (isTruncated) return;
+      if (entry.name.startsWith(".")) continue;
+      if (entry.isDirectory()) {
+        if (!SKIPPED_FOLDER_NAMES.has(entry.name)) await walk(path.join(folder, entry.name), `${prefix}${entry.name}/`);
+        continue;
+      }
+      if (paths.length >= MAX_LISTED_FILES) {
+        isTruncated = true;
+        return;
+      }
+      paths.push(`${prefix}${entry.name}`);
+    }
+  };
+
+  await walk(root, "");
+  return { paths, isTruncated };
+}
+
+/** Paths ordered by their UTF-8 bytes, an order no locale changes. */
+export function sortBytewise(paths: readonly string[]): string[] {
+  return [...paths].sort((left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right)));
+}

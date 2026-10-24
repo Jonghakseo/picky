@@ -398,6 +398,10 @@ enum PickyContextOwner: Equatable, Codable {
     /// at the Mac, so this owner deliberately shows no cursor bubble and plays
     /// no speech: the reply belongs on the phone, not on the desktop.
     case remote
+    /// A guide-mode step follow-up the app raised after the user clicked a TARGET or HOVER
+    /// (docs/device-control-design.md 8.1). The user is at the Mac, following along, so the
+    /// reply uses the cursor bubble and speech like Quick Input.
+    case guide
     case system
     case unknown
 
@@ -405,14 +409,14 @@ enum PickyContextOwner: Equatable, Codable {
         switch self {
         case .voice, .metadataVoice:
             true
-        case .text, .quickInputText, .metadataText, .metadataQuickInput, .cli, .remote, .system, .unknown:
+        case .text, .quickInputText, .metadataText, .metadataQuickInput, .cli, .remote, .guide, .system, .unknown:
             false
         }
     }
 
     var isTextOwned: Bool {
         switch self {
-        case .text, .quickInputText, .metadataText, .metadataQuickInput, .cli:
+        case .text, .quickInputText, .metadataText, .metadataQuickInput, .cli, .guide:
             true
         case .voice, .metadataVoice, .remote, .system, .unknown:
             false
@@ -421,7 +425,7 @@ enum PickyContextOwner: Equatable, Codable {
 
     var usesCursorResponsePresentation: Bool {
         switch self {
-        case .quickInputText, .metadataQuickInput, .cli:
+        case .quickInputText, .metadataQuickInput, .cli, .guide:
             true
         case .text, .voice, .metadataText, .metadataVoice, .remote, .system, .unknown:
             false

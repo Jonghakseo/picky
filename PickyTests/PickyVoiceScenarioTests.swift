@@ -235,6 +235,7 @@ private struct VoiceScenarioInteractionPlayer {
         case .metadataQuickInput: "metadataQuickInput"
         case .cli: "cli"
         case .remote: "remote"
+        case .guide: "guide"
         case .system: "system"
         case .unknown: "unknown"
         }

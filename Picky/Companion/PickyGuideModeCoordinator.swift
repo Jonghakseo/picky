@@ -19,9 +19,10 @@ final class PickyGuideModeCoordinator {
     /// user bubble, so the instruction never shows in the conversation.
     static let followUpSubmissionEnabled = true
 
-    /// Pause between the user's click and the new capture, so the screenshot shows what the
-    /// click did (an opened menu, a sheet) rather than the screen as it was.
-    static let followUpCaptureSettleDelay: TimeInterval = 0.7
+    /// Fixed pause before the follow-up capture when the screen cannot be sampled (no
+    /// screenshot of the clicked display, or a capture error). Otherwise the capture waits
+    /// for the screen to settle (`PickyGuideScreenSettleTracker`).
+    static let followUpCaptureFallbackDelay: TimeInterval = 2.0
 
     /// How long after the follow-up turn settles a reply without a ring counts as "done".
     /// The wait lets a ring still held back by narration appear first.
@@ -33,6 +34,9 @@ final class PickyGuideModeCoordinator {
     private var latestTranscript: String?
     private var followUpContextID: String?
     private var followUpTask: Task<Void, Never>?
+    /// Samples the clicked display while it settles. Separate from the annotation scene
+    /// monitor's capturer so the two never share cached display state.
+    private lazy var settleCapturer = PickyScreenCaptureAnnotationSceneCapturer()
 
     init() {
         session.goalProvider = { [weak self] in self?.latestTranscript }
@@ -111,7 +115,7 @@ final class PickyGuideModeCoordinator {
             )
             return
         }
-        try? await Task.sleep(for: .seconds(Self.followUpCaptureSettleDelay))
+        await waitForScreenToSettle(on: manager.guideSettleScreenshot())
         guard !Task.isCancelled, session.machine.isActive else { return }
         do {
             guard let capture = try await manager.voiceContextCaptureCoordinator.captureContext(
@@ -123,7 +127,7 @@ final class PickyGuideModeCoordinator {
                 PickyGuideFollowUpComposer.displayText(for: completion)
             )
             followUpContextID = context.id
-            manager.beginMainTurnGeneration()
+            manager.noteGuideFollowUpSubmission(text: context.transcript ?? "", context: context)
             _ = try await manager.submitToMainAgent(PickyAgentSubmission(
                 transcript: context.transcript ?? "",
                 context: context
@@ -133,6 +137,51 @@ final class PickyGuideModeCoordinator {
                 "Guide follow-up failed: \(error.localizedDescription, privacy: .public)"
             )
             session.reset()
+        }
+    }
+
+    /// Waits until the clicked display has reacted and stopped changing, between
+    /// `PickyGuideScreenSettleTracker.minimumWait` and `.maximumWait`.
+    private func waitForScreenToSettle(on screenshot: PickyScreenshotContext?) async {
+        guard let screenshot, !PickyRuntimeEnvironment.isRunningUnitTests else {
+            try? await Task.sleep(for: .seconds(Self.followUpCaptureFallbackDelay))
+            return
+        }
+        let start = Date()
+        defer { settleCapturer.reset() }
+        do {
+            let baseline = try await settleCapturer.currentFingerprint(for: screenshot)
+            var previous = baseline
+            var tracker = PickyGuideScreenSettleTracker()
+            while !Task.isCancelled {
+                try await Task.sleep(for: .seconds(PickyGuideScreenSettleTracker.sampleInterval))
+                let current = try await settleCapturer.currentFingerprint(for: screenshot)
+                let elapsed = Date().timeIntervalSince(start)
+                if tracker.observe(
+                    elapsed: elapsed,
+                    fromBaseline: Self.metrics(baseline, current),
+                    fromPrevious: Self.metrics(previous, current)
+                ) {
+                    PickyLog.logger(.agentClient).debug(
+                        "Guide screen settled after \(elapsed, format: .fixed(precision: 2), privacy: .public)s changed=\(tracker.sawChange, privacy: .public)"
+                    )
+                    return
+                }
+                previous = current
+            }
+        } catch {
+            let remaining = Self.followUpCaptureFallbackDelay - Date().timeIntervalSince(start)
+            if remaining > 0 { try? await Task.sleep(for: .seconds(remaining)) }
+        }
+    }
+
+    private static func metrics(
+        _ baseline: PickyAnnotationSceneFingerprint,
+        _ current: PickyAnnotationSceneFingerprint
+    ) -> PickyAnnotationSceneDifferenceMetrics {
+        switch PickyAnnotationSceneVisualPolicy.compare(baseline: baseline, current: current, normalizedRegions: []) {
+        case .matching(let metrics), .mismatching(let metrics), .indeterminate(let metrics):
+            metrics
         }
     }
 }

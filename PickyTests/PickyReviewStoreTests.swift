@@ -226,6 +226,18 @@ struct PickyReviewStoreTests {
         #expect(store.diffRowsVersion == shownRows, "an unchanged diff is not rebuilt under the reviewer")
     }
 
+    // MARK: The Host does not answer
+
+    /// A load that was replaced by a newer one or whose window went away ends as a cancellation; that is not a failure to show.
+    @Test func aCancelledProbeShowsNothing() async {
+        let loader = UnreliableReviewLoader(repository: Self.repository, commits: [])
+        loader.probeFailure = CancellationError()
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        if case .failed = store.repository { Issue.record("a cancelled load must not show an error") }
+        if case .failed = store.diff { Issue.record("a cancelled load must not show an error") }
+    }
+
     // MARK: Layout
 
     @Test func choosingSideBySideRebuildsTheRowsAndSavesTheChoice() async {
@@ -1345,5 +1357,67 @@ private final class ControlledReviewLoader: PickyReviewLoading, @unchecked Senda
 
     func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
         .text(lines: ["new", "same"], isTruncated: false)
+    }
+}
+
+/// Loader whose probe can fail and whose change check can wait for the window to end it.
+private final class UnreliableReviewLoader: PickyReviewLoading, @unchecked Sendable {
+    let repository: PickyReviewRepository
+    private let commits: [PickyReviewCommit]
+    private let lock = NSLock()
+    private var storedProbeFailure: Error?
+    private var storedParks = false
+    private var started = 0
+    private var cancelled = 0
+    private var released = 0
+
+    init(repository: PickyReviewRepository, commits: [PickyReviewCommit]) {
+        self.repository = repository
+        self.commits = commits
+    }
+
+    var probeFailure: Error? {
+        get { lock.withLock { storedProbeFailure } }
+        set { lock.withLock { storedProbeFailure = newValue } }
+    }
+
+    var checkParksUntilCancelled: Bool {
+        get { lock.withLock { storedParks } }
+        set { lock.withLock { storedParks = newValue } }
+    }
+
+    var checksStarted: Int { lock.withLock { started } }
+    var checksCancelled: Int { lock.withLock { cancelled } }
+    var releaseCount: Int { lock.withLock { released } }
+
+    func probe(cwd: String) async throws -> PickyReviewRepository? {
+        if let failure = probeFailure { throw failure }
+        return repository
+    }
+
+    func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
+        PickyReviewDiff(scope: scope, files: [], oldSideCommit: PickyReviewGitService.emptyTreeHash)
+    }
+
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { commits }
+
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
+        PickyReviewFileListing(paths: ["README.md"], isTruncated: false)
+    }
+
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
+        .text(lines: [], isTruncated: false)
+    }
+
+    nonisolated func hasChanges(since shown: PickyReviewShownContent, cwd: String) async -> Bool {
+        lock.withLock { started += 1 }
+        guard lock.withLock({ storedParks }) else { return false }
+        try? await Task.sleep(for: .seconds(60))
+        if Task.isCancelled { lock.withLock { cancelled += 1 } }
+        return false
+    }
+
+    func releaseRememberedAnswers() {
+        lock.withLock { released += 1 }
     }
 }

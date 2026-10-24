@@ -242,8 +242,10 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
         var document: Document { documentIfPresent! }
     }
 
-    /// Asks one question and decodes its document. A failure of the question becomes a `PickyReviewLoadError`; a failure of the
-    /// command (the Host refused it, the connection dropped, the time limit passed) is thrown as it is.
+    /// Asks one question and decodes its document. A failure of the question becomes a `PickyReviewLoadError`, and so does a failure
+    /// of the command (the Host refused it, the connection dropped, the time limit passed): `hostUnavailable`, so no internal
+    /// error type reaches the window. A cancelled question stays a `CancellationError`: the window replaced it or went away, so
+    /// there is nothing to show.
     private func ask<Document: Decodable & Sendable>(
         _ type: Document.Type,
         cwd: String,
@@ -258,7 +260,8 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
             raw = try await queries.answer(cwd: cwd, query: query, fingerprintOnly: false, timeout: limit)
         } catch {
             timings.failed(tag, name: query.kindName, error: error)
-            throw error
+            if error is CancellationError || error is PickyReviewLoadError { throw error }
+            throw PickyReviewLoadError.hostUnavailable
         }
         let asked = started.duration(to: .now)
         let decodeStarted = ContinuousClock.now

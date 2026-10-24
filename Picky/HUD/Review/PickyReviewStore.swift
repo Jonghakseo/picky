@@ -523,7 +523,8 @@ final class PickyReviewStore: ObservableObject {
         do {
             probed = try await loader.probe(cwd: cwd)
         } catch {
-            guard token == sessionToken else { return }
+            // A cancelled load was replaced by a newer one or the window went away: nothing to say.
+            guard !(error is CancellationError), token == sessionToken else { return }
             // The read failed, which is not the same as a folder that is not a repository: say so and offer a refresh.
             let message = Self.message(for: error)
             repository = .failed(message)
@@ -622,7 +623,7 @@ final class PickyReviewStore: ObservableObject {
             guard token == commitsToken, session == sessionToken, branch == viewedBranch else { return }
             if commits != .loaded(loaded) { commits = .loaded(loaded) }
         } catch {
-            guard token == commitsToken, session == sessionToken, branch == viewedBranch else { return }
+            guard !(error is CancellationError), token == commitsToken, session == sessionToken, branch == viewedBranch else { return }
             commits = .failed(Self.message(for: error))
         }
     }
@@ -688,7 +689,7 @@ final class PickyReviewStore: ObservableObject {
             diffsByScope[scope] = loaded
             apply(diff: loaded)
         } catch {
-            guard token == diffToken, session == sessionToken, self.scope == scope else { return }
+            guard !(error is CancellationError), token == diffToken, session == sessionToken, self.scope == scope else { return }
             diff = .failed(Self.message(for: error))
             diffDidChange()
         }
@@ -869,7 +870,9 @@ final class PickyReviewStore: ObservableObject {
         case .noBranchBase: return L10n.t("hud.review.scope.branch.unavailable")
         case .gitFailed(let message): return L10n.t("hud.changes.error", message)
         case .resultTooLarge: return L10n.t("hud.review.error.tooLarge")
-        case nil: return L10n.t("hud.changes.error", error.localizedDescription)
+        case .hostUnavailable: return L10n.t("hud.review.error.hostUnavailable")
+        // Only a loader's own `PickyReviewLoadError` reaches here. Anything else is an internal type whose text means nothing to the reader.
+        case nil: return L10n.t("hud.review.error.hostUnavailable")
         }
     }
 

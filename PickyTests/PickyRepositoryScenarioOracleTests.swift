@@ -603,6 +603,7 @@ enum PickyRepositoryOracleDocuments {
         case .noBranchBase: "noBranchBase"
         case .gitFailed: "gitFailed"
         case .resultTooLarge: "resultTooLarge"
+        case .hostUnavailable: "hostUnavailable"
         }
     }
 }

@@ -83,6 +83,13 @@ enum PickyAnnotationOverlayResolver {
                 throw PickyAnnotationOverlayResolveError.invalidGeometry(annotationID: annotation.id, field: "text")
             }
         }
+        let replaceText = normalizedLabel(annotation.replaceText)
+        if annotation.replaceText != nil {
+            guard annotation.shape == .rect, let replaceText,
+                  replaceText.utf16.count <= PickyAnnotationOverlayAnnotation.maximumTextUTF16Length else {
+                throw PickyAnnotationOverlayResolveError.invalidGeometry(annotationID: annotation.id, field: "replaceText")
+            }
+        }
         switch annotation.shape {
         case .rect:
             return PickyAgentAnnotation(
@@ -93,6 +100,7 @@ enum PickyAnnotationOverlayResolver {
                 spotlight: annotation.spotlight ?? false,
                 label: normalizedLabel(annotation.label),
                 text: text,
+                replaceText: replaceText,
                 visualStyle: visualStyle
             )
         case .line:

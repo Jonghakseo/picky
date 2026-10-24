@@ -230,11 +230,17 @@ export class AnnotationDslParser {
         // A provided body that fails validation drops the whole tag: a bare rectangle would
         // silently lose the translation the agent meant to show.
         if (hasText && !text) return { error: `RECT text must be 1 to ${ANNOTATION_TEXT_MAX_LENGTH} characters` };
+        const hasReplaceText = "replaceText" in args;
+        const replaceText = hasReplaceText ? calloutText(args.replaceText, heals) : undefined;
+        if (hasReplaceText && !replaceText) {
+          return { error: `RECT replaceText must be 1 to ${ANNOTATION_TEXT_MAX_LENGTH} characters` };
+        }
         annotation = {
           ...this.annotationBase("rect", label),
           ...fields,
           ...(spotlight === undefined ? {} : { spotlight }),
           ...(text === undefined ? {} : { text }),
+          ...(replaceText === undefined ? {} : { replaceText }),
         };
         break;
       }
@@ -279,7 +285,7 @@ function healingSummary(verb: KnownVerb, heals: ReadonlySet<HealReason>): string
 
 function allowedKeysFor(verb: KnownVerb): ReadonlySet<string> {
   switch (verb) {
-    case "RECT": return new Set(["x", "y", "w", "h", "label", "spotlight", "text"]);
+    case "RECT": return new Set(["x", "y", "w", "h", "label", "spotlight", "text", "replaceText"]);
     case "LINE": return new Set(["x1", "y1", "x2", "y2", "label", "spotlight"]);
     case "PATH": return new Set(["d", "label"]);
     case "SCREEN": return new Set(["id"]);
@@ -474,7 +480,7 @@ function optionalText(args: Record<string, ParsedValue>, key: string, heals: Set
 }
 
 /**
- * RECT `text` body: quoted, trimmed, `\n` escapes become line breaks, never longer
+ * RECT `text` or `replaceText` body: quoted, trimmed, `\n` escapes become line breaks, never longer
  * than `ANNOTATION_TEXT_MAX_LENGTH` so the DSL and the validator agree.
  */
 function calloutText(value: ParsedValue | undefined, heals: Set<HealReason>): string | undefined {

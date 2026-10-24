@@ -21,7 +21,8 @@
         "spotlight": true,
         "text": "월 반복 매출\n지난달 대비 12% 증가"
       },
-      { "id": "rect-2", "shape": "rect", "x": 640, "y": 360, "w": 120, "h": 60, "label": "Start here" }
+      { "id": "rect-2", "shape": "rect", "x": 640, "y": 360, "w": 120, "h": 60, "label": "Start here" },
+      { "id": "rect-replace-3", "shape": "rect", "x": 640, "y": 440, "w": 96, "h": 28, "replaceText": "시작하기" }
     ],
     "screenBounds": { "x": 0, "y": 0, "width": 1728, "height": 1117 },
     "screenshotSize": { "width": 1280, "height": 827 }

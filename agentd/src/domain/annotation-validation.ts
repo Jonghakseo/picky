@@ -26,6 +26,8 @@ export interface AnnotationInput {
   label?: string;
   /** Translation or explanation attached to a `rect` annotation. */
   text?: string;
+  /** Translation drawn over the `rect` area in place of the original text. */
+  replaceText?: string;
 }
 
 export interface ClampedAnnotation extends AnnotationInput {
@@ -35,7 +37,9 @@ export interface ClampedAnnotation extends AnnotationInput {
 export function clampAnnotation(annotation: AnnotationInput, screenshotSize: ScreenshotSize): ClampedAnnotation {
   const input = normalizeAnnotation(annotation);
   const textProvided = annotation.text !== undefined;
+  const replaceTextProvided = annotation.replaceText !== undefined;
   if (textProvided && input.shape !== "rect") throw new Error(`${input.shape} does not support text.`);
+  if (replaceTextProvided && input.shape !== "rect") throw new Error(`${input.shape} does not support replaceText.`);
   let clamped = false;
   const coordinate = (value: number | undefined, axis: "x" | "y", field: string): number => {
     const finite = requiredFinite(value, field);
@@ -49,6 +53,9 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
       // translation callout into a bare rectangle and lose the agent's actual message.
       if (textProvided && (!input.text || input.text.length > ANNOTATION_TEXT_MAX_LENGTH)) {
         throw new Error(`rect text requires 1 to ${ANNOTATION_TEXT_MAX_LENGTH} characters.`);
+      }
+      if (replaceTextProvided && (!input.replaceText || input.replaceText.length > ANNOTATION_TEXT_MAX_LENGTH)) {
+        throw new Error(`rect replaceText requires 1 to ${ANNOTATION_TEXT_MAX_LENGTH} characters.`);
       }
       return clampRect(input, screenshotSize, coordinate, clamped);
     }
@@ -131,11 +138,13 @@ function normalizeAnnotation(annotation: AnnotationInput): AnnotationInput {
   if (!id) throw new Error("Annotation id is required.");
   const label = annotation.label?.trim();
   const text = annotation.text?.trim();
+  const replaceText = annotation.replaceText?.trim();
   return {
     ...annotation,
     id,
     label: label || undefined,
     text: text || undefined,
+    replaceText: replaceText || undefined,
   };
 }
 

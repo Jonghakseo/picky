@@ -38,6 +38,13 @@ describe("annotation validation", () => {
       .toMatchObject({ x: 90, y: 70, w: 10, h: 10, text: "번역\n두 줄", label: "제목", spotlight: true, clamped: true });
   });
 
+  it("keeps an in-place replaceText on a rect and rejects it when empty or on other shapes", () => {
+    expect(clampAnnotation({ id: "rect", shape: "rect", x: 1, y: 1, w: 20, h: 8, replaceText: "  시작하기  ", text: "설명" }, screenshotSize))
+      .toMatchObject({ replaceText: "시작하기", text: "설명" });
+    expect(() => clampAnnotation({ id: "rect", shape: "rect", x: 1, y: 1, w: 2, h: 2, replaceText: "   " }, screenshotSize)).toThrow("rect replaceText requires");
+    expect(() => clampAnnotation({ id: "line", shape: "line", x1: 1, y1: 2, x2: 3, y2: 4, replaceText: "번역" }, screenshotSize)).toThrow("line does not support replaceText");
+  });
+
   it("rejects an empty or oversized rect body instead of drawing a bare rectangle", () => {
     expect(() => clampAnnotation({ id: "rect", shape: "rect", x: 1, y: 1, w: 2, h: 2, text: "   " }, screenshotSize)).toThrow("rect text requires");
     expect(() => clampAnnotation({ id: "rect", shape: "rect", x: 1, y: 1, w: 2, h: 2, text: "가".repeat(501) }, screenshotSize)).toThrow("rect text requires");

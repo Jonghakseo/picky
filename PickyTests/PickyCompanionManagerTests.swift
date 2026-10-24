@@ -4107,6 +4107,68 @@ struct PickyCompanionManagerTests {
         }
     }
 
+    @Test func replaceTextSampleIsJoinedIntoVisibleAnnotationsAndFailuresFallBack() async throws {
+        for sampled in [true, false] {
+            let speechProvider = FakeSpeechPlaybackProvider()
+            speechProvider.supportsIncrementalPlayback = true
+            let manager = CompanionManager(
+                agentClient: FakeVoiceClient(),
+                selectionStore: FakeVoiceSelectionStore(),
+                speechPlaybackProvider: speechProvider
+            )
+            let sample = PickyReplaceTextStyle(
+                background: PickyScreenshotSampleColor(red: 0.15, green: 0.39, blue: 0.92),
+                foreground: PickyScreenshotSampleColor(red: 1, green: 1, blue: 1),
+                fontSize: 15, isSemibold: true, lineCount: 1, linePitch: nil,
+                isCentered: true, leadingRoom: 20, trailingRoom: 20
+            )
+            var sampledIDs: [[String]] = []
+            manager.annotationReplaceTextSampler = { annotations in
+                sampledIDs.append(annotations.map(\.id))
+                return sampled ? Dictionary(uniqueKeysWithValues: annotations.map { ($0.id, sample) }) : [:]
+            }
+            let identity = PickyVisualNarrationSegmentIdentity(
+                contextId: "replace-context",
+                contextGeneration: 1,
+                turnToken: "main-turn-1",
+                segmentId: "segment",
+                ordinal: 0
+            )
+
+            manager.applyAgentEvent(.mainVisualNarrationSegmentPrepared(PickyVisualNarrationSegmentPreparedEvent(
+                identity: identity,
+                visual: .annotations(PickyAnnotationOverlayRequest(
+                    id: "replace-request",
+                    mode: .append,
+                    annotations: [
+                        PickyAnnotationOverlayAnnotation(id: "button", shape: .rect, x: 40, y: 300, w: 96, h: 28, replaceText: "시작하기"),
+                        PickyAnnotationOverlayAnnotation(id: "outline", shape: .rect, x: 40, y: 40, w: 96, h: 28, label: "영역"),
+                    ],
+                    contextId: identity.contextId,
+                    contextGeneration: identity.contextGeneration,
+                    screenId: "screen",
+                    screenBounds: PickyCGRect(x: 0, y: 0, width: 1440, height: 900),
+                    screenshotSize: PickyPointerScreenshotSize(width: 1440, height: 900)
+                ))
+            )))
+            manager.applyAgentEvent(.mainVisualNarrationSegmentSentence(PickyVisualNarrationSegmentSentenceEvent(
+                identity: identity,
+                index: 0,
+                text: "화면을 번역했어요.",
+                originSource: .voiceFollowUp,
+                replyKind: .main,
+                sessionId: nil
+            )))
+
+            let expected: PickyReplaceTextAppearance = sampled ? .sampled(sample) : .unavailable
+            try await waitUntil {
+                manager.agentAnnotations.first { $0.id == "button" }?.replaceAppearance == expected
+            }
+            #expect(sampledIDs == [["button"]])
+            #expect(manager.agentAnnotations.first { $0.id == "outline" }?.replaceAppearance == nil)
+        }
+    }
+
     // MARK: - External CLI submissions
 
     @Test func externalSubmitMainFlipsCursorIntoWaitingForAgent() async throws {

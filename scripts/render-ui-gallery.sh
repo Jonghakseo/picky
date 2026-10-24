@@ -411,6 +411,8 @@ if [ "$TARGET" = "messenger-ux" ]; then
     translate-original.png
     translate-overlay-dark-ko.png
     translate-overlay-light-ko.png
+    translate-replace-dark-ko.png
+    translate-replace-light-ko.png
     main-chips-dark-ko.png
   )
 

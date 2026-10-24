@@ -2,7 +2,7 @@ import CoreGraphics
 import ImageIO
 import SwiftUI
 
-struct PickyScreenshotSampleColor: Equatable, Sendable {
+struct PickyScreenshotSampleColor: Equatable, Codable, Sendable {
     let red: Double
     let green: Double
     let blue: Double

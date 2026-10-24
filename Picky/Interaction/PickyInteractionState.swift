@@ -459,6 +459,11 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
     let label: String?
     /// Optional callout body for `.rect` annotations; `rect` is the source box.
     var text: String?
+    /// Optional in-place translation drawn over a `.rect` annotation's area.
+    var replaceText: String?
+    /// Pixel sample state for `replaceText`. Without a sample the translation
+    /// falls back to a callout so it never disappears.
+    var replaceAppearance: PickyReplaceTextAppearance?
     let visualStyle: PickyAnnotationVisualStyle
 
     init(
@@ -472,6 +477,8 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
         spotlight: Bool = false,
         label: String?,
         text: String? = nil,
+        replaceText: String? = nil,
+        replaceAppearance: PickyReplaceTextAppearance? = nil,
         visualStyle: PickyAnnotationVisualStyle = .fallback
     ) {
         self.id = id
@@ -484,11 +491,13 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
         self.spotlight = spotlight
         self.label = label
         self.text = text
+        self.replaceText = replaceText
+        self.replaceAppearance = replaceAppearance
         self.visualStyle = visualStyle
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, shape, displayFrame, point, endPoint, rect, pathCommands, spotlight, label, text, visualStyle
+        case id, shape, displayFrame, point, endPoint, rect, pathCommands, spotlight, label, text, replaceText, replaceAppearance, visualStyle
     }
 
     init(from decoder: Decoder) throws {
@@ -503,6 +512,8 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
         spotlight = try container.decodeIfPresent(Bool.self, forKey: .spotlight) ?? false
         label = try container.decodeIfPresent(String.self, forKey: .label)
         text = try container.decodeIfPresent(String.self, forKey: .text)
+        replaceText = try container.decodeIfPresent(String.self, forKey: .replaceText)
+        replaceAppearance = try container.decodeIfPresent(PickyReplaceTextAppearance.self, forKey: .replaceAppearance)
         visualStyle = try container.decodeIfPresent(PickyAnnotationVisualStyle.self, forKey: .visualStyle) ?? .fallback
     }
 }

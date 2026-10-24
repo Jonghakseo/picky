@@ -33,15 +33,16 @@ describe("buildPickyRuntimeContract", () => {
     const contract = buildPickyRuntimeContract(new Set());
 
     expect(contract).toContain("Always speak as well: never reply with tags only.");
-    expect(contract).toContain("When RECT `text` callouts already show a translation or explanation");
+    expect(contract).toContain("When RECT `replaceText` or `text` already shows a translation or explanation");
     expect(contract).toContain("still say at least one short sentence");
   });
 
-  it("documents translation as a RECT argument and never mentions the retired TEXT tag", () => {
+  it("documents in-place translation and notes as RECT arguments and never mentions the retired TEXT tag", () => {
     const contract = buildPickyRuntimeContract(new Set());
 
-    expect(contract).toContain("text=\"optional translation\"");
-    expect(contract).toContain("Add `text` to a RECT");
+    expect(contract).toContain("replaceText=\"optional in-place translation\"");
+    expect(contract).toContain("`replaceText` translates in place");
+    expect(contract).toContain("`text` is a note");
     expect(contract).toContain("at most 500 characters");
     expect(contract).not.toContain("[TEXT:");
   });
@@ -82,7 +83,7 @@ describe("buildPickyRuntimeContract", () => {
     // the agent to draw, and only an explicit prohibition can outrank it.
     expect(contract).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, or `[SCREEN:` tags");
     expect(contract).not.toContain("[RECT: x=<number>");
-    expect(contract).not.toContain("Add `text` to a RECT");
+    expect(contract).not.toContain("`replaceText` translates in place");
     expect(contract).toContain("`pickle_delegation` is your only way to create a Pickle");
     expect(contract).toContain("### Direct reply style for Picky TTS");
   });

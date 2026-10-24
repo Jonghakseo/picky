@@ -1,0 +1,1515 @@
+{
+  "description": "What the HUD's PR badge does with the output of `gh pr list` (step 3a-6 of docs/multi-platform-plan.md). Recorded from PickyGitHubPullRequestStatus (listArguments, parseCandidates, selectCandidate, mapState); the TypeScript policy (agentd/src/domain/repository/pull-request.ts) must give the same answers.",
+  "format": {
+    "arguments": "listArguments: the arguments gh is started with for a repository URL and a branch, or null when gh is never started (no repository named, blank branch).",
+    "cases": "ghOutput is what gh printed: a JSON value (the list) or a string (text that is not JSON). expect is the one pull request the badge shows ({ number, title, url, state: draft | open | merged | closed }) or null for no badge. artifactURLs are the session's artifact links."
+  },
+  "arguments": [
+    {
+      "name": "github-com",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/partner-sheet-sync",
+      "expect": [
+        "pr",
+        "list",
+        "--repo",
+        "acme/product",
+        "--state",
+        "all",
+        "--head",
+        "feature/partner-sheet-sync",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRepositoryOwner"
+      ]
+    },
+    {
+      "name": "github-com-drops-dot-git",
+      "repositoryURL": "https://github.com/acme/product.git",
+      "branch": "main",
+      "expect": [
+        "pr",
+        "list",
+        "--repo",
+        "acme/product",
+        "--state",
+        "all",
+        "--head",
+        "main",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRepositoryOwner"
+      ]
+    },
+    {
+      "name": "host-is-lowercased-and-github-com-is-implied",
+      "repositoryURL": "https://GitHub.com/acme/product",
+      "branch": "main",
+      "expect": [
+        "pr",
+        "list",
+        "--repo",
+        "acme/product",
+        "--state",
+        "all",
+        "--head",
+        "main",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRepositoryOwner"
+      ]
+    },
+    {
+      "name": "enterprise-host-is-named",
+      "repositoryURL": "https://git.example.com/acme/product",
+      "branch": "main",
+      "expect": [
+        "pr",
+        "list",
+        "--repo",
+        "git.example.com/acme/product",
+        "--state",
+        "all",
+        "--head",
+        "main",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRepositoryOwner"
+      ]
+    },
+    {
+      "name": "enterprise-host-drops-its-port",
+      "repositoryURL": "https://git.example.com:8443/acme/product",
+      "branch": "main",
+      "expect": [
+        "pr",
+        "list",
+        "--repo",
+        "git.example.com/acme/product",
+        "--state",
+        "all",
+        "--head",
+        "main",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRepositoryOwner"
+      ]
+    },
+    {
+      "name": "branch-is-trimmed",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "  main  ",
+      "expect": [
+        "pr",
+        "list",
+        "--repo",
+        "acme/product",
+        "--state",
+        "all",
+        "--head",
+        "main",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRepositoryOwner"
+      ]
+    },
+    {
+      "name": "owner-and-name-keep-their-case",
+      "repositoryURL": "https://github.com/Acme/Product",
+      "branch": "main",
+      "expect": [
+        "pr",
+        "list",
+        "--repo",
+        "Acme/Product",
+        "--state",
+        "all",
+        "--head",
+        "main",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRepositoryOwner"
+      ]
+    },
+    {
+      "name": "blank-branch",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "",
+      "expect": null
+    },
+    {
+      "name": "no-repository",
+      "repositoryURL": "https://github.com/acme",
+      "branch": "main",
+      "expect": null
+    }
+  ],
+  "cases": [
+    {
+      "name": "one-match",
+      "note": "the only pull request of the branch in the repository is the answer",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 10,
+        "title": "Add the sheet",
+        "url": "https://github.com/acme/product/pull/10",
+        "state": "open"
+      }
+    },
+    {
+      "name": "no-output-rows",
+      "note": "gh printed an empty list: no badge",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [],
+      "expect": null
+    },
+    {
+      "name": "other-branch-only",
+      "note": "a row whose head branch is another branch never matches",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 11,
+          "title": "Other branch",
+          "url": "https://github.com/acme/product/pull/11",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/y",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "branch-compare-is-exact",
+      "note": "head branch compares as written, case included",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 12,
+          "title": "Cased",
+          "url": "https://github.com/acme/product/pull/12",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "Feature/X",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "other-repository-only",
+      "note": "gh --head can return another repository's row; its URL is not in this repository",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 13,
+          "title": "Other repository",
+          "url": "https://github.com/other/product/pull/13",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "other-repository-row-is-ignored",
+      "note": "a row of another repository does not make the match ambiguous",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 13,
+          "title": "Other repository",
+          "url": "https://github.com/other/product/pull/13",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 10,
+        "title": "Add the sheet",
+        "url": "https://github.com/acme/product/pull/10",
+        "state": "open"
+      }
+    },
+    {
+      "name": "active-same-owner-beats-merged",
+      "note": "two matches: the only open one from the repository's owner",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 20,
+          "title": "Earlier attempt",
+          "url": "https://github.com/acme/product/pull/20",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 21,
+          "title": "Current attempt",
+          "url": "https://github.com/acme/product/pull/21",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 21,
+        "title": "Current attempt",
+        "url": "https://github.com/acme/product/pull/21",
+        "state": "open"
+      }
+    },
+    {
+      "name": "draft-counts-as-active",
+      "note": "a draft is active",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 20,
+          "title": "Earlier attempt",
+          "url": "https://github.com/acme/product/pull/20",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 22,
+          "title": "Draft attempt",
+          "url": "https://github.com/acme/product/pull/22",
+          "state": "OPEN",
+          "isDraft": true,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 22,
+        "title": "Draft attempt",
+        "url": "https://github.com/acme/product/pull/22",
+        "state": "draft"
+      }
+    },
+    {
+      "name": "two-active-same-owner-is-ambiguous",
+      "note": "two active rows from the owner and nothing to tell them apart",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 23,
+          "title": "Open one",
+          "url": "https://github.com/acme/product/pull/23",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 24,
+          "title": "Open two",
+          "url": "https://github.com/acme/product/pull/24",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "two-active-resolved-by-artifact",
+      "note": "an artifact URL names one of them",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [
+        "https://github.com/acme/product/pull/24"
+      ],
+      "ghOutput": [
+        {
+          "number": 23,
+          "title": "Open one",
+          "url": "https://github.com/acme/product/pull/23",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 24,
+          "title": "Open two",
+          "url": "https://github.com/acme/product/pull/24",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 24,
+        "title": "Open two",
+        "url": "https://github.com/acme/product/pull/24",
+        "state": "open"
+      }
+    },
+    {
+      "name": "reused-branch-resolved-by-artifact",
+      "note": "query and fragment of the artifact URL are ignored",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "fix/reused",
+      "artifactURLs": [
+        "https://github.com/acme/product/pull/42?tab=files#diff"
+      ],
+      "ghOutput": [
+        {
+          "number": 41,
+          "title": "Earlier attempt",
+          "url": "https://github.com/acme/product/pull/41",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 42,
+          "title": "Current attempt",
+          "url": "https://github.com/acme/product/pull/42",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 42,
+        "title": "Current attempt",
+        "url": "https://github.com/acme/product/pull/42",
+        "state": "merged"
+      }
+    },
+    {
+      "name": "reused-branch-artifact-compares-lowercase-and-ignores-a-trailing-slash",
+      "note": "the artifact key is lowercased and trimmed of slashes",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "fix/reused",
+      "artifactURLs": [
+        "HTTPS://GITHUB.COM/Acme/Product/pull/41/"
+      ],
+      "ghOutput": [
+        {
+          "number": 41,
+          "title": "Earlier attempt",
+          "url": "https://github.com/acme/product/pull/41",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 42,
+          "title": "Current attempt",
+          "url": "https://github.com/acme/product/pull/42",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 41,
+        "title": "Earlier attempt",
+        "url": "https://github.com/acme/product/pull/41",
+        "state": "merged"
+      }
+    },
+    {
+      "name": "reused-branch-without-artifact",
+      "note": "two merged rows from the owner and no artifact: no badge",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "fix/reused",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 41,
+          "title": "Earlier attempt",
+          "url": "https://github.com/acme/product/pull/41",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 42,
+          "title": "Current attempt",
+          "url": "https://github.com/acme/product/pull/42",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "reused-branch-unrelated-artifact",
+      "note": "an artifact URL that names neither row",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "fix/reused",
+      "artifactURLs": [
+        "https://github.com/acme/product/pull/99"
+      ],
+      "ghOutput": [
+        {
+          "number": 41,
+          "title": "Earlier attempt",
+          "url": "https://github.com/acme/product/pull/41",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 42,
+          "title": "Current attempt",
+          "url": "https://github.com/acme/product/pull/42",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "reused-branch-ambiguous-artifacts",
+      "note": "artifact URLs naming both rows do not break the tie",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "fix/reused",
+      "artifactURLs": [
+        "https://github.com/acme/product/pull/41",
+        "https://github.com/acme/product/pull/42"
+      ],
+      "ghOutput": [
+        {
+          "number": 41,
+          "title": "Earlier attempt",
+          "url": "https://github.com/acme/product/pull/41",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 42,
+          "title": "Current attempt",
+          "url": "https://github.com/acme/product/pull/42",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "fix/reused",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "fork-and-owner-merged-keeps-the-owner",
+      "note": "no active owner row and no artifact: the only row from the owner",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 30,
+          "title": "From a fork",
+          "url": "https://github.com/acme/product/pull/30",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        },
+        {
+          "number": 31,
+          "title": "From the owner",
+          "url": "https://github.com/acme/product/pull/31",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 31,
+        "title": "From the owner",
+        "url": "https://github.com/acme/product/pull/31",
+        "state": "merged"
+      }
+    },
+    {
+      "name": "fork-open-and-owner-open-keeps-the-owner",
+      "note": "the only active row from the owner",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 30,
+          "title": "From a fork",
+          "url": "https://github.com/acme/product/pull/30",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        },
+        {
+          "number": 32,
+          "title": "From the owner",
+          "url": "https://github.com/acme/product/pull/32",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 32,
+        "title": "From the owner",
+        "url": "https://github.com/acme/product/pull/32",
+        "state": "open"
+      }
+    },
+    {
+      "name": "owner-compares-case-insensitively",
+      "note": "the head owner's login is compared without case",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 33,
+          "title": "Upper owner",
+          "url": "https://github.com/acme/product/pull/33",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "ACME"
+          }
+        },
+        {
+          "number": 30,
+          "title": "From a fork",
+          "url": "https://github.com/acme/product/pull/30",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        }
+      ],
+      "expect": {
+        "number": 33,
+        "title": "Upper owner",
+        "url": "https://github.com/acme/product/pull/33",
+        "state": "open"
+      }
+    },
+    {
+      "name": "only-forks-resolved-by-artifact",
+      "note": "no row from the owner: an artifact URL decides before the owner rule",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [
+        "https://github.com/acme/product/pull/35"
+      ],
+      "ghOutput": [
+        {
+          "number": 34,
+          "title": "Fork one",
+          "url": "https://github.com/acme/product/pull/34",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        },
+        {
+          "number": 35,
+          "title": "Fork two",
+          "url": "https://github.com/acme/product/pull/35",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        }
+      ],
+      "expect": {
+        "number": 35,
+        "title": "Fork two",
+        "url": "https://github.com/acme/product/pull/35",
+        "state": "open"
+      }
+    },
+    {
+      "name": "only-forks-without-artifact",
+      "note": "no row from the owner and no artifact: no badge",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 34,
+          "title": "Fork one",
+          "url": "https://github.com/acme/product/pull/34",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        },
+        {
+          "number": 35,
+          "title": "Fork two",
+          "url": "https://github.com/acme/product/pull/35",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "artifact-beats-the-owner-rule",
+      "note": "an artifact URL that names a fork's row wins over the lone same-owner merged row",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [
+        "https://github.com/acme/product/pull/30"
+      ],
+      "ghOutput": [
+        {
+          "number": 30,
+          "title": "From a fork",
+          "url": "https://github.com/acme/product/pull/30",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "contributor"
+          }
+        },
+        {
+          "number": 31,
+          "title": "From the owner",
+          "url": "https://github.com/acme/product/pull/31",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 30,
+        "title": "From a fork",
+        "url": "https://github.com/acme/product/pull/30",
+        "state": "open"
+      }
+    },
+    {
+      "name": "rows-without-an-owner-never-count-as-the-owner",
+      "note": "a null or missing head owner is nobody",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 36,
+          "title": "Deleted fork one",
+          "url": "https://github.com/acme/product/pull/36",
+          "state": "CLOSED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": null
+        },
+        {
+          "number": 37,
+          "title": "Deleted fork two",
+          "url": "https://github.com/acme/product/pull/37",
+          "state": "CLOSED",
+          "isDraft": false,
+          "headRefName": "feature/x"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "single-row-without-an-owner",
+      "note": "one match needs no owner",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 38,
+          "title": "Deleted fork",
+          "url": "https://github.com/acme/product/pull/38",
+          "state": "CLOSED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": null
+        }
+      ],
+      "expect": {
+        "number": 38,
+        "title": "Deleted fork",
+        "url": "https://github.com/acme/product/pull/38",
+        "state": "closed"
+      }
+    },
+    {
+      "name": "state-OPEN-draft-false",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State OPEN",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State OPEN",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "open"
+      }
+    },
+    {
+      "name": "state-open-draft-false",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State open",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "open",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State open",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "open"
+      }
+    },
+    {
+      "name": "state-OPEN-draft-true",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State OPEN",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "OPEN",
+          "isDraft": true,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State OPEN",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "draft"
+      }
+    },
+    {
+      "name": "state-open-draft-true",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State open",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "open",
+          "isDraft": true,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State open",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "draft"
+      }
+    },
+    {
+      "name": "state-MERGED-draft-false",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State MERGED",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State MERGED",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "merged"
+      }
+    },
+    {
+      "name": "state-MERGED-draft-true",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State MERGED",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "MERGED",
+          "isDraft": true,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State MERGED",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "merged"
+      }
+    },
+    {
+      "name": "state-CLOSED-draft-false",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State CLOSED",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "CLOSED",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State CLOSED",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "closed"
+      }
+    },
+    {
+      "name": "state-closed-draft-true",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State closed",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "closed",
+          "isDraft": true,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State closed",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "closed"
+      }
+    },
+    {
+      "name": "state-WEIRD-draft-false",
+      "note": "state is read without case; an unknown state is closed",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State WEIRD",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "WEIRD",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State WEIRD",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "closed"
+      }
+    },
+    {
+      "name": "state-empty-draft-false",
+      "note": "state is read without case; an unknown state is closed",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 50,
+          "title": "State empty",
+          "url": "https://github.com/acme/product/pull/50",
+          "state": "",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 50,
+        "title": "State empty",
+        "url": "https://github.com/acme/product/pull/50",
+        "state": "closed"
+      }
+    },
+    {
+      "name": "enterprise-host",
+      "note": "the repository is named by host, owner and name; a trailing .git is dropped",
+      "repositoryURL": "https://git.example.com/acme/product.git",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 60,
+          "title": "On the enterprise host",
+          "url": "https://git.example.com/acme/product/pull/60",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 60,
+        "title": "On the enterprise host",
+        "url": "https://git.example.com/acme/product/pull/60",
+        "state": "open"
+      }
+    },
+    {
+      "name": "same-owner-and-name-on-another-host",
+      "note": "a row on another host is not in this repository",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 60,
+          "title": "On the enterprise host",
+          "url": "https://git.example.com/acme/product/pull/60",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "repository-compares-case-insensitively",
+      "note": "owner and name in the URL are compared without case",
+      "repositoryURL": "https://github.com/ACME/Product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 61,
+          "title": "Mixed case repository",
+          "url": "https://github.com/acme/product/pull/61",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 61,
+        "title": "Mixed case repository",
+        "url": "https://github.com/acme/product/pull/61",
+        "state": "open"
+      }
+    },
+    {
+      "name": "repository-url-with-more-path",
+      "note": "only the first two path parts name the repository",
+      "repositoryURL": "https://github.com/acme/product/tree/feature/x",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 10,
+        "title": "Add the sheet",
+        "url": "https://github.com/acme/product/pull/10",
+        "state": "open"
+      }
+    },
+    {
+      "name": "row-without-a-readable-url-is-dropped",
+      "note": "a row whose URL is empty is skipped, the others stay",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 70,
+          "title": "No URL",
+          "url": "",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": {
+        "number": 10,
+        "title": "Add the sheet",
+        "url": "https://github.com/acme/product/pull/10",
+        "state": "open"
+      }
+    },
+    {
+      "name": "only-row-without-a-url",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 70,
+          "title": "No URL",
+          "url": "",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "output-is-not-json",
+      "note": "gh printed text",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": "gh: command failed",
+      "expect": null
+    },
+    {
+      "name": "output-is-empty-text",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": "",
+      "expect": null
+    },
+    {
+      "name": "output-is-an-object",
+      "note": "the output must be a list",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": {
+        "number": 10
+      },
+      "expect": null
+    },
+    {
+      "name": "one-row-missing-a-field-spoils-the-whole-output",
+      "note": "decoding is all or nothing",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        },
+        {
+          "number": 71,
+          "title": "Fine",
+          "url": "https://github.com/acme/product/pull/71",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "owner-without-a-login-spoils-the-whole-output",
+      "note": "a head owner object must carry a login",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 72,
+          "title": "Owner without login",
+          "url": "https://github.com/acme/product/pull/72",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {}
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "number-is-not-an-integer",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": "10",
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "draft-flag-is-missing",
+      "note": "isDraft is required",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "branch-is-blank",
+      "note": "no branch: gh is never asked",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "branch-is-only-spaces",
+      "repositoryURL": "https://github.com/acme/product",
+      "branch": "   ",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "repository-url-names-no-repository",
+      "note": "one path part is not a repository",
+      "repositoryURL": "https://github.com/acme",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "repository-url-has-no-host",
+      "repositoryURL": "file:///acme/product",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "repository-url-is-not-a-url",
+      "repositoryURL": "not a url",
+      "branch": "feature/x",
+      "artifactURLs": [],
+      "ghOutput": [
+        {
+          "number": 10,
+          "title": "Add the sheet",
+          "url": "https://github.com/acme/product/pull/10",
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feature/x",
+          "headRepositoryOwner": {
+            "login": "acme"
+          }
+        }
+      ],
+      "expect": null
+    }
+  ]
+}

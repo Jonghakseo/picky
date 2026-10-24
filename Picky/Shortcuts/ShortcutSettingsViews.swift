@@ -2,8 +2,7 @@
 //  ShortcutSettingsViews.swift
 //  Picky
 //
-//  Reusable bits that render the Shortcuts section inside the menu bar
-//  Settings panel: a small key-cap chip, a row that shows the current
+//  Reusable bits that render the Shortcuts card in Hub settings: a small key-cap chip, a row that shows the current
 //  shortcut + Change/Save/Cancel buttons, and an optional capture hint.
 //
 
@@ -71,42 +70,31 @@ struct ShortcutSettingsRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            Text(title)
-                .pickyFont(size: 11, weight: .semibold)
-                .foregroundColor(DS.Colors.textSecondary)
-                .textCase(.uppercase)
-                .tracking(0.4)
-            Text(subtitle)
-                .font(PickyHUDTypography.supporting)
-                .foregroundColor(DS.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: DS.Spacing.space2) {
-                keyCapsRow
-
-                Spacer(minLength: 8)
-
-                actionButtons
+        VStack(alignment: .leading, spacing: 0) {
+            PickyHubSettingsRow(
+                titleText: Text(verbatim: title),
+                detailText: Text(verbatim: subtitle),
+                controlMaxWidth: 420,
+                showsDivider: !showsStatusMessage
+            ) {
+                HStack(spacing: DS.Spacing.space2) {
+                    keyCapsRow
+                    actionButtons
+                }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                    .fill(DS.Colors.surface1.opacity(0.55))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                            .stroke(DS.Colors.borderSubtle.opacity(0.4), lineWidth: 0.5)
-                    )
-            )
-
-            if recorder.isCapturing, let message = recorder.statusMessage {
-                Text(message)
-                    .font(PickyHUDTypography.supporting)
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if showsStatusMessage, let message = recorder.statusMessage {
+                PickyHubSettingsRowContent {
+                    Text(message)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
+    }
+
+    private var showsStatusMessage: Bool {
+        recorder.isCapturing && recorder.statusMessage != nil
     }
 
     @ViewBuilder
@@ -153,36 +141,28 @@ struct ShortcutSettingsRow: View {
 
 // MARK: - Button style
 
+/// Matches `PickyHubButton` so Change, Cancel, and Save read like every other
+/// settings action. A SwiftUI button keeps the Escape shortcut on Cancel.
 struct ShortcutChipButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary }
     let kind: Kind
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .pickyFont(size: 11, weight: .semibold)
-            .foregroundColor(textColor(for: configuration))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
+            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+            .foregroundColor(kind == .primary ? PickyHubTheme.Colors.textOnAction : PickyHubTheme.Colors.textSecondary)
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
             .background(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                    .fill(backgroundColor(for: configuration))
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .fill(kind == .primary ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.canvas)
             )
-            .opacity(configuration.isPressed ? 0.85 : 1.0)
-    }
-
-    private func textColor(for configuration: Configuration) -> Color {
-        switch kind {
-        case .primary: return Color.white
-        case .secondary: return DS.Colors.textSecondary
-        }
-    }
-
-    private func backgroundColor(for configuration: Configuration) -> Color {
-        switch kind {
-        case .primary:
-            return DS.Colors.destructiveText.opacity(configuration.isPressed ? 0.85 : 1.0)
-        case .secondary:
-            return DS.Colors.borderSubtle.opacity(0.4)
-        }
+            .overlay(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .stroke(kind == .primary ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border, lineWidth: 1)
+            )
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : PickyHubTheme.Control.disabledOpacity)
+            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
     }
 }

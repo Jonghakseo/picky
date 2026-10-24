@@ -10,55 +10,52 @@ import SwiftUI
 struct PickyHubClassificationSettingsView: View {
     @ObservedObject var statisticsStore: PickyHubStatisticsStore
 
+    /// Rows only; the settings page places them in its data card.
     var body: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                    Text("hub.settings.classification.title")
-                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    Text("hub.settings.classification.detail")
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
-                }
-                Spacer(minLength: PickyHubTheme.Spacing.field)
+        VStack(alignment: .leading, spacing: 0) {
+            PickyHubSettingsRow(
+                title: "hub.settings.classification.title",
+                detail: "hub.settings.classification.summary",
+                showsDivider: false
+            ) {
                 if hasConfirmedSnapshot {
                     Toggle("hub.settings.classification.title", isOn: toggleBinding)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(PickyHubTheme.Colors.action)
-                    .disabled(!hasConfirmedSnapshot || statisticsStore.isUpdatingClassification || statisticsStore.isResetting)
-                    .accessibilityHint(Text("hub.settings.classification.accessibilityHint"))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .tint(PickyHubTheme.Colors.action)
+                        .disabled(statisticsStore.isUpdatingClassification || statisticsStore.isResetting)
+                        .accessibilityHint(Text("hub.settings.classification.accessibilityHint"))
                 } else {
-                    Text("hub.settings.classification.unknown")
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .pickyHubSelectableText()
+                    PickyHubSettingsStatusText(text: Text("hub.settings.classification.unknown"))
                 }
             }
 
-            Divider().overlay(PickyHubTheme.Colors.borderSoft)
-
-            Text("hub.settings.classification.disclosure")
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-
-            if statisticsStore.isUpdatingClassification {
-                PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.settings.classification.saving"))
+            if hasStatus {
+                PickyHubSettingsRowContent(showsDivider: false) {
+                    if statisticsStore.isUpdatingClassification {
+                        PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.settings.classification.saving"))
+                    }
+                    if case .failed(let error) = statisticsStore.state {
+                        PickyHubInlineStatus(tone: .error, message: error, actionTitle: "hub.common.retry", action: { statisticsStore.refresh() })
+                    } else if let error = statisticsStore.classificationUpdateError {
+                        PickyHubInlineStatus(tone: .error, message: error)
+                    }
+                }
             }
-            if case .failed(let error) = statisticsStore.state {
-                PickyHubInlineStatus(tone: .error, message: error, actionTitle: "hub.common.retry", action: { statisticsStore.refresh() })
-            } else if let error = statisticsStore.classificationUpdateError {
-                PickyHubInlineStatus(tone: .error, message: error)
-            }
+
+            PickyHubSettingsDetails(
+                title: Text("hub.settings.classification.disclosureTitle"),
+                details: ["hub.settings.classification.disclosure"],
+                showsDivider: true
+            )
         }
-        .padding(PickyHubTheme.Spacing.cardInset)
-        .pickyHubCard(radius: PickyHubTheme.Radius.card)
         .onAppear { statisticsStore.refreshIfNeeded() }
+    }
+
+    private var hasStatus: Bool {
+        if statisticsStore.isUpdatingClassification || statisticsStore.classificationUpdateError != nil { return true }
+        if case .failed = statisticsStore.state { return true }
+        return false
     }
 
     private var hasConfirmedSnapshot: Bool {

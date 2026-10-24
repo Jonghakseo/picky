@@ -28,10 +28,11 @@ enum PickyHubSettingsGroup: String, CaseIterable, Identifiable {
     static func hosting(_ route: CompanionPanelSettingsRoute) -> PickyHubSettingsGroup {
         switch route {
         case .index, .general: .general
-        case .oauth, .mainAgent, .builtinTools: .agents
-        case .voice, .shortcuts: .voice
-        case .overlayAndNotifications: .overlay
+        case .oauth, .mainAgent: .agents
+        case .voice, .shortcuts, .dispatch: .voice
+        case .overlayAndNotifications, .screenCapture: .overlay
         case .pickle: .workspace
+        case .builtinTools, .piRuntime: .advanced
         }
     }
 }
@@ -60,7 +61,8 @@ enum PickyHubSettingsLeaf: Equatable {
         switch self {
         case .cursorBubbles: .overlay
         case .notifications: .privacy
-        case .builtinTools, .mainAgentName: .agents
+        case .mainAgentName: .agents
+        case .builtinTools: .advanced
         }
     }
 
@@ -75,14 +77,14 @@ enum PickyHubSettingsLeaf: Equatable {
 
     var disclosure: PickyHubSettingsDisclosureTarget? {
         switch self {
-        case .builtinTools: .agentTools
+        case .builtinTools: .builtinTools
         case .cursorBubbles, .notifications, .mainAgentName: nil
         }
     }
 }
 
 enum PickyHubSettingsDisclosureTarget: Hashable {
-    case agentTools
+    case builtinTools
 }
 
 /// A one-shot request carries a fresh ID so repeated links to the same leaf

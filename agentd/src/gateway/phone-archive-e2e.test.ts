@@ -50,6 +50,8 @@ async function start(): Promise<Setup> {
     daemon: () => phoneLink,
     resolveUploads: async () => [],
     waitForSession: async () => true,
+    sessionFolder: () => undefined,
+    queryRepository: async () => { throw new Error("this test asks no repository question"); },
     audit: { record: () => {} } as unknown as AuditLog,
     onMainSend: () => {},
     onMainSettled: () => {},

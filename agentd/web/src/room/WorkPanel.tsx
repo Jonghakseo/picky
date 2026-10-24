@@ -42,7 +42,7 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
   const dialog = useDialog<HTMLDivElement>({ onDismiss });
 
   // Refreshed when the Pickle changes state, which is when its work lands.
-  // A daemon too old to answer leaves the summary empty; the folder row still shows.
+  // A failed question leaves the summary empty; the folder row still shows.
   const sessionStatus = session?.status;
   useEffect(() => {
     let cancelled = false;

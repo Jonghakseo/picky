@@ -13,6 +13,7 @@ import { LocalOpenTokens } from "./local-open.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
+import { queryRepository, RepositoryClientError } from "./repository-client.js";
 import { PushService } from "./push/push-service.js";
 import { PushThrottle, badgeCount, diffRoomPushEvents, isWithinMainReplyWindow, roomPushState, shouldNotifyDevice, type RoomPushState } from "./push/triggers.js";
 import { UploadStore } from "./uploads.js";
@@ -26,6 +27,7 @@ import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { PickyAgentSession, PickySessionProjectionMutation } from "../protocol.js";
 import type { RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
+import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { CommandContext } from "./command-executor.js";
 import type { FileReferenceSource } from "./file-references.js";
 import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
@@ -352,6 +354,15 @@ export class GatewayCore {
       resolveUploads: (uploadIds: readonly string[]) => this.uploads.resolveAll(uploadIds),
       waitForSession: (sessionId: string, timeoutMs: number) => this.waitForSession(sessionId, timeoutMs),
       pickleArchivedState: (sessionId: string) => pickleArchivedState(sessionId, this.daemons.projection(sessionId), this.hub.overlay),
+      sessionFolder: (sessionId: string) => {
+        const session = this.daemons.projection(sessionId);
+        return session ? { ...(session.cwd ? { cwd: session.cwd } : {}) } : undefined;
+      },
+      queryRepository: (cwd: string, query: RepositoryQuery) => {
+        const host = this.daemons.host();
+        if (!host) return Promise.reject(new RepositoryClientError("macOffline", "Picky on the Mac is not reachable right now."));
+        return queryRepository(host, cwd, query);
+      },
       audit: this.audit,
       onMainSend: (deviceId: string) => {
         this.lastMainSendAt.set(deviceId, Date.now());

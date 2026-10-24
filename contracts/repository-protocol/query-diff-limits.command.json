@@ -1,0 +1,20 @@
+{
+  "id": "repo-cmd-015",
+  "protocolVersion": "2026-08-25",
+  "type": "queryRepository",
+  "cwd": "/Users/example/work",
+  "query": {
+    "kind": "diff",
+    "scope": {
+      "kind": "uncommitted"
+    },
+    "repository": {
+      "isGitRepository": true
+    },
+    "limits": {
+      "maxFileBytes": 204800,
+      "maxTotalBytes": 2097152,
+      "maxFiles": 200
+    }
+  }
+}

@@ -56,7 +56,7 @@ async function answer(git: GitContext, cwd: string, query: RepositoryQuery): Pro
   const repository = await namedRepository(cwd, query.repository);
   switch (query.kind) {
     case "diff":
-      return loadDiff(git, repository, query.scope);
+      return loadDiff(git, repository, query.scope, query.limits);
     case "commits":
       return listCommits(git, repository, query.branch);
     case "commitHashes":

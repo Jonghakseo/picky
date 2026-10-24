@@ -34,11 +34,19 @@ nonisolated struct PickyRepositoryFacts: Codable, Hashable, Sendable {
     let baseCommit: String?
 }
 
+/// What a client that takes only a small answer (the phone) asks a `diff` for: see `applyDiffLimits` in the Host. The Mac asks for
+/// whole diffs and sends none; the type exists so the fixture in contracts/repository-protocol decodes.
+nonisolated struct PickyRepositoryDiffLimits: Codable, Hashable, Sendable {
+    let maxFileBytes: Int
+    let maxTotalBytes: Int
+    let maxFiles: Int
+}
+
 /// The question a `queryRepository` command asks. Encodes to the `query` object of the wire command.
 nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
     case summary
     case probe
-    case diff(PickyRepositoryDiffScope, repository: PickyRepositoryFacts)
+    case diff(PickyRepositoryDiffScope, repository: PickyRepositoryFacts, limits: PickyRepositoryDiffLimits? = nil)
     /// `branch` is a local branch name; nil is `HEAD`.
     case commits(branch: String?, repository: PickyRepositoryFacts)
     case commitHashes(branch: String?, repository: PickyRepositoryFacts)
@@ -67,7 +75,7 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, scope, branch, revision, path, repository, repositoryURL, artifactURLs }
+    private enum CodingKeys: String, CodingKey { case kind, scope, branch, revision, path, repository, repositoryURL, artifactURLs, limits }
     private enum RevisionKeys: String, CodingKey { case kind, hash }
 
     func encode(to encoder: Encoder) throws {
@@ -76,9 +84,10 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
         switch self {
         case .summary, .probe: break
         case .branches(let repository), .workingTreeSummary(let repository): try container.encode(repository, forKey: .repository)
-        case .diff(let scope, let repository):
+        case .diff(let scope, let repository, let limits):
             try container.encode(scope, forKey: .scope)
             try container.encode(repository, forKey: .repository)
+            try container.encodeIfPresent(limits, forKey: .limits)
         case .commits(let branch, let repository), .commitHashes(let branch, let repository):
             try container.encodeIfPresent(branch, forKey: .branch)
             try container.encode(repository, forKey: .repository)
@@ -114,7 +123,12 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
         switch kind {
         case "summary": self = .summary
         case "probe": self = .probe
-        case "diff": self = .diff(try container.decode(PickyRepositoryDiffScope.self, forKey: .scope), repository: try repository())
+        case "diff":
+            self = .diff(
+                try container.decode(PickyRepositoryDiffScope.self, forKey: .scope),
+                repository: try repository(),
+                limits: try container.decodeIfPresent(PickyRepositoryDiffLimits.self, forKey: .limits)
+            )
         case "commits": self = .commits(branch: try container.decodeIfPresent(String.self, forKey: .branch), repository: try repository())
         case "commitHashes": self = .commitHashes(branch: try container.decodeIfPresent(String.self, forKey: .branch), repository: try repository())
         case "branches": self = .branches(repository: try repository())

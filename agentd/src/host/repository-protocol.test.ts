@@ -100,6 +100,16 @@ describe("a repository query that is not valid", () => {
     }
   });
 
+  it("takes diff limits only as three positive whole numbers", () => {
+    const ask = (limits: unknown) => ({ query: { kind: "diff", scope: { kind: "uncommitted" }, repository: { isGitRepository: true }, limits } });
+    const limits = { maxFileBytes: 204_800, maxTotalBytes: 2_097_152, maxFiles: 200 };
+    expect(refused(ask(limits))).toBe(false);
+    expect(refused(ask(undefined))).toBe(false);
+    for (const broken of [{}, { maxFileBytes: 1, maxTotalBytes: 1 }, { ...limits, maxFiles: 0 }, { ...limits, maxFileBytes: -1 }, { ...limits, maxTotalBytes: 1.5 }, { ...limits, maxFiles: "200" }, null]) {
+      expect(refused(ask(broken)), JSON.stringify(broken)).toBe(true);
+    }
+  });
+
   it("is refused for a cancel without the id of the query", () => {
     expect(RepositoryCommandSchema.safeParse({ id: "c", protocolVersion: "2026-08-25", type: "cancelRepositoryQuery" }).success).toBe(false);
   });

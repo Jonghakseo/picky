@@ -1,0 +1,318 @@
+{
+  "description": "A client that takes a small answer (the phone) sends limits with a diff query: a file over maxFileBytes keeps its first whole lines and is marked isTruncated, with its real additions and deletions. Limits large enough for the answer change nothing.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "base.txt",
+      "text": "base\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "write",
+      "path": "big.txt",
+      "text": "row-01\nrow-02\nrow-03\nrow-04\nrow-05\nrow-06\nrow-07\nrow-08\nrow-09\nrow-10\n"
+    },
+    {
+      "op": "write",
+      "path": "small.txt",
+      "text": "s1\ns2\n"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 10,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,10 @@",
+                "lines": [
+                  "+row-01",
+                  "+row-02",
+                  "+row-03",
+                  "+row-04",
+                  "+row-05",
+                  "+row-06",
+                  "+row-07",
+                  "+row-08",
+                  "+row-09",
+                  "+row-10"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "big.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+s1",
+                  "+s2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "small.txt",
+            "status": "added"
+          }
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 60,
+          "maxTotalBytes": 1000000,
+          "maxFiles": 100
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 10,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,10 @@",
+                "lines": [
+                  "+row-01",
+                  "+row-02",
+                  "+row-03",
+                  "+row-04",
+                  "+row-05"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": true,
+            "isUnreadable": false,
+            "path": "big.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+s1",
+                  "+s2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "small.txt",
+            "status": "added"
+          }
+        ]
+      },
+      "note": "Header 17 bytes plus five lines of 8 fit in 60; the sixth line would make 65."
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 17,
+          "maxTotalBytes": 1000000,
+          "maxFiles": 100
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 10,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,10 @@",
+                "lines": [],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": true,
+            "isUnreadable": false,
+            "path": "big.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": true,
+            "isUnreadable": false,
+            "path": "small.txt",
+            "status": "added"
+          }
+        ]
+      },
+      "note": "The hunk headers are 17 and 16 bytes: both fit, no line does (small.txt is 24 bytes in all, so it is cut too)."
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 16,
+          "maxTotalBytes": 1000000,
+          "maxFiles": 100
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 10,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": true,
+            "isUnreadable": false,
+            "path": "big.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": true,
+            "isUnreadable": false,
+            "path": "small.txt",
+            "status": "added"
+          }
+        ]
+      },
+      "note": "A header that does not fit (17 over 16) takes its hunk with it; additions still count the whole file."
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        },
+        "limits": {
+          "maxFileBytes": 1000000,
+          "maxTotalBytes": 1000000,
+          "maxFiles": 100
+        }
+      },
+      "expect": {
+        "kind": "diff",
+        "oldSideCommit": "$base",
+        "files": [
+          {
+            "additions": 10,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,10 @@",
+                "lines": [
+                  "+row-01",
+                  "+row-02",
+                  "+row-03",
+                  "+row-04",
+                  "+row-05",
+                  "+row-06",
+                  "+row-07",
+                  "+row-08",
+                  "+row-09",
+                  "+row-10"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "big.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+s1",
+                  "+s2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "small.txt",
+            "status": "added"
+          }
+        ]
+      }
+    }
+  ]
+}

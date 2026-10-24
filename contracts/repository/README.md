@@ -107,7 +107,7 @@ relative to its root, `/`-separated and unquoted. Commit-list order and branch o
 |---|---|
 | `{ "kind": "summary" }` | `repositoryName`, `branchName`, `hasUncommittedChanges`, `insertions`, `deletions`, `aheadCount`, `behindCount`, `branchDiff?: { insertions, deletions }`, `remoteWebURL?`, `branchWebURL?` (`PickyGitRepositoryStatus`). A folder that is not a repository answers `notGitRepository` |
 | `{ "kind": "probe" }` | `root` (the Git top level, or the folder itself outside a repository), `isGitRepository`, `branchName?`, `baseRef?` (`origin/HEAD` shown as the branch it points at), `baseCommit?` (`PickyReviewRepository`) |
-| `{ "kind": "diff", "scope": S }` | `oldSideCommit`, `files: RepositoryFileDiff[]` (below). `S` is `{kind: "uncommitted"}`, `{kind: "branch"}`, `{kind: "commit", hash}` or `{kind: "range", from, to?}` (no `to`: through the working tree) |
+| `{ "kind": "diff", "scope": S, "limits"?: L }` | `oldSideCommit`, `files: RepositoryFileDiff[]` (below), `filesTruncated?: true` (only when `limits` left files out). `S` is `{kind: "uncommitted"}`, `{kind: "branch"}`, `{kind: "commit", hash}` or `{kind: "range", from, to?}` (no `to`: through the working tree). `L` is below |
 | `{ "kind": "commits", "branch"? }` | `commits: [{ hash, shortHash, subject, author, date, isInBase, filesChanged, additions, deletions }]`, newest first, first parents only, at most 100 (`branch` is a local branch name) |
 | `{ "kind": "commitHashes", "branch"? }` | `hashes: string[]`, the hashes of `commits` |
 | `{ "kind": "branches" }` | `branches: [{ name, tipCommit, committerDate, worktreePath? }]`, newest commit first. Outside a repository: an empty list, not an error |
@@ -202,6 +202,24 @@ the TypeScript answer in a unit test); each is a decision of plan 7.2 or of the 
 - On macOS the walk of a folder that is not a repository skips what Swift's enumerator skips (hidden flag, packages), by
   asking `/usr/bin/find`; a listing cut at 50,000 files keeps the first 50,000 paths in byte order, where Swift kept the
   first it met.
+
+## Limits for small clients
+
+The Mac reads whole diffs and sends no `limits`. A client that can only take a small answer, the phone, sends
+`limits: { maxFileBytes, maxTotalBytes, maxFiles }` (positive integers; the phone's numbers are 204800, 2097152 and
+200) with a `diff` query. The service still gathers the whole answer (the 64 MiB cap below applies to that) and then
+trims it, in file order:
+
+- A file's size is its hunk text: every hunk header and every line, with its marker, counts its UTF-8 bytes plus one
+  for the newline. A file over `maxFileBytes` keeps its first whole lines up to the limit and is marked `isTruncated`.
+  A header that does not fit takes its hunk with it. `additions` and `deletions` still describe the whole change.
+- Files are added while fewer than `maxFiles` are in and the running total of the kept files' sizes has not passed
+  `maxTotalBytes`. The file that carries the total past it is kept, so the answer can be up to one file over. When a
+  file is left out the document says `filesTruncated: true`; the field is absent otherwise, also when the count or the
+  total was only reached.
+
+`diff-limits-file` and `diff-limits-total-and-count` record these answers. They are the one place the app's
+conversion tests skip: a step whose query carries `limits` is the phone's question, not the window's.
 
 ## Answer size and who may choose `cwd`
 

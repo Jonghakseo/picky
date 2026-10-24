@@ -4,6 +4,7 @@
 // of one query and returns the README's answer document.
 
 import path from "node:path";
+import { applyDiffLimits, type RepositoryDiffLimits } from "../../domain/repository/diff-limits.js";
 import { decodeUtf8Lossy, isBinaryContent, splitTextLines } from "../../domain/repository/file-content.js";
 import {
   COMMIT_LOG_FORMAT,
@@ -129,7 +130,12 @@ async function displayRef(git: GitContext, ref: string, cwd: string): Promise<st
 
 // MARK: - Diff
 
-export async function loadDiff(git: GitContext, repository: ReviewRepository, scope: RepositoryDiffScope): Promise<RepositoryDiffDocument> {
+export async function loadDiff(
+  git: GitContext,
+  repository: ReviewRepository,
+  scope: RepositoryDiffScope,
+  limits?: RepositoryDiffLimits,
+): Promise<RepositoryDiffDocument> {
   if (!repository.isGitRepository) throw new RepositoryQueryError("notGitRepository");
   const root = repository.root;
   // `target` undefined compares against the working tree.
@@ -170,7 +176,9 @@ export async function loadDiff(git: GitContext, repository: ReviewRepository, sc
     files.push(...(await mapConcurrently(extra, FILE_READ_CONCURRENCY, (candidate) => untrackedFileDiff(git, root, candidate))));
   }
   // `base` is a resolved hash, so comments on removed lines keep naming the commit they were written against.
-  return { kind: "diff", oldSideCommit: base, files };
+  if (limits === undefined) return { kind: "diff", oldSideCommit: base, files };
+  const limited = applyDiffLimits(files, limits);
+  return { kind: "diff", oldSideCommit: base, files: limited.files, ...(limited.filesTruncated ? { filesTruncated: true } : {}) };
 }
 
 /** A commit that left the repository must fail, not read as a root commit against the empty tree. */

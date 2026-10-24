@@ -2,6 +2,7 @@
 // (contracts/repository/README.md, docs/multi-platform-plan.md section 7). Plain data only: this
 // module is loaded inside a worker thread later, so it imports no Host routing, relay, or server code.
 
+import type { RepositoryDiffLimits } from "../../domain/repository/diff-limits.js";
 import type { RepositoryBranch, RepositoryCommit } from "../../domain/repository/git-output.js";
 import type { PullRequest } from "../../domain/repository/pull-request.js";
 import type { RepositoryDiffDocument } from "../../domain/repository/unified-diff.js";
@@ -38,7 +39,8 @@ export interface RepositoryFacts {
 export type RepositoryQuery =
   | { kind: "summary" }
   | { kind: "probe" }
-  | { kind: "diff"; scope: RepositoryDiffScope; repository: RepositoryFacts }
+  /** `limits` is for a client that takes only a small answer (the phone); the Mac sends none and gets the whole diff. */
+  | { kind: "diff"; scope: RepositoryDiffScope; repository: RepositoryFacts; limits?: RepositoryDiffLimits }
   | { kind: "commits"; branch?: string; repository: RepositoryFacts }
   | { kind: "commitHashes"; branch?: string; repository: RepositoryFacts }
   | { kind: "branches"; repository: RepositoryFacts }

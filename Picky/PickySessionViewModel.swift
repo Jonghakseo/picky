@@ -424,8 +424,10 @@ final class PickySessionListViewModel: ObservableObject {
         _ = try await client.submit(PickyAgentSubmission(transcript: transcript, context: context))
     }
 
+    /// `onNamed` runs before the command is sent, with the id the new Pickle will have: the Pickle can appear in the dock
+    /// (its first frame) before its runtime is ready and this call returns.
     @discardableResult
-    func createEmptyPickleSession(cwd: String, dockGroupID: String? = nil) async throws -> String {
+    func createEmptyPickleSession(cwd: String, dockGroupID: String? = nil, onNamed: @MainActor (String) -> Void = { _ in }) async throws -> String {
         let trimmedCwd = cwd.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = PickyContextPacket(
             id: "context-\(UUID().uuidString)",
@@ -443,6 +445,7 @@ final class PickySessionListViewModel: ObservableObject {
         pickySessionLog("create empty Pickle session context=\(context.id) cwd=\(context.cwd ?? "none")")
         do {
             let sessionID = manualPickleSessionIdFactory()
+            onNamed(sessionID)
             // The command names the Pickle it creates. The Host starts that Pickle's daemon, holds the command until it is
             // ready, and delivers it there, so nothing is spawned here; a failed start comes back as the command's error.
             let command = PickyCommandEnvelope(

@@ -737,18 +737,27 @@ struct PickyHUDView: View {
 
     private func startEmptyPickle(cwd: String, targetGroupID: String?) {
         Task {
+            var namedSessionID: String?
             do {
                 // The Host places the Pickle in the group before it exists, so it is drawn there from its first frame. A group
                 // the user removed while the folder picker was open is not offered.
                 let groupID = await MainActor.run {
                     PickyHUDWorkingFolderTargetPolicy.resolvedGroupID(targetGroupID, in: dockState.snapshot.dockLayout)
                 }
-                let sessionID = try await viewModel.createEmptyPickleSession(cwd: cwd, dockGroupID: groupID)
-                await MainActor.run { requestManualAutoOpen(sessionID: sessionID) }
+                // Open the card when the Pickle first appears in the dock, not when creation returns: the runtime keeps starting
+                // for about a second after that, and a message sent meanwhile waits for it in the daemon.
+                _ = try await viewModel.createEmptyPickleSession(cwd: cwd, dockGroupID: groupID, onNamed: { sessionID in
+                    namedSessionID = sessionID
+                    requestManualAutoOpen(sessionID: sessionID)
+                })
             } catch {
-                // Keep the currently-open card untouched when creation fails. Report here,
+                // A Pickle that never appeared opens nothing, and the currently-open card stays. Report here,
                 // not in the view model: Hub Quick Start and remote callers show their own errors.
-                await MainActor.run { viewModel.reportActionFailure(.createPickle, error: error) }
+                let failedSessionID = namedSessionID
+                await MainActor.run {
+                    if let failedSessionID, pendingManualAutoOpenSessionID == failedSessionID { pendingManualAutoOpenSessionID = nil }
+                    viewModel.reportActionFailure(.createPickle, error: error)
+                }
             }
         }
     }

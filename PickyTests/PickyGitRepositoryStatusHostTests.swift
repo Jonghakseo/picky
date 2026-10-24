@@ -3,8 +3,8 @@
 //  PickyTests
 //
 //  The HUD chip and its push and pull buttons ask the Host (docs/multi-platform-plan.md, section 7, step 3a-4).
-//  What the user sees must not change: every summary the Host can answer (30 recorded from today's Swift git
-//  code) reads into the same chip, a Host that does not answer never blanks a chip, and a push or pull whose
+//  What the user sees must not change: every summary the Host can answer (30 recorded from the Swift git
+//  code the app had until step 3a-3c) reads into the same chip, a Host that does not answer never blanks a chip, and a push or pull whose
 //  end the app cannot know is never reported as a failure.
 //
 

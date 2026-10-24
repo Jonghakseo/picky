@@ -424,7 +424,7 @@ nonisolated struct PickyReviewChangeMarks: Equatable, Sendable {
             var pendingRemovals = 0
             var addedRun: [Int] = []
             // A removal-only hunk names the line before the change as its start.
-            let ranges = PickyUnifiedDiffParser.hunkRanges(in: hunk.header)
+            let ranges = hunk.ranges
             var nextNewLine = ranges.newCount == 0 ? ranges.newStart + 1 : ranges.newStart
 
             func flush(at position: Int) {
@@ -512,7 +512,7 @@ nonisolated enum PickyReviewDeliveryPolicy {
 /// What the Changes viewer says about a file whose lines are cut off.
 enum PickyReviewTruncatedNotice {
     static func message() -> String {
-        L10n.t("hud.review.file.truncated", ByteCountFormatter.string(fromByteCount: Int64(PickyReviewGitService.maxUntrackedFileBytes), countStyle: .file))
+        L10n.t("hud.review.file.truncated", ByteCountFormatter.string(fromByteCount: Int64(PickyReviewLimits.maxUntrackedFileBytes), countStyle: .file))
     }
 }
 

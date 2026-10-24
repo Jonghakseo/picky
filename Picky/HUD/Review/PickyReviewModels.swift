@@ -147,6 +147,22 @@ nonisolated struct PickyReviewHunk: Equatable, Sendable {
     /// reuse work done for it (syntax colors).
     let contentID: Int
 
+    /// The numbers in the `@@ -a[,b] +c[,d] @@` header; an omitted count means one line. When a side has no lines, its
+    /// start is the line just before the change.
+    var ranges: (oldStart: Int, oldCount: Int, newStart: Int, newCount: Int) {
+        let parts = header.split(separator: " ")
+        func parse(_ part: Substring?) -> (Int, Int) {
+            guard let part else { return (0, 0) }
+            let fields = part.dropFirst().split(separator: ",", omittingEmptySubsequences: false)
+            let start = Int(fields.first ?? "") ?? 0
+            let count = fields.count > 1 ? Int(fields[1]) ?? 0 : 1
+            return (start, count)
+        }
+        let old = parse(parts.first { $0.hasPrefix("-") })
+        let new = parse(parts.first { $0.hasPrefix("+") })
+        return (old.0, old.1, new.0, new.1)
+    }
+
     init(header: String, lines: [PickyReviewDiffLine]) {
         self.header = header
         self.lines = lines
@@ -273,7 +289,10 @@ nonisolated struct PickyReviewDiff: Equatable, Sendable {
     /// old side has no files (before the first commit, or a root commit).
     let oldSideCommit: String
 
-    init(scope: PickyReviewScope, files: [PickyReviewFileDiff], oldSideCommit: String = PickyReviewGitService.emptyTreeHash) {
+    /// Git's well-known empty tree, the old side before the first commit (`EMPTY_TREE_HASH` in the Host).
+    static let emptyTreeHash = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+    init(scope: PickyReviewScope, files: [PickyReviewFileDiff], oldSideCommit: String = PickyReviewDiff.emptyTreeHash) {
         self.scope = scope
         // Every load, including automatic-entry caches and change checks, shares the sidebar order.
         // The sidebar and the stream identify a file by path, so a path appears once.

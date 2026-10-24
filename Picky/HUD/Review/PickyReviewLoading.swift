@@ -3,12 +3,21 @@
 //  Picky
 //
 //  The reads behind the review window (repository, diffs, commits,
-//  branches, files) and the live loader that runs them on a background
-//  queue through `PickyReviewGitService`. The window itself reads through
-//  `PickyReviewHostLoader`, which asks the Host.
+//  branches, files). The Host answers them (`PickyReviewHostLoader`); the app
+//  runs no git of its own (step 3a-3c of docs/multi-platform-plan.md).
 //
 
 import Foundation
+
+nonisolated enum PickyReviewLoadError: Error, Equatable, Sendable {
+    case notGitRepository
+    case noBranchBase
+    case gitFailed(String)
+    /// The Host's answer would pass its size limit (`resultTooLarge`).
+    case resultTooLarge
+    /// The Host did not answer: the connection dropped, the time limit passed, or it refused the command.
+    case hostUnavailable
+}
 
 /// Blocking reads behind the review window, injectable for tests.
 protocol PickyReviewLoading: Sendable {
@@ -55,78 +64,23 @@ extension PickyReviewLoading {
     func releaseRememberedAnswers() {}
 }
 
-/// Runs git in the app. Kept only for the field comparison with `PickyReviewHostLoader`; step 3a-3c deletes it.
-nonisolated struct PickyReviewLiveLoader: PickyReviewLoading {
-    /// Separate from the HUD probe and push/pull queues so a large review load
-    /// never delays chip refreshes or a command the user just clicked.
-    private static let queue: OperationQueue = {
-        let queue = OperationQueue()
-        queue.name = "com.jonghakseo.picky.review-git"
-        queue.qualityOfService = .userInitiated
-        queue.maxConcurrentOperationCount = 2
-        return queue
-    }()
 
-    private func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
-        await withCheckedContinuation { continuation in
-            Self.queue.addOperation { continuation.resume(returning: work()) }
-        }
-    }
-
-    func probe(cwd: String) async -> PickyReviewRepository? {
-        await perform { PickyReviewGitService.probe(cwd: cwd) }
-    }
+/// Answers for a window opened before the app has a connection to the Host (tests, previews): nothing can be read, and the
+/// window says so instead of showing an empty folder.
+nonisolated struct PickyReviewUnavailableLoader: PickyReviewLoading {
+    func probe(cwd: String) async throws -> PickyReviewRepository? { throw PickyReviewLoadError.hostUnavailable }
 
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
-        let result: Result<PickyReviewDiff, PickyReviewLoadError> = await perform {
-            do { return .success(try PickyReviewGitService.loadDiff(repository: repository, scope: scope)) } catch let error as PickyReviewLoadError {
-                return .failure(error)
-            } catch {
-                return .failure(.gitFailed(error.localizedDescription))
-            }
-        }
-        return try result.get()
+        throw PickyReviewLoadError.hostUnavailable
     }
 
-    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] {
-        try await listCommits(repository: repository, branch: nil)
-    }
-
-    func listCommits(repository: PickyReviewRepository, branch: String?) async throws -> [PickyReviewCommit] {
-        let result: Result<[PickyReviewCommit], PickyReviewLoadError> = await perform {
-            do { return .success(try PickyReviewGitService.listCommits(repository: repository, branch: branch)) } catch let error as PickyReviewLoadError {
-                return .failure(error)
-            } catch {
-                return .failure(.gitFailed(error.localizedDescription))
-            }
-        }
-        return try result.get()
-    }
-
-    func listCommitHashes(repository: PickyReviewRepository, branch: String?) async throws -> [String] {
-        let result: Result<[String], PickyReviewLoadError> = await perform {
-            do { return .success(try PickyReviewGitService.listCommitHashes(repository: repository, branch: branch)) } catch let error as PickyReviewLoadError {
-                return .failure(error)
-            } catch {
-                return .failure(.gitFailed(error.localizedDescription))
-            }
-        }
-        return try result.get()
-    }
-
-    func listBranches(repository: PickyReviewRepository) async -> [PickyReviewBranch] {
-        await perform { PickyReviewGitService.listBranches(repository: repository) }
-    }
-
-    func workingTreeSummary(repository: PickyReviewRepository) async -> PickyReviewWorkingTreeSummary? {
-        await perform { PickyReviewGitService.workingTreeSummary(repository: repository) }
-    }
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { throw PickyReviewLoadError.hostUnavailable }
 
     func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
-        await perform { PickyReviewGitService.listFiles(repository: repository, revision: revision) }
+        PickyReviewFileListing(paths: [], isTruncated: false)
     }
 
     func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
-        await perform { PickyReviewGitService.readFile(repository: repository, path: path, revision: revision) }
+        .unreadable
     }
 }

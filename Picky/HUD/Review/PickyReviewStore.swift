@@ -2,8 +2,8 @@
 //  PickyReviewStore.swift
 //  Picky
 //
-//  State for one Pickle's review window. Git and file reads run on a
-//  background queue; this store only publishes their results, the user's
+//  State for one Pickle's review window. Git and file reads are answered by
+//  the Host; this store only publishes their results, the user's
 //  view state, and the review comments shared by the diff and file viewers.
 //
 
@@ -283,7 +283,7 @@ final class PickyReviewStore: ObservableObject {
 
     init(
         context: PickyReviewSessionContext,
-        loader: PickyReviewLoading = PickyReviewLiveLoader(),
+        loader: PickyReviewLoading = PickyReviewUnavailableLoader(),
         layoutPreference: PickyReviewLayoutPreference = .inMemory,
         draftPersistence: PickyReviewDraftPersistence = .inMemory,
         branchPins: PickyReviewBranchPinPersistence = .inMemory

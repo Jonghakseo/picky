@@ -178,7 +178,7 @@ struct PickyReviewSidebar: View {
                         }
                         if store.mode == .files, store.listing.value?.isTruncated == true {
                             PickyReviewSidebarPinned(scroll: treeScroll, viewport: viewport, alignment: .leading) {
-                                Text(L10n.t("hud.review.sidebar.truncated", Int64(PickyReviewGitService.maxListedFiles)))
+                                Text(L10n.t("hud.review.sidebar.truncated", Int64(PickyReviewLimits.maxListedFiles)))
                                     .font(PickyHUDTypography.meta)
                                     .foregroundColor(DS.Colors.textTertiary)
                                     .padding(.top, DS.Spacing.space2)

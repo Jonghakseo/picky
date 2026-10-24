@@ -67,7 +67,7 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
 
     /// One loader per store: it remembers the fingerprints of what that window shows.
     private func makeLoader() -> PickyReviewLoading {
-        guard let repositoryQueries else { return PickyReviewLiveLoader() }
+        guard let repositoryQueries else { return PickyReviewUnavailableLoader() }
         return PickyReviewHostLoader(queries: repositoryQueries, log: { message in Task { @MainActor in pickySessionLog(message) } })
     }
 

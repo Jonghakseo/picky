@@ -2015,6 +2015,59 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  it("runs a device control request through the app that holds the deviceControl capability", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-device", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));
+    await waitForRegisteredCapability("deviceControl");
+    const cli = await connectWithHello();
+
+    cli.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-device-status", type: "getDeviceControlStatus" }));
+    await expect(waitForEvent(cli.ws, "deviceControlStatus")).resolves.toMatchObject({ commandId: "cmd-device-status", appConnected: true });
+
+    cli.ws.send(JSON.stringify({
+      protocolVersion: PROTOCOL_VERSION,
+      id: "cmd-device-run",
+      type: "runDeviceControl",
+      request: { steps: [{ op: "snapshot", app: "com.apple.TextEdit" }], caller: { surface: "tool", origin: "desktop", label: "forged" } },
+    }));
+    const request = await waitForEvent(app.ws, "deviceControlRequested");
+    if (request.type !== "deviceControlRequested") throw new Error("expected device control request");
+    expect(request.request).toEqual({
+      version: 1,
+      caller: { surface: "cli", origin: "external", label: "Pi 터미널" },
+      steps: [{ op: "snapshot", app: "com.apple.TextEdit" }],
+      limits: { maxDurationMs: 60_000 },
+    });
+
+    const result = { status: "completed", steps: [{ index: 0, op: "snapshot", dispatched: false, effect: "observed", retrySafe: true, elapsedMs: 3, snapshot: "w1:s00000001:1 window" }] };
+    app.ws.send(JSON.stringify({ id: "cmd-device-complete", protocolVersion: PROTOCOL_VERSION, type: "completeDeviceControl", requestId: request.requestId, result }));
+    await expect(waitForEvent(cli.ws, "deviceControlResult")).resolves.toMatchObject({ commandId: "cmd-device-run", result });
+    app.ws.close();
+    cli.ws.close();
+  });
+
+  it("answers a device control run with a refused result when no app is connected", async () => {
+    const { ws } = await connectWithHello();
+
+    ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-device-none", type: "getDeviceControlStatus" }));
+    await expect(waitForEvent(ws, "deviceControlStatus")).resolves.toMatchObject({ appConnected: false });
+    ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-device-run-none", type: "runDeviceControl", request: { steps: [{ op: "confirm", label: "Go" }] } }));
+    await expect(waitForEvent(ws, "deviceControlResult")).resolves.toMatchObject({
+      commandId: "cmd-device-run-none",
+      result: { status: "refused", steps: [{ next: "app_unavailable" }] },
+    });
+    ws.close();
+  });
+
+  it("refuses a device control run whose steps break the contract before it reaches any app", async () => {
+    const { ws } = await connectWithHello();
+
+    ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-device-bad", type: "runDeviceControl", request: { steps: [{ op: "click", target: { ref: "e4" } }] } }));
+
+    await expect(waitForEvent(ws, "error")).resolves.toMatchObject({ commandId: "cmd-device-bad" });
+    ws.close();
+  });
+
   it("rejects settings commands when no settings-capable app is connected", async () => {
     const { ws } = await connectWithHello();
     ws.send(JSON.stringify({ id: "cmd-settings-unavailable", protocolVersion: PROTOCOL_VERSION, type: "listPickySettings" }));

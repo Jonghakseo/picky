@@ -1,0 +1,100 @@
+import type { WebSocket } from "ws";
+import { describe, expect, it } from "vitest";
+import type { PickyCliCallerContext } from "../../domain/picky-cli-context.js";
+import { PROTOCOL_VERSION } from "../../protocol-base.js";
+import { CommandEnvelopeSchema } from "../../protocol.js";
+import type { EventPayload } from "../slice-contract.js";
+import { deviceControlCommandHandlers } from "./handlers.js";
+import type { DeviceControlRequest, DeviceControlRunResult } from "./schema.js";
+
+const socket = {} as WebSocket;
+const callerContext: PickyCliCallerContext = { bindingId: "binding-1", sessionId: "pickle-1", piSessionId: "pi-1", generation: 0 };
+const steps = [{ op: "snapshot", app: "com.apple.TextEdit" }];
+const done: DeviceControlRunResult = { status: "completed", steps: [{ index: 0, op: "snapshot", dispatched: false, effect: "observed", retrySafe: true, elapsedMs: 1 }] };
+
+function parse(command: Record<string, unknown>) {
+  const parsed = CommandEnvelopeSchema.parse({ protocolVersion: PROTOCOL_VERSION, id: "cmd-1", ...command });
+  if (parsed.type !== "runDeviceControl") throw new Error("Expected runDeviceControl");
+  return parsed;
+}
+
+function harness(options: { validate?: (context: PickyCliCallerContext) => void; titles?: Record<string, string>; appConnected?: boolean } = {}) {
+  const requests: DeviceControlRequest[] = [];
+  const sent: EventPayload[] = [];
+  const handlers = deviceControlCommandHandlers({
+    socket,
+    deviceControl: {
+      request: async (request) => { requests.push(request); return done; },
+      complete: () => undefined,
+      appConnected: () => options.appConnected ?? true,
+    },
+    validateCallerContext: options.validate ?? (() => undefined),
+    sessionLabel: (sessionId) => options.titles?.[sessionId],
+    send: (_socket, event) => { sent.push(event); },
+  });
+  return { handlers, requests, sent };
+}
+
+describe("device control command handlers", () => {
+  it("fills the caller as an external CLI caller when no caller context travels with the command", async () => {
+    const { handlers, requests, sent } = harness();
+
+    await handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps } }));
+
+    expect(requests).toEqual([{
+      version: 1,
+      caller: { surface: "cli", origin: "external", label: "Pi 터미널" },
+      steps,
+      limits: { maxDurationMs: 60_000 },
+    }]);
+    expect(sent).toEqual([{ type: "deviceControlResult", commandId: "cmd-1", result: done }]);
+  });
+
+  it("names a validated session as a desktop caller with its title, falling back to the terminal label", async () => {
+    const titled = harness({ titles: { "pickle-1": "Release notes" } });
+    await titled.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps, limits: { maxDurationMs: 90_000 } }, callerContext }));
+    expect(titled.requests[0]).toMatchObject({
+      caller: { surface: "cli", origin: "desktop", sessionId: "pickle-1", label: "Release notes" },
+      limits: { maxDurationMs: 90_000 },
+    });
+
+    const untitled = harness();
+    await untitled.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext }));
+    expect(untitled.requests[0]?.caller).toMatchObject({ origin: "desktop", sessionId: "pickle-1", label: "Pi 터미널" });
+  });
+
+  it("ignores a caller the client sends inside the request", async () => {
+    const { handlers, requests } = harness();
+    const forged = { surface: "tool", origin: "desktop", sessionId: "picky", label: "Picky" };
+
+    await handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps, caller: forged, version: 1 } }));
+
+    expect(requests[0]?.caller).toEqual({ surface: "cli", origin: "external", label: "Pi 터미널" });
+    expect(Object.keys(requests[0] ?? {}).sort()).toEqual(["caller", "limits", "steps", "version"]);
+  });
+
+  it("refuses a caller context the owning daemon does not recognize and never reaches the app", async () => {
+    const { handlers, requests, sent } = harness({ validate: () => { throw new Error("This Picky session does not recognize the CLI caller context."); } });
+
+    await expect(handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext }))).rejects.toThrow("does not recognize");
+    expect(requests).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("refuses a run that claims to come from the main agent's CLI", async () => {
+    const { handlers, requests } = harness();
+
+    await expect(handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, caller: "mainAgent" }))).rejects.toThrow("main agent");
+    expect(requests).toEqual([]);
+  });
+
+  it("reports whether the app is connected", () => {
+    const connected = harness({ appConnected: true });
+    connected.handlers.getDeviceControlStatus({ protocolVersion: PROTOCOL_VERSION, id: "cmd-s", type: "getDeviceControlStatus" });
+    expect(connected.sent).toEqual([{ type: "deviceControlStatus", commandId: "cmd-s", appConnected: true }]);
+
+    const missing = harness({ appConnected: false });
+    missing.handlers.getDeviceControlStatus({ protocolVersion: PROTOCOL_VERSION, id: "cmd-s", type: "getDeviceControlStatus" });
+    expect(missing.sent).toEqual([{ type: "deviceControlStatus", commandId: "cmd-s", appConnected: false }]);
+  });
+});

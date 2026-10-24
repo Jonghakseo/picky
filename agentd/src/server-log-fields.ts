@@ -39,6 +39,13 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode, errorChars: command.errorMessage?.length };
     case "publishDebugTrace":
       return { commandId: command.id, type: command.type, records: command.records.length };
+    // Device control logs shape only: typed text and element names never reach the log.
+    case "runDeviceControl":
+      return { commandId: command.id, type: command.type, steps: command.request.steps.length, callerContext: command.callerContext ? 1 : 0, caller: command.caller };
+    case "getDeviceControlStatus":
+      return { commandId: command.id, type: command.type };
+    case "completeDeviceControl":
+      return { commandId: command.id, type: command.type, requestId: command.requestId };
     case "readDebugTrace":
       return { commandId: command.id, type: command.type, afterSequence: command.afterSequence, limit: command.limit };
     case "whoami": case "validateCliCaller":
@@ -303,6 +310,9 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, groups: event.groups.length };
     case "pickySettingsRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, action: event.action, key: event.key, caller: event.caller };
     case "debugAppRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, commandId: event.commandId, action: event.action, textChars: event.text?.length };
+    case "deviceControlRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, steps: event.request.steps.length, origin: event.request.caller.origin, surface: event.request.caller.surface };
+    case "deviceControlResult": return { eventId: event.id, type: event.type, commandId: event.commandId, status: event.result.status, steps: event.result.steps.length };
+    case "deviceControlStatus": return { eventId: event.id, type: event.type, commandId: event.commandId, appConnected: event.appConnected ? 1 : 0 };
     case "debugAppResult": return { eventId: event.id, type: event.type, commandId: event.commandId, requestId: event.requestId, resultKeys: Object.keys(event.result).length };
     case "debugTrace": return { eventId: event.id, type: event.type, commandId: event.commandId, instanceId: event.instanceId, records: event.records.length, nextSequence: event.nextSequence, truncated: event.truncated ? 1 : 0 };
     case "pushToTalkControlRequested":

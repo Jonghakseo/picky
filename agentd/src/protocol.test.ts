@@ -369,6 +369,26 @@ describe("protocol contract fixtures", () => {
     expect(Boolean(omitted.request.annotations[0]?.spotlight)).toBe(Boolean(explicitFalse.request.annotations[0]?.spotlight));
   });
 
+  it("accepts guide target and hover rectangles with a step, and refuses what they cannot carry", () => {
+    const target = { id: "guide-1", shape: "target", x: 980, y: 716, w: 64, h: 24, label: "Send", step: "2/3" };
+    const parsed = EventEnvelopeSchema.parse(annotationOverlayEvent(target));
+    if (parsed.type !== "annotationOverlayRequested") throw new Error("Expected annotation overlay request");
+    expect(parsed.request.annotations[0]).toMatchObject({ shape: "target", step: "2/3", label: "Send" });
+    expect(() => EventEnvelopeSchema.parse(annotationOverlayEvent({ ...target, shape: "hover" }))).not.toThrow();
+
+    for (const invalid of [
+      { ...target, text: "note" },
+      { ...target, replaceText: "note" },
+      { ...target, spotlight: true },
+      { ...target, commands: [{ type: "move", x: 1, y: 1 }, { type: "line", x: 2, y: 2 }] },
+      { ...target, step: "second" },
+      { ...target, w: undefined },
+      { id: "rect-step", shape: "rect", x: 1, y: 1, w: 2, h: 2, step: "1/2" },
+    ]) {
+      expect(() => EventEnvelopeSchema.parse(annotationOverlayEvent(invalid))).toThrow();
+    }
+  });
+
   it("requires exactly one prepared visual variant", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "main-visual-narration-segment-prepared.event.json"), "utf8"));
 

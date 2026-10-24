@@ -1,0 +1,18 @@
+{
+  "id": "event-annotations-target-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-25T00:00:01.000Z",
+  "type": "annotationOverlayRequested",
+  "request": {
+    "id": "annotations-target-001",
+    "mode": "append",
+    "contextId": "context-guide-001",
+    "contextGeneration": 1,
+    "screenId": "screen1",
+    "annotations": [
+      { "id": "dsl-1", "shape": "target", "x": 980, "y": 716, "w": 64, "h": 24, "label": "Send", "step": "2/3" }
+    ],
+    "screenBounds": { "x": 0, "y": 0, "width": 1728, "height": 1117 },
+    "screenshotSize": { "width": 1280, "height": 827 }
+  }
+}

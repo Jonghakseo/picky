@@ -59,4 +59,12 @@ describe("annotation validation", () => {
       text: "번역",
     }, screenshotSize)).toThrow("path does not support text");
   });
+  it("clamps guide target and hover like a rect and refuses callout text, spotlight, or a malformed step", () => {
+    expect(clampAnnotation({ id: "target", shape: "target", x: 90, y: 70, w: 30, h: 20, label: " Send ", step: "2/3" }, screenshotSize))
+      .toMatchObject({ shape: "target", x: 90, y: 70, w: 10, h: 10, label: "Send", step: "2/3", clamped: true });
+    expect(() => clampAnnotation({ id: "hover", shape: "hover", x: 1, y: 1, w: 2, h: 2, text: "note" }, screenshotSize)).toThrow("hover does not support text");
+    expect(() => clampAnnotation({ id: "target", shape: "target", x: 1, y: 1, w: 2, h: 2, spotlight: true }, screenshotSize)).toThrow("does not support spotlight");
+    expect(() => clampAnnotation({ id: "target", shape: "target", x: 1, y: 1, w: 2, h: 2, step: "next" }, screenshotSize)).toThrow("step must look like");
+    expect(() => clampAnnotation({ id: "rect", shape: "rect", x: 1, y: 1, w: 2, h: 2, step: "1/2" }, screenshotSize)).toThrow("does not support step");
+  });
 });

@@ -1,0 +1,159 @@
+import { z } from "zod";
+import { CommandBaseSchema, EventBaseSchema, PickyCliCallerContextSchema } from "../../protocol-base.js";
+
+/**
+ * Device control: a request to operate another Mac app through the Picky app's
+ * executor (docs/device-control-design.md sections 8.2 to 8.4). The IR below is
+ * what every surface produces and the only thing the executor accepts. The
+ * daemon never touches the screen: it relays the IR to the one app socket that
+ * holds the `deviceControl` capability and relays the run result back.
+ *
+ * `protocol.ts` spreads these into the wire unions, so the message names and
+ * fields are unchanged by living here.
+ */
+
+export const DEVICE_CONTROL_MAX_STEPS = 32;
+export const DEVICE_CONTROL_DEFAULT_DURATION_MS = 60_000;
+export const DEVICE_CONTROL_MAX_DURATION_MS = 300_000;
+/** The app asks the user before it operates anything, so a run waits this much longer than its own work budget. */
+export const DEVICE_CONTROL_APPROVAL_WAIT_MS = 120_000;
+
+/** Neutral ARIA-style role names; the executor maps them to AX and CDP roles. */
+export const DeviceControlRoleSchema = z.enum([
+  "button", "textbox", "checkbox", "combobox", "link", "menuitem", "heading", "dialog", "sheet", "window",
+  "statictext", "radio", "tab", "cell", "row", "image", "other",
+]);
+export type DeviceControlRole = z.infer<typeof DeviceControlRoleSchema>;
+
+/** `w<windowId>:s<snapshotId>:<row>`; Cua prints snapshot ids as 8 hex digits ("s00000001"). */
+export const DEVICE_CONTROL_REF_PATTERN = /^w\d+:s[0-9a-f]{8}:\d+$/;
+
+const nonEmpty = z.string().min(1);
+const TimeoutMs = z.number().int().positive().max(DEVICE_CONTROL_MAX_DURATION_MS);
+
+export const DeviceControlTargetSchema = z.union([
+  z.object({ ref: z.string().regex(DEVICE_CONTROL_REF_PATTERN) }).strict(),
+  z.object({
+    app: nonEmpty,
+    window: nonEmpty.optional(),
+    role: DeviceControlRoleSchema.optional(),
+    name: nonEmpty.optional(),
+    nameContains: nonEmpty.optional(),
+    id: nonEmpty.optional(),
+    index: z.number().int().positive().optional(),
+  }).strict(),
+]);
+export type DeviceControlTarget = z.infer<typeof DeviceControlTargetSchema>;
+
+const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
+
+export const DeviceControlStepSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("snapshot"), app: nonEmpty, window: nonEmpty.optional(), query: nonEmpty.optional(), max: z.number().int().positive().optional() }).strict(),
+  z.object({ op: z.literal("read"), target: DeviceControlTargetSchema }).strict(),
+  z.object({ op: z.literal("wait_for"), target: DeviceControlTargetSchema, gone: z.boolean().optional(), value: z.string().optional(), timeoutMs: TimeoutMs.optional() }).strict(),
+  z.object({ op: z.literal("expect"), target: DeviceControlTargetSchema, value: z.string().optional(), checked: z.boolean().optional() }).strict(),
+  z.object({ op: z.literal("click"), target: DeviceControlTargetSchema, action: ClickActionSchema.optional(), timeoutMs: TimeoutMs.optional(), optional: z.boolean().optional() }).strict(),
+  z.object({ op: z.literal("set"), target: DeviceControlTargetSchema, value: z.string().optional(), checked: z.boolean().optional(), timeoutMs: TimeoutMs.optional(), optional: z.boolean().optional() }).strict()
+    .refine((step) => step.value !== undefined || step.checked !== undefined, "set needs a value or checked"),
+  z.object({ op: z.literal("type"), target: DeviceControlTargetSchema, text: z.string(), replace: z.boolean().optional(), timeoutMs: TimeoutMs.optional(), optional: z.boolean().optional() }).strict(),
+  z.object({ op: z.literal("key"), app: nonEmpty, window: nonEmpty.optional(), combo: nonEmpty }).strict(),
+  z.object({ op: z.literal("menu"), app: nonEmpty, path: z.array(nonEmpty).min(1) }).strict(),
+  z.object({ op: z.literal("open"), url: nonEmpty.optional(), app: nonEmpty.optional() }).strict()
+    .refine((step) => (step.url === undefined) !== (step.app === undefined), "open needs exactly one of url or app"),
+  z.object({ op: z.literal("confirm"), label: nonEmpty }).strict(),
+]);
+export type DeviceControlStep = z.infer<typeof DeviceControlStepSchema>;
+
+const StepsSchema = z.array(DeviceControlStepSchema).min(1).max(DEVICE_CONTROL_MAX_STEPS);
+const MaxDurationMs = z.number().int().positive().max(DEVICE_CONTROL_MAX_DURATION_MS);
+
+/** What a client may send: steps and, optionally, a time budget. The daemon adds `version` and `caller`. */
+export const DeviceControlRunInputSchema = z.object({
+  steps: StepsSchema,
+  limits: z.object({ maxDurationMs: MaxDurationMs.default(DEVICE_CONTROL_DEFAULT_DURATION_MS) }).optional(),
+});
+export type DeviceControlRunInput = z.infer<typeof DeviceControlRunInputSchema>;
+
+export const DeviceControlCallerSchema = z.object({
+  surface: z.enum(["cli", "tool"]),
+  /** `remote` is reserved: 0 to 2 cannot tell a remote turn apart yet. */
+  origin: z.enum(["desktop", "remote", "external"]),
+  sessionId: nonEmpty.optional(),
+  label: nonEmpty,
+});
+export type DeviceControlCaller = z.infer<typeof DeviceControlCallerSchema>;
+
+/** The IR the executor receives (design 8.3). The broker fills `caller`; a client's copy is discarded. */
+export const DeviceControlRequestSchema = z.object({
+  version: z.literal(1),
+  caller: DeviceControlCallerSchema,
+  steps: StepsSchema,
+  limits: z.object({ maxDurationMs: MaxDurationMs }),
+});
+export type DeviceControlRequest = z.infer<typeof DeviceControlRequestSchema>;
+
+export const DEVICE_CONTROL_EFFECTS = ["confirmed", "changed", "unverifiable", "suspected_noop", "partial", "refused", "observed"] as const;
+export const DEVICE_CONTROL_NEXT = [
+  "none", "observe_before_retry", "correct_request", "needs_takeover", "needs_approval", "needs_permission",
+  "app_unavailable", "engine_unavailable", "window_busy", "user_took_over", "cancelled", "blocked_target",
+] as const;
+
+export const DeviceControlStepResultSchema = z.object({
+  index: z.number().int().nonnegative(),
+  op: z.string().min(1),
+  dispatched: z.boolean(),
+  effect: z.enum(DEVICE_CONTROL_EFFECTS),
+  evidence: z.enum(["verified_change", "diff_change", "delivery_accepted", "request_refused"]).optional(),
+  retrySafe: z.boolean(),
+  next: z.enum(DEVICE_CONTROL_NEXT).optional(),
+  elapsedMs: z.number().nonnegative(),
+  /** One human-readable line. */
+  detail: z.string().optional(),
+  /** Compact tree text with refs: for snapshot, read, and the moment a step failed. */
+  snapshot: z.string().optional(),
+  /** The value a `read` step returned. */
+  value: z.string().optional(),
+});
+export type DeviceControlStepResult = z.infer<typeof DeviceControlStepResultSchema>;
+
+export const DeviceControlRunResultSchema = z.object({
+  status: z.enum(["completed", "stopped", "refused"]),
+  steps: z.array(DeviceControlStepResultSchema),
+  snapshotRefs: z.array(z.string()).optional(),
+});
+export type DeviceControlRunResult = z.infer<typeof DeviceControlRunResultSchema>;
+
+export const deviceControlCommandSchemas = [
+  // `callerContext` is the runtime-issued `PICKY_CLI_CONTEXT` binding, present only for a CLI run inside a Picky session.
+  // Any other `caller` a client puts in `request` is not part of the schema and is discarded.
+  CommandBaseSchema.extend({
+    type: z.literal("runDeviceControl"),
+    request: DeviceControlRunInputSchema,
+    callerContext: PickyCliCallerContextSchema.optional(),
+  }),
+  CommandBaseSchema.extend({ type: z.literal("getDeviceControlStatus") }),
+  CommandBaseSchema.extend({
+    type: z.literal("completeDeviceControl"),
+    requestId: z.string().min(1),
+    // Validated by the broker rather than the wire parser, so a malformed result ends the run as refused instead of leaving it pending.
+    result: z.unknown().refine((value) => value !== undefined, "result is required"),
+  }),
+] as const;
+
+export const deviceControlEventSchemas = [
+  EventBaseSchema.extend({
+    type: z.literal("deviceControlRequested"),
+    requestId: z.string().min(1),
+    request: DeviceControlRequestSchema,
+  }),
+  EventBaseSchema.extend({
+    type: z.literal("deviceControlResult"),
+    commandId: z.string().min(1),
+    result: DeviceControlRunResultSchema,
+  }),
+  EventBaseSchema.extend({
+    type: z.literal("deviceControlStatus"),
+    commandId: z.string().min(1),
+    appConnected: z.boolean(),
+  }),
+] as const;

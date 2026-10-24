@@ -14,7 +14,13 @@ const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   "mcp-list",
 ]);
 
+/**
+ * Commands that do the Task's own work on this Mac rather than starting or steering another agent.
+ * `picky device` operates apps through the Picky app's approval flow, which names the caller.
+ */
+const OWN_WORK_COMMANDS: ReadonlySet<string> = new Set(["device"]);
+
 export function taskWorkerCliRefusal(commandName: string, env: Readonly<Record<string, string | undefined>>): string | undefined {
-  if (env[TASK_WORKER_ENV_MARKER] !== "1" || READ_ONLY_COMMANDS.has(commandName)) return undefined;
+  if (env[TASK_WORKER_ENV_MARKER] !== "1" || READ_ONLY_COMMANDS.has(commandName) || OWN_WORK_COMMANDS.has(commandName)) return undefined;
   return `\`picky ${commandName}\` is not available inside a Picky Task. Do the work yourself, or report status blocked with what you need.`;
 }

@@ -91,7 +91,10 @@ const APP_COMPLETION_COMMAND_BASELINE = new Set([
 
 // Reviewed additions that must stay app-owned for now:
 // "<capability|command|operation>:<name>" -> "<reason and the stage that removes it>".
-const APP_ASK_BACK_EXCEPTIONS = new Map([]);
+const APP_ASK_BACK_EXCEPTIONS = new Map([
+  ["capability:deviceControl", "The device-control executor drives macOS Accessibility and the bundled Cua driver, so the Mac app owns it; another platform ships its own executor behind the same capability (docs/device-control-design.md section 8.2). No removal stage."],
+  ["command:completeDeviceControl", "The Mac app's answer to `deviceControlRequested`, as above."],
+]);
 
 // Held by the Host, which is platform-neutral Node and not Picky.app (docs/multi-platform-plan.md steps 2f and 2g): the primary asks the
 // Host's client link to create a Pickle in a child (`completePickleCreation`), and every daemon asks its Host link where a finished

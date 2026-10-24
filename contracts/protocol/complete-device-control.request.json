@@ -1,0 +1,44 @@
+{
+  "protocolVersion": "2026-08-25",
+  "id": "cmd-device-control-complete",
+  "type": "completeDeviceControl",
+  "requestId": "device-control-7",
+  "result": {
+    "status": "stopped",
+    "steps": [
+      {
+        "index": 0,
+        "op": "snapshot",
+        "dispatched": false,
+        "effect": "observed",
+        "retrySafe": true,
+        "next": "none",
+        "elapsedMs": 182,
+        "snapshot": "w123:s00000001:1 window \"Untitled\"\nw123:s00000001:4 button \"Save\""
+      },
+      {
+        "index": 1,
+        "op": "click",
+        "dispatched": true,
+        "effect": "suspected_noop",
+        "evidence": "delivery_accepted",
+        "retrySafe": false,
+        "next": "observe_before_retry",
+        "elapsedMs": 940,
+        "detail": "The window did not change after the click.",
+        "snapshot": "w123:s00000002:1 window \"Untitled\""
+      },
+      {
+        "index": 2,
+        "op": "read",
+        "dispatched": false,
+        "effect": "observed",
+        "evidence": "verified_change",
+        "retrySafe": true,
+        "elapsedMs": 12,
+        "value": "Pro"
+      }
+    ],
+    "snapshotRefs": ["w123:s00000002:1"]
+  }
+}

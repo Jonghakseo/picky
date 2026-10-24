@@ -13,4 +13,8 @@ describe("taskWorkerCliRefusal", () => {
     expect(taskWorkerCliRefusal("whoami", { PICKY_TASK_WORKER: "1" })).toBeUndefined();
     expect(taskWorkerCliRefusal("pickle-create", {})).toBeUndefined();
   });
+
+  it("lets a worker operate apps through `picky device`, since that is its own work and not another agent", () => {
+    expect(taskWorkerCliRefusal("device", { PICKY_TASK_WORKER: "1" })).toBeUndefined();
+  });
 });

@@ -4,6 +4,7 @@ import { workingDirectoryProblem } from "./application/working-directory.js";
 import { PickyCliIdentitySchema, type DockGroup, type EventEnvelope, type PickyAgentSession } from "./protocol.js";
 import { loadCliConnection, PickyCliDaemonNotRunningError } from "./cli/connection-loader.js";
 import { readCliCallerContext } from "./cli/caller-context.js";
+import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
 import { sendCommand, sendCommandAndWaitForReply, PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { isFinalSessionStatus } from "./domain/session-status.js";
@@ -150,6 +151,9 @@ Examples:
   $ picky settings-set cursor.visible off
   $ picky mcp-list
   $ picky mcp-add sentry '{"url":"https://mcp.sentry.dev/mcp"}'
+  $ picky device snapshot --app com.apple.TextEdit
+  $ picky device run --file steps.json --json
+  $ picky device status
 
 Environment:
   PICKY_APP_SUPPORT_DIR   Override the directory containing agentd-connection.json
@@ -160,6 +164,12 @@ Exit codes:
   1   server-side error returned by picky-agentd
   2   Picky daemon not reachable (Picky.app likely not running)
   3   timed out waiting for daemon response
+
+\`picky device run\` and \`picky device snapshot\` use their own exit codes:
+  0   completed
+  1   stopped (a step did not do what was asked, or the run could not go on)
+  2   refused (not approved, blocked, or the Picky app is unavailable)
+  64  the request itself is invalid
 `);
 
 program
@@ -858,6 +868,45 @@ Examples:
     });
   });
 
+const device = program
+  .command("device")
+  .description("Operate other Mac apps through the running Picky app (accessibility and browser controls). Picky asks the user before it does anything but read.");
+
+device
+  .command("run")
+  .description("Run the steps in a request body, one after another, and stop at the first step that does not go through.")
+  .option("--file <path>", "Read the request JSON from a file")
+  .option("--stdin", "Read the request JSON from standard input")
+  .option("--json", "Print the run result as JSON instead of one line per step")
+  .addHelpText("after", `
+The request body is JSON: { "steps": [ ... ], "limits": { "maxDurationMs": 60000 } } (limits is optional, at most 300000).
+  { "steps": [ { "op": "snapshot", "app": "com.apple.TextEdit" },
+               { "op": "click", "target": { "app": "com.apple.TextEdit", "role": "button", "name": "Save" } } ] }
+Steps (at most 32): snapshot, read, wait_for, expect, click, set, type, key, menu, open, confirm. A target is a ref copied from a
+snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }.
+Inside a Picky session (PICKY_CLI_CONTEXT set) the approval names that session; elsewhere every run asks.
+`)
+  .action((options: { file?: string; stdin?: boolean; json?: boolean }) => runDeviceCommand(async () => {
+    await executeDeviceRun(await loadDeviceRunInput(options), options.json);
+  }));
+
+device
+  .command("snapshot")
+  .description("Read one window of an app as compact text with refs, without changing anything.")
+  .requiredOption("--app <bundle-id>", "Bundle id of the app, for example com.apple.TextEdit")
+  .option("--window <title>", "Part of the window title, when the app has more than one window")
+  .option("--query <text>", "Keep the rows that match this text")
+  .option("--json", "Print the run result as JSON instead of one line per step")
+  .action((options: { app: string; window?: string; query?: string; json?: boolean }) => runDeviceCommand(async () => {
+    await executeDeviceRun(snapshotRunInput(options), options.json);
+  }));
+
+device
+  .command("status")
+  .description("Show whether the Picky app is connected for device control. The app reports the engine's state during a run.")
+  .option("--json", "Print the status as JSON")
+  .action((options: SharedOptions) => runDeviceCommand(() => executeDeviceStatus(options.json)));
+
 program
   .command("pickle-steer <session-id> <text>")
   .description("Steer an existing Pickle at its next steering point.")
@@ -1257,6 +1306,19 @@ function formatMcpServerList(event: McpServerListEvent): string {
   return `${lines.join("\n")}\n`;
 }
 
+/** Device control is the main agent's own tool in a later stage; the CLI is for Pickles, Task workers, and shells. An invalid request exits 64. */
+async function runDeviceCommand(action: () => Promise<void>): Promise<void> {
+  await runWithErrorHandling(async () => {
+    if (isMainAgentCaller) fail("`picky device` is not available to the main agent.", DEVICE_EXIT.inputError);
+    try {
+      await action();
+    } catch (error) {
+      if (error instanceof DeviceControlInputError) fail(error.message, DEVICE_EXIT.inputError);
+      throw error;
+    }
+  });
+}
+
 function fail(message: string, code: number): never {
   process.stderr.write(`picky: ${message}\n`);
   process.exit(code);
@@ -1400,7 +1462,8 @@ function registerFromMainOption(command: Command): void {
 registerFromMainOption(program);
 
 program.hook("preAction", (_thisCommand, actionCommand) => {
-  const refusal = taskWorkerCliRefusal(actionCommand.name(), process.env);
+  // A nested command such as `picky device run` is judged by the command it sits under.
+  const refusal = taskWorkerCliRefusal(actionCommand.parent && actionCommand.parent !== program ? actionCommand.parent.name() : actionCommand.name(), process.env);
   if (refusal) fail(refusal, 77);
   isMainAgentCaller = Boolean(actionCommand.optsWithGlobals().fromMain);
   callerFields = isMainAgentCaller ? { caller: "mainAgent" } : {};

@@ -18,6 +18,10 @@ describe("client profile resolution", () => {
     expect(resolveClientProfile({ capabilities: ["settingsControl"] })).toBe("desktop");
   });
 
+  it("infers desktop from the device control capability alone", () => {
+    expect(resolveClientProfile({ capabilities: ["deviceControl"] })).toBe("desktop");
+  });
+
   it("keeps a projection-only subscriber on core because it bridges nothing for the app", () => {
     expect(resolveClientProfile({ capabilities: ["sessionProjectionV2"] })).toBe("core");
   });

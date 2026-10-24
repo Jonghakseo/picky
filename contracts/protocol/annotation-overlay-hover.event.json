@@ -1,0 +1,18 @@
+{
+  "id": "event-annotations-hover-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-25T00:00:02.000Z",
+  "type": "annotationOverlayRequested",
+  "request": {
+    "id": "annotations-hover-001",
+    "mode": "append",
+    "contextId": "context-guide-001",
+    "contextGeneration": 1,
+    "screenId": "screen1",
+    "annotations": [
+      { "id": "dsl-1", "shape": "hover", "x": 120, "y": 40, "w": 200, "h": 24, "label": "View menu" }
+    ],
+    "screenBounds": { "x": 0, "y": 0, "width": 1728, "height": 1117 },
+    "screenshotSize": { "width": 1280, "height": 827 }
+  }
+}

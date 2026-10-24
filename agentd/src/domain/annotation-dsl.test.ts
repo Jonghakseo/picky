@@ -323,4 +323,84 @@ describe("AnnotationDslParser", () => {
     expect(second.droppedTags).toEqual(["retired verb TEXT"]);
     expect(second.streamItems.some((item) => item.kind === "visualBoundary")).toBe(false);
   });
+  it("parses a guide TARGET with its rectangle, label, and step, and flags it as a visual boundary", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed('[TARGET: x=980 y=716 w=64 h=24 label="보내기" step="2/3"] 이제 보내기를 눌러 주세요.');
+
+    expect(result.cleanText).toBe(" 이제 보내기를 눌러 주세요.");
+    expect(result.droppedTags).toEqual([]);
+    expect(result.completedTags).toEqual([
+      { kind: "annotation", annotation: { id: "dsl-1", shape: "target", x: 980, y: 716, w: 64, h: 24, label: "보내기", step: "2/3" } },
+    ]);
+    expect(result.streamItems[0]).toEqual({ kind: "visualBoundary", verb: "TARGET" });
+  });
+
+  it("parses HOVER with SCREEN, px units, and an unquoted step", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed("[SCREEN: id=screen2] [HOVER: x=120px y=40 w=200 h=24.4 step=1/3] 여기에 올려 보세요.");
+
+    expect(result.completedTags).toEqual([
+      { kind: "screen", screenId: "screen2" },
+      { kind: "annotation", annotation: { id: "dsl-1", shape: "hover", x: 120, y: 40, w: 200, h: 24, step: "1/3" }, screenId: "screen2" },
+    ]);
+    expect(result.healedTags).toEqual(["HOVER: numeric px unit, rounded float"]);
+  });
+
+  it("keeps the first TARGET or HOVER of a reply, even across deltas, and drops later ones", () => {
+    const parser = new AnnotationDslParser();
+    const first = parser.feed("[HOVER: x=1 y=2 w=3 h=4] 먼저요. [TARGET: x=5 y=6 w=7 h=8] 그다음요.");
+    const second = parser.feed(" [TARGET: x=9 y=9 w=9 h=9] 또요. [RECT: x=1 y=1 w=2 h=2]");
+
+    expect(first.completedTags).toHaveLength(1);
+    expect(first.completedTags[0]).toMatchObject({ annotation: { shape: "hover", x: 1 } });
+    expect(first.droppedTags).toHaveLength(1);
+    expect(second.droppedTags).toHaveLength(1);
+    expect(second.completedTags).toHaveLength(1);
+    expect(second.completedTags[0]).toMatchObject({ annotation: { shape: "rect" } });
+    expect(`${first.cleanText}${second.cleanText}`).not.toContain("[");
+
+    parser.reset();
+    expect(parser.feed("[TARGET: x=5 y=6 w=7 h=8]").completedTags).toHaveLength(1);
+  });
+
+  it("does not let a malformed TARGET use up the reply's single guide slot", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed("[TARGET: x=1 y=2] [TARGET: x=5 y=6 w=7 h=8]");
+
+    expect(result.droppedTags).toEqual(["TARGET requires x, y, w, and h"]);
+    expect(result.completedTags).toHaveLength(1);
+  });
+
+  it("ignores a step that is not N/M and keeps the guide pointing at its target", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed('[TARGET: x=1 y=2 w=3 h=4 step="second"]');
+
+    expect(result.completedTags).toEqual([
+      { kind: "annotation", annotation: { id: "dsl-1", shape: "target", x: 1, y: 2, w: 3, h: 4 } },
+    ]);
+    expect(result.healedTags).toEqual(["TARGET: invalid step ignored"]);
+    const long = new AnnotationDslParser().feed('[TARGET: x=1 y=2 w=3 h=4 step="123/4"]');
+    expect(long.completedTags[0]).toMatchObject({ annotation: { shape: "target" } });
+    expect(long.completedTags[0]).not.toMatchObject({ annotation: { step: expect.anything() } });
+  });
+
+  it("never carries callout text, spotlight, or path data on a guide tag", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed('[TARGET: x=1 y=2 w=3 h=4 text="note" replaceText="x" spotlight d="M 0 0 L 1 1"]');
+
+    expect(result.completedTags).toEqual([
+      { kind: "annotation", annotation: { id: "dsl-1", shape: "target", x: 1, y: 2, w: 3, h: 4 } },
+    ]);
+    expect(result.healedTags[0]).toContain("unknown key ignored");
+  });
+
+  it("waits for a split TARGET opener and emits its boundary once", () => {
+    const parser = new AnnotationDslParser();
+    const first = parser.feed("눌러요. [TAR");
+    const second = parser.feed("GET: x=1 y=2 w=3 h=4] 여기요.");
+
+    expect(first.cleanText).toBe("눌러요. ");
+    expect(second.streamItems.filter((item) => item.kind === "visualBoundary")).toEqual([{ kind: "visualBoundary", verb: "TARGET" }]);
+    expect(second.completedTags).toHaveLength(1);
+  });
 });

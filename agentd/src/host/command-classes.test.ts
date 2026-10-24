@@ -23,19 +23,19 @@ describe("command classes", () => {
   it("classifies every kind the nested asyncTaskCommand carries, and names every command with a nested session id in the routing table", () => {
     const kinds = AsyncTaskCommandSchema.options.map((option) => String((option.shape as Record<string, { value?: unknown }>).type?.value)).sort();
     expect(Object.keys(ASYNC_TASK_KIND_CLASSES).sort()).toEqual(kinds);
-    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toEqual(["asyncTaskCommand", "validateCliCaller", "whoami"]);
+    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toEqual(["asyncTaskCommand", "validateCliCaller", "whoami", "runDeviceControl"]);
   });
 
   it("agrees with the routing table: a primary-routed command is primary or host-only, an owner-routed one is neither", () => {
     for (const type of Object.keys(SESSION_COMMAND_CLASSES) as SessionCommandType[]) expect(classAgreesWithRoute(type), type).toBe(true);
   });
 
-  it("covers the 53 owner-routed commands (50 with a session id and the nested asyncTaskCommand, validateCliCaller, and whoami) and the 1 primary-routed session command, plus the 2 lease commands", () => {
+  it("covers the 54 owner-routed commands (50 with a session id and the nested asyncTaskCommand, validateCliCaller, whoami, and runDeviceControl) and the 1 primary-routed session command, plus the 2 lease commands", () => {
     const owner = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "owner").map(([type]) => type);
     const primary = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "primary").map(([type]) => type);
     // `duplicatePickleSession` is owner-routed: its `sessionId` is the copy's, which a child the Host starts creates.
     expect(owner).toHaveLength(50);
-    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(3);
+    expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(4);
     expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(1);
     expect(primary.filter((type) => HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(2);
   });

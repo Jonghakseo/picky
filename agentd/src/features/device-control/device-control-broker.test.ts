@@ -1,0 +1,127 @@
+import type { WebSocket } from "ws";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DeviceControlBroker } from "./device-control-broker.js";
+import type { DeviceControlRequest, DeviceControlRunResult } from "./schema.js";
+
+const app = { name: "app" } as unknown as WebSocket;
+const otherApp = { name: "other" } as unknown as WebSocket;
+
+const request: DeviceControlRequest = {
+  version: 1,
+  caller: { surface: "cli", origin: "external", label: "Pi 터미널" },
+  steps: [{ op: "snapshot", app: "com.apple.TextEdit" }, { op: "confirm", label: "Go" }],
+  limits: { maxDurationMs: 60_000 },
+};
+
+const completed: DeviceControlRunResult = {
+  status: "completed",
+  steps: [{ index: 0, op: "snapshot", dispatched: false, effect: "observed", retrySafe: true, elapsedMs: 5, snapshot: "w1:s00000001:1 window" }],
+};
+
+function harness(initialApp: WebSocket | null = app) {
+  const recipient: WebSocket | undefined = initialApp ?? undefined;
+  const sent: Array<{ ws: WebSocket; requestId: string; request: DeviceControlRequest }> = [];
+  const broker = new DeviceControlBroker({
+    firstDeviceControlApp: () => recipient,
+    send: (ws, event) => { sent.push({ ws, requestId: event.requestId, request: event.request }); },
+  });
+  return { broker, sent };
+}
+
+describe("DeviceControlBroker", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("sends the request to the app socket and resolves with the result that same socket completes", async () => {
+    const { broker, sent } = harness();
+    const pending = broker.request(request);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ ws: app, request });
+    broker.complete(app, { requestId: sent[0]!.requestId, result: completed });
+
+    await expect(pending).resolves.toEqual(completed);
+  });
+
+  it("ends as refused with app_unavailable when no app holds the capability", async () => {
+    const { broker, sent } = harness(null);
+
+    expect(broker.appConnected()).toBe(false);
+    const result = await broker.request(request);
+
+    expect(sent).toEqual([]);
+    expect(result.status).toBe("refused");
+    expect(result.steps).toHaveLength(1);
+    expect(result.steps[0]).toMatchObject({ index: 0, op: "snapshot", dispatched: false, effect: "refused", evidence: "request_refused", next: "app_unavailable", retrySafe: true });
+  });
+
+  it("ends as refused with app_unavailable when the app disconnects mid-run, and ignores other sockets' disconnects", async () => {
+    const { broker, sent } = harness();
+    const pending = broker.request(request);
+
+    broker.rejectForApp(otherApp);
+    broker.rejectForApp(app);
+
+    const result = await pending;
+    expect(result).toMatchObject({ status: "refused", steps: [{ next: "app_unavailable" }] });
+    expect(() => broker.complete(app, { requestId: sent[0]!.requestId, result: completed })).toThrow("Unknown device control request");
+  });
+
+  it("refuses every pending run when the daemon stops", async () => {
+    const { broker } = harness();
+    const first = broker.request(request);
+    const second = broker.request(request);
+
+    broker.rejectAll();
+
+    await expect(first).resolves.toMatchObject({ status: "refused" });
+    await expect(second).resolves.toMatchObject({ status: "refused" });
+  });
+
+  it("does not let a socket that was not asked complete the request", async () => {
+    const { broker, sent } = harness();
+    const pending = broker.request(request);
+    let settled = false;
+    void pending.then(() => { settled = true; });
+
+    broker.complete(otherApp, { requestId: sent[0]!.requestId, result: completed });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+
+    broker.complete(app, { requestId: sent[0]!.requestId, result: completed });
+    await expect(pending).resolves.toEqual(completed);
+  });
+
+  it("turns a result that does not match the contract into a refused result that says so", async () => {
+    const { broker, sent } = harness();
+    const pending = broker.request(request);
+
+    broker.complete(app, { requestId: sent[0]!.requestId, result: { status: "completed", steps: [{ index: 0, op: "snapshot", effect: "great" }] } });
+
+    const result = await pending;
+    expect(result.status).toBe("refused");
+    expect(result.steps[0]).toMatchObject({ next: "app_unavailable", effect: "refused" });
+    expect(result.steps[0]?.detail).toContain("could not read");
+  });
+
+  it("stops with a retry-unsafe result once maxDurationMs plus the approval wait has passed", async () => {
+    const { broker } = harness();
+    const pending = broker.request({ ...request, limits: { maxDurationMs: 10_000 } });
+
+    await vi.advanceTimersByTimeAsync(10_000 + 120_000 - 1);
+    let settled = false;
+    void pending.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await pending;
+    expect(result.status).toBe("stopped");
+    expect(result.steps[0]).toMatchObject({ next: "observe_before_retry", retrySafe: false });
+  });
+
+  it("rejects a completion for a request it does not know", () => {
+    const { broker } = harness();
+    expect(() => broker.complete(app, { requestId: "device-control-unknown", result: completed })).toThrow("Unknown device control request");
+  });
+});

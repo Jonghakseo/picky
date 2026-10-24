@@ -1,7 +1,7 @@
-import { ANNOTATION_TEXT_MAX_LENGTH, type AnnotationInput } from "./annotation-validation.js";
+import { ANNOTATION_STEP_PATTERN, ANNOTATION_TEXT_MAX_LENGTH, type AnnotationInput } from "./annotation-validation.js";
 import { parseAnnotationSvgPath } from "./annotation-svg-path.js";
 
-const KNOWN_VERBS = ["RECT", "LINE", "PATH", "SCREEN"] as const;
+const KNOWN_VERBS = ["RECT", "LINE", "PATH", "TARGET", "HOVER", "SCREEN"] as const;
 /**
  * Verbs Picky no longer renders. They stay recognizable so a stale tag from an older
  * transcript is dropped instead of leaking raw DSL into the spoken reply.
@@ -25,6 +25,7 @@ const HEAL_ORDER = [
   "boolean value",
   "duplicate key last-wins",
   "unknown key ignored",
+  "invalid step ignored",
 ] as const;
 type HealReason = typeof HEAL_ORDER[number];
 
@@ -75,6 +76,8 @@ export class AnnotationDslParser {
   private pendingVisualBoundaryVerb?: AnnotationDslVisualVerb;
   private screenId?: string;
   private tagSequence = 0;
+  /** A guide reply carries one `TARGET` or `HOVER`; later ones in the same reply are dropped. */
+  private guideTagAccepted = false;
 
   // eslint-disable-next-line complexity -- Incremental opener ownership and tag healing must share one ordered parser loop.
   feed(delta: string): AnnotationDslParseResult {
@@ -142,7 +145,10 @@ export class AnnotationDslParser {
         const heals = new Set<HealReason>();
         if (opener[0] !== `[${verb}:` || /\s$/.test(body)) heals.add("verb case/whitespace");
         const parsed = this.parseTag(knownVerb, body, heals);
-        if (parsed.tag) {
+        if (parsed.tag && isGuideVerb(knownVerb) && this.guideTagAccepted) {
+          droppedTags.push(`extra ${verb} tag: only one TARGET or HOVER per reply`);
+        } else if (parsed.tag) {
+          if (isGuideVerb(knownVerb)) this.guideTagAccepted = true;
           completedTags.push(parsed.tag);
           streamItems.push({ kind: "tag", tag: parsed.tag });
           const summary = healingSummary(knownVerb, heals);
@@ -177,6 +183,7 @@ export class AnnotationDslParser {
     this.pendingVisualBoundaryVerb = undefined;
     this.screenId = undefined;
     this.tagSequence = 0;
+    this.guideTagAccepted = false;
   }
 
   // eslint-disable-next-line complexity -- The parser keeps grammar validation and healing decisions together so malformed tags cannot be partially accepted.
@@ -244,6 +251,18 @@ export class AnnotationDslParser {
         };
         break;
       }
+      case "TARGET":
+      case "HOVER": {
+        const fields = required("x", "y", "w", "h");
+        if (!fields) return { error: `${verb} requires x, y, w, and h` };
+        const step = optionalStep(args, heals);
+        annotation = {
+          ...this.annotationBase(verb === "TARGET" ? "target" : "hover", label),
+          ...fields,
+          ...(step === undefined ? {} : { step }),
+        };
+        break;
+      }
       case "LINE": {
         const fields = required("x1", "y1", "x2", "y2");
         if (!fields) return { error: "LINE requires x1, y1, x2, and y2" };
@@ -288,12 +307,18 @@ function allowedKeysFor(verb: KnownVerb): ReadonlySet<string> {
     case "RECT": return new Set(["x", "y", "w", "h", "label", "spotlight", "text", "replaceText"]);
     case "LINE": return new Set(["x1", "y1", "x2", "y2", "label", "spotlight"]);
     case "PATH": return new Set(["d", "label"]);
+    case "TARGET":
+    case "HOVER": return new Set(["x", "y", "w", "h", "label", "step"]);
     case "SCREEN": return new Set(["id"]);
   }
 }
 
 function isVisualVerb(value: string): value is AnnotationDslVisualVerb {
-  return value === "RECT" || value === "LINE" || value === "PATH";
+  return value === "RECT" || value === "LINE" || value === "PATH" || isGuideVerb(value);
+}
+
+function isGuideVerb(value: string): value is "TARGET" | "HOVER" {
+  return value === "TARGET" || value === "HOVER";
 }
 
 function isPartialKnownOpener(value: string): boolean {
@@ -470,6 +495,18 @@ function optionalBoolean(args: Record<string, ParsedValue>, key: string, heals: 
     return false;
   }
   return null;
+}
+
+/** `step` is progress text like "2/3". Anything else is ignored; the tag still points at its target. */
+function optionalStep(args: Record<string, ParsedValue>, heals: Set<HealReason>): string | undefined {
+  const value = args.step;
+  if (!value) return undefined;
+  const step = value.value.trim();
+  if (!ANNOTATION_STEP_PATTERN.test(step)) {
+    heals.add("invalid step ignored");
+    return undefined;
+  }
+  return step;
 }
 
 function optionalText(args: Record<string, ParsedValue>, key: string, heals: Set<HealReason>): string | undefined | null {

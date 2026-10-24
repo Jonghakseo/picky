@@ -2,7 +2,12 @@
 //  PickyGitHubPullRequestStatus.swift
 //  Picky
 //
-//  Resolves the GitHub pull request associated with the current branch via the `gh` CLI.
+//  The GitHub pull request associated with the current branch, for the HUD's PR badge.
+//
+//  The Host runs `gh` and picks the pull request (`PickyGitHubPullRequestHostLoader`, step 3a-6 of docs/multi-platform-plan.md).
+//  This file keeps the badge's cache and prefetch slots. The app's own policy and `gh` run further down are no longer used by the
+//  badge: contracts/repository/pull-requests.json replays against them (PickyPullRequestCasesOracleTests), and step 3a-3c
+//  deletes them.
 //
 
 import Foundation
@@ -72,7 +77,8 @@ struct PickyGitHubPullRequestStatus: Equatable {
     }
 
     /// `gh pr list` may make a network call, so allow more headroom than the
-    /// pure-local git operations get.
+    /// pure-local git operations get. Only `runGHProcess` reads it; the Host has its own copy
+    /// (`PULL_REQUEST_TIMEOUT_MS`), and step 3a-3c deletes this one.
     static let subprocessTimeout: TimeInterval = 6.0
 
     private static let cacheLock = NSLock()
@@ -92,27 +98,32 @@ struct PickyGitHubPullRequestStatus: Equatable {
         return cache[key]
     }
 
+    /// Asks the Host (`PickyGitRepositoryStatus.useHost`) for the branch's pull request and keeps the answer in the cache. Without a
+    /// connection (tests, previews, the moments before it is wired) there is no badge and nothing is cached.
     static func load(
         cwd: String?,
         repositoryURL: URL?,
         branch: String?,
-        artifactURLs: [URL]
-    ) async -> PickyGitHubPullRequestStatus? {
+        artifactURLs: [URL],
+        queries: (any PickyRepositoryQuerying)? = PickyGitRepositoryStatusHostSource.shared.queries
+    ) async -> LoadResult {
+        guard let queries else { return .unavailable }
         let key = cacheKey(cwd: cwd, repositoryURL: repositoryURL, branch: branch)
-        let status = await withCheckedContinuation { continuation in
-            PickyGitRepositoryStatus.subprocessQueue.addOperation {
-                continuation.resume(returning: loadSynchronously(
-                    cwd: cwd,
-                    repositoryURL: repositoryURL,
-                    branch: branch,
-                    artifactURLs: artifactURLs
-                ))
-            }
-        }
-        updateCache(status, for: key)
-        return status
+        let result = await PickyGitHubPullRequestHostLoader.load(
+            cwd: cwd,
+            repositoryURL: repositoryURL,
+            branch: branch,
+            artifactURLs: artifactURLs,
+            queries: queries
+        )
+        if case .status(let status) = result { updateCache(status, for: key) }
+        return result
     }
 
+    // MARK: - The app's own policy and `gh` run (unused by the badge; deleted in step 3a-3c)
+
+    /// Runs `gh` here and applies the selection. The Host does both now (`load`); nothing calls this, and step 3a-3c deletes it with the
+    /// rest of this section.
     static func loadSynchronously(
         cwd: String?,
         repositoryURL: URL?,
@@ -281,18 +292,13 @@ struct PickyGitHubPullRequestStatus: Equatable {
         artifactURLs: [URL]
     ) {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        guard let queries = PickyGitRepositoryStatusHostSource.shared.queries else { return }
         guard let key = cacheKey(cwd: cwd, repositoryURL: repositoryURL, branch: branch) else { return }
         guard claimPrefetchSlot(for: key) else { return }
 
-        PickyGitRepositoryStatus.subprocessQueue.addOperation {
-            let status = loadSynchronously(
-                cwd: cwd,
-                repositoryURL: repositoryURL,
-                branch: branch,
-                artifactURLs: artifactURLs
-            )
+        Task {
+            _ = await load(cwd: cwd, repositoryURL: repositoryURL, branch: branch, artifactURLs: artifactURLs, queries: queries)
             releasePrefetchSlot(for: key)
-            updateCache(status, for: key)
         }
     }
 
@@ -301,39 +307,33 @@ struct PickyGitHubPullRequestStatus: Equatable {
     /// from cache on the very first HUD render after the session loads.
     static func prefetchIfNeeded(cwd: String?, artifactURLs: [URL]) {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        guard let queries = PickyGitRepositoryStatusHostSource.shared.queries else { return }
         let trimmedCwd = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmedCwd.isEmpty else { return }
         let cwdKey = URL(fileURLWithPath: trimmedCwd).standardizedFileURL.path
         guard claimCwdPrefetchSlot(for: cwdKey) else { return }
 
-        // The repository and branch come from the chip's own loader (the Host answers it), awaited here so no queue slot waits on
-        // it; only the `gh` run below holds one.
+        // The repository and branch come from the chip's own loader (the Host answers it), then the Host answers the PR.
         Task {
+            defer { releaseCwdPrefetchSlot(for: cwdKey) }
             let git: PickyGitRepositoryStatus
             if let cachedGit = PickyGitRepositoryStatus.cached(cwd: trimmedCwd) {
                 git = cachedGit
             } else if let loadedGit = await PickyGitRepositoryStatus.load(cwd: trimmedCwd) {
                 git = loadedGit
             } else {
-                releaseCwdPrefetchSlot(for: cwdKey)
                 return
             }
             guard let key = cacheKey(cwd: trimmedCwd, repositoryURL: git.remoteWebURL, branch: git.branchName),
-                  claimPrefetchSlot(for: key) else {
-                releaseCwdPrefetchSlot(for: cwdKey)
-                return
-            }
-            PickyGitRepositoryStatus.subprocessQueue.addOperation {
-                defer { releaseCwdPrefetchSlot(for: cwdKey) }
-                let status = loadSynchronously(
-                    cwd: trimmedCwd,
-                    repositoryURL: git.remoteWebURL,
-                    branch: git.branchName,
-                    artifactURLs: artifactURLs
-                )
-                releasePrefetchSlot(for: key)
-                updateCache(status, for: key)
-            }
+                  claimPrefetchSlot(for: key) else { return }
+            _ = await load(
+                cwd: trimmedCwd,
+                repositoryURL: git.remoteWebURL,
+                branch: git.branchName,
+                artifactURLs: artifactURLs,
+                queries: queries
+            )
+            releasePrefetchSlot(for: key)
         }
     }
 
@@ -361,6 +361,7 @@ struct PickyGitHubPullRequestStatus: Equatable {
         return "\(normalizedCwd)#\(repository.cacheComponent)#\(trimmedBranch)"
     }
 
+    /// The app's own `gh` run; unused by the badge, deleted in step 3a-3c with `loadSynchronously`.
     private static func runGHProcess(_ arguments: [String], cwd: String) -> PickyGitRepositoryStatus.GitProcessResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")

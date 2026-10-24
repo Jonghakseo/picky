@@ -54,6 +54,17 @@ describe("a repository query that is not valid", () => {
     expect(refused({ query: { kind: "summary" }, fingerprintOnly: "yes" })).toBe(true);
   });
 
+  it("is refused without the facts of the client's probe, except for summary and probe", () => {
+    for (const query of [{ kind: "diff", scope: { kind: "uncommitted" } }, { kind: "commits" }, { kind: "branches" }, { kind: "files" }, { kind: "file", path: "a.txt" }]) {
+      expect(refused({ query }), query.kind).toBe(true);
+      expect(refused({ query: { ...query, repository: { isGitRepository: true } } }), query.kind).toBe(false);
+    }
+    expect(refused({ query: { kind: "summary" } })).toBe(false);
+    expect(refused({ query: { kind: "probe" } })).toBe(false);
+    expect(refused({ query: { kind: "branches", repository: {} } })).toBe(true);
+    expect(refused({ query: { kind: "branches", repository: { isGitRepository: true, baseRef: "" } } })).toBe(true);
+  });
+
   it("is refused for a cancel without the id of the query", () => {
     expect(RepositoryCommandSchema.safeParse({ id: "c", protocolVersion: "2026-08-25", type: "cancelRepositoryQuery" }).success).toBe(false);
   });

@@ -4,6 +4,9 @@
   "type": "queryRepository",
   "cwd": "/Users/example/work",
   "query": {
-    "kind": "workingTreeSummary"
+    "kind": "workingTreeSummary",
+    "repository": {
+      "isGitRepository": true
+    }
   }
 }

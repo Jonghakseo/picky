@@ -146,3 +146,12 @@ export function decodeUtf8Strict(bytes: Uint8Array): string {
 export function isSafeRevision(value: string): boolean {
   return value !== "" && !value.startsWith("-");
 }
+
+/**
+ * A ref or branch name a client sends back (the probe's base, a branch to list). Stricter than `isSafeRevision`: it also
+ * refuses `..` (it would turn `a..b` into a range of the client's choosing), whitespace, and control characters, none of
+ * which a ref name holds.
+ */
+export function isCleanRevision(value: string): boolean {
+  return isSafeRevision(value) && !value.includes("..") && !/[\s\u0000-\u001f\u007f]/u.test(value);
+}

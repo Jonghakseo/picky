@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { mapConcurrently } from "../plain-files.js";
 import { ProcessRunner } from "../process-runner.js";
 import { queryRepository } from "../repository-service.js";
+import type { RepositoryQuery, RepositoryServiceDeps } from "../repository-types.js";
 import {
   appliesHere,
   clearGitLocalEnvironment,
@@ -12,6 +13,7 @@ import {
   readScenario,
   ScenarioWorkspace,
   type ScenarioFile,
+  type ScenarioQuestion,
   type ScenarioStep,
 } from "./scenario-workspace.js";
 
@@ -43,6 +45,27 @@ function needsReadDenial(name: string, step: ScenarioStep): boolean {
 
 type Outcome = { actual: unknown } | { failure: unknown };
 
+/**
+ * Asks as the Mac's review window does: probe the folder first, then ask with the probe's `root` and what it answered, as the
+ * Swift oracle calls its probe and then each method with that repository. A folder the probe finds missing is asked about
+ * as it is, so the service's own check of the folder gives the recorded `folderMissing`.
+ */
+async function askLikeTheReviewWindow(deps: RepositoryServiceDeps, cwd: string, question: ScenarioQuestion) {
+  if (question.kind === "summary" || question.kind === "probe") return queryRepository(deps, cwd, question);
+  const probe = await queryRepository(deps, cwd, { kind: "probe" });
+  if ("error" in probe) {
+    if (probe.error.code !== "folderMissing") return probe;
+    return queryRepository(deps, cwd, { ...question, repository: { isGitRepository: false } } as RepositoryQuery);
+  }
+  if (probe.kind !== "probe") throw new Error("a probe answered with another document");
+  const facts = {
+    isGitRepository: probe.isGitRepository,
+    ...(probe.baseRef === undefined ? {} : { baseRef: probe.baseRef }),
+    ...(probe.baseCommit === undefined ? {} : { baseCommit: probe.baseCommit }),
+  };
+  return queryRepository(deps, probe.root, { ...question, repository: facts } as RepositoryQuery);
+}
+
 async function runScenario(name: string): Promise<Outcome[]> {
   const scenario = scenarios.get(name) as ScenarioFile;
   const runner = new ProcessRunner();
@@ -69,7 +92,7 @@ async function runScenario(name: string): Promise<Outcome[]> {
         continue;
       }
       try {
-        const answer = await queryRepository({ runner }, workspace.cwdFor(step), workspace.queryFor(step));
+        const answer = await askLikeTheReviewWindow({ runner }, workspace.cwdFor(step), workspace.queryFor(step));
         outcomes[index] = { actual: workspace.recordable(answer, step.digest === true) };
       } catch (error) {
         outcomes[index] = { failure: error };

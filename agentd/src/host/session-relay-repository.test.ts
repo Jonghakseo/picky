@@ -93,11 +93,11 @@ describe("repository queries through the relay", () => {
   it("hands the query to the worker and sends its parts to the asking client only", async () => {
     const asker = await registered();
     const other = await registered();
-    asker.send(queryCommand("q1", { query: { kind: "diff", scope: { kind: "branch" } }, fingerprintOnly: true }));
+    asker.send(queryCommand("q1", { query: { kind: "diff", scope: { kind: "branch" }, repository: { isGitRepository: true } }, fingerprintOnly: true }));
     await network.quiesce();
 
     expect(runner.started).toHaveLength(1);
-    expect(runner.started[0]?.request).toEqual({ cwd: "/work", query: { kind: "diff", scope: { kind: "branch" } }, fingerprintOnly: true });
+    expect(runner.started[0]?.request).toEqual({ cwd: "/work", query: { kind: "diff", scope: { kind: "branch" }, repository: { isGitRepository: true } }, fingerprintOnly: true });
     runner.started[0]?.sink.part(part(0, true));
     expect(resultsOf(asker.client)).toMatchObject([{ commandId: "q1", part: 0, final: true, body: "body-0", fingerprint: "f".repeat(64) }]);
     expect(resultsOf(other.client)).toEqual([]);

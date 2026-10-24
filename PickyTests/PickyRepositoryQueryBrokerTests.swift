@@ -179,7 +179,7 @@ struct PickyRepositoryQueryBrokerTests {
 
     @Test func aFingerprintOnlyQueryIsAskedAsOne() async throws {
         let connection = Connection()
-        let task = Task { try await connection.broker.ask(cwd: "/work", query: .workingTreeSummary, fingerprintOnly: true, timeout: .seconds(30)) }
+        let task = Task { try await connection.broker.ask(cwd: "/work", query: .workingTreeSummary(repository: PickyRepositoryFacts(isGitRepository: true, baseRef: nil, baseCommit: nil)), fingerprintOnly: true, timeout: .seconds(30)) }
         try await eventually { connection.queries.count == 1 }
         #expect(connection.queries.first?.fingerprintOnly == true)
         let id = try #require(connection.queries.first?.id)

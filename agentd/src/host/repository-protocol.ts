@@ -9,7 +9,11 @@ import type { RepositoryQuery } from "./repository/repository-types.js";
  * forwards them, `CommandEnvelopeSchema` does not list them, and a client opts in by naming `repository` in
  * `registerAppCapabilities` (the Host removes that name before it passes the registration on).
  *
- * A query names a working folder and one question (`query`, the documents of `contracts/repository/README.md`). The answer is the
+ * A query names a working folder and one question (`query`, the documents of `contracts/repository/README.md`). Every question but
+ * `summary` and `probe` comes with what the client's own `probe` answered (`repository`: `isGitRepository`, `baseRef`, `baseCommit`),
+ * and its folder is that probe's `root`, so the Host starts no git to find the repository again (a probe costs five git processes).
+ * The Host checks the folder exists (`folderMissing`) and refuses a malformed `baseRef`, `baseCommit`, or branch name (`gitFailed`),
+ * because they reach git as revisions. The answer is the
  * question's JSON document, cut into `repositoryResult` parts: the parts' `body` strings joined in `part` order are the document,
  * and the final part carries its fingerprint (the sha256 of that text). A failure of the question itself (`folderMissing`,
  * `notGitRepository`, `noBranchBase`, `gitFailed`, `resultTooLarge`) is inside the document. A failure of the command is an
@@ -37,16 +41,19 @@ const DiffScopeSchema = z.discriminatedUnion("kind", [
 
 const RevisionSchema = z.object({ kind: z.literal("commit"), hash: NonEmptySchema });
 
+/** What the client's `probe` answered. The service checks the revisions before git sees them. */
+const FactsSchema = z.object({ isGitRepository: z.boolean(), baseRef: NonEmptySchema.optional(), baseCommit: NonEmptySchema.optional() });
+
 export const RepositoryQuerySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("summary") }),
   z.object({ kind: z.literal("probe") }),
-  z.object({ kind: z.literal("diff"), scope: DiffScopeSchema }),
-  z.object({ kind: z.literal("commits"), branch: NonEmptySchema.optional() }),
-  z.object({ kind: z.literal("commitHashes"), branch: NonEmptySchema.optional() }),
-  z.object({ kind: z.literal("branches") }),
-  z.object({ kind: z.literal("workingTreeSummary") }),
-  z.object({ kind: z.literal("files"), revision: RevisionSchema.optional() }),
-  z.object({ kind: z.literal("file"), path: NonEmptySchema, revision: RevisionSchema.optional() }),
+  z.object({ kind: z.literal("diff"), scope: DiffScopeSchema, repository: FactsSchema }),
+  z.object({ kind: z.literal("commits"), branch: NonEmptySchema.optional(), repository: FactsSchema }),
+  z.object({ kind: z.literal("commitHashes"), branch: NonEmptySchema.optional(), repository: FactsSchema }),
+  z.object({ kind: z.literal("branches"), repository: FactsSchema }),
+  z.object({ kind: z.literal("workingTreeSummary"), repository: FactsSchema }),
+  z.object({ kind: z.literal("files"), revision: RevisionSchema.optional(), repository: FactsSchema }),
+  z.object({ kind: z.literal("file"), path: NonEmptySchema, revision: RevisionSchema.optional(), repository: FactsSchema }),
 ]);
 
 type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

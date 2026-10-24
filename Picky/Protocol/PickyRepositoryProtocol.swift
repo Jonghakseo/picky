@@ -12,6 +12,10 @@
 //  `error.code`); a failure of the command is an `error` event with the command's id. The contract is
 //  `agentd/src/host/repository-protocol.ts`; the documents are in `contracts/repository/README.md`.
 //
+//  Every question but `summary` and `probe` carries what the client's own `probe` answered
+//  (`PickyRepositoryFacts`), and its folder is that probe's `root`: the Host starts no git to find the
+//  repository again.
+//
 //  Fixtures: contracts/repository-protocol/*.json.
 //
 
@@ -19,19 +23,26 @@ import Foundation
 
 // MARK: - Queries
 
+/// What a client's `probe` answered, sent back with every other question so the Host does not look the repository up again.
+nonisolated struct PickyRepositoryFacts: Codable, Hashable, Sendable {
+    let isGitRepository: Bool
+    let baseRef: String?
+    let baseCommit: String?
+}
+
 /// The question a `queryRepository` command asks. Encodes to the `query` object of the wire command.
 nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
     case summary
     case probe
-    case diff(PickyRepositoryDiffScope)
+    case diff(PickyRepositoryDiffScope, repository: PickyRepositoryFacts)
     /// `branch` is a local branch name; nil is `HEAD`.
-    case commits(branch: String?)
-    case commitHashes(branch: String?)
-    case branches
-    case workingTreeSummary
+    case commits(branch: String?, repository: PickyRepositoryFacts)
+    case commitHashes(branch: String?, repository: PickyRepositoryFacts)
+    case branches(repository: PickyRepositoryFacts)
+    case workingTreeSummary(repository: PickyRepositoryFacts)
     /// `commit` is a full hash; nil is the working tree.
-    case files(commit: String?)
-    case file(path: String, commit: String?)
+    case files(commit: String?, repository: PickyRepositoryFacts)
+    case file(path: String, commit: String?, repository: PickyRepositoryFacts)
 
     /// The wire name, which the timing log also uses.
     var kindName: String {
@@ -48,20 +59,28 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, scope, branch, revision, path }
+    private enum CodingKeys: String, CodingKey { case kind, scope, branch, revision, path, repository }
     private enum RevisionKeys: String, CodingKey { case kind, hash }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(kindName, forKey: .kind)
         switch self {
-        case .summary, .probe, .branches, .workingTreeSummary: break
-        case .diff(let scope): try container.encode(scope, forKey: .scope)
-        case .commits(let branch), .commitHashes(let branch): try container.encodeIfPresent(branch, forKey: .branch)
-        case .files(let commit): try Self.encodeRevision(commit, in: &container)
-        case .file(let path, let commit):
+        case .summary, .probe: break
+        case .branches(let repository), .workingTreeSummary(let repository): try container.encode(repository, forKey: .repository)
+        case .diff(let scope, let repository):
+            try container.encode(scope, forKey: .scope)
+            try container.encode(repository, forKey: .repository)
+        case .commits(let branch, let repository), .commitHashes(let branch, let repository):
+            try container.encodeIfPresent(branch, forKey: .branch)
+            try container.encode(repository, forKey: .repository)
+        case .files(let commit, let repository):
+            try Self.encodeRevision(commit, in: &container)
+            try container.encode(repository, forKey: .repository)
+        case .file(let path, let commit, let repository):
             try container.encode(path, forKey: .path)
             try Self.encodeRevision(commit, in: &container)
+            try container.encode(repository, forKey: .repository)
         }
     }
 
@@ -79,16 +98,17 @@ nonisolated enum PickyRepositoryQuery: Codable, Hashable, Sendable {
             guard container.contains(.revision) else { return nil }
             return try container.nestedContainer(keyedBy: RevisionKeys.self, forKey: .revision).decode(String.self, forKey: .hash)
         }
+        func repository() throws -> PickyRepositoryFacts { try container.decode(PickyRepositoryFacts.self, forKey: .repository) }
         switch kind {
         case "summary": self = .summary
         case "probe": self = .probe
-        case "diff": self = .diff(try container.decode(PickyRepositoryDiffScope.self, forKey: .scope))
-        case "commits": self = .commits(branch: try container.decodeIfPresent(String.self, forKey: .branch))
-        case "commitHashes": self = .commitHashes(branch: try container.decodeIfPresent(String.self, forKey: .branch))
-        case "branches": self = .branches
-        case "workingTreeSummary": self = .workingTreeSummary
-        case "files": self = .files(commit: try commit())
-        case "file": self = .file(path: try container.decode(String.self, forKey: .path), commit: try commit())
+        case "diff": self = .diff(try container.decode(PickyRepositoryDiffScope.self, forKey: .scope), repository: try repository())
+        case "commits": self = .commits(branch: try container.decodeIfPresent(String.self, forKey: .branch), repository: try repository())
+        case "commitHashes": self = .commitHashes(branch: try container.decodeIfPresent(String.self, forKey: .branch), repository: try repository())
+        case "branches": self = .branches(repository: try repository())
+        case "workingTreeSummary": self = .workingTreeSummary(repository: try repository())
+        case "files": self = .files(commit: try commit(), repository: try repository())
+        case "file": self = .file(path: try container.decode(String.self, forKey: .path), commit: try commit(), repository: try repository())
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown repository query \(kind)")
         }

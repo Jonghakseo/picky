@@ -9,6 +9,7 @@ import {
   COMMIT_LOG_FORMAT,
   BRANCH_RECORD_FORMAT,
   EMPTY_TREE_HASH,
+  isObjectHash,
   parseBranchRecords,
   parseCommitLog,
   parseHashLines,
@@ -22,7 +23,7 @@ import {
   type RepositoryDiffDocument,
   type RepositoryFileDiff,
 } from "../../domain/repository/unified-diff.js";
-import { isSafeRevision, type GitContext } from "./git-context.js";
+import { isCleanRevision, isSafeRevision, type GitContext } from "./git-context.js";
 import {
   FILE_READ_CONCURRENCY,
   MAX_COMMITTED_FILE_BYTES,
@@ -42,6 +43,7 @@ import {
   type RepositoryCommitHashesDocument,
   type RepositoryCommitsDocument,
   type RepositoryDiffScope,
+  type RepositoryFacts,
   type RepositoryFileDocument,
   type RepositoryFilesDocument,
   type RepositoryProbeDocument,
@@ -84,6 +86,30 @@ export async function probeRepository(git: GitContext, cwd: string): Promise<Rev
     ...(baseRef === undefined ? {} : { baseRef }),
     ...(base === undefined ? {} : { baseCommit: base.commit }),
   };
+}
+
+/**
+ * The repository a client names with its probe's facts: no git runs. The folder must exist (`folderMissing`, as for a probe), and
+ * the revisions the facts carry reach git later, so a malformed one ends the query as `gitFailed` before any process starts.
+ */
+export async function namedRepository(cwd: string, facts: RepositoryFacts): Promise<ReviewRepository> {
+  const folder = cwd.trim();
+  if (folder === "" || !(await isDirectory(folder))) throw new RepositoryQueryError("folderMissing");
+  if (facts.baseRef !== undefined) requireCleanRevision(facts.baseRef);
+  if (facts.baseCommit !== undefined) {
+    requireCleanRevision(facts.baseCommit);
+    if (!isObjectHash(facts.baseCommit)) throw new RepositoryQueryError("gitFailed", `bad revision '${facts.baseCommit}'`);
+  }
+  return {
+    root: folder,
+    isGitRepository: facts.isGitRepository,
+    ...(facts.baseRef === undefined ? {} : { baseRef: facts.baseRef }),
+    ...(facts.baseCommit === undefined ? {} : { baseCommit: facts.baseCommit }),
+  };
+}
+
+function requireCleanRevision(value: string): void {
+  if (!isCleanRevision(value)) throw new RepositoryQueryError("gitFailed", `bad revision '${value}'`);
 }
 
 export function probeDocument(repository: ReviewRepository): RepositoryProbeDocument {
@@ -189,6 +215,7 @@ async function untrackedFileDiff(git: GitContext, root: string, relativePath: st
  */
 export async function listCommits(git: GitContext, repository: ReviewRepository, branch?: string): Promise<RepositoryCommitsDocument> {
   if (!repository.isGitRepository) throw new RepositoryQueryError("notGitRepository");
+  if (branch !== undefined) requireCleanRevision(branch);
   const root = repository.root;
   const tip = branch === undefined ? "HEAD" : `refs/heads/${branch}`;
   if ((await git.output(["rev-parse", "--verify", "--quiet", tip], root)) === null) return { kind: "commits", commits: [] };
@@ -209,6 +236,7 @@ export async function listCommits(git: GitContext, repository: ReviewRepository,
 /** Only the hashes `listCommits` would list, without the `--numstat` cost. */
 export async function listCommitHashes(git: GitContext, repository: ReviewRepository, branch?: string): Promise<RepositoryCommitHashesDocument> {
   if (!repository.isGitRepository) throw new RepositoryQueryError("notGitRepository");
+  if (branch !== undefined) requireCleanRevision(branch);
   const root = repository.root;
   const tip = branch === undefined ? "HEAD" : `refs/heads/${branch}`;
   if ((await git.output(["rev-parse", "--verify", "--quiet", tip], root)) === null) return { kind: "commitHashes", hashes: [] };

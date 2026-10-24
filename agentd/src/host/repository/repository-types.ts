@@ -22,16 +22,28 @@ export interface RepositoryRevision {
   hash: string;
 }
 
+/**
+ * What a client learned from its `probe` and sends with every other query (except `summary`), so the service starts no git to
+ * find the repository again. The query's folder is that probe's `root`.
+ */
+export interface RepositoryFacts {
+  isGitRepository: boolean;
+  /** The probe's `baseRef`: a revision the client typed back, so the service checks it before git sees it. */
+  baseRef?: string;
+  /** The probe's `baseCommit`: an object hash. */
+  baseCommit?: string;
+}
+
 export type RepositoryQuery =
   | { kind: "summary" }
   | { kind: "probe" }
-  | { kind: "diff"; scope: RepositoryDiffScope }
-  | { kind: "commits"; branch?: string }
-  | { kind: "commitHashes"; branch?: string }
-  | { kind: "branches" }
-  | { kind: "workingTreeSummary" }
-  | { kind: "files"; revision?: RepositoryRevision }
-  | { kind: "file"; path: string; revision?: RepositoryRevision };
+  | { kind: "diff"; scope: RepositoryDiffScope; repository: RepositoryFacts }
+  | { kind: "commits"; branch?: string; repository: RepositoryFacts }
+  | { kind: "commitHashes"; branch?: string; repository: RepositoryFacts }
+  | { kind: "branches"; repository: RepositoryFacts }
+  | { kind: "workingTreeSummary"; repository: RepositoryFacts }
+  | { kind: "files"; revision?: RepositoryRevision; repository: RepositoryFacts }
+  | { kind: "file"; path: string; revision?: RepositoryRevision; repository: RepositoryFacts };
 
 export type RepositoryQueryKind = RepositoryQuery["kind"];
 

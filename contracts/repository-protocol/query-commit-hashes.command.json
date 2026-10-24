@@ -4,6 +4,9 @@
   "type": "queryRepository",
   "cwd": "/Users/example/work",
   "query": {
-    "kind": "commitHashes"
+    "kind": "commitHashes",
+    "repository": {
+      "isGitRepository": true
+    }
   }
 }

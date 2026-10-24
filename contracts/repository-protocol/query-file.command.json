@@ -5,6 +5,9 @@
   "cwd": "/Users/example/work",
   "query": {
     "kind": "file",
-    "path": "src/main.swift"
+    "path": "src/main.swift",
+    "repository": {
+      "isGitRepository": true
+    }
   }
 }

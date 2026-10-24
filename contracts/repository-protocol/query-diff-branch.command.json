@@ -7,6 +7,11 @@
     "kind": "diff",
     "scope": {
       "kind": "branch"
+    },
+    "repository": {
+      "isGitRepository": true,
+      "baseRef": "origin/main",
+      "baseCommit": "0123456789abcdef0123456789abcdef01234567"
     }
   }
 }

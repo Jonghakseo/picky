@@ -33,11 +33,13 @@ export async function branchBase(git: GitContext, lane: ProcessLane, cwd: string
 
 /**
  * Lines the untracked files add, as the chip counts them: at most 500 files, the first 1 MiB of
- * each, binary and unreadable files skipped. Paths come back relative to `cwd`, so from a
- * subfolder they miss the files under the root (a known defect, recorded in `subfolder-cwd`).
+ * each, binary and unreadable files skipped. It runs `git ls-files` at the repository root: git
+ * prints paths relative to the folder it runs in and lists only that folder's files, so from a
+ * subfolder the paths would not join to the root and the files outside it would be missed. From
+ * the root the answer for a Pickle in a subfolder equals the root folder's, like the tracked numbers.
  */
-export async function countUntrackedTextLines(git: GitContext, lane: ProcessLane, cwd: string, topLevel: string): Promise<number> {
-  const raw = (await git.background(lane, ["ls-files", "--others", "--exclude-standard", "-z"], cwd, true)) ?? "";
+export async function countUntrackedTextLines(git: GitContext, lane: ProcessLane, topLevel: string): Promise<number> {
+  const raw = (await git.background(lane, ["ls-files", "--others", "--exclude-standard", "-z"], topLevel, true)) ?? "";
   const paths = parseNullSeparatedPaths(raw).slice(0, MAX_UNTRACKED_FILES);
   const counts = await mapConcurrently(paths, FILE_READ_CONCURRENCY, async (relativePath) => {
     git.throwIfCancelled();
@@ -55,7 +57,7 @@ export async function summaryQuery(git: GitContext, cwd: string): Promise<Reposi
     currentBranchName(git, folder),
     git.background("summary", ["status", "--porcelain"], folder),
     git.background("summary", ["diff", "--numstat", "HEAD", "--"], folder, true),
-    countUntrackedTextLines(git, "summary", folder, topLevel),
+    countUntrackedTextLines(git, "summary", topLevel),
     git.background("summary", ["rev-list", "--left-right", "--count", "@{upstream}...HEAD"], folder, true),
   ]);
 

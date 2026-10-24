@@ -32,7 +32,6 @@ import {
   isDirectory,
   listPlainFolder,
   mapConcurrently,
-  readUntrackedFile,
   readWorkingTreeFile,
   resolveInsideRoot,
   sortBytewise,
@@ -137,6 +136,7 @@ export async function loadDiff(git: GitContext, repository: ReviewRepository, sc
     git.run(patchArguments, root),
     target === undefined ? untrackedPaths(git, root) : Promise.resolve([]),
   ]);
+  git.budget.add(Buffer.byteLength(patch));
   const files = parseUnifiedDiff(patch);
   if (target === undefined) {
     const trackedPaths = new Set(files.map((file) => file.path));
@@ -165,7 +165,10 @@ async function untrackedPaths(git: GitContext, root: string): Promise<string[]> 
 
 async function untrackedFileDiff(git: GitContext, root: string, relativePath: string): Promise<RepositoryFileDiff> {
   git.throwIfCancelled();
-  const content = await readUntrackedFile(path.join(root, relativePath));
+  // Past the limit the answer is already lost: do not read the rest of the files.
+  git.budget.assertRoom();
+  const content = await git.readUntracked(path.join(root, relativePath));
+  git.budget.add(Buffer.byteLength(relativePath) + (content.kind === "text" ? content.bytes.length : 0));
   switch (content.kind) {
     case "unreadable":
       return buildFileDiff({ path: relativePath, status: "added", isUnreadable: true, hunks: [] });
@@ -250,15 +253,20 @@ export async function listFiles(git: GitContext, repository: ReviewRepository, r
       ? ((await git.output(["-c", "core.quotePath=false", "ls-tree", "-r", "-z", "--name-only", revision.hash], root)) ?? "")
       : "";
     const paths = parseNullSeparatedPaths(raw);
-    return { kind: "files", paths: paths.slice(0, MAX_LISTED_FILES), isTruncated: paths.length > MAX_LISTED_FILES };
+    return filesDocument(git, paths.slice(0, MAX_LISTED_FILES), paths.length > MAX_LISTED_FILES);
   }
   if (repository.isGitRepository) {
     const raw = (await git.output(["-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], root)) ?? "";
     const paths = [...new Set(parseNullSeparatedPaths(raw))];
-    return { kind: "files", paths: paths.slice(0, MAX_LISTED_FILES), isTruncated: paths.length > MAX_LISTED_FILES };
+    return filesDocument(git, paths.slice(0, MAX_LISTED_FILES), paths.length > MAX_LISTED_FILES);
   }
   const listing = await listPlainFolder(root, git.deps);
-  return { kind: "files", paths: sortBytewise(listing.paths), isTruncated: listing.isTruncated };
+  return filesDocument(git, sortBytewise(listing.paths), listing.isTruncated);
+}
+
+function filesDocument(git: GitContext, paths: string[], isTruncated: boolean): RepositoryFilesDocument {
+  git.budget.add(paths.reduce((total, entry) => total + Buffer.byteLength(entry), 0));
+  return { kind: "files", paths, isTruncated };
 }
 
 /** Reads a file under the repository root, from the working tree or as it was in a commit. Paths that escape the root are refused. */
@@ -273,7 +281,7 @@ export async function readRepositoryFile(
   if (revision) return readCommittedFile(git, root, revision.hash, relativePath);
   const read = await readWorkingTreeFile(root, relativePath);
   if (read.state !== "read") return { kind: "file", state: read.state };
-  return textDocument(read.bytes, read.isTruncated);
+  return textDocument(git, read.bytes, read.isTruncated);
 }
 
 async function readCommittedFile(git: GitContext, root: string, hash: string, relativePath: string): Promise<RepositoryFileDocument> {
@@ -285,10 +293,11 @@ async function readCommittedFile(git: GitContext, root: string, hash: string, re
   if (size === undefined || size > MAX_COMMITTED_FILE_BYTES) return { kind: "file", state: "unreadable" };
   const data = await git.outputBytes(["cat-file", "blob", object], root);
   if (data === null) return { kind: "file", state: "unreadable" };
-  return textDocument(data.subarray(0, MAX_FILE_BYTES), data.length > MAX_FILE_BYTES);
+  return textDocument(git, data.subarray(0, MAX_FILE_BYTES), data.length > MAX_FILE_BYTES);
 }
 
-function textDocument(bytes: Uint8Array, isTruncated: boolean): RepositoryFileDocument {
+function textDocument(git: GitContext, bytes: Uint8Array, isTruncated: boolean): RepositoryFileDocument {
   if (isBinaryContent(bytes)) return { kind: "file", state: "binary" };
+  git.budget.add(bytes.length);
   return { kind: "file", state: "text", lines: splitTextLines(decodeUtf8Lossy(bytes)), isTruncated };
 }

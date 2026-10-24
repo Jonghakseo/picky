@@ -94,7 +94,10 @@ export async function isDirectory(folder: string): Promise<boolean> {
   }
 }
 
-/** Runs `work` on every item, `limit` at a time, and returns the results in the items' order. */
+/**
+ * Runs `work` on every item, `limit` at a time, and returns the results in the items' order. When an item
+ * fails, no further item is started and the first failure is thrown (items already running finish).
+ */
 export async function mapConcurrently<Item, Result>(
   items: readonly Item[],
   limit: number,
@@ -102,12 +105,20 @@ export async function mapConcurrently<Item, Result>(
 ): Promise<Result[]> {
   const results = new Array<Result>(items.length);
   let next = 0;
+  let failed = false;
   const worker = async (): Promise<void> => {
     for (;;) {
+      // After one item failed the result is a rejection: do not start the items that are left.
+      if (failed) return;
       const index = next;
       next += 1;
       if (index >= items.length) return;
-      results[index] = await work(items[index] as Item, index);
+      try {
+        results[index] = await work(items[index] as Item, index);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));

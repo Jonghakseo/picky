@@ -161,43 +161,6 @@ struct PickyVoiceProviderSettings: Equatable {
     }
 }
 
-enum CompanionVoicePresentationReducer {
-    static func reduce(
-        currentVoiceState: CompanionVoiceState,
-        isKeyboardRecording: Bool,
-        isMicrophoneRecording: Bool,
-        isFinalizingTranscript: Bool,
-        isPreparingToRecord: Bool,
-        isShortcutHeld: Bool,
-        isAwaitingAgentResponse: Bool,
-        recognizedPrompt: String?
-    ) -> CompanionVoicePresentationState {
-        let trimmedPrompt = recognizedPrompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let promptBubbleState: CompanionVoicePromptBubbleState
-        if isFinalizingTranscript {
-            promptBubbleState = trimmedPrompt.isEmpty ? .hidden : .recognized(trimmedPrompt)
-        } else if isAwaitingAgentResponse {
-            promptBubbleState = trimmedPrompt.isEmpty ? .hidden : .recognized(trimmedPrompt)
-        } else {
-            promptBubbleState = .hidden
-        }
-
-        if currentVoiceState == .responding {
-            return CompanionVoicePresentationState(voiceState: .responding, promptBubbleState: .hidden)
-        }
-        if isShortcutHeld || isKeyboardRecording || isMicrophoneRecording {
-            return CompanionVoicePresentationState(voiceState: .listening, promptBubbleState: promptBubbleState)
-        }
-        if isFinalizingTranscript || isPreparingToRecord {
-            return CompanionVoicePresentationState(voiceState: .processing, promptBubbleState: promptBubbleState)
-        }
-        if isAwaitingAgentResponse {
-            return CompanionVoicePresentationState(voiceState: .processing, promptBubbleState: promptBubbleState)
-        }
-        return CompanionVoicePresentationState(voiceState: .idle, promptBubbleState: .hidden)
-    }
-}
-
 /// Drops a spoken quick reply that repeats the previous one within a second.
 ///
 /// The daemon can deliver the same final reply twice (for example a replayed

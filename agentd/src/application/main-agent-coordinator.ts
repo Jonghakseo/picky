@@ -39,6 +39,15 @@ export interface MainAgentCoordinatorDependencies {
  * completion delivery into the main conversation. SessionSupervisor delegates
  * every main-agent operation here and keeps only Pickle session ownership.
  */
+/**
+ * The text stored as the user's line in the main conversation. An app-originated turn such as a
+ * guide follow-up sends the model a long instruction in `transcript` and a short `displayTranscript`
+ * for people to read; ordinary turns show what the user said.
+ */
+function userBubbleText(context: { transcript?: string; displayTranscript?: string }): string | undefined {
+  return context.displayTranscript?.trim() || context.transcript?.trim();
+}
+
 export class MainAgentCoordinator {
   private disabledBuiltinTools: Set<string> = new Set();
   // Mirrors Picky's TTS setting for main-agent runtimes.
@@ -690,7 +699,7 @@ export class MainAgentCoordinator {
     // Append the user message to mainState.messages AFTER deliverMainPrompt
     // resolves. finally{} guarantees the message is still recorded if deliver
     // throws, so the next turn's context still has the user's earlier line.
-    const transcript = context.transcript?.trim();
+    const transcript = userBubbleText(context);
     try {
       if (this.mainHandlePromise && !this.mainHandle) {
         const handle = await this.mainHandlePromise;

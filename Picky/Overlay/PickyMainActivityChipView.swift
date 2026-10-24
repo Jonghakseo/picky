@@ -25,9 +25,11 @@ final class PickyMainActivityChipPresentationCache: ObservableObject {
         isQuestionPending: false
     )
 
-    func update(activities: [PickyMainActivity], isQuestionPending: Bool) {
+    func update(activities: [PickyMainActivity], isQuestionPending: Bool, deviceControl: PickyDeviceControlActivity? = nil) {
+        var models = PickyMainActivityConcisePolicy.models(for: activities)
+        if let deviceControl { models.append(deviceControl.chipModel) }
         let updated = PickyMainActivityChipPresentation(
-            models: PickyMainActivityConcisePolicy.models(for: activities),
+            models: models,
             isQuestionPending: isQuestionPending
         )
         guard updated != presentation else { return }

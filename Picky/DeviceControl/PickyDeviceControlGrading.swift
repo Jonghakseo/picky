@@ -1,0 +1,123 @@
+//
+//  PickyDeviceControlGrading.swift
+//  Picky
+//
+//  Grades one input step: the engine's own verdict, what a re-read of the window shows, and the
+//  kind of operation become the contract's effect, evidence, retry safety, and next action
+//  (design 4.5 and 8.5).
+//
+
+import Foundation
+
+enum PickyEngineEffect: Equatable, Sendable {
+    case confirmed, unverifiable, suspectedNoop, partial, refused
+    case unknown(String)
+
+    init(rawValue: String?) {
+        switch rawValue {
+        case "confirmed": self = .confirmed
+        case "unverifiable": self = .unverifiable
+        case "suspected_noop": self = .suspectedNoop
+        case "partial": self = .partial
+        case "refused": self = .refused
+        case let other?: self = .unknown(other)
+        case nil: self = .unverifiable
+        }
+    }
+}
+
+enum PickyDeviceControlGrading {
+    /// What a re-read of the target window found compared with the read before the step.
+    enum Diff: Equatable, Sendable {
+        case changed
+        case unchanged
+        /// The re-read failed or the window is too large to compare.
+        case unavailable
+    }
+
+    struct Grade: Equatable {
+        var effect: PickyDeviceControlEffect
+        var evidence: PickyDeviceControlEvidence?
+        var retrySafe: Bool
+        var next: PickyDeviceControlNext?
+    }
+
+    /// Operations whose repetition leaves the same state: writing a value, replacing text.
+    static func isIdempotent(_ op: PickyDeviceControlOp, replace: Bool?) -> Bool {
+        switch op {
+        case .set: true
+        case .type: replace == true
+        default: false
+        }
+    }
+
+    /// Effects of these operations often live outside the window tree (a saved file, a changed
+    /// setting), so "no visible change" does not mean nothing happened.
+    static func effectMayBeInvisible(_ op: PickyDeviceControlOp) -> Bool {
+        op == .key || op == .menu
+    }
+
+    static func grade(
+        op: PickyDeviceControlOp,
+        replace: Bool? = nil,
+        engine: PickyEngineEffect,
+        diff: Diff
+    ) -> Grade {
+        let idempotent = isIdempotent(op, replace: replace)
+        switch engine {
+        case .confirmed:
+            return Grade(effect: .confirmed, evidence: .verifiedChange, retrySafe: idempotent, next: PickyDeviceControlNext.none)
+        case .refused:
+            return Grade(effect: .refused, evidence: .requestRefused, retrySafe: true, next: .observeBeforeRetry)
+        case .partial:
+            return Grade(effect: .partial, evidence: .deliveryAccepted, retrySafe: false, next: .observeBeforeRetry)
+        case .suspectedNoop:
+            // The engine saw no change; a re-read that does show one wins.
+            if diff == .changed {
+                return Grade(effect: .changed, evidence: .diffChange, retrySafe: idempotent, next: PickyDeviceControlNext.none)
+            }
+            return Grade(effect: .suspectedNoop, evidence: .deliveryAccepted, retrySafe: idempotent, next: .observeBeforeRetry)
+        case .unverifiable, .unknown:
+            switch diff {
+            case .changed:
+                return Grade(effect: .changed, evidence: .diffChange, retrySafe: idempotent, next: PickyDeviceControlNext.none)
+            case .unchanged where effectMayBeInvisible(op):
+                return Grade(effect: .unverifiable, evidence: .deliveryAccepted, retrySafe: false, next: PickyDeviceControlNext.none)
+            case .unchanged:
+                return Grade(effect: .suspectedNoop, evidence: .deliveryAccepted, retrySafe: idempotent, next: .observeBeforeRetry)
+            case .unavailable:
+                return Grade(effect: .unverifiable, evidence: .deliveryAccepted, retrySafe: false, next: PickyDeviceControlNext.none)
+            }
+        }
+    }
+
+    /// Compares two reads of one window. Value, name, enabled state, checked state, and the set of
+    /// rows count; frames and ordering do not, because an unrelated animation moves them.
+    static func diff(before: [PickyDeviceControlElement], after: [PickyDeviceControlElement], truncated: Bool) -> Diff {
+        func signature(_ element: PickyDeviceControlElement) -> String {
+            [
+                element.role.rawValue, element.matchName ?? "", element.value ?? "",
+                element.isEnabled ? "1" : "0", element.isChecked.map { $0 ? "1" : "0" } ?? "-",
+            ].joined(separator: "\u{1f}")
+        }
+        let beforeSignatures = before.map(signature).sorted()
+        let afterSignatures = after.map(signature).sorted()
+        if beforeSignatures != afterSignatures { return .changed }
+        return truncated ? .unavailable : .unchanged
+    }
+
+    /// Maps an engine refusal or error code to the contract's next action.
+    static func next(forEngineCode code: String?) -> PickyDeviceControlNext {
+        guard let code = code?.lowercased() else { return .observeBeforeRetry }
+        let takeover = [
+            "background_unavailable", "would_raise_window", "needs_foreground", "foreground_required",
+            "target_focus_unconfirmed", "focus_unconfirmed", "self_activation",
+        ]
+        if takeover.contains(where: code.contains) { return .needsTakeover }
+        let permission = ["permission", "accessibility_denied", "not_trusted", "screen_locked"]
+        if permission.contains(where: code.contains) { return code.contains("screen_locked") ? .observeBeforeRetry : .needsPermission }
+        let correct = ["menu_path_unavailable", "invalid", "ambiguous", "unknown_value", "not_editable", "unsupported"]
+        if correct.contains(where: code.contains) { return .correctRequest }
+        return .observeBeforeRetry
+    }
+}

@@ -15,6 +15,9 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
     let source: String
     let capturedAt: Date
     let transcript: String?
+    /// Short line the conversation shows as the user's bubble instead of `transcript`. The model
+    /// still reads `transcript`; agentd falls back to it when this is absent. Max 200 characters.
+    let displayTranscript: String?
     let selectedText: String?
     let cwd: String?
     let activeApp: PickyApplicationContext?
@@ -36,12 +39,14 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         browser: PickyBrowserContext?,
         screenshots: [PickyScreenshotContext],
         inkMarks: [PickyInkMarkContext] = [],
-        warnings: [String]
+        warnings: [String],
+        displayTranscript: String? = nil
     ) {
         self.id = id
         self.source = source
         self.capturedAt = capturedAt
         self.transcript = transcript
+        self.displayTranscript = displayTranscript
         self.selectedText = selectedText
         self.cwd = cwd
         self.activeApp = activeApp
@@ -53,7 +58,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, capturedAt, transcript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings
+        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings
     }
 
     init(from decoder: Decoder) throws {
@@ -62,6 +67,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         source = try container.decode(String.self, forKey: .source)
         capturedAt = try container.decode(Date.self, forKey: .capturedAt)
         transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
+        displayTranscript = try container.decodeIfPresent(String.self, forKey: .displayTranscript)
         selectedText = try container.decodeIfPresent(String.self, forKey: .selectedText)
         cwd = try container.decodeIfPresent(String.self, forKey: .cwd)
         activeApp = try container.decodeIfPresent(PickyApplicationContext.self, forKey: .activeApp)
@@ -99,7 +105,27 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             browser: browser,
             screenshots: screenshots,
             inkMarks: inkMarks,
-            warnings: warnings
+            warnings: warnings,
+            displayTranscript: displayTranscript
+        )
+    }
+
+    /// Returns a copy whose conversation bubble shows `text` while the model keeps `transcript`.
+    func withDisplayTranscript(_ text: String) -> PickyContextPacket {
+        PickyContextPacket(
+            id: id,
+            source: source,
+            capturedAt: capturedAt,
+            transcript: transcript,
+            selectedText: selectedText,
+            cwd: cwd,
+            activeApp: activeApp,
+            activeWindow: activeWindow,
+            browser: browser,
+            screenshots: screenshots,
+            inkMarks: inkMarks,
+            warnings: warnings,
+            displayTranscript: String(text.prefix(200))
         )
     }
 }

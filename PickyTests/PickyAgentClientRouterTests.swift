@@ -462,7 +462,7 @@ struct PickyAgentClientRouterTests {
 
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == registrationsBeforeReconnect + 1)
-        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
+        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
     }
 
     /// The review window's git questions go to the Host and come back through the router. The router hands the answers
@@ -688,7 +688,7 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
 
         let registration = try #require(primary.sentCommands.first { $0.type == .registerAppCapabilities })
-        #expect(registration.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl"])
+        #expect(registration.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl"])
         #expect(!(registration.capabilities?.contains("sessionProjectionV2") ?? false))
     }
 
@@ -787,6 +787,44 @@ struct PickyAgentClientRouterTests {
         #expect(completion.result == .object(["key": .string("cursor.visible"), "value": .bool(true)]))
         #expect(completion.errorCode == nil)
         #expect(completion.errorMessage == nil)
+    }
+
+    @Test func runsADeviceControlRequestThroughTheHandlerAndRepliesWithItsResult() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let pool = StubChildDaemonSpawner()
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
+        var observed: PickyDeviceControlRequestedEvent?
+        router.deviceControlHandler = { event in
+            observed = event
+            return .refused(next: .needsApproval, detail: "The user did not allow this run.")
+        }
+
+        await router.connect()
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "device-control-requested.event.json" })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))
+        primary.emit(.protocolEvent(envelope))
+
+        try await waitUntil { primary.sentCommands.contains { $0.type == .completeDeviceControl } }
+        let completion = try #require(primary.sentCommands.first { $0.type == .completeDeviceControl })
+        #expect(observed?.requestId == "device-control-7")
+        #expect(completion.requestId == "device-control-7")
+        let result = try JSONDecoder().decode(PickyDeviceControlRunResult.self, from: JSONEncoder().encode(try #require(completion.result)))
+        #expect(result.status == .refused && result.steps.first?.next == .needsApproval)
+        #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("deviceControl") == true)
+    }
+
+    @Test func answersADeviceControlRequestAsRefusedWhileTheAppIsStillStarting() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+
+        await router.connect()
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "device-control-requested.event.json" })
+        primary.emit(.protocolEvent(try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))))
+
+        try await waitUntil { primary.sentCommands.contains { $0.type == .completeDeviceControl } }
+        let completion = try #require(primary.sentCommands.first { $0.type == .completeDeviceControl })
+        let result = try JSONDecoder().decode(PickyDeviceControlRunResult.self, from: JSONEncoder().encode(try #require(completion.result)))
+        #expect(result.status == .refused && result.steps.first?.next == .appUnavailable)
     }
 
     @Test func sendsCompleteDebugAppWithHandlerResult() async throws {
@@ -918,7 +956,7 @@ struct PickyAgentClientRouterTests {
         try await Task.sleep(nanoseconds: 20_000_000)
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == 1)
-        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
+        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
         #expect(registrations.first?.profile == .desktop)
     }
 

@@ -1,0 +1,1010 @@
+//
+//  PickyDeviceControlExecutor.swift
+//  Picky
+//
+//  Runs a device control IR request step by step (docs/device-control-design.md 8.5). It enforces
+//  the safety rules in one place: blocked apps, one approval before the first input, snapshot
+//  receipts, background delivery only, and stopping when the user takes the target back. The
+//  engine is reached only through `PickyCuaDriverCalling`.
+//
+
+import ApplicationServices
+import CoreGraphics
+import Foundation
+
+/// A step that ends here, with the contract fields it ends with. Thrown from helpers and caught
+/// by the run loop, which adds timing.
+private struct StepStop: Error {
+    var effect: PickyDeviceControlEffect = .refused
+    var evidence: PickyDeviceControlEvidence? = .requestRefused
+    var retrySafe = true
+    var next: PickyDeviceControlNext?
+    var detail: String?
+    var snapshot: String?
+    var dispatched = false
+    /// The selector found nothing before its timeout; `optional` steps skip instead of stopping.
+    var targetMissing = false
+
+    static func refused(_ next: PickyDeviceControlNext, _ detail: String, snapshot: String? = nil, retrySafe: Bool = true) -> StepStop {
+        StepStop(next: next, detail: detail, snapshot: snapshot).with { $0.retrySafe = retrySafe }
+    }
+
+    func with(_ change: (inout StepStop) -> Void) -> StepStop {
+        var copy = self
+        change(&copy)
+        return copy
+    }
+}
+
+@MainActor
+final class PickyDeviceControlExecutor {
+    struct Configuration {
+        var pickyBundleID: String? = Bundle.main.bundleIdentifier
+        var defaultTargetTimeoutMs = 5000
+        var pollInterval: Duration = .milliseconds(300)
+        var callTimeout: TimeInterval = 30
+        var browserWindowTimeout: TimeInterval = 8
+    }
+
+    private struct LocatedWindow {
+        var pid: Int
+        var windowID: Int
+        var title: String
+        var bundleID: String
+        var route: PickyDeviceControlRoute
+        var frame: CGRect?
+    }
+
+    private struct TrackedWindow {
+        var located: LocatedWindow
+        var snapshotID: String
+        var elements: [PickyDeviceControlElement]
+        var truncated: Bool
+        /// `p<n>` for a browser read; the ref the engine wants is `p<n>:<row>`.
+        var browserSnapshotNumber: Int?
+    }
+
+    private struct BrowserSession {
+        var label: String
+        var pid: Int
+        var windowID: Int
+        var targetID: String
+        var tabID: String
+    }
+
+    /// State of one run.
+    private final class Run {
+        let request: PickyDeviceControlRequest
+        let nativeSession: String
+        let browserSessionLabel: String
+        var deadline: TimeInterval
+        var approved = false
+        var usedBrowser = false
+        var snapshotRefs: [String] = []
+
+        init(request: PickyDeviceControlRequest, started: TimeInterval) {
+            self.request = request
+            let id = request.caller.sessionId ?? "external"
+            nativeSession = "picky-\(id)"
+            browserSessionLabel = "picky-\(id)-browser"
+            deadline = started + TimeInterval(request.limits.maxDurationMs) / 1000
+        }
+    }
+
+    private let engine: PickyCuaDriverCalling
+    private let approver: PickyDeviceControlApproving
+    private let presenter: PickyDeviceControlPresenting
+    private let intervention: PickyDeviceControlIntervening
+    private let configuration: Configuration
+    private let isAccessibilityTrusted: () -> Bool
+    private let isEngineAvailable: () -> Bool
+    private let frontmostBundleID: () -> String?
+    private let now: () -> TimeInterval
+    private let sleep: (Duration) async throws -> Void
+
+    private var receipts = PickyDeviceControlReceiptStore()
+    private var windows: [Int: TrackedWindow] = [:]
+    private var knownApps: [PickyCuaAppInfo] = []
+    private var readWindowIDs: Set<Int> = []
+    private var browser: BrowserSession?
+    private var activeRun: Run?
+    private var cancelRequested = false
+
+    var isBusy: Bool { activeRun != nil }
+
+    init(
+        engine: PickyCuaDriverCalling,
+        approver: PickyDeviceControlApproving,
+        presenter: PickyDeviceControlPresenting,
+        intervention: PickyDeviceControlIntervening,
+        configuration: Configuration = Configuration(),
+        isAccessibilityTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
+        isEngineAvailable: @escaping () -> Bool = { PickyCuaDriverLocator.locate() != nil },
+        frontmostBundleID: @escaping () -> String? = { nil },
+        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.engine = engine
+        self.approver = approver
+        self.presenter = presenter
+        self.intervention = intervention
+        self.configuration = configuration
+        self.isAccessibilityTrusted = isAccessibilityTrusted
+        self.isEngineAvailable = isEngineAvailable
+        self.frontmostBundleID = frontmostBundleID
+        self.now = now
+        self.sleep = sleep
+    }
+
+    /// Stops the active run before its next step. The current engine call finishes.
+    func cancel() { cancelRequested = true }
+
+    // MARK: - Run
+
+    func run(_ request: PickyDeviceControlRequest) async -> PickyDeviceControlRunResult {
+        guard activeRun == nil else {
+            return .refused(next: .windowBusy, detail: "Another device control run is active. Try again when it ends.")
+        }
+        guard isAccessibilityTrusted() else {
+            return .refused(next: .needsPermission, detail: "Picky needs Accessibility access to operate other apps.")
+        }
+        guard isEngineAvailable() else {
+            return .refused(next: .engineUnavailable, detail: "The device control engine is not installed with this build.")
+        }
+        if let refusal = preflightRefusal(request) { return refusal }
+
+        let run = Run(request: request, started: now())
+        activeRun = run
+        cancelRequested = false
+        intervention.begin()
+        presenter.runStarted(appName: nil, totalSteps: request.steps.count)
+        defer {
+            intervention.end()
+            presenter.runEnded()
+            activeRun = nil
+        }
+
+        do {
+            _ = try await call("start_session", ["session": .string(run.nativeSession)], run: run)
+            knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? []
+        } catch {
+            return .refused(next: .engineUnavailable, detail: describe(error))
+        }
+
+        var results: [PickyDeviceControlStepResult] = []
+        var status = PickyDeviceControlRunResult.Status.completed
+        for (index, step) in request.steps.enumerated() {
+            if let stop = interruptionStop(run) {
+                results.append(finish(stop, index: index, step: step, elapsed: 0))
+                status = .stopped
+                break
+            }
+            presenter.stepStarted(number: index + 1, total: request.steps.count, appName: appName(for: step))
+            let started = now()
+            do {
+                var result = try await execute(step, index: index, run: run)
+                result.elapsedMs = elapsedMs(since: started)
+                results.append(result)
+                if !result.allowsContinuing { status = .stopped }
+            } catch let stop as StepStop {
+                if stop.targetMissing, step.optional == true {
+                    results.append(PickyDeviceControlStepResult(
+                        index: index, op: step.op.rawValue, dispatched: false, effect: .unverifiable, evidence: nil,
+                        retrySafe: true, next: PickyDeviceControlNext.none, elapsedMs: elapsedMs(since: started),
+                        detail: "Skipped: the optional target was not found."
+                    ))
+                    continue
+                }
+                results.append(finish(stop, index: index, step: step, elapsed: elapsedMs(since: started)))
+                status = .stopped
+            } catch {
+                let stop = engineFailure(error, step: step)
+                results.append(finish(stop, index: index, step: step, elapsed: elapsedMs(since: started)))
+                status = .stopped
+            }
+            if status == .stopped { break }
+        }
+        await endBrowserSession(run)
+        return PickyDeviceControlRunResult(
+            status: status,
+            steps: results,
+            snapshotRefs: run.snapshotRefs.isEmpty ? nil : run.snapshotRefs
+        )
+    }
+
+    // MARK: - Preflight and gating
+
+    private func preflightRefusal(_ request: PickyDeviceControlRequest) -> PickyDeviceControlRunResult? {
+        for (index, step) in request.steps.enumerated() {
+            for bundleID in declaredBundleIDs(step) where PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: configuration.pickyBundleID) {
+                return refusedAt(index, step, .blockedTarget, "Picky does not operate \(bundleID): terminals, password managers, system settings, and Picky itself are off limits.")
+            }
+            if step.op == .key {
+                guard let combo = step.combo.flatMap(PickyDeviceControlSafetyPolicy.parseCombo) else {
+                    return refusedAt(index, step, .correctRequest, "The key combo is not valid. Use names like enter, cmd+s, or shift+tab.")
+                }
+                if let reason = PickyDeviceControlSafetyPolicy.refusalReason(forCombo: combo) {
+                    return refusedAt(index, step, .blockedTarget, reason)
+                }
+            }
+            if step.op == .open, let url = step.url, !Self.isOpenableURL(url) {
+                return refusedAt(index, step, .correctRequest, "Only http and https addresses can be opened.")
+            }
+        }
+        return nil
+    }
+
+    private func refusedAt(_ index: Int, _ step: PickyDeviceControlStep, _ next: PickyDeviceControlNext, _ detail: String) -> PickyDeviceControlRunResult {
+        var result = PickyDeviceControlRunResult.refused(op: step.op.rawValue, next: next, detail: detail)
+        result.steps[0].index = index
+        return result
+    }
+
+    private static func isOpenableURL(_ text: String) -> Bool {
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased() else { return false }
+        return (scheme == "http" || scheme == "https") && url.host?.isEmpty == false
+    }
+
+    private func declaredBundleIDs(_ step: PickyDeviceControlStep) -> [String] {
+        var ids: [String] = []
+        if let app = step.app { ids.append(app) }
+        if case .selector(let selector)? = step.target { ids.append(selector.app) }
+        return ids
+    }
+
+    private func interruptionStop(_ run: Run) -> StepStop? {
+        if cancelRequested || Task.isCancelled {
+            return StepStop(effect: .partial, evidence: nil, retrySafe: false, next: .cancelled, detail: "The run was cancelled.")
+        }
+        if let interruption = intervention.interruption {
+            return StepStop(effect: .partial, evidence: nil, retrySafe: false, next: .userTookOver, detail: interruption.detail)
+        }
+        if now() >= run.deadline {
+            return StepStop(effect: .refused, evidence: .requestRefused, retrySafe: true, next: .observeBeforeRetry, detail: "The run reached its time limit.")
+        }
+        return nil
+    }
+
+    /// The first input step asks once for the whole run. Looking never asks.
+    private func requireApproval(_ run: Run, extraBundleID: String? = nil) async throws {
+        guard !run.approved else { return }
+        var bundleIDs: [String] = []
+        for step in run.request.steps where step.op.isInput {
+            bundleIDs.append(contentsOf: declaredBundleIDs(step))
+            if case .ref(let ref)? = step.target, let bundle = bundleID(ofRef: ref) { bundleIDs.append(bundle) }
+        }
+        if let extraBundleID { bundleIDs.append(extraBundleID) }
+        var seen = Set<String>()
+        let names = bundleIDs.filter { seen.insert($0).inserted }.map(displayName(forBundleID:))
+        let asked = now()
+        let allowed = await approver.requestApproval(PickyDeviceControlApprovalRequest(
+            kind: .operate, callerLabel: run.request.caller.label, appNames: names
+        ))
+        // Waiting for the user is not the run's work budget.
+        run.deadline += now() - asked
+        guard allowed else {
+            throw StepStop.refused(.needsApproval, "The user did not allow this run.")
+        }
+        run.approved = true
+    }
+
+    private func bundleID(ofRef ref: String) -> String? {
+        guard let parsed = PickyDeviceControlReceiptStore.parse(ref) else { return nil }
+        return windows[parsed.windowID]?.located.bundleID
+    }
+
+    private func displayName(forBundleID bundleID: String) -> String {
+        knownApps.first(where: { $0.bundleID == bundleID })?.name ?? bundleID.split(separator: ".").last.map(String.init) ?? bundleID
+    }
+
+    private func appName(for step: PickyDeviceControlStep) -> String? {
+        if let app = declaredBundleIDs(step).first { return displayName(forBundleID: app) }
+        if case .ref(let ref)? = step.target, let bundle = bundleID(ofRef: ref) { return displayName(forBundleID: bundle) }
+        return nil
+    }
+
+    // MARK: - Engine calls
+
+    private func call(_ tool: String, _ arguments: [String: JSONValue], run: Run, session: String? = nil, timeout: TimeInterval? = nil) async throws -> PickyCuaToolResult {
+        var args = arguments
+        args["session"] = .string(session ?? run.nativeSession)
+        return try await engine.call(tool, arguments: args, timeout: timeout ?? configuration.callTimeout)
+    }
+
+    private func describe(_ error: Error) -> String {
+        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+
+    /// An engine transport failure. Before dispatch nothing happened; after it the effect is unknown.
+    private func engineFailure(_ error: Error, step: PickyDeviceControlStep, dispatched: Bool = false) -> StepStop {
+        if case PickyCuaDriverError.engineUnavailable = error {
+            return StepStop.refused(.engineUnavailable, describe(error))
+        }
+        if dispatched || step.op.isInput {
+            return StepStop(effect: .partial, evidence: nil, retrySafe: false, next: .observeBeforeRetry, detail: describe(error), dispatched: dispatched)
+        }
+        return StepStop.refused(.observeBeforeRetry, describe(error))
+    }
+
+    private func finish(_ stop: StepStop, index: Int, step: PickyDeviceControlStep, elapsed: Int) -> PickyDeviceControlStepResult {
+        PickyDeviceControlStepResult(
+            index: index, op: step.op.rawValue, dispatched: stop.dispatched, effect: stop.effect, evidence: stop.evidence,
+            retrySafe: stop.retrySafe, next: stop.next, elapsedMs: elapsed, detail: stop.detail, snapshot: stop.snapshot
+        )
+    }
+
+    private func elapsedMs(since start: TimeInterval) -> Int { max(0, Int((now() - start) * 1000)) }
+
+    // MARK: - Dispatch
+
+    private func execute(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        switch step.op {
+        case .snapshot: return try await executeSnapshot(step, index: index, run: run)
+        case .read: return try await executeRead(step, index: index, run: run)
+        case .waitFor: return try await executeWaitFor(step, index: index, run: run)
+        case .expect: return try await executeExpect(step, index: index, run: run)
+        case .click, .set, .type: return try await executeElementInput(step, index: index, run: run)
+        case .key: return try await executeKey(step, index: index, run: run)
+        case .menu: return try await executeMenu(step, index: index, run: run)
+        case .open: return try await executeOpen(step, index: index, run: run)
+        case .confirm: return try await executeConfirm(step, index: index, run: run)
+        }
+    }
+
+    private func base(_ step: PickyDeviceControlStep, _ index: Int) -> PickyDeviceControlStepResult {
+        PickyDeviceControlStepResult(
+            index: index, op: step.op.rawValue, dispatched: false, effect: .observed, evidence: nil,
+            retrySafe: true, next: PickyDeviceControlNext.none, elapsedMs: 0
+        )
+    }
+
+    // MARK: - Observation
+
+    private func executeSnapshot(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let app = step.app else { throw StepStop.refused(.correctRequest, "snapshot needs an app.") }
+        let located = try await locate(app: app, window: step.window, run: run)
+        let tracked = try await readWindow(located, run: run, settle: true)
+        var result = base(step, index)
+        result.snapshot = render(tracked, query: step.query, max: step.max)
+        if let first = tracked.elements.first(where: { $0.role == .window }) ?? tracked.elements.first {
+            run.snapshotRefs.append(PickyDeviceControlSnapshotRenderer.ref(windowID: located.windowID, snapshotID: tracked.snapshotID, row: first.row))
+        }
+        return result
+    }
+
+    private func executeRead(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let target = step.target else { throw StepStop.refused(.correctRequest, "read needs a target.") }
+        let (_, element) = try await resolve(target, timeoutMs: nil, run: run)
+        var result = base(step, index)
+        result.evidence = .verifiedChange
+        result.value = element.readableValue ?? ""
+        return result
+    }
+
+    private func executeExpect(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let target = step.target else { throw StepStop.refused(.correctRequest, "expect needs a target.") }
+        let (tracked, element) = try await resolve(target, timeoutMs: 1500, run: run)
+        if let value = step.value, element.readableValue != value {
+            throw StepStop.refused(.observeBeforeRetry, "Expected value \"\(value)\" but found \"\(element.readableValue ?? "")\".", snapshot: render(tracked, query: nil, max: nil))
+        }
+        if let checked = step.checked, element.isChecked != checked {
+            throw StepStop.refused(.observeBeforeRetry, "Expected checked=\(checked) but found checked=\(element.isChecked.map { "\($0)" } ?? "none").", snapshot: render(tracked, query: nil, max: nil))
+        }
+        var result = base(step, index)
+        result.evidence = .verifiedChange
+        return result
+    }
+
+    private func executeWaitFor(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let target = step.target else { throw StepStop.refused(.correctRequest, "wait_for needs a target.") }
+        let timeout = TimeInterval(step.timeoutMs ?? configuration.defaultTargetTimeoutMs) / 1000
+        let limit = min(now() + timeout, run.deadline)
+        var last: TrackedWindow?
+        while true {
+            if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+            let outcome: Lookup
+            do {
+                outcome = try await lookup(target, run: run)
+            } catch let stop as StepStop where step.gone == true && (stop.next == .observeBeforeRetry || stop.next == .appUnavailable) {
+                // The window or app went away: that is what "gone" waits for.
+                var result = base(step, index)
+                result.evidence = .verifiedChange
+                result.detail = "The target is gone."
+                return result
+            }
+            switch outcome {
+            case .found(let tracked, let element):
+                last = tracked
+                if step.gone != true, step.value == nil || element.readableValue == step.value {
+                    var result = base(step, index)
+                    result.evidence = .verifiedChange
+                    return result
+                }
+            case .missing(let tracked):
+                last = tracked ?? last
+                if step.gone == true {
+                    var result = base(step, index)
+                    result.evidence = .verifiedChange
+                    return result
+                }
+            case .ambiguous(let tracked, let candidates):
+                throw StepStop.refused(.correctRequest, "More than one element matches. Add name, id, or index:\n" + PickyDeviceControlSelectorResolver.describeCandidates(candidates), snapshot: render(tracked, query: nil, max: nil))
+            case .indexOutOfRange(let tracked, let matches):
+                throw StepStop.refused(.correctRequest, "index is larger than the \(matches) matching elements.", snapshot: render(tracked, query: nil, max: nil))
+            }
+            if now() >= limit {
+                throw StepStop.refused(.observeBeforeRetry, step.gone == true ? "The target was still there when the wait ended." : "The target did not appear in time.", snapshot: last.map { render($0, query: nil, max: nil) })
+            }
+            try await sleep(configuration.pollInterval)
+        }
+    }
+
+    // MARK: - Element lookup
+
+    private enum Lookup {
+        case found(TrackedWindow, PickyDeviceControlElement)
+        case missing(TrackedWindow?)
+        case ambiguous(TrackedWindow, [PickyDeviceControlElement])
+        case indexOutOfRange(TrackedWindow, matches: Int)
+    }
+
+    private func lookup(_ target: PickyDeviceControlTarget, run: Run) async throws -> Lookup {
+        switch target {
+        case .ref(let ref):
+            guard let parsed = PickyDeviceControlReceiptStore.parse(ref), let known = windows[parsed.windowID] else {
+                throw StepStop.refused(.correctRequest, "This ref was not printed by a snapshot here. Take a snapshot and use the refs it shows.")
+            }
+            let fresh = try await readWindow(known.located, run: run, settle: false)
+            switch receipts.resolve(ref, latest: fresh.elements) {
+            case .valid(let element, let bundleID):
+                try checkNotBlocked(bundleID)
+                return .found(fresh, element)
+            case .stale(let reason):
+                throw StepStop.refused(.observeBeforeRetry, reason, snapshot: render(fresh, query: nil, max: nil))
+            case .unknown:
+                throw StepStop.refused(.correctRequest, "This ref is not one a snapshot printed. Take a snapshot and use the refs it shows.")
+            }
+        case .selector(let selector):
+            try checkNotBlocked(selector.app)
+            let located = try await locate(app: selector.app, window: selector.window, run: run)
+            let tracked = try await readWindow(located, run: run, settle: false)
+            switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.elements) {
+            case .match(let element): return .found(tracked, element)
+            case .none: return .missing(tracked)
+            case .ambiguous(let candidates): return .ambiguous(tracked, candidates)
+            case .indexOutOfRange(let matches): return .indexOutOfRange(tracked, matches: matches)
+            }
+        }
+    }
+
+    /// Finds exactly one element, waiting for it to appear until the timeout.
+    private func resolve(_ target: PickyDeviceControlTarget, timeoutMs: Int?, run: Run) async throws -> (TrackedWindow, PickyDeviceControlElement) {
+        let timeout = TimeInterval(timeoutMs ?? configuration.defaultTargetTimeoutMs) / 1000
+        let limit = min(now() + timeout, run.deadline)
+        while true {
+            switch try await lookup(target, run: run) {
+            case .found(let tracked, let element):
+                return (tracked, element)
+            case .ambiguous(let tracked, let candidates):
+                throw StepStop.refused(.correctRequest, "More than one element matches. Add name, id, or index:\n" + PickyDeviceControlSelectorResolver.describeCandidates(candidates), snapshot: render(tracked, query: nil, max: nil))
+            case .indexOutOfRange(let tracked, let matches):
+                throw StepStop.refused(.correctRequest, "index is larger than the \(matches) matching elements.", snapshot: render(tracked, query: nil, max: nil))
+            case .missing(let tracked):
+                if now() >= limit {
+                    var stop = StepStop.refused(.observeBeforeRetry, "No element matches.", snapshot: tracked.map { render($0, query: nil, max: nil) })
+                    stop.targetMissing = true
+                    throw stop
+                }
+                if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+                try await sleep(configuration.pollInterval)
+            }
+        }
+    }
+
+    private func checkNotBlocked(_ bundleID: String) throws {
+        if PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: configuration.pickyBundleID) {
+            throw StepStop.refused(.blockedTarget, "Picky does not operate \(bundleID).")
+        }
+    }
+
+    private func render(_ tracked: TrackedWindow, query: String?, max: Int?) -> String {
+        PickyDeviceControlSnapshotRenderer.render(
+            windowID: tracked.located.windowID, snapshotID: tracked.snapshotID, title: tracked.located.title,
+            elements: tracked.elements, query: query, max: max, truncated: tracked.truncated
+        )
+    }
+
+    // MARK: - Windows
+
+    private func locate(app bundleID: String, window filter: String?, run: Run) async throws -> LocatedWindow {
+        try checkNotBlocked(bundleID)
+        if PickyDeviceControlSafetyPolicy.route(forBundleID: bundleID) == .browser {
+            guard let browser, browser.label == run.browserSessionLabel else {
+                throw StepStop.refused(.correctRequest, "No Picky browser window is open. Use open with a url first; Picky does not operate your own browser windows.")
+            }
+            run.usedBrowser = true
+            return LocatedWindow(pid: browser.pid, windowID: browser.windowID, title: "", bundleID: bundleID, route: .browser, frame: nil)
+        }
+        var apps = knownApps.filter { $0.bundleID == bundleID && $0.isRunning }
+        if apps.isEmpty {
+            knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps
+            apps = knownApps.filter { $0.bundleID == bundleID && $0.isRunning }
+        }
+        guard !apps.isEmpty else {
+            throw StepStop.refused(.appUnavailable, "\(displayName(forBundleID: bundleID)) is not running. Use open with app to launch it.")
+        }
+        var candidates: [PickyCuaWindowInfo] = []
+        for app in apps {
+            let listed = try await call("list_windows", ["pid": .number(Double(app.pid))], run: run)
+            candidates.append(contentsOf: PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == app.pid })
+        }
+        switch PickyDeviceControlWindowPicker.pick(from: candidates, matching: filter) {
+        case .one(let window):
+            return LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, route: .accessibility, frame: window.bounds)
+        case .none:
+            throw StepStop.refused(.observeBeforeRetry, filter == nil ? "\(displayName(forBundleID: bundleID)) has no open window." : "No window of \(displayName(forBundleID: bundleID)) matches \"\(filter ?? "")\".")
+        case .ambiguous(let matches):
+            let list = matches.map { "\($0.windowID) \"\($0.title)\"" }.joined(separator: ", ")
+            throw StepStop.refused(.correctRequest, "More than one window matches. Use a longer title or a window id: \(list)")
+        }
+    }
+
+    private func readWindow(_ located: LocatedWindow, run: Run, settle: Bool) async throws -> TrackedWindow {
+        var tracked = try await readOnce(located, run: run)
+        // A window's first read can miss web content that arrives a moment later (plan 2.6, finding 1).
+        if located.route == .accessibility, (settle || tracked.elements.count < 3), !readWindowIDs.contains(located.windowID) {
+            try? await sleep(.milliseconds(250))
+            if let second = try? await readOnce(located, run: run), second.elements.count >= tracked.elements.count { tracked = second }
+        }
+        readWindowIDs.insert(located.windowID)
+        windows[located.windowID] = tracked
+        receipts.issue(windowID: located.windowID, snapshotID: tracked.snapshotID, bundleID: located.bundleID, elements: tracked.elements)
+        watchTargets()
+        return tracked
+    }
+
+    private func readOnce(_ located: LocatedWindow, run: Run) async throws -> TrackedWindow {
+        switch located.route {
+        case .accessibility:
+            let result = try await call("get_window_state", [
+                "pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID)),
+                "include_screenshot": .bool(false), "tree_format": .string("elements"), "max_elements": .number(500),
+            ], run: run)
+            if result.isError {
+                let code = result.code ?? ""
+                if code == "window_id_not_found" { receipts.forget(windowID: located.windowID); windows[located.windowID] = nil }
+                throw StepStop.refused(.observeBeforeRetry, code == "window_id_not_found" ? "The window is gone." : result.message)
+            }
+            guard var state = PickyCuaEngineParsing.windowState(from: result) else {
+                throw StepStop.refused(.observeBeforeRetry, "The engine returned a window state this build cannot read: \(String(result.text.prefix(160)))")
+            }
+            if state.degradedReason == "screen_locked" {
+                throw StepStop.refused(.observeBeforeRetry, "The screen is locked.")
+            }
+            if state.elements.isEmpty, state.degradedReason != nil {
+                // The app may still be starting (`ax_app_launching`); one retry.
+                try? await sleep(.milliseconds(400))
+                if let retry = try? await call("get_window_state", [
+                    "pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID)),
+                    "include_screenshot": .bool(false), "tree_format": .string("elements"), "max_elements": .number(500),
+                ], run: run), let again = PickyCuaEngineParsing.windowState(from: retry) { state = again }
+            }
+            var located = located
+            if let title = state.title { located.title = title }
+            return TrackedWindow(located: located, snapshotID: state.snapshotID, elements: state.elements, truncated: state.truncated, browserSnapshotNumber: nil)
+        case .browser:
+            guard let browser else { throw StepStop.refused(.observeBeforeRetry, "The Picky browser window is gone.") }
+            let result = try await call("get_browser_state", [
+                "target_id": .string(browser.targetID), "tab_id": .string(browser.tabID), "snapshot_format": .string("semantic_v2"),
+            ], run: run, session: browser.label)
+            guard !result.isError, let state = PickyCuaEngineParsing.browserState(from: result) else {
+                throw StepStop.refused(.observeBeforeRetry, result.isError ? result.message : "The engine returned a page state this build cannot read.")
+            }
+            var located = located
+            located.title = state.title ?? ""
+            return TrackedWindow(
+                located: located, snapshotID: PickyCuaEngineParsing.browserSnapshotID(number: state.snapshotNumber),
+                elements: state.elements, truncated: !state.complete, browserSnapshotNumber: state.snapshotNumber
+            )
+        }
+    }
+
+    private func watchTargets() {
+        let tracked = Array(windows.values)
+        intervention.watch(
+            pids: Set(tracked.map(\.located.pid)),
+            frames: tracked.compactMap { $0.located.route == .accessibility ? ($0.elements.first(where: { $0.role == .window })?.frame ?? $0.located.frame) : nil }
+        )
+    }
+
+    // MARK: - Input
+
+    private func executeElementInput(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let target = step.target else { throw StepStop.refused(.correctRequest, "\(step.op.rawValue) needs a target.") }
+        let (tracked, element) = try await resolve(target, timeoutMs: step.timeoutMs, run: run)
+        guard element.isEnabled else {
+            throw StepStop.refused(.correctRequest, "The element is disabled.", snapshot: render(tracked, query: nil, max: nil))
+        }
+
+        // Checkbox already in the wanted state: nothing to send.
+        if step.op == .set, let wanted = step.checked, step.value == nil {
+            guard let current = element.isChecked else {
+                throw StepStop.refused(.correctRequest, "set checked needs a checkbox or switch.", snapshot: render(tracked, query: nil, max: nil))
+            }
+            if current == wanted {
+                var result = base(step, index)
+                result.effect = .confirmed
+                result.evidence = .verifiedChange
+                result.detail = "Already \(wanted ? "checked" : "unchecked")."
+                return result
+            }
+        }
+
+        try await requireApproval(run)
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        if let frame = element.frame, tracked.located.route == .accessibility { presenter.highlight(frame: frame) }
+
+        let outcome = try await dispatching(step) { try await perform(step, tracked: tracked, element: element, run: run) }
+        return try await finishInput(step, index: index, tracked: tracked, element: element, outcome: outcome, run: run)
+    }
+
+    private struct ActionOutcome {
+        var result: PickyCuaToolResult?
+        var note: String?
+        /// A value or state a re-read must show for the step to count as confirmed.
+        var expectValue: String?
+        var expectChecked: Bool?
+        var skippedSend = false
+    }
+
+    /// Runs the engine calls that send an input. A transport failure inside them leaves the effect unknown.
+    private func dispatching<T>(_ step: PickyDeviceControlStep, _ work: () async throws -> T) async throws -> T {
+        do {
+            return try await work()
+        } catch let stop as StepStop {
+            throw stop
+        } catch {
+            throw engineFailure(error, step: step, dispatched: true)
+        }
+    }
+
+    private func token(_ tracked: TrackedWindow, _ element: PickyDeviceControlElement) -> JSONValue {
+        .string("\(tracked.snapshotID):\(element.row)")
+    }
+
+    private func axArgs(_ tracked: TrackedWindow, _ element: PickyDeviceControlElement) -> [String: JSONValue] {
+        [
+            "pid": .number(Double(tracked.located.pid)), "window_id": .number(Double(tracked.located.windowID)),
+            "element_token": token(tracked, element),
+        ]
+    }
+
+    private func browserArgs(_ tracked: TrackedWindow, _ element: PickyDeviceControlElement) throws -> [String: JSONValue] {
+        guard let browser, let number = tracked.browserSnapshotNumber else { throw StepStop.refused(.observeBeforeRetry, "The Picky browser window is gone.") }
+        return ["target_id": .string(browser.targetID), "tab_id": .string(browser.tabID), "ref": .string("p\(number):\(element.row)")]
+    }
+
+    private func perform(_ step: PickyDeviceControlStep, tracked: TrackedWindow, element: PickyDeviceControlElement, run: Run) async throws -> ActionOutcome {
+        let isBrowser = tracked.located.route == .browser
+        let browserSession = browser?.label
+        switch step.op {
+        case .click:
+            if isBrowser {
+                return ActionOutcome(result: try await call("browser_click", try browserArgs(tracked, element), run: run, session: browserSession))
+            }
+            var args = axArgs(tracked, element)
+            if let action = step.action, action != .press { args["action"] = .string(action.rawValue) }
+            return ActionOutcome(result: try await call("click", args, run: run))
+
+        case .set where step.checked != nil && step.value == nil:
+            let wanted = step.checked ?? false
+            if isBrowser {
+                return ActionOutcome(result: try await call("browser_click", try browserArgs(tracked, element), run: run, session: browserSession), expectChecked: wanted)
+            }
+            return ActionOutcome(result: try await call("click", axArgs(tracked, element), run: run), expectChecked: wanted)
+
+        case .set:
+            let value = step.value ?? ""
+            if isBrowser {
+                var args = try browserArgs(tracked, element)
+                if element.role == .combobox {
+                    args["label"] = .string(value)
+                    var result = try await call("browser_select", args, run: run, session: browserSession)
+                    if result.isError {
+                        args["label"] = nil
+                        args["value"] = .string(value)
+                        result = try await call("browser_select", args, run: run, session: browserSession)
+                    }
+                    return ActionOutcome(result: result, expectValue: value)
+                }
+                args["text"] = .string(value)
+                args["replace"] = .bool(true)
+                return ActionOutcome(result: try await call("browser_type", args, run: run, session: browserSession), expectValue: value)
+            }
+            var args = axArgs(tracked, element)
+            args["value"] = .string(value)
+            var result = try await call("set_value", args, run: run)
+            var note: String?
+            if result.isError, element.role == .textbox {
+                // Web text fields in WKWebView refuse AXValue writes; typing reaches them (plan 2.6).
+                var typing = axArgs(tracked, element)
+                typing["text"] = .string(value)
+                result = try await call("type_text", typing, run: run)
+                note = "The field does not accept a value write, so the text was typed; existing text may remain."
+            }
+            return ActionOutcome(result: result, note: note, expectValue: value)
+
+        case .type:
+            let text = step.text ?? ""
+            if isBrowser {
+                var args = try browserArgs(tracked, element)
+                args["text"] = .string(text)
+                if step.replace == true { args["replace"] = .bool(true) }
+                return ActionOutcome(result: try await call("browser_type", args, run: run, session: browserSession), expectValue: step.replace == true ? text : nil)
+            }
+            if step.replace == true {
+                var args = axArgs(tracked, element)
+                args["value"] = .string(text)
+                return ActionOutcome(result: try await call("set_value", args, run: run), expectValue: text)
+            }
+            var args = axArgs(tracked, element)
+            args["text"] = .string(text)
+            return ActionOutcome(result: try await call("type_text", args, run: run))
+
+        default:
+            throw StepStop.refused(.correctRequest, "\(step.op.rawValue) is not an element operation.")
+        }
+    }
+
+    /// Re-reads the window after an input, compares, and grades. Every ref of the window ends here.
+    private func finishInput(
+        _ step: PickyDeviceControlStep, index: Int, tracked: TrackedWindow, element: PickyDeviceControlElement,
+        outcome: ActionOutcome, run: Run
+    ) async throws -> PickyDeviceControlStepResult {
+        var result = base(step, index)
+        if let engineResult = outcome.result, engineResult.isError {
+            let next = PickyDeviceControlGrading.next(forEngineCode: engineResult.code)
+            let stale = engineResult.code == "stale_element_token"
+            result.effect = .refused
+            result.evidence = .requestRefused
+            result.retrySafe = true
+            result.next = stale ? .observeBeforeRetry : next
+            result.detail = engineResult.message
+            result.snapshot = render(tracked, query: nil, max: nil)
+            return result
+        }
+        result.dispatched = true
+
+        receipts.invalidate(windowID: tracked.located.windowID)
+        let after = try? await readWindow(tracked.located, run: run, settle: false)
+        let diff: PickyDeviceControlGrading.Diff = after.map {
+            PickyDeviceControlGrading.diff(before: tracked.elements, after: $0.elements, truncated: tracked.truncated || $0.truncated)
+        } ?? .unavailable
+
+        var verified = false
+        if let after, let counterpart = counterpart(of: element, in: after.elements) {
+            if let value = outcome.expectValue { verified = counterpart.readableValue == value || counterpart.value == value }
+            if let checked = outcome.expectChecked { verified = counterpart.isChecked == checked }
+        }
+        let grade = PickyDeviceControlGrading.grade(
+            op: step.op, replace: step.replace ?? (step.op == .set ? true : nil),
+            engine: verified ? .confirmed : PickyEngineEffect(rawValue: outcome.result?.effect), diff: diff
+        )
+        result.effect = grade.effect
+        result.evidence = grade.evidence
+        result.retrySafe = grade.retrySafe
+        result.next = grade.next
+        result.detail = [outcome.note, detail(for: grade.effect)].compactMap { $0 }.joined(separator: " ")
+        if result.detail?.isEmpty == true { result.detail = nil }
+        if !result.allowsContinuing, let after { result.snapshot = render(after, query: nil, max: nil) }
+        return result
+    }
+
+    private func detail(for effect: PickyDeviceControlEffect) -> String? {
+        switch effect {
+        case .suspectedNoop: "The window did not change after the action."
+        case .unverifiable: "The action was sent; its effect could not be checked from the window."
+        case .partial: "The action may have been applied only in part."
+        default: nil
+        }
+    }
+
+    /// The same control after a re-read: same row when the layout held, else the unique same-role, same-name element.
+    private func counterpart(of element: PickyDeviceControlElement, in elements: [PickyDeviceControlElement]) -> PickyDeviceControlElement? {
+        if let sameRow = elements.first(where: { $0.row == element.row && $0.role == element.role && $0.matchName == element.matchName }) { return sameRow }
+        let same = elements.filter { $0.role == element.role && $0.matchName == element.matchName && element.matchName != nil }
+        return same.count == 1 ? same[0] : nil
+    }
+
+    private func executeKey(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let app = step.app, let combo = step.combo.flatMap(PickyDeviceControlSafetyPolicy.parseCombo) else {
+            throw StepStop.refused(.correctRequest, "key needs an app and a combo.")
+        }
+        let located = try await locate(app: app, window: step.window, run: run)
+        let tracked = try await readWindow(located, run: run, settle: false)
+        try await requireApproval(run)
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        var args: [String: JSONValue] = ["pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID))]
+        let key = Self.engineKeyName(combo.key)
+        let tool: String
+        if combo.modifiers.isEmpty {
+            tool = "press_key"
+            args["key"] = .string(key)
+        } else {
+            tool = "hotkey"
+            args["keys"] = .array((combo.modifiers + [key]).map(JSONValue.string))
+        }
+        let result = try await dispatching(step) { try await call(tool, args, run: run, session: located.route == .browser ? browser?.label : nil) }
+        return try await finishInput(step, index: index, tracked: tracked, element: PickyDeviceControlElement(row: -1, role: .window), outcome: ActionOutcome(result: result), run: run)
+    }
+
+    private static func engineKeyName(_ key: String) -> String {
+        switch key {
+        case "enter": "return"
+        case "esc": "escape"
+        case "backspace": "delete"
+        case "arrowleft": "left"
+        case "arrowright": "right"
+        case "arrowup": "up"
+        case "arrowdown": "down"
+        default: key
+        }
+    }
+
+    private func executeMenu(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let app = step.app, let path = step.path, !path.isEmpty else { throw StepStop.refused(.correctRequest, "menu needs an app and a path.") }
+        let located = try await locate(app: app, window: nil, run: run)
+        let tracked = try await readWindow(located, run: run, settle: false)
+        try await requireApproval(run)
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        let result = try await dispatching(step) {
+            try await call("invoke_menu", [
+                "pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID)), "path": .array(path.map(JSONValue.string)),
+            ], run: run, session: located.route == .browser ? browser?.label : nil)
+        }
+        return try await finishInput(step, index: index, tracked: tracked, element: PickyDeviceControlElement(row: -1, role: .window), outcome: ActionOutcome(result: result), run: run)
+    }
+
+    // MARK: - Open and confirm
+
+    private func executeOpen(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        if let url = step.url {
+            try await requireApproval(run, extraBundleID: "com.google.Chrome")
+            let session = try await ensureBrowserSession(run)
+            let result = try await call("browser_navigate", [
+                "target_id": .string(session.targetID), "tab_id": .string(session.tabID), "url": .string(url),
+            ], run: run, session: session.label)
+            var out = base(step, index)
+            if result.isError {
+                out.effect = .refused
+                out.evidence = .requestRefused
+                out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
+                out.detail = result.message
+                return out
+            }
+            receipts.invalidate(windowID: session.windowID)
+            out.dispatched = true
+            out.effect = .unverifiable
+            out.evidence = .deliveryAccepted
+            out.detail = "The address was sent to the Picky browser. Use wait_for to confirm the page."
+            return out
+        }
+        guard let bundleID = step.app else { throw StepStop.refused(.correctRequest, "open needs a url or an app.") }
+        try checkNotBlocked(bundleID)
+        try await requireApproval(run)
+        let before = frontmostBundleID()
+        intervention.suppressActivations(for: 4)
+        let result = try await call("launch_app", ["bundle_id": .string(bundleID)], run: run)
+        var out = base(step, index)
+        if result.isError {
+            out.effect = .refused
+            out.evidence = .requestRefused
+            out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
+            out.detail = result.message
+            return out
+        }
+        out.dispatched = true
+        if frontmostBundleID() == bundleID, before != bundleID {
+            out.effect = .partial
+            out.evidence = .deliveryAccepted
+            out.retrySafe = false
+            out.next = .needsTakeover
+            out.detail = "The app came to the front while launching."
+            return out
+        }
+        knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps
+        if knownApps.contains(where: { $0.bundleID == bundleID && $0.isRunning }) {
+            out.effect = .confirmed
+            out.evidence = .verifiedChange
+            out.retrySafe = true
+        } else {
+            out.effect = .unverifiable
+            out.evidence = .deliveryAccepted
+            out.detail = "The app was asked to launch but is not listed as running yet."
+        }
+        return out
+    }
+
+    private func executeConfirm(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        let asked = now()
+        let allowed = await approver.requestApproval(PickyDeviceControlApprovalRequest(
+            kind: .confirm(label: step.label ?? ""), callerLabel: run.request.caller.label, appNames: []
+        ))
+        run.deadline += now() - asked
+        guard allowed else { throw StepStop.refused(.needsApproval, "The user did not confirm this step.") }
+        var result = base(step, index)
+        result.effect = .confirmed
+        result.detail = "The user confirmed."
+        return result
+    }
+
+    // MARK: - Picky browser
+
+    /// One isolated Chromium profile per run. It belongs to the engine session and ends with it.
+    private func ensureBrowserSession(_ run: Run) async throws -> BrowserSession {
+        if let browser, browser.label == run.browserSessionLabel { run.usedBrowser = true; return browser }
+        let label = run.browserSessionLabel
+        // From here a browser may exist even if binding fails, so the run's end must close the session.
+        run.usedBrowser = true
+        // Cua never revives an ended session name on its own, and this label ends with every run.
+        _ = try await call("start_session", [:], run: run, session: label)
+        let prepared = try await call("browser_prepare", [
+            "allow_launch": .bool(true), "profile": .object(["mode": .string("isolated_new")]),
+        ], run: run, session: label)
+        guard !prepared.isError, let pid = prepared.int("prepared_pid") else {
+            throw StepStop.refused(PickyDeviceControlGrading.next(forEngineCode: prepared.code) == .needsTakeover ? .needsTakeover : .engineUnavailable, prepared.isError ? prepared.message : "The engine did not start a browser.")
+        }
+        run.usedBrowser = true
+        // The launched window can take a moment to exist, and the tab list a moment more: try each
+        // of the process's windows until one binds to a page.
+        let limit = now() + configuration.browserWindowTimeout
+        var bound: PickyCuaToolResult?
+        var windowID: Int?
+        var target: String?
+        var tab: String?
+        var lastFailure = "The Picky browser did not open a window in time."
+        while target == nil || tab == nil {
+            let listed = try await call("list_windows", ["pid": .number(Double(pid))], run: run, session: label)
+            let candidates = PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == pid }.sorted { $0.zIndex < $1.zIndex }
+            for window in candidates {
+                let attempt = try await call("get_browser_state", ["pid": .number(Double(pid)), "window_id": .number(Double(window.windowID))], run: run, session: label)
+                bound = attempt
+                if attempt.isError { lastFailure = attempt.message; continue }
+                let tabs = attempt.array("tabs") ?? []
+                if let id = attempt.string("target_id"),
+                   let tabID = (tabs.first(where: { $0["active"]?.boolValue == true }) ?? tabs.first)?["tab_id"]?.stringValue {
+                    target = id
+                    tab = tabID
+                    windowID = window.windowID
+                    break
+                }
+                lastFailure = String(attempt.text.prefix(200))
+            }
+            if target != nil, tab != nil { break }
+            if now() >= limit {
+                throw StepStop.refused(.observeBeforeRetry, "The Picky browser window could not be bound: \(lastFailure)")
+            }
+            try await sleep(.milliseconds(250))
+        }
+        guard let target, let tab, let windowID else {
+            throw StepStop.refused(.observeBeforeRetry, "The Picky browser window could not be bound.")
+        }
+        let session = BrowserSession(label: label, pid: pid, windowID: windowID, targetID: target, tabID: tab)
+        browser = session
+        if prepared.structured["side_effects"]?["foregrounded_window"]?.boolValue == true {
+            intervention.suppressActivations(for: 2)
+        }
+        return session
+    }
+
+    private func endBrowserSession(_ run: Run) async {
+        guard run.usedBrowser || browser?.label == run.browserSessionLabel else { return }
+        _ = try? await engine.call("end_session", arguments: ["session": .string(run.browserSessionLabel)], timeout: 10)
+        if let session = browser, session.label == run.browserSessionLabel {
+            receipts.forget(windowID: session.windowID)
+            windows[session.windowID] = nil
+            readWindowIDs.remove(session.windowID)
+            browser = nil
+        }
+    }
+}

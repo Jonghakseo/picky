@@ -1,0 +1,212 @@
+//
+//  PickyCuaEngineParsing.swift
+//  Picky
+//
+//  Pure readers for Cua Driver's structured answers: window state elements, browser state refs,
+//  window and app lists. No I/O, so the shapes measured in docs/device-control-plan.md 2.6 can be
+//  pinned in tests.
+//
+
+import CoreGraphics
+import Foundation
+
+extension JSONValue {
+    var objectValue: [String: JSONValue]? { if case .object(let value) = self { value } else { nil } }
+    var arrayValue: [JSONValue]? { if case .array(let value) = self { value } else { nil } }
+    var stringValue: String? { if case .string(let value) = self { value } else { nil } }
+    var boolValue: Bool? { if case .bool(let value) = self { value } else { nil } }
+    var doubleValue: Double? { if case .number(let value) = self { value } else { nil } }
+    var intValue: Int? { doubleValue.map { Int($0) } }
+    subscript(key: String) -> JSONValue? { objectValue?[key] }
+}
+
+struct PickyCuaWindowInfo: Equatable, Sendable {
+    var windowID: Int
+    var pid: Int
+    var title: String
+    var bounds: CGRect?
+    var isOnScreen: Bool
+    var layer: Int
+    var zIndex: Int
+}
+
+struct PickyCuaAppInfo: Equatable, Sendable {
+    var pid: Int
+    var bundleID: String
+    var name: String
+    var isRunning: Bool
+}
+
+struct PickyCuaWindowState: Equatable, Sendable {
+    var snapshotID: String
+    var elements: [PickyDeviceControlElement]
+    var truncated: Bool
+    var title: String?
+    /// Cua reports why a tree is empty (`ax_app_launching`, `screen_locked`, ...).
+    var degradedReason: String?
+}
+
+struct PickyCuaBrowserState: Equatable, Sendable {
+    /// `p<n>` snapshot number; rows are the indices after the colon.
+    var snapshotNumber: Int
+    var elements: [PickyDeviceControlElement]
+    var complete: Bool
+    var title: String?
+    var url: String?
+}
+
+enum PickyCuaEngineParsing {
+    static func windows(from result: PickyCuaToolResult) -> [PickyCuaWindowInfo] {
+        (result.structured["windows"]?.arrayValue ?? []).compactMap { item in
+            guard let windowID = item["window_id"]?.intValue, let pid = item["pid"]?.intValue else { return nil }
+            var bounds: CGRect?
+            if let box = item["bounds"], let x = box["x"]?.doubleValue, let y = box["y"]?.doubleValue,
+               let width = box["width"]?.doubleValue, let height = box["height"]?.doubleValue {
+                bounds = CGRect(x: x, y: y, width: width, height: height)
+            }
+            return PickyCuaWindowInfo(
+                windowID: windowID,
+                pid: pid,
+                title: item["title"]?.stringValue ?? "",
+                bounds: bounds,
+                isOnScreen: item["is_on_screen"]?.boolValue ?? false,
+                layer: item["layer"]?.intValue ?? 0,
+                zIndex: item["z_index"]?.intValue ?? Int.max
+            )
+        }
+    }
+
+    static func apps(from result: PickyCuaToolResult) -> [PickyCuaAppInfo] {
+        (result.structured["apps"]?.arrayValue ?? []).compactMap { item in
+            guard let bundleID = item["bundle_id"]?.stringValue, let pid = item["pid"]?.intValue else { return nil }
+            return PickyCuaAppInfo(
+                pid: pid,
+                bundleID: bundleID,
+                name: item["name"]?.stringValue ?? bundleID,
+                isRunning: item["running"]?.boolValue ?? true
+            )
+        }
+    }
+
+    /// `get_window_state` with `tree_format: "elements"`.
+    static func windowState(from result: PickyCuaToolResult) -> PickyCuaWindowState? {
+        guard let snapshotID = result.string("snapshot_id") else { return nil }
+        let elements = (result.structured["elements"]?.arrayValue ?? []).compactMap(axElement)
+        return PickyCuaWindowState(
+            snapshotID: snapshotID,
+            elements: elements,
+            truncated: result.bool("truncated") ?? false,
+            title: result.string("window_title"),
+            degradedReason: result.string("degraded_reason")
+        )
+    }
+
+    private static func axElement(_ item: JSONValue) -> PickyDeviceControlElement? {
+        guard let row = item["element_index"]?.intValue else { return nil }
+        let native = item["role"]?.stringValue ?? ""
+        var role = PickyDeviceControlRoleMap.role(forNative: native)
+        if PickyDeviceControlRoleMap.isMenuBar(nativeRole: native) { role = .other }
+        var frame: CGRect?
+        if let box = item["frame"], let x = box["x"]?.doubleValue, let y = box["y"]?.doubleValue,
+           let width = box["w"]?.doubleValue, let height = box["h"]?.doubleValue {
+            frame = CGRect(x: x, y: y, width: width, height: height)
+        }
+        let value = item["value"]?.stringValue
+        var isChecked: Bool?
+        if role == .checkbox || role == .radio {
+            if let selected = item["selected"]?.boolValue { isChecked = selected }
+            if let value { isChecked = value == "1" || value.lowercased() == "true" }
+        }
+        // Checkbox values ("0", "1") are state, not text the model should read as a value.
+        let shownValue = (role == .checkbox || role == .radio) ? nil : value
+        return PickyDeviceControlElement(
+            row: row,
+            nativeRole: native,
+            role: role,
+            name: nonEmpty(item["label"]?.stringValue) ?? nonEmpty(item["title"]?.stringValue),
+            value: shownValue,
+            identifier: nonEmpty(item["identifier"]?.stringValue),
+            frame: frame,
+            isEnabled: item["enabled"]?.boolValue ?? true,
+            isChecked: isChecked,
+            actions: (item["actions"]?.arrayValue ?? []).compactMap(\.stringValue)
+        )
+    }
+
+    /// `get_browser_state` with `snapshot_format: "semantic_v2"`: action refs and content refs, one row space.
+    static func browserState(from result: PickyCuaToolResult) -> PickyCuaBrowserState? {
+        let snapshot = result.structured["snapshot"]
+        guard let id = snapshot?["id"]?.stringValue, id.hasPrefix("p"), let number = Int(id.dropFirst()) else { return nil }
+        var elements: [PickyDeviceControlElement] = []
+        for key in ["refs", "content_refs"] {
+            for item in result.structured[key]?.arrayValue ?? [] {
+                guard let ref = item["ref"]?.stringValue, let colon = ref.lastIndex(of: ":"),
+                      let row = Int(ref[ref.index(after: colon)...]) else { continue }
+                let native = item["role"]?.stringValue ?? ""
+                let role = PickyDeviceControlRoleMap.role(forNative: native)
+                let states = item["states"]
+                var isChecked: Bool?
+                if let checked = states?["checked"] {
+                    isChecked = checked.boolValue ?? (checked.stringValue == "true")
+                }
+                if role == .menuitem, let selected = states?["selected"]?.boolValue { isChecked = selected }
+                elements.append(PickyDeviceControlElement(
+                    row: row,
+                    nativeRole: native,
+                    role: role,
+                    name: nonEmpty(item["name"]?.stringValue),
+                    value: nonEmpty(item["value"]?.stringValue),
+                    isEnabled: states?["disabled"]?.boolValue != true,
+                    isChecked: role == .checkbox || role == .radio ? isChecked : nil,
+                    actions: (item["actions"]?.arrayValue ?? []).compactMap(\.stringValue)
+                ))
+            }
+        }
+        elements.sort { $0.row < $1.row }
+        let page = result.structured["page"]
+        return PickyCuaBrowserState(
+            snapshotNumber: number,
+            elements: elements,
+            complete: snapshot?["complete"]?.boolValue ?? true,
+            title: page?["title"]?.stringValue,
+            url: page?["url"]?.stringValue
+        )
+    }
+
+    /// Snapshot ids in refs follow the contract's `s` plus eight hex digits; browser snapshots reuse the page number.
+    static func browserSnapshotID(number: Int) -> String {
+        "s" + String(format: "%08x", number)
+    }
+
+    private static func nonEmpty(_ text: String?) -> String? {
+        guard let text, !text.isEmpty else { return nil }
+        return text
+    }
+}
+
+enum PickyDeviceControlWindowPicker {
+    enum Pick: Equatable {
+        case one(PickyCuaWindowInfo)
+        case none
+        case ambiguous([PickyCuaWindowInfo])
+    }
+
+    /// With `window`, a title fragment (case-insensitive) or a window id; two matches refuse.
+    /// Without it, the frontmost visible window: on screen, normal layer, lowest stacking index.
+    static func pick(from windows: [PickyCuaWindowInfo], matching filter: String?) -> Pick {
+        if let filter = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty {
+            let matches = windows.filter {
+                String($0.windowID) == filter || $0.title.range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+            switch matches.count {
+            case 0: return .none
+            case 1: return .one(matches[0])
+            default: return .ambiguous(matches)
+            }
+        }
+        let candidates = windows.filter { $0.isOnScreen && $0.layer == 0 }
+        let pool = candidates.isEmpty ? windows.filter { $0.layer == 0 } : candidates
+        guard let front = pool.min(by: { $0.zIndex < $1.zIndex }) else { return .none }
+        return .one(front)
+    }
+}

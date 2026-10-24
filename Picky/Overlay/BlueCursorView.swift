@@ -899,6 +899,7 @@ struct BlueCursorView: View {
             syncResponseBubbleLayout()
         }
         .onChange(of: mainActivity.liveActivities) { _, _ in syncMainActivityChipPresentation() }
+        .onChange(of: mainActivity.deviceControl) { _, _ in syncMainActivityChipPresentation() }
         .onChange(of: mainActivity.pendingQuestion) { _, _ in syncMainActivityChipPresentation() }
         .onChange(of: companionManager.voiceState) { _, _ in
             syncResponseBubbleLayout()
@@ -951,7 +952,8 @@ struct BlueCursorView: View {
     private func syncMainActivityChipPresentation() {
         mainActivityChipPresentationCache.update(
             activities: mainActivity.liveActivities,
-            isQuestionPending: mainActivity.pendingQuestion != nil
+            isQuestionPending: mainActivity.pendingQuestion != nil,
+            deviceControl: mainActivity.deviceControl
         )
     }
 

@@ -132,6 +132,12 @@ final class PickyMainQuestionPanelManager {
     /// open and logs the transport failure for diagnosis.
     var onAnswer: (String, JSONValue) async -> Error? = { _, _ in nil }
 
+    /// The agent's pending question, kept while an app-local question (below) is in front of it.
+    private var agentRequest: PickyExtensionUiRequest?
+    /// App-local questions: asked by the app itself (device control approval), answered by a closure,
+    /// never sent to agentd. They wait in order and show before the agent's question.
+    private var localQuestions: [(request: PickyExtensionUiRequest, answer: (JSONValue) -> Void)] = []
+
     /// True while this panel visibly owns keyboard input (and therefore ESC as
     /// its cancel key). A hidden panel that lingers as key window does not count.
     var visiblyOwnsKeyWindow: Bool { panel?.isKeyWindow == true && panel?.isVisible == true }
@@ -160,10 +166,34 @@ final class PickyMainQuestionPanelManager {
     }
 
     func update(request: PickyExtensionUiRequest?) {
-        guard PickyMainQuestionPanelPolicy.shouldPresent(request: request), let request else {
+        agentRequest = request
+        presentNext()
+    }
+
+    /// Asks an app-local question in the same panel. `answer` receives the form's answer value, or
+    /// `PickyMainQuestionPanelPolicy.cancellationValue` when the user closes it. It is called once.
+    func presentLocal(request: PickyExtensionUiRequest, answer: @escaping (JSONValue) -> Void) {
+        localQuestions.append((request, answer))
+        presentNext()
+    }
+
+    /// Removes an app-local question that nobody can answer any more (its run ended).
+    func withdrawLocal(requestID: String) {
+        localQuestions.removeAll { $0.request.id == requestID }
+        if viewModel.request?.id == requestID { viewModel.clear() }
+        presentNext()
+    }
+
+    private func presentNext() {
+        let next = localQuestions.first?.request ?? agentRequest
+        guard PickyMainQuestionPanelPolicy.shouldPresent(request: next), let next else {
             dismiss()
             return
         }
+        show(request: next)
+    }
+
+    private func show(request: PickyExtensionUiRequest) {
         let isNewRequest = viewModel.request?.id != request.id
         if panel == nil { createPanel() }
         viewModel.configure(request: request)
@@ -182,6 +212,14 @@ final class PickyMainQuestionPanelManager {
 
     private func sendAnswer(requestID: String, value: JSONValue) {
         guard !viewModel.isSending else { return }
+        if let index = localQuestions.firstIndex(where: { $0.request.id == requestID }) {
+            let answer = localQuestions.remove(at: index).answer
+            viewModel.clear()
+            panel?.orderOut(nil)
+            answer(value)
+            presentNext()
+            return
+        }
         viewModel.isSending = true
         viewModel.errorMessage = nil
         panel?.orderOut(nil)

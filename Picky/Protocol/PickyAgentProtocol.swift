@@ -331,7 +331,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case deletePickle
     case controlPushToTalkFromExternal
     case completePushToTalkControlRequest
-    case completePickySettingsRequest
+    case completePickySettingsRequest, completeDeviceControl // `completeDeviceControl`: the app's answer to `deviceControlRequested`
     case duplicatePickleSession
     /// Continues a Pickle whose working folder is gone: without `cwd` the folder is recreated empty,
     /// with `cwd` the Pickle moves to that existing folder.
@@ -502,7 +502,7 @@ enum PickyEvent: Equatable {
     case externalEntryRequested(PickyExternalEntryRequest)
     case externalEntryAccepted(PickyExternalEntryAcceptedEvent)
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
-    case pickySettingsRequested(PickySettingsRequest)
+    case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
     case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent) // the Host's: to a client that registered `dockLayout` / `pickleFolders` (`repositoryResult`: one part of an answer; `repositoryRemoteResult`: the end of a push or pull; both to the client that asked); to a client with a projection view when another client deleted a session
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
@@ -686,13 +686,13 @@ enum PickyEvent: Equatable {
             return .annotationOverlayRequested(payload.request)
         case "pickleCompletionNotice":
             return .pickleCompletionNotice(try PickyCompletionNotice(from: decoder))
-        case "externalEntryRequested":
-            return .externalEntryRequested(try PickyExternalEntryRequest(from: decoder))
+        case "externalEntryRequested": return .externalEntryRequested(try PickyExternalEntryRequest(from: decoder))
         case "externalEntryAccepted":
             return .externalEntryAccepted(try PickyExternalEntryAcceptedEvent(from: decoder))
         case "pushToTalkControlRequested":
             return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
         case "pickySettingsRequested": return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
+        case "deviceControlRequested": return .deviceControlRequested(try PickyDeviceControlRequestedEvent(from: decoder))
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
         case "dockLayoutSnapshot": return .dockLayoutSnapshot(try PickyDockLayoutSnapshot(from: decoder))
         case "pickleFoldersSnapshot": return .pickleFoldersSnapshot(try PickyPickleFoldersSnapshot(from: decoder))

@@ -14,11 +14,10 @@ import OSLog
 final class PickyGuideModeCoordinator {
     /// Whether a finished guide step sends its follow-up turn to the main agent.
     ///
-    /// Off until the conversation can show a short line (e.g. "안내 2단계 완료") instead of the
-    /// model-facing instruction. Main turns have no display text of their own: agentd stores
-    /// `context.transcript` as the user bubble, so sending the instruction today would show it
-    /// verbatim. See the guide-mode report (step 5) for the options.
-    static let followUpSubmissionEnabled = false
+    /// The turn carries the English instruction as `transcript` for the model and a short
+    /// localized line (`displayTranscript`, e.g. "안내 2단계 완료") that agentd stores as the
+    /// user bubble, so the instruction never shows in the conversation.
+    static let followUpSubmissionEnabled = true
 
     /// Pause between the user's click and the new capture, so the screenshot shows what the
     /// click did (an opened menu, a sheet) rather than the screen as it was.
@@ -107,11 +106,14 @@ final class PickyGuideModeCoordinator {
                 source: "text",
                 bypassesScreenSendLimit: true
             ), !Task.isCancelled, session.machine.isActive else { return }
-            followUpContextID = capture.contextPacket.id
+            let context = capture.contextPacket.withDisplayTranscript(
+                PickyGuideFollowUpComposer.displayText(for: completion)
+            )
+            followUpContextID = context.id
             manager.beginMainTurnGeneration()
             _ = try await manager.submitToMainAgent(PickyAgentSubmission(
-                transcript: capture.contextPacket.transcript ?? "",
-                context: capture.contextPacket
+                transcript: context.transcript ?? "",
+                context: context
             ))
         } catch {
             PickyLog.logger(.agentClient).debug(

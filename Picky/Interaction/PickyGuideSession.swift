@@ -226,8 +226,13 @@ struct PickyGuideSessionMachine: Equatable {
 }
 
 /// Model-facing text for the turn that follows a finished guide step. English on purpose:
-/// it is an instruction to the model, never shown as a user bubble.
+/// it is an instruction to the model. The conversation shows `displayText(for:)` instead.
 enum PickyGuideFollowUpComposer {
+    /// The short, localized line the conversation shows as the user's message for this turn.
+    static func displayText(for completion: PickyGuideStepCompletion) -> String {
+        L10n.t("guide.followUp.displayTranscript", completion.stepNumber)
+    }
+
     static func instruction(for completion: PickyGuideStepCompletion) -> String {
         let verb = completion.kind == .hover ? "pointed at" : "clicked"
         let done = completion.completedLabel.map { "the user \(verb) \"\($0)\"" } ?? "the user finished the highlighted action"

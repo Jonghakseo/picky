@@ -275,4 +275,15 @@ struct PickyGuideSessionTests {
         #expect(text.contains("Original goal: (unknown)."))
         #expect(text.contains("Completed steps: (none labeled)."))
     }
+
+    /// The conversation shows a short localized line; the model-facing English instruction stays separate.
+    @Test func followUpShowsAShortLineWithTheStepNumberInsteadOfTheInstruction() {
+        let completion = PickyGuideStepCompletion(stepNumber: 2, kind: .click, completedLabel: "보내기", goal: "메일 보내기", completedLabels: ["보내기"])
+        let display = PickyGuideFollowUpComposer.displayText(for: completion)
+        #expect(display.contains("2"))
+        #expect(display != "guide.followUp.displayTranscript")
+        #expect(display.count < 40)
+        #expect(display != PickyGuideFollowUpComposer.instruction(for: completion))
+        #expect(PickyGuideModeCoordinator.followUpSubmissionEnabled)
+    }
 }

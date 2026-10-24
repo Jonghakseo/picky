@@ -447,4 +447,26 @@ struct PickyContextPacketTests {
         #expect(receipt.sessionID.hasPrefix("local-stub-"))
         #expect(receipt.message.contains("picky-agentd"))
     }
+
+    /// The guide follow-up's conversation line travels with the packet; the model still gets `transcript`.
+    @Test func displayTranscriptRidesOnTheWireAndSurvivesVisualContextCopies() throws {
+        let packet = PickyContextPacket(
+            id: "context-guide-001", source: "text", capturedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            transcript: "Guided step 2 done: the user clicked \"Send\".", selectedText: nil, cwd: nil,
+            activeApp: nil, activeWindow: nil, browser: nil, screenshots: [], warnings: []
+        ).withDisplayTranscript("안내 2단계 완료")
+
+        let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder.pickyAgentProtocolEncoder().encode(packet)) as? [String: Any])
+        #expect(object["displayTranscript"] as? String == "안내 2단계 완료")
+        #expect(object["transcript"] as? String == "Guided step 2 done: the user clicked \"Send\".")
+        #expect(packet.withScreenshotsCleared().displayTranscript == "안내 2단계 완료")
+
+        let plain = PickyContextPacket(
+            id: "context-plain", source: "text", capturedAt: Date(), transcript: "hi", selectedText: nil, cwd: nil,
+            activeApp: nil, activeWindow: nil, browser: nil, screenshots: [], warnings: []
+        )
+        let plainObject = try #require(JSONSerialization.jsonObject(with: JSONEncoder.pickyAgentProtocolEncoder().encode(plain)) as? [String: Any])
+        #expect(plainObject["displayTranscript"] == nil)
+        #expect((packet.withDisplayTranscript(String(repeating: "가", count: 300)).displayTranscript?.count ?? 0) == 200)
+    }
 }

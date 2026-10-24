@@ -6778,38 +6778,6 @@
         }
       }
     },
-    "hud.changes.accessibilityLabel": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle changes"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle 변경사항"
-          }
-        }
-      }
-    },
-    "hud.changes.collapseDiff": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Collapse diff"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "diff 접기"
-          }
-        }
-      }
-    },
     "hud.changes.diffTruncated": {
       "localizations": {
         "en": {
@@ -6854,38 +6822,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "변경사항을 불러오지 못했어요: %@"
-          }
-        }
-      }
-    },
-    "hud.changes.expandDiff": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expand diff"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "diff 펼치기"
-          }
-        }
-      }
-    },
-    "hud.changes.fileSummary": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, %lld lines added, %lld lines deleted"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, %lld줄 추가, %lld줄 삭제"
           }
         }
       }

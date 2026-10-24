@@ -244,10 +244,6 @@ extension PickySessionListViewModel {
         }
         releasedArchivedChildSessionIDs.remove(card.id)
         requestDoneFlashIfNeeded(previousStatus: previous?.status, incoming: card)
-        if visibleSessionDiffSessionIDs.contains(card.id),
-           PickySessionDiffPresentation.isSettledTransition(from: previous?.status, to: card.status) {
-            requestSessionDiff(sessionID: card.id)
-        }
     }
 
     private func synchronizeArchiveIntent(for transaction: PickySessionProjectionTransaction) {

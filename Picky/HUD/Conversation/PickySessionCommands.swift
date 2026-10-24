@@ -151,9 +151,6 @@ protocol PickySessionCommands: AnyObject {
     func isShellTerminalAttachmentActive(sessionID: String, attachmentID: String) -> Bool
     func activateShellTerminalAttachment(sessionID: String, attachmentID: String)
     func releaseShellTerminalAttachment(sessionID: String, attachmentID: String)
-    func sessionDiffStore(for sessionID: String) -> PickySessionDiffStore
-    func setSessionDiffVisible(_ isVisible: Bool, sessionID: String)
-    func selectSessionDiffView(_ view: PickySessionDiffView, sessionID: String)
 }
 
 extension PickySessionCommands {

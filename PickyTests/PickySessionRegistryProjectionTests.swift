@@ -129,24 +129,6 @@ struct PickySessionRegistryProjectionTests {
         #expect(waitForMountedHost(host) { evaluations.count(for: "first") > firstInitial })
     }
 
-    @Test func diffStoreInvalidatesOnlyItsOwnMountedUtilityPanel() {
-        let first = PickySessionDiffStore()
-        let second = PickySessionDiffStore()
-        let firstInvalidations = ProjectionInvalidationCounter()
-        let secondInvalidations = ProjectionInvalidationCounter()
-        let firstSubscription = first.objectWillChange.sink { _ in firstInvalidations.increment() }
-        let secondSubscription = second.objectWillChange.sink { _ in secondInvalidations.increment() }
-        defer {
-            firstSubscription.cancel()
-            secondSubscription.cancel()
-        }
-
-        first.replace(.requesting(view: .unstaged, requestID: "first-request"))
-
-        #expect(firstInvalidations.count == 1)
-        #expect(secondInvalidations.count == 0)
-    }
-
     @Test func archiveMembershipInvalidatesOnlyWhenMembershipChanges() {
         let registry = PickySessionRegistry()
         let archived = registry.sessionStore(sessionID: "archived")

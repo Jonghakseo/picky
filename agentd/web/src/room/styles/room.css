@@ -2510,6 +2510,32 @@
 }
 
 /* One reason line under the composer, for example while the Mac is off. */
+/* Stands where the composer would be in an archived Pickle's room. */
+.restore-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  margin: 0 var(--ds-space-3) var(--ds-space-2);
+  padding: 8px 8px 8px 12px;
+  min-height: 48px;
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+.restore-bar-text {
+  flex: 1;
+  min-width: 0;
+  font: var(--hud-type-supporting-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+.restore-bar .q-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  font: var(--hud-type-supporting-semibold);
+}
+
 .composer-note {
   padding: 0 var(--ds-space-3) var(--ds-space-2);
   font: var(--hud-type-status);

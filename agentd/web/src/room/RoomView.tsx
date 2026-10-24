@@ -12,6 +12,7 @@ import type { PickyExtensionUiRequest } from "../../../src/protocol";
 import type { RemoteCommand } from "../../../src/remote/protocol";
 import { BackgroundWorkFooter } from "./BackgroundWorkFooter";
 import { Composer } from "./composer/Composer";
+import { ArchiveToggle, showsRestoreBar } from "./policy/archived-room";
 import { draftRestoringQueuedInputs } from "./policy/composer";
 import { mainTimeline, waitingDecision } from "./policy/main-tasks";
 import { answerableMethod } from "./policy/question";
@@ -36,6 +37,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const [edit, setEdit] = useState<QueueEdit | null>(null);
   const [workOpen, setWorkOpen] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
+  const archiveToggle = useRef<ArchiveToggle | null>(null);
   const now = useNow(isLive(vm.room.status) || vm.main?.busy === true);
 
   setLocale(vm.locale);
@@ -47,6 +49,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     setFailure(null);
     setWorkOpen(false);
     setArchiveBusy(false);
+    archiveToggle.current = null;
     // A different room is a different conversation: start at its latest message.
     setAtBottom(true);
     setHasNew(false);
@@ -77,6 +80,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     },
     [actions],
   );
+
+  // The archive toggle outlives renders (it holds the in-flight request), while `send` is rebuilt with `actions`.
+  const latestSend = useRef(send);
+  latestSend.current = send;
 
   // The keyboard shrinks the visual viewport; the room shrinks with it so the
   // composer stays above the keyboard instead of hiding behind it.
@@ -120,15 +127,14 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   }
 
   // Archiving hides the Pickle from the dock, so the room has nothing left to
-  // show: return to the list the way the HUD closes the card. One request at
-  // a time, or a second tap would arrive after the list flipped and restore it.
+  // show: return to the list the way the HUD closes the card. A restore keeps
+  // the room open; the composer returns when the room's state flips. One request
+  // at a time (the header button and the restore bar share it), or a second tap
+  // would arrive after the list flipped and undo the first.
   async function toggleArchive(): Promise<void> {
-    if (archiveBusy) return;
-    const archiving = !vm.room.archived;
-    setArchiveBusy(true);
-    const ok = await send({ type: "session.archive", sessionId: vm.room.id, archived: archiving });
-    setArchiveBusy(false);
-    if (ok && archiving) actions.back();
+    archiveToggle.current ??= new ArchiveToggle((command) => latestSend.current(command), setArchiveBusy);
+    const outcome = await archiveToggle.current.press(vm.room);
+    if (outcome !== "busy" && outcome.ok && outcome.archiving) actions.back();
   }
 
   // A phone screen is short, so a waiting question scrolls away quickly. The bar
@@ -157,6 +163,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   }
 
   const isMain = vm.room.kind === "main";
+  const restoreBar = showsRestoreBar(vm.room);
   const wide = vm.layout === "wide";
   return (
     <div class={`room-view${wide ? " is-wide" : ""}`} ref={root}>
@@ -226,6 +233,20 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             </button>
           </div>
         ) : null}
+        {restoreBar ? (
+          <div class="restore-bar">
+            <span class="restore-bar-text">{t("hud.session.error.archived")}</span>
+            <button
+              class="q-btn is-primary"
+              type="button"
+              disabled={archiveBusy || !vm.online || !vm.macConnected}
+              aria-busy={archiveBusy}
+              onClick={() => void toggleArchive()}
+            >
+              {t("hud.archivedList.restore")}
+            </button>
+          </div>
+        ) : (
         <Composer
           sessionId={vm.room.id}
           isMain={isMain}
@@ -242,6 +263,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           send={send}
           now={now}
         />
+        )}
       </div>
       {workOpen ? (
         <WorkPanel sessionId={vm.room.id} session={vm.session} actions={actions} onDismiss={() => setWorkOpen(false)} />

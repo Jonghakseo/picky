@@ -100,6 +100,9 @@ export const NESTED_SESSION_COMMAND_ROUTES = {
   validateCliCaller: { path: ["callerContext", "sessionId"], route: owner },
   // `picky whoami`: the daemon that holds the caller's session confirms the binding and describes it (the Host adds the dock group).
   whoami: { path: ["callerContext", "sessionId"], route: owner },
+  // `picky device run`: a run that carries a caller context goes to the daemon that holds the caller's session, which alone can confirm it
+  // (and names the session on the approval card). Without a context there is no session and the primary takes it, as an external caller.
+  runDeviceControl: { path: ["callerContext", "sessionId"], route: owner },
 } as const satisfies Partial<Record<Command["type"], { path: readonly string[]; route: CommandRoute }>>;
 
 type NestedSessionCommandType = keyof typeof NESTED_SESSION_COMMAND_ROUTES;

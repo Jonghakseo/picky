@@ -1578,6 +1578,43 @@ describe("SessionSupervisor", () => {
     expect(committed[1]).toMatchObject({ text: "마지막 설명", sentenceCount: 1 });
   });
 
+  it("turns a guide TARGET into one prepared annotation with its step and drops a second guide tag", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-guide-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const prepared: PreparedVisualNarrationTestEvent[] = [];
+    supervisor.on("mainVisualNarrationSegmentPrepared", (event) => prepared.push(event));
+
+    await supervisor.route({
+      ...context("where is send"),
+      screenshots: [{
+        id: "shot-guide",
+        label: "cursor screen",
+        path: "/tmp/shot-guide.jpg",
+        screenId: "screen-guide",
+        bounds: { x: 0, y: 0, width: 500, height: 400 },
+        screenshotWidthInPixels: 1000,
+        screenshotHeightInPixels: 800,
+        isCursorScreen: true,
+      }],
+    });
+
+    const committed: CommittedVisualNarrationTestEvent[] = [];
+    supervisor.on("mainVisualNarrationSegmentCommitted", (event) => committed.push(event));
+    mainRuntime.handle?.emit({ type: "assistant_delta", delta: '[TARGET: x=900 y=700 w=200 h=40 label="Send" step="2/3"] Click Send. [HOVER: x=1 y=1 w=5 h=5] Then wait.' });
+    mainRuntime.handle?.emit({ type: "status", status: "completed", summary: "Completed" });
+    // The turn has finished and the first segment is committed, so a second guide segment would already have been prepared.
+    await waitUntil(() => committed.length >= 1);
+
+    expect(prepared).toHaveLength(1);
+    expect(prepared[0]).toMatchObject({
+      visual: {
+        kind: "annotations",
+        request: { annotations: [{ shape: "target", x: 900, y: 700, w: 100, h: 40, label: "Send", step: "2/3", clamped: true }] },
+      },
+    });
+  });
+
   it("emits ordinary narration sentences even when main-agent TTS is disabled", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-visible-narration-"));
     const mainRuntime = new ManualRuntime();

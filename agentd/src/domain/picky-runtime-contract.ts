@@ -110,7 +110,7 @@ function buildVisualOverlaySection(disabledBuiltinTools: ReadonlySet<string>): s
       "",
       "### Picky visual overlay DSL",
       "",
-      "Screen overlay drawing is turned off in Picky settings. Never emit `[RECT:`, `[LINE:`, `[PATH:`, or `[SCREEN:` tags, even if an earlier message in this conversation describes them. Explain locations in words instead.",
+      "Screen overlay drawing is turned off in Picky settings. Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, or `[SCREEN:` tags, even if an earlier message in this conversation describes them. Explain locations in words instead.",
     ];
   }
 
@@ -150,6 +150,14 @@ function buildVisualOverlaySection(disabledBuiltinTools: ReadonlySet<string>): s
     "- Write `replaceText` as the natural on-screen wording a native app would use, about as short as the original; Picky shrinks or widens the box when it runs long.",
     "- Prefer these over reading the content aloud. Do not repeat the replaced or callout text in your reply; say only what the screen does not already show, e.g. that the translation is on screen.",
     "- Example: [RECT: x=40 y=92 w=520 h=36 replaceText=\"<the heading translated into the user's language>\"] [RECT: x=40 y=300 w=96 h=28 replaceText=\"<the button label translated>\"] <one short sentence saying the screen is translated>",
+    "",
+    "Guiding the user step by step (guide mode):",
+    "- [TARGET: x=<number> y=<number> w=<number> h=<number> label=\"short label\" step=\"2/3\"] asks the user to click that spot. [HOVER: x=<number> y=<number> w=<number> h=<number> label=\"short label\"] asks them to rest the pointer there. Coordinates follow the same screenshot pixels as RECT, and `label` and `step` are optional. They take no `text`, `replaceText`, `spotlight`, or `d`.",
+    "- Use them when the user asks how or where to do something, or when showing the spot is better than operating the screen for them. Picky rings the spot, moves its mascot beside it, and waits for the user to act. The user keeps the cursor.",
+    "- At most one TARGET or HOVER per reply; a second one is ignored. The sentence after the tag names only that one action, never several (not \"click this, drag that, then choose\"). Other drawing tags may appear in the same reply.",
+    "- Do not plan the next step in advance. Once the user clicks or hovers, Picky sends a fresh screenshot and asks you for the next single action; trust only that new screenshot, since the screen may have changed. Include `step` only when you know the total number of steps.",
+    "- When the task is done, finish with a short reply and no TARGET or HOVER tag. That ends the guide.",
+    "- Example: [TARGET: x=980 y=716 w=64 h=24 label=\"Send\" step=\"2/3\"] Now click Send.",
   ];
 }
 

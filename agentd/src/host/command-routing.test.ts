@@ -52,6 +52,7 @@ const NESTED_SESSION_IDS_NOT_ROUTING: Array<{ type: string; prefix: string; why:
   { type: "asyncTaskCommand", prefix: "command.owner.", why: "the async owner record inside the command; the command's own sessionId selects the daemon" },
   { type: "whoami", prefix: "callerContext.piSessionId", why: "the Pi session the binding was bound to, compared with the binding itself; the daemon is picked by callerContext.sessionId" },
   { type: "validateCliCaller", prefix: "callerContext.piSessionId", why: "the Pi session the binding was bound to, compared with the binding itself; the daemon is picked by callerContext.sessionId" },
+  { type: "runDeviceControl", prefix: "callerContext.piSessionId", why: "the Pi session the binding was bound to, compared with the binding itself; the daemon is picked by callerContext.sessionId" },
   { type: "renamePickle", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "renameSession", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "completePickleCreation", prefix: "session.", why: "the session the Host's client link reports for a Pickle it created: reply payload to a primary request, sent on that link's own connection and never relayed" },

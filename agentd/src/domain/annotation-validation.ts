@@ -1,6 +1,10 @@
 import type { ScreenshotSize } from "./pointer-validation.js";
 
-export const ANNOTATION_SHAPES = ["rect", "line", "path"] as const;
+export const ANNOTATION_SHAPES = ["rect", "line", "path", "target", "hover"] as const;
+/** Guide-mode shapes: a rectangle the user is asked to click (`target`) or point at (`hover`). */
+export const GUIDE_ANNOTATION_SHAPES = ["target", "hover"] as const;
+/** `step` reads "2/3": the position of this guide step in the walkthrough. */
+export const ANNOTATION_STEP_PATTERN = /^\d{1,2}\/\d{1,2}$/;
 /** A rect callout carries a translation or short explanation, not a document. */
 export const ANNOTATION_TEXT_MAX_LENGTH = 500;
 export type AnnotationShape = typeof ANNOTATION_SHAPES[number];
@@ -28,6 +32,8 @@ export interface AnnotationInput {
   text?: string;
   /** Translation drawn over the `rect` area in place of the original text. */
   replaceText?: string;
+  /** Guide-mode progress such as "2/3"; only `target` and `hover` carry it. */
+  step?: string;
 }
 
 export interface ClampedAnnotation extends AnnotationInput {
@@ -40,6 +46,7 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
   const replaceTextProvided = annotation.replaceText !== undefined;
   if (textProvided && input.shape !== "rect") throw new Error(`${input.shape} does not support text.`);
   if (replaceTextProvided && input.shape !== "rect") throw new Error(`${input.shape} does not support replaceText.`);
+  assertGuideFields(input);
   let clamped = false;
   const coordinate = (value: number | undefined, axis: "x" | "y", field: string): number => {
     const finite = requiredFinite(value, field);
@@ -48,6 +55,9 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
     return bounded;
   };
   switch (input.shape) {
+    case "target":
+    case "hover":
+      return clampRect(input, screenshotSize, coordinate, clamped);
     case "rect": {
       // An empty or oversized body must fail loudly: silently dropping it would turn a
       // translation callout into a bare rectangle and lose the agent's actual message.
@@ -68,6 +78,17 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
       }, clamped);
     case "path":
       return clampPath(input, coordinate, clamped);
+  }
+}
+
+/** `target` and `hover` take a rectangle and a `step`; every other shape refuses `step`. */
+function assertGuideFields(input: AnnotationInput): void {
+  const guide = input.shape === "target" || input.shape === "hover";
+  if (guide && (input.spotlight !== undefined || input.commands !== undefined)) {
+    throw new Error(`${input.shape} does not support ${input.spotlight !== undefined ? "spotlight" : "commands"}.`);
+  }
+  if (input.step !== undefined && (!guide || !ANNOTATION_STEP_PATTERN.test(input.step))) {
+    throw new Error(guide ? "step must look like 2/3." : `${input.shape} does not support step.`);
   }
 }
 

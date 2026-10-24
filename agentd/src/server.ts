@@ -39,6 +39,8 @@ import type { PiOAuthHandling } from "./runtime/pi-oauth-service.js";
 import type { RuntimeAutoRetry } from "./runtime/types.js";
 import { SettingsControlBroker, SettingsControlError } from "./features/settings/settings-control-broker.js";
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
+import { DeviceControlBroker } from "./features/device-control/device-control-broker.js";
+import { deviceControlCommandHandlers } from "./features/device-control/handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
@@ -179,6 +181,7 @@ export class AgentdServer {
   private readonly settingsControl: SettingsControlBroker;
   private readonly coreSettings?: CoreSettingsService;
   private readonly debugControl: DebugControlBroker;
+  private readonly deviceControl: DeviceControlBroker;
   /** Process-wide so instrumentation deep in the main-agent path can record without a socket. */
   private readonly debugTraceRing = sharedDebugTraceRing();
   private readonly hubStatistics: HubStatisticsBroker;
@@ -236,6 +239,10 @@ export class AgentdServer {
     });
     this.debugControl = new DebugControlBroker({
       firstDebugControlApp: () => this.firstClientWithCapability("debugControl"),
+      send: (ws, event) => { this.send(ws, event); },
+    });
+    this.deviceControl = new DeviceControlBroker({
+      firstDeviceControlApp: () => this.firstClientWithCapability("deviceControl"),
       send: (ws, event) => { this.send(ws, event); },
     });
   }
@@ -437,6 +444,7 @@ export class AgentdServer {
     this.pendingPushToTalkControls.clear();
     this.settingsControl.rejectAll();
     this.debugControl.rejectAll();
+    this.deviceControl.rejectAll();
     for (const client of this.clients) client.close();
     this.mcpConfigWatcher?.stop();
     await this.packageOperations.stop();
@@ -526,6 +534,7 @@ export class AgentdServer {
       }
       this.settingsControl.rejectForApp(ws);
       this.debugControl.rejectForApp(ws);
+      this.deviceControl.rejectForApp(ws);
       const cancelledOAuthLogins = this.options.piOAuth?.cancelOwnedBy(ws) ?? 0;
       logAgentd("ws disconnected", { clients: this.clients.size, cancelledOAuthLogins });
     });
@@ -768,6 +777,13 @@ export class AgentdServer {
         socket: ws,
         service: this.coreSettings,
         isAppOwner: () => this.appCapabilities.get(ws)?.has("settingsControl") === true,
+        send: (socket, event) => { this.send(socket, event); },
+      }),
+      ...deviceControlCommandHandlers({
+        socket: ws,
+        deviceControl: this.deviceControl,
+        validateCallerContext: validatePickyCliContext,
+        sessionLabel: (sessionId) => this.deviceControlSessionLabel(sessionId),
         send: (socket, event) => { this.send(socket, event); },
       }),
       ...debugCommandHandlers({
@@ -1152,6 +1168,13 @@ export class AgentdServer {
       const message = error instanceof Error ? error.message : String(error);
       this.send(ws, { type: "externalEntryAck", commandId, kind, errorMessage: message });
     }
+  }
+
+  /** The name the approval card gives a CLI caller: the main agent's display name, or the Pickle's title. */
+  private deviceControlSessionLabel(sessionId: string): string | undefined {
+    const supervisor = this.options.supervisor;
+    if (sessionId === "picky") return supervisor.mainAgentDisplayName();
+    return supervisor.isPickleSession(sessionId) ? supervisor.get(sessionId)?.title : undefined;
   }
 
   /** On the primary daemon, core keys come from its own store, which always has a value. Other keys are asked of the app. */

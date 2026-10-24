@@ -16,6 +16,14 @@ export const isoTimestamp = z.string().datetime({ offset: true });
 export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
+/** What `PICKY_CLI_CONTEXT` carries: the runtime-issued binding a CLI caller presents. Only the owning daemon can validate it. */
+export const PickyCliCallerContextSchema = z.object({
+  bindingId: z.string().min(1).max(128),
+  sessionId: z.string().min(1).max(256),
+  piSessionId: z.string().min(1).max(256),
+  generation: z.number().int().nonnegative(),
+});
+
 export const CommandBaseSchema = z.object({
   id: z.string(),
   protocolVersion: z.literal(PROTOCOL_VERSION),

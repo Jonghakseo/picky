@@ -15,6 +15,17 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("PATH does not support `spotlight`");
   });
 
+  it("teaches guide mode: one TARGET or HOVER per reply, one action per sentence, the next step after a fresh screenshot", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    expect(contract).toContain("[TARGET: x=<number> y=<number> w=<number> h=<number>");
+    expect(contract).toContain("[HOVER: x=<number> y=<number> w=<number> h=<number>");
+    expect(contract).toContain("At most one TARGET or HOVER per reply");
+    expect(contract).toContain("names only that one action");
+    expect(contract).toContain("fresh screenshot");
+    expect(contract).toContain("no TARGET or HOVER tag");
+  });
+
   it("keeps the CLI and reply-style rules that used to share the bootstrap message", () => {
     const contract = buildPickyRuntimeContract(new Set());
 
@@ -81,7 +92,9 @@ describe("buildPickyRuntimeContract", () => {
 
     // A negative rule, not just an omission: an older bootstrap message may still be telling
     // the agent to draw, and only an explicit prohibition can outrank it.
-    expect(contract).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, or `[SCREEN:` tags");
+    expect(contract).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, or `[SCREEN:` tags");
+    expect(contract).not.toContain("[TARGET: x=<number>");
+    expect(contract).not.toContain("guide mode");
     expect(contract).not.toContain("[RECT: x=<number>");
     expect(contract).not.toContain("`replaceText` translates in place");
     expect(contract).toContain("`pickle_delegation` is your only way to create a Pickle");

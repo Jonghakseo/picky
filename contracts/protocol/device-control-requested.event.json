@@ -1,0 +1,27 @@
+{
+  "protocolVersion": "2026-08-25",
+  "id": "event-device-control-request",
+  "type": "deviceControlRequested",
+  "timestamp": "2026-10-25T00:00:00.000Z",
+  "requestId": "device-control-7",
+  "request": {
+    "version": 1,
+    "caller": { "surface": "cli", "origin": "desktop", "sessionId": "pickle-1", "label": "Release notes" },
+    "steps": [
+      { "op": "snapshot", "app": "com.apple.TextEdit", "query": "Save", "max": 40 },
+      { "op": "click", "target": { "ref": "w123:s00000001:4" }, "action": "press", "timeoutMs": 5000 },
+      { "op": "set", "target": { "app": "com.google.Chrome", "window": "Plan", "role": "combobox", "name": "Plan" }, "value": "Pro", "optional": true },
+      { "op": "set", "target": { "app": "com.google.Chrome", "role": "checkbox", "nameContains": "Agree", "index": 1 }, "checked": true },
+      { "op": "type", "target": { "app": "com.apple.TextEdit", "role": "textbox", "id": "body" }, "text": "Hello\nworld", "replace": true },
+      { "op": "wait_for", "target": { "app": "com.apple.TextEdit", "role": "sheet" }, "gone": true, "timeoutMs": 8000 },
+      { "op": "expect", "target": { "ref": "w123:s00000002:9" }, "value": "Pro", "checked": false },
+      { "op": "read", "target": { "ref": "w123:s00000002:9" } },
+      { "op": "key", "app": "com.apple.TextEdit", "window": "Untitled", "combo": "cmd+s" },
+      { "op": "menu", "app": "com.apple.TextEdit", "path": ["File", "Export as PDF…"] },
+      { "op": "open", "url": "https://example.com/signup" },
+      { "op": "open", "app": "com.apple.TextEdit" },
+      { "op": "confirm", "label": "Press Sign up" }
+    ],
+    "limits": { "maxDurationMs": 60000 }
+  }
+}

@@ -28,6 +28,7 @@ export const DESKTOP_BRIDGE_CAPABILITIES: readonly string[] = [
   "pushToTalkControl",
   "settingsControl",
   "debugControl",
+  "deviceControl",
 ];
 
 /**
@@ -50,6 +51,8 @@ export const DESKTOP_ONLY_EVENT_TYPES: ReadonlySet<string> = new Set<string>([
   // Overlay windows drawn by the app over the user's screen.
   "pointerOverlayRequested",
   "annotationOverlayRequested",
+  // A run for the app's device-control executor (it operates other Mac apps).
+  "deviceControlRequested",
   // Spoken + cursor-rendered narration of the main agent's reply.
   "mainNarrationChunk",
   "mainVisualNarrationSegmentPrepared",

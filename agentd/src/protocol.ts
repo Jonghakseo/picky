@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { AgentCycleSchema, AsyncWorkSummarySchema, AsyncTaskSchema, CompletionTicketSchema, AsyncTaskDetailSchema, AsyncControlStateSchema, AsyncTaskCommandSchema, AsyncTaskCommandResultSchema, ReleaseApprovalSchema } from "./domain/async-task-contract.js";
-import { ANNOTATION_TEXT_MAX_LENGTH } from "./domain/annotation-validation.js";
+import { ANNOTATION_STEP_PATTERN, ANNOTATION_TEXT_MAX_LENGTH } from "./domain/annotation-validation.js";
 import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
-import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
+import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
 import { coreSettingsCommandSchemas, coreSettingsEventSchemas } from "./features/core-settings/schema.js";
@@ -15,6 +15,7 @@ import { memoryCommandSchemas, memoryEventSchemas } from "./features/memory/sche
 import { mainTasksCommandSchemas, mainTasksEventSchemas } from "./features/main-tasks/schema.js";
 import { alarmsCommandSchemas, alarmsEventSchemas } from "./features/alarms/schema.js";
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
+import { deviceControlCommandSchemas, deviceControlEventSchemas } from "./features/device-control/schema.js";
 
 // The envelope primitives live in `protocol-base.ts` so feature slices can
 // extend them without importing this module back (see features/slice-contract.ts).
@@ -506,12 +507,8 @@ const PickyRenameTitleSchema = z.string()
   .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u, "Name cannot contain line breaks or control characters")
   .trim().min(1).refine((title) => [...title].length <= 200, "Name must contain at most 200 Unicode characters");
 
-export const PickyCliCallerContextSchema = z.object({
-  bindingId: z.string().min(1).max(128),
-  sessionId: z.string().min(1).max(256),
-  piSessionId: z.string().min(1).max(256),
-  generation: z.number().int().nonnegative(),
-});
+// The caller context schema lives in `protocol-base.ts` so feature slices can use it; re-exported for existing importers.
+export { PickyCliCallerContextSchema };
 
 export const PickyCliIdentitySchema = z.object({
   schemaVersion: z.literal(1),
@@ -688,7 +685,8 @@ export const PickyPointerOverlayRequestSchema = z.object({
 });
 export type PickyPointerOverlayRequest = z.infer<typeof PickyPointerOverlayRequestSchema>;
 
-const PickyAnnotationShapeSchema = z.enum(["rect", "line", "path"]);
+// `target` and `hover` are guide-mode rectangles: the app rings the spot and waits for the user to click (`target`) or rest the pointer (`hover`) there.
+const PickyAnnotationShapeSchema = z.enum(["rect", "line", "path", "target", "hover"]);
 const PickyAnnotationPathCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.enum(["move", "line"]), x: z.number().finite(), y: z.number().finite() }),
   z.object({
@@ -714,8 +712,19 @@ export const PickyAnnotationOverlayAnnotationSchema = z.object({
   label: z.string().optional(),
   text: z.string().trim().min(1).max(ANNOTATION_TEXT_MAX_LENGTH).optional(),
   replaceText: z.string().trim().min(1).max(ANNOTATION_TEXT_MAX_LENGTH).optional(),
+  // Guide-mode progress such as "2/3"; only `target` and `hover` carry it.
+  step: z.string().regex(ANNOTATION_STEP_PATTERN).optional(),
   clamped: z.boolean().optional(),
 }).superRefine((annotation, context) => {
+  const guide = annotation.shape === "target" || annotation.shape === "hover";
+  if (guide) {
+    for (const key of ["x", "y", "w", "h"] as const) {
+      if (annotation[key] === undefined) context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} requires ${key}`, path: [key] });
+    }
+    if (annotation.spotlight !== undefined) context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support spotlight`, path: ["spotlight"] });
+  } else if (annotation.step !== undefined) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support step`, path: ["step"] });
+  }
   if (annotation.shape !== "rect" && annotation.text !== undefined) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support text`, path: ["text"] });
   }
@@ -765,6 +774,8 @@ export const PickyAppCapabilitySchema = z.enum([
   "settingsControl",
   // The app answers `debugAppRequested` and publishes app-side trace records.
   "debugControl",
+  // The app runs device-control requests (`deviceControlRequested`) against other Mac apps and answers with `completeDeviceControl`.
+  "deviceControl",
   // Accepted but not emitted by Picky until the atomic v2 protocol cutover.
   "sessionProjectionV2",
   // The Host's own connection to the primary (docs/multi-platform-plan.md 6.7, step 2f). The primary asks its holder to create a
@@ -976,6 +987,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...mainTasksCommandSchemas,
   ...alarmsCommandSchemas,
   ...debugCommandSchemas,
+  ...deviceControlCommandSchemas,
 ]).superRefine((command, context) => {
   refineDebugCommand(command, context);
   if (command.type === "getSessionProjectionSnapshot" && command.id !== command.requestId) {
@@ -1231,6 +1243,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...settingsEventSchemas,
   ...coreSettingsEventSchemas,
   ...debugEventSchemas,
+  ...deviceControlEventSchemas,
   EventBaseSchema.extend({
     type: z.literal("pushToTalkControlRequested"),
     requestId: z.string().min(1),

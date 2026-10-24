@@ -14,3 +14,8 @@ export function readCliCallerContext(env: NodeJS.ProcessEnv = process.env): Pick
   }
   return result.data;
 }
+
+/** For commands that work with or without a Picky session: no variable means an external caller, a present one must be valid. */
+export function readOptionalCliCallerContext(env: NodeJS.ProcessEnv = process.env): PickyCliCallerContext | undefined {
+  return env.PICKY_CLI_CONTEXT ? readCliCallerContext(env) : undefined;
+}

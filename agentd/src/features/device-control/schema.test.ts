@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { DeviceControlRequestSchema, DeviceControlRunInputSchema, DeviceControlRunResultSchema, DeviceControlStepSchema } from "./schema.js";
+
+const click = { op: "click", target: { ref: "w123:s00000001:4" } };
+
+describe("device control IR", () => {
+  it("accepts every step kind the executor understands", () => {
+    const steps = [
+      { op: "snapshot", app: "com.apple.TextEdit", window: "Untitled", query: "Save", max: 40 },
+      { op: "read", target: { app: "com.apple.TextEdit", role: "textbox", index: 1 } },
+      { op: "wait_for", target: { ref: "w1:s0000000a:2" }, gone: true, value: "x", timeoutMs: 8000 },
+      { op: "expect", target: { app: "a", nameContains: "Plan" }, value: "Pro", checked: true },
+      { op: "click", target: { app: "a", role: "button", name: "Save" }, action: "show_menu", timeoutMs: 1000, optional: true },
+      { op: "set", target: { app: "a", role: "checkbox", id: "agree" }, checked: true },
+      { op: "set", target: { app: "a", role: "combobox" }, value: "Pro" },
+      { op: "type", target: { app: "a", role: "textbox" }, text: "", replace: true },
+      { op: "key", app: "a", combo: "cmd+s" },
+      { op: "menu", app: "a", path: ["File", "Export…"] },
+      { op: "open", url: "https://example.com" },
+      { op: "open", app: "com.apple.TextEdit" },
+      { op: "confirm", label: "Go" },
+    ];
+    for (const step of steps) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(true);
+  });
+
+  it("refuses refs that are not the full snapshot receipt form, so a short row id never reaches the executor", () => {
+    for (const ref of ["e4", "w123:s1:4", "w123:s00000001", "123:s00000001:4", "w123:sZZZZZZZZ:4", "w123:s00000001:x"]) {
+      expect(DeviceControlStepSchema.safeParse({ op: "click", target: { ref } }).success, ref).toBe(false);
+    }
+  });
+
+  it("refuses a misspelled or unknown field instead of silently dropping it", () => {
+    expect(DeviceControlStepSchema.safeParse({ ...click, timeout: 5000 }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "click", target: { ref: "w1:s00000001:1", app: "a" } }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "click", target: { app: "a", role: "slider" } }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "hover", target: { app: "a" } }).success).toBe(false);
+  });
+
+  it("requires what each step cannot do without", () => {
+    expect(DeviceControlStepSchema.safeParse({ op: "set", target: { app: "a" } }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "open" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", app: "b" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "menu", app: "a", path: [] }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "type", target: { app: "a" } }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "click", target: { role: "button", name: "Save" } }).success).toBe(false);
+  });
+
+  it("bounds the number of steps and the time budget, and defaults the budget to a minute", () => {
+    expect(DeviceControlRunInputSchema.safeParse({ steps: [] }).success).toBe(false);
+    expect(DeviceControlRunInputSchema.safeParse({ steps: Array.from({ length: 32 }, () => click) }).success).toBe(true);
+    expect(DeviceControlRunInputSchema.safeParse({ steps: Array.from({ length: 33 }, () => click) }).success).toBe(false);
+    expect(DeviceControlRunInputSchema.parse({ steps: [click], limits: {} }).limits?.maxDurationMs).toBe(60_000);
+    expect(DeviceControlRunInputSchema.safeParse({ steps: [click], limits: { maxDurationMs: 300_000 } }).success).toBe(true);
+    expect(DeviceControlRunInputSchema.safeParse({ steps: [click], limits: { maxDurationMs: 300_001 } }).success).toBe(false);
+    expect(DeviceControlRunInputSchema.safeParse({ steps: [click], limits: { maxDurationMs: 0 } }).success).toBe(false);
+  });
+
+  it("describes a full request with its caller and a mandatory budget", () => {
+    const request = { version: 1, caller: { surface: "cli", origin: "desktop", sessionId: "pickle-1", label: "Notes" }, steps: [click], limits: { maxDurationMs: 60_000 } };
+    expect(DeviceControlRequestSchema.safeParse(request).success).toBe(true);
+    expect(DeviceControlRequestSchema.safeParse({ ...request, version: 2 }).success).toBe(false);
+    expect(DeviceControlRequestSchema.safeParse({ ...request, caller: { ...request.caller, origin: "automation" } }).success).toBe(false);
+    expect(DeviceControlRequestSchema.safeParse({ ...request, limits: undefined }).success).toBe(false);
+  });
+});
+
+describe("device control result", () => {
+  it("reads the run result the app reports, with optional evidence and next action", () => {
+    const result = {
+      status: "stopped",
+      steps: [
+        { index: 0, op: "snapshot", dispatched: false, effect: "observed", retrySafe: true, elapsedMs: 4, snapshot: "w1:s00000001:1 window" },
+        { index: 1, op: "click", dispatched: true, effect: "suspected_noop", evidence: "delivery_accepted", retrySafe: false, next: "observe_before_retry", elapsedMs: 900, detail: "No change." },
+      ],
+      snapshotRefs: ["w1:s00000001:1"],
+    };
+    expect(DeviceControlRunResultSchema.parse(result)).toEqual(result);
+  });
+
+  it("refuses an effect or next action outside the contract", () => {
+    const step = { index: 0, op: "click", dispatched: true, effect: "confirmed", retrySafe: true, elapsedMs: 1 };
+    expect(DeviceControlRunResultSchema.safeParse({ status: "completed", steps: [{ ...step, effect: "great" }] }).success).toBe(false);
+    expect(DeviceControlRunResultSchema.safeParse({ status: "completed", steps: [{ ...step, next: "try_again" }] }).success).toBe(false);
+    expect(DeviceControlRunResultSchema.safeParse({ status: "done", steps: [step] }).success).toBe(false);
+  });
+});

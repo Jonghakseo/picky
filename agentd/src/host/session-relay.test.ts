@@ -528,6 +528,35 @@ describe("session endpoint command routing", () => {
     expect(h.primary.current.received).toEqual([]);
   });
 
+  it("returns completeDeviceControl to the daemon that asked for the run, child or primary", async () => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { send } = h.connect();
+    await h.quiesce();
+    child.current.emit({ type: "deviceControlRequested", requestId: "device-control-1" });
+    h.primary.current.emit({ type: "deviceControlRequested", requestId: "device-control-2" });
+    await h.quiesce();
+    send({ id: "d1", protocolVersion: "x", type: "completeDeviceControl", requestId: "device-control-1", result: {} });
+    send({ id: "d2", protocolVersion: "x", type: "completeDeviceControl", requestId: "device-control-2", result: {} });
+    await h.quiesce();
+    expect(child.current.frames.map((frame) => frame.id)).toEqual(["d1"]);
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["d2"]);
+  });
+
+  it("sends a device control run to the daemon that holds the caller's session, and one without a caller context to the primary", async () => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { send } = h.connect();
+    await h.quiesce();
+    const request = { steps: [{ op: "confirm", label: "Go" }] };
+    send({ id: "r1", protocolVersion: "x", type: "runDeviceControl", request, callerContext: { bindingId: "b1", sessionId: "c1", piSessionId: "pi-1", generation: 0 } });
+    send({ id: "r2", protocolVersion: "x", type: "runDeviceControl", request });
+    send({ id: "r3", protocolVersion: "x", type: "getDeviceControlStatus" });
+    await h.quiesce();
+    expect(child.current.frames.map((frame) => frame.id)).toEqual(["r1"]);
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["r2", "r3"]);
+  });
+
   it("routes by sessionId to the owner and everything else to the primary", async () => {
     const h = new Harness();
     const child = h.readyChild("c1");

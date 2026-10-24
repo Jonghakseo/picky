@@ -1,4 +1,5 @@
 import type { WebSocket } from "ws";
+import { modelBundleForProvider } from "../../domain/model-bundles.js";
 import { logAgentd } from "../../local-log.js";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
 import type { PiOAuthProviderId, PiOAuthPromptOption } from "./schema.js";
@@ -52,6 +53,12 @@ export interface PiOAuthFeatureContext {
   requirePiOAuth: () => PiOAuthPort;
   /** Narrow supervisor port: refreshes credentials on live runtime handles. */
   reloadAuthentication: () => Promise<number>;
+  /** Sets up a new user's models after their first account is connected. Absent on a child daemon. */
+  firstAccount?: {
+    /** No model is usable yet and nothing was ever asked: no main-agent message, no Pickle. */
+    isNewUser(): Promise<boolean>;
+    applyModelBundle(providerId: PiOAuthProviderId): Promise<void>;
+  };
   send: (socket: WebSocket, event: EventPayload) => void;
 }
 
@@ -64,6 +71,10 @@ export function piOAuthCommandHandlers(ctx: PiOAuthFeatureContext): CommandHandl
       sendStatus(command.id, command.providerId, await ctx.requirePiOAuth().status(command.providerId));
     },
     signInPiOAuth: async (command) => {
+      // Read before the sign-in: it must reflect the accounts the user had, not the one being added.
+      const isFirstAccount = ctx.firstAccount && modelBundleForProvider(command.providerId)
+        ? await ctx.firstAccount.isNewUser().catch(() => false)
+        : false;
       const status = await ctx.requirePiOAuth().login({
         requestId: command.id,
         providerId: command.providerId,
@@ -100,6 +111,11 @@ export function piOAuthCommandHandlers(ctx: PiOAuthFeatureContext): CommandHandl
           ...(prompt.type === "select" ? { options: [...prompt.options] } : {}),
         }),
       });
+      if (isFirstAccount && status.configured) {
+        await ctx.firstAccount?.applyModelBundle(command.providerId).catch((error: unknown) => {
+          logAgentd("first account model bundle failed", { providerId: command.providerId, error: error instanceof Error ? error.message : String(error) });
+        });
+      }
       sendStatus(command.id, command.providerId, status);
     },
     signOutPiOAuth: async (command) => {

@@ -11489,6 +11489,23 @@
         }
       }
     },
+    "settings.modelBundle.note": {
+      "comment": "Settings note under the model preset menu. Choosing a preset sets the main agent, new Pickles, and every Task level at once.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A preset sets the main agent, new Pickles, and Task models at once. Running Pickles and Tasks keep their models."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프리셋은 메인 에이전트, 새 Pickle, 작업 모델을 한 번에 바꿔요. 실행 중인 Pickle과 작업은 원래 모델로 계속해요."
+          }
+        }
+      }
+    },
     "settings.mainAgent.summary.model": {
       "localizations": {
         "en": {

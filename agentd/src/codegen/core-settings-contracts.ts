@@ -1,3 +1,4 @@
+import { MODEL_BUNDLES } from "../domain/model-bundles.js";
 import { defaultCoreSettings } from "../features/core-settings/defaults.js";
 import { CORE_SETTING_KEYS } from "../features/core-settings/schema.js";
 import type { GeneratedContractFile } from "./session-field-contracts.js";
@@ -18,10 +19,17 @@ export const SWIFT_CORE_SETTING_KEYS_PATH = "Picky/Protocol/Generated/PickyCoreS
 export const CORE_SETTING_DEFAULTS_PATH = "contracts/core-settings/defaults.json";
 const CONTRACT_APP_SUPPORT_DIR = "/picky-contract/Application Support/Picky";
 
+/**
+ * The core settings each model bundle writes (`domain/model-bundles.ts`). The Mac app's
+ * settings screen offers the same bundles; `PickyCoreSettingsProtocolTests` checks them.
+ */
+export const MODEL_BUNDLES_PATH = "contracts/core-settings/model-bundles.json";
+
 export function renderCoreSettingContracts(): GeneratedContractFile[] {
   return [
     { path: SWIFT_CORE_SETTING_KEYS_PATH, content: renderSwiftCoreSettingKeys() },
     { path: CORE_SETTING_DEFAULTS_PATH, content: renderCoreSettingDefaults() },
+    { path: MODEL_BUNDLES_PATH, content: `${JSON.stringify(MODEL_BUNDLES, null, 2)}\n` },
   ];
 }
 

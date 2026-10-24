@@ -55,6 +55,27 @@ struct PickyCoreSettingsProtocolTests {
         #expect(PickyCoreSettingsMapping.values(from: appDefaults) == contract.settings)
     }
 
+    /// The daemon gives a new user the bundle of their first account
+    /// (`agentd/src/domain/model-bundles.ts`); the settings screen must show that
+    /// as the same preset, not as a custom setup.
+    @Test func modelBundlesMatchTheDaemonBundles() throws {
+        let url = try #require(fixtureURLs(in: "contracts/core-settings").first { $0.lastPathComponent == "model-bundles.json" })
+        let contract = try JSONDecoder().decode([String: [String: JSONValue]].self, from: Data(contentsOf: url))
+        let bundles: [String: PickyModelBundle] = ["claudeSubscription": .claudeSubscription, "openAISubscription": .openAISubscription]
+        #expect(Set(contract.keys) == Set(bundles.keys))
+        for (name, daemonValues) in contract {
+            var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+            let bundle = try #require(bundles[name])
+            try #require(bundle.choices).apply(to: &settings)
+            let appValues = PickyCoreSettingsMapping.values(from: settings)
+            for (key, value) in daemonValues {
+                #expect(appValues[key] == value, "\(name) \(key)")
+            }
+            PickyCoreSettingsMapping.apply(daemonValues, to: &settings)
+            #expect(PickyModelChoices(settings).bundle == bundle, "\(name)")
+        }
+    }
+
     @Test(arguments: ["seed-core-settings.request.json", "update-core-settings.request.json"])
     func coreSettingsCommandsEncodeTheShapeTheDaemonParses(name: String) throws {
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()

@@ -156,35 +156,40 @@ struct PickyMainTaskProtocolTests {
         #expect(fixture.taskModelPresets?.balanced == PickyMainTaskModelPreset())
     }
 
-    /// A subscription preset fills every level with that login's model and reasoning
-    /// level; changing any level afterwards reads as a custom setup.
-    @Test func subscriptionPresetsFillEveryLevelAndCustomEditsLeaveThem() {
-        var settings = PickyTaskModelPresetSettings.automatic
-        #expect(settings.bundle == .automatic)
+    /// A subscription preset sets the main agent, new Pickles, and every Task level to that
+    /// login's models; changing any of them afterwards reads as a custom setup.
+    @Test func subscriptionPresetsFillEveryModelAndCustomEditsLeaveThem() {
+        var choices = PickyModelChoices()
+        #expect(choices.bundle == .automatic)
 
-        settings.apply(.claudeSubscription)
-        #expect(settings.bundle == .claudeSubscription)
-        #expect(settings.wirePresets == PickyMainTaskModelPresets(
+        choices = PickyModelBundle.claudeSubscription.choices!
+        #expect(choices.bundle == .claudeSubscription)
+        #expect(choices.mainModelPattern == "anthropic/claude-opus-5-5")
+        #expect(choices.pickleModelPattern == "anthropic/claude-opus-5-5")
+        #expect(choices.taskModels.wirePresets == PickyMainTaskModelPresets(
             fast: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-haiku-5-5"), thinking: .high),
             balanced: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-opus-5-5"), thinking: .medium),
             powerful: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-opus-5-5"), thinking: .high)
         ))
 
-        settings.apply(.openAISubscription)
-        #expect(settings.bundle == .openAISubscription)
-        #expect(settings.wirePresets == PickyMainTaskModelPresets(
+        choices = PickyModelBundle.openAISubscription.choices!
+        #expect(choices.bundle == .openAISubscription)
+        #expect(choices.mainModelPattern == "openai-codex/gpt-6.1-sol")
+        #expect(choices.taskModels.wirePresets == PickyMainTaskModelPresets(
             fast: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6-luna"), thinking: .high),
             balanced: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6-sol"), thinking: .medium),
             powerful: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6-sol"), thinking: .high)
         ))
 
-        settings.powerful.thinkingLevel = .xhigh
-        #expect(settings.bundle == .custom)
-        settings.apply(.custom)
-        #expect(settings.powerful.thinkingLevel == .xhigh)
+        choices.pickleThinkingLevel = .xhigh
+        #expect(choices.bundle == .custom)
+        #expect(PickyModelBundle.custom.choices == nil)
 
-        settings.apply(.automatic)
-        #expect(settings == .automatic)
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        #expect(PickyModelChoices(settings).bundle == .automatic)
+        PickyModelBundle.claudeSubscription.choices!.apply(to: &settings)
+        #expect(PickyModelChoices(settings).bundle == .claudeSubscription)
+        #expect(settings.pickleAgentModelPattern == "anthropic/claude-opus-5-5")
     }
 
     /// Settings from a version without Task models, or with a reasoning level

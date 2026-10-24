@@ -6,6 +6,7 @@ import { mapConcurrently } from "../plain-files.js";
 import { ProcessRunner } from "../process-runner.js";
 import { queryRepository } from "../repository-service.js";
 import {
+  appliesHere,
   clearGitLocalEnvironment,
   comparable,
   readScenario,
@@ -40,16 +41,6 @@ function needsReadDenial(name: string, step: ScenarioStep): boolean {
   return step.query?.kind !== "file" || step.query.path === "secret.txt";
 }
 
-/**
- * Recorded values that come from the Mac's filesystem or Foundation, not from the code under test.
- * Each is skipped with its reason and reported; the recorded value is left as it is.
- */
-const PLATFORM_ARTIFACTS: Readonly<Record<string, string>> = {
-  "not-a-repository#21":
-    "recorded on macOS, where Foundation's FileManager enumerator returns file names decomposed (NFD: `U` + U+0308, which sorts before `a`); " +
-    "the service lists names as the filesystem holds them. The walk itself is covered in repository-service.test.ts.",
-};
-
 type Outcome = { actual: unknown } | { failure: unknown };
 
 async function runScenario(name: string): Promise<Outcome[]> {
@@ -61,6 +52,7 @@ async function runScenario(name: string): Promise<Outcome[]> {
     workspace.prepare();
     let failure: unknown;
     for (const [index, step] of scenario.steps.entries()) {
+      if (!appliesHere(scenario) || !appliesHere(step)) continue;
       if (step.query === undefined) {
         // A broken build step fails every later question of the scenario, not only the next one.
         if (failure === undefined) {
@@ -109,8 +101,12 @@ describe.each(scenarioNames)("repository scenario %s", (name) => {
   (scenarios.get(name) as ScenarioFile).steps.forEach((step, index) => {
     if (step.query === undefined) return;
     const label = `step ${index}: ${String(step.query.kind)}${step.cwd ? ` in ${step.cwd}` : ""}${step.note || step.knownIssue ? " (recorded as is)" : ""}`;
-    const artifact = PLATFORM_ARTIFACTS[`${name}#${index}`];
-    const skipReason = artifact ?? (runningAsRoot && needsReadDenial(name, step) ? "running as root: chmod 000 does not deny reads" : undefined);
+    const scenario = scenarios.get(name) as ScenarioFile;
+    const skipReason = !appliesHere(scenario) || !appliesHere(step)
+      ? `recorded for ${(step.platforms ?? scenario.platforms ?? []).join(", ")} only`
+      : runningAsRoot && needsReadDenial(name, step)
+        ? "running as root: chmod 000 does not deny reads"
+        : undefined;
     it.skipIf(skipReason !== undefined)(skipReason === undefined ? label : `${label} [skipped: ${skipReason}]`, () => {
       const outcome = (results.get(name) as Outcome[])[index] as Outcome;
       if ("failure" in outcome) throw outcome.failure;

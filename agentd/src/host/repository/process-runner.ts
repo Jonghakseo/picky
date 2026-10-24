@@ -31,7 +31,8 @@ export const DEFAULT_MAX_STDERR_BYTES = 64 * 1024;
 
 export interface ProcessRequest {
   lane: ProcessLane;
-  command: "git" | "gh";
+  /** `/usr/bin/find` is the macOS folder walk (`platform/plain-folder-walk.ts`), run in `cwd`. */
+  command: "git" | "gh" | "/usr/bin/find";
   /**
    * Arguments after the command. For `git` the runner prepends `-C <cwd>` (as Swift does), so a
    * folder that is gone is a git failure (exit 128), not a spawn failure.
@@ -204,8 +205,8 @@ export class ProcessRunner {
     let child: ChildProcess;
     try {
       child = spawn(request.command, spawnArguments(request), {
-        // Swift passes `git -C <cwd>` and leaves the working folder alone; `gh` has no such flag.
-        cwd: request.command === "gh" ? request.cwd : undefined,
+        // Swift passes `git -C <cwd>` and leaves the working folder alone; `gh` and `find` have no such flag.
+        cwd: request.command === "git" ? undefined : request.cwd,
         env: this.environment(request),
         detached: grouped,
         stdio: ["ignore", "pipe", "pipe"],

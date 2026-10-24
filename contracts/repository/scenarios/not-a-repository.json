@@ -1,5 +1,5 @@
 {
-  "description": "A folder that is not a Git repository opens as a file browser: the walk skips hidden entries and the heavy folders `node_modules`, `.build`, `build`, `DerivedData`, `Pods` (at any depth), lists a symlink to a folder as a file, and every Git query answers `notGitRepository` (branches answers an empty list). Folders that macOS treats as packages (such as `.app`) are skipped by Swift's enumerator too and are not covered here.",
+  "description": "A folder that is not a Git repository opens as a file browser: the walk skips hidden entries and the heavy folders `node_modules`, `.build`, `build`, `DerivedData`, `Pods` (at any depth), lists a symlink to a folder as a file, and every Git query answers `notGitRepository` (branches answers an empty list). The steps marked `platforms: [\"darwin\"]` cover what only macOS's walk does: the hidden flag (a name without a dot is hidden too) and packages (such as `.app`) are neither listed nor entered, while a `.framework` folder is listed.",
   "repository": "plain",
   "steps": [
     {
@@ -215,6 +215,140 @@
         ],
         "state": "text"
       }
+    },
+    {
+      "op": "write",
+      "path": "flagged.txt",
+      "text": "f\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "flaggeddir/inside.txt",
+      "text": "i\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "plainname/visible.txt",
+      "text": "v\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "Tool.app/Contents/Info.txt",
+      "text": "t\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "lib.bundle/x.txt",
+      "text": "b\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "Doc.rtfd/TXT.rtf",
+      "text": "r\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "Upper.APP/y.txt",
+      "text": "y\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "Frameworks/Lib.framework/Versions/A/lib.txt",
+      "text": "l\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "one/build",
+      "text": "file\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "two/build/inner.txt",
+      "text": "skipped\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "normal/Thing.app/Contents/z.txt",
+      "text": "z\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "normal/ok.txt",
+      "text": "ok\n",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "hide",
+      "path": "flagged.txt",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "op": "hide",
+      "path": "flaggeddir",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    {
+      "note": "macOS only: hidden-flag file and folder, packages and nested packages are left out; a .framework folder and a file named build are listed",
+      "query": {
+        "kind": "files"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "Frameworks/Lib.framework/Versions/A/lib.txt",
+          "a.txt",
+          "deep/er/est/d.txt",
+          "link-to-dir",
+          "normal/ok.txt",
+          "one/build",
+          "plainname/visible.txt",
+          "src/b.txt",
+          "Ünï/c.txt"
+        ]
+      },
+      "platforms": [
+        "darwin"
+      ]
     }
   ]
 }

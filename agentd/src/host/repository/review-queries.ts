@@ -257,7 +257,7 @@ export async function listFiles(git: GitContext, repository: ReviewRepository, r
     const paths = [...new Set(parseNullSeparatedPaths(raw))];
     return { kind: "files", paths: paths.slice(0, MAX_LISTED_FILES), isTruncated: paths.length > MAX_LISTED_FILES };
   }
-  const listing = await listPlainFolder(root);
+  const listing = await listPlainFolder(root, git.deps);
   return { kind: "files", paths: sortBytewise(listing.paths), isTruncated: listing.isTruncated };
 }
 

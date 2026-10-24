@@ -241,6 +241,48 @@ describe("a folder that is not a repository", () => {
   });
 });
 
+describe("the macOS folder walk", () => {
+  const onMac = process.platform === "darwin";
+  const plainFolder = (): ScenarioWorkspace => {
+    const workspace = workspaceFor({
+      repository: "plain",
+      steps: [
+        { op: "write", path: "a.txt", text: "a\n" },
+        { op: "write", path: "src/b.txt", text: "b\n" },
+        { op: "write", path: ".hidden.txt", text: "h\n" },
+      ],
+    });
+    build(workspace, workspace.scenarioSteps());
+    return workspace;
+  };
+  const walkerAnswers = (result: Partial<ProcessResult>): RepositoryProcessRunner => {
+    const real = realRunner();
+    const canned = stubRunner(result);
+    return { run: (request) => (request.command === "/usr/bin/find" ? canned.run(request) : real.run(request)) };
+  };
+
+  it("falls back to the Node walk when find cannot run", async () => {
+    const workspace = plainFolder();
+    for (const result of [{ spawnError: "spawn /usr/bin/find ENOENT" }, { exitCode: 64 }]) {
+      const answer = await queryRepository({ runner: walkerAnswers(result) }, workspace.root, { kind: "files" });
+      expect(answer).toEqual({ kind: "files", paths: ["a.txt", "src/b.txt"], isTruncated: false });
+    }
+  });
+
+  it.skipIf(!onMac)("lists what find printed when it could not read one folder (exit 1)", async () => {
+    const workspace = plainFolder();
+    const stdout = Buffer.from("./b.txt\0./a.txt\0");
+    const answer = await queryRepository({ runner: walkerAnswers({ exitCode: 1, stdout }) }, workspace.root, { kind: "files" });
+    expect(answer).toEqual({ kind: "files", paths: ["a.txt", "b.txt"], isTruncated: false });
+  });
+
+  it.skipIf(!onMac)("ends the query when find runs out of time, not with half a listing", async () => {
+    const workspace = plainFolder();
+    const answer = await queryRepository({ runner: walkerAnswers({ timedOut: true }) }, workspace.root, { kind: "files" });
+    expect(answer).toMatchObject({ kind: "files", error: { code: "gitFailed", message: expect.stringContaining("timed out") } });
+  });
+});
+
 describe("push and pull", () => {
   /** Git without the developer's configuration and without any prompt. */
   function hermeticEnvironment(): NodeJS.ProcessEnv {

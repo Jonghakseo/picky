@@ -130,6 +130,13 @@ if [[ ! -f "${RUNTIME_DIR}/dist/host/index.js" ]]; then
   exit 1
 fi
 
+# The Host's repository queries (docs/multi-platform-plan.md section 7, step 3a-3) run in a worker thread that starts the compiled
+# `repository-worker.js` next to the Host's own module. Without it the first review query would fail, far from this build.
+if [[ ! -f "${RUNTIME_DIR}/dist/host/repository/repository-worker.js" ]]; then
+  echo "❌ Packaged agentd runtime is missing dist/host/repository/repository-worker.js: ${RUNTIME_DIR}" >&2
+  exit 1
+fi
+
 # Main-agent Tasks (docs/picky-task-routing-plan.md): each worker is the bundled Pi CLI started with
 # the compiled worker bridge. Missing either would only surface when the first Task starts.
 for task_file in dist/runtime/task/worker-bridge.js node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js; do

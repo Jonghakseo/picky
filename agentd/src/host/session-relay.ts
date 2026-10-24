@@ -8,6 +8,9 @@ import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
 import { PICKLE_FOLDERS_CAPABILITY, PICKLE_FOLDERS_COMMAND_TYPES, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
+import { RepositoryClientQueries } from "./repository-queries.js";
+import { REPOSITORY_CAPABILITY, REPOSITORY_COMMAND_TYPES, RepositoryCommandSchema, type RepositoryCommand } from "./repository-protocol.js";
+import type { RepositoryQueryRunner } from "./repository/repository-worker-host.js";
 import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
 import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { FANOUT_COMMAND_TYPES, commandSessionId, routesToPrimary } from "./command-routing.js";
@@ -122,6 +125,8 @@ export interface SessionRelayOptions {
   dockLayout?: DockLayoutService;
   /** The Host's keeper of the recent and pinned Pickle folders; likewise optional. */
   pickleFolders?: PickleFoldersService;
+  /** The Host's repository worker: the relay serves repository queries to clients that register `repository` when it is given. */
+  repository?: RepositoryQueryRunner;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -325,9 +330,22 @@ export class SessionRelay {
   };
 
   private readonly hostProtocols: readonly HostProtocol[];
+  /** This client's repository queries; present when the Host serves them. */
+  private readonly repositoryQueries?: RepositoryClientQueries;
 
   constructor(private readonly options: SessionRelayOptions) {
     this.timing = { ...DEFAULT_RELAY_TIMING, ...options.timing };
+    if (options.repository) {
+      this.repositoryQueries = new RepositoryClientQueries(
+        options.repository,
+        {
+          sendEvent: (body) => this.sendToClient(hostEvent(body)),
+          sendError: (commandId, code, message) => this.sendError(commandId, code, message),
+          bufferedAmount: () => options.client.bufferedAmount(),
+        },
+        options.log ? { log: options.log } : {},
+      );
+    }
     this.hostProtocols = [
       {
         capability: DOCK_LAYOUT_CAPABILITY,
@@ -348,6 +366,20 @@ export class SessionRelay {
         attach: () => options.pickleFolders?.attach(this.pickleFoldersClient),
         detach: () => options.pickleFolders?.detach(this.pickleFoldersClient),
         handle: (command) => void options.pickleFolders?.handle(this.pickleFoldersClient, command as PickleFoldersCommand),
+      },
+      {
+        capability: REPOSITORY_CAPABILITY,
+        types: REPOSITORY_COMMAND_TYPES,
+        notRegisteredCode: "repositoryNotRegistered",
+        schema: RepositoryCommandSchema,
+        served: this.repositoryQueries !== undefined,
+        // A client that stops registering the capability, or goes away, ends its queries.
+        detach: () => this.repositoryQueries?.stop(),
+        handle: (command) => {
+          const parsed = command as RepositoryCommand;
+          if (parsed.type === "queryRepository") this.repositoryQueries?.query(parsed);
+          else this.repositoryQueries?.cancel(parsed.commandId);
+        },
       },
     ];
   }

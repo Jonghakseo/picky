@@ -5,6 +5,7 @@ import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 import { planAdoption } from "./adoption.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 import { PickleFoldersStore, pickleFoldersPath } from "./pickle-folders-store.js";
+import { RepositoryWorkerHost } from "./repository/repository-worker-host.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
@@ -110,7 +111,8 @@ const supervisor: HostSupervisor = new HostSupervisor({
     // launcher's restart, backoff, and failure classification apply as they do today.
     const exitCode = exit.code ?? 1;
     logHost("primary exited, host exiting", { exitCode });
-    void (connectionFile?.remove() ?? Promise.resolve()).then(() => server?.stop()).finally(() => process.exit(exitCode));
+    // The repository worker's git processes would outlive the Host, so they end first (bounded).
+    void (connectionFile?.remove() ?? Promise.resolve()).then(() => server?.stop()).then(() => repositoryWorker.shutdown()).finally(() => process.exit(exitCode));
   },
 });
 // Commands wait for this: until recorded daemons are adopted (or terminated), the Host does not know
@@ -160,7 +162,9 @@ const pickleCreator = new PickleCreator({
 const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
 const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDir));
 const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready]).then(() => undefined);
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+// Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
+const repositoryWorker = new RepositoryWorkerHost({ log: logHost, ...repositoryWorkerTuning(env) });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
@@ -238,6 +242,20 @@ async function adoptRecordedDaemons(): Promise<void> {
   await Promise.all(terminations);
 }
 
+/**
+ * Tuning of the repository worker, for tests: `PICKY_REPOSITORY_WORKER_IDLE_MS` (how long the worker waits with nothing to do before
+ * it stops, default 60 s) and `PICKY_REPOSITORY_WORKER_HEAP_MB` (its heap limit, default 1 GiB).
+ */
+function repositoryWorkerTuning(environment: NodeJS.ProcessEnv): { idleMs?: number; maxHeapMb?: number } {
+  const positive = (value: string | undefined): number | undefined => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  };
+  const idleMs = positive(environment.PICKY_REPOSITORY_WORKER_IDLE_MS);
+  const maxHeapMb = positive(environment.PICKY_REPOSITORY_WORKER_HEAP_MB);
+  return { ...(idleMs === undefined ? {} : { idleMs }), ...(maxHeapMb === undefined ? {} : { maxHeapMb }) };
+}
+
 async function shutdown(): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -251,9 +269,12 @@ async function shutdown(): Promise<void> {
   lifecycle?.beginShutdown();
   pickleAgentSettings.stop();
   completionLinks?.stop();
+  // Ends every git process group the repository worker started (bounded), alongside the daemons' own shutdown below.
+  const repositoryStopped = repositoryWorker.shutdown();
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
   await connectionFile?.remove();
   await supervisor.shutdown();
+  await repositoryStopped;
   await server?.stop();
   process.exit(0);
 }

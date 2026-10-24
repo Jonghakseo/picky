@@ -249,9 +249,28 @@ PY
   ./scripts/dmg/create-styled-dmg.sh --app "${app}" --output "${final_dmg}" --volname "${APP_NAME}"
   /usr/bin/codesign --force --timestamp --sign "${PICKY_CODE_SIGN_IDENTITY}" "${final_dmg}"
   /usr/bin/codesign --verify --verbose=2 "${final_dmg}"
-  xcrun notarytool submit "${final_dmg}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" \
-    --wait --output-format json | tee "${notary_result}"
-  [[ "$(jq -r .status "${notary_result}")" == Accepted ]] || die "DMG notarization was not accepted"
+  # Submit, then poll. notarytool 1.0.0's own --wait overflowed its stack and died
+  # with SIGBUS about five minutes into a slow Apple queue (2026-10-24, twice).
+  submission_id="$(xcrun notarytool submit "${final_dmg}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" \
+    --output-format json | jq -r .id)"
+  [[ -n "${submission_id}" && "${submission_id}" != null ]] || die "DMG notarization submit returned no id"
+  log "Notary submission ${submission_id}; polling until Apple finishes"
+  notary_deadline=$((SECONDS + 3600))
+  while :; do
+    if xcrun notarytool info "${submission_id}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" \
+      --output-format json > "${notary_result}.tmp" 2>/dev/null \
+      && [[ "$(jq -r .status "${notary_result}.tmp")" != "In Progress" ]]; then
+      mv "${notary_result}.tmp" "${notary_result}"
+      break
+    fi
+    (( SECONDS < notary_deadline )) || die "DMG notarization ${submission_id} did not finish within an hour"
+    sleep 30
+  done
+  cat "${notary_result}"
+  [[ "$(jq -r .status "${notary_result}")" == Accepted ]] || {
+    xcrun notarytool log "${submission_id}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" || true
+    die "DMG notarization was not accepted"
+  }
   "${stapler[@]}" xcrun stapler staple "${final_dmg}"
   "${stapler[@]}" xcrun stapler validate "${final_dmg}"
   /usr/sbin/spctl -a -vvv --type open --context context:primary-signature "${final_dmg}"

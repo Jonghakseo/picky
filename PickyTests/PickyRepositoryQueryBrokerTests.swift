@@ -110,6 +110,25 @@ struct PickyRepositoryQueryBrokerTests {
         #expect(await failure(of: task) as? PickyRepositoryQueryError == .hostRejected(code: "repositoryUnavailable", message: "The repository worker stopped."))
     }
 
+    @Test func everyCommandItSendsIsRecognisableByItsIdAndALateErrorIsStillItsOwn() async throws {
+        let connection = Connection()
+        let task = ask(connection, timeout: .milliseconds(40))
+        try await eventually { connection.queries.count == 1 }
+        let id = try #require(connection.queries.first?.id)
+        guard case .timedOut = await failure(of: task) as? PickyRepositoryQueryError else {
+            Issue.record("expected timedOut")
+            return
+        }
+        try await eventually { connection.cancels.count == 1 }
+
+        // Queries and cancels carry the prefix the router keys on.
+        #expect(connection.sent.allSatisfy { $0.id.hasPrefix(PickyRepositoryQueryBroker.commandIDPrefix) })
+        // The Host's refusal arrives after the broker stopped waiting: still the broker's, so nobody else reads it.
+        #expect(connection.broker.rejected(commandID: id, code: "repositoryUnavailable", message: "The repository worker stopped."))
+        #expect(connection.broker.rejected(commandID: connection.cancels.first?.id, code: "invalidCommand", message: "no"))
+        #expect(!connection.broker.rejected(commandID: "cmd-\(UUID().uuidString)", code: "invalidCommand", message: "no"))
+    }
+
     @Test func aDroppedConnectionFailsEveryWaitingQuery() async throws {
         let connection = Connection()
         let first = ask(connection)

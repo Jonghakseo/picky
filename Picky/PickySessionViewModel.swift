@@ -1734,7 +1734,7 @@ final class PickySessionListViewModel: ObservableObject {
              .pointerOverlayRequested, .annotationOverlayRequested, .pickleCompletionNotice, .externalEntryRequested, .externalEntryAccepted,
              .pushToTalkControlRequested, .pickySettingsRequested, .debugAppRequested, .coreSettingsSnapshot, .hello,
              .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .memoryList, .memoryOperationCompleted,
-             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown,
+             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, // the router answers these to the broker
              // Rename replies are consumed at the router; the card updates from the projection.
              .pickleSessionUpdated:
             break

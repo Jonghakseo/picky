@@ -670,6 +670,9 @@ private extension PickyEventEnvelope {
             return "type=dockLayoutSnapshot id=\(id) revision=\(snapshot.revision) seeded=\(snapshot.seeded) entries=\(snapshot.layout.entries.count)"
         case .pickleFoldersSnapshot(let snapshot):
             return "type=pickleFoldersSnapshot id=\(id) revision=\(snapshot.revision) seeded=\(snapshot.seeded) pinned=\(snapshot.pinned.count) recent=\(snapshot.recent.count)"
+        case .repositoryResult(let part):
+            // The body is a slice of a git document (file text, diffs); the log keeps its size only.
+            return "type=repositoryResult id=\(id) command=\(part.commandId) part=\(part.part) final=\(part.final ? 1 : 0) bytes=\(part.body.utf8.count)"
         case .sessionProjectionRemoved(let sessionId):
             return "type=sessionProjectionRemoved id=\(id) session=\(sessionId)"
         case .debugAppRequested(let request):

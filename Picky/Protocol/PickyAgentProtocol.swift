@@ -144,7 +144,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var runtimeInstanceId: String?
     /// Dock layout and Pickle folder commands, answered by the Host itself (PickyDockLayoutProtocol.swift, PickyPickleFoldersProtocol.swift); `sessionId`, `groupId`, `name`, `sessionIds`, `cwd` are shared.
     var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
-    var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?
+    var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyRepositoryQuery?, fingerprintOnly: Bool?, commandId: String? // `queryRepository`, `cancelRepositoryQuery` (PickyRepositoryProtocol.swift); `cwd` is the folder asked about
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -403,7 +403,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case setDisabledBuiltinTools, setMainAgentTTSEnabled
     case getCoreSettings, seedCoreSettings, updateCoreSettings
     case seedDockLayout, createDockGroup, renameDockGroup, setDockGroupColor, setDockGroupCollapsedDefault, removeDockGroup, addDockGroupMembers, removeDockGroupMembers, moveDockSession, moveDockGroup // Host-handled
-    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders // Host-handled
+    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery // Host-handled
     case installPackage
     case removePackage
     case checkPackageUpdates
@@ -504,7 +504,7 @@ enum PickyEvent: Equatable {
     case pushToTalkControlRequested(PickyPushToTalkControlRequest)
     case pickySettingsRequested(PickySettingsRequest)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
-    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String) // the Host's: to a client that registered `dockLayout` / `pickleFolders`; to a client with a projection view when another client deleted a session
+    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent) // the Host's: to a client that registered `dockLayout` / `pickleFolders` (`repositoryResult`: one part of an answer, to the client that asked); to a client with a projection view when another client deleted a session
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
     /// `debugAppResult` / `debugTrace` replies go to the CLI socket, not here.
     case debugAppRequested(PickyDebugAppRequest)
@@ -697,9 +697,9 @@ enum PickyEvent: Equatable {
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
         case "dockLayoutSnapshot": return .dockLayoutSnapshot(try PickyDockLayoutSnapshot(from: decoder))
         case "pickleFoldersSnapshot": return .pickleFoldersSnapshot(try PickyPickleFoldersSnapshot(from: decoder))
+        case "repositoryResult": return .repositoryResult(try PickyRepositoryResultEvent(from: decoder))
         case "sessionProjectionRemoved": return .sessionProjectionRemoved(sessionId: try PickySessionProjectionRemovedPayload(from: decoder).sessionId)
-        case "debugAppRequested":
-            return .debugAppRequested(try PickyDebugAppRequest(from: decoder))
+        case "debugAppRequested": return .debugAppRequested(try PickyDebugAppRequest(from: decoder))
         default: return nil
         }
     }

@@ -1,0 +1,136 @@
+//
+//  PickyRepositoryProtocolContractTests.swift
+//  PickyTests
+//
+//  The Host's repository messages are defined in agentd/src/host/repository-protocol.ts and pinned by one fixture
+//  per message in contracts/repository-protocol/. The TypeScript half is agentd/src/host/repository-protocol.test.ts;
+//  this is the Swift half: the bytes the app sends match the fixtures, and the result parts the Host sends decode.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+private let commandFixtures = [
+    "cancel-repository-query.command.json",
+    "query-branches.command.json",
+    "query-commit-hashes.command.json",
+    "query-commits.command.json",
+    "query-diff-branch.command.json",
+    "query-diff-commit.command.json",
+    "query-diff-range.command.json",
+    "query-diff-uncommitted.command.json",
+    "query-file.command.json",
+    "query-files.command.json",
+    "query-fingerprint-only.command.json",
+    "query-probe.command.json",
+    "query-summary.command.json",
+    "query-working-tree-summary.command.json",
+]
+private let eventFixtures = [
+    "repository-result-final.event.json",
+    "repository-result-fingerprint-only.event.json",
+    "repository-result-part.event.json",
+]
+
+struct PickyRepositoryProtocolContractTests {
+    private static let folder = "/Users/example/work"
+    private static let commit = "0123456789abcdef0123456789abcdef01234567"
+
+    private func fixtureData(_ name: String) throws -> Data {
+        let url = try #require(try fixtureURLs(in: "contracts/repository-protocol").first { $0.lastPathComponent == name }, "Missing fixture \(name)")
+        return try Data(contentsOf: url)
+    }
+
+    private func object(_ data: Data) throws -> NSDictionary {
+        try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+    }
+
+    /// Every fixture in the folder is covered here, so a message added on the TypeScript side cannot slip past the app.
+    @Test func everyFixtureIsExercised() throws {
+        let names = try fixtureURLs(in: "contracts/repository-protocol").map(\.lastPathComponent)
+        #expect(names == (commandFixtures + eventFixtures).sorted())
+    }
+
+    private func queries() -> [String: PickyCommandEnvelope] {
+        func query(_ id: String, _ query: PickyRepositoryQuery, fingerprintOnly: Bool = false) -> PickyCommandEnvelope {
+            .queryRepository(cwd: Self.folder, query: query, fingerprintOnly: fingerprintOnly, id: id)
+        }
+        return [
+            "query-summary.command.json": query("repo-cmd-001", .summary),
+            "query-probe.command.json": query("repo-cmd-002", .probe),
+            "query-diff-uncommitted.command.json": query("repo-cmd-003", .diff(.uncommitted)),
+            "query-diff-branch.command.json": query("repo-cmd-004", .diff(.branch)),
+            "query-diff-commit.command.json": query("repo-cmd-005", .diff(.commit(Self.commit))),
+            "query-diff-range.command.json": query("repo-cmd-006", .diff(.range(from: Self.commit, to: "89abcdef0123456789abcdef0123456789abcdef"))),
+            "query-commits.command.json": query("repo-cmd-007", .commits(branch: "feature/review")),
+            "query-commit-hashes.command.json": query("repo-cmd-008", .commitHashes(branch: nil)),
+            "query-branches.command.json": query("repo-cmd-009", .branches),
+            "query-working-tree-summary.command.json": query("repo-cmd-010", .workingTreeSummary),
+            "query-files.command.json": query("repo-cmd-011", .files(commit: Self.commit)),
+            "query-file.command.json": query("repo-cmd-012", .file(path: "src/main.swift", commit: nil)),
+            "query-fingerprint-only.command.json": query("repo-cmd-013", .workingTreeSummary, fingerprintOnly: true),
+            "cancel-repository-query.command.json": .cancelRepositoryQuery(commandId: "repo-cmd-003", id: "repo-cmd-100"),
+        ]
+    }
+
+    @Test func commandsTheAppBuildsMatchTheirFixtures() throws {
+        let built = queries()
+        #expect(Set(built.keys) == Set(commandFixtures))
+        for (name, command) in built {
+            let encoded = try JSONEncoder.pickyAgentProtocolEncoder().encode(command)
+            #expect(try object(encoded) == object(fixtureData(name)), "\(name) differs from what the app sends")
+        }
+    }
+
+    /// The fixture a client reads back is the command it built: nothing is dropped or renamed on the way in.
+    @Test func everyCommandFixtureDecodesToTheCommandTheAppBuilds() throws {
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        for (name, command) in queries() {
+            #expect(try decoder.decode(PickyCommandEnvelope.self, from: fixtureData(name)) == command, "\(name) did not decode to the built command")
+        }
+    }
+
+    @Test func resultPartsCarryTheFixtureValues() throws {
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        func part(_ name: String) throws -> PickyRepositoryResultEvent {
+            let envelope = try decoder.decode(PickyEventEnvelope.self, from: fixtureData(name))
+            guard case .repositoryResult(let part) = envelope.event else {
+                Issue.record("\(name) is not a repositoryResult")
+                throw CancellationError()
+            }
+            return part
+        }
+
+        let first = try part("repository-result-part.event.json")
+        #expect(first.commandId == "repo-cmd-003")
+        #expect(first.part == 0)
+        #expect(!first.final)
+        #expect(first.fingerprint == nil)
+        #expect(first.body.hasPrefix("{\"files\":[{"))
+
+        let last = try part("repository-result-final.event.json")
+        #expect(last.commandId == "repo-cmd-003")
+        #expect(last.part == 1)
+        #expect(last.final)
+        #expect(last.fingerprint == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+
+        // The two parts are one JSON document, which is what a caller decodes.
+        let document = try #require(try JSONSerialization.jsonObject(with: Data((first.body + last.body).utf8)) as? [String: Any])
+        #expect(document["kind"] as? String == "diff")
+        #expect(document["oldSideCommit"] as? String == "4b825dc642cb6eb9a060e54bf8d69288fbee4904")
+
+        let only = try part("repository-result-fingerprint-only.event.json")
+        #expect(only.commandId == "repo-cmd-013")
+        #expect(only.final)
+        #expect(only.body.isEmpty)
+        #expect(only.fingerprint == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    }
+
+    @Test func aFailureOfTheQuestionIsInsideTheDocument() throws {
+        let text = #"{"kind":"diff","error":{"code":"resultTooLarge"}}"#
+        let answer = try JSONDecoder().decode(PickyRepositoryAnswer<PickyRepositoryDiffDocument>.self, from: Data(text.utf8))
+        guard case .failure(let code) = answer else { Issue.record("not a failure"); return }
+        #expect(code == "resultTooLarge")
+    }
+}

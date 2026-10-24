@@ -54,6 +54,8 @@ export const WORKER_MAX_HEAP_MB = 1024;
 export const DEFAULT_WORKER_IDLE_MS = 60_000;
 /** After this the worker is terminated even if a git process group has not ended yet. */
 export const DEFAULT_SHUTDOWN_WAIT_MS = 1_000;
+/** Time between SIGTERM and SIGKILL for the git processes a dead worker left behind (the runner's own grace). */
+export const ORPHAN_KILL_GRACE_MS = 500;
 
 export interface RepositoryWorkerHostOptions {
   /** Time with nothing in flight before the worker stops. */
@@ -73,6 +75,8 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
   private readonly inflight = new Map<number, Inflight>();
   private nextId = 0;
   private idleTimer: NodeJS.Timeout | undefined;
+  /** The git process groups the current worker started and has not reported ended. */
+  private runningGroups = new Set<number>();
   private stopped = false;
   private readonly idleMs: number;
   private readonly maxHeapMb: number;
@@ -143,6 +147,7 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
     worker.on("error", (error) => this.workerGone(worker, `error: ${error.message}`));
     worker.on("exit", (code) => this.workerGone(worker, `exit ${code}`));
     this.worker = worker;
+    this.runningGroups = new Set();
     this.options.log?.("repository worker started", { maxHeapMb: this.maxHeapMb });
     this.options.onWorkerStarted?.(worker);
     return worker;
@@ -150,6 +155,14 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
 
   private handle(worker: Worker, message: FromWorkerMessage): void {
     if (worker !== this.worker || message.type === "stopped") return;
+    if (message.type === "processStarted") {
+      this.runningGroups.add(message.pid);
+      return;
+    }
+    if (message.type === "processEnded") {
+      this.runningGroups.delete(message.pid);
+      return;
+    }
     const entry = this.inflight.get(message.id);
     if (!entry) return;
     if (message.type === "failed") {
@@ -175,8 +188,23 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
     if (worker !== this.worker) return;
     this.worker = undefined;
     this.clearIdleTimer();
-    this.options.log?.("repository worker ended", { reason, inFlight: this.inflight.size });
+    this.options.log?.("repository worker ended", { reason, inFlight: this.inflight.size, runningGroups: this.runningGroups.size });
     this.failAll();
+    this.endOrphanedGroups();
+  }
+
+  /**
+   * The OS ended the worker without a shutdown, so nobody ended its git processes: they are children of this process and
+   * would run until their own timeout, or forever. Only groups whose leader was not reported exited are signaled, so a pid
+   * the system has since given to someone else is never touched.
+   */
+  private endOrphanedGroups(): void {
+    const groups = [...this.runningGroups];
+    this.runningGroups = new Set();
+    if (groups.length === 0) return;
+    signalGroups(groups, "SIGTERM");
+    const timer = setTimeout(() => signalGroups(groups, "SIGKILL"), ORPHAN_KILL_GRACE_MS);
+    timer.unref();
   }
 
   private failAll(): void {
@@ -222,6 +250,16 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
     await Promise.race([stopped, bound]);
     if (timer) clearTimeout(timer);
     await worker.terminate();
+  }
+}
+
+function signalGroups(pids: readonly number[], signal: NodeJS.Signals): void {
+  for (const pid of pids) {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      // The group is already gone.
+    }
   }
 }
 

@@ -206,6 +206,27 @@ describe("git processes of a repository query", () => {
     expect(answer.failed).toBe(false);
   });
 
+  it("end when the worker dies without a shutdown, which left them running", async () => {
+    const repository = createRepository();
+    cleanups.push(() => repository.cleanUp());
+    repository.write("a.txt", "a\n");
+    repository.commitAll("one");
+    repository.write("a.txt", "b\n");
+    const hung = hangEveryGitCommand(repository);
+    const workers: Worker[] = [];
+    const host = workerHost({ onWorkerStarted: (worker) => workers.push(worker) });
+    const answer = ask(host, repository.root, { kind: "workingTreeSummary" });
+    await until(() => hung.pids().length > 0, "git to start");
+    const pids = hung.pids();
+    expect(pids.every(isAlive)).toBe(true);
+
+    // The same end the OS gives a worker that runs out of memory: no shutdown message, no chance to clean up.
+    await workers[0]?.terminate();
+
+    await until(() => answer.failed, "the query to fail");
+    await until(() => pids.every((pid) => !isAlive(pid)), "git to end", 10_000);
+  });
+
   it("end when the Host shuts down, and the query in flight fails", async () => {
     const repository = createRepository();
     cleanups.push(() => repository.cleanUp());

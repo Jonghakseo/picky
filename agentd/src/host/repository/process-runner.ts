@@ -78,6 +78,12 @@ export interface ProcessRunnerOptions {
   baseEnv?: () => NodeJS.ProcessEnv;
   /** Directories appended to `PATH` when missing from it. Default: `extraToolDirectories()`. For tests. */
   extraPathDirectories?: readonly string[];
+  /**
+   * Called with the pid of each process group the runner starts, and again when its leader has exited. The repository
+   * worker passes these to the Host's main thread, which ends the groups still running if the worker dies.
+   */
+  onGroupStarted?: (pid: number) => void;
+  onGroupEnded?: (pid: number) => void;
   /** Signals the process group `pid` leads. Default: `process.kill(-pid, signal)`. For tests that record the signals. */
   sendGroupSignal?: (pid: number, signal: NodeJS.Signals) => void;
 }
@@ -115,6 +121,8 @@ export class ProcessRunner {
   private readonly baseEnv: () => NodeJS.ProcessEnv;
   private readonly extraPathDirectories: readonly string[];
   private readonly sendGroupSignal: (pid: number, signal: NodeJS.Signals) => void;
+  private readonly onGroupStarted: ((pid: number) => void) | undefined;
+  private readonly onGroupEnded: ((pid: number) => void) | undefined;
 
   constructor(options: ProcessRunnerOptions = {}) {
     this.killGraceMs = options.killGraceMs ?? 500;
@@ -122,6 +130,8 @@ export class ProcessRunner {
     this.baseEnv = options.baseEnv ?? (() => process.env);
     this.extraPathDirectories = options.extraPathDirectories ?? extraToolDirectories();
     this.sendGroupSignal = options.sendGroupSignal ?? ((pid, signal) => process.kill(-pid, signal));
+    this.onGroupStarted = options.onGroupStarted;
+    this.onGroupEnded = options.onGroupEnded;
   }
 
   /** Never rejects: every outcome, including a failed start, is a result. */
@@ -297,6 +307,7 @@ export class ProcessRunner {
     child.on("close", finish);
     child.on("exit", (code, signal) => {
       exit = { code, signal };
+      if (grouped && child.pid !== undefined) this.onGroupEnded?.(child.pid);
       clearTimeout(timeoutTimer);
       clearTimeout(killTimer);
       // The pipes normally close with the process. Something outside its group may hold them open.
@@ -310,6 +321,7 @@ export class ProcessRunner {
     });
 
     if (child.pid !== undefined) {
+      if (grouped) this.onGroupStarted?.(child.pid);
       timeoutTimer = setTimeout(() => end("timedOut"), request.timeoutMs);
     }
     return end;

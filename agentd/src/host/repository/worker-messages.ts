@@ -30,4 +30,10 @@ export type FromWorkerMessage =
   | { type: "part"; id: number; part: number; final: boolean; body: string; fingerprint?: string; stats?: AnswerStats }
   /** The query could not be answered at all (the service answers its own failures as documents, so this is a bug). */
   | { type: "failed"; id: number; message: string }
+  /**
+   * A git (or find) process group the worker started, and later its leader's exit. If the OS kills the worker, its
+   * processes keep running, and only the main thread is left to end the groups that were started and not yet ended.
+   */
+  | { type: "processStarted"; pid: number }
+  | { type: "processEnded"; pid: number }
   | { type: "stopped" };

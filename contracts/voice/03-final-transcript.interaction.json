@@ -1,0 +1,125 @@
+{
+  "name": "03-final-transcript",
+  "description": "The final transcript puts the turn into waiting with the transcript as the prompt and asks for the desktop context. Once the context is captured the main agent is sent the transcript, and the voice input ends when the agent accepts it.",
+  "machine": "interaction",
+  "steps": [
+    {
+      "at": 0,
+      "id": "30000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      }
+    },
+    {
+      "at": 1.2,
+      "id": "30000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.8,
+      "id": "30000000-0000-0000-0000-000000000003",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "transcriptFinal": {
+          "text": "설정 열어줘",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "input": "submitting",
+        "output": "waiting",
+        "prompt": "설정 열어줘",
+        "overlay": [
+          "activeVoiceInput",
+          "waitingForVoiceResponse"
+        ],
+        "effects": [
+          {
+            "kind": "captureVoiceContext",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "transcript": "설정 열어줘"
+          }
+        ]
+      }
+    },
+    {
+      "at": 2.0,
+      "id": "30000000-0000-0000-0000-000000000004",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceContextCaptured": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "transcript": "설정 열어줘",
+          "context": {
+            "id": "ctx-1",
+            "source": "voice",
+            "capturedAt": "2027-01-15T08:00:02Z",
+            "transcript": "설정 열어줘",
+            "cwd": "/tmp/project"
+          }
+        }
+      },
+      "expect": {
+        "input": "submitting",
+        "output": "waiting",
+        "prompt": "설정 열어줘",
+        "overlay": [
+          "activeVoiceInput",
+          "waitingForVoiceResponse"
+        ],
+        "effects": [
+          {
+            "kind": "recordContextOwnership",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "contextID": "ctx-1",
+            "owner": "voice"
+          },
+          {
+            "kind": "submitMain",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "transcript": "설정 열어줘",
+            "contextID": "ctx-1"
+          }
+        ]
+      }
+    },
+    {
+      "at": 2.3,
+      "id": "30000000-0000-0000-0000-000000000005",
+      "event": {
+        "agentSubmissionAccepted": {
+          "contextID": "ctx-1",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "waiting",
+        "prompt": "설정 열어줘",
+        "overlay": [
+          "waitingForVoiceResponse"
+        ],
+        "effects": []
+      }
+    }
+  ]
+}

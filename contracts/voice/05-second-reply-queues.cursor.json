@@ -1,0 +1,91 @@
+{
+  "name": "05-second-reply-queues",
+  "description": "A second reply that arrives while the first is spoken waits behind it, and the bubble keeps showing the first. When the first finishes, after the minimum display, the second one starts.",
+  "machine": "cursor",
+  "steps": [
+    {
+      "at": 0,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.2,
+      "event": {
+        "pttReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.8,
+      "event": {
+        "sttFinal": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "text": "  설정 열어줘  "
+        }
+      }
+    },
+    {
+      "at": 4.0,
+      "event": {
+        "agentReply": {
+          "text": "설정을 열었어요",
+          "shouldSpeak": true,
+          "speechID": "20000000-0000-0000-0000-000000000001",
+          "timerID": "10000000-0000-0000-0000-000000000001",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.1,
+      "event": {
+        "agentReply": {
+          "text": "그리고 하나 더 알려 드릴게요",
+          "shouldSpeak": true,
+          "speechID": "20000000-0000-0000-0000-000000000002",
+          "timerID": "10000000-0000-0000-0000-000000000002",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "cursor": "responding",
+        "response": "설정을 열었어요",
+        "queued": [
+          "그리고 하나 더 알려 드릴게요"
+        ],
+        "effects": []
+      }
+    },
+    {
+      "at": 4.6,
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000001"
+        }
+      },
+      "orderedEffects": true,
+      "expect": {
+        "cursor": "responding",
+        "response": "그리고 하나 더 알려 드릴게요",
+        "effects": [
+          {
+            "kind": "scheduleMinimumDisplay",
+            "timerID": "10000000-0000-0000-0000-000000000002",
+            "speechID": "20000000-0000-0000-0000-000000000002",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "delay": 0.35
+          },
+          {
+            "kind": "speak",
+            "speechID": "20000000-0000-0000-0000-000000000002",
+            "text": "그리고 하나 더 알려 드릴게요"
+          }
+        ]
+      }
+    }
+  ]
+}

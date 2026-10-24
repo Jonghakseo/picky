@@ -1,0 +1,70 @@
+{
+  "name": "03-final-transcript",
+  "description": "Partial text shows in the prompt bubble while the key is held. The final transcript, trimmed, stays in the bubble while the cursor processes, and the machine asks for the desktop context.",
+  "machine": "cursor",
+  "steps": [
+    {
+      "at": 0,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 0.6,
+      "event": {
+        "sttPartial": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "text": "설정 열"
+        }
+      },
+      "expect": {
+        "cursor": "listening",
+        "prompt": "설정 열",
+        "effects": []
+      }
+    },
+    {
+      "at": 1.2,
+      "event": {
+        "pttReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "cursor": "processing",
+        "prompt": "설정 열",
+        "effects": [
+          {
+            "kind": "stopDictation",
+            "inputID": "00000000-0000-0000-0000-00000000000a"
+          }
+        ]
+      }
+    },
+    {
+      "at": 1.8,
+      "event": {
+        "sttFinal": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "text": "  설정 열어줘  "
+        }
+      },
+      "expect": {
+        "cursor": "processing",
+        "prompt": "설정 열어줘",
+        "effects": [
+          {
+            "kind": "schedulePromptBubbleAutoHide"
+          },
+          {
+            "kind": "captureContext",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "transcript": "설정 열어줘"
+          }
+        ]
+      }
+    }
+  ]
+}

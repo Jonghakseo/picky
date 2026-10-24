@@ -1,0 +1,42 @@
+{
+  "name": "01-press",
+  "description": "Pressing the push-to-talk key starts listening: the overlay shows for the voice input, any speech or pointer flight is cut, and dictation starts.",
+  "machine": "interaction",
+  "steps": [
+    {
+      "at": 0,
+      "id": "30000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      },
+      "expect": {
+        "input": "listening",
+        "output": "idle",
+        "overlay": [
+          "activeVoiceInput"
+        ],
+        "effects": [
+          {
+            "kind": "stopSpeech",
+            "reason": "userInterrupted"
+          },
+          {
+            "kind": "cancelPointerAnimation"
+          },
+          {
+            "kind": "showOverlay",
+            "reason": "activeVoiceInput"
+          },
+          {
+            "kind": "startDictation",
+            "inputID": "00000000-0000-0000-0000-00000000000a"
+          }
+        ]
+      }
+    }
+  ]
+}

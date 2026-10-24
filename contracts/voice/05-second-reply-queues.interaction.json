@@ -1,0 +1,167 @@
+{
+  "name": "05-second-reply-queues",
+  "description": "A second reply that arrives while the first is spoken waits behind it, and its audio is fetched ahead. The bubble keeps showing the first reply. When the first finishes, after the minimum display, the second one starts.",
+  "machine": "interaction",
+  "steps": [
+    {
+      "at": 0,
+      "id": "30000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      }
+    },
+    {
+      "at": 1.2,
+      "id": "30000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.8,
+      "id": "30000000-0000-0000-0000-000000000003",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "transcriptFinal": {
+          "text": "설정 열어줘",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 2.0,
+      "id": "30000000-0000-0000-0000-000000000004",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceContextCaptured": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "transcript": "설정 열어줘",
+          "context": {
+            "id": "ctx-1",
+            "source": "voice",
+            "capturedAt": "2027-01-15T08:00:02Z",
+            "transcript": "설정 열어줘",
+            "cwd": "/tmp/project"
+          }
+        }
+      }
+    },
+    {
+      "at": 2.3,
+      "id": "30000000-0000-0000-0000-000000000005",
+      "event": {
+        "agentSubmissionAccepted": {
+          "contextID": "ctx-1",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.0,
+      "id": "10000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000001",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "설정을 열었어요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.1,
+      "id": "10000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000002",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "그리고 하나 더 알려 드릴게요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "설정을 열었어요",
+        "bubble": "설정을 열었어요",
+        "queued": [
+          "그리고 하나 더 알려 드릴게요"
+        ],
+        "overlay": [
+          "speakingResponse"
+        ],
+        "effects": [
+          {
+            "kind": "prefetchSpeech",
+            "text": "그리고 하나 더 알려 드릴게요"
+          }
+        ]
+      }
+    },
+    {
+      "at": 4.6,
+      "id": "30000000-0000-0000-0000-000000000010",
+      "event": {
+        "speechFinished": {
+          "speechID": "20000000-0000-0000-0000-000000000001"
+        }
+      },
+      "orderedEffects": true,
+      "expect": {
+        "input": "idle",
+        "output": "speaking",
+        "speaking": "그리고 하나 더 알려 드릴게요",
+        "bubble": "그리고 하나 더 알려 드릴게요",
+        "overlay": [
+          "speakingResponse"
+        ],
+        "effects": [
+          {
+            "kind": "scheduleMinimumDisplay",
+            "timerID": "10000000-0000-0000-0000-000000000002",
+            "speechID": "20000000-0000-0000-0000-000000000002",
+            "inputID": "00000000-0000-0000-0000-00000000000a",
+            "delay": 0.35
+          },
+          {
+            "kind": "speak",
+            "speechID": "20000000-0000-0000-0000-000000000002",
+            "text": "그리고 하나 더 알려 드릴게요",
+            "contextID": "ctx-1"
+          }
+        ]
+      }
+    }
+  ]
+}

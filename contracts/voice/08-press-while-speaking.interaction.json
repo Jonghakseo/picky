@@ -1,0 +1,171 @@
+{
+  "name": "08-press-while-speaking",
+  "description": "Pressing the key while a reply is spoken is a barge-in: the playing speech is stopped as a user interruption, the waiting sentences are dropped, and listening starts. The stopped utterance's late completion does not start the next sentence.",
+  "machine": "interaction",
+  "steps": [
+    {
+      "at": 0,
+      "id": "30000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      }
+    },
+    {
+      "at": 1.2,
+      "id": "30000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.8,
+      "id": "30000000-0000-0000-0000-000000000003",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "transcriptFinal": {
+          "text": "설정 열어줘",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 2.0,
+      "id": "30000000-0000-0000-0000-000000000004",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceContextCaptured": {
+          "inputID": "00000000-0000-0000-0000-00000000000a",
+          "transcript": "설정 열어줘",
+          "context": {
+            "id": "ctx-1",
+            "source": "voice",
+            "capturedAt": "2027-01-15T08:00:02Z",
+            "transcript": "설정 열어줘",
+            "cwd": "/tmp/project"
+          }
+        }
+      }
+    },
+    {
+      "at": 2.3,
+      "id": "30000000-0000-0000-0000-000000000005",
+      "event": {
+        "agentSubmissionAccepted": {
+          "contextID": "ctx-1",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.0,
+      "id": "10000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000001",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "설정을 열었어요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.1,
+      "id": "10000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "contextID": "ctx-1",
+        "speechID": "20000000-0000-0000-0000-000000000002",
+        "source": "agent"
+      },
+      "event": {
+        "quickReply": {
+          "contextID": "ctx-1",
+          "text": "그리고 하나 더 알려 드릴게요",
+          "replyKind": "main",
+          "sessionID": "main",
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 4.2,
+      "id": "30000000-0000-0000-0000-000000000010",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000b",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      },
+      "expect": {
+        "input": "listening",
+        "output": "idle",
+        "bubble": "설정을 열었어요",
+        "overlay": [
+          "activeVoiceInput"
+        ],
+        "effects": [
+          {
+            "kind": "stopSpeech",
+            "reason": "userInterrupted",
+            "speechID": "20000000-0000-0000-0000-000000000001"
+          },
+          {
+            "kind": "cancelPointerAnimation"
+          },
+          {
+            "kind": "showOverlay",
+            "reason": "activeVoiceInput"
+          },
+          {
+            "kind": "startDictation",
+            "inputID": "00000000-0000-0000-0000-00000000000b"
+          }
+        ]
+      }
+    },
+    {
+      "at": 4.3,
+      "id": "30000000-0000-0000-0000-000000000011",
+      "event": {
+        "speechFailed": {
+          "speechID": "20000000-0000-0000-0000-000000000001"
+        }
+      },
+      "expect": {
+        "input": "listening",
+        "output": "idle",
+        "bubble": "설정을 열었어요",
+        "overlay": [
+          "activeVoiceInput"
+        ],
+        "ignored": true,
+        "effects": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "name": "02-release",
+  "description": "Releasing the key stops dictation and the cursor moves to processing. A release for another input changes nothing.",
+  "machine": "cursor",
+  "steps": [
+    {
+      "at": 0,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      }
+    },
+    {
+      "at": 1.2,
+      "event": {
+        "pttReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "cursor": "processing",
+        "effects": [
+          {
+            "kind": "stopDictation",
+            "inputID": "00000000-0000-0000-0000-00000000000a"
+          }
+        ]
+      }
+    },
+    {
+      "at": 1.3,
+      "event": {
+        "pttReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000b"
+        }
+      },
+      "expect": {
+        "cursor": "processing",
+        "effects": []
+      }
+    }
+  ]
+}

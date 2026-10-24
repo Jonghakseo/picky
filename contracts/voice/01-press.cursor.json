@@ -1,0 +1,24 @@
+{
+  "name": "01-press",
+  "description": "Pressing the key starts listening and dictation. No prompt bubble shows yet.",
+  "machine": "cursor",
+  "steps": [
+    {
+      "at": 0,
+      "event": {
+        "pttPressed": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "cursor": "listening",
+        "effects": [
+          {
+            "kind": "startDictation",
+            "inputID": "00000000-0000-0000-0000-00000000000a"
+          }
+        ]
+      }
+    }
+  ]
+}

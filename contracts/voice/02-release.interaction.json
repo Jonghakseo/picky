@@ -1,0 +1,66 @@
+{
+  "name": "02-release",
+  "description": "Releasing the key stops dictation and moves the input to finalizing. A release for an input that is not the live one is ignored.",
+  "machine": "interaction",
+  "steps": [
+    {
+      "at": 0,
+      "id": "30000000-0000-0000-0000-000000000001",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voicePressed": {}
+      }
+    },
+    {
+      "at": 1.2,
+      "id": "30000000-0000-0000-0000-000000000002",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000a",
+        "source": "voice"
+      },
+      "event": {
+        "voiceReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000a"
+        }
+      },
+      "expect": {
+        "input": "finalizing",
+        "output": "idle",
+        "overlay": [
+          "activeVoiceInput"
+        ],
+        "effects": [
+          {
+            "kind": "stopDictation",
+            "inputID": "00000000-0000-0000-0000-00000000000a"
+          }
+        ]
+      }
+    },
+    {
+      "at": 1.3,
+      "id": "30000000-0000-0000-0000-000000000003",
+      "correlation": {
+        "inputID": "00000000-0000-0000-0000-00000000000b",
+        "source": "voice"
+      },
+      "event": {
+        "voiceReleased": {
+          "inputID": "00000000-0000-0000-0000-00000000000b"
+        }
+      },
+      "expect": {
+        "input": "finalizing",
+        "output": "idle",
+        "overlay": [
+          "activeVoiceInput"
+        ],
+        "ignored": true,
+        "effects": []
+      }
+    }
+  ]
+}

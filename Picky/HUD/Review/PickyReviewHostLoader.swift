@@ -40,10 +40,12 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
         let value: Value
     }
 
+    /// The latest full answer of each kind, which is all the window shows at once. Older ones could never be trusted again, and
+    /// keeping them would grow with every scope, revision, and file the reviewer opened.
     private struct Memory {
-        var diffs: [Key: Remembered<PickyReviewDiff>] = [:]
-        var listings: [Key: Remembered<PickyReviewFileListing>] = [:]
-        var files: [Key: Remembered<PickyReviewFileContent>] = [:]
+        var diff: (key: Key, answer: Remembered<PickyReviewDiff>)?
+        var listing: (key: Key, answer: Remembered<PickyReviewFileListing>)?
+        var file: (key: Key, answer: Remembered<PickyReviewFileContent>)?
     }
 
     private let queries: any PickyRepositoryQuerying
@@ -105,6 +107,10 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
         timings.flush(.load)
     }
 
+    func releaseRememberedAnswers() {
+        withLock { memory = Memory() }
+    }
+
     // MARK: - Change check
 
     /// Same five things as `PickyReviewChangeCheck.differs`, but the three large ones are compared by fingerprint when this
@@ -141,7 +147,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     private func diffChanged(shown: PickyReviewDiff, repository: PickyReviewRepository, scope: PickyReviewScope) async -> Bool {
         let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope), repository: repository.facts)
         let key = Key(root: repository.root, query: query)
-        if let remembered = withLock({ memory.diffs[key] }), remembered.value == shown {
+        if let remembered = withLock({ memory.diff.flatMap { $0.key == key ? $0.answer : nil } }), remembered.value == shown {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
             return fingerprint != remembered.fingerprint
         }
@@ -152,7 +158,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     private func listingChanged(shown: PickyReviewFileListing, repository: PickyReviewRepository, revision: PickyReviewRevision) async -> Bool {
         let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
         let key = Key(root: repository.root, query: query)
-        if let remembered = withLock({ memory.listings[key] }), remembered.value == shown {
+        if let remembered = withLock({ memory.listing.flatMap { $0.key == key ? $0.answer : nil } }), remembered.value == shown {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
             return fingerprint != remembered.fingerprint
         }
@@ -162,7 +168,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     private func fileChanged(shown: PickyReviewShownFile, repository: PickyReviewRepository, revision: PickyReviewRevision) async -> Bool {
         let query = PickyRepositoryQuery.file(path: shown.path, commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
         let key = Key(root: repository.root, query: query)
-        if let remembered = withLock({ memory.files[key] }), remembered.value == shown.content {
+        if let remembered = withLock({ memory.file.flatMap { $0.key == key ? $0.answer : nil } }), remembered.value == shown.content {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
             return fingerprint != remembered.fingerprint
         }
@@ -199,7 +205,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
         let answer = try await ask(PickyRepositoryDiffDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large)
         let diff = try PickyReviewHostDocuments.diff(answer.document, scope: scope)
         if let fingerprint = answer.fingerprint {
-            withLock { memory.diffs[Key(root: repository.root, query: query)] = Remembered(fingerprint: fingerprint, value: diff) }
+            withLock { memory.diff = (Key(root: repository.root, query: query), Remembered(fingerprint: fingerprint, value: diff)) }
         }
         return diff
     }
@@ -217,7 +223,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
         }
         let listing = PickyReviewHostDocuments.listing(answer.document)
         if let fingerprint = answer.fingerprint {
-            withLock { memory.listings[Key(root: repository.root, query: query)] = Remembered(fingerprint: fingerprint, value: listing) }
+            withLock { memory.listing = (Key(root: repository.root, query: query), Remembered(fingerprint: fingerprint, value: listing)) }
         }
         return listing
     }
@@ -227,7 +233,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
         guard let answer = try? await ask(PickyRepositoryFileDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large),
               let content = try? PickyReviewHostDocuments.content(answer.document) else { return .unreadable }
         if let fingerprint = answer.fingerprint {
-            withLock { memory.files[Key(root: repository.root, query: query)] = Remembered(fingerprint: fingerprint, value: content) }
+            withLock { memory.file = (Key(root: repository.root, query: query), Remembered(fingerprint: fingerprint, value: content)) }
         }
         return content
     }

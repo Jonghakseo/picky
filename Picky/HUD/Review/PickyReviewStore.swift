@@ -269,6 +269,8 @@ final class PickyReviewStore: ObservableObject {
     private var isLoadingSession = false
     private var isCheckingForChanges = false
     private var changeCheckTask: Task<Void, Never>?
+    /// The check in flight, so closing the window can end it: a cancelled check reaches the loader, which tells the Host to stop.
+    private var changeCheckInFlight: Task<Void, Never>?
     private var treeCache: [String: [PickyReviewTreeNode]] = [:] {
         didSet { if treeCache.isEmpty { defaultCollapsedFoldersCache = nil } }
     }
@@ -526,12 +528,15 @@ final class PickyReviewStore: ObservableObject {
             // A cancelled load was replaced by a newer one or the window went away: nothing to say.
             guard !(error is CancellationError), token == sessionToken else { return }
             // The read failed, which is not the same as a folder that is not a repository: say so and offer a refresh.
+            // The mode stays where the reviewer had it, and nothing of the previous repository stays on the timeline.
             let message = Self.message(for: error)
             repository = .failed(message)
             diff = .failed(message)
             diffDidChange()
             listing = .failed(message)
-            mode = .changes
+            commits = .failed(message)
+            branches = .idle
+            workingTreeSummary = nil
             return
         }
         guard token == sessionToken else { return }
@@ -831,6 +836,11 @@ final class PickyReviewStore: ObservableObject {
     func stopCheckingForChanges() {
         changeCheckTask?.cancel()
         changeCheckTask = nil
+        if let inFlight = changeCheckInFlight {
+            inFlight.cancel()
+            changeCheckInFlight = nil
+            isCheckingForChanges = false
+        }
     }
 
     /// Reads what a refresh would show and compares it with what the window
@@ -855,13 +865,18 @@ final class PickyReviewStore: ObservableObject {
         let shownMode = mode
         let loader = loader
         isCheckingForChanges = true
-        return Task {
+        let task = Task {
             let changed = await loader.hasChanges(since: shown, cwd: cwd)
+            // Stopped while it ran: `stopCheckingForChanges` already reset the flag, and a newer check may own it now.
+            guard !Task.isCancelled else { return }
+            changeCheckInFlight = nil
             isCheckingForChanges = false
             // A refresh, another scope, or the other viewer since the check started answers it.
             guard changed, session == sessionToken, scope == shown.scope, mode == shownMode else { return }
             hasNewChanges = true
         }
+        changeCheckInFlight = task
+        return task
     }
 
     static func message(for error: Error) -> String {
@@ -1397,6 +1412,7 @@ final class PickyReviewStore: ObservableObject {
     /// viewers at the top.
     func releaseLoadedContent() {
         stopCheckingForChanges()
+        loader.releaseRememberedAnswers()
         hasNewChanges = false
         find.dismiss()
         sessionToken += 1

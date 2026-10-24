@@ -265,6 +265,33 @@ struct PickyReviewHostLoaderTests {
         #expect(host.recordedCalls.contains(.init(kind: "diff", fingerprintOnly: false)))
     }
 
+    @Test func afterTheWindowReleasedItsContentTheCheckAsksForTheWholeAnswerAgain() async throws {
+        let host = host()
+        let loader = PickyReviewHostLoader(queries: host)
+        let (_, shown) = try await windowShowing(loader)
+
+        loader.releaseRememberedAnswers()
+        host.forgetCalls()
+
+        #expect(await loader.hasChanges(since: shown, cwd: Self.folder) == false)
+        let calls = host.recordedCalls
+        #expect(calls.contains(.init(kind: "diff", fingerprintOnly: false)))
+        #expect(!calls.contains(.init(kind: "diff", fingerprintOnly: true)))
+    }
+
+    /// Only the answer behind what the window shows can be trusted by its fingerprint; an answer for another scope is not it.
+    @Test func onlyTheLatestAnswerOfAKindIsTrustedByItsFingerprint() async throws {
+        let host = host()
+        let loader = PickyReviewHostLoader(queries: host)
+        let (repository, shown) = try await windowShowing(loader)
+        // The reviewer looked at another scope after, then the window went back to showing the first diff.
+        _ = try await loader.loadDiff(repository: repository, scope: .branch)
+        host.forgetCalls()
+
+        #expect(await loader.hasChanges(since: shown, cwd: Self.folder) == false)
+        #expect(host.recordedCalls.contains(.init(kind: "diff", fingerprintOnly: false)))
+    }
+
     @Test func aFolderThatMovedOrWasDeletedIsAChange() async throws {
         let host = host()
         let loader = PickyReviewHostLoader(queries: host)

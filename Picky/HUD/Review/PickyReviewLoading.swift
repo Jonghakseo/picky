@@ -28,6 +28,8 @@ protocol PickyReviewLoading: Sendable {
     nonisolated func hasChanges(since shown: PickyReviewShownContent, cwd: String) async -> Bool
     /// The window finished one load sequence (open, refresh, scope change); a loader that keeps timings writes them now.
     func loadSequenceFinished()
+    /// The window closed and dropped what it showed; a loader that remembers answers for the change check forgets them now.
+    func releaseRememberedAnswers()
 }
 
 extension PickyReviewLoading {
@@ -49,6 +51,8 @@ extension PickyReviewLoading {
     }
 
     func loadSequenceFinished() {}
+
+    func releaseRememberedAnswers() {}
 }
 
 /// Runs git in the app. Kept only for the field comparison with `PickyReviewHostLoader`; step 3a-3c deletes it.

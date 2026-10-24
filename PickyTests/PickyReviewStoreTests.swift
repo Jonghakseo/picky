@@ -228,6 +228,27 @@ struct PickyReviewStoreTests {
 
     // MARK: The Host does not answer
 
+    /// A probe that fails says nothing about the folder: the window shows the failure with a refresh, stays in the viewer the
+    /// reviewer chose, and keeps nothing of what the last answer showed (the timeline included).
+    @Test func aFailedProbeKeepsTheModeShowsTheFailureAndClearsTheTimeline() async throws {
+        let loader = UnreliableReviewLoader(repository: Self.repository, commits: Self.history)
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+        store.select(mode: .files)
+        try await waitUntil { store.listing.value != nil }
+        #expect(store.commits.value?.isEmpty == false)
+
+        loader.probeFailure = PickyRepositoryQueryError.timedOut(seconds: 60)
+        await store.refresh().value
+
+        let message = L10n.t("hud.review.error.hostUnavailable")
+        #expect(store.repository == .failed(message))
+        #expect(store.listing == .failed(message))
+        #expect(store.commits == .failed(message), "no commits of the repository read before stay on the timeline")
+        #expect(store.workingTreeSummary == nil)
+        #expect(store.mode == .files, "the reviewer's viewer is not switched by a failed read")
+    }
+
     /// A load that was replaced by a newer one or whose window went away ends as a cancellation; that is not a failure to show.
     @Test func aCancelledProbeShowsNothing() async {
         let loader = UnreliableReviewLoader(repository: Self.repository, commits: [])
@@ -236,6 +257,31 @@ struct PickyReviewStoreTests {
         await store.open(.changes(.uncommitted)).value
         if case .failed = store.repository { Issue.record("a cancelled load must not show an error") }
         if case .failed = store.diff { Issue.record("a cancelled load must not show an error") }
+    }
+
+    /// The window closing ends the check in flight, so the Host stops computing for a window nobody looks at.
+    @Test func closingTheWindowEndsTheCheckInFlightAndLetsTheNextOneStart() async throws {
+        let loader = UnreliableReviewLoader(repository: Self.repository, commits: [])
+        loader.checkParksUntilCancelled = true
+        let store = makeStore(loader: loader)
+        await store.open(.changes(.uncommitted)).value
+
+        let check = store.checkForChanges()
+        try await waitUntil { loader.checksStarted == 1 }
+        #expect(store.checkForChanges() == nil, "one check at a time")
+
+        store.releaseLoadedContent()
+
+        try await waitUntil { loader.checksCancelled == 1 }
+        await check?.value
+        #expect(!store.hasNewChanges)
+        #expect(loader.releaseCount == 1, "the loader drops what it remembered for the check")
+        #expect(store.diff == .idle)
+
+        // The next window starts clean and can check again.
+        await store.open(.changes(.uncommitted)).value
+        #expect(store.checkForChanges() != nil)
+        store.stopCheckingForChanges()
     }
 
     // MARK: Layout

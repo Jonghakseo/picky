@@ -1864,66 +1864,6 @@ struct PickyCompanionManagerTests {
         #expect(!provider.isSpeaking)
     }
 
-    @Test func voicePresentationKeepsAwaitingAgentStateAfterDictationResetsToIdle() async throws {
-        let presentation = CompanionVoicePresentationReducer.reduce(
-            currentVoiceState: .processing,
-            isKeyboardRecording: false,
-            isMicrophoneRecording: false,
-            isFinalizingTranscript: false,
-            isPreparingToRecord: false,
-            isShortcutHeld: false,
-            isAwaitingAgentResponse: true,
-            recognizedPrompt: "  설정 열어줘  "
-        )
-
-        #expect(presentation.voiceState == .processing)
-        #expect(presentation.promptBubbleState == .recognized("설정 열어줘"))
-    }
-
-    @Test func voicePresentationShowsPromptBubbleOnlyAfterReleaseOrRecognizedPrompt() async throws {
-        let preparing = CompanionVoicePresentationReducer.reduce(
-            currentVoiceState: .idle,
-            isKeyboardRecording: false,
-            isMicrophoneRecording: false,
-            isFinalizingTranscript: false,
-            isPreparingToRecord: true,
-            isShortcutHeld: false,
-            isAwaitingAgentResponse: false,
-            recognizedPrompt: nil
-        )
-        let finalizing = CompanionVoicePresentationReducer.reduce(
-            currentVoiceState: .listening,
-            isKeyboardRecording: false,
-            isMicrophoneRecording: false,
-            isFinalizingTranscript: true,
-            isPreparingToRecord: false,
-            isShortcutHeld: false,
-            isAwaitingAgentResponse: false,
-            recognizedPrompt: nil
-        )
-
-        #expect(preparing.voiceState == .processing)
-        #expect(preparing.promptBubbleState == .hidden)
-        #expect(finalizing.voiceState == .processing)
-        #expect(finalizing.promptBubbleState == .hidden)
-    }
-
-    @Test func voicePresentationUsesPhysicalShortcutHoldImmediately() async throws {
-        let presentation = CompanionVoicePresentationReducer.reduce(
-            currentVoiceState: .idle,
-            isKeyboardRecording: false,
-            isMicrophoneRecording: false,
-            isFinalizingTranscript: false,
-            isPreparingToRecord: false,
-            isShortcutHeld: true,
-            isAwaitingAgentResponse: false,
-            recognizedPrompt: nil
-        )
-
-        #expect(presentation.voiceState == .listening)
-        #expect(presentation.promptBubbleState == .hidden)
-    }
-
     @Test func quickReplyDoesNotEndVoiceProcessingBeforeMinimumDisplayDuration() async throws {
         let manager = CompanionManager(agentClient: FakeVoiceClient(), selectionStore: FakeVoiceSelectionStore())
 

@@ -296,7 +296,6 @@
       "query": {
         "kind": "summary"
       },
-      "knownIssue": "repositoryName is the folder name today (`work`) because the origin is a local path, not a web URL. The TypeScript summary names it after the last path segment of the origin (`origin`); the plan adopts that rule in its own commit.",
       "expect": {
         "aheadCount": 0,
         "behindCount": 0,
@@ -309,7 +308,7 @@
         "hasUncommittedChanges": true,
         "insertions": 3,
         "kind": "summary",
-        "repositoryName": "work"
+        "repositoryName": "origin"
       }
     },
     {

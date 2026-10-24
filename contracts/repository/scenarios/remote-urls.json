@@ -196,7 +196,6 @@
       "query": {
         "kind": "summary"
       },
-      "knownIssue": "repositoryName is the folder name today (`work`) because the origin is not a web URL. The TypeScript summary names it after the last path segment of the origin (`not-web`); the plan adopts that rule in its own commit.",
       "expect": {
         "aheadCount": 0,
         "behindCount": 0,
@@ -205,7 +204,7 @@
         "hasUncommittedChanges": false,
         "insertions": 0,
         "kind": "summary",
-        "repositoryName": "work"
+        "repositoryName": "not-web"
       }
     },
     {

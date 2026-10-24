@@ -26,4 +26,34 @@ describe("subagent invocation ownership", () => {
     tracker.captureLaunchIntent(start);
     expect(tracker.closeInvocationIfSettled(end)).toMatchObject({ invocationId: "call", completed: true });
   });
+
+  // The runner kills a child that lingers after it already finished (print mode keeps the process alive), then settles
+  // the run with the real exit code. That kill is not an abort, and a run it hit must still end as what it was.
+  const diagnostic = (data: Record<string, unknown>) => ({ type: "entry_appended", entry: { type: "custom", customType: "subagent-runner-diagnostic",
+    data: { schemaVersion: 1, recordedAt: "2026-09-25T00:10:00.000Z", runId: 4, agent: "worker", ...data } } });
+
+  it.each(["agent_end_fallback_timeout", "terminal_message_fallback_timeout", "session_terminal_message_fallback"])(
+    "ends a run the runner killed for lingering (%s) as done when it settled with exit code 0",
+    (cause) => {
+      const tracker = new SubagentInvocationTracker();
+      tracker.captureLaunchIntent(start);
+      const updates = [
+        diagnostic({ event: "spawn" }),
+        diagnostic({ event: "kill_result", cause, signal: "SIGTERM", killSent: true }),
+        diagnostic({ event: "settled", code: 0, recordedAt: "2026-09-25T00:10:30.000Z" }),
+      ].flatMap((event) => tracker.diagnosticRunUpdateFromPiEvent(event) ?? []);
+
+      expect(updates.map((run) => run.status)).toEqual(["running", "done"]);
+      expect(updates.at(-1)).toMatchObject({ status: "done", elapsedMs: 30_000 });
+      expect(updates.at(-1)?.errorClass).toBeUndefined();
+    },
+  );
+
+  it.each(["abort_signal", "context_guard"])("still records a run the runner killed on purpose (%s) as aborted", (cause) => {
+    const tracker = new SubagentInvocationTracker();
+    tracker.captureLaunchIntent(start);
+    tracker.diagnosticRunUpdateFromPiEvent(diagnostic({ event: "spawn" }));
+    expect(tracker.diagnosticRunUpdateFromPiEvent(diagnostic({ event: "kill_result", cause, signal: "SIGTERM", killSent: true })))
+      .toMatchObject({ status: "error", errorClass: "aborted" });
+  });
 });

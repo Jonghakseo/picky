@@ -107,6 +107,14 @@ describe("parseCommitLog", () => {
     ]);
   });
 
+  it("keeps the changed-file counts of a commit whose subject ends in a CR", () => {
+    // Swift split the log by Character, where "\r\n" is one character and not a separator, so that commit lost its
+    // counts. Here only "\n" separates lines (contracts/repository/README.md, "Intended differences from Swift").
+    const raw = record(HASH_A, "ends in a carriage return\r", ["2\t1\ta.txt", "4\t0\tb.txt"]);
+
+    expect(parseCommitLog(raw)).toEqual([expect.objectContaining({ filesChanged: 2, additions: 6, deletions: 1 })]);
+  });
+
   it("marks commits the base already has", () => {
     const raw = record(HASH_A, "new work", []) + record(HASH_B, "history", []);
 

@@ -115,7 +115,7 @@ final class PickyGuideModeCoordinator {
             )
             return
         }
-        await waitForScreenToSettle(on: manager.guideSettleScreenshot())
+        await waitForScreenToSettle(on: Self.clickedDisplayScreenshot(manager.latestOverlayScreenshotsByID))
         guard !Task.isCancelled, session.machine.isActive else { return }
         do {
             guard let capture = try await manager.voiceContextCaptureCoordinator.captureContext(
@@ -127,7 +127,7 @@ final class PickyGuideModeCoordinator {
                 PickyGuideFollowUpComposer.displayText(for: completion)
             )
             followUpContextID = context.id
-            manager.noteGuideFollowUpSubmission(text: context.transcript ?? "", context: context)
+            Self.registerFollowUp(context, with: manager)
             _ = try await manager.submitToMainAgent(PickyAgentSubmission(
                 transcript: context.transcript ?? "",
                 context: context
@@ -173,6 +173,22 @@ final class PickyGuideModeCoordinator {
             let remaining = Self.followUpCaptureFallbackDelay - Date().timeIntervalSince(start)
             if remaining > 0 { try? await Task.sleep(for: .seconds(remaining)) }
         }
+    }
+
+    /// The display a guide step was clicked on: the cursor screen of the latest overlay context.
+    private static func clickedDisplayScreenshot(_ screenshots: [String: PickyScreenshotContext]) -> PickyScreenshotContext? {
+        screenshots.values.first(where: { $0.isCursorScreen == true }) ?? screenshots.values.first
+    }
+
+    /// Registers the follow-up with the interaction state machine before it is sent, so the
+    /// cursor shows the loading state and the reply uses the cursor bubble and speech.
+    private static func registerFollowUp(_ context: PickyContextPacket, with manager: CompanionManager) {
+        manager.beginMainTurnGeneration()
+        let inputID = UUID()
+        manager.interactionCoordinator.accept(
+            .guideContextCaptured(inputID: inputID, text: context.transcript ?? "", context: context),
+            correlation: PickyInteractionCorrelation(inputID: inputID, contextID: context.id, source: .system)
+        )
     }
 
     private static func metrics(

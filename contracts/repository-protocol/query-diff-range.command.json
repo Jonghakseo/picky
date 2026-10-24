@@ -9,6 +9,9 @@
       "kind": "range",
       "from": "0123456789abcdef0123456789abcdef01234567",
       "to": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "repository": {
+      "isGitRepository": true
     }
   }
 }

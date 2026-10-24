@@ -13,6 +13,7 @@ import {
   listCommits,
   listFiles,
   loadDiff,
+  namedRepository,
   probeDocument,
   probeRepository,
   readRepositoryFile,
@@ -43,11 +44,15 @@ export async function queryRepository(deps: RepositoryServiceDeps, cwd: string, 
 async function answer(git: GitContext, cwd: string, query: RepositoryQuery): Promise<RepositoryDocument> {
   if (query.kind === "summary") return summaryQuery(git, cwd);
 
-  const repository = await probeRepository(git, cwd);
-  if (repository === undefined) throw new RepositoryQueryError("folderMissing");
+  if (query.kind === "probe") {
+    const probed = await probeRepository(git, cwd);
+    if (probed === undefined) throw new RepositoryQueryError("folderMissing");
+    return probeDocument(probed);
+  }
+
+  // Every other query names the repository by what the client's probe answered: no git runs to find it again.
+  const repository = await namedRepository(cwd, query.repository);
   switch (query.kind) {
-    case "probe":
-      return probeDocument(repository);
     case "diff":
       return loadDiff(git, repository, query.scope);
     case "commits":

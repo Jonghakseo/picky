@@ -3,10 +3,11 @@ import { createRepository, type TestRepository } from "../__tests__/repository-f
 import { listPlainFolder, MAX_LISTED_FILES, readUntrackedFile } from "./plain-files.js";
 import { ProcessRunner, type ProcessResult } from "./process-runner.js";
 import { queryRepository } from "./repository-service.js";
-import type { RepositoryQuery } from "./repository-types.js";
+import type { RepositoryFacts, RepositoryQuery } from "./repository-types.js";
 
 // A query stops as soon as the text it has gathered passes the document limit, instead of building the
 // whole answer first. The files it reads are the observable part: the ones past the limit are not read.
+const GIT: RepositoryFacts = { isGitRepository: true };
 const cleanups: Array<() => void | Promise<void>> = [];
 /** Every untracked file the service asked to read, in the order it asked. */
 const opened: string[] = [];
@@ -75,7 +76,7 @@ describe("a query whose text passes the document limit", () => {
     const total = 100;
     for (let index = 0; index < total; index += 1) repository.write(`untracked/f${String(index).padStart(3, "0")}.txt`, `${"x".repeat(1_000)}\n`);
 
-    const answer = await ask(repository, { kind: "diff", scope: { kind: "uncommitted" } }, 10_000);
+    const answer = await ask(repository, { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT }, 10_000);
 
     expect(answer).toMatchObject({ kind: "diff", error: { code: "resultTooLarge" } });
     const read = untrackedReads(repository);
@@ -88,7 +89,7 @@ describe("a query whose text passes the document limit", () => {
     const repository = repositoryWithCommit();
     for (let index = 0; index < 20; index += 1) repository.write(`untracked/f${String(index).padStart(3, "0")}.txt`, "small\n");
 
-    const answer = await ask(repository, { kind: "diff", scope: { kind: "uncommitted" } }, 10_000);
+    const answer = await ask(repository, { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT }, 10_000);
 
     expect(answer).toMatchObject({ kind: "diff", files: expect.any(Array) });
     expect(untrackedReads(repository)).toBe(20);
@@ -100,9 +101,9 @@ describe("a query whose text passes the document limit", () => {
     for (let index = 0; index < 100; index += 1) repository.write(`dir/file-${index}.txt`, "x\n");
     repository.write("big.txt", `${"y".repeat(5_000)}\n`);
 
-    expect(await ask(repository, { kind: "diff", scope: { kind: "uncommitted" } }, 1_000)).toMatchObject({ error: { code: "resultTooLarge" } });
-    expect(await ask(repository, { kind: "files" }, 500)).toMatchObject({ kind: "files", error: { code: "resultTooLarge" } });
-    expect(await ask(repository, { kind: "file", path: "big.txt" }, 1_000)).toMatchObject({ kind: "file", error: { code: "resultTooLarge" } });
-    expect(await ask(repository, { kind: "file", path: "tracked.txt" }, 100_000)).toMatchObject({ kind: "file", state: "text" });
+    expect(await ask(repository, { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT }, 1_000)).toMatchObject({ error: { code: "resultTooLarge" } });
+    expect(await ask(repository, { kind: "files", repository: GIT }, 500)).toMatchObject({ kind: "files", error: { code: "resultTooLarge" } });
+    expect(await ask(repository, { kind: "file", path: "big.txt", repository: GIT }, 1_000)).toMatchObject({ kind: "file", error: { code: "resultTooLarge" } });
+    expect(await ask(repository, { kind: "file", path: "tracked.txt", repository: GIT }, 100_000)).toMatchObject({ kind: "file", state: "text" });
   });
 });

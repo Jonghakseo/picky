@@ -53,23 +53,25 @@ struct PickyRepositoryProtocolContractTests {
     }
 
     private func queries() -> [String: PickyCommandEnvelope] {
+        let git = PickyRepositoryFacts(isGitRepository: true, baseRef: nil, baseCommit: nil)
+        let based = PickyRepositoryFacts(isGitRepository: true, baseRef: "origin/main", baseCommit: Self.commit)
         func query(_ id: String, _ query: PickyRepositoryQuery, fingerprintOnly: Bool = false) -> PickyCommandEnvelope {
             .queryRepository(cwd: Self.folder, query: query, fingerprintOnly: fingerprintOnly, id: id)
         }
         return [
             "query-summary.command.json": query("repo-cmd-001", .summary),
             "query-probe.command.json": query("repo-cmd-002", .probe),
-            "query-diff-uncommitted.command.json": query("repo-cmd-003", .diff(.uncommitted)),
-            "query-diff-branch.command.json": query("repo-cmd-004", .diff(.branch)),
-            "query-diff-commit.command.json": query("repo-cmd-005", .diff(.commit(Self.commit))),
-            "query-diff-range.command.json": query("repo-cmd-006", .diff(.range(from: Self.commit, to: "89abcdef0123456789abcdef0123456789abcdef"))),
-            "query-commits.command.json": query("repo-cmd-007", .commits(branch: "feature/review")),
-            "query-commit-hashes.command.json": query("repo-cmd-008", .commitHashes(branch: nil)),
-            "query-branches.command.json": query("repo-cmd-009", .branches),
-            "query-working-tree-summary.command.json": query("repo-cmd-010", .workingTreeSummary),
-            "query-files.command.json": query("repo-cmd-011", .files(commit: Self.commit)),
-            "query-file.command.json": query("repo-cmd-012", .file(path: "src/main.swift", commit: nil)),
-            "query-fingerprint-only.command.json": query("repo-cmd-013", .workingTreeSummary, fingerprintOnly: true),
+            "query-diff-uncommitted.command.json": query("repo-cmd-003", .diff(.uncommitted, repository: git)),
+            "query-diff-branch.command.json": query("repo-cmd-004", .diff(.branch, repository: based)),
+            "query-diff-commit.command.json": query("repo-cmd-005", .diff(.commit(Self.commit), repository: git)),
+            "query-diff-range.command.json": query("repo-cmd-006", .diff(.range(from: Self.commit, to: "89abcdef0123456789abcdef0123456789abcdef"), repository: git)),
+            "query-commits.command.json": query("repo-cmd-007", .commits(branch: "feature/review", repository: based)),
+            "query-commit-hashes.command.json": query("repo-cmd-008", .commitHashes(branch: nil, repository: git)),
+            "query-branches.command.json": query("repo-cmd-009", .branches(repository: git)),
+            "query-working-tree-summary.command.json": query("repo-cmd-010", .workingTreeSummary(repository: git)),
+            "query-files.command.json": query("repo-cmd-011", .files(commit: Self.commit, repository: git)),
+            "query-file.command.json": query("repo-cmd-012", .file(path: "src/main.swift", commit: nil, repository: git)),
+            "query-fingerprint-only.command.json": query("repo-cmd-013", .workingTreeSummary(repository: git), fingerprintOnly: true),
             "cancel-repository-query.command.json": .cancelRepositoryQuery(commandId: "repo-cmd-003", id: "repo-cmd-100"),
         ]
     }

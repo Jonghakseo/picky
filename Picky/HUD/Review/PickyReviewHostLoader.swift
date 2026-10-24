@@ -6,6 +6,9 @@
 //  (docs/multi-platform-plan.md, section 7, step 3a-3). Each `PickyReviewLoading` method is one
 //  repository query; the answer's document becomes today's models (`PickyReviewHostDocuments`).
 //
+//  Every question after the probe names the repository by the probe's answer (its root as the folder, `PickyRepositoryFacts`
+//  for the rest), so the Host starts no git to find it again. The window's open sequence asks seven questions in a row.
+//
 //  The 10 second change check asks the Host for fingerprints instead of whole documents. The loader
 //  remembers the fingerprint of each full answer it returned, together with the value it built from
 //  it, so a fingerprint is trusted only for the very value the window shows. One loader serves one
@@ -68,7 +71,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     func listCommits(repository: PickyReviewRepository, branch: String?) async throws -> [PickyReviewCommit] {
-        let answer = try await ask(PickyRepositoryCommitsDocument.self, cwd: repository.root, query: .commits(branch: branch), tag: .load, limit: TimeLimit.small)
+        let answer = try await ask(PickyRepositoryCommitsDocument.self, cwd: repository.root, query: .commits(branch: branch, repository: repository.facts), tag: .load, limit: TimeLimit.small)
         return PickyReviewHostDocuments.commits(answer.document)
     }
 
@@ -77,7 +80,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     func listBranches(repository: PickyReviewRepository) async -> [PickyReviewBranch] {
-        guard let answer = try? await ask(PickyRepositoryBranchesDocument.self, cwd: repository.root, query: .branches, tag: .load, limit: TimeLimit.small) else {
+        guard let answer = try? await ask(PickyRepositoryBranchesDocument.self, cwd: repository.root, query: .branches(repository: repository.facts), tag: .load, limit: TimeLimit.small) else {
             return []
         }
         return PickyReviewHostDocuments.branches(answer.document)
@@ -85,7 +88,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
 
     func workingTreeSummary(repository: PickyReviewRepository) async -> PickyReviewWorkingTreeSummary? {
         guard let answer = try? await ask(
-            PickyRepositoryWorkingTreeSummaryDocument.self, cwd: repository.root, query: .workingTreeSummary, tag: .load, limit: TimeLimit.small
+            PickyRepositoryWorkingTreeSummaryDocument.self, cwd: repository.root, query: .workingTreeSummary(repository: repository.facts), tag: .load, limit: TimeLimit.small
         ) else { return nil }
         return PickyReviewHostDocuments.workingTreeSummary(answer.document)
     }
@@ -136,7 +139,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func diffChanged(shown: PickyReviewDiff, repository: PickyReviewRepository, scope: PickyReviewScope) async -> Bool {
-        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope))
+        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope), repository: repository.facts)
         let key = Key(root: repository.root, query: query)
         if let remembered = withLock({ memory.diffs[key] }), remembered.value == shown {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
@@ -147,7 +150,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func listingChanged(shown: PickyReviewFileListing, repository: PickyReviewRepository, revision: PickyReviewRevision) async -> Bool {
-        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision))
+        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
         let key = Key(root: repository.root, query: query)
         if let remembered = withLock({ memory.listings[key] }), remembered.value == shown {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
@@ -157,7 +160,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func fileChanged(shown: PickyReviewShownFile, repository: PickyReviewRepository, revision: PickyReviewRevision) async -> Bool {
-        let query = PickyRepositoryQuery.file(path: shown.path, commit: PickyReviewHostDocuments.wireCommit(revision))
+        let query = PickyRepositoryQuery.file(path: shown.path, commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
         let key = Key(root: repository.root, query: query)
         if let remembered = withLock({ memory.files[key] }), remembered.value == shown.content {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
@@ -192,7 +195,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope, tag: PickyReviewHostTimings.Tag) async throws -> PickyReviewDiff {
-        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope))
+        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope), repository: repository.facts)
         let answer = try await ask(PickyRepositoryDiffDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large)
         let diff = try PickyReviewHostDocuments.diff(answer.document, scope: scope)
         if let fingerprint = answer.fingerprint {
@@ -203,12 +206,12 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
 
     private func listCommitHashes(repository: PickyReviewRepository, branch: String?, tag: PickyReviewHostTimings.Tag) async throws -> [String] {
         try await ask(
-            PickyRepositoryCommitHashesDocument.self, cwd: repository.root, query: .commitHashes(branch: branch), tag: tag, limit: TimeLimit.small
+            PickyRepositoryCommitHashesDocument.self, cwd: repository.root, query: .commitHashes(branch: branch, repository: repository.facts), tag: tag, limit: TimeLimit.small
         ).document.hashes
     }
 
     private func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision, tag: PickyReviewHostTimings.Tag) async -> PickyReviewFileListing {
-        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision))
+        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
         guard let answer = try? await ask(PickyRepositoryFilesDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large) else {
             return PickyReviewFileListing(paths: [], isTruncated: false)
         }
@@ -220,7 +223,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision, tag: PickyReviewHostTimings.Tag) async -> PickyReviewFileContent {
-        let query = PickyRepositoryQuery.file(path: path, commit: PickyReviewHostDocuments.wireCommit(revision))
+        let query = PickyRepositoryQuery.file(path: path, commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
         guard let answer = try? await ask(PickyRepositoryFileDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large),
               let content = try? PickyReviewHostDocuments.content(answer.document) else { return .unreadable }
         if let fingerprint = answer.fingerprint {
@@ -274,6 +277,13 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
         lock.lock()
         defer { lock.unlock() }
         return body()
+    }
+}
+
+private extension PickyReviewRepository {
+    /// What the probe found, sent back with every later question so the Host does not look the repository up again.
+    var facts: PickyRepositoryFacts {
+        PickyRepositoryFacts(isGitRepository: isGitRepository, baseRef: baseRef, baseCommit: baseCommit)
     }
 }
 

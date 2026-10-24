@@ -25,6 +25,7 @@ struct PickyReviewHostLoaderTests {
         private var documents: [String: String] = [:]
         private var fingerprints: [String: String] = [:]
         private var calls: [Call] = []
+        private var asked: [(cwd: String, query: PickyRepositoryQuery)] = []
         private var failure: Error?
 
         func set(_ kind: String, document: String, fingerprint: String) {
@@ -48,6 +49,12 @@ struct PickyReviewHostLoaderTests {
             return calls
         }
 
+        /// Every question with the folder it named, in the order asked.
+        var recordedQuestions: [(cwd: String, query: PickyRepositoryQuery)] {
+            lock.lock(); defer { lock.unlock() }
+            return asked
+        }
+
         func forgetCalls() {
             lock.lock(); defer { lock.unlock() }
             calls = []
@@ -56,6 +63,7 @@ struct PickyReviewHostLoaderTests {
         func answer(cwd: String, query: PickyRepositoryQuery, fingerprintOnly: Bool, timeout: Duration) async throws -> PickyRepositoryRawAnswer {
             lock.lock(); defer { lock.unlock() }
             calls.append(Call(kind: query.kindName, fingerprintOnly: fingerprintOnly))
+            asked.append((cwd, query))
             if let failure { throw failure }
             guard let document = documents[query.kindName], let fingerprint = fingerprints[query.kindName] else {
                 return PickyRepositoryRawAnswer(parts: [#"{"kind":"\#(query.kindName)","error":{"code":"gitFailed"}}"#], fingerprint: "none")
@@ -115,6 +123,38 @@ struct PickyReviewHostLoaderTests {
         #expect(diff.files.first?.hunks.first?.lines.map(\.text) == ["x", "y"])
         #expect(shown.listing?.paths == ["a.txt", "b.txt"])
         #expect(shown.openFile?.content == .text(lines: ["y"], isTruncated: false))
+    }
+
+    /// The window's open sequence asks seven questions after its probe, and a question that looks the repository up again costs
+    /// the Host five git processes each (the window opened up to 59 % slower on small repositories).
+    @Test func everyQuestionAfterTheProbeNamesTheRepositoryByWhatTheProbeAnswered() async throws {
+        let host = host()
+        let loader = PickyReviewHostLoader(queries: host)
+        let repository = try #require(try await loader.probe(cwd: Self.folder + "/src"))
+        _ = try? await loader.loadDiff(repository: repository, scope: .branch)
+        _ = try? await loader.listCommits(repository: repository, branch: "feature/review")
+        _ = try? await loader.listCommitHashes(repository: repository, branch: nil)
+        _ = await loader.listBranches(repository: repository)
+        _ = await loader.workingTreeSummary(repository: repository)
+        _ = await loader.listFiles(repository: repository, revision: .workingTree)
+        _ = await loader.readFile(repository: repository, path: "a.txt", revision: .workingTree)
+        let (_, shown) = try await windowShowing(loader)
+        _ = await loader.hasChanges(since: shown, cwd: Self.folder + "/src")
+
+        let questions = host.recordedQuestions
+        let facts = PickyRepositoryFacts(isGitRepository: true, baseRef: "origin/main", baseCommit: "abc")
+        #expect(questions.first?.cwd == Self.folder + "/src")
+        let afterTheProbes = questions.filter { $0.query != .probe }
+        #expect(afterTheProbes.count >= 7)
+        #expect(afterTheProbes.allSatisfy { $0.cwd == Self.folder })
+        for (_, query) in afterTheProbes {
+            let named: PickyRepositoryFacts? = switch query {
+            case .diff(_, let repository), .commits(_, let repository), .commitHashes(_, let repository), .branches(let repository),
+                 .workingTreeSummary(let repository), .files(_, let repository), .file(_, _, let repository): repository
+            case .summary, .probe: nil
+            }
+            #expect(named == facts, "\(query.kindName)")
+        }
     }
 
     @Test func aFolderThatDoesNotExistHasNoRepository() async throws {

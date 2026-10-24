@@ -14,7 +14,7 @@ import { contextPacket, startRealHost, type Frame, type Peer, type RealHost } fr
 import { ProcessRunner } from "./repository/process-runner.js";
 import { serializeRepositoryDocument } from "./repository/repository-document.js";
 import { queryRepository } from "./repository/repository-service.js";
-import type { RepositoryQuery } from "./repository/repository-types.js";
+import type { RepositoryFacts, RepositoryQuery } from "./repository/repository-types.js";
 
 const IDLE_MS = 2_000;
 let host: RealHost;
@@ -79,6 +79,8 @@ async function eventually(check: () => boolean, what: string, timeoutMs = 20_000
   }
 }
 
+const GIT: RepositoryFacts = { isGitRepository: true };
+
 describe("repository queries through a real Host", () => {
   it("refuses a client without the capability and a query that is not valid", async () => {
     const plain = await client(["sessionProjectionV2"]);
@@ -94,8 +96,8 @@ describe("repository queries through a real Host", () => {
     const peer = await client();
     for (const query of [
       { kind: "probe" },
-      { kind: "diff", scope: { kind: "uncommitted" } },
-      { kind: "file", path: "small.txt" },
+      { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT },
+      { kind: "file", path: "small.txt", repository: GIT },
     ] satisfies RepositoryQuery[]) {
       const answer = await ask(peer, repository.root, query);
       const expected = await direct(repository.root, query);
@@ -122,7 +124,7 @@ describe("repository queries through a real Host", () => {
       }
     })();
     const from = peer.frames.length;
-    const query: RepositoryQuery = { kind: "diff", scope: { kind: "uncommitted" } };
+    const query: RepositoryQuery = { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT };
     const answer = await ask(peer, repository.root, query);
     renaming = false;
     await renamer;
@@ -141,7 +143,7 @@ describe("repository queries through a real Host", () => {
     const repository = repositoryWithBigDiff();
     const first = await client();
     const second = await client();
-    const diff: RepositoryQuery = { kind: "diff", scope: { kind: "uncommitted" } };
+    const diff: RepositoryQuery = { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT };
     const probe: RepositoryQuery = { kind: "probe" };
     const [a, b] = await Promise.all([ask(first, repository.root, diff), ask(second, repository.root, probe)]);
     expect(a.text).toBe((await direct(repository.root, diff)).text);
@@ -158,7 +160,7 @@ describe("repository queries through a real Host", () => {
     const hung = hangEveryGitCommand(repository);
     const peer = await client();
 
-    const cancelled = peer.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "workingTreeSummary" } });
+    const cancelled = peer.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "workingTreeSummary", repository: GIT } });
     await eventually(() => hung.pids().length > 0, "git to start");
     const firstPids = hung.pids();
     expect(firstPids.every(isAlive)).toBe(true);
@@ -168,7 +170,7 @@ describe("repository queries through a real Host", () => {
     expect(peer.frames.filter((frame) => frame.type === "error" && frame.commandId === cancelled)).toEqual([]);
 
     const abandoned = await client();
-    abandoned.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "workingTreeSummary" } });
+    abandoned.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "workingTreeSummary", repository: GIT } });
     await eventually(() => hung.pids().length > firstPids.length, "git to start again");
     const secondPids = hung.pids().filter((pid) => !firstPids.includes(pid));
     expect(secondPids.length).toBeGreaterThan(0);
@@ -185,7 +187,7 @@ describe("repository queries through a real Host", () => {
     const startedBefore = logLines("repository worker started").length;
 
     const from = peer.frames.length;
-    const commandId = peer.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "diff", scope: { kind: "commit", hash: "HEAD" } } });
+    const commandId = peer.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "diff", scope: { kind: "commit", hash: "HEAD" }, repository: GIT } });
     const failure = await peer.waitFor((frame) => frame.commandId === commandId && frame.type === "error", from, 60_000);
     expect(failure).toMatchObject({ code: "repositoryUnavailable" });
 
@@ -210,7 +212,7 @@ describe("repository queries through a real Host", () => {
   it("logs the command id, the kind, and the sizes of an answer, never its content", async () => {
     const repository = repositoryWithBigDiff();
     const peer = await client();
-    const answer = await ask(peer, repository.root, { kind: "file", path: "small.txt" });
+    const answer = await ask(peer, repository.root, { kind: "file", path: "small.txt", repository: GIT });
     await eventually(() => logLines(`commandId=${JSON.stringify(answer.commandId)}`).length > 0, "the log line");
     const [line] = logLines(`commandId=${JSON.stringify(answer.commandId)}`);
     expect(line).toContain("repository query answered");
@@ -229,7 +231,7 @@ describe("repository queries through a real Host", () => {
     repository.write("a.txt", "b\n");
     const hung = hangEveryGitCommand(repository);
     const peer = await client();
-    peer.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "workingTreeSummary" } });
+    peer.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "workingTreeSummary", repository: GIT } });
     await eventually(() => hung.pids().length > 0, "git to start");
     const pids = hung.pids();
 

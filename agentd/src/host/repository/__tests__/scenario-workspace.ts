@@ -14,6 +14,9 @@ import path from "node:path";
 import { canonicalJson } from "../repository-document.js";
 import type { RepositoryQuery } from "../repository-types.js";
 
+/** A recorded question: what a client asks before it adds the facts its probe answered. */
+export type ScenarioQuestion = RepositoryQuery extends infer Query ? (Query extends unknown ? Omit<Query, "repository"> : never) : never;
+
 export interface ScenarioStep {
   op?: string;
   query?: Record<string, unknown>;
@@ -246,7 +249,7 @@ export class ScenarioWorkspace {
   }
 
   /** The query with the placeholders in its hashes replaced. Paths and branch names stay as written. */
-  queryFor(step: ScenarioStep): RepositoryQuery {
+  queryFor(step: ScenarioStep): ScenarioQuestion {
     const query = JSON.parse(JSON.stringify(step.query)) as Record<string, unknown>;
     const substituteHashes = (holder: Record<string, unknown> | undefined): void => {
       if (!holder) return;
@@ -256,7 +259,7 @@ export class ScenarioWorkspace {
     };
     substituteHashes(query.scope as Record<string, unknown> | undefined);
     substituteHashes(query.revision as Record<string, unknown> | undefined);
-    return query as RepositoryQuery;
+    return query as ScenarioQuestion;
   }
 
   /**

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ProcessRunner, type ProcessRequest, type ProcessResult } from "./process-runner.js";
 import { serializeRepositoryDocument } from "./repository-document.js";
 import { queryRepository, runRepositoryRemote } from "./repository-service.js";
-import type { RepositoryProcessRunner, RepositoryQuery } from "./repository-types.js";
+import type { RepositoryFacts, RepositoryProcessRunner, RepositoryQuery } from "./repository-types.js";
 import { clearGitLocalEnvironment, ScenarioWorkspace, type ScenarioFile } from "./__tests__/scenario-workspace.js";
 
 // A run inside a git hook or a linked worktree must not reach this repository.
@@ -16,6 +16,10 @@ clearGitLocalEnvironment();
 // answer, and push and pull.
 
 const cleanups: Array<() => void | Promise<void>> = [];
+
+/** What a client's probe answers for these repositories (no remote, so no base) and for a plain folder. */
+const GIT: RepositoryFacts = { isGitRepository: true };
+const PLAIN: RepositoryFacts = { isGitRepository: false };
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
@@ -72,15 +76,15 @@ function jitteredRunner(real: ProcessRunner): RepositoryProcessRunner {
 const ALL_QUERIES: RepositoryQuery[] = [
   { kind: "summary" },
   { kind: "probe" },
-  { kind: "diff", scope: { kind: "uncommitted" } },
-  { kind: "diff", scope: { kind: "branch" } },
-  { kind: "commits" },
-  { kind: "commitHashes" },
-  { kind: "branches" },
-  { kind: "workingTreeSummary" },
-  { kind: "files" },
-  { kind: "file", path: "tracked-0.txt" },
-  { kind: "file", path: "untracked/f000.txt" },
+  { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT },
+  { kind: "diff", scope: { kind: "branch" }, repository: GIT },
+  { kind: "commits", repository: GIT },
+  { kind: "commitHashes", repository: GIT },
+  { kind: "branches", repository: GIT },
+  { kind: "workingTreeSummary", repository: GIT },
+  { kind: "files", repository: GIT },
+  { kind: "file", path: "tracked-0.txt", repository: GIT },
+  { kind: "file", path: "untracked/f000.txt", repository: GIT },
 ];
 
 async function fingerprints(runner: RepositoryProcessRunner, cwd: string): Promise<string[]> {
@@ -115,7 +119,7 @@ describe("fingerprints", () => {
 
     expect(second).toEqual(first);
     // Not an artifact of every answer being an error: the working-tree diff lists all 301 untracked files.
-    const diff = await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" } });
+    const diff = await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT });
     expect("files" in diff ? diff.files.length : 0).toBe(302);
   }, 30_000);
 
@@ -123,7 +127,7 @@ describe("fingerprints", () => {
     const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base" }] });
     build(workspace, workspace.scenarioSteps());
     const runner = realRunner();
-    const read = async () => serializeRepositoryDocument(await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" } }));
+    const read = async () => serializeRepositoryDocument(await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT }));
 
     const before = await read();
     writeFileSync(path.join(workspace.root, "a.txt"), "a\nb\n");
@@ -161,7 +165,7 @@ describe("answers too large to send", () => {
       },
     };
 
-    const diff = await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" } });
+    const diff = await queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT });
 
     expect(diff).toMatchObject({ kind: "diff", error: { code: "resultTooLarge" } });
     expect(diff).not.toHaveProperty("files");
@@ -180,7 +184,7 @@ describe("a git process that does not end normally", () => {
     ["a cancellation", { cancelled: true }, /cancelled/],
     ["a process that cannot start", { spawnError: "spawn git ENOENT" }, /ENOENT/],
   ] as const)("is gitFailed for %s, not a partial answer", async (_name, result, message) => {
-    for (const query of [{ kind: "summary" }, { kind: "probe" }, { kind: "branches" }] as const) {
+    for (const query of [{ kind: "summary" }, { kind: "probe" }, { kind: "branches", repository: GIT }] as const) {
       const answer = await queryRepository({ runner: stubRunner(result) }, folder(), query);
       expect(answer).toMatchObject({ kind: query.kind, error: { code: "gitFailed" } });
       expect(JSON.stringify(answer)).toMatch(message);
@@ -203,10 +207,10 @@ describe("revisions typed by a client", () => {
     const leak = path.join(workspace.parent, "leak.patch");
 
     const answers = await Promise.all([
-      queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "range", from: workspace.substitute("$base"), to: `--output=${leak}` } }),
-      queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "commit", hash: `--output=${leak}` } }),
-      queryRepository({ runner }, workspace.root, { kind: "file", path: "a.txt", revision: { kind: "commit", hash: `--output=${leak}` } }),
-      queryRepository({ runner }, workspace.root, { kind: "files", revision: { kind: "commit", hash: `--output=${leak}` } }),
+      queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "range", from: workspace.substitute("$base"), to: `--output=${leak}` }, repository: GIT }),
+      queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "commit", hash: `--output=${leak}` }, repository: GIT }),
+      queryRepository({ runner }, workspace.root, { kind: "file", path: "a.txt", revision: { kind: "commit", hash: `--output=${leak}` }, repository: GIT }),
+      queryRepository({ runner }, workspace.root, { kind: "files", revision: { kind: "commit", hash: `--output=${leak}` }, repository: GIT }),
     ]);
 
     expect(answers[0]).toMatchObject({ error: { code: "gitFailed" } });
@@ -214,6 +218,114 @@ describe("revisions typed by a client", () => {
     expect(answers[2]).toEqual({ kind: "file", state: "missing" });
     expect(answers[3]).toEqual({ kind: "files", paths: [], isTruncated: false });
     expect(existsSync(leak)).toBe(false);
+  });
+});
+
+describe("a query that names its repository", () => {
+  /** Counts the git processes a query starts, and lets them run for real. */
+  function countingRunner(): { runner: RepositoryProcessRunner; started: Array<readonly string[]> } {
+    const real = realRunner();
+    const started: Array<readonly string[]> = [];
+    return {
+      started,
+      runner: {
+        run: (request: ProcessRequest) => {
+          started.push(request.args);
+          return real.run(request);
+        },
+      },
+    };
+  }
+
+  function committedRepository(): ScenarioWorkspace {
+    const workspace = workspaceFor({ steps: [{ op: "write", path: "a.txt", text: "a\n" }, { op: "commit", message: "base", label: "base" }] });
+    build(workspace, workspace.scenarioSteps());
+    return workspace;
+  }
+
+  // A probe is five git processes and the review window asks seven questions in a row, so a query that looks the repository up
+  // again made the window open up to 59 % slower on small repositories. The process count is the contract here.
+  it("starts no git to find the repository: a working-tree file read starts none, a file listing only its ls-files", async () => {
+    const workspace = committedRepository();
+    const { runner, started } = countingRunner();
+
+    const file = await queryRepository({ runner }, workspace.root, { kind: "file", path: "a.txt", repository: GIT });
+    expect(file).toMatchObject({ kind: "file", state: "text", lines: ["a"] });
+    expect(started).toEqual([]);
+
+    const files = await queryRepository({ runner }, workspace.root, { kind: "files", repository: GIT });
+    expect(files).toEqual({ kind: "files", paths: ["a.txt"], isTruncated: false });
+    expect(started).toHaveLength(1);
+    expect(started[0]).toContain("ls-files");
+  });
+
+  it("answers folderMissing for a folder that is gone, without starting git", async () => {
+    const workspace = committedRepository();
+    const { runner, started } = countingRunner();
+
+    const answer = await queryRepository({ runner }, path.join(workspace.parent, "gone"), { kind: "branches", repository: GIT });
+
+    expect(answer).toMatchObject({ kind: "branches", error: { code: "folderMissing" } });
+    expect(started).toEqual([]);
+  });
+
+  it.each([
+    ["a base ref that is an option", { isGitRepository: true, baseRef: "--output=/tmp/leak" }],
+    ["a base ref that names a range", { isGitRepository: true, baseRef: "main..other" }],
+    ["a base ref with a space", { isGitRepository: true, baseRef: "origin/ma in" }],
+    ["a base ref with a control character", { isGitRepository: true, baseRef: "origin/main\n--stat" }],
+    ["a base commit that is not an object hash", { isGitRepository: true, baseCommit: "origin/main" }],
+    ["a base commit that is an option", { isGitRepository: true, baseCommit: "--output=/tmp/leak" }],
+  ] as Array<[string, RepositoryFacts]>)("refuses %s as gitFailed before git starts", async (_name, facts) => {
+    const workspace = committedRepository();
+    const { runner, started } = countingRunner();
+
+    const answers = await Promise.all([
+      queryRepository({ runner }, workspace.root, { kind: "diff", scope: { kind: "branch" }, repository: facts }),
+      queryRepository({ runner }, workspace.root, { kind: "commits", repository: facts }),
+      queryRepository({ runner }, workspace.root, { kind: "file", path: "a.txt", repository: facts }),
+    ]);
+
+    for (const answer of answers) expect(answer).toMatchObject({ error: { code: "gitFailed", message: expect.stringContaining("bad revision") } });
+    expect(started).toEqual([]);
+  });
+
+  it.each(["--output=/tmp/leak", "a..b", "a b", "a\u0007b"])("refuses the branch name %j as gitFailed before git starts", async (branch) => {
+    const workspace = committedRepository();
+    const { runner, started } = countingRunner();
+
+    const answers = await Promise.all([
+      queryRepository({ runner }, workspace.root, { kind: "commits", branch, repository: GIT }),
+      queryRepository({ runner }, workspace.root, { kind: "commitHashes", branch, repository: GIT }),
+    ]);
+
+    for (const answer of answers) expect(answer).toMatchObject({ error: { code: "gitFailed" } });
+    expect(started).toEqual([]);
+  });
+
+  it("measures the current branch from the base commit the client names", async () => {
+    const workspace = workspaceFor({
+      steps: [
+        { op: "write", path: "a.txt", text: "a\n" },
+        { op: "commit", message: "base", label: "base" },
+        { op: "write", path: "b.txt", text: "b\n" },
+        { op: "commit", message: "new work", label: "work" },
+      ],
+    });
+    build(workspace, workspace.scenarioSteps());
+    const baseCommit = workspace.substitute("$base");
+
+    const answer = await queryRepository({ runner: realRunner() }, workspace.root, {
+      kind: "commits",
+      repository: { isGitRepository: true, baseCommit },
+    });
+
+    expect(answer).toMatchObject({ kind: "commits" });
+    const commits = "commits" in answer ? answer.commits : [];
+    expect(commits.map((commit) => [commit.subject, commit.isInBase])).toEqual([
+      ["new work", false],
+      ["base", true],
+    ]);
   });
 });
 
@@ -233,7 +345,7 @@ describe("a folder that is not a repository", () => {
     });
     build(workspace, workspace.scenarioSteps());
 
-    const answer = await queryRepository({ runner: realRunner() }, workspace.root, { kind: "files" });
+    const answer = await queryRepository({ runner: realRunner() }, workspace.root, { kind: "files", repository: PLAIN });
 
     expect(answer).toEqual({
       kind: "files",
@@ -266,7 +378,7 @@ describe("the macOS folder walk", () => {
   it("falls back to the Node walk when find cannot run", async () => {
     const workspace = plainFolder();
     for (const result of [{ spawnError: "spawn /usr/bin/find ENOENT" }, { exitCode: 64 }]) {
-      const answer = await queryRepository({ runner: walkerAnswers(result) }, workspace.root, { kind: "files" });
+      const answer = await queryRepository({ runner: walkerAnswers(result) }, workspace.root, { kind: "files", repository: PLAIN });
       expect(answer).toEqual({ kind: "files", paths: ["a.txt", "src/b.txt"], isTruncated: false });
     }
   });
@@ -274,13 +386,13 @@ describe("the macOS folder walk", () => {
   it.skipIf(!onMac)("lists what find printed when it could not read one folder (exit 1)", async () => {
     const workspace = plainFolder();
     const stdout = Buffer.from("./b.txt\0./a.txt\0");
-    const answer = await queryRepository({ runner: walkerAnswers({ exitCode: 1, stdout }) }, workspace.root, { kind: "files" });
+    const answer = await queryRepository({ runner: walkerAnswers({ exitCode: 1, stdout }) }, workspace.root, { kind: "files", repository: PLAIN });
     expect(answer).toEqual({ kind: "files", paths: ["a.txt", "b.txt"], isTruncated: false });
   });
 
   it.skipIf(!onMac)("ends the query when find runs out of time, not with half a listing", async () => {
     const workspace = plainFolder();
-    const answer = await queryRepository({ runner: walkerAnswers({ timedOut: true }) }, workspace.root, { kind: "files" });
+    const answer = await queryRepository({ runner: walkerAnswers({ timedOut: true }) }, workspace.root, { kind: "files", repository: PLAIN });
     expect(answer).toMatchObject({ kind: "files", error: { code: "gitFailed", message: expect.stringContaining("timed out") } });
   });
 });

@@ -1,0 +1,282 @@
+{
+  "description": "Local branches newest commit first, one with a slash in its name and one checked out in another worktree (reported with its path). The same questions asked from inside the worktree.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "1\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "c1"
+    },
+    {
+      "op": "git",
+      "args": [
+        "checkout",
+        "-q",
+        "-b",
+        "alpha"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "alpha.txt",
+      "text": "a\n"
+    },
+    {
+      "op": "commit",
+      "message": "alpha work",
+      "label": "c2"
+    },
+    {
+      "op": "git",
+      "args": [
+        "checkout",
+        "-q",
+        "-b",
+        "beta/nested",
+        "main"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "beta.txt",
+      "text": "b\n"
+    },
+    {
+      "op": "commit",
+      "message": "beta work",
+      "label": "c3"
+    },
+    {
+      "op": "git",
+      "args": [
+        "worktree",
+        "add",
+        "-q",
+        "$PARENT/wt-side",
+        "-b",
+        "side",
+        "main"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "$PARENT/wt-side/side.txt",
+      "text": "s\n"
+    },
+    {
+      "op": "commit",
+      "message": "side work",
+      "in": "$PARENT/wt-side",
+      "label": "c4"
+    },
+    {
+      "op": "git",
+      "args": [
+        "checkout",
+        "-q",
+        "main"
+      ]
+    },
+    {
+      "query": {
+        "kind": "branches"
+      },
+      "expect": {
+        "branches": [
+          {
+            "committerDate": 1700000420,
+            "name": "side",
+            "tipCommit": "$c4",
+            "worktreePath": "$PARENT/wt-side"
+          },
+          {
+            "committerDate": 1700000300,
+            "name": "beta/nested",
+            "tipCommit": "$c3"
+          },
+          {
+            "committerDate": 1700000180,
+            "name": "alpha",
+            "tipCommit": "$c2"
+          },
+          {
+            "committerDate": 1700000060,
+            "name": "main",
+            "tipCommit": "$c1",
+            "worktreePath": "$ROOT"
+          }
+        ],
+        "kind": "branches"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits",
+        "branch": "beta/nested"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000300,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c3",
+            "isInBase": false,
+            "shortHash": "$c3:short",
+            "subject": "beta work"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits",
+        "branch": "side"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000420,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c4",
+            "isInBase": false,
+            "shortHash": "$c4:short",
+            "subject": "side work"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "cwd": "$PARENT/wt-side",
+      "expect": {
+        "branchName": "side",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$PARENT/wt-side"
+      }
+    },
+    {
+      "query": {
+        "kind": "branches"
+      },
+      "cwd": "$PARENT/wt-side",
+      "expect": {
+        "branches": [
+          {
+            "committerDate": 1700000420,
+            "name": "side",
+            "tipCommit": "$c4",
+            "worktreePath": "$PARENT/wt-side"
+          },
+          {
+            "committerDate": 1700000300,
+            "name": "beta/nested",
+            "tipCommit": "$c3"
+          },
+          {
+            "committerDate": 1700000180,
+            "name": "alpha",
+            "tipCommit": "$c2"
+          },
+          {
+            "committerDate": 1700000060,
+            "name": "main",
+            "tipCommit": "$c1",
+            "worktreePath": "$ROOT"
+          }
+        ],
+        "kind": "branches"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "cwd": "$PARENT/wt-side",
+      "expect": {
+        "commits": [
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000420,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c4",
+            "isInBase": false,
+            "shortHash": "$c4:short",
+            "subject": "side work"
+          },
+          {
+            "additions": 1,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 1,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    }
+  ]
+}

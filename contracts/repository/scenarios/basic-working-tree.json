@@ -1,0 +1,337 @@
+{
+  "description": "Tracked edits, a deletion, a staged new file, untracked files (one without a final newline) and ignored files: the everyday case the chip and the review window must agree on.",
+  "steps": [
+    {
+      "op": "write",
+      "path": ".gitignore",
+      "text": "ignored.log\nbuild-out/\n"
+    },
+    {
+      "op": "write",
+      "path": "kept.txt",
+      "text": "a\nb\nc\nd\ne\n"
+    },
+    {
+      "op": "write",
+      "path": "removed.txt",
+      "text": "gone1\ngone2\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "write",
+      "path": "kept.txt",
+      "text": "a\nB\nc\nd\ne\nf\n"
+    },
+    {
+      "op": "remove",
+      "path": "removed.txt"
+    },
+    {
+      "op": "write",
+      "path": "notes/new.md",
+      "text": "new\nfile\nwithout newline"
+    },
+    {
+      "op": "write",
+      "path": "ignored.log",
+      "text": "noise\n"
+    },
+    {
+      "op": "write",
+      "path": "build-out/x.txt",
+      "text": "x\n"
+    },
+    {
+      "op": "write",
+      "path": "staged.txt",
+      "text": "s1\ns2\n"
+    },
+    {
+      "op": "git",
+      "args": [
+        "add",
+        "staged.txt"
+      ]
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 3,
+        "hasUncommittedChanges": true,
+        "insertions": 7,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "branchName": "main",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1,5 +1,6 @@",
+                "lines": [
+                  " a",
+                  "-b",
+                  "+B",
+                  " c",
+                  " d",
+                  " e",
+                  "+f"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "kept.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 3,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,3 @@",
+                "lines": [
+                  "+new",
+                  "+file",
+                  "+without newline"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "notes/new.md",
+            "status": "added"
+          },
+          {
+            "additions": 0,
+            "deletions": 2,
+            "hunks": [
+              {
+                "header": "@@ -1,2 +0,0 @@",
+                "lines": [
+                  "-gone1",
+                  "-gone2"
+                ],
+                "newStart": 0,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "oldMode": "100644",
+            "path": "removed.txt",
+            "status": "deleted"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+s1",
+                  "+s2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "staged.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 7,
+        "deletions": 3,
+        "filesChanged": 4,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "files"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          ".gitignore",
+          "kept.txt",
+          "notes/new.md",
+          "removed.txt",
+          "staged.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 9,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 3,
+            "hash": "$base",
+            "isInBase": false,
+            "shortHash": "$base:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "branches"
+      },
+      "expect": {
+        "branches": [
+          {
+            "committerDate": 1700000060,
+            "name": "main",
+            "tipCommit": "$base",
+            "worktreePath": "$ROOT"
+          }
+        ],
+        "kind": "branches"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "kept.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "a",
+          "B",
+          "c",
+          "d",
+          "e",
+          "f"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "kept.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$base"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "a",
+          "b",
+          "c",
+          "d",
+          "e"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "removed.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "removed.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$base"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "gone1",
+          "gone2"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "branch"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "noBranchBase"
+        },
+        "kind": "diff"
+      }
+    }
+  ]
+}

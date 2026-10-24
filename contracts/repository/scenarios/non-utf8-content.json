@@ -1,0 +1,144 @@
+{
+  "description": "Text that is not valid UTF-8 (Latin-1 and stray 0xFF bytes) without any NUL: Git treats it as text, and Swift decodes it with U+FFFD for every bad byte.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "latin1.txt",
+      "base64": "Y2Fm6Qo="
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "write",
+      "path": "latin1.txt",
+      "base64": "Y2Fm6QpuYe92ZQo="
+    },
+    {
+      "op": "write",
+      "path": "bad.txt",
+      "base64": "b2sK//4KZW5kCg=="
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 3,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,3 @@",
+                "lines": [
+                  "+ok",
+                  "+��",
+                  "+end"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "bad.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " caf�",
+                  "+na�ve"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "latin1.txt",
+            "status": "modified"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 4,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "latin1.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "caf�",
+          "na�ve"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "latin1.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$base"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "caf�"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "bad.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "ok",
+          "��",
+          "end"
+        ],
+        "state": "text"
+      }
+    }
+  ]
+}

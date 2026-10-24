@@ -1,0 +1,361 @@
+{
+  "description": "Reading one file in the working tree and at a commit: text, empty, binary, over the 2 MiB cap, no final newline, CRLF, missing, deleted since the commit, a directory, and paths that leave the repository or wander inside it.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "text.txt",
+      "text": "line1\nline2\n"
+    },
+    {
+      "op": "write",
+      "path": "empty.txt",
+      "text": ""
+    },
+    {
+      "op": "write",
+      "path": "bin.dat",
+      "base64": "AAECAw=="
+    },
+    {
+      "op": "generate",
+      "path": "big.txt",
+      "bytes": 2097252
+    },
+    {
+      "op": "write",
+      "path": "dir/inner.txt",
+      "text": "inner\n"
+    },
+    {
+      "op": "write",
+      "path": "nonl.txt",
+      "text": "a\nb"
+    },
+    {
+      "op": "write",
+      "path": "crlf.txt",
+      "text": "x\r\ny\r\n"
+    },
+    {
+      "op": "write",
+      "path": "gone.txt",
+      "text": "gone\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "c1"
+    },
+    {
+      "op": "write",
+      "path": "text.txt",
+      "text": "line1\nchanged\n"
+    },
+    {
+      "op": "remove",
+      "path": "gone.txt"
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "text.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "line1",
+          "changed"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "text.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "line1",
+          "line2"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "empty.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "empty.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "bin.dat"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "binary"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "bin.dat",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "kind": "file",
+        "state": "binary"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "big.txt"
+      },
+      "digest": true,
+      "expect": {
+        "isTruncated": true,
+        "kind": "file",
+        "lines": {
+          "count": 123362,
+          "sha256": "6c7c910bdc55ac974b3d2492f8b0eabcdc7d2fcda0336e713dba685decab6a76"
+        },
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "big.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "digest": true,
+      "expect": {
+        "isTruncated": true,
+        "kind": "file",
+        "lines": {
+          "count": 123362,
+          "sha256": "6c7c910bdc55ac974b3d2492f8b0eabcdc7d2fcda0336e713dba685decab6a76"
+        },
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "nonl.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "a",
+          "b"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "crlf.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "x",
+          "y"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "crlf.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "x",
+          "y"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "missing.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "missing.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "gone.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "gone.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "gone"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "dir"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "dir",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "../outside.txt"
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "../outside.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "kind": "file",
+        "state": "unreadable"
+      }
+    },
+    {
+      "note": "The working tree normalizes `dir/..` and reads text.txt.",
+      "query": {
+        "kind": "file",
+        "path": "dir/../text.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "line1",
+          "changed"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "note": "At a commit the path goes to Git unnormalized, so it is missing. Recorded as is.",
+      "query": {
+        "kind": "file",
+        "path": "dir/../text.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "kind": "file",
+        "state": "missing"
+      }
+    }
+  ]
+}

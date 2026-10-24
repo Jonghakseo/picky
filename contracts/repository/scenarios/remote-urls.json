@@ -1,0 +1,248 @@
+{
+  "description": "The chip's web links from the origin URL: scp-style SSH, HTTPS, `ssh://` with a port (today the port stays in the link), `git://`, HTTP with a trailing slash, a local path (no link), and a branch name with a slash.",
+  "steps": [
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "add",
+        "origin",
+        "https://placeholder.invalid/x.git"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "a\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "c1"
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "git@github.com:o/r.git"
+      ]
+    },
+    {
+      "note": "git@github.com:o/r.git",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "branchWebURL": "https://github.com/o/r/tree/main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "remoteWebURL": "https://github.com/o/r",
+        "repositoryName": "r"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/o/r.git"
+      ]
+    },
+    {
+      "note": "https://github.com/o/r.git",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "branchWebURL": "https://github.com/o/r/tree/main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "remoteWebURL": "https://github.com/o/r",
+        "repositoryName": "r"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "ssh://git@github.com:2222/o/r.git"
+      ]
+    },
+    {
+      "note": "ssh://git@github.com:2222/o/r.git (the port stays in the web link today)",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "branchWebURL": "https://github.com:2222/o/r/tree/main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "remoteWebURL": "https://github.com:2222/o/r",
+        "repositoryName": "r"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "git://example.com/o/r.git"
+      ]
+    },
+    {
+      "note": "git://example.com/o/r.git",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "branchWebURL": "https://example.com/o/r/tree/main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "remoteWebURL": "https://example.com/o/r",
+        "repositoryName": "r"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "http://example.com/o/r/"
+      ]
+    },
+    {
+      "note": "http://example.com/o/r/",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "branchWebURL": "http://example.com/o/r/tree/main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "remoteWebURL": "http://example.com/o/r",
+        "repositoryName": "r"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "ssh://git@example.com/o/r.git"
+      ]
+    },
+    {
+      "note": "ssh://git@example.com/o/r.git",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "branchWebURL": "https://example.com/o/r/tree/main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "remoteWebURL": "https://example.com/o/r",
+        "repositoryName": "r"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "$PARENT/not-web.git"
+      ]
+    },
+    {
+      "note": "$PARENT/not-web.git",
+      "query": {
+        "kind": "summary"
+      },
+      "knownIssue": "repositoryName is the folder name today (`work`) because the origin is not a web URL. The TypeScript summary names it after the last path segment of the origin (`not-web`); the plan adopts that rule in its own commit.",
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "op": "git",
+      "args": [
+        "checkout",
+        "-q",
+        "-b",
+        "feature/x"
+      ]
+    },
+    {
+      "op": "git",
+      "args": [
+        "remote",
+        "set-url",
+        "origin",
+        "git@github.com:o/r.git"
+      ]
+    },
+    {
+      "note": "git@github.com:o/r.git",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "feature/x",
+        "branchWebURL": "https://github.com/o/r/tree/feature/x",
+        "deletions": 0,
+        "hasUncommittedChanges": false,
+        "insertions": 0,
+        "kind": "summary",
+        "remoteWebURL": "https://github.com/o/r",
+        "repositoryName": "r"
+      }
+    }
+  ]
+}

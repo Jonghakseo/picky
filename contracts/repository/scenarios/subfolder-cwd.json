@@ -1,0 +1,183 @@
+{
+  "description": "The Pickle's folder is a subfolder of the repository. The review window works from the repository root, but the chip counts untracked files relative to the subfolder.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "sub/inner.txt",
+      "text": "i\n"
+    },
+    {
+      "op": "write",
+      "path": "top.txt",
+      "text": "t\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "write",
+      "path": "sub/inner.txt",
+      "text": "i\nj\n"
+    },
+    {
+      "op": "write",
+      "path": "sub/new.txt",
+      "text": "n1\nn2\nn3\n"
+    },
+    {
+      "op": "write",
+      "path": "top-new.txt",
+      "text": "t1\nt2\n"
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 6,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "cwd": "sub",
+      "knownIssue": "Today the chip adds no untracked lines from a subfolder (it joins paths printed relative to the subfolder onto the root and finds nothing): insertions is 1. The intended answer counts every untracked file of the repository, as the root query does: 6. Plan 7.2 fixes it in its own commit.",
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 1,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "cwd": "sub",
+      "expect": {
+        "branchName": "main",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "cwd": "sub",
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " i",
+                  "+j"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "sub/inner.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 3,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,3 @@",
+                "lines": [
+                  "+n1",
+                  "+n2",
+                  "+n3"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "sub/new.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+t1",
+                  "+t2"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "top-new.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "cwd": "sub",
+      "expect": {
+        "additions": 6,
+        "deletions": 0,
+        "filesChanged": 3,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "files"
+      },
+      "cwd": "sub",
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "sub/inner.txt",
+          "sub/new.txt",
+          "top-new.txt",
+          "top.txt"
+        ]
+      }
+    }
+  ]
+}

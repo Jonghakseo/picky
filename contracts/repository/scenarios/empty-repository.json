@@ -1,0 +1,198 @@
+{
+  "description": "A repository with no commit yet: `HEAD` does not resolve, the diff starts from Git's empty tree, and the commit and branch lists are empty.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "a.txt",
+      "text": "one\ntwo\n"
+    },
+    {
+      "op": "write",
+      "path": "staged.txt",
+      "text": "s\n"
+    },
+    {
+      "op": "git",
+      "args": [
+        "add",
+        "staged.txt"
+      ]
+    },
+    {
+      "note": "Today the chip counts 2 insertions (only the untracked a.txt): `git diff --numstat HEAD` fails without a HEAD, so the staged staged.txt is missed. The review window's working-tree summary below counts 3 because it diffs against the empty tree. Recorded as is.",
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 2,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "probe"
+      },
+      "expect": {
+        "branchName": "main",
+        "isGitRepository": true,
+        "kind": "probe",
+        "root": "$ROOT"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+one",
+                  "+two"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "a.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+s"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "staged.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "branch"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "noBranchBase"
+        },
+        "kind": "diff"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "commit",
+          "hash": "0000000000000000000000000000000000000001"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "gitFailed"
+        },
+        "kind": "diff"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "commitHashes"
+      },
+      "expect": {
+        "hashes": [],
+        "kind": "commitHashes"
+      }
+    },
+    {
+      "query": {
+        "kind": "branches"
+      },
+      "expect": {
+        "branches": [],
+        "kind": "branches"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 3,
+        "deletions": 0,
+        "filesChanged": 2,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "files"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "a.txt",
+          "staged.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "a.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "one",
+          "two"
+        ],
+        "state": "text"
+      }
+    }
+  ]
+}

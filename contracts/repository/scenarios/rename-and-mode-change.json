@@ -1,0 +1,379 @@
+{
+  "description": "A pure rename, a rename with one edited line, and a mode-only change (chmod +x), staged as renames so Git detects them. Then the same set as a commit.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "old-name.txt",
+      "text": "alpha 1\nalpha 2\nalpha 3\nalpha 4\nalpha 5\nalpha 6\nalpha 7\nalpha 8\nalpha 9\nalpha 10\n"
+    },
+    {
+      "op": "write",
+      "path": "rename-edit.txt",
+      "text": "beta 1\nbeta 2\nbeta 3\nbeta 4\nbeta 5\nbeta 6\nbeta 7\nbeta 8\nbeta 9\nbeta 10\n"
+    },
+    {
+      "op": "write",
+      "path": "script.sh",
+      "text": "echo hi\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "c1"
+    },
+    {
+      "op": "rename",
+      "from": "old-name.txt",
+      "to": "moved/new-name.txt"
+    },
+    {
+      "op": "rename",
+      "from": "rename-edit.txt",
+      "to": "renamed-edited.txt"
+    },
+    {
+      "op": "write",
+      "path": "renamed-edited.txt",
+      "text": "beta 1\nbeta 2\nbeta 3\nbeta 4\nbeta FIVE\nbeta 6\nbeta 7\nbeta 8\nbeta 9\nbeta 10\n"
+    },
+    {
+      "op": "chmod",
+      "path": "script.sh",
+      "mode": "755"
+    },
+    {
+      "op": "git",
+      "args": [
+        "add",
+        "-A",
+        "--",
+        "old-name.txt",
+        "moved/new-name.txt",
+        "rename-edit.txt",
+        "renamed-edited.txt"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "fresh.txt",
+      "text": "fresh\n"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+fresh"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "fresh.txt",
+            "status": "added"
+          },
+          {
+            "additions": 0,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "moved/new-name.txt",
+            "previousPath": "old-name.txt",
+            "status": "renamed"
+          },
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -2,7 +2,7 @@ beta 1",
+                "lines": [
+                  " beta 2",
+                  " beta 3",
+                  " beta 4",
+                  "-beta 5",
+                  "+beta FIVE",
+                  " beta 6",
+                  " beta 7",
+                  " beta 8"
+                ],
+                "newStart": 2,
+                "oldStart": 2
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "renamed-edited.txt",
+            "previousPath": "rename-edit.txt",
+            "status": "renamed"
+          },
+          {
+            "additions": 0,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100755",
+            "oldMode": "100644",
+            "path": "script.sh",
+            "status": "modified"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c1"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 2,
+        "deletions": 1,
+        "filesChanged": 4,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 1,
+        "hasUncommittedChanges": true,
+        "insertions": 2,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "op": "commit",
+      "message": "rename and chmod",
+      "label": "c2"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "commit",
+          "hash": "$c2"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+fresh"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "fresh.txt",
+            "status": "added"
+          },
+          {
+            "additions": 0,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "moved/new-name.txt",
+            "previousPath": "old-name.txt",
+            "status": "renamed"
+          },
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -2,7 +2,7 @@ beta 1",
+                "lines": [
+                  " beta 2",
+                  " beta 3",
+                  " beta 4",
+                  "-beta 5",
+                  "+beta FIVE",
+                  " beta 6",
+                  " beta 7",
+                  " beta 8"
+                ],
+                "newStart": 2,
+                "oldStart": 2
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "renamed-edited.txt",
+            "previousPath": "rename-edit.txt",
+            "status": "renamed"
+          },
+          {
+            "additions": 0,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100755",
+            "oldMode": "100644",
+            "path": "script.sh",
+            "status": "modified"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c1"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 2,
+            "author": "Picky Fixture",
+            "date": 1700000180,
+            "deletions": 1,
+            "filesChanged": 4,
+            "hash": "$c2",
+            "isInBase": false,
+            "shortHash": "$c2:short",
+            "subject": "rename and chmod"
+          },
+          {
+            "additions": 21,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 3,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "range",
+          "from": "$c2",
+          "to": "$c2"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+fresh"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "fresh.txt",
+            "status": "added"
+          },
+          {
+            "additions": 0,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "moved/new-name.txt",
+            "previousPath": "old-name.txt",
+            "status": "renamed"
+          },
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -2,7 +2,7 @@ beta 1",
+                "lines": [
+                  " beta 2",
+                  " beta 3",
+                  " beta 4",
+                  "-beta 5",
+                  "+beta FIVE",
+                  " beta 6",
+                  " beta 7",
+                  " beta 8"
+                ],
+                "newStart": 2,
+                "oldStart": 2
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "renamed-edited.txt",
+            "previousPath": "rename-edit.txt",
+            "status": "renamed"
+          },
+          {
+            "additions": 0,
+            "deletions": 0,
+            "hunks": [],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100755",
+            "oldMode": "100644",
+            "path": "script.sh",
+            "status": "modified"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c1"
+      }
+    }
+  ]
+}

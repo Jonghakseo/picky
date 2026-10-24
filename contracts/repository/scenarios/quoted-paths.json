@@ -1,0 +1,483 @@
+{
+  "description": "Paths Git quotes in its output: a double quote, a backslash, a tab, spaces and non-ASCII names (the review calls pass core.quotePath=false). Includes a rename whose paths need quoting and the root commit.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "café.txt",
+      "text": "one\n"
+    },
+    {
+      "op": "write",
+      "path": "say \"hi\".txt",
+      "text": "hello\n"
+    },
+    {
+      "op": "write",
+      "path": "back\\slash.txt",
+      "text": "line a\nline b\nline c\nline d\nline e\n"
+    },
+    {
+      "op": "write",
+      "path": "a\tb.txt",
+      "text": "tabbed\n"
+    },
+    {
+      "op": "write",
+      "path": "sp ace/inner file.txt",
+      "text": "inner\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "c1"
+    },
+    {
+      "op": "write",
+      "path": "café.txt",
+      "text": "one\ntwo\n"
+    },
+    {
+      "op": "write",
+      "path": "say \"hi\".txt",
+      "text": "hello\nworld\n"
+    },
+    {
+      "op": "write",
+      "path": "sp ace/inner file.txt",
+      "text": "inner\nmore\n"
+    },
+    {
+      "op": "rename",
+      "from": "back\\slash.txt",
+      "to": "back\\slash-moved.txt"
+    },
+    {
+      "op": "write",
+      "path": "back\\slash-moved.txt",
+      "text": "line a\nline b\nCHANGED\nline d\nline e\n"
+    },
+    {
+      "op": "remove",
+      "path": "a\tb.txt"
+    },
+    {
+      "op": "git",
+      "args": [
+        "--literal-pathspecs",
+        "add",
+        "-A",
+        "--",
+        "back\\slash.txt",
+        "back\\slash-moved.txt"
+      ]
+    },
+    {
+      "op": "write",
+      "path": "new \"quoted\".txt",
+      "text": "q\n"
+    },
+    {
+      "op": "write",
+      "path": "ünïcode/ß.txt",
+      "text": "u\n"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 0,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1 +0,0 @@",
+                "lines": [
+                  "-tabbed"
+                ],
+                "newStart": 0,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "oldMode": "100644",
+            "path": "a\tb.txt",
+            "status": "deleted"
+          },
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1,5 +1,5 @@",
+                "lines": [
+                  " line a",
+                  " line b",
+                  "-line c",
+                  "+CHANGED",
+                  " line d",
+                  " line e"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "back\\slash-moved.txt",
+            "previousPath": "back\\slash.txt",
+            "status": "renamed"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " one",
+                  "+two"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "café.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+q"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "new \"quoted\".txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " hello",
+                  "+world"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "say \"hi\".txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -1 +1,2 @@",
+                "lines": [
+                  " inner",
+                  "+more"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "sp ace/inner file.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,1 @@",
+                "lines": [
+                  "+u"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "ünïcode/ß.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$c1"
+      }
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+tabbed"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "a\tb.txt",
+            "status": "added"
+          },
+          {
+            "additions": 5,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,5 @@",
+                "lines": [
+                  "+line a",
+                  "+line b",
+                  "+line c",
+                  "+line d",
+                  "+line e"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "back\\slash.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+one"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "café.txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+hello"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "say \"hi\".txt",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1 @@",
+                "lines": [
+                  "+inner"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "newMode": "100644",
+            "path": "sp ace/inner file.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+      }
+    },
+    {
+      "query": {
+        "kind": "files"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "a\tb.txt",
+          "back\\slash-moved.txt",
+          "café.txt",
+          "new \"quoted\".txt",
+          "say \"hi\".txt",
+          "sp ace/inner file.txt",
+          "ünïcode/ß.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "files",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "files",
+        "paths": [
+          "a\tb.txt",
+          "back\\slash.txt",
+          "café.txt",
+          "say \"hi\".txt",
+          "sp ace/inner file.txt"
+        ]
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 2,
+        "hasUncommittedChanges": true,
+        "insertions": 6,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 6,
+        "deletions": 2,
+        "filesChanged": 7,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "say \"hi\".txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "hello",
+          "world"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "back\\slash.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$c1"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "line a",
+          "line b",
+          "line c",
+          "line d",
+          "line e"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "commits"
+      },
+      "expect": {
+        "commits": [
+          {
+            "additions": 9,
+            "author": "Picky Fixture",
+            "date": 1700000060,
+            "deletions": 0,
+            "filesChanged": 5,
+            "hash": "$c1",
+            "isInBase": false,
+            "shortHash": "$c1:short",
+            "subject": "base"
+          }
+        ],
+        "kind": "commits"
+      }
+    }
+  ]
+}

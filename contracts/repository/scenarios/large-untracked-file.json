@@ -1,0 +1,122 @@
+{
+  "description": "An untracked text file one hundred bytes over the 1 MiB read cap is cut and marked truncated; one of exactly 1 MiB is not. Line arrays are pinned by count and SHA-256.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "small.txt",
+      "text": "s\n"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "generate",
+      "path": "big.txt",
+      "bytes": 1048676
+    },
+    {
+      "op": "generate",
+      "path": "edge.txt",
+      "bytes": 1048576
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "digest": true,
+      "expect": {
+        "files": [
+          {
+            "additions": 61681,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,61681 @@",
+                "lines": {
+                  "count": 61681,
+                  "sha256": "4a502dfeb81fd58e4d070667cdae336a15adb61220829572b27fc5f98d666d5e"
+                },
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": true,
+            "isUnreadable": false,
+            "path": "big.txt",
+            "status": "added"
+          },
+          {
+            "additions": 61681,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,61681 @@",
+                "lines": {
+                  "count": 61681,
+                  "sha256": "4a502dfeb81fd58e4d070667cdae336a15adb61220829572b27fc5f98d666d5e"
+                },
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "edge.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 0,
+        "hasUncommittedChanges": true,
+        "insertions": 123362,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 123362,
+        "deletions": 0,
+        "filesChanged": 2,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "big.txt"
+      },
+      "digest": true,
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": {
+          "count": 61687,
+          "sha256": "e581380d9f76af2f56ede6c825951cec7757ede1b2d334f0b35464fbec0a6502"
+        },
+        "state": "text"
+      }
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "description": "CRLF line endings and files with no final newline, tracked and untracked. Lines come back without the carriage return, and the `\\ No newline` marker is not a line.",
+  "steps": [
+    {
+      "op": "write",
+      "path": "crlf.txt",
+      "text": "one\r\ntwo\r\nthree\r\n"
+    },
+    {
+      "op": "write",
+      "path": "nonl.txt",
+      "text": "x\ny"
+    },
+    {
+      "op": "write",
+      "path": "addnl.txt",
+      "text": "last"
+    },
+    {
+      "op": "commit",
+      "message": "base",
+      "label": "base"
+    },
+    {
+      "op": "write",
+      "path": "crlf.txt",
+      "text": "one\r\nTWO\r\nthree\r\nfour\r\n"
+    },
+    {
+      "op": "write",
+      "path": "nonl.txt",
+      "text": "x\ny\nz"
+    },
+    {
+      "op": "write",
+      "path": "addnl.txt",
+      "text": "last\n"
+    },
+    {
+      "op": "write",
+      "path": "untracked-crlf.txt",
+      "text": "a\r\nb\r\n"
+    },
+    {
+      "op": "write",
+      "path": "untracked-nonl.txt",
+      "text": "p\nq"
+    },
+    {
+      "query": {
+        "kind": "diff",
+        "scope": {
+          "kind": "uncommitted"
+        }
+      },
+      "expect": {
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1 +1 @@",
+                "lines": [
+                  "-last",
+                  "+last"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "addnl.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 2,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1,3 +1,4 @@",
+                "lines": [
+                  " one",
+                  "-two",
+                  "+TWO",
+                  " three",
+                  "+four"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "crlf.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 2,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -1,2 +1,3 @@",
+                "lines": [
+                  " x",
+                  "-y",
+                  "+y",
+                  "+z"
+                ],
+                "newStart": 1,
+                "oldStart": 1
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "nonl.txt",
+            "status": "modified"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+a",
+                  "+b"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "untracked-crlf.txt",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "deletions": 0,
+            "hunks": [
+              {
+                "header": "@@ -0,0 +1,2 @@",
+                "lines": [
+                  "+p",
+                  "+q"
+                ],
+                "newStart": 1,
+                "oldStart": 0
+              }
+            ],
+            "isBinary": false,
+            "isTruncated": false,
+            "isUnreadable": false,
+            "path": "untracked-nonl.txt",
+            "status": "added"
+          }
+        ],
+        "kind": "diff",
+        "oldSideCommit": "$base"
+      }
+    },
+    {
+      "query": {
+        "kind": "summary"
+      },
+      "expect": {
+        "aheadCount": 0,
+        "behindCount": 0,
+        "branchName": "main",
+        "deletions": 3,
+        "hasUncommittedChanges": true,
+        "insertions": 9,
+        "kind": "summary",
+        "repositoryName": "work"
+      }
+    },
+    {
+      "query": {
+        "kind": "workingTreeSummary"
+      },
+      "expect": {
+        "additions": 9,
+        "deletions": 3,
+        "filesChanged": 5,
+        "kind": "workingTreeSummary"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "crlf.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "one",
+          "TWO",
+          "three",
+          "four"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "crlf.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$base"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "one",
+          "two",
+          "three"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "untracked-nonl.txt"
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "p",
+          "q"
+        ],
+        "state": "text"
+      }
+    },
+    {
+      "query": {
+        "kind": "file",
+        "path": "nonl.txt",
+        "revision": {
+          "kind": "commit",
+          "hash": "$base"
+        }
+      },
+      "expect": {
+        "isTruncated": false,
+        "kind": "file",
+        "lines": [
+          "x",
+          "y"
+        ],
+        "state": "text"
+      }
+    }
+  ]
+}

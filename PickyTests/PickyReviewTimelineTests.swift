@@ -58,7 +58,7 @@ struct PickyReviewTimelineTests {
     }
 
     @Test func aHistoryCutOffAtTheCapDoesNotClaimToBeTheWholeBranch() {
-        let cut = (0..<PickyReviewGitService.maxListedCommits).map { Self.commit("n\($0)") }
+        let cut = (0..<PickyReviewLimits.maxListedCommits).map { Self.commit("n\($0)") }
         let timeline = PickyReviewTimelinePolicy.timeline(commits: cut, includesWorkingTree: true, workingTree: nil, baseRef: "origin/main")
         #expect(timeline.isTruncated)
         #expect(timeline.baseRef == nil)

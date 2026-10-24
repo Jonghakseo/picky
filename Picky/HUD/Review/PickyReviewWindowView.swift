@@ -435,7 +435,7 @@ struct PickyReviewFilesPane: View {
             PickyReviewEmptyState(systemImage: "exclamationmark.triangle", title: L10n.t("hud.review.file.unreadable"), detail: message, actionTitle: nil, action: nil)
         case .loaded(.text(let lines, let isTruncated)):
             if isTruncated {
-                PickyReviewInlineNotice(text: L10n.t("hud.review.file.truncated", ByteCountFormatter.string(fromByteCount: Int64(PickyReviewGitService.maxFileBytes), countStyle: .file)))
+                PickyReviewInlineNotice(text: L10n.t("hud.review.file.truncated", ByteCountFormatter.string(fromByteCount: Int64(PickyReviewLimits.maxFileBytes), countStyle: .file)))
             }
             if lines.isEmpty {
                 PickyReviewEmptyState(systemImage: "doc", title: L10n.t("hud.review.file.empty"), detail: nil, actionTitle: nil, action: nil)
@@ -526,7 +526,7 @@ struct PickyReviewFileHeader: View {
 
     private func openInDefaultApp() {
         guard let root = store.loadedRepository?.root,
-              let url = PickyReviewGitService.resolvedURL(root: root, relativePath: path) else { return }
+              let url = PickyReviewLocalFile.resolvedURL(root: root, relativePath: path) else { return }
         NSWorkspace.shared.open(url)
     }
 }

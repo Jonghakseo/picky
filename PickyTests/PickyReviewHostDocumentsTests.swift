@@ -3,8 +3,8 @@
 //  PickyTests
 //
 //  The review window shows models, the Host sends documents. Every answer recorded in contracts/repository/scenarios
-//  (196 of them, written from today's Swift git code) goes document -> models -> document with the oracle's own
-//  converter and must come back as recorded. A line number, a mode, a rename, or a flag that the conversion drops or
+//  (196 of them, recorded from the Swift git code the app had until step 3a-3c) goes document -> models -> document with
+//  `PickyRepositoryOracleDocuments` and must come back as recorded. A line number, a mode, a rename, or a flag that the conversion drops or
 //  renumbers shows up as a difference here, with no git involved.
 //
 
@@ -39,7 +39,7 @@ struct PickyReviewHostDocumentsTests {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Reads one recorded document into the models and writes it back the way the oracle writes today's Swift answers.
+    /// Reads one recorded document into the models and writes it back the way the recorded answers were written.
     private func roundTrip(_ document: [String: Any]) throws -> [String: Any] {
         let kind = try #require(document["kind"] as? String)
         let data = try JSONSerialization.data(withJSONObject: document)

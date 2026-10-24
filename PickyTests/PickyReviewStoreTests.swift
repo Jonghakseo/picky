@@ -1179,6 +1179,90 @@ struct PickyReviewStoreTests {
         #expect(store.comments.map(\.text) == ["Rename this", "Rename this to load"])
         #expect(store.comments.map(\.isSent) == [true, false])
     }
+
+    // MARK: Renamed and cut-off files
+
+    @Test func aCommentOnALineRemovedFromARenamedFileNamesThePathThatExistedAtTheOldSide() async throws {
+        let renamed = PickyReviewFileDiff(path: "new/name.swift", previousPath: "old/name.swift", status: .renamed, hunks: [
+            PickyReviewHunk(header: "@@ -4,3 +4,2 @@", lines: [
+                PickyReviewDiffLine(kind: .context, oldNumber: 4, newNumber: 4, text: "line 4"),
+                PickyReviewDiffLine(kind: .deletion, oldNumber: 5, newNumber: 0, text: "line 5"),
+                PickyReviewDiffLine(kind: .context, oldNumber: 6, newNumber: 5, text: "line 6"),
+            ]),
+        ])
+        let sent = SentMessages()
+        let store = makeStore(
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [renamed]]),
+            send: { sent.append($0) }
+        )
+        await store.open(.changes(.uncommitted)).value
+        let file = try #require(store.diffFiles.first)
+        let removed = try #require(file.hunks.flatMap(\.lines).first { $0.kind == .deletion })
+
+        // The viewer's own selection path builds the anchor; the store numbers, keeps, and sends it.
+        let anchor = try #require(PickyReviewDraftAnchor.anchor(path: file.path, previousPath: file.previousPath, lines: [removed], side: .old))
+        #expect(store.beginDraft(anchor: anchor, excerpt: removed.text, origin: .changes))
+        store.submitDraft(text: "Why drop this?")
+        let comment = try #require(store.comments.first)
+        #expect(comment.anchor.covers(path: "new/name.swift", side: .old, line: removed.oldNumber, numbering: store.diffNumbering), "it still shows on the renamed file")
+        // The location the message names is the one at the commit it names.
+        #expect(comment.anchor.revisionPath == "old/name.swift")
+        #expect(comment.anchor.revision == .commit(FakeReviewLoader.head))
+
+        await store.send()
+        let message = try #require(sent.messages.first)
+        #expect(message.contains("## old/name.swift ("))
+        #expect(!message.contains("## new/name.swift"))
+        #expect(message.contains("Why drop this?"))
+    }
+
+    @Test func aFileThatWasOnlyPartlyReadSaysSoAndAFullyReadOneDoesNot() async throws {
+        func lines(_ count: Int) -> [PickyReviewDiffLine] {
+            (1...count).map { PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: $0, text: "row \($0)") }
+        }
+        let big = PickyReviewFileDiff(path: "big.log", status: .added, isTruncated: true, hunks: [PickyReviewHunk(header: "@@ -0,0 +1,1000 @@", lines: lines(1000))])
+        let small = PickyReviewFileDiff(path: "small.txt", status: .added, hunks: [PickyReviewHunk(header: "@@ -0,0 +1 @@", lines: lines(1))])
+
+        // Both the automatic and the explicit open reach the same rows.
+        for request in [PickyReviewOpenRequest.automatic, .changes(.uncommitted)] {
+            let store = makeStore(loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [big, small]]))
+            await store.open(request).value
+            let bigIndex = try #require(store.diffFiles.firstIndex { $0.path == "big.log" })
+            let smallIndex = try #require(store.diffFiles.firstIndex { $0.path == "small.txt" })
+            func notices(of file: Int) -> Int { store.diffRows.filter { $0 == .truncatedNotice(file: file) }.count }
+
+            // Default: a file this long starts collapsed, and the warning still shows.
+            #expect(store.collapsedPaths.contains("big.log"))
+            #expect(notices(of: bigIndex) == 1)
+            #expect(notices(of: smallIndex) == 0)
+            let collapsedHeader = try #require(store.diffRows.firstIndex(of: .fileHeader(file: bigIndex)))
+            #expect(store.diffRows[collapsedHeader + 1] == .notice(file: bigIndex))
+            #expect(store.diffRows[collapsedHeader + 2] == .truncatedNotice(file: bigIndex))
+            #expect(store.diffRows[collapsedHeader + 3] == .fileGap(file: bigIndex))
+
+            // Expanded: the notice closes the file after the last line shown, once.
+            store.toggleCollapsed(path: "big.log")
+            #expect(notices(of: bigIndex) == 1)
+            let noticeRow = try #require(store.diffRows.firstIndex(of: .truncatedNotice(file: bigIndex)))
+            #expect(store.diffRows[noticeRow + 1] == .fileGap(file: bigIndex))
+            if case .line = store.diffRows[noticeRow - 1] {} else { Issue.record("the notice should follow the last line") }
+
+            // Marked viewed, the file collapses again and the warning stays, once.
+            store.toggleViewed(path: "big.log")
+            #expect(store.collapsedPaths.contains("big.log"))
+            #expect(notices(of: bigIndex) == 1)
+            #expect(notices(of: smallIndex) == 0)
+        }
+    }
+
+    @Test func aFileTheHostCouldNotReadIsNotReportedAsEmpty() {
+        let file = PickyReviewFileDiff(path: "locked.txt", status: .added, isUnreadable: true, hunks: [])
+        let rows = PickyReviewDiffRowBuilder.build(files: [file], numbering: PickyReviewDiff(scope: .uncommitted, files: [file]).numbering, collapsedPaths: [], comments: [], draft: nil).rows
+        #expect(rows == [.fileHeader(file: 0), .notice(file: 0), .fileGap(file: 0)])
+        let message = PickyReviewNoLinesNotice.message(for: file)
+        #expect(message != L10n.t("hud.review.notice.emptyFile"))
+        #expect(message == L10n.t("hud.review.file.unreadable"))
+    }
 }
 
 private enum FakeSendError: Error {
@@ -1281,7 +1365,7 @@ private final class MutableReviewLoader: PickyReviewLoading, @unchecked Sendable
     func probe(cwd: String) async -> PickyReviewRepository? { repository }
 
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
-        PickyReviewDiff(scope: scope, files: files, oldSideCommit: oldSides[scope] ?? PickyReviewGitService.emptyTreeHash)
+        PickyReviewDiff(scope: scope, files: files, oldSideCommit: oldSides[scope] ?? PickyReviewDiff.emptyTreeHash)
     }
 
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] {
@@ -1442,7 +1526,7 @@ private final class UnreliableReviewLoader: PickyReviewLoading, @unchecked Senda
     }
 
     func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
-        PickyReviewDiff(scope: scope, files: [], oldSideCommit: PickyReviewGitService.emptyTreeHash)
+        PickyReviewDiff(scope: scope, files: [], oldSideCommit: PickyReviewDiff.emptyTreeHash)
     }
 
     func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { commits }

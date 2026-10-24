@@ -76,7 +76,7 @@ nonisolated enum PickyReviewHostDocuments {
         )
     }
 
-    /// Numbers the lines from the hunk's starts, by marker, as `PickyUnifiedDiffParser` does.
+    /// Numbers the lines from the hunk's starts, by marker.
     static func hunk(_ document: PickyRepositoryHunkDocument) -> PickyReviewHunk {
         var oldNumber = document.oldStart
         var newNumber = document.newStart

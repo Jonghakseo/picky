@@ -65,7 +65,7 @@ nonisolated enum PickyReviewTimelinePolicy {
     ) -> PickyReviewTimeline {
         let newCommits = commits.filter { !$0.isInBase }
         // A list that filled up without ever reaching a commit the base has is cut off.
-        let isTruncated = commits.count >= PickyReviewGitService.maxListedCommits && !commits.contains(where: \.isInBase)
+        let isTruncated = commits.count >= PickyReviewLimits.maxListedCommits && !commits.contains(where: \.isInBase)
         let showsBase = baseRef != nil && !newCommits.isEmpty && !isTruncated
         let listed = showsBase ? newCommits : commits
         var nodes: [PickyReviewTimelineNode] = []

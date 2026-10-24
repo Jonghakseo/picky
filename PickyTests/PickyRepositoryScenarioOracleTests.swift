@@ -363,22 +363,7 @@ private final class RepositoryScenarioRunner {
             guard let status = PickyGitRepositoryStatus.loadSynchronously(cwd: cwd) else {
                 return PickyRepositoryOracleDocuments.failure(kind, "notGitRepository")
             }
-            var document: [String: Any] = [
-                "kind": kind,
-                "repositoryName": status.repositoryName,
-                "branchName": status.branchName,
-                "hasUncommittedChanges": status.hasUncommittedChanges,
-                "insertions": status.insertions,
-                "deletions": status.deletions,
-                "aheadCount": status.aheadCount,
-                "behindCount": status.behindCount,
-            ]
-            if let branchDiff = status.branchDiff {
-                document["branchDiff"] = ["insertions": branchDiff.insertions, "deletions": branchDiff.deletions]
-            }
-            if let url = status.remoteWebURL { document["remoteWebURL"] = url.absoluteString }
-            if let url = status.branchWebURL { document["branchWebURL"] = url.absoluteString }
-            return document
+            return PickyRepositoryOracleDocuments.summaryDocument(status)
         }
 
         guard let repository = PickyReviewGitService.probe(cwd: cwd) else { return PickyRepositoryOracleDocuments.failure(kind, "folderMissing") }
@@ -489,6 +474,25 @@ private extension Optional {
 /// writes today's Swift answers with these; the Host loader's conversion tests read a recorded document into the models
 /// and write it back with the same functions, so both directions share one definition of the format.
 enum PickyRepositoryOracleDocuments {
+    static func summaryDocument(_ status: PickyGitRepositoryStatus) -> [String: Any] {
+        var document: [String: Any] = [
+            "kind": "summary",
+            "repositoryName": status.repositoryName,
+            "branchName": status.branchName,
+            "hasUncommittedChanges": status.hasUncommittedChanges,
+            "insertions": status.insertions,
+            "deletions": status.deletions,
+            "aheadCount": status.aheadCount,
+            "behindCount": status.behindCount,
+        ]
+        if let branchDiff = status.branchDiff {
+            document["branchDiff"] = ["insertions": branchDiff.insertions, "deletions": branchDiff.deletions]
+        }
+        if let url = status.remoteWebURL { document["remoteWebURL"] = url.absoluteString }
+        if let url = status.branchWebURL { document["branchWebURL"] = url.absoluteString }
+        return document
+    }
+
     static func probeDocument(_ repository: PickyReviewRepository) -> [String: Any] {
         var document: [String: Any] = ["kind": "probe", "root": repository.root, "isGitRepository": repository.isGitRepository]
         if let value = repository.branchName { document["branchName"] = value }

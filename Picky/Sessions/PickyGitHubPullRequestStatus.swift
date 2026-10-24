@@ -80,7 +80,7 @@ struct PickyGitHubPullRequestStatus: Equatable {
     private static var inFlightPrefetchKeys: Set<String> = []
     /// Dedup for the cwd-only prefetch entry point. The repo/branch slot map cannot
     /// guard that entry point because resolving both values already requires running
-    /// the full `PickyGitRepositoryStatus.loadSynchronously` pipeline.
+    /// the chip's repository lookup (`PickyGitRepositoryStatus.load`).
     /// Without this cwd-level dedup, every `upsert(card)` would burn a fresh
     /// git+gh pipeline even when an identical prefetch is already in flight.
     private static var inFlightCwdPrefetchKeys: Set<String> = []
@@ -306,26 +306,34 @@ struct PickyGitHubPullRequestStatus: Equatable {
         let cwdKey = URL(fileURLWithPath: trimmedCwd).standardizedFileURL.path
         guard claimCwdPrefetchSlot(for: cwdKey) else { return }
 
-        PickyGitRepositoryStatus.subprocessQueue.addOperation {
-            defer { releaseCwdPrefetchSlot(for: cwdKey) }
+        // The repository and branch come from the chip's own loader (the Host answers it), awaited here so no queue slot waits on
+        // it; only the `gh` run below holds one.
+        Task {
             let git: PickyGitRepositoryStatus
             if let cachedGit = PickyGitRepositoryStatus.cached(cwd: trimmedCwd) {
                 git = cachedGit
-            } else if let loadedGit = PickyGitRepositoryStatus.loadSynchronously(cwd: trimmedCwd) {
+            } else if let loadedGit = await PickyGitRepositoryStatus.load(cwd: trimmedCwd) {
                 git = loadedGit
             } else {
+                releaseCwdPrefetchSlot(for: cwdKey)
                 return
             }
             guard let key = cacheKey(cwd: trimmedCwd, repositoryURL: git.remoteWebURL, branch: git.branchName),
-                  claimPrefetchSlot(for: key) else { return }
-            let status = loadSynchronously(
-                cwd: trimmedCwd,
-                repositoryURL: git.remoteWebURL,
-                branch: git.branchName,
-                artifactURLs: artifactURLs
-            )
-            releasePrefetchSlot(for: key)
-            updateCache(status, for: key)
+                  claimPrefetchSlot(for: key) else {
+                releaseCwdPrefetchSlot(for: cwdKey)
+                return
+            }
+            PickyGitRepositoryStatus.subprocessQueue.addOperation {
+                defer { releaseCwdPrefetchSlot(for: cwdKey) }
+                let status = loadSynchronously(
+                    cwd: trimmedCwd,
+                    repositoryURL: git.remoteWebURL,
+                    branch: git.branchName,
+                    artifactURLs: artifactURLs
+                )
+                releasePrefetchSlot(for: key)
+                updateCache(status, for: key)
+            }
         }
     }
 

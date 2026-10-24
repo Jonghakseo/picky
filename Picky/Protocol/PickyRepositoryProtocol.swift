@@ -240,6 +240,25 @@ nonisolated enum PickyRepositoryAnswer<Document: Decodable & Sendable>: Decodabl
     }
 }
 
+/// The HUD chip's git summary (`PickyGitRepositoryStatus`).
+nonisolated struct PickyRepositorySummaryDocument: Decodable, Equatable, Sendable {
+    struct DiffStat: Decodable, Equatable, Sendable {
+        let insertions: Int
+        let deletions: Int
+    }
+
+    let repositoryName: String
+    let branchName: String
+    let hasUncommittedChanges: Bool
+    let insertions: Int
+    let deletions: Int
+    let aheadCount: Int
+    let behindCount: Int
+    let branchDiff: DiffStat?
+    let remoteWebURL: String?
+    let branchWebURL: String?
+}
+
 nonisolated struct PickyRepositoryProbeDocument: Decodable, Equatable, Sendable {
     let root: String
     let isGitRepository: Bool

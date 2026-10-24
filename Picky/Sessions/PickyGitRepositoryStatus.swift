@@ -8,12 +8,22 @@
 import Foundation
 
 struct PickyGitRepositoryStatus: Equatable {
-    private static let refreshCache = PickyGitRepositoryStatusRefreshCache { cwd in
-        await withCheckedContinuation { continuation in
+    /// The chip's loader asks the Host once the app has wired its connection (`useHost`); without one (tests, previews,
+    /// the moments before the connection is wired) it runs git here, as it always did.
+    private static let refreshCache = PickyGitRepositoryStatusRefreshCache(resultLoader: { cwd in
+        if let queries = PickyGitRepositoryStatusHostSource.shared.queries {
+            return await PickyGitRepositoryStatusHostLoader.load(cwd: cwd, queries: queries)
+        }
+        return await withCheckedContinuation { continuation in
             subprocessQueue.addOperation {
-                continuation.resume(returning: loadSynchronously(cwd: cwd))
+                continuation.resume(returning: .status(loadSynchronously(cwd: cwd)))
             }
         }
+    })
+
+    /// Sends the chip's reads to the Host (step 3a-4). Nil goes back to running git in the app.
+    static func useHost(_ queries: (any PickyRepositoryQuerying)?) {
+        PickyGitRepositoryStatusHostSource.shared.queries = queries
     }
 
     /// Dedicated queue for blocking *background* git/gh subprocess invocations
@@ -133,6 +143,8 @@ struct PickyGitRepositoryStatus: Equatable {
         await refreshCache.load(cwd: cwd, maximumAge: maximumAge)
     }
 
+    /// The app's own git run. The Host answers the chip now (`useHost`); this stays for the field comparison, the oracle test,
+    /// and the PR badge until step 3a-6, and a later step deletes it.
     static func loadSynchronously(cwd: String?) -> PickyGitRepositoryStatus? {
         let trimmedCwd = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmedCwd.isEmpty else { return nil }

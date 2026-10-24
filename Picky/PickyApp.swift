@@ -426,6 +426,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             self?.hudOverlayManager.focusSession(id: sessionID)
         }
         PickyToolHistoryPresenter.shared.configure(appearanceStore: appearanceStore, fontScaleStore: fontScaleStore, settingsStore: settingsStore)
+        // The HUD chip's git summary and the push/pull buttons ask the Host through the same broker as the review window (step 3a-4).
+        PickyGitRepositoryStatus.useHost(hudAgentClientRouter.repositoryQueries)
         PickyReviewWindowPresenter.shared.configure(
             appearanceStore: appearanceStore,
             fontScaleStore: fontScaleStore,

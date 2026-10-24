@@ -102,6 +102,26 @@ describe("ProcessRunner", () => {
     await waitFor(() => !isAlive(grandchild));
   });
 
+  it("sends no further signal to a group whose leader already exited on SIGTERM", async () => {
+    // Once the leader is reaped its pid can be reused, so a late SIGKILL to -pid could hit someone else's group.
+    const sent: Array<{ pid: number; signal: NodeJS.Signals }> = [];
+    const recording = new ProcessRunner({
+      killGraceMs: 150,
+      drainGraceMs: 150,
+      sendGroupSignal: (pid, signal) => {
+        sent.push({ pid, signal });
+        process.kill(-pid, signal);
+      },
+    });
+    const file = await script("term.sh", `sleep 30\n`);
+    const result = await recording.run(aliasRequest(file, { timeoutMs: 200 }));
+    expect(result.timedOut).toBe(true);
+    expect(result.signal).toBe("SIGTERM");
+    // Wait past the kill grace: a SIGKILL that was going to be sent has been sent by now.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(sent.map((entry) => entry.signal)).toEqual(["SIGTERM"]);
+  });
+
   it("stops a command whose output passes the cap and reports it", async () => {
     const file = await script("flood.sh", `yes\n`);
     const result = await runner.run(aliasRequest(file, { maxStdoutBytes: 1_000, timeoutMs: 10_000 }));

@@ -78,6 +78,8 @@ export interface ProcessRunnerOptions {
   baseEnv?: () => NodeJS.ProcessEnv;
   /** Directories appended to `PATH` when missing from it. Default: `extraToolDirectories()`. For tests. */
   extraPathDirectories?: readonly string[];
+  /** Signals the process group `pid` leads. Default: `process.kill(-pid, signal)`. For tests that record the signals. */
+  sendGroupSignal?: (pid: number, signal: NodeJS.Signals) => void;
 }
 
 type EndReason = "timedOut" | "cancelled" | "outputTruncated";
@@ -112,12 +114,14 @@ export class ProcessRunner {
   private readonly drainGraceMs: number;
   private readonly baseEnv: () => NodeJS.ProcessEnv;
   private readonly extraPathDirectories: readonly string[];
+  private readonly sendGroupSignal: (pid: number, signal: NodeJS.Signals) => void;
 
   constructor(options: ProcessRunnerOptions = {}) {
     this.killGraceMs = options.killGraceMs ?? 500;
     this.drainGraceMs = options.drainGraceMs ?? 500;
     this.baseEnv = options.baseEnv ?? (() => process.env);
     this.extraPathDirectories = options.extraPathDirectories ?? extraToolDirectories();
+    this.sendGroupSignal = options.sendGroupSignal ?? ((pid, signal) => process.kill(-pid, signal));
   }
 
   /** Never rejects: every outcome, including a failed start, is a result. */
@@ -231,7 +235,7 @@ export class ProcessRunner {
 
     const signalGroup = (signal: NodeJS.Signals) => {
       try {
-        if (grouped && child.pid !== undefined) process.kill(-child.pid, signal);
+        if (grouped && child.pid !== undefined) this.sendGroupSignal(child.pid, signal);
         else child.kill(signal);
       } catch {
         // The group is already gone.
@@ -245,8 +249,10 @@ export class ProcessRunner {
       clearTimeout(killTimer);
       clearTimeout(drainTimer);
       clearTimeout(backstopTimer);
-      // A group we ended must not outlive its result, even a member that ignored SIGTERM.
-      if (endReason) signalGroup("SIGKILL");
+      // A group we ended must not outlive its result, even a member that ignored SIGTERM. Only while the
+      // leader has not been seen to exit: once it is reaped its pid is free, and a later group signal could
+      // reach an unrelated process group that was given the same number.
+      if (endReason && exit === undefined) signalGroup("SIGKILL");
       // A grandchild outside the group may still hold the pipes; stop reading them.
       child.stdout?.destroy();
       child.stderr?.destroy();

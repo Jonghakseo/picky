@@ -421,6 +421,12 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 - **사용자 개입.** 계획 7절 9번 표대로 다룬다. 감지는 `NSWorkspace.didActivateApplicationNotification`과 대상 창 안의 `leftMouseDown`/`keyDown` 전역 모니터다. 실행기가 일으킨 앱 활성화는 무시한다.
 - **권한.** 손쉬운 사용이 없으면 `refused`, `next: "needs_permission"`.
 
+### 8.5.1 확정한 제품 결정 (2026-10-25)
+
+- **승인 카드 범위.** 카드는 호출자와 대상 앱 이름만 보여 준다. 단계 내용(입력할 글자, 메뉴 경로)은 넣지 않는다. 한 번 허용하면 그 실행의 입력 단계 전체(최대 32개)에 적용된다.
+- **브라우저 외 웹 표면.** Safari, Arc, Firefox처럼 브라우저 도구가 지원하지 않는 앱은 AX 경로로 사용자의 실제 창을 조작하는 것을 허용한다. 피키 전용 격리 창 규칙은 Chromium 계열(결정 11)에만 적용된다.
+- **안내 모드 화면 전송 표시.** 별도 문구를 붙이지 않는다. 안내 후속 턴의 사용자 줄에는 실제로 보낸 화면의 썸네일이 붙는다(`PickyUserBubbleView`의 화면 첨부). 문구를 따로 두면 같은 정보가 두 번 나오고, 캡처가 실패해도 남아 사실과 어긋날 수 있다.
+
 ### 8.6 CLI (2단계)
 
 ```

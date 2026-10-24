@@ -12,6 +12,11 @@
 //  `cancelRepositoryQuery` and stops listening, so parts that arrive later are dropped. The Host never
 //  answers a cancelled query or one whose client disconnected, so the broker fails its own requests then.
 //
+//  Every command the broker sends carries an id with `commandIDPrefix`. The router keeps every `error` for such an
+//  id to itself, also one that comes after the broker stopped waiting (its time limit, a cancel): the id says
+//  whose it is, so nothing has to be remembered and nothing can leak. Left to travel on, a late refusal of a git
+//  question would reach `CompanionManager`, which reads every error it does not own as a failed main turn.
+//
 
 import Foundation
 
@@ -65,6 +70,11 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         let kind: String
     }
 
+    /// Starts the id of every command the broker sends (queries and cancels).
+    nonisolated static let commandIDPrefix = "repo-"
+
+    nonisolated private static func newCommandID() -> String { commandIDPrefix + UUID().uuidString }
+
     private let send: (PickyCommandEnvelope) async throws -> Void
     private let log: (String) -> Void
     private var pending: [String: Pending] = [:]
@@ -85,7 +95,7 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
     }
 
     func ask(cwd: String, query: PickyRepositoryQuery, fingerprintOnly: Bool = false, timeout: Duration) async throws -> PickyRepositoryRawAnswer {
-        let command = PickyCommandEnvelope.queryRepository(cwd: cwd, query: query, fingerprintOnly: fingerprintOnly)
+        let command = PickyCommandEnvelope.queryRepository(cwd: cwd, query: query, fingerprintOnly: fingerprintOnly, id: Self.newCommandID())
         let id = command.id
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PickyRepositoryRawAnswer, Error>) in
@@ -127,12 +137,17 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         finish(id: event.commandId, with: .success(PickyRepositoryRawAnswer(parts: parts, fingerprint: event.fingerprint)))
     }
 
-    /// An `error` event for one of this broker's commands ends that query. Returns whether the command was one of its own,
-    /// so the caller does not treat the error as a failure of something else.
+    /// An `error` event for one of this broker's commands ends that query when it is still waiting. Returns whether the command
+    /// was one of its own (by its id's prefix), waiting or not, so the caller does not treat the error as a failure of something else.
     @discardableResult
     func rejected(commandID: String?, code: String, message: String) -> Bool {
-        guard let commandID, pending[commandID] != nil else { return false }
-        finish(id: commandID, with: .failure(PickyRepositoryQueryError.hostRejected(code: code, message: message)))
+        guard let commandID, commandID.hasPrefix(Self.commandIDPrefix) else { return false }
+        if pending[commandID] != nil {
+            finish(id: commandID, with: .failure(PickyRepositoryQueryError.hostRejected(code: code, message: message)))
+        } else {
+            // The query already ended (time limit, cancel) or this answers a cancel: nobody is waiting. Only the code is logged.
+            log("repository error \(code) for a command that is no longer waiting")
+        }
         return true
     }
 
@@ -146,7 +161,7 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
     private func cancel(id: String) {
         guard pending[id] != nil else { return }
         finish(id: id, with: .failure(CancellationError()))
-        enqueue(.cancelRepositoryQuery(commandId: id), failing: nil)
+        enqueue(.cancelRepositoryQuery(commandId: id, id: Self.newCommandID()), failing: nil)
     }
 
     private func timeOut(id: String) {
@@ -154,7 +169,7 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying {
         let seconds = Double(entry.timeout.components.seconds) + Double(entry.timeout.components.attoseconds) / 1e18
         finish(id: id, with: .failure(PickyRepositoryQueryError.timedOut(seconds: seconds)))
         // The Host would end it at its own limit, but a stuck worker should not keep a git process for the user's window.
-        enqueue(.cancelRepositoryQuery(commandId: id), failing: nil)
+        enqueue(.cancelRepositoryQuery(commandId: id, id: Self.newCommandID()), failing: nil)
     }
 
     private func finish(id: String, with result: Result<PickyRepositoryRawAnswer, Error>) {

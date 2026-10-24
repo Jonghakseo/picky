@@ -504,8 +504,15 @@ struct PickyAgentClientRouterTests {
             return
         }
 
+        // A refusal that comes after the broker gave up (its time limit, a cancel) is still the broker's, not the main agent's.
+        let abandoned = ask()
+        let abandonedID = try await nextQueryID(after: 3)
+        abandoned.cancel()
+        _ = await abandoned.result
+        primary.emit(.protocolEvent(makeErrorEnvelope(commandId: abandonedID, code: "repositoryUnavailable", message: "The repository worker stopped.")))
+
         let stranded = ask()
-        _ = try await nextQueryID(after: 3)
+        _ = try await nextQueryID(after: 4)
         primary.emit(.disconnected)
         guard case .failure(let lost) = await stranded.result, lost as? PickyRepositoryQueryError == .disconnected else {
             Issue.record("a dropped connection should end the waiting query")

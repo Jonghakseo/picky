@@ -42,6 +42,8 @@ struct PickyCuaDriverLaunchPlan: Equatable {
         arguments = [
             "serve", "--embedded", "--socket", socketPath, "--no-overlay", "--no-permissions-gate",
             "--host-bundle-id", hostBundleID,
+            // The daemon reads its stdin and exits on EOF, so it ends with Picky even if Picky crashes.
+            "--parent-liveness-stdio",
         ]
         // Start from the caller's environment so PATH and locale survive, then pin the privacy switches.
         var environment = baseEnvironment
@@ -70,6 +72,9 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
     private let logger = PickyLog.logger(.agentClient)
 
     private var process: Process?
+    /// Write end of the child's stdin. Held open for as long as the child should live; the system
+    /// closes it when Picky exits for any reason, and the engine takes that EOF as "parent gone".
+    private var livenessPipe: Pipe?
     private var plan: PickyCuaDriverLaunchPlan?
     private var idleTask: Task<Void, Never>?
     private var startTask: Task<PickyCuaDriverLaunchPlan, Error>?
@@ -109,8 +114,9 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         let plan = try await ensureRunning()
         do {
             return try await PickyCuaDriverClient(socketPath: plan.socketPath).call(tool, arguments: arguments, timeout: timeout)
-        } catch PickyCuaDriverError.connectionFailed(let detail) where !isRunning {
-            // The child died between calls (not during this one: nothing was sent). Start it once more.
+        } catch PickyCuaDriverError.connectFailed(let detail) where !isRunning {
+            // The child died between calls: the connection never opened, so nothing was sent and the
+            // call may be repeated. A failure after the request was written is never replayed here.
             logger.error("Cua driver was not running at call time (\(detail, privacy: .public)); restarting once")
             let restarted = try await ensureRunning()
             return try await PickyCuaDriverClient(socketPath: restarted.socketPath).call(tool, arguments: arguments, timeout: timeout)
@@ -150,7 +156,8 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         child.executableURL = plan.executableURL
         child.arguments = plan.arguments
         child.environment = plan.environment
-        child.standardInput = FileHandle.nullDevice
+        let liveness = Pipe()
+        child.standardInput = liveness
         child.standardOutput = FileHandle.nullDevice
         child.standardError = FileHandle.nullDevice
         do {
@@ -158,6 +165,9 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         } catch {
             throw PickyCuaDriverError.engineUnavailable("could not start cua-driver: \(error.localizedDescription)")
         }
+        // The child owns the read end now; keep only the write end.
+        try? liveness.fileHandleForReading.close()
+        livenessPipe = liveness
         process = child
         self.plan = plan
         logger.notice("Cua driver started pid=\(child.processIdentifier, privacy: .public)")
@@ -187,22 +197,40 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         }
     }
 
-    /// Stops the child and removes its socket. Safe to call when nothing runs.
+    /// How long the child gets to exit after SIGTERM before it is killed.
+    nonisolated static let terminationGrace: TimeInterval = 1.5
+
+    /// Stops the child and removes its socket. Safe to call when nothing runs. A child that ignores
+    /// SIGTERM is killed after the grace period, without blocking the caller.
     func stop() {
-        idleTask?.cancel()
-        idleTask = nil
-        guard let child = process else { return }
-        process = nil
-        if child.isRunning { child.terminate() }
-        if let plan { try? FileManager.default.removeItem(atPath: plan.socketPath) }
+        guard let child = detachChild() else { return }
+        let pid = child.processIdentifier
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.terminationGrace))
+            // `isRunning` also guards against a recycled pid: it is false once this child was reaped.
+            if child.isRunning { kill(pid, SIGKILL) }
+        }
     }
 
     /// For app termination, where there is no run loop left to wait on: ends the child before returning.
-    func stopForTermination(grace: TimeInterval = 1.5) {
-        guard let child = process else { return }
-        stop()
+    func stopForTermination(grace: TimeInterval = PickyCuaDriverProcess.terminationGrace) {
+        guard let child = detachChild() else { return }
         let deadline = Date().addingTimeInterval(grace)
         while child.isRunning, Date() < deadline { usleep(20_000) }
         if child.isRunning { kill(child.processIdentifier, SIGKILL) }
+    }
+
+    /// Asks the child to end and forgets it. The caller decides how long to wait before killing.
+    private func detachChild() -> Process? {
+        idleTask?.cancel()
+        idleTask = nil
+        guard let child = process else { return nil }
+        process = nil
+        // Closing the pipe is the engine's own "parent gone" signal; SIGTERM covers a build that predates it.
+        try? livenessPipe?.fileHandleForWriting.close()
+        livenessPipe = nil
+        if child.isRunning { child.terminate() }
+        if let plan { try? FileManager.default.removeItem(atPath: plan.socketPath) }
+        return child
     }
 }

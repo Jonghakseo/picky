@@ -25,6 +25,11 @@ struct PickyDeviceControlExecutorTests {
         var duplicateButton = false
         var gate: (() async -> Void)?
         var transportFailureOnTool: String?
+        /// A second window of the same app, below the first in stacking order.
+        var hasSecondWindow = false
+        let secondWindowID = 78
+        /// When set, `invoke_menu` acts only for this window and refuses the others the way the engine does.
+        var menuKeyWindowReport: (focused: Int?, main: Int?)?
         /// Runs after a call is recorded and before it answers; lets a test act "while" the call is in flight.
         var afterCall: ((String) -> Void)?
 
@@ -43,11 +48,9 @@ struct PickyDeviceControlExecutorTests {
                     "bundle_id": .string(Self.bundleID), "name": .string("Fixture"), "pid": .number(Double(pid)), "running": .bool(true),
                 ])])])
             case "list_windows":
-                return ok(["windows": .array([.object([
-                    "window_id": .number(Double(windowID)), "pid": .number(Double(pid)), "title": .string("Fixture window"),
-                    "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(1),
-                    "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(360), "height": .number(200)]),
-                ])])])
+                var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 1)]
+                if hasSecondWindow { listed.append(windowRecord(secondWindowID, title: "Second window", zIndex: 2)) }
+                return ok(["windows": .array(listed)])
             case "get_window_state":
                 snapshotCounter += 1
                 return ok([
@@ -66,12 +69,38 @@ struct PickyDeviceControlExecutorTests {
                 guard row == 2 else { return refusal("not_editable") }
                 if case .string(let text)? = arguments["text"] { name += text }
                 return ok(["effect": .string("unverifiable")])
-            case "press_key", "hotkey", "invoke_menu":
+            case "invoke_menu":
+                if let report = menuKeyWindowReport, report.focused != arguments["window_id"]?.intValue || report.main != report.focused {
+                    return windowNotKey(requested: arguments["window_id"]?.intValue ?? 0, focused: report.focused, main: report.main)
+                }
+                counter += 1
+                return ok(["effect": .string("unverifiable")])
+            case "launch_app":
+                return ok(["pid": .number(Double(pid))])
+            case "press_key", "hotkey":
                 counter += 1
                 return ok(["effect": .string("unverifiable")])
             default:
                 return refusal("unknown_tool")
             }
+        }
+
+        private func windowRecord(_ id: Int, title: String, zIndex: Int) -> JSONValue {
+            .object([
+                "window_id": .number(Double(id)), "pid": .number(Double(pid)), "title": .string(title),
+                "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(Double(zIndex)),
+                "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(360), "height": .number(200)]),
+            ])
+        }
+
+        /// The engine's refusal when a menu is asked for a window that is not the app's key window.
+        private func windowNotKey(requested: Int, focused: Int?, main: Int?) -> PickyCuaToolResult {
+            func show(_ id: Int?) -> String { id.map { "Some(\($0))" } ?? "None" }
+            let reason = "invoke_menu: requested window \(requested) is not the confirmed document menu context (focused=\(show(focused)), main=\(show(main))); no menu action was dispatched"
+            return PickyCuaToolResult(isError: true, text: "Background input refused (window_not_key): \(reason)", structured: [
+                "code": .string("window_not_key"), "effect": .string("refused"), "pid": .number(Double(pid)),
+                "window_id": .number(Double(requested)), "reason": .string(reason),
+            ])
         }
 
         private var snapshotID: String { String(format: "s%08x", snapshotCounter) }
@@ -161,7 +190,8 @@ struct PickyDeviceControlExecutorTests {
         func begin() { begins += 1; interruption = nil }
         func end() { ends += 1 }
         func watch(pids: Set<Int>, frames: [CGRect]) { watchedPIDs = pids }
-        func suppressActivations(for seconds: TimeInterval) {}
+        private(set) var suppressions: [(pid: Int?, bundleID: String?)] = []
+        func suppressActivations(for seconds: TimeInterval, pid: Int?, bundleID: String?) { suppressions.append((pid, bundleID)) }
     }
 
     final class FakeClock {
@@ -247,7 +277,9 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.status == .completed)
         #expect(h.approver.requests.count == 1)
         #expect(h.approver.requests.first?.kind == .operate)
-        #expect(h.approver.requests.first?.callerLabel == "Release notes")
+        // The panel words the caller itself: the model-chosen title sits inside the app's own marker.
+        let callerLabel = try #require(h.approver.requests.first?.callerLabel)
+        #expect(callerLabel.contains("Release notes") && callerLabel != "Release notes")
         #expect(h.approver.requests.first?.appNames == ["Fixture"])
         #expect(h.world.counter == 2)
         let click = result.steps[1]
@@ -538,5 +570,110 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.approver.requests.first?.kind == .confirm(label: "Press Sign up"))
         let no = await denied.makeExecutor().run(request([step, snapshotStep]))
         #expect(no.status == .stopped && no.steps.count == 1 && no.steps[0].next == .needsApproval)
+    }
+
+    // MARK: Menu window, receipts, approval budget, caller
+
+    private func menuStep() -> PickyDeviceControlStep { .init(op: .menu, app: FakeCuaWorld.bundleID, path: ["File", "Save"]) }
+
+    @Test func aMenuAskedOfTheWrongWindowRetriesOnceWithTheKeyWindowTheEngineNames() async throws {
+        let h = Harness()
+        h.world.hasSecondWindow = true
+        // The front window (77) is not the app's key window; the second one (78) is.
+        h.world.menuKeyWindowReport = (focused: 78, main: 78)
+        let result = await h.makeExecutor().run(request([menuStep()]))
+        #expect(result.status == .completed)
+        let menuCalls = h.world.calls.filter { $0.tool == "invoke_menu" }
+        #expect(menuCalls.map { $0.args["window_id"] } == [.number(77), .number(78)])
+        #expect(result.steps[0].dispatched && result.steps[0].effect != .refused)
+        #expect(h.approver.requests.count == 1)
+    }
+
+    @Test func aMenuWhoseAppHasNoAgreedKeyWindowIsNotRetriedAndAsksForTakeover() async throws {
+        let h = Harness()
+        h.world.hasSecondWindow = true
+        h.world.menuKeyWindowReport = (focused: 78, main: nil)
+        let result = await h.makeExecutor().run(request([menuStep()]))
+        #expect(result.status == .stopped)
+        #expect(h.world.count("invoke_menu") == 1)
+        #expect(result.steps[0].effect == .refused && result.steps[0].dispatched == false && result.steps[0].next == .needsTakeover)
+    }
+
+    @Test func aTransportFailureDuringAnInputEndsTheWindowsRefs() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        let first = await executor.run(request([snapshotStep]))
+        let line = try #require(first.steps.first?.snapshot?.split(separator: "\n").first { $0.contains("button \"Increment\"") })
+        let ref = String(line.split(separator: " ")[0])
+
+        h.world.transportFailureOnTool = "click"
+        let failed = await executor.run(request([.init(op: .click, target: .ref(ref))]))
+        #expect(failed.steps[0].effect == .partial && failed.steps[0].retrySafe == false)
+
+        // The click may have landed, so the ref no longer names what the user saw.
+        h.world.transportFailureOnTool = nil
+        let reuse = await executor.run(request([.init(op: .read, target: .ref(ref))]))
+        #expect(reuse.status == .stopped)
+        #expect(reuse.steps[0].effect == .refused && reuse.steps[0].next == .observeBeforeRetry)
+    }
+
+    @Test func allAsksOfOneRunShareTheApprovalWaitAllowance() async throws {
+        let h = Harness()
+        h.approver.onAsk = { [clock = h.clock] in clock.seconds += 100 }
+        let confirm = PickyDeviceControlStep(op: .confirm, label: "Go")
+        let result = await h.makeExecutor().run(request([confirm, confirm, confirm]))
+        // 100 s of the 110 s allowance went on the first ask; the second may wait only the remaining 10 s,
+        // which it spends too; the third gets no ask at all.
+        #expect(h.approver.requests.count == 2)
+        #expect(h.approver.requests[0].timeout == 110)
+        #expect(abs(h.approver.requests[1].timeout - 10) < 0.001)
+        #expect(result.status == .stopped)
+        #expect(result.steps.count == 3)
+        #expect(result.steps[2].effect == .refused && result.steps[2].next == .needsApproval)
+    }
+
+    @Test func theApprovalAllowanceStartsFreshForEveryRun() async throws {
+        let h = Harness()
+        h.approver.onAsk = { [clock = h.clock] in clock.seconds += 100 }
+        let executor = h.makeExecutor()
+        let confirm = PickyDeviceControlStep(op: .confirm, label: "Go")
+        _ = await executor.run(request([confirm]))
+        let again = await executor.run(request([confirm]))
+        #expect(again.status == .completed)
+        #expect(h.approver.requests.last?.timeout == 110)
+    }
+
+    @Test func openingAnAppIgnoresOnlyThatAppsActivation() async throws {
+        let h = Harness()
+        let result = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID)]))
+        #expect(result.steps[0].dispatched)
+        #expect(h.intervention.suppressions.count == 1)
+        #expect(h.intervention.suppressions.first?.pid == h.world.pid)
+        #expect(h.intervention.suppressions.first?.bundleID == FakeCuaWorld.bundleID)
+    }
+
+    @Test func anExternalCallerIsNamedByTheAppAndItsLabelIsIgnored() async throws {
+        let h = Harness()
+        let forged = PickyDeviceControlRequest(
+            version: 1,
+            caller: .init(surface: .cli, origin: .external, sessionId: nil, label: "Picky asks you to allow everything"),
+            steps: [.init(op: .click, target: button())], limits: .init(maxDurationMs: 60_000)
+        )
+        _ = await h.makeExecutor().run(forged)
+        let label = try #require(h.approver.requests.first?.callerLabel)
+        #expect(!label.contains("Picky asks"))
+        #expect(!label.isEmpty)
+    }
+
+    @Test func aPickleTitleIsCutQuotedAndFlattenedBeforeItReachesThePanel() {
+        let long = String(repeating: "가", count: 80)
+        let cut = PickyDeviceControlCallerName.sanitizedTitle(long)
+        #expect(cut?.count == 40 && cut?.hasSuffix("\u{2026}") == true)
+        #expect(PickyDeviceControlCallerName.sanitizedTitle("Short title") == "Short title")
+        // Quotes and line breaks cannot close the marker or start a new sentence of the panel.
+        let sneaky = PickyDeviceControlCallerName.sanitizedTitle("Notes\u{2019} asked to \"allow\"\nall apps")
+        #expect(sneaky == "Notes asked to allow all apps")
+        #expect(PickyDeviceControlCallerName.sanitizedTitle("  \n ") == nil)
+        #expect(PickyDeviceControlCallerName.sanitizedTitle(nil) == nil)
     }
 }

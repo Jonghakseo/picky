@@ -354,7 +354,7 @@ authority: background
 ```ts
 {
   version: 1,
-  caller: { surface: "cli" | "tool", origin: "desktop" | "remote" | "external", sessionId?: string, label: string },
+  caller: { surface: "cli" | "tool", origin: "desktop" | "remote" | "external", sessionId?: string, label?: string },
   steps: Step[],            // 1..32
   limits: { maxDurationMs: number }  // 기본 60000, 최대 300000
 }
@@ -374,6 +374,8 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
        | { op: "confirm", label: string }
 ```
 
+`caller.label`은 Pickle 제목일 때만 채운다. 앱이 40자로 줄이고 "Pickle ‘…’" 표지를 직접 붙이며, 외부 호출자는 앱이 현지화한
+이름("Pi 터미널")으로 보여 준다. 모델이 정한 이름이 시스템 문구처럼 보이지 않게 하기 위해서다.
 `caller.origin`은 `PICKY_CLI_CONTEXT`가 있으면 `desktop`(0~2단계에서는 턴 출처 필드가 없어 원격 여부를 아직 구분하지 못한다), 없으면 `external`이다.
 
 ### 8.4 결과 (`DeviceControlRunResult`)
@@ -418,10 +420,11 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 ```
 picky device run (--file <path> | --stdin) [--json]   # 본문은 steps만 담은 IR JSON: { "steps": [...], "limits"?: {...} }
 picky device snapshot --app <bundle-id> [--window <title>] [--query <text>] [--json]
-picky device status [--json]                           # 엔진 경로, 앱 연결 여부
+picky device status [--json]                           # 앱 연결 여부(엔진 상태는 실행 결과의 next로 알린다)
 ```
 
-종료 코드: 0 `completed`, 1 `stopped`, 2 `refused`, 64 입력 오류. 사람용 출력은 단계마다 한 줄과 마지막 스냅샷이다.
+종료 코드: 0 `completed`, 1 `stopped`, 2 `refused`, 64 입력 오류. `status`는 앱이 연결돼 있으면 0, 아니면 2다.
+엔진이 없거나 시작하지 못하면 `run`의 단계 결과가 `next: "engine_unavailable"`로 알린다. 사람용 출력은 단계마다 한 줄과 마지막 스냅샷이다.
 `--from-main`과 함께 쓰지 않는다(메인은 3단계의 도구를 쓴다).
 
 ### 8.7 패키징 (1단계)

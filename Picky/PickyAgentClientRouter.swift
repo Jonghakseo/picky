@@ -623,7 +623,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
 
     private func handleDeviceControlRequest(_ event: PickyDeviceControlRequestedEvent) async {
         let result = await deviceControlHandler?(event) ?? .refused(next: .appUnavailable, detail: "Picky is still starting. Try again in a moment.")
-        let reply = PickyCommandEnvelope(type: .completeDeviceControl, requestId: event.requestId, result: try? result.jsonValue())
+        let reply = PickyCommandEnvelope(type: .completeDeviceControl, requestId: event.requestId, result: result.replyValue())
         try? await sendAfterCapabilityRegistration(reply, on: primaryClient)
     }
 

@@ -827,6 +827,17 @@ struct PickyAgentClientRouterTests {
         #expect(result.status == .refused && result.steps.first?.next == .appUnavailable)
     }
 
+    /// The daemon's CLI caller waits on this reply, so it must never go out without a result.
+    @Test func aDeviceControlResultThatCannotBeEncodedStillRepliesWithARefusedOne() throws {
+        struct EncodingFailed: Error {}
+        let done = PickyDeviceControlRunResult(status: .completed, steps: [])
+        let fallback = done.replyValue(encode: { _ in throw EncodingFailed() })
+        let decoded = try JSONDecoder().decode(PickyDeviceControlRunResult.self, from: JSONEncoder().encode(fallback))
+        #expect(decoded.status == .refused)
+        #expect(decoded.steps.first?.next == .appUnavailable && decoded.steps.first?.retrySafe == false)
+        #expect(done.replyValue() == (try done.jsonValue()))
+    }
+
     @Test func sendsCompleteDebugAppWithHandlerResult() async throws {
         let primary = StubAgentClient(id: "primary")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)

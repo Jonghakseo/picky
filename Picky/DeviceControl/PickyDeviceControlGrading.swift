@@ -112,6 +112,9 @@ enum PickyDeviceControlGrading {
         let takeover = [
             "background_unavailable", "would_raise_window", "needs_foreground", "foreground_required",
             "target_focus_unconfirmed", "focus_unconfirmed", "self_activation",
+            // The engine could not deliver without raising or activating the target.
+            "window_not_key", "background_occluded", "would_require_activation", "same_pid_keyboard_ambiguity",
+            "minimized_or_hidden_window", "off_space_or_ax_unresolved",
         ]
         if takeover.contains(where: code.contains) { return .needsTakeover }
         let permission = ["permission", "accessibility_denied", "not_trusted", "screen_locked"]

@@ -45890,6 +45890,57 @@
           }
         }
       }
+    },
+    "deviceControl.caller.external": {
+      "comment": "Who asked, in the device control approval title, when the request came from a terminal outside Picky (an external Pi or a shell).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi 터미널"
+          }
+        }
+      }
+    },
+    "deviceControl.caller.pickle": {
+      "comment": "Who asked, in the device control approval title, when a Pickle asked. %@ is the Pickle's title, shortened and stripped of quotes by the app; the quotes and the word Pickle are Picky's own so the title cannot pose as Picky's wording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle “%@”"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle ‘%@’"
+          }
+        }
+      }
+    },
+    "deviceControl.caller.pickleUntitled": {
+      "comment": "Who asked, in the device control approval title, when a Pickle asked and has no title yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

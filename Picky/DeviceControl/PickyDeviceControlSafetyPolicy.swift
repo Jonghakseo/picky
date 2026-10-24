@@ -21,8 +21,8 @@ enum PickyDeviceControlSafetyPolicy {
     /// Terminals, password managers, and system authentication or permission surfaces.
     static let blockedBundleIDs: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
-        "net.kovidgoyal.kitty", "io.alacritty",
-        "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
+        "net.kovidgoyal.kitty", "io.alacritty", "com.github.wez.wezterm", "org.tabby", "co.zeit.hyper",
+        "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "com.apple.Passwords",
         "com.apple.systempreferences", "com.apple.keychainaccess", "com.apple.SecurityAgent", "com.apple.loginwindow",
     ]
 
@@ -50,6 +50,16 @@ enum PickyDeviceControlSafetyPolicy {
         "shift": "shift", "fn": "fn",
     ]
 
+    /// Spellings of one key, mapped to the name the engine takes. The deny list reads the parsed
+    /// combo, so it sees the same name the dispatcher sends.
+    private static let keyAliases: [String: String] = [
+        "enter": "return", "esc": "escape", "backspace": "delete",
+        "arrowleft": "left", "arrowright": "right", "arrowup": "up", "arrowdown": "down",
+    ]
+
+    /// `key` is already canonical (what `parseCombo` returns); other spellings map to the engine's name.
+    static func engineKeyName(_ key: String) -> String { keyAliases[key] ?? key }
+
     static func parseCombo(_ combo: String) -> KeyCombo? {
         let parts = combo.lowercased().split(separator: "+", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -60,14 +70,14 @@ enum PickyDeviceControlSafetyPolicy {
             if !modifiers.contains(modifier) { modifiers.append(modifier) }
         }
         guard modifierAliases[last] == nil else { return nil }
-        return KeyCombo(modifiers: modifiers, key: last)
+        return KeyCombo(modifiers: modifiers, key: engineKeyName(last))
     }
 
     /// Address bar and tab switching are how a page ends up somewhere the user did not ask for.
     /// The reason is user-readable English for the step detail.
     static func refusalReason(forCombo combo: KeyCombo) -> String? {
         let mods = Set(combo.modifiers)
-        let key = combo.key
+        let key = engineKeyName(combo.key)
         let command = mods.contains("cmd")
         let control = mods.contains("ctrl")
         if (command || control), key == "l" { return "Address bar shortcuts are not sent." }

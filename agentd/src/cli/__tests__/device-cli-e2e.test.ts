@@ -137,7 +137,7 @@ describe("picky device", () => {
     expect(result.stdout).toContain('w1:s00000001:4 button "Save"');
     expect(requests).toEqual([{
       version: 1,
-      caller: { surface: "cli", origin: "external", label: "Pi 터미널" },
+      caller: { surface: "cli", origin: "external" },
       steps: snapshotAndClick.steps,
       limits: { maxDurationMs: 60_000 },
     }]);

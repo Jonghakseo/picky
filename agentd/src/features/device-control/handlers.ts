@@ -6,9 +6,6 @@ import { DEVICE_CONTROL_DEFAULT_DURATION_MS, type DeviceControlCaller, type Devi
 
 export type DeviceControlCommandType = "runDeviceControl" | "getDeviceControlStatus" | "completeDeviceControl";
 
-/** What the approval card names when the CLI ran outside a Picky session (an external Pi, a user's shell). */
-export const DEVICE_CONTROL_EXTERNAL_CALLER_LABEL = "Pi 터미널";
-
 /**
  * What the device-control slice needs from the server: the requesting socket, the
  * broker that round-trips to the Picky app, a way to confirm a CLI caller context
@@ -19,7 +16,7 @@ export interface DeviceControlFeatureContext {
   deviceControl: Pick<DeviceControlBroker, "request" | "complete" | "appConnected">;
   /** Throws when the context does not name a live session of this daemon (`validatePickyCliContext`). */
   validateCallerContext: (context: PickyCliCallerContext) => void;
-  /** The session's title, when this daemon knows it. */
+  /** The session's title, when this daemon knows it. The app words and shortens it for the approval panel. */
   sessionLabel: (sessionId: string) => string | undefined;
   send: (socket: WebSocket, event: EventPayload) => void;
 }
@@ -47,15 +44,12 @@ export function deviceControlCommandHandlers(ctx: DeviceControlFeatureContext): 
 
 /**
  * The caller is decided here, never by the client. A CLI run that carries a context this daemon
- * confirms is a desktop caller named after its session; anything else is external.
+ * confirms is a desktop caller named after its session; anything else is external and carries no
+ * label, so the app words it in the user's language.
  */
 function resolveCaller(ctx: DeviceControlFeatureContext, callerContext: PickyCliCallerContext | undefined): DeviceControlCaller {
-  if (!callerContext) return { surface: "cli", origin: "external", label: DEVICE_CONTROL_EXTERNAL_CALLER_LABEL };
+  if (!callerContext) return { surface: "cli", origin: "external" };
   ctx.validateCallerContext(callerContext);
-  return {
-    surface: "cli",
-    origin: "desktop",
-    sessionId: callerContext.sessionId,
-    label: ctx.sessionLabel(callerContext.sessionId) ?? DEVICE_CONTROL_EXTERNAL_CALLER_LABEL,
-  };
+  const label = ctx.sessionLabel(callerContext.sessionId);
+  return { surface: "cli", origin: "desktop", sessionId: callerContext.sessionId, ...(label ? { label } : {}) };
 }

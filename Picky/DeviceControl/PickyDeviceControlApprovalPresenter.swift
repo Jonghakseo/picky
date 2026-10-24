@@ -10,9 +10,6 @@ import Foundation
 
 @MainActor
 final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
-    /// The daemon's own wait for a run is `maxDurationMs + 120 s` (agentd DEVICE_CONTROL_APPROVAL_WAIT_MS).
-    static let answerTimeout: Duration = .seconds(110)
-
     static let allowValue = "allow"
     static let denyValue = "deny"
     private static let questionID = "decision"
@@ -78,7 +75,7 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
             }
             panel.presentLocal(request: request) { answer in finish(Self.isAllow(answer)) }
             Task { @MainActor in
-                try? await Task.sleep(for: Self.answerTimeout)
+                try? await Task.sleep(for: .seconds(approval.timeout))
                 guard !finished else { return }
                 panel.withdrawLocal(requestID: id)
                 finish(false)

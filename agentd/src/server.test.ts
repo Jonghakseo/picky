@@ -2034,7 +2034,7 @@ describe("AgentdServer", () => {
     if (request.type !== "deviceControlRequested") throw new Error("expected device control request");
     expect(request.request).toEqual({
       version: 1,
-      caller: { surface: "cli", origin: "external", label: "Pi 터미널" },
+      caller: { surface: "cli", origin: "external" },
       steps: [{ op: "snapshot", app: "com.apple.TextEdit" }],
       limits: { maxDurationMs: 60_000 },
     });

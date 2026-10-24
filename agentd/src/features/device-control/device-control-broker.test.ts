@@ -8,7 +8,7 @@ const otherApp = { name: "other" } as unknown as WebSocket;
 
 const request: DeviceControlRequest = {
   version: 1,
-  caller: { surface: "cli", origin: "external", label: "Pi 터미널" },
+  caller: { surface: "cli", origin: "external" },
   steps: [{ op: "snapshot", app: "com.apple.TextEdit" }, { op: "confirm", label: "Go" }],
   limits: { maxDurationMs: 60_000 },
 };

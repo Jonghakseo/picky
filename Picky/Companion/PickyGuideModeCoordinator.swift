@@ -40,8 +40,10 @@ final class PickyGuideModeCoordinator {
         session.onEnded = { [weak self] reason in self?.ended(reason) }
     }
 
-    /// The user request behind the newest main turn; a guide that starts now serves it.
+    /// The user request behind the newest main turn; a guide that starts now serves it. A turn the app
+    /// raised itself (a guide step's follow-up, which carries a `displayTranscript`) is not a request.
     func noteMainContext(_ context: PickyContextPacket) {
+        guard context.displayTranscript == nil else { return }
         latestTranscript = context.transcript
     }
 

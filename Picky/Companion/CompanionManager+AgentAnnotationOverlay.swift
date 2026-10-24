@@ -286,6 +286,12 @@ extension CompanionManager {
         "\(request.contextId ?? "none"):\(request.contextGeneration ?? -1):\(request.screenId ?? "default")"
     }
 
+    /// The display a guide step was clicked on: the cursor screen of the latest overlay context.
+    func guideSettleScreenshot() -> PickyScreenshotContext? {
+        latestOverlayScreenshotsByID.values.first(where: { $0.isCursorScreen == true })
+            ?? latestOverlayScreenshotsByID.values.first
+    }
+
     func overlayScreenshot(for request: PickyAnnotationOverlayRequest) -> PickyScreenshotContext? {
         guard request.contextId == latestOverlayContextID else { return nil }
         if let screenID = request.screenId, let screenshot = latestOverlayScreenshotsByID[screenID] {

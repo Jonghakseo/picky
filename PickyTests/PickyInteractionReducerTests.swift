@@ -971,6 +971,30 @@ struct PickyInteractionReducerTests {
         #expect(projection.isWaitingForCursorResponse == true)
     }
 
+    @Test func guideFollowUpReplyIsSpokenWhileAnUnownedTypedReplyIsNot() {
+        // A guide step's follow-up is captured by the app with source "text", so agentd tags the
+        // reply `.text`. Without its own owner it read as a silent typed reply and the final
+        // "you're done" answer went unnoticed. The `.guide` owner gives it cursor bubble + speech.
+        let inputID = UUID()
+        let packet = context(id: "context-guide-1", source: "text", transcript: "Guided step 2 done")
+        let captured = reduce(
+            PickyInteractionState(),
+            .guideContextCaptured(inputID: inputID, text: "Guided step 2 done", context: packet),
+            id: timerA,
+            correlation: .init(inputID: inputID, contextID: packet.id, source: .system)
+        )
+        #expect(captured.state.contextOwnership["context-guide-1"] == .guide)
+        #expect(PickyInteractionProjection(state: captured.state).isWaitingForCursorResponse == true)
+
+        let guideReply = reduce(captured.state, .quickReply(contextID: "context-guide-1", text: "All set.", originSource: .text, replyKind: .main, sessionID: nil, inputID: nil), id: timerB)
+        let guideSpeech = guideReply.effects.filter { if case .speak = $0 { return true } else { return false } }
+        #expect(!guideSpeech.isEmpty, "the guide's last answer must be spoken")
+
+        let unownedReply = reduce(PickyInteractionState(), .quickReply(contextID: "context-unowned", text: "All set.", originSource: .text, replyKind: .main, sessionID: nil, inputID: nil), id: timerB)
+        let unownedSpeech = unownedReply.effects.filter { if case .speak = $0 { return true } else { return false } }
+        #expect(unownedSpeech.isEmpty)
+    }
+
     // MARK: - PTT/voice + CLI race scenarios (Q1: voice priority)
 
     @Test func externalContextCapturedWhileVoiceListeningPreservesVoicePhase() {

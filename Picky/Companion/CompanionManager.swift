@@ -2079,6 +2079,17 @@ final class CompanionManager: ObservableObject {
         )
     }
 
+    /// Registers a guide-mode step follow-up with the interaction state machine before it is sent,
+    /// so the cursor shows the loading state and the reply uses the cursor bubble and speech.
+    func noteGuideFollowUpSubmission(text: String, context: PickyContextPacket) {
+        beginMainTurnGeneration()
+        let inputID = UUID()
+        interactionCoordinator.accept(
+            .guideContextCaptured(inputID: inputID, text: text, context: context),
+            correlation: PickyInteractionCorrelation(inputID: inputID, contextID: context.id, source: .system)
+        )
+    }
+
     func handleAgentSubmissionAccepted(receipt: PickyAgentSubmissionReceipt, source: String, contextID: String? = nil) {
         PickyAnalytics.trackAgentSubmissionAccepted(sessionID: receipt.sessionID)
         print("🧠 Picky local agent submission accepted: \(receipt.sessionID)")

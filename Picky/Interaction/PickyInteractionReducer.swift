@@ -136,7 +136,9 @@ struct PickyInteractionReducing {
         case .voiceContextCaptured(let inputID, let transcript, let context, let targetSessionID):
             applyVoiceContextCaptured(inputID: inputID, transcript: transcript, context: context, targetSessionID: targetSessionID)
         case .externalContextCaptured(let inputID, let text, let context):
-            applyExternalContextCaptured(inputID: inputID, text: text, context: context)
+            applyExternalContextCaptured(inputID: inputID, text: text, context: context, owner: .cli)
+        case .guideContextCaptured(let inputID, let text, let context):
+            applyExternalContextCaptured(inputID: inputID, text: text, context: context, owner: .guide)
         case .remoteContextCaptured(let context):
             // The phone owns the reply: no cursor, overlay, or speech here.
             state.contextOwnership[context.id] = .remote
@@ -430,12 +432,19 @@ struct PickyInteractionReducing {
 
     // MARK: - External (CLI) input
 
-    private mutating func applyExternalContextCaptured(inputID: UUID, text: String, context: PickyContextPacket) {
+    /// A submission the app did not receive as typed or spoken input: the picky CLI (`.cli`) or a
+    /// guide-mode step follow-up (`.guide`). Both use the cursor bubble and speech.
+    private mutating func applyExternalContextCaptured(
+        inputID: UUID,
+        text: String,
+        context: PickyContextPacket,
+        owner: PickyContextOwner
+    ) {
         clearAgentAnnotationsForUserInput()
         // Always register the cursor owner so the eventual quickReply matches the
-        // .cli presentation policy (bubble + TTS when idle).
-        state.contextOwnership[context.id] = .cli
-        effects.append(.recordContextOwnership(inputID: inputID, contextID: context.id, owner: .cli))
+        // cursor presentation policy (bubble + TTS when idle).
+        state.contextOwnership[context.id] = owner
+        effects.append(.recordContextOwnership(inputID: inputID, contextID: context.id, owner: owner))
 
         // Policy:
         //  - voice in progress (PTT held / finalizing / submitting) -> user input is

@@ -186,6 +186,10 @@ enum PickyInteractionEvent: Equatable, Codable {
     /// contextID so the cursor loading state is visible until the matching quickReply
     /// arrives. inputID is synthesized at capture time (CLI does not own one).
     case externalContextCaptured(inputID: UUID, text: String, context: PickyContextPacket)
+    /// A guide-mode step follow-up captured by the app (docs/device-control-design.md 8.1).
+    /// Same flow as `externalContextCaptured`, with the `.guide` owner, so the reply shows in
+    /// the cursor bubble and is spoken instead of passing as a silent typed reply.
+    case guideContextCaptured(inputID: UUID, text: String, context: PickyContextPacket)
     /// Main-agent submission from a paired phone. It only registers the
     /// `.remote` owner for the captured contextID; the Mac's cursor, overlay,
     /// and speech lifecycle are deliberately left untouched because the reply
@@ -245,7 +249,7 @@ enum PickyInteractionEvent: Equatable, Codable {
         case appStarted, permissionsChanged, cursorPreferenceChanged
         case voicePressed, voiceStartFailed, voiceReleased, transcriptFinal, transcriptFailed
         case textSubmitted, textContextCaptured, textSubmissionAccepted, textSubmissionFailed, pickleInputSubmitted
-        case voiceContextCaptured, externalContextCaptured, remoteContextCaptured, agentSubmissionAccepted, quickReply, narrationChunk
+        case voiceContextCaptured, externalContextCaptured, guideContextCaptured, remoteContextCaptured, agentSubmissionAccepted, quickReply, narrationChunk
         case visualNarrationSegmentPrepared, visualNarrationSegmentSentence, visualNarrationSegmentCommitted
         case streamedQuickReplyFinal, passiveAgentSummary, pickleCompleted, mainTurnSettled, mainAgentSessionReset, sessionTerminated
         case pointerRequested, pointerCancelled, pointerAnimationParked, pointerAnimationFinished
@@ -317,6 +321,13 @@ enum PickyInteractionEvent: Equatable, Codable {
         case .externalContextCaptured:
             let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
             self = .externalContextCaptured(
+                inputID: try payload.decode(UUID.self, forKey: .inputID),
+                text: try payload.decode(String.self, forKey: .text),
+                context: try payload.decode(PickyContextPacket.self, forKey: .context)
+            )
+        case .guideContextCaptured:
+            let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
+            self = .guideContextCaptured(
                 inputID: try payload.decode(UUID.self, forKey: .inputID),
                 text: try payload.decode(String.self, forKey: .text),
                 context: try payload.decode(PickyContextPacket.self, forKey: .context)
@@ -513,6 +524,9 @@ enum PickyInteractionEvent: Equatable, Codable {
             try payload.encode(inputID, forKey: .inputID); try payload.encode(transcript, forKey: .transcript); try payload.encode(context, forKey: .context); try payload.encodeIfPresent(targetSessionID, forKey: .targetSessionID)
         case .externalContextCaptured(let inputID, let text, let context):
             var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .externalContextCaptured)
+            try payload.encode(inputID, forKey: .inputID); try payload.encode(text, forKey: .text); try payload.encode(context, forKey: .context)
+        case .guideContextCaptured(let inputID, let text, let context):
+            var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .guideContextCaptured)
             try payload.encode(inputID, forKey: .inputID); try payload.encode(text, forKey: .text); try payload.encode(context, forKey: .context)
         case .remoteContextCaptured(let context):
             var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .remoteContextCaptured)

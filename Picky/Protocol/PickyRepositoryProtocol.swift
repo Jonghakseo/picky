@@ -16,6 +16,10 @@
 //  (`PickyRepositoryFacts`), and its folder is that probe's `root`: the Host starts no git to find the
 //  repository again.
 //
+//  `runRepositoryRemote` runs `git push` or `git pull` in a folder (step 3a-4) and is answered by one
+//  `repositoryRemoteResult` (git's exit code and output). Nothing the client does cancels it; only the Host's
+//  shutdown ends it.
+//
 //  Fixtures: contracts/repository-protocol/*.json.
 //
 
@@ -172,6 +176,13 @@ extension PickyCommandEnvelope {
         command.commandId = commandId
         return command
     }
+
+    /// `git push` or `git pull` in `cwd`, answered by one `repositoryRemoteResult`. Nothing cancels it but the Host's shutdown.
+    static func runRepositoryRemote(cwd: String, action: PickyRepositoryRemoteAction, id: String = "cmd-\(UUID().uuidString)") -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .runRepositoryRemote, cwd: cwd)
+        command.action = action.wire
+        return command
+    }
 }
 
 // MARK: - Result parts
@@ -185,6 +196,21 @@ nonisolated struct PickyRepositoryResultEvent: Decodable, Equatable, Sendable {
     let body: String
     /// On the final part: the sha256, in hex, of the whole document text.
     let fingerprint: String?
+}
+
+/// The end of a `runRepositoryRemote`, sent only to the client that asked. It is not one of the query parts: a push or pull has no document.
+nonisolated struct PickyRepositoryRemoteResultEvent: Decodable, Equatable, Sendable {
+    let commandId: String
+    /// git's own exit status when git ran; -1 when git could not start, ran out of its 300 seconds, or was ended.
+    let exitCode: Int
+    /// git's stderr then stdout, trimmed. It can hold remote URLs: show or log it only deliberately.
+    let output: String
+}
+
+nonisolated enum PickyRepositoryRemoteAction: Hashable, Sendable {
+    case push, pull
+
+    var wire: PickyCommandAction { self == .push ? .push : .pull }
 }
 
 /// The codes of an `error` event that answers a repository command.

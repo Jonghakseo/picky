@@ -673,6 +673,9 @@ private extension PickyEventEnvelope {
         case .repositoryResult(let part):
             // The body is a slice of a git document (file text, diffs); the log keeps its size only.
             return "type=repositoryResult id=\(id) command=\(part.commandId) part=\(part.part) final=\(part.final ? 1 : 0) bytes=\(part.body.utf8.count)"
+        case .repositoryRemoteResult(let result):
+            // git's output can hold remote URLs; the log keeps its size only.
+            return "type=repositoryRemoteResult id=\(id) command=\(result.commandId) exit=\(result.exitCode) bytes=\(result.output.utf8.count)"
         case .sessionProjectionRemoved(let sessionId):
             return "type=sessionProjectionRemoved id=\(id) session=\(sessionId)"
         case .debugAppRequested(let request):

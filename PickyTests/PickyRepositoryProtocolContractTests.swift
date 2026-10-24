@@ -26,10 +26,12 @@ private let commandFixtures = [
     "query-probe.command.json",
     "query-summary.command.json",
     "query-working-tree-summary.command.json",
+    "run-repository-remote.command.json",
 ]
 private let eventFixtures = [
     "repository-result-final.event.json",
     "repository-result-fingerprint-only.event.json",
+    "repository-remote-result.event.json",
     "repository-result-part.event.json",
 ]
 
@@ -73,6 +75,7 @@ struct PickyRepositoryProtocolContractTests {
             "query-file.command.json": query("repo-cmd-012", .file(path: "src/main.swift", commit: nil, repository: git)),
             "query-fingerprint-only.command.json": query("repo-cmd-013", .workingTreeSummary(repository: git), fingerprintOnly: true),
             "cancel-repository-query.command.json": .cancelRepositoryQuery(commandId: "repo-cmd-003", id: "repo-cmd-100"),
+            "run-repository-remote.command.json": .runRepositoryRemote(cwd: Self.folder, action: .push, id: "repo-cmd-200"),
         ]
     }
 
@@ -127,6 +130,17 @@ struct PickyRepositoryProtocolContractTests {
         #expect(only.final)
         #expect(only.body.isEmpty)
         #expect(only.fingerprint == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    }
+
+    @Test func theRemoteResultCarriesGitsExitCodeAndOutput() throws {
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: fixtureData("repository-remote-result.event.json"))
+        guard case .repositoryRemoteResult(let result) = envelope.event else {
+            Issue.record("not a repositoryRemoteResult")
+            return
+        }
+        #expect(result.commandId == "repo-cmd-200")
+        #expect(result.exitCode == 0)
+        #expect(result.output == "To example.com:team/work.git\n   4b825dc..e3b0c44  main -> main")
     }
 
     @Test func aFailureOfTheQuestionIsInsideTheDocument() throws {

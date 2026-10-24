@@ -249,6 +249,8 @@ enum PickyCommandAction: String, Codable, Equatable {
     /// `debugApp` command fixture decodes on both ends. App-side handling uses
     /// `PickyDebugAppAction` from the forwarded `debugAppRequested` event.
     case snapshot, text, pttPress, pttRelease
+    /// `runRepositoryRemote` (PickyRepositoryProtocol.swift): `git push` or `git pull` in the command's folder.
+    case push, pull
 }
 
 extension PickyCommandEnvelope {

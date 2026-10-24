@@ -2,7 +2,8 @@
 //  CompanionPanelSettingsView.swift
 //  Picky
 //
-//  Settings controls shared by the companion panel and Hub.
+//  Hub settings cards that own private drafts and autosave status. Hub
+//  mounts one route per place it shows, so each route owns only its drafts.
 //
 
 import AppKit
@@ -10,18 +11,12 @@ import Combine
 import SwiftUI
 
 struct CompanionPanelSettingsView: View {
-    @Environment(\.pickyHubTypographyEnabled) private var usesHubTypography
     @ObservedObject var viewModel: PickySettingsViewModel
     let companionManager: CompanionManager
     @ObservedObject var mainConversation: PickyMainAgentConversationStore
-    /// Archive membership and commands are deliberately narrow so Settings
-    /// observes the registry list rather than the global session façade.
-    let archiveMembership: any PickySessionArchiveMembership
-    let archiveCommands: any PickySessionArchiveCommands
     /// Hub owns page and group headings, so embedded routes keep only their
     /// controls and save/error affordances instead of nesting panel navigation.
     let presentation: CompanionPanelSettingsPresentation
-    let loginItemController: PickyLoginItemController?
     @State private var mainAgentCwdDraft: String = ""
     @State private var piBinaryPathDraft: String = ""
     @State private var piCodingAgentDirDraft: String = ""
@@ -58,28 +53,18 @@ struct CompanionPanelSettingsView: View {
     /// Monotonically identifies user edits made after a voice save was
     /// admitted. Its completion must not overwrite those newer private drafts.
     @State private var voiceDraftRevision = 0
-    /// Whether the archived-Pickle list at the bottom of the Pickle page is
-    /// expanded. Lives as @State so re-opening the panel collapses it again —
-    /// archive management is an occasional task, not a persistent setting.
-    @State private var isArchivedSessionsExpanded: Bool = false
     @Binding var route: CompanionPanelSettingsRoute
 
     init(
         viewModel: PickySettingsViewModel,
         companionManager: CompanionManager,
         mainConversation: PickyMainAgentConversationStore,
-        archiveMembership: any PickySessionArchiveMembership,
-        archiveCommands: any PickySessionArchiveCommands,
         route: Binding<CompanionPanelSettingsRoute>,
-        presentation: CompanionPanelSettingsPresentation = .navigation,
-        loginItemController: PickyLoginItemController? = nil
+        presentation: CompanionPanelSettingsPresentation = .embedded
     ) {
-        self.loginItemController = loginItemController
         self.viewModel = viewModel
         self.companionManager = companionManager
         self.mainConversation = mainConversation
-        self.archiveMembership = archiveMembership
-        self.archiveCommands = archiveCommands
         self.presentation = presentation
         _route = route
         _oauthLoginController = StateObject(
@@ -91,24 +76,26 @@ struct CompanionPanelSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if presentation.showsNavigationChrome {
-                navHeader
-            }
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             content
 
             if route != .index, let error = viewModel.validationError {
                 Text(error)
-                    .font(PickyHUDTypography.supporting)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
-                    .padding(.top, 12)
+            }
+
+            // Text and credential drafts keep a local Save action.
+            if let section = route.section, saveStatuses[section] != .idle {
+                HStack {
+                    Spacer(minLength: 0)
+                    statusIndicator(for: section)
+                }
             }
         }
-        .animation(.easeOut(duration: 0.16), value: route)
         .onAppear { initializeOwnedState(for: route) }
-        // Standalone panel navigation reuses the view; initialize the new route's drafts.
         .onChange(of: route) { _, newRoute in initializeOwnedState(for: newRoute) }
         .onChange(of: viewModel.settings.notifications) { _, _ in
             guard owns(.notifications) else { return }
@@ -133,14 +120,9 @@ struct CompanionPanelSettingsView: View {
         }
     }
 
-    /// Hub cards use a different surface palette than the standalone panel.
-    /// Explanations are reading content, not disabled metadata.
     // design-token-exception: 320pt popup measure accommodates model/provider names without spanning a Hub card
-    private var embeddedMenuMaximumWidth: CGFloat { presentation.showsNavigationChrome ? .infinity : 320 }
-
-    private var supportingTextColor: Color {
-        presentation.showsNavigationChrome ? DS.Colors.textTertiary : PickyHubTheme.Colors.textSecondary
-    }
+    private var embeddedMenuMaximumWidth: CGFloat { PickyHubTheme.Control.maximumFieldWidth }
+    private var supportingTextColor: Color { PickyHubTheme.Colors.textSecondary }
 
     private func owns(_ observedSetting: CompanionPanelSettingsObservedSetting) -> Bool {
         CompanionPanelSettingsOwnership.owns(
@@ -155,6 +137,7 @@ struct CompanionPanelSettingsView: View {
             switch owner {
             case .mainAgent:
                 mainAgentCwdDraft = viewModel.settings.mainAgentCwd
+            case .piRuntime:
                 piBinaryPathDraft = viewModel.settings.piBinaryPath
                 piCodingAgentDirDraft = viewModel.settings.piCodingAgentDir
             case .oauth:
@@ -170,369 +153,103 @@ struct CompanionPanelSettingsView: View {
     @ViewBuilder
     private var content: some View {
         switch route {
-        case .index: indexView
-        case .general: generalSection
-        case .oauth: oauthSection
-        case .mainAgent: mainAgentSection
-        case .pickle: pickleSection
-        case .overlayAndNotifications: overlayAndNotificationsSection
-        case .voice: voiceSection
-        case .shortcuts: shortcutsSection
-        case .builtinTools: builtinToolsSection
+        case .index, .general: EmptyView()
+        case .oauth: oauthCard
+        case .mainAgent: mainAgentContent(.agent)
+        case .screenCapture: mainAgentContent(.screenCapture)
+        case .dispatch: mainAgentContent(.dispatch)
+        case .piRuntime: mainAgentContent(.runtime)
+        case .pickle: pickleFolderRow
+        case .overlayAndNotifications: overlayCards
+        case .voice: voiceCards
+        case .shortcuts: shortcutsCard
+        case .builtinTools: builtinToolRows
         }
     }
 
-    @ViewBuilder
-    private var navHeader: some View {
-        if route != .index {
-            HStack(spacing: 8) {
-                Button(action: { route = .index }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(PickyHUDTypography.statusSemibold)
-                        Text(L10n.t("tab.settings"))
-                            .font(PickyHUDTypography.labelMedium)
-                    }
-                    .foregroundColor(supportingTextColor)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverAffordance()
+    // MARK: - Pickle
 
-                Spacer(minLength: 6)
-            }
-            .padding(.bottom, 8)
-        }
-    }
-
-    private var indexView: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            ForEach(companionPanelSettingsGroups) { group in
-                indexGroupHeader(group)
-                ForEach(Array(group.routes.enumerated()), id: \.element) { rowIndex, item in
-                    indexRow(for: item)
-                    if rowIndex < group.routes.count - 1 {
-                        Divider()
-                            .background(DS.Colors.borderSubtle.opacity(0.3))
-                    }
-                }
-            }
-        }
-    }
-
-    private func indexGroupHeader(_ group: CompanionPanelSettingsGroup) -> some View {
-        Text(group.titleKey)
-            .font(PickyHUDTypography.minimumSemibold)
-            .foregroundColor(supportingTextColor)
-            .textCase(.uppercase)
-            .tracking(0.6)
-            .padding(.top, 12)
-            .padding(.bottom, 2)
-            .padding(.leading, 2)
-    }
-
-    /// Single tappable row on the Settings index. Subtitle prefers the live
-    /// summary built from the current settings (so the user can recognise the
-    /// state without drilling in) and falls back to the route's static blurb
-    /// when no summary is meaningful.
-    private func indexRow(for item: CompanionPanelSettingsRoute) -> some View {
-        Button(action: { route = item }) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                    Text(item.title)
-                        .font(PickyHUDTypography.bodyCompactSemibold)
-                        .foregroundColor(DS.Colors.textPrimary)
-                    if let subtitle = indexSubtitle(for: item) {
-                        Text(subtitle)
-                            .font(PickyHUDTypography.supporting)
-                            .foregroundColor(supportingTextColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 8)
-                if let section = item.section {
-                    statusIndicator(for: section)
-                }
-                Image(systemName: "chevron.right")
-                    .font(PickyHUDTypography.minimumSemibold)
-                    .foregroundColor(supportingTextColor)
-            }
-            .padding(.vertical, 9)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverAffordance()
-    }
-
-    /// Resolves the subtitle text shown under each index row. Live summaries
-    /// win over the static description so the index always reflects the
-    /// user's current configuration.
-    private func indexSubtitle(for route: CompanionPanelSettingsRoute) -> String? {
-        if let summary = indexSummary(for: route), !summary.isEmpty {
-            return summary
-        }
-        return route.subtitle
-    }
-
-    /// Short value-summary for each route, built from the live view-model so
-    /// the index doubles as a status overview. Returns `nil` for routes where
-    /// no compact summary exists; the caller then falls back to the static
-    /// subtitle.
-    private func indexSummary(for route: CompanionPanelSettingsRoute) -> String? {
-        let settings = viewModel.settings
-        switch route {
-        case .index:
-            return nil
-        case .general:
-            return L10n.t(settings.appLanguage.displayKey)
-        case .oauth:
-            return oauthLoginController.indexSummary
-        case .shortcuts:
-            let ptt = settings.pushToTalkShortcut.summaryString
-            let qi = settings.quickInputShortcut.summaryString
-            let focus = settings.focusPickleShortcut.summaryString
-            return L10n.t("settings.summary.shortcuts", ptt, qi, focus)
-        case .mainAgent:
-            return indexModelLabel(settings.mainAgentModelPattern)
-        case .pickle:
-            return indexModelLabel(settings.pickleAgentModelPattern)
-        case .builtinTools:
-            let total = PickyBuiltinTool.allCases.count
-            let enabled = total - settings.disabledBuiltinTools.count
-            return L10n.t("settings.summary.tools", enabled, total)
-        case .voice:
-            let stt = settings.sttProvider.displayName(for: .transcription)
-            let tts: String = settings.ttsEnabled
-                ? settings.ttsProvider.displayName(for: .speechPlayback)
-                : L10n.t("settings.summary.off")
-            return L10n.t("settings.summary.voice", stt, tts)
-        case .overlayAndNotifications:
-            let cursor = settings.cursor.showPiCursor
-                ? L10n.t("settings.summary.cursorOn")
-                : L10n.t("settings.summary.cursorOff")
-            let n = settings.notifications
-            let alertsOn = [
-                n.notifyMainOnCompletionForNewPickles,
-                n.notifyMacOSOnCompletionForNewPickles,
-                n.notifyOnFailed,
-                n.notifyOnWaitingForInput,
-            ].filter { $0 }.count
-            return L10n.t("settings.summary.overlayAndNotifications", cursor, alertsOn, 4)
-        }
-    }
-
-    private func indexModelLabel(_ pattern: String) -> String {
-        let trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? L10n.t("settings.summary.auto") : trimmed
-    }
-
-    private var pickleSection: some View {
-        sectionHeader(
-            section: .pickle,
-            title: L10n.t("settings.section.pickle.title"),
-            subtitle: L10n.t("settings.section.pickle.subtitle")
+    /// Hub places this row in one card with the pinned and recent folders.
+    private var pickleFolderRow: some View {
+        PickyHubSettingsRow(
+            title: "settings.field.defaultCwd",
+            detail: "settings.field.defaultCwd.detail",
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
         ) {
-            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                    fieldLabel("settings.field.defaultCwd")
-                    cwdField(
-                        placeholder: "~/",
-                        text: $pickleCwdDraft,
-                        onChange: { newValue in
-                            updateDraftStatus(for: .pickle, isDirty: newValue != viewModel.settings.defaultCwd)
-                        },
-                        onSubmit: commitPickleCwdField,
-                        onChoose: choosePickleDirectory
-                    )
-                }
-
-                Divider()
-                    .background(DS.Colors.borderSubtle.opacity(0.3))
-
-                pickleModelPicker
-
-                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                    fieldLabel("settings.field.reasoningLevel")
-                    PickyNativeMenuPicker(
-                        title: L10n.t("settings.field.reasoningLevel"),
-                        selection: $viewModel.settings.pickleAgentThinkingLevel,
-                        options: PickyPickleAgentThinkingLevel.allCases.map { .init(value: $0, title: $0.displayName) }
-                    )
-                    .frame(maxWidth: embeddedMenuMaximumWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .onChange(of: viewModel.settings.pickleAgentThinkingLevel) { _, _ in saveImmediately(for: .pickle) }
-                    Text("settings.field.reasoningLevel.pickleNote")
-                        .font(PickyHUDTypography.supporting)
-                        .foregroundColor(supportingTextColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
-                }
-
-                Divider()
-                    .background(DS.Colors.borderSubtle.opacity(0.3))
-
-                archivedPickleAutoDeleteToggle
-
-                if !archiveMembership.archivedSessionIDs.isEmpty {
-                    Divider()
-                        .background(DS.Colors.borderSubtle.opacity(0.3))
-
-                    archivedSessionsDisclosure
-                }
-            }
-        }
-    }
-
-    /// agentd reads this on its next launch, which is also when the purge runs.
-    private var archivedPickleAutoDeleteToggle: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-            toggleRow(
-                "settings.pickle.archiveAutoDelete.toggle",
-                isOn: $viewModel.settings.archivedPickleAutoDeleteEnabled,
-                divider: false
+            cwdField(
+                placeholder: "~/",
+                text: $pickleCwdDraft,
+                onChange: { newValue in
+                    updateDraftStatus(for: .pickle, isDirty: newValue != viewModel.settings.defaultCwd)
+                },
+                onSubmit: commitPickleCwdField,
+                onChoose: choosePickleDirectory
             )
-            .onChange(of: viewModel.settings.archivedPickleAutoDeleteEnabled) { _, _ in saveImmediately(for: .pickle) }
-            Text("settings.pickle.archiveAutoDelete.note")
-                .font(PickyHUDTypography.supporting)
-                .foregroundColor(supportingTextColor)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
         }
     }
 
-    /// Footer disclosure on the Pickle settings page. Collapsed by default so
-    /// the page reads as settings; the archive list only renders when the user
-    /// asks for it. Hidden entirely when there is nothing to manage so the
-    /// settings page does not carry an empty data section.
-    private var archivedSessionsDisclosure: some View {
-        DisclosureGroup(isExpanded: $isArchivedSessionsExpanded) {
-            PickyHUDArchivedSessionsListView(
-                archiveMembership: archiveMembership,
-                commands: archiveCommands,
-                showsHeader: false
-            )
-        } label: {
-            HStack(spacing: DS.Spacing.space2) {
-                Text("settings.pickle.archive.toggle")
-                    .font(PickyHUDTypography.labelSemibold)
-                    .foregroundColor(DS.Colors.textPrimary)
-                Text("\(archiveMembership.archivedSessionIDs.count)")
-                    .font(PickyHUDTypography.metaMedium)
-                    .foregroundColor(supportingTextColor)
+    // MARK: - Cursor, bubbles, alerts
+
+    private var overlayCards: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubSettingsCard("settings.overlayAndNotifications.subgroup.cursor") {
+                toggleRow(
+                    "settings.cursorBubbles.toggle.showCursor",
+                    detail: "settings.cursor.showDetail",
+                    isOn: $viewModel.settings.cursor.showPiCursor
+                )
+                toggleRow(
+                    "settings.cursorBubbles.toggle.smoothFollow",
+                    isOn: $viewModel.settings.cursor.enableFollowSpringAnimation,
+                    isEnabled: viewModel.settings.cursor.showPiCursor
+                )
+                toggleRow(
+                    "settings.cursorBubbles.toggle.idleAnimations",
+                    isOn: $viewModel.settings.cursor.enableIdleAnimations,
+                    isEnabled: viewModel.settings.cursor.showPiCursor,
+                    showsDivider: false
+                )
             }
-        }
-        .disclosureGroupStyle(PickySettingsDisclosureStyle())
-    }
 
-    /// Combined page that replaced the standalone `cursorBubblesSection` and
-    /// `notificationSection`. The three logical buckets (cursor visuals,
-    /// speech bubbles, macOS banners) stay distinguishable through small
-    /// subgroup headers — reusing the same style the Voice section uses for
-    /// STT vs TTS so the panel feels consistent.
-    private var overlayAndNotificationsSection: some View {
-        sectionHeader(
-            section: .overlayAndNotifications,
-            title: L10n.t("settings.section.overlayAndNotifications.title"),
-            subtitle: L10n.t("settings.section.overlayAndNotifications.subtitle")
-        ) {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 0) {
-                    voiceSubgroupHeader("settings.overlayAndNotifications.subgroup.cursor")
-                    toggleRow("settings.cursorBubbles.toggle.showCursor", isOn: $viewModel.settings.cursor.showPiCursor, divider: true)
+            PickyHubSettingsCard("settings.overlayAndNotifications.subgroup.bubbles") {
+                toggleRow(
+                    "settings.cursorBubbles.toggle.userSTT",
+                    isOn: $viewModel.settings.overlayBubbles.showUserSpeechRecognitionBubble
+                )
+                toggleRow(
+                    "settings.cursorBubbles.toggle.pickyReply",
+                    isOn: $viewModel.settings.overlayBubbles.showPickyResponseBubble,
+                    showsDivider: false
+                )
+            }
+
+            if presentation.includesOverlayNotificationControls {
+                PickyHubSettingsCard("settings.overlayAndNotifications.subgroup.alerts") {
                     toggleRow(
-                        "settings.cursorBubbles.toggle.smoothFollow",
-                        isOn: $viewModel.settings.cursor.enableFollowSpringAnimation,
-                        divider: true,
-                        isEnabled: viewModel.settings.cursor.showPiCursor
+                        "settings.notification.toggle.newPicklesMain",
+                        isOn: $viewModel.settings.notifications.notifyMainOnCompletionForNewPickles
                     )
                     toggleRow(
-                        "settings.cursorBubbles.toggle.idleAnimations",
-                        isOn: $viewModel.settings.cursor.enableIdleAnimations,
-                        divider: false,
-                        isEnabled: viewModel.settings.cursor.showPiCursor
+                        "settings.notification.toggle.newPicklesMacOS",
+                        detail: "settings.notification.toggle.newPickles.note",
+                        isOn: $viewModel.settings.notifications.notifyMacOSOnCompletionForNewPickles
                     )
-                    if !viewModel.settings.cursor.showPiCursor {
-                        Text("settings.cursor.disabledNote")
-                            .font(PickyHUDTypography.supporting)
-                            .foregroundColor(supportingTextColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .pickyHubSelectableText()
-                            .padding(.top, 7)
-                    }
-                }
-
-                voiceGroupDivider()
-
-                VStack(alignment: .leading, spacing: 0) {
-                    voiceSubgroupHeader("settings.overlayAndNotifications.subgroup.bubbles")
+                    toggleRow("settings.notification.toggle.onFailure", isOn: $viewModel.settings.notifications.notifyOnFailed)
                     toggleRow(
-                        "settings.cursorBubbles.toggle.userSTT",
-                        isOn: $viewModel.settings.overlayBubbles.showUserSpeechRecognitionBubble,
-                        divider: true
+                        "settings.notification.toggle.onInputRequest",
+                        isOn: $viewModel.settings.notifications.notifyOnWaitingForInput,
+                        showsDivider: false
                     )
-                    toggleRow(
-                        "settings.cursorBubbles.toggle.pickyReply",
-                        isOn: $viewModel.settings.overlayBubbles.showPickyResponseBubble,
-                        divider: false
-                    )
-                }
-
-                if presentation.includesOverlayNotificationControls {
-                    voiceGroupDivider()
-
-                    VStack(alignment: .leading, spacing: 0) {
-                        voiceSubgroupHeader("settings.overlayAndNotifications.subgroup.alerts")
-                        toggleRow(
-                            "settings.notification.toggle.newPicklesMain",
-                            isOn: $viewModel.settings.notifications.notifyMainOnCompletionForNewPickles,
-                            divider: true
-                        )
-                        VStack(alignment: .leading, spacing: 0) {
-                            toggleRow(
-                                "settings.notification.toggle.newPicklesMacOS",
-                                isOn: $viewModel.settings.notifications.notifyMacOSOnCompletionForNewPickles,
-                                divider: false
-                            )
-                            Text("settings.notification.toggle.newPickles.note")
-                                .font(PickyHUDTypography.supporting)
-                                .foregroundColor(supportingTextColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .pickyHubSelectableText()
-                                .padding(.bottom, DS.Spacing.space2)
-                            Divider()
-                                .background(DS.Colors.borderSubtle.opacity(0.3))
-                        }
-                        toggleRow("settings.notification.toggle.onFailure", isOn: $viewModel.settings.notifications.notifyOnFailed, divider: true)
-                        toggleRow("settings.notification.toggle.onInputRequest", isOn: $viewModel.settings.notifications.notifyOnWaitingForInput, divider: false)
-                    }
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private var mainAgentSection: some View {
-        if usesHubMainAgentCards {
-            mainAgentSettingsContent
-            embeddedSaveStatus(for: .mainAgent)
-        } else {
-            sectionHeader(
-                section: .mainAgent,
-                title: L10n.t("settings.section.picky.title"),
-                subtitle: L10n.t("settings.section.picky.subtitle")
-            ) {
-                mainAgentSettingsContent
-            }
-        }
-    }
+    // MARK: - Main agent
 
-    private var usesHubMainAgentCards: Bool {
-        presentation == .embedded
-    }
-
-    private var mainAgentSettingsContent: some View {
+    private func mainAgentContent(_ part: PickyMainAgentSettingsPart) -> some View {
         PickyMainAgentSettingsContent(
-            presentation: presentation,
+            part: part,
             mainAgentIdentity: companionManager.mainAgentIdentity,
             modelOptions: mainConversation.modelOptions,
             isLoadingModelOptions: mainConversation.isLoadingModelOptions,
@@ -542,19 +259,20 @@ struct CompanionPanelSettingsView: View {
             piCodingAgentDirDraft: $piCodingAgentDirDraft,
             settings: $viewModel.settings,
             onMainAgentCwdChanged: { newValue in
-                updateDraftStatus(for: .mainAgent, isDirty: isMainAgentDraftDirty(mainAgentCwd: newValue))
+                updateDraftStatus(for: .mainAgent, isDirty: newValue != viewModel.settings.mainAgentCwd)
             },
             onPiBinaryPathChanged: { newValue in
-                updateDraftStatus(for: .mainAgent, isDirty: isMainAgentDraftDirty(piBinaryPath: newValue))
+                updateDraftStatus(for: .piRuntime, isDirty: isRuntimeDraftDirty(piBinaryPath: newValue))
             },
             onPiCodingAgentDirChanged: { newValue in
-                updateDraftStatus(for: .mainAgent, isDirty: isMainAgentDraftDirty(piCodingAgentDir: newValue))
+                updateDraftStatus(for: .piRuntime, isDirty: isRuntimeDraftDirty(piCodingAgentDir: newValue))
             },
             commitMainAgentCwdField: commitMainAgentCwdField,
+            commitRuntimeFields: commitRuntimeFields,
             chooseMainAgentDirectory: chooseMainAgentDirectory,
             choosePiBinaryFile: choosePiBinaryFile,
             choosePiCodingAgentDirectory: choosePiCodingAgentDirectory,
-            save: { saveImmediately(for: .mainAgent) },
+            save: { saveImmediately(for: route.section ?? .mainAgent) },
             refreshModelOptions: { companionManager.refreshMainAgentModelOptions() },
             directoryField: { placeholder, text, onChange, onSubmit, onChoose in
                 AnyView(cwdField(
@@ -570,322 +288,111 @@ struct CompanionPanelSettingsView: View {
         }
     }
 
-    @ViewBuilder
-    private func embeddedSaveStatus(for section: CompanionPanelSettingsSection) -> some View {
-        if saveStatuses[section] != .idle {
-            HStack {
-                Spacer(minLength: 0)
-                statusIndicator(for: section)
+    // MARK: - Shortcuts
+
+    private var shortcutsCard: some View {
+        PickyHubSettingsCard("settings.section.shortcuts.title") {
+            ShortcutSettingsRow(
+                title: L10n.t("settings.shortcuts.pushToTalk.title"),
+                subtitle: L10n.t("settings.shortcuts.pushToTalk.subtitle"),
+                allowance: .pushToTalk,
+                currentSpec: viewModel.settings.pushToTalkShortcut
+            ) { newSpec in
+                saveShortcut(newSpec, role: .pushToTalk)
+            }
+
+            ShortcutSettingsRow(
+                title: L10n.t("settings.shortcuts.quickInput.title"),
+                subtitle: L10n.t("settings.shortcuts.quickInput.subtitle"),
+                allowance: .quickInput,
+                currentSpec: viewModel.settings.quickInputShortcut
+            ) { newSpec in
+                saveShortcut(newSpec, role: .quickInput)
+            }
+
+            ShortcutSettingsRow(
+                title: L10n.t("settings.shortcuts.focusPickle.title"),
+                subtitle: L10n.t("settings.shortcuts.focusPickle.subtitle"),
+                allowance: .focusPickle,
+                currentSpec: viewModel.settings.focusPickleShortcut
+            ) { newSpec in
+                saveShortcut(newSpec, role: .focusPickle)
+            }
+
+            PickyHubSettingsRow(title: "settings.shortcuts.reset.title", showsDivider: false) {
+                PickyHubButton(
+                    title: "settings.shortcuts.reset.action",
+                    role: .secondary,
+                    systemImage: "arrow.counterclockwise",
+                    action: resetShortcutsToDefaults
+                )
             }
         }
     }
 
-    private var pickleModelPicker: some View {
-        modelPicker(
-            label: "settings.field.pickleModel",
-            selection: $viewModel.settings.pickleAgentModelPattern,
-            shouldShowSavedOption: shouldShowSavedPickleModelOption,
-            savedValue: viewModel.settings.pickleAgentModelPattern,
-            onSave: { saveImmediately(for: .pickle) },
-            helpText: L10n.t("settings.field.pickleModel.helpText")
-        )
-    }
+    // MARK: - Accounts
 
-    private func modelPicker(
-        label: String,
-        selection: Binding<String>,
-        shouldShowSavedOption: Bool,
-        savedValue: String,
-        onSave: @escaping () -> Void,
-        helpText: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            HStack(spacing: DS.Spacing.space2) {
-                fieldLabel(LocalizedStringKey(label))
-                if mainConversation.isLoadingModelOptions {
-                    ProgressView()
-                        .controlSize(.small)
-                        .scaleEffect(0.65)
-                }
+    private var oauthCard: some View {
+        PickyHubSettingsCard("settings.oauth.title", summary: "settings.oauth.body") {
+            ForEach(PickyPiOAuthLoginProvider.allCases) { provider in
+                oauthProviderRow(provider)
             }
-            PickyNativeMenuPicker(
-                title: L10n.t(label),
-                selection: selection,
-                options: [PickyNativeMenuOption(value: "", title: L10n.t("settings.field.modelOption.automatic"))]
-                    + (shouldShowSavedOption ? [.init(value: savedValue, title: L10n.t("settings.field.modelOption.saved", savedValue))] : [])
-                    + mainConversation.modelOptions.map { .init(value: $0.pattern, title: $0.displayName) }
-            )
-            .frame(maxWidth: embeddedMenuMaximumWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onChange(of: selection.wrappedValue) { _, _ in onSave() }
-            .task { companionManager.refreshMainAgentModelOptions() }
 
-            Text(helpText)
-                .font(PickyHUDTypography.supporting)
-                .foregroundColor(supportingTextColor)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-        }
-    }
-
-    private var shouldShowSavedPickleModelOption: Bool {
-        let saved = viewModel.settings.pickleAgentModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !saved.isEmpty else { return false }
-        return !mainConversation.modelOptions.contains { $0.pattern == saved }
-    }
-
-    private var shortcutsSection: some View {
-        sectionHeader(
-            section: .shortcuts,
-            title: L10n.t("settings.section.shortcuts.title"),
-            subtitle: L10n.t("settings.section.shortcuts.subtitle")
-        ) {
-            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                ShortcutSettingsRow(
-                    title: L10n.t("settings.shortcuts.pushToTalk.title"),
-                    subtitle: L10n.t("settings.shortcuts.pushToTalk.subtitle"),
-                    allowance: .pushToTalk,
-                    currentSpec: viewModel.settings.pushToTalkShortcut
-                ) { newSpec in
-                    saveShortcut(newSpec, role: .pushToTalk)
-                }
-
-                ShortcutSettingsRow(
-                    title: L10n.t("settings.shortcuts.quickInput.title"),
-                    subtitle: L10n.t("settings.shortcuts.quickInput.subtitle"),
-                    allowance: .quickInput,
-                    currentSpec: viewModel.settings.quickInputShortcut
-                ) { newSpec in
-                    saveShortcut(newSpec, role: .quickInput)
-                }
-
-                ShortcutSettingsRow(
-                    title: L10n.t("settings.shortcuts.focusPickle.title"),
-                    subtitle: L10n.t("settings.shortcuts.focusPickle.subtitle"),
-                    allowance: .focusPickle,
-                    currentSpec: viewModel.settings.focusPickleShortcut
-                ) { newSpec in
-                    saveShortcut(newSpec, role: .focusPickle)
-                }
-
-                Button(action: resetShortcutsToDefaults) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(PickyHUDTypography.minimumSemibold)
-                        Text("common.resetDefaults")
-                            .font(PickyHUDTypography.statusSemibold)
-                    }
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, DS.Spacing.space2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                            .fill(DS.Colors.surface1.opacity(0.55))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                                    .stroke(DS.Colors.borderSubtle.opacity(0.4), lineWidth: 0.5)
-                            )
-                    )
-                }
-                .buttonStyle(.plain)
-                .hoverAffordance()
-            }
-        }
-    }
-
-    private var generalSection: some View {
-        sectionHeader(
-            section: .general,
-            title: L10n.t("settings.general.title"),
-            subtitle: L10n.t("settings.general.subtitle.section")
-        ) {
-            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                    fieldLabel("settings.general.language.label")
-                    PickyNativeMenuPicker(
-                        title: L10n.t("settings.general.language.label"),
-                        selection: $viewModel.settings.appLanguage,
-                        options: PickyLanguage.allCases.map {
-                            .init(value: $0, title: L10n.t($0.displayKey))
-                        }
-                    )
-                    .fixedSize(horizontal: !presentation.showsNavigationChrome, vertical: false)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .onChange(of: viewModel.settings.appLanguage) { _, newValue in
-                        // Two effects: persist via saveImmediately (the
-                        // settings observer in PickyApp will pick the change
-                        // up and call LocaleManager.apply too), and apply
-                        // locally so the picker label itself retranslates
-                        // without waiting for the disk round-trip.
-                        LocaleManager.shared.apply(newValue)
-                        saveImmediately(for: .general)
-                    }
-
-                    Text("settings.general.language.note")
-                        .font(PickyHUDTypography.supporting)
-                        .foregroundColor(supportingTextColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
-                }
-
-                if let loginItemController {
-                    PickyLoginItemSettingRow(controller: loginItemController, noteColor: supportingTextColor)
-                }
-
-                if presentation.includesShellCommandControl {
-                    pickyShellCommandSubsection
-                }
-            }
-        }
-    }
-
-    private var oauthSection: some View {
-        sectionHeader(
-            section: .oauth,
-            title: L10n.t("settings.oauth.title"),
-            subtitle: L10n.t("settings.oauth.subtitle.section")
-        ) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("settings.oauth.body")
-                    .font(PickyHUDTypography.supportingMedium)
-                    .foregroundColor(supportingTextColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
-
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(PickyPiOAuthLoginProvider.allCases) { provider in
-                        oauthProviderRow(provider)
-                    }
-                }
-
-                Button(action: { oauthLoginController.refreshAll() }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(PickyHUDTypography.minimumSemibold)
-                        Text("settings.oauth.refresh")
-                            .font(PickyHUDTypography.statusSemibold)
-                    }
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .padding(.horizontal, DS.Spacing.space3)
-                    .padding(.vertical, DS.Spacing.space2)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                            .fill(DS.Colors.surface1.opacity(0.45))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                                    .stroke(DS.Colors.borderSubtle.opacity(0.4), lineWidth: 0.5)
-                            )
-                    )
-                }
-                .buttonStyle(.plain)
-                .hoverAffordance()
-
+            HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
                 Text("settings.oauth.fallback")
-                    .font(PickyHUDTypography.supporting)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(supportingTextColor)
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                PickyHubButton(
+                    title: "settings.oauth.refresh",
+                    role: .secondary,
+                    systemImage: "arrow.clockwise",
+                    action: { oauthLoginController.refreshAll() }
+                )
             }
+            .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
         }
     }
 
     private func oauthProviderRow(_ provider: PickyPiOAuthLoginProvider) -> some View {
-        PickySettingsOAuthProviderRow(
-            controller: oauthLoginController,
-            provider: provider,
-            supportingTextColor: supportingTextColor
-        )
-        .padding(10)
-        .alert(
-            L10n.t("settings.oauth.disconnect.confirmation.title"),
-            isPresented: Binding(
-                get: { oauthLoginController.pendingSignOutProvider == provider },
-                set: { isPresented in
-                    if !isPresented { oauthLoginController.cancelSignOutConfirmation() }
-                }
-            )
-        ) {
-            Button("settings.oauth.cancel", role: .cancel) {
-                oauthLoginController.cancelSignOutConfirmation()
-            }
-            Button("settings.oauth.disconnect", role: .destructive) {
-                oauthLoginController.confirmSignOut(provider: provider)
-            }
-        } message: {
-            Text("settings.oauth.disconnect.confirmation.message")
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(DS.Colors.surface1.opacity(0.55))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.45), lineWidth: 0.5)
-                )
-        )
-    }
-
-    /// Settings entry that lets the user install or uninstall the `picky`
-    /// shell command. Lives in General because Picky is an LSUIElement app
-    /// whose panels never activate the macOS top menu bar, so a normal
-    /// "Install Shell Command…" menu item would never be visible.
-    private var pickyShellCommandSubsection: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            fieldLabel("settings.general.shellCommand.label")
-
-            Button(action: {
-                ShellCommandMenuController.shared.showInstallerAlert()
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "terminal")
-                        .font(PickyHUDTypography.minimumSemibold)
-                    Text("settings.general.shellCommand.button")
-                        .font(PickyHUDTypography.statusSemibold)
-                }
-                .foregroundColor(DS.Colors.textSecondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, DS.Spacing.space2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .fill(DS.Colors.surface1.opacity(0.55))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                                .stroke(DS.Colors.borderSubtle.opacity(0.4), lineWidth: 0.5)
-                        )
-                )
-            }
-            .buttonStyle(.plain)
-            .hoverAffordance()
-
-            Text("settings.general.shellCommand.note")
-                .font(PickyHUDTypography.supporting)
-                .foregroundColor(supportingTextColor)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-        }
-    }
-
-    private var builtinToolsSection: some View {
-        sectionHeader(section: .builtinTools, title: L10n.t("settings.section.builtinTools.title"), subtitle: L10n.t("settings.section.builtinTools.subtitle")) {
-            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                Text("settings.section.builtinTools.note")
-                    .font(PickyHUDTypography.supportingMedium)
-                    .foregroundColor(supportingTextColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
-
-                VStack(spacing: 0) {
-                    let tools = PickyBuiltinTool.allCases
-                    ForEach(Array(tools.enumerated()), id: \.element) { index, tool in
-                        builtinToolRow(tool: tool, divider: index != tools.count - 1)
+        PickySettingsOAuthProviderRow(controller: oauthLoginController, provider: provider)
+            .alert(
+                L10n.t("settings.oauth.disconnect.confirmation.title"),
+                isPresented: Binding(
+                    get: { oauthLoginController.pendingSignOutProvider == provider },
+                    set: { isPresented in
+                        if !isPresented { oauthLoginController.cancelSignOutConfirmation() }
                     }
+                )
+            ) {
+                Button("settings.oauth.cancel", role: .cancel) {
+                    oauthLoginController.cancelSignOutConfirmation()
                 }
+                Button("settings.oauth.disconnect", role: .destructive) {
+                    oauthLoginController.confirmSignOut(provider: provider)
+                }
+            } message: {
+                Text("settings.oauth.disconnect.confirmation.message")
+            }
+    }
+
+    // MARK: - Built-in tools
+
+    /// Hub shows these rows inside the Pi runtime card's tools disclosure.
+    private var builtinToolRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PickyHubSettingsCardNote(text: "settings.section.builtinTools.note")
+            let tools = PickyBuiltinTool.allCases
+            ForEach(Array(tools.enumerated()), id: \.element) { index, tool in
+                builtinToolRow(tool: tool, showsDivider: index != tools.count - 1)
             }
         }
     }
 
-    private func builtinToolRow(tool: PickyBuiltinTool, divider: Bool) -> some View {
+    private func builtinToolRow(tool: PickyBuiltinTool, showsDivider: Bool) -> some View {
         let binding = Binding<Bool>(
             get: { !viewModel.settings.disabledBuiltinTools.contains(tool) },
             set: { enabled in
@@ -896,334 +403,273 @@ struct CompanionPanelSettingsView: View {
                 }
             }
         )
-        return VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                    Text(L10n.t(tool.displayNameKey))
-                        .font(PickyHUDTypography.labelSemibold)
-                        .foregroundColor(DS.Colors.textPrimary)
-                    Text(L10n.t(tool.descriptionKey))
-                        .font(PickyHUDTypography.supporting)
-                        .foregroundColor(supportingTextColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
-                    Text(verbatim: tool.rawValue)
-                        .font(PickyHUDTypography.supportingMonospaced)
-                        .foregroundColor(DS.Colors.textTertiary.opacity(0.7))
-                        .pickyHubSelectableText()
-                }
-                Spacer(minLength: 8)
-                Toggle("", isOn: binding)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(DS.Colors.accent)
-                    .controlSize(.small)
-            }
-            .padding(.vertical, 8)
+        let title = Text(L10n.t(tool.displayNameKey))
+            + Text(verbatim: "  \(tool.rawValue)")
+                .font(.system(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced))
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+        return PickyHubSettingsRow(
+            titleText: title,
+            detailText: Text(L10n.t(tool.descriptionKey)),
+            showsDivider: showsDivider
+        ) {
+            Toggle(L10n.t(tool.displayNameKey), isOn: binding)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(PickyHubTheme.Colors.action)
+        }
+    }
 
-            if divider {
-                Divider().background(DS.Colors.borderSubtle.opacity(0.3))
+    // MARK: - Voice
+
+    private var voiceCards: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubSettingsCard("settings.voice.card.stt") {
+                let noteKey = PickySTTProviderNote.key(for: viewModel.settings.sttProvider)
+                providerRow(
+                    title: "settings.voice.provider.stt",
+                    detail: noteKey.map { LocalizedStringKey($0) },
+                    capability: .transcription,
+                    selection: $viewModel.settings.sttProvider,
+                    showsDivider: true
+                )
+                PickyHubSettingsRowContent(showsDivider: false) {
+                    sttProviderFields
+                }
+            }
+
+            PickyHubSettingsCard("settings.voice.card.tts") {
+                toggleRow(
+                    "settings.voice.tts.toggle",
+                    detail: "settings.tts.disabledNote",
+                    isOn: $viewModel.settings.ttsEnabled
+                )
+                providerRow(
+                    title: "settings.voice.provider.tts",
+                    detail: viewModel.settings.ttsEnabled && viewModel.settings.ttsProvider == .local
+                        ? "settings.voice.tts.localDetail" : nil,
+                    capability: .speechPlayback,
+                    selection: $viewModel.settings.ttsProvider,
+                    isEnabled: viewModel.settings.ttsEnabled,
+                    showsDivider: showsTTSProviderFields,
+                    accessory: viewModel.settings.ttsEnabled && viewModel.settings.ttsProvider == .local
+                        ? AnyView(openMacOSSpeechSettingsButton) : nil
+                )
+                if showsTTSProviderFields {
+                    PickyHubSettingsRowContent(showsDivider: false) {
+                        ttsProviderFields
+                    }
+                }
             }
         }
     }
 
-    private var voiceSection: some View {
-        sectionHeader(
-            section: .voice,
-            title: L10n.t("settings.section.voice.title"),
-            subtitle: L10n.t("settings.section.voice.subtitle")
-        ) {
-            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                // ─── STT group ───
-                VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                    voiceSubgroupHeader("settings.voice.subgroup.stt")
+    private var showsTTSProviderFields: Bool {
+        viewModel.settings.ttsEnabled && [.edge, .azure, .openai, .elevenLabs].contains(viewModel.settings.ttsProvider)
+    }
 
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        providerPicker(title: "settings.voice.provider.stt", capability: .transcription, selection: $viewModel.settings.sttProvider)
-                        if let noteKey = PickySTTProviderNote.key(for: viewModel.settings.sttProvider) {
-                            Text(LocalizedStringKey(noteKey))
-                                .font(PickyHUDTypography.supporting)
-                                .foregroundColor(supportingTextColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .pickyHubSelectableText()
-                        }
-                    }
-
-                    if viewModel.settings.sttProvider == .local {
-                        PickySTTSwitchToGroqView {
-                            viewModel.settings.sttProvider = .groq
-                        }
-                    }
-
-                    if viewModel.settings.sttProvider == .groq {
-                        PickyGroqSTTSettingsFields(
-                            apiKey: $groqSTTAPIKeyDraft,
-                            modelName: Binding(
-                                get: { GroqTranscriptionDefaults.modelName(from: viewModel.settings) },
-                                set: { viewModel.settings.groqSTTModel = $0 }
-                            ),
-                            language: $viewModel.settings.groqSTTLanguage,
-                            style: voiceFieldStyle,
-                            onDraftChange: voiceDraftDidChange,
-                            onCommit: commitVoiceField
-                        )
-                    }
-
-                    if viewModel.settings.sttProvider == .azure {
-                        azureTextField(
-                            label: "settings.voice.azure.stt.url",
-                            placeholder: "{endpoint}/openai/deployments/{deploymentName}/audio/transcriptions?api-version={apiVersion}",
-                            text: $azureSTTEndpointDraft
-                        )
-                        azureSecureField(
-                            label: "settings.voice.azure.stt.apiKey",
-                            placeholder: L10n.t("settings.voice.azure.stt.apiKey.placeholder"),
-                            text: $azureSTTAPIKeyDraft
-                        )
-                        azureTextField(
-                            label: "settings.voice.azure.stt.language",
-                            placeholder: L10n.t("settings.voice.placeholder.languageAuto"),
-                            text: $azureLanguageDraft
-                        )
-                    }
-
-                    if viewModel.settings.sttProvider == .openai {
-                        PickySTTKeySection(
-                            provider: .openai,
-                            label: "settings.voice.openai.stt.apiKey",
-                            placeholder: "sk-…",
-                            apiKey: $openAISTTAPIKeyDraft,
-                            style: voiceFieldStyle,
-                            checkRequest: {
-                                let model = openAISTTModelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                                return (OpenAIAudioConfiguration(
-                                    apiKey: openAISTTAPIKeyDraft,
-                                    baseURL: OpenAIAudioConfiguration.parseBaseURLOverride(openAISTTBaseURLDraft) ?? OpenAIAudioConfiguration.defaultBaseURL
-                                ), model.isEmpty ? OpenAITranscriptionProvider.defaultModelName : model)
-                            },
-                            onDraftChange: voiceDraftDidChange,
-                            onCommit: commitVoiceField
-                        )
-                        voiceTextField(
-                            label: "settings.voice.openai.stt.model",
-                            placeholder: L10n.t("settings.voice.openai.stt.model.placeholder"),
-                            text: $openAISTTModelDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.openai.stt.language",
-                            placeholder: L10n.t("settings.voice.placeholder.languageAuto"),
-                            text: $openAISTTLanguageDraft
-                        )
-                        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                            voiceTextField(
-                                label: "settings.voice.openai.stt.baseUrl",
-                                placeholder: L10n.t("settings.voice.openai.stt.baseUrl.placeholder"),
-                                text: $openAISTTBaseURLDraft
-                            )
-
-                            Text("settings.voice.openaiBaseUrlNote")
-                                .font(PickyHUDTypography.supporting)
-                                .foregroundColor(supportingTextColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .pickyHubSelectableText()
-                        }
-                    }
-
-                    if viewModel.settings.sttProvider == .elevenLabs {
-                        voiceSecureField(
-                            label: "settings.voice.elevenlabs.stt.apiKey",
-                            placeholder: L10n.t("settings.voice.elevenlabs.stt.apiKey.placeholder"),
-                            text: $elevenLabsSTTAPIKeyDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.elevenlabs.stt.model",
-                            placeholder: L10n.t("settings.voice.elevenlabs.stt.model.placeholder"),
-                            text: $elevenLabsSTTModelDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.elevenlabs.stt.language",
-                            placeholder: L10n.t("settings.voice.placeholder.languageAutoElevenLabs"),
-                            text: $elevenLabsSTTLanguageDraft
-                        )
-                    }
-
-                    if [.groq, .openai, .azure].contains(viewModel.settings.sttProvider) {
-                        PickySTTVocabularySection(
-                            terms: $sttVocabularyDraft,
-                            includesContextTerms: $viewModel.settings.sttIncludesContextTerms,
-                            style: voiceFieldStyle,
-                            onDraftChange: voiceDraftDidChange,
-                            onCommit: commitVoiceField
-                        )
-                    }
-                }
-
-                voiceGroupDivider()
-
-                // ─── TTS group ───
-                VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                    voiceSubgroupHeader("settings.voice.subgroup.tts")
-
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        toggleRow("settings.voice.toggle.ttsEnabled", isOn: $viewModel.settings.ttsEnabled, divider: false)
-                        Text("settings.tts.disabledNote")
-                            .font(PickyHUDTypography.supporting)
-                            .foregroundColor(supportingTextColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .pickyHubSelectableText()
-                    }
-
-                    providerPicker(title: "settings.voice.provider.tts", capability: .speechPlayback, selection: $viewModel.settings.ttsProvider, isEnabled: viewModel.settings.ttsEnabled)
-
-                    if viewModel.settings.ttsEnabled,
-                       viewModel.settings.ttsProvider == .local {
-                        openMacOSSpeechSettingsButton
-                    }
-
-                    if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .edge {
-                        PickyEdgeTTSSettingsView(
-                            catalog: edgeTTSVoiceCatalog,
-                            voice: $viewModel.settings.edgeTTSVoice,
-                            style: voiceFieldStyle,
-                            onCommit: commitVoiceField
-                        )
-                        .task { edgeTTSVoiceCatalog.refresh() }
-                    }
-
-                    if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .azure {
-                        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                            azureTextField(
-                                label: "settings.voice.azure.tts.url",
-                                placeholder: "{endpoint}/openai/deployments/{deploymentName}/audio/speech?api-version={apiVersion}",
-                                text: $azureTTSEndpointDraft
-                            )
-
-                            Text("settings.azure.ttsUrlNote")
-                                .font(PickyHUDTypography.supporting)
-                                .foregroundColor(supportingTextColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .pickyHubSelectableText()
-                        }
-                        azureSecureField(
-                            label: "settings.voice.azure.tts.apiKey",
-                            placeholder: L10n.t("settings.voice.azure.tts.apiKey.placeholder"),
-                            text: $azureTTSAPIKeyDraft
-                        )
-                        azureTextField(
-                            label: "settings.voice.azure.tts.voice",
-                            placeholder: L10n.t("settings.voice.azure.tts.voice.placeholder"),
-                            text: $azureTTSVoiceDraft
-                        )
-                    }
-
-                    if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .openai {
-                        voiceSecureField(
-                            label: "settings.voice.openai.tts.apiKey",
-                            placeholder: L10n.t("settings.voice.openai.tts.apiKey.placeholder"),
-                            text: $openAITTSAPIKeyDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.openai.tts.voice",
-                            placeholder: "alloy, ash, ballad, coral, echo, fable, onyx, nova, sage, shimmer, verse, marin, cedar",
-                            text: $openAITTSVoiceDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.openai.tts.model",
-                            placeholder: L10n.t("settings.voice.openai.tts.model.placeholder"),
-                            text: $openAITTSModelDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.openai.tts.baseUrl",
-                            placeholder: L10n.t("settings.voice.openai.tts.baseUrl.placeholder"),
-                            text: $openAITTSBaseURLDraft
-                        )
-                    }
-
-                    if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .elevenLabs {
-                        voiceSecureField(
-                            label: "settings.voice.elevenlabs.tts.apiKey",
-                            placeholder: L10n.t("settings.voice.elevenlabs.tts.apiKey.placeholder"),
-                            text: $elevenLabsTTSAPIKeyDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.elevenlabs.tts.voiceId",
-                            placeholder: L10n.t("settings.voice.elevenlabs.tts.voiceId.placeholder"),
-                            text: $elevenLabsTTSVoiceIDDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.elevenlabs.tts.model",
-                            placeholder: L10n.t("settings.voice.elevenlabs.tts.model.placeholder"),
-                            text: $elevenLabsTTSModelDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.elevenlabs.tts.outputFormat",
-                            placeholder: L10n.t("settings.voice.elevenlabs.tts.outputFormat.placeholder"),
-                            text: $elevenLabsTTSOutputFormatDraft
-                        )
-                        voiceTextField(
-                            label: "settings.voice.elevenlabs.tts.baseUrl",
-                            placeholder: L10n.t("settings.voice.elevenlabs.tts.baseUrl.placeholder"),
-                            text: $elevenLabsTTSBaseURLDraft
-                        )
-                    }
-                }
+    @ViewBuilder
+    private var sttProviderFields: some View {
+        if viewModel.settings.sttProvider == .local {
+            PickySTTSwitchToGroqView {
+                viewModel.settings.sttProvider = .groq
             }
+        }
+
+        if viewModel.settings.sttProvider == .groq {
+            PickyGroqSTTSettingsFields(
+                apiKey: $groqSTTAPIKeyDraft,
+                modelName: Binding(
+                    get: { GroqTranscriptionDefaults.modelName(from: viewModel.settings) },
+                    set: { viewModel.settings.groqSTTModel = $0 }
+                ),
+                language: $viewModel.settings.groqSTTLanguage,
+                style: voiceFieldStyle,
+                onDraftChange: voiceDraftDidChange,
+                onCommit: commitVoiceField
+            )
+        }
+
+        if viewModel.settings.sttProvider == .azure {
+            azureTextField(
+                label: "settings.voice.azure.stt.url",
+                placeholder: "{endpoint}/openai/deployments/{deploymentName}/audio/transcriptions?api-version={apiVersion}",
+                text: $azureSTTEndpointDraft
+            )
+            azureSecureField(
+                label: "settings.voice.azure.stt.apiKey",
+                placeholder: L10n.t("settings.voice.azure.stt.apiKey.placeholder"),
+                text: $azureSTTAPIKeyDraft
+            )
+            azureTextField(
+                label: "settings.voice.azure.stt.language",
+                placeholder: L10n.t("settings.voice.placeholder.languageAuto"),
+                text: $azureLanguageDraft
+            )
+        }
+
+        if viewModel.settings.sttProvider == .openai {
+            PickySTTKeySection(
+                provider: .openai,
+                label: "settings.voice.openai.stt.apiKey",
+                placeholder: "sk-…",
+                apiKey: $openAISTTAPIKeyDraft,
+                style: voiceFieldStyle,
+                checkRequest: {
+                    let model = openAISTTModelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return (OpenAIAudioConfiguration(
+                        apiKey: openAISTTAPIKeyDraft,
+                        baseURL: OpenAIAudioConfiguration.parseBaseURLOverride(openAISTTBaseURLDraft) ?? OpenAIAudioConfiguration.defaultBaseURL
+                    ), model.isEmpty ? OpenAITranscriptionProvider.defaultModelName : model)
+                },
+                onDraftChange: voiceDraftDidChange,
+                onCommit: commitVoiceField
+            )
+            voiceTextField(
+                label: "settings.voice.openai.stt.model",
+                placeholder: L10n.t("settings.voice.openai.stt.model.placeholder"),
+                text: $openAISTTModelDraft
+            )
+            voiceTextField(
+                label: "settings.voice.openai.stt.language",
+                placeholder: L10n.t("settings.voice.placeholder.languageAuto"),
+                text: $openAISTTLanguageDraft
+            )
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                voiceTextField(
+                    label: "settings.voice.openai.stt.baseUrl",
+                    placeholder: L10n.t("settings.voice.openai.stt.baseUrl.placeholder"),
+                    text: $openAISTTBaseURLDraft
+                )
+
+                Text("settings.voice.openaiBaseUrlNote")
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundColor(supportingTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+            }
+        }
+
+        if viewModel.settings.sttProvider == .elevenLabs {
+            voiceSecureField(
+                label: "settings.voice.elevenlabs.stt.apiKey",
+                placeholder: L10n.t("settings.voice.elevenlabs.stt.apiKey.placeholder"),
+                text: $elevenLabsSTTAPIKeyDraft
+            )
+            voiceTextField(
+                label: "settings.voice.elevenlabs.stt.model",
+                placeholder: L10n.t("settings.voice.elevenlabs.stt.model.placeholder"),
+                text: $elevenLabsSTTModelDraft
+            )
+            voiceTextField(
+                label: "settings.voice.elevenlabs.stt.language",
+                placeholder: L10n.t("settings.voice.placeholder.languageAutoElevenLabs"),
+                text: $elevenLabsSTTLanguageDraft
+            )
+        }
+
+        if [.groq, .openai, .azure].contains(viewModel.settings.sttProvider) {
+            PickySTTVocabularySection(
+                terms: $sttVocabularyDraft,
+                includesContextTerms: $viewModel.settings.sttIncludesContextTerms,
+                style: voiceFieldStyle,
+                onDraftChange: voiceDraftDidChange,
+                onCommit: commitVoiceField
+            )
         }
     }
 
     @ViewBuilder
-    private func sectionHeader<Content: View>(
-        section: CompanionPanelSettingsSection,
-        title: String,
-        subtitle: String? = nil,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-            if presentation.showsSectionChrome {
-                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                    HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
-                        Text(title)
-                            .font(PickyHUDTypography.statusSemibold)
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .textCase(.uppercase)
-                            .tracking(0.4)
+    private var ttsProviderFields: some View {
+        if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .edge {
+            PickyEdgeTTSSettingsView(
+                catalog: edgeTTSVoiceCatalog,
+                voice: $viewModel.settings.edgeTTSVoice,
+                style: voiceFieldStyle,
+                onCommit: commitVoiceField
+            )
+            .task { edgeTTSVoiceCatalog.refresh() }
+        }
 
-                        Spacer(minLength: DS.Spacing.space2)
+        if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .azure {
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                azureTextField(
+                    label: "settings.voice.azure.tts.url",
+                    placeholder: "{endpoint}/openai/deployments/{deploymentName}/audio/speech?api-version={apiVersion}",
+                    text: $azureTTSEndpointDraft
+                )
 
-                        statusIndicator(for: section)
-                    }
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(PickyHUDTypography.supporting)
-                            .foregroundColor(supportingTextColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                Text("settings.azure.ttsUrlNote")
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundColor(supportingTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
             }
+            azureSecureField(
+                label: "settings.voice.azure.tts.apiKey",
+                placeholder: L10n.t("settings.voice.azure.tts.apiKey.placeholder"),
+                text: $azureTTSAPIKeyDraft
+            )
+            azureTextField(
+                label: "settings.voice.azure.tts.voice",
+                placeholder: L10n.t("settings.voice.azure.tts.voice.placeholder"),
+                text: $azureTTSVoiceDraft
+            )
+        }
 
-            if !presentation.showsSectionChrome, section != .general, presentation != .embeddedOverlayControls {
-                Text(title)
-                    .font(PickyHUDTypography.title)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-            }
+        if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .openai {
+            voiceSecureField(
+                label: "settings.voice.openai.tts.apiKey",
+                placeholder: L10n.t("settings.voice.openai.tts.apiKey.placeholder"),
+                text: $openAITTSAPIKeyDraft
+            )
+            voiceTextField(
+                label: "settings.voice.openai.tts.voice",
+                placeholder: "alloy, ash, ballad, coral, echo, fable, onyx, nova, sage, shimmer, verse, marin, cedar",
+                text: $openAITTSVoiceDraft
+            )
+            voiceTextField(
+                label: "settings.voice.openai.tts.model",
+                placeholder: L10n.t("settings.voice.openai.tts.model.placeholder"),
+                text: $openAITTSModelDraft
+            )
+            voiceTextField(
+                label: "settings.voice.openai.tts.baseUrl",
+                placeholder: L10n.t("settings.voice.openai.tts.baseUrl.placeholder"),
+                text: $openAITTSBaseURLDraft
+            )
+        }
 
-            content()
-
-            // Text and credential drafts retain their local durable Save action
-            // when the Hub suppresses the panel section heading.
-            if !presentation.showsSectionChrome, saveStatuses[section] != .idle {
-                HStack {
-                    Spacer(minLength: 0)
-                    statusIndicator(for: section)
-                }
-            }
+        if viewModel.settings.ttsEnabled, viewModel.settings.ttsProvider == .elevenLabs {
+            voiceSecureField(
+                label: "settings.voice.elevenlabs.tts.apiKey",
+                placeholder: L10n.t("settings.voice.elevenlabs.tts.apiKey.placeholder"),
+                text: $elevenLabsTTSAPIKeyDraft
+            )
+            voiceTextField(
+                label: "settings.voice.elevenlabs.tts.voiceId",
+                placeholder: L10n.t("settings.voice.elevenlabs.tts.voiceId.placeholder"),
+                text: $elevenLabsTTSVoiceIDDraft
+            )
+            voiceTextField(
+                label: "settings.voice.elevenlabs.tts.model",
+                placeholder: L10n.t("settings.voice.elevenlabs.tts.model.placeholder"),
+                text: $elevenLabsTTSModelDraft
+            )
+            voiceTextField(
+                label: "settings.voice.elevenlabs.tts.outputFormat",
+                placeholder: L10n.t("settings.voice.elevenlabs.tts.outputFormat.placeholder"),
+                text: $elevenLabsTTSOutputFormatDraft
+            )
+            voiceTextField(
+                label: "settings.voice.elevenlabs.tts.baseUrl",
+                placeholder: L10n.t("settings.voice.elevenlabs.tts.baseUrl.placeholder"),
+                text: $elevenLabsTTSBaseURLDraft
+            )
         }
     }
 
-    /// Inline autosave indicator. Only renders one of the three states at a time so
-    /// section headers stay quiet when nothing has changed. The `.dirty` state renders
-    /// as a distinct action pill so it is not confused with the passive `Saved` label.
+    /// Inline autosave indicator. The `.dirty` state is a Save action so it is
+    /// not confused with the passive `Saved` label.
     @ViewBuilder
     private func statusIndicator(for section: CompanionPanelSettingsSection) -> some View {
         switch saveStatuses[section] {
@@ -1239,27 +685,12 @@ struct CompanionPanelSettingsView: View {
                     .foregroundColor(DS.Colors.successText)
             }
         case .dirty:
-            Button(action: { commitEdits(in: section) }) {
-                HStack(spacing: 4) {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(PickyHUDTypography.minimumSemibold)
-                    Text("common.save")
-                        .font(usesHubTypography ? PickyHUDTypography.metaMedium : PickyHUDTypography.metaBold)
-                }
-                .foregroundColor(DS.Colors.accentText)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .fill(DS.Colors.accentText.opacity(0.14))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                                .stroke(DS.Colors.accentText.opacity(0.38), lineWidth: 0.7)
-                        )
-                )
-            }
-            .buttonStyle(.plain)
-            .hoverAffordance()
+            PickyHubButton(
+                title: "common.save",
+                role: .primary,
+                systemImage: "square.and.arrow.down",
+                action: { commitEdits(in: section) }
+            )
         }
     }
 
@@ -1270,7 +701,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
+                .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1285,7 +716,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
+                .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1295,34 +726,12 @@ struct CompanionPanelSettingsView: View {
 
     private var voiceFieldStyle: PickyVoiceFieldStyle {
         PickyVoiceFieldStyle(
-            labelFont: presentation.showsNavigationChrome ? PickyHUDTypography.metaSemibold : PickyHUDTypography.labelSemibold,
-            labelColor: presentation.showsNavigationChrome ? DS.Colors.textTertiary : PickyHubTheme.Colors.textPrimary,
+            labelFont: PickyHUDTypography.labelSemibold,
+            labelColor: PickyHubTheme.Colors.textPrimary,
             supportingColor: supportingTextColor,
             menuMaxWidth: embeddedMenuMaximumWidth,
-            usesHubChrome: !presentation.showsNavigationChrome
+            usesHubChrome: true
         )
-    }
-
-    /// Sub-section label inside the Voice section. Visually subdues the STT vs TTS
-    /// boundary using the same secondary text style as field labels — no big
-    /// section chrome, just enough hierarchy to keep credential cards from
-    /// blending together.
-    private func voiceSubgroupHeader(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .font(PickyHUDTypography.metaSemibold)
-            .foregroundColor(DS.Colors.textSecondary)
-            .textCase(.uppercase)
-            .tracking(0.4)
-            .padding(.bottom, DS.Spacing.space2)
-    }
-
-    /// Hairline divider between the STT and TTS groups. Uses the same subtle
-    /// border tone as field card outlines so it feels native to this panel.
-    private func voiceGroupDivider() -> some View {
-        Rectangle()
-            .fill(DS.Colors.borderSubtle.opacity(0.4))
-            .frame(height: 0.5)
-            .padding(.vertical, 2)
     }
 
     private func voiceTextField(label: LocalizedStringKey, placeholder: String, text: Binding<String>) -> some View {
@@ -1332,7 +741,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
+                .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1347,7 +756,7 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
+                .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
                 }
@@ -1362,31 +771,25 @@ struct CompanionPanelSettingsView: View {
 
     private func fieldLabel(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(presentation.showsNavigationChrome ? PickyHUDTypography.metaSemibold : PickyHUDTypography.labelSemibold)
-            .foregroundColor(presentation.showsNavigationChrome ? DS.Colors.textTertiary : PickyHubTheme.Colors.textPrimary)
+            .font(PickyHUDTypography.labelSemibold)
+            .foregroundColor(PickyHubTheme.Colors.textPrimary)
     }
 
-    private func toggleRow(_ title: LocalizedStringKey, isOn: Binding<Bool>, divider: Bool, isEnabled: Bool = true) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(title)
-                    .font(PickyHUDTypography.labelMedium)
-                    .foregroundColor(isEnabled ? DS.Colors.textPrimary : DS.Colors.textTertiary)
-                Spacer(minLength: 8)
-                Toggle(title, isOn: isOn)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(DS.Colors.accent)
-                    .controlSize(.small)
-                    .disabled(!isEnabled)
-            }
-            .padding(.vertical, DS.Spacing.space2)
-
-            if divider {
-                Divider()
-                    .background(DS.Colors.borderSubtle.opacity(0.3))
-            }
+    private func toggleRow(
+        _ title: LocalizedStringKey,
+        detail: LocalizedStringKey? = nil,
+        isOn: Binding<Bool>,
+        isEnabled: Bool = true,
+        showsDivider: Bool = true
+    ) -> some View {
+        PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(PickyHubTheme.Colors.action)
+                .disabled(!isEnabled)
         }
+        .opacity(isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
     }
 
     private func cwdField(
@@ -1401,44 +804,22 @@ struct CompanionPanelSettingsView: View {
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                .pickySettingsFieldChrome(usesHubChrome: !presentation.showsNavigationChrome)
+                .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, newValue in onChange(newValue) }
                 .onSubmit { onSubmit() }
-            Button("common.choose") { onChoose() }
-                .font(PickyHUDTypography.supportingMedium)
-                .foregroundColor(DS.Colors.accentText)
-                .buttonStyle(.plain)
-                .hoverAffordance()
+            PickyHubButton(title: "common.choose", role: .secondary, action: onChoose)
         }
     }
 
     /// Opens the Spoken Content pane in System Settings so users can pick the
     /// macOS system voice used by the local TTS provider.
     private var openMacOSSpeechSettingsButton: some View {
-        Button(action: {
+        PickyHubButton(title: "settings.voice.tts.chooseVoice", role: .secondary, systemImage: "speaker.wave.2") {
             // Sonoma+ Settings URL for Accessibility > Spoken Content.
             guard let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Speech") else { return }
             NSWorkspace.shared.open(url)
-        }) {
-            HStack(spacing: 6) {
-                Image(systemName: "speaker.wave.2")
-                    .font(PickyHUDTypography.supportingMedium)
-                Text("settings.macSpeechLink")
-                    .font(PickyHUDTypography.statusSemibold)
-                Image(systemName: "arrow.up.right")
-                    .font(PickyHUDTypography.minimumSemibold)
-            }
-            .foregroundColor(DS.Colors.textSecondary)
-            .padding(.horizontal, DS.Spacing.space3)
-            .padding(.vertical, DS.Spacing.space2)
-            .background(
-                Capsule()
-                    .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-            )
         }
-        .buttonStyle(.plain)
         .help(L10n.t("settings.macSpeechLink.help"))
-        .hoverAffordance()
     }
 
     /// Opens the AGENTS.md file inside the main-agent cwd. If the file is
@@ -1447,52 +828,48 @@ struct CompanionPanelSettingsView: View {
     /// a real file (the seeder is idempotent and never overwrites existing
     /// content).
     private var openAgentsFileButton: some View {
-        Button(action: {
+        PickyHubButton(title: "settings.action.openAgentsFile", role: .secondary, systemImage: "doc.text") {
             let cwd = viewModel.settings.mainAgentCwd
             guard !cwd.isEmpty else { return }
             PickyWorkspaceSeeder.seed(workspacePath: cwd)
             let url = URL(fileURLWithPath: cwd, isDirectory: true)
                 .appendingPathComponent(PickyWorkspaceSeeder.agentsMarkdownFilename, isDirectory: false)
             NSWorkspace.shared.open(url)
-        }) {
-            HStack(spacing: 6) {
-                Image(systemName: "doc.text")
-                    .font(PickyHUDTypography.supportingMedium)
-                Text("settings.action.openAgentsFile")
-                    .font(PickyHUDTypography.statusSemibold)
-                Image(systemName: "arrow.up.right")
-                    .font(PickyHUDTypography.minimumSemibold)
-            }
-            .foregroundColor(DS.Colors.textSecondary)
-            .padding(.horizontal, DS.Spacing.space3)
-            .padding(.vertical, DS.Spacing.space2)
-            .background(
-                Capsule()
-                    .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
-            )
         }
-        .buttonStyle(.plain)
-        .hoverAffordance()
     }
 
-    private func providerPicker(title: String, capability: PickyVoiceProviderCapability, selection: Binding<PickyVoiceProviderSelection>, isEnabled: Bool = true) -> some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            fieldLabel(LocalizedStringKey(title))
-            PickyNativeMenuPicker(
-                title: L10n.t(title),
-                selection: selection,
-                options: PickyVoiceProviderSelection.cases(for: capability).map {
-                    .init(value: $0, title: $0.displayName(for: capability))
-                }
-            )
-            .frame(maxWidth: embeddedMenuMaximumWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .disabled(!isEnabled)
-            .opacity(isEnabled ? 1 : 0.55)
-            // Picker changes must also persist any in-flight voice text drafts;
-            // saveImmediately alone would re-sync drafts from settings and erase
-            // them. providerPicker is voice-only today, so commit is safe here.
-            .onChange(of: selection.wrappedValue) { _, _ in commitVoiceField() }
+    private func providerRow(
+        title: String,
+        detail: LocalizedStringKey?,
+        capability: PickyVoiceProviderCapability,
+        selection: Binding<PickyVoiceProviderSelection>,
+        isEnabled: Bool = true,
+        showsDivider: Bool,
+        accessory: AnyView? = nil
+    ) -> some View {
+        PickyHubSettingsRow(
+            title: LocalizedStringKey(title),
+            detail: detail,
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth + PickyHubTheme.Spacing.field * 4,
+            showsDivider: showsDivider
+        ) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                if let accessory { accessory.fixedSize() }
+                PickyHubMenuPicker(
+                    title: L10n.t(title),
+                    selection: selection,
+                    options: PickyVoiceProviderSelection.cases(for: capability).map {
+                        .init(value: $0, title: $0.displayName(for: capability))
+                    }
+                )
+                .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+                .disabled(!isEnabled)
+                .opacity(isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
+                // Picker changes must also persist any in-flight voice text drafts;
+                // saveImmediately alone would re-sync drafts from settings and erase
+                // them. Both provider rows belong to the voice route.
+                .onChange(of: selection.wrappedValue) { _, _ in commitVoiceField() }
+            }
         }
     }
 
@@ -1501,10 +878,12 @@ struct CompanionPanelSettingsView: View {
     /// the view-model so unrelated dirty sections keep their unsaved text intact.
     private func commitEdits(in section: CompanionPanelSettingsSection) {
         switch section {
-        case .general, .overlayAndNotifications, .shortcuts, .builtinTools:
+        case .general, .overlayAndNotifications, .shortcuts, .builtinTools, .screenCapture, .dispatch:
             saveImmediately(for: section)
         case .mainAgent:
             commitMainAgentCwdField()
+        case .piRuntime:
+            commitRuntimeFields()
         case .pickle:
             commitPickleCwdField()
         case .voice:
@@ -1547,21 +926,20 @@ struct CompanionPanelSettingsView: View {
         }
     }
 
-    private func isMainAgentDraftDirty(
-        mainAgentCwd: String? = nil,
-        piBinaryPath: String? = nil,
-        piCodingAgentDir: String? = nil
-    ) -> Bool {
-        (mainAgentCwd ?? mainAgentCwdDraft) != viewModel.settings.mainAgentCwd
-            || (piBinaryPath ?? piBinaryPathDraft) != viewModel.settings.piBinaryPath
+    private func isRuntimeDraftDirty(piBinaryPath: String? = nil, piCodingAgentDir: String? = nil) -> Bool {
+        (piBinaryPath ?? piBinaryPathDraft) != viewModel.settings.piBinaryPath
             || (piCodingAgentDir ?? piCodingAgentDirDraft) != viewModel.settings.piCodingAgentDir
     }
 
     private func commitMainAgentCwdField() {
         viewModel.settings.mainAgentCwd = mainAgentCwdDraft
+        saveImmediately(for: .mainAgent)
+    }
+
+    private func commitRuntimeFields() {
         viewModel.settings.piBinaryPath = piBinaryPathDraft
         viewModel.settings.piCodingAgentDir = piCodingAgentDirDraft
-        saveImmediately(for: .mainAgent)
+        saveImmediately(for: .piRuntime)
     }
 
     private func commitPickleCwdField() {
@@ -1613,14 +991,14 @@ struct CompanionPanelSettingsView: View {
     private func choosePiCodingAgentDirectory() {
         chooseDirectory(initialPath: piCodingAgentDirDraft) { url in
             piCodingAgentDirDraft = url.path
-            commitMainAgentCwdField()
+            commitRuntimeFields()
         }
     }
 
     private func choosePiBinaryFile() {
         chooseFile(initialPath: piBinaryPathDraft.isEmpty ? piCodingAgentDirDraft : piBinaryPathDraft) { url in
             piBinaryPathDraft = url.path
-            commitMainAgentCwdField()
+            commitRuntimeFields()
         }
     }
 
@@ -1660,10 +1038,12 @@ struct CompanionPanelSettingsView: View {
     /// bottom of the form. `keepingDrafts` leaves the section dirty with its drafts
     /// after the save, for a part of it that was not stored.
     private func saveImmediately(for section: CompanionPanelSettingsSection, keepingDrafts: Bool = false) {
-        if section == .mainAgent {
-            if mainAgentCwdDraft != viewModel.settings.mainAgentCwd {
-                viewModel.settings.mainAgentCwd = mainAgentCwdDraft
-            }
+        // Each route folds back only the drafts it owns; Hub mounts the main
+        // agent card and the Pi runtime rows separately.
+        if section == .mainAgent, mainAgentCwdDraft != viewModel.settings.mainAgentCwd {
+            viewModel.settings.mainAgentCwd = mainAgentCwdDraft
+        }
+        if section == .piRuntime {
             if piBinaryPathDraft != viewModel.settings.piBinaryPath {
                 viewModel.settings.piBinaryPath = piBinaryPathDraft
             }
@@ -1700,11 +1080,12 @@ struct CompanionPanelSettingsView: View {
         switch section {
         case .mainAgent:
             mainAgentCwdDraft = viewModel.settings.mainAgentCwd
+        case .piRuntime:
             piBinaryPathDraft = viewModel.settings.piBinaryPath
             piCodingAgentDirDraft = viewModel.settings.piCodingAgentDir
         case .pickle:
             pickleCwdDraft = viewModel.settings.defaultCwd
-        case .general, .oauth, .overlayAndNotifications, .shortcuts, .builtinTools:
+        case .general, .oauth, .overlayAndNotifications, .shortcuts, .builtinTools, .screenCapture, .dispatch:
             break
         case .voice:
             syncVoiceDrafts()

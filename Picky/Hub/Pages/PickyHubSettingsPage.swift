@@ -163,56 +163,79 @@ struct PickyHubSettingsPage: View {
     private func groupContent(_ group: PickyHubSettingsGroup, scrollProxy: ScrollViewProxy) -> some View {
         switch group {
         case .general:
-            embedded(.general)
             PickyHubGeneralControls(
                 settingsViewModel: settingsViewModel,
                 appearanceStore: dependencies.appearanceStore,
                 fontScaleStore: dependencies.fontScaleStore,
-                updaterController: dependencies.updaterController
+                updaterController: dependencies.updaterController,
+                loginItemController: dependencies.loginItemController
             )
         case .agents:
             embedded(.oauth)
             embedded(.mainAgent)
                 .id(PickyHubSettingsLeaf.mainAgentName.scrollTargetID)
-            PickyHubSettingsDisclosure(
-                title: "hub.settings.agents.advanced",
-                isExpanded: Binding(
-                    get: { settingsNavigationState.isExpanded(.agentTools) },
-                    set: { isExpanded in
-                        settingsNavigationState.setExpanded(.agentTools, to: isExpanded)
-                    }
-                ),
-                onExpandedContentAppear: {
-                    scrollToPendingDisclosureTarget(
-                        PickyHubSettingsLeaf.builtinTools.scrollTargetID,
-                        with: scrollProxy
-                    )
-                },
-                content: {
-                    embedded(.builtinTools)
-                        .id(PickyHubSettingsLeaf.builtinTools.scrollTargetID)
-                }
-            )
         case .voice:
             embedded(.voice)
             embedded(.shortcuts)
+            embedded(.dispatch)
         case .overlay:
+            embedded(.screenCapture)
             embedded(.overlayAndNotifications, presentation: .embeddedOverlayControls)
                 .id(PickyHubSettingsLeaf.cursorBubbles.scrollTargetID)
         case .workspace:
-            embedded(.pickle)
-            PickyHubPickleFolderControls(
-                dockState: dependencies.sessionListViewModel.dockState,
-                unpin: dependencies.sessionListViewModel.unpinPickleFolder,
-                removeRecent: dependencies.sessionListViewModel.removeRecentPickleFolder
+            PickyHubSettingsCard("hub.settings.folders.title") {
+                embedded(.pickle)
+                PickyHubPickleFolderControls(
+                    dockState: dependencies.sessionListViewModel.dockState,
+                    unpin: dependencies.sessionListViewModel.unpinPickleFolder,
+                    removeRecent: dependencies.sessionListViewModel.removeRecentPickleFolder
+                )
+            }
+            PickyHubArchiveControls(
+                settingsViewModel: settingsViewModel,
+                archiveMembership: dependencies.sessionListViewModel.sessionRegistry,
+                archiveCommands: dependencies.sessionListViewModel
             )
         case .privacy:
-            PickyHubClassificationSettingsView(statisticsStore: dependencies.statisticsStore)
             PickyHubNotificationControls(settingsViewModel: settingsViewModel)
                 .id(PickyHubSettingsLeaf.notifications.scrollTargetID)
             PickyHubPermissionRows(permissions: permissions)
-            PickyHubSettingsNotice(text: "hub.settings.privacy.notice")
+            PickyHubSettingsCard("hub.settings.data.title") {
+                PickyHubClassificationSettingsView(statisticsStore: dependencies.statisticsStore)
+                PickyHubSettingsCardNote(text: "hub.settings.privacy.notice")
+            }
         case .advanced:
+            PickyHubSettingsCard("hub.settings.runtime.title", summary: "settings.mainAgent.summary.runtime") {
+                embedded(.piRuntime)
+                PickyHubSettingsDisclosureRow(
+                    title: Text(L10n.t(
+                        "hub.settings.builtinTools.disclosure",
+                        PickyBuiltinTool.allCases.count - settingsViewModel.settings.disabledBuiltinTools.count,
+                        PickyBuiltinTool.allCases.count
+                    )),
+                    isExpanded: Binding(
+                        get: { settingsNavigationState.isExpanded(.builtinTools) },
+                        set: { isExpanded in
+                            settingsNavigationState.setExpanded(.builtinTools, to: isExpanded)
+                        }
+                    ),
+                    showsDivider: true,
+                    onExpandedContentAppear: {
+                        scrollToPendingDisclosureTarget(
+                            PickyHubSettingsLeaf.builtinTools.scrollTargetID,
+                            with: scrollProxy
+                        )
+                    },
+                    content: {
+                        embedded(.builtinTools)
+                            .id(PickyHubSettingsLeaf.builtinTools.scrollTargetID)
+                    }
+                )
+                PickyHubSettingsDetails(details: [
+                    "settings.field.piBinaryPath.note",
+                    "settings.field.piCodingAgentDir.note"
+                ])
+            }
             PickyHubAdvancedControls(
                 settingsViewModel: settingsViewModel,
                 focusedControl: $focusedSettingsControl,
@@ -222,29 +245,17 @@ struct PickyHubSettingsPage: View {
         }
     }
 
-    @ViewBuilder
     private func embedded(
         _ route: CompanionPanelSettingsRoute,
         presentation: CompanionPanelSettingsPresentation = .embedded
     ) -> some View {
-        let settings = CompanionPanelSettingsView(
+        CompanionPanelSettingsView(
             viewModel: settingsViewModel,
             companionManager: dependencies.companionManager,
             mainConversation: dependencies.companionManager.mainConversation,
-            archiveMembership: dependencies.sessionListViewModel.sessionRegistry,
-            archiveCommands: dependencies.sessionListViewModel,
             route: .constant(route),
-            presentation: presentation,
-            loginItemController: dependencies.loginItemController
+            presentation: presentation
         )
-
-        if route == .mainAgent, presentation == .embedded {
-            settings
-        } else {
-            settings
-                .padding(PickyHubTheme.Spacing.cardInset)
-                .pickyHubCard(radius: PickyHubTheme.Radius.card)
-        }
     }
 
     private func consumePendingSettingsNavigation(with proxy: ScrollViewProxy) {
@@ -548,17 +559,9 @@ private struct PickyHubSettingsNavigationHeightPreference: PreferenceKey {
     }
 }
 
-private enum PickyHubSettingsLayout {
-    /// Badges read as a balanced directory (4 + 4) instead of leaving an orphan on wide layouts.
-    static let maximumBadgesPerRow = 4
-    /// Bounds native popup menus without changing the width of other row controls.
-    static let nativeMenuWidth: CGFloat = 180
-    static let stackedRowMinimumWidth: CGFloat = 560
-}
-
 private extension View {
     func pickyHubSettingsNativeMenuWidth() -> some View {
-        frame(width: PickyHubSettingsLayout.nativeMenuWidth, alignment: .trailing)
+        pickyHubSettingsMenuWidth()
     }
 }
 
@@ -568,51 +571,76 @@ private struct PickyHubGeneralControls: View {
     @ObservedObject var appearanceStore: PickyAppearanceStore
     @ObservedObject var fontScaleStore: PickyAppFontScaleStore
     @ObservedObject var updaterController: PickyUpdaterController
+    let loginItemController: PickyLoginItemController?
 
     var body: some View {
-        PickyHubSettingsList {
-            PickyHubSettingsRow(title: "hub.settings.appearance", detail: "hub.settings.appearance.detail") {
-                PickyHubMenuPicker(
-                    title: menuTitle("hub.settings.appearance"),
-                    selection: Binding(get: { appearanceStore.mode }, set: appearanceStore.setMode),
-                    options: PickyAppearanceMode.allCases.map { mode in
-                        .init(value: mode, title: mode == .light ? menuTitle("hub.settings.appearance.light") : menuTitle("hub.settings.appearance.dark"))
-                    }
-                )
-                .pickyHubSettingsNativeMenuWidth()
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubSettingsCard {
+                PickyHubSettingsRow(title: "settings.general.language.label", detail: "settings.general.language.note") {
+                    PickyHubMenuPicker(
+                        title: menuTitle("settings.general.language.label"),
+                        selection: Binding(
+                            get: { settingsViewModel.settings.appLanguage },
+                            set: { language in
+                                settingsViewModel.settings.appLanguage = language
+                                // Apply locally so this menu retranslates without the disk
+                                // round trip; the settings observer applies it as well.
+                                LocaleManager.shared.apply(language)
+                                settingsViewModel.save()
+                            }
+                        ),
+                        options: PickyLanguage.allCases.map { .init(value: $0, title: menuTitle($0.displayKey)) }
+                    )
+                    .pickyHubSettingsNativeMenuWidth()
+                }
+                if let loginItemController {
+                    PickyHubLoginItemRow(controller: loginItemController)
+                }
+                PickyHubSettingsRow(title: "hub.settings.appearance", detail: "hub.settings.appearance.detail") {
+                    PickyHubMenuPicker(
+                        title: menuTitle("hub.settings.appearance"),
+                        selection: Binding(get: { appearanceStore.mode }, set: appearanceStore.setMode),
+                        options: PickyAppearanceMode.allCases.map { mode in
+                            .init(value: mode, title: mode == .light ? menuTitle("hub.settings.appearance.light") : menuTitle("hub.settings.appearance.dark"))
+                        }
+                    )
+                    .pickyHubSettingsNativeMenuWidth()
+                }
+                PickyHubSettingsRow(title: "hub.settings.fontScale", detail: "hub.settings.fontScale.detail") {
+                    PickyHubMenuPicker(
+                        title: menuTitle("hub.settings.fontScale"),
+                        selection: Binding(get: { fontScaleStore.scale }, set: fontScaleStore.setScale),
+                        options: [0.9, 1.0, 1.1, 1.2, 1.3].map { .init(value: $0, title: "\(Int($0 * 100))%") }
+                    )
+                    .pickyHubSettingsNativeMenuWidth()
+                }
+                fontScaleRow(title: "hub.settings.reportFontScale", detail: "hub.settings.reportFontScale.detail", target: .report)
+                fontScaleRow(title: "hub.settings.terminalFontScale", detail: "hub.settings.terminalFontScale.detail", target: .terminal, showsDivider: false)
             }
-            PickyHubSettingsRow(title: "hub.settings.fontScale", detail: "hub.settings.fontScale.detail") {
-                PickyHubMenuPicker(
-                    title: menuTitle("hub.settings.fontScale"),
-                    selection: Binding(get: { fontScaleStore.scale }, set: fontScaleStore.setScale),
-                    options: [0.9, 1.0, 1.1, 1.2, 1.3].map { .init(value: $0, title: "\(Int($0 * 100))%") }
-                )
-                .pickyHubSettingsNativeMenuWidth()
-            }
-            fontScaleRow(title: "hub.settings.reportFontScale", detail: "hub.settings.reportFontScale.detail", target: .report)
-            fontScaleRow(title: "hub.settings.terminalFontScale", detail: "hub.settings.terminalFontScale.detail", target: .terminal)
-            PickyHubSettingsRow(title: "hub.settings.updateChannel", detail: "hub.settings.updateChannel.detail") {
-                PickyHubMenuPicker(
-                    title: menuTitle("hub.settings.updateChannel"),
-                    selection: $settingsViewModel.settings.updateChannel,
-                    options: PickyUpdateChannel.allCases.map { .init(value: $0, title: $0.displayName) }
-                )
-                .pickyHubSettingsNativeMenuWidth()
-                .onChange(of: settingsViewModel.settings.updateChannel) { _, _ in settingsViewModel.save() }
-            }
-            PickyHubSettingsRow(title: "hub.settings.autoUpdates", detail: "hub.settings.autoUpdates.detail") {
-                Toggle("hub.settings.autoUpdates", isOn: Binding(
-                    get: { settingsViewModel.settings.updatesAutomaticChecksEnabled },
-                    set: { enabled in
-                        settingsViewModel.settings.updatesAutomaticChecksEnabled = enabled
-                        updaterController.updateAutomaticChecksPreference(enabled)
-                        settingsViewModel.save()
-                    }
-                ))
-                .labelsHidden().toggleStyle(.switch).tint(PickyHubTheme.Colors.action)
-            }
-            PickyHubSettingsRow(title: "hub.settings.checkUpdates", detail: "hub.settings.checkUpdates.detail") {
-                PickyHubButton(title: "hub.settings.checkUpdates.action", role: .secondary, isEnabled: updaterController.canRunUpdateButtonAction, action: updaterController.runUpdateButtonAction)
+            PickyHubSettingsCard("hub.settings.updates.title") {
+                PickyHubSettingsRow(title: "hub.settings.updateChannel", detail: "hub.settings.updateChannel.detail") {
+                    PickyHubMenuPicker(
+                        title: menuTitle("hub.settings.updateChannel"),
+                        selection: $settingsViewModel.settings.updateChannel,
+                        options: PickyUpdateChannel.allCases.map { .init(value: $0, title: $0.displayName) }
+                    )
+                    .pickyHubSettingsNativeMenuWidth()
+                    .onChange(of: settingsViewModel.settings.updateChannel) { _, _ in settingsViewModel.save() }
+                }
+                PickyHubSettingsRow(title: "hub.settings.autoUpdates", detail: "hub.settings.autoUpdates.detail") {
+                    Toggle("hub.settings.autoUpdates", isOn: Binding(
+                        get: { settingsViewModel.settings.updatesAutomaticChecksEnabled },
+                        set: { enabled in
+                            settingsViewModel.settings.updatesAutomaticChecksEnabled = enabled
+                            updaterController.updateAutomaticChecksPreference(enabled)
+                            settingsViewModel.save()
+                        }
+                    ))
+                    .labelsHidden().toggleStyle(.switch).tint(PickyHubTheme.Colors.action)
+                }
+                PickyHubSettingsRow(title: "hub.settings.checkUpdates", detail: "hub.settings.checkUpdates.detail", showsDivider: false) {
+                    PickyHubButton(title: "hub.settings.checkUpdates.action", role: .secondary, isEnabled: updaterController.canRunUpdateButtonAction, action: updaterController.runUpdateButtonAction)
+                }
             }
         }
     }
@@ -621,8 +649,8 @@ private struct PickyHubGeneralControls: View {
         NSLocalizedString(key, bundle: localeManager.stringsBundle, value: key, comment: "")
     }
 
-    private func fontScaleRow(title: String, detail: LocalizedStringKey, target: PickyHubFontScaleTarget) -> some View {
-        PickyHubSettingsRow(title: LocalizedStringKey(title), detail: detail) {
+    private func fontScaleRow(title: String, detail: LocalizedStringKey, target: PickyHubFontScaleTarget, showsDivider: Bool = true) -> some View {
+        PickyHubSettingsRow(title: LocalizedStringKey(title), detail: detail, showsDivider: showsDivider) {
             PickyHubMenuPicker(title: menuTitle(title), selection: Binding(
                 get: {
                     switch target {
@@ -648,7 +676,7 @@ private struct PickyHubPickleFolderControls: View {
     let removeRecent: (String) -> Void
 
     var body: some View {
-        PickyHubSettingsList {
+        Group {
             folderRow(
                 title: "hub.settings.pinnedFolders",
                 detail: "hub.settings.pinnedFolders.detail",
@@ -661,7 +689,8 @@ private struct PickyHubPickleFolderControls: View {
                 detail: "hub.settings.recentFolders.detail",
                 folders: dockState.snapshot.recentPickleCwds,
                 actionTitle: "hub.settings.recentFolders.remove",
-                action: removeRecent
+                action: removeRecent,
+                showsDivider: false
             )
         }
     }
@@ -671,9 +700,10 @@ private struct PickyHubPickleFolderControls: View {
         detail: LocalizedStringKey,
         folders: [String],
         actionTitle: LocalizedStringKey,
-        action: @escaping (String) -> Void
+        action: @escaping (String) -> Void,
+        showsDivider: Bool = true
     ) -> some View {
-        PickyHubSettingsRow(title: title, detail: detail) {
+        PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
             VStack(alignment: .trailing, spacing: DS.Spacing.space2) {
                 if folders.isEmpty {
                     Text("hub.settings.folders.empty")
@@ -715,16 +745,16 @@ private struct PickyHubNotificationControls: View {
     @ObservedObject var settingsViewModel: PickySettingsViewModel
 
     var body: some View {
-        PickyHubSettingsList {
+        PickyHubSettingsCard("settings.overlayAndNotifications.subgroup.alerts") {
             notificationRow("hub.settings.notification.main", detail: "hub.settings.notification.main.detail", binding: \PickyNotificationPreferences.notifyMainOnCompletionForNewPickles)
             notificationRow("hub.settings.notification.completion", detail: "hub.settings.notification.completion.detail", binding: \PickyNotificationPreferences.notifyMacOSOnCompletionForNewPickles)
             notificationRow("hub.settings.notification.failure", detail: "hub.settings.notification.failure.detail", binding: \PickyNotificationPreferences.notifyOnFailed)
-            notificationRow("hub.settings.notification.input", detail: "hub.settings.notification.input.detail", binding: \PickyNotificationPreferences.notifyOnWaitingForInput)
+            notificationRow("hub.settings.notification.input", detail: "hub.settings.notification.input.detail", binding: \PickyNotificationPreferences.notifyOnWaitingForInput, showsDivider: false)
         }
     }
 
-    private func notificationRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, binding: WritableKeyPath<PickyNotificationPreferences, Bool>) -> some View {
-        PickyHubSettingsRow(title: title, detail: detail) {
+    private func notificationRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, binding: WritableKeyPath<PickyNotificationPreferences, Bool>, showsDivider: Bool = true) -> some View {
+        PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
             Toggle(title, isOn: Binding(
                 get: { settingsViewModel.settings.notifications[keyPath: binding] },
                 set: { enabled in
@@ -743,51 +773,68 @@ private struct PickyHubPermissionRows: View {
     @ObservedObject var permissions: PickyPermissionMonitor
 
     var body: some View {
-        PickyHubSettingsList {
+        PickyHubSettingsCard("hub.settings.permissions.title", summary: "hub.settings.permissions.summary") {
             permissionRow(
                 "hub.settings.permission.screen",
+                purpose: "onboarding.permission.screenRecording.purpose",
                 target: .screenRecording,
                 granted: permissions.hasScreenRecording
             )
             permissionRow(
                 "hub.settings.permission.microphone",
+                purpose: "onboarding.permission.microphone.purpose",
                 target: .microphone,
                 granted: permissions.hasMicrophone
             )
             permissionRow(
                 "hub.settings.permission.accessibility",
+                purpose: "onboarding.permission.accessibility.purpose",
                 target: .accessibility,
                 granted: permissions.hasAccessibility
             )
             permissionRow(
                 "hub.settings.permission.browser",
+                purpose: "onboarding.permission.screenContent.purpose",
                 target: .browserContent,
                 granted: permissions.hasScreenContent,
-                isBusy: permissions.isRequestingScreenContent
+                isBusy: permissions.isRequestingScreenContent,
+                showsDivider: false
             )
         }
     }
 
+    /// State and action stay apart: the status says whether macOS allows it,
+    /// and the button appears only while there is something to do.
     private func permissionRow(
         _ title: LocalizedStringKey,
+        purpose: LocalizedStringKey,
         target: PickyHubPermissionTarget,
         granted: Bool,
-        isBusy: Bool = false
+        isBusy: Bool = false,
+        showsDivider: Bool = true
     ) -> some View {
         let action = PickyHubPermissionAction.resolve(target: target, isGranted: granted)
-        return PickyHubSettingsRow(title: title, detail: LocalizedStringKey(action.detailKey)) {
-            PickyHubButton(
-                title: granted ? "hub.settings.permission.granted" : action.buttonTitleKey,
-                role: .secondary,
-                systemImage: granted ? "checkmark.circle" : action.systemImage,
-                isBusy: isBusy,
-                action: {
-                    action.perform(
-                        openSystemSettings: { NSWorkspace.shared.open($0) },
-                        requestScreenContent: permissions.requestScreenContent
+        return PickyHubSettingsRow(title: title, detail: purpose, controlMaxWidth: 360, showsDivider: showsDivider) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubSettingsStatusText(
+                    text: Text(granted ? "hub.settings.permission.state.granted" : "hub.settings.permission.state.missing"),
+                    tone: granted ? PickyHubTheme.Colors.success : PickyHubTheme.Colors.warning
+                )
+                if !granted {
+                    PickyHubButton(
+                        title: action.buttonTitleKey,
+                        role: .secondary,
+                        systemImage: action.systemImage,
+                        isBusy: isBusy,
+                        action: {
+                            action.perform(
+                                openSystemSettings: { NSWorkspace.shared.open($0) },
+                                requestScreenContent: permissions.requestScreenContent
+                            )
+                        }
                     )
                 }
-            )
+            }
         }
     }
 }
@@ -809,7 +856,7 @@ private struct PickyHubAdvancedControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubSettingsList {
+            PickyHubSettingsCard("hub.settings.diagnostics.title") {
                 PickyHubSettingsRow(title: "hub.settings.watchdog", detail: "hub.settings.watchdog.detail") {
                     Toggle("hub.settings.watchdog", isOn: Binding(
                         get: { settingsViewModel.settings.mainThreadWatchdogEnabled },
@@ -822,7 +869,7 @@ private struct PickyHubAdvancedControls: View {
                         ShellCommandMenuController.shared.showInstallerAlert()
                     })
                 }
-                PickyHubSettingsRow(title: "hub.settings.statisticsReset", detail: "hub.settings.statisticsReset.detail") {
+                PickyHubSettingsRow(title: "hub.settings.statisticsReset", detail: "hub.settings.statisticsReset.detail", showsDivider: false) {
                     PickyHubButton(
                         title: "hub.settings.statisticsReset.action",
                         role: .danger,
@@ -849,83 +896,6 @@ private struct PickyHubAdvancedControls: View {
         case .failed(let message):
             PickyHubInlineStatus(tone: .error, message: message)
         }
-    }
-}
-
-/// Shared settings primitives: the remote-access page
-/// (`Picky/Hub/Settings/PickyHubRemoteAccessSection.swift`) builds its rows
-/// from the same three types.
-struct PickyHubSettingsList<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        VStack(spacing: 0) { content() }
-            .pickyHubCard(radius: PickyHubTheme.Radius.card)
-    }
-}
-
-struct PickyHubSettingsRow<Control: View>: View {
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey
-    @ViewBuilder let control: () -> Control
-    @Environment(\.pickyHubContentWidth) private var contentWidth
-    @Environment(\.pickyAppFontScale) private var fontScale
-
-    var body: some View {
-        Group {
-            if contentWidth < PickyHubSettingsLayout.stackedRowMinimumWidth * fontScale {
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                    labels
-                    control()
-                        .frame(maxWidth: PickyHubTheme.Control.maximumFieldWidth, alignment: .leading)
-                }
-            } else {
-                HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
-                    labels
-                    Spacer(minLength: PickyHubTheme.Spacing.related)
-                    control()
-                        .frame(
-                            minWidth: PickyHubTheme.Control.maximumFieldWidth / 2,
-                            maxWidth: PickyHubTheme.Control.maximumFieldWidth,
-                            alignment: .trailing
-                        )
-                }
-            }
-        }
-        .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
-        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-        .overlay(alignment: .bottom) { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
-    }
-
-    private var labels: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            Text(title)
-                .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-            Text(detail)
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-        }
-    }
-}
-
-private struct PickyHubSettingsDisclosure<Content: View>: View {
-    let title: LocalizedStringKey
-    @Binding var isExpanded: Bool
-    let onExpandedContentAppear: () -> Void
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
-            content()
-                .padding(.top, DS.Spacing.space2)
-                .onAppear(perform: onExpandedContentAppear)
-        } label: {
-            Text(title).pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium).foregroundColor(PickyHubTheme.Colors.textSecondary)
-        }
-        .disclosureGroupStyle(PickySettingsDisclosureStyle())
-        .padding(PickyHubTheme.Spacing.cardInset)
-        .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.surface)
     }
 }
 

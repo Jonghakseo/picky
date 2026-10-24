@@ -7050,6 +7050,38 @@
         }
       }
     },
+    "hud.changes.view.staged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staged"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스테이지됨"
+          }
+        }
+      }
+    },
+    "hud.changes.view.unstaged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unstaged"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스테이지되지 않음"
+          }
+        }
+      }
+    },
     "hud.command.failed": {
       "localizations": {
         "en": {
@@ -11847,13 +11879,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the buttons below to sign in to AI services. Credentials are saved in Pi’s local authentication storage."
+            "value": "Sign-in details are stored in Pi’s credential store on this Mac."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아래 버튼으로 AI 서비스에 로그인해요. 로그인 정보는 Pi의 로컬 인증 저장소에 저장돼요."
+            "value": "로그인 정보는 이 Mac의 Pi 인증 저장소에 저장돼요."
           }
         }
       }
@@ -20448,13 +20480,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connections, models, and tools"
+            "value": "Connections, the main agent, and models"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "연결, 모델, 도구"
+            "value": "연결, 메인 에이전트, 모델"
           }
         }
       }
@@ -20480,13 +20512,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speaking, listening, and shortcuts"
+            "value": "Speaking, listening, shortcuts, and sending"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "말하기, 듣기, 단축키"
+            "value": "말하기, 듣기, 단축키, 보내는 방식"
           }
         }
       }
@@ -20608,13 +20640,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Troubleshooting and advanced controls"
+            "value": "Pi runtime, tools, and troubleshooting"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "문제 해결과 고급 제어"
+            "value": "Pi 실행 환경, 도구, 문제 해결"
           }
         }
       }
@@ -20912,13 +20944,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Needs review · System Settings"
+            "value": "Open System Settings"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "확인 필요 · 시스템 설정"
+            "value": "시스템 설정 열기"
           }
         }
       }
@@ -45028,6 +45060,649 @@
         }
       },
       "comment": "Button. Launches the Tailscale app so the user can sign in or connect."
+    },
+    "settings.mainAgent.card.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트"
+          }
+        }
+      }
+    },
+    "settings.mainAgent.workspace.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where new Picky work starts. If you change it, copy your AGENTS.md instructions to the new folder."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 Picky 작업을 시작할 폴더예요. 바꾸면 AGENTS.md에 쓴 지침도 새 폴더로 옮겨 주세요."
+          }
+        }
+      }
+    },
+    "settings.models.card.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Models"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델"
+          }
+        }
+      }
+    },
+    "settings.models.section.conversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation and Pickles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화와 Pickle"
+          }
+        }
+      }
+    },
+    "settings.models.mainAgent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트"
+          }
+        }
+      }
+    },
+    "settings.models.mainAgent.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talks with you and hands out work."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화하고 일을 나눠 맡겨요."
+          }
+        }
+      }
+    },
+    "settings.models.newPickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Pickles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 Pickle"
+          }
+        }
+      }
+    },
+    "settings.models.newPickle.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where each new Pickle starts."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 만드는 Pickle의 시작값이에요."
+          }
+        }
+      }
+    },
+    "settings.modelBundle.detail.automatic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses Pi’s default model and automatic Task models."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi 기본 모델과 자동 작업 모델을 써요."
+          }
+        }
+      }
+    },
+    "settings.modelBundle.detail.subscription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set to %@ models."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 모델로 맞췄어요."
+          }
+        }
+      },
+      "comment": "Preset row detail. Arg: preset name such as Claude subscription."
+    },
+    "settings.modelBundle.detail.custom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses the models you chose below."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래에서 직접 고른 모델을 써요."
+          }
+        }
+      }
+    },
+    "settings.screenCapture.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The screen sent to the main agent with a request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트에 요청과 함께 보내는 화면이에요."
+          }
+        }
+      }
+    },
+    "settings.screenCapture.scope.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which screen to send as context."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어느 화면을 맥락으로 보낼지 정해요."
+          }
+        }
+      }
+    },
+    "settings.screenCapture.inkedOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send only marked screens automatically"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표시한 화면만 자동으로 보내기"
+          }
+        }
+      }
+    },
+    "settings.screenCapture.inkedOnly.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, only screens you mark or include yourself are sent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 표시하거나 직접 포함한 화면만 보내요."
+          }
+        }
+      }
+    },
+    "settings.dispatch.card.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending to a working Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 중인 Pickle에 보낼 때"
+          }
+        }
+      }
+    },
+    "settings.field.defaultCwd.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Pickles start here when you don’t pick a folder."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더를 고르지 않은 새 Pickle이 여기서 시작해요."
+          }
+        }
+      }
+    },
+    "settings.cursor.showDetail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning this off also turns off the two settings below."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끄면 아래 두 설정도 함께 꺼져요."
+          }
+        }
+      }
+    },
+    "settings.shortcuts.reset.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore all defaults"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두 기본값으로"
+          }
+        }
+      }
+    },
+    "settings.shortcuts.reset.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기"
+          }
+        }
+      }
+    },
+    "settings.voice.card.stt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech recognition"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성 인식"
+          }
+        }
+      }
+    },
+    "settings.voice.card.tts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoken replies"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성 응답"
+          }
+        }
+      }
+    },
+    "settings.voice.tts.toggle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read replies aloud"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답 읽어주기"
+          }
+        }
+      }
+    },
+    "settings.voice.tts.localDetail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the voice in macOS Settings under Spoken Content."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목소리는 macOS 설정의 ‘읽기 및 말하기’에서 골라요."
+          }
+        }
+      }
+    },
+    "settings.voice.tts.chooseVoice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose voice"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목소리 고르기"
+          }
+        }
+      }
+    },
+    "settings.general.openAtLogin.short": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky opens when you log in to your Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에 로그인하면 Picky가 자동으로 열려요."
+          }
+        }
+      }
+    },
+    "hub.settings.folders.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work folders"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더"
+          }
+        }
+      }
+    },
+    "hub.settings.archive.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관"
+          }
+        }
+      }
+    },
+    "hub.settings.archive.list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived Pickles (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관된 Pickle %lld개"
+          }
+        }
+      },
+      "comment": "Archive disclosure title. Arg: number of archived Pickles."
+    },
+    "hub.settings.data.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터"
+          }
+        }
+      }
+    },
+    "hub.settings.classification.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, Pickle titles and usage summaries go to an AI provider to sort your statistics. This may cost money."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 Pickle 제목과 사용 요약을 AI 제공업체에 보내 통계를 분류해요. 비용이 들 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.settings.classification.disclosureTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What gets sent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보내는 정보 자세히 보기"
+          }
+        }
+      }
+    },
+    "hub.settings.runtime.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi runtime"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi 실행 환경"
+          }
+        }
+      }
+    },
+    "hub.settings.builtinTools.disclosure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in tools · %1$lld of %2$lld on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내장 도구 · %2$lld개 중 %1$lld개 켜짐"
+          }
+        }
+      },
+      "comment": "Disclosure title. Args: 1=enabled count, 2=total count."
+    },
+    "hub.settings.diagnostics.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진단"
+          }
+        }
+      }
+    },
+    "hub.settings.permissions.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한"
+          }
+        }
+      }
+    },
+    "hub.settings.permissions.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on missing permissions in System Settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용하지 않은 권한은 시스템 설정에서 켜요."
+          }
+        }
+      }
+    },
+    "hub.settings.permission.state.granted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용됨"
+          }
+        }
+      }
+    },
+    "hub.settings.permission.state.missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not allowed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용 안 됨"
+          }
+        }
+      }
+    },
+    "hub.settings.updates.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

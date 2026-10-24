@@ -11,16 +11,12 @@ import SwiftUI
 /// Controls whether a route is rendered as the original navigable panel page
 /// or as content owned by another settings shell (the Hub).
 enum CompanionPanelSettingsPresentation: Equatable {
-    case navigation
     case embedded
     /// Hub's Privacy group owns notification preferences, while its Overlay
     /// group owns the cursor and bubble controls from the legacy combined route.
     case embeddedOverlayControls
 
-    var showsNavigationChrome: Bool { self == .navigation }
-    var showsSectionChrome: Bool { self == .navigation }
     var includesOverlayNotificationControls: Bool { self != .embeddedOverlayControls }
-    var includesShellCommandControl: Bool { self == .navigation }
 }
 
 enum CompanionPanelSettingsSection: CaseIterable, Hashable {
@@ -32,6 +28,9 @@ enum CompanionPanelSettingsSection: CaseIterable, Hashable {
     case voice
     case shortcuts
     case builtinTools
+    case screenCapture
+    case dispatch
+    case piRuntime
 }
 
 /// A settings route owns only the draft state and autosave observations needed
@@ -40,6 +39,7 @@ enum CompanionPanelSettingsSection: CaseIterable, Hashable {
 /// into the shared settings view model.
 enum CompanionPanelSettingsDraftOwner: Hashable {
     case mainAgent
+    case piRuntime
     case oauth
     case pickle
     case voice
@@ -64,7 +64,9 @@ enum CompanionPanelSettingsOwnership {
             [.pickle]
         case .voice:
             [.voice]
-        case .index, .general, .overlayAndNotifications, .shortcuts, .builtinTools:
+        case .piRuntime:
+            [.piRuntime]
+        case .index, .general, .overlayAndNotifications, .shortcuts, .builtinTools, .screenCapture, .dispatch:
             []
         }
     }
@@ -93,10 +95,8 @@ enum CompanionVoiceDraftSyncPolicy {
     }
 }
 
-/// One screen of the Settings tab. The index screen lists the categories;
-/// every other case is a leaf page hosting that category's content. Adding a
-/// new category amounts to: extend this enum, add a label/subtitle, and route
-/// to the matching helper view inside CompanionPanelSettingsView.
+/// One mountable part of Settings. `picky://settings/<path>` links name the
+/// older routes; Hub mounts each route in the group that hosts its controls.
 enum CompanionPanelSettingsRoute: Hashable {
     case index
     case general
@@ -110,6 +110,11 @@ enum CompanionPanelSettingsRoute: Hashable {
     case voice
     case shortcuts
     case builtinTools
+    /// Hub-only parts of the former main-agent page, mounted in the group
+    /// they belong to. No `picky://` path names them.
+    case screenCapture
+    case dispatch
+    case piRuntime
 
     var section: CompanionPanelSettingsSection? {
         switch self {
@@ -122,75 +127,11 @@ enum CompanionPanelSettingsRoute: Hashable {
         case .voice: .voice
         case .shortcuts: .shortcuts
         case .builtinTools: .builtinTools
+        case .screenCapture: .screenCapture
+        case .dispatch: .dispatch
+        case .piRuntime: .piRuntime
         }
     }
-
-    /// Localized title for the route. Resolved through `L10n.t(_:)` rather
-    /// than `Text(...)` because callers store the string in `String` fields
-    /// (navigation breadcrumbs, button labels) and we want a value, not a view.
-    var title: String {
-        switch self {
-        case .index: L10n.t("settings.indexTitle")
-        case .general: L10n.t("settings.general.title")
-        case .oauth: L10n.t("settings.oauth.title")
-        case .mainAgent: L10n.t("settings.section.picky.title")
-        case .pickle: L10n.t("settings.section.pickle.title")
-        case .overlayAndNotifications: L10n.t("settings.section.overlayAndNotifications.title")
-        case .voice: L10n.t("settings.section.voice.title")
-        case .shortcuts: L10n.t("settings.section.shortcuts.title")
-        case .builtinTools: L10n.t("settings.section.builtinTools.title")
-        }
-    }
-
-    var subtitle: String? {
-        switch self {
-        case .index: nil
-        case .general: L10n.t("settings.general.subtitle.index")
-        case .oauth: L10n.t("settings.oauth.subtitle.index")
-        case .mainAgent: L10n.t("settings.section.picky.subtitle")
-        case .pickle: L10n.t("settings.section.pickle.subtitle")
-        case .overlayAndNotifications: L10n.t("settings.section.overlayAndNotifications.subtitle")
-        case .voice: L10n.t("settings.section.voice.subtitle")
-        case .shortcuts: L10n.t("settings.section.shortcuts.subtitle")
-        case .builtinTools: L10n.t("settings.section.builtinTools.subtitle")
-        }
-    }
-}
-
-/// Visual grouping for the Settings index. Each group renders as a small
-/// uppercase header followed by its leaf rows. Order inside the file is the
-/// order the user sees — rearrange here, not by editing the enum.
-///
-/// Feedback is not a Settings sub-page anymore — it renders as a panel-level
-/// overlay reached from the Status tab’s entry row.
-struct CompanionPanelSettingsGroup: Identifiable {
-    let id: String
-    let titleKey: LocalizedStringKey
-    let routes: [CompanionPanelSettingsRoute]
-}
-
-let companionPanelSettingsGroups: [CompanionPanelSettingsGroup] = [
-    CompanionPanelSettingsGroup(
-        id: "general",
-        titleKey: "settings.group.general.title",
-        routes: [.general, .oauth, .shortcuts]
-    ),
-    CompanionPanelSettingsGroup(
-        id: "agents",
-        titleKey: "settings.group.agents.title",
-        routes: [.mainAgent, .pickle, .builtinTools]
-    ),
-    CompanionPanelSettingsGroup(
-        id: "surface",
-        titleKey: "settings.group.surface.title",
-        routes: [.voice, .overlayAndNotifications]
-    )
-]
-
-/// Flat order of every user-visible route, derived from the groups. Kept as a
-/// computed convenience for any caller that just needs to iterate every leaf.
-private var companionPanelSettingsRouteOrder: [CompanionPanelSettingsRoute] {
-    companionPanelSettingsGroups.flatMap(\.routes)
 }
 
 enum CompanionPanelSettingsSaveStatus: Equatable {

@@ -20,8 +20,6 @@ struct PickyVoiceSettingsGroqTests {
             viewModel: fixture.dependencies.settingsViewModel,
             companionManager: fixture.dependencies.companionManager,
             mainConversation: fixture.dependencies.companionManager.mainConversation,
-            archiveMembership: fixture.dependencies.sessionListViewModel.sessionRegistry,
-            archiveCommands: fixture.dependencies.sessionListViewModel,
             route: .constant(.voice),
             presentation: .embedded
         )

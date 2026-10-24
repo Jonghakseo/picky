@@ -14,105 +14,71 @@ import SwiftUI
 struct PickySettingsOAuthProviderRow: View {
     @ObservedObject var controller: PickyPiOAuthLoginController
     let provider: PickyPiOAuthLoginProvider
-    let supportingTextColor: Color
 
     @State private var didCopyCode = false
     @State private var copyFeedbackGeneration = 0
 
     var body: some View {
         let status = controller.status(for: provider)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: provider.iconName)
-                    .pickyFont(size: 13, weight: .semibold)
-                    .foregroundColor(DS.Colors.accentText)
-                    .frame(width: 18, height: 18)
-                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                    Text(L10n.t(provider.titleKey))
-                        .font(PickyHUDTypography.supportingSemibold)
-                        .foregroundColor(DS.Colors.textPrimary)
-                    Text(L10n.t(provider.subtitleKey))
-                        .font(PickyHUDTypography.supporting)
-                        .foregroundColor(supportingTextColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
+        let deviceCode: PickyPiOAuthDeviceCode? = {
+            if case .signingIn = status { return controller.deviceCodes[provider] }
+            return nil
+        }()
+        let failure: String? = {
+            if case .failed(let message) = status { return message }
+            return nil
+        }()
+        let hasDetails = deviceCode != nil || failure != nil
+        return VStack(alignment: .leading, spacing: 0) {
+            PickyHubSettingsRow(
+                titleText: Text(L10n.t(provider.titleKey)),
+                detailText: Text(L10n.t(provider.subtitleKey)),
+                controlMaxWidth: 420,
+                showsDivider: !hasDetails
+            ) {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    statusText(status)
+                    actions(status)
                 }
-                Spacer(minLength: 8)
-                statusPill(status)
             }
-
-            if case .signingIn = status, let deviceCode = controller.deviceCodes[provider] {
-                deviceCodePanel(deviceCode)
-            }
-
-            if case .failed(let message) = status {
-                Text(message)
-                    .font(PickyHUDTypography.supporting)
-                    .foregroundColor(DS.Colors.destructiveText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
-            }
-
-            HStack(spacing: 8) {
-                Button(action: { controller.signIn(provider: provider) }) {
-                    Text(primaryButtonTitle(for: status))
-                        .font(PickyHUDTypography.statusSemibold)
-                        .foregroundColor(DS.Colors.accentText)
-                        .padding(.horizontal, DS.Spacing.space3)
-                        .padding(.vertical, DS.Spacing.space2)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                                .fill(DS.Colors.accentText.opacity(0.12))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                                        .stroke(DS.Colors.accentText.opacity(0.26), lineWidth: 0.5)
-                                )
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(isBusy(status))
-                .opacity(isBusy(status) ? 0.55 : 1)
-                .hoverAffordance()
-
-                if provider.supportedLoginMethods.contains(.deviceCode) {
-                    Button(action: { controller.signIn(provider: provider, method: .deviceCode) }) {
-                        Text("settings.oauth.signInWithCode")
-                            .font(PickyHUDTypography.statusSemibold)
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .padding(.horizontal, DS.Spacing.space3)
-                            .padding(.vertical, DS.Spacing.space2)
+            if hasDetails {
+                PickyHubSettingsRowContent {
+                    if let deviceCode {
+                        deviceCodePanel(deviceCode)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isBusy(status))
-                    .opacity(isBusy(status) ? 0.55 : 1)
-                    .hoverAffordance()
-                }
-
-                if case .configured = status {
-                    Button(action: { controller.requestSignOut(provider: provider) }) {
-                        Text("settings.oauth.disconnect")
-                            .font(PickyHUDTypography.statusSemibold)
+                    if let failure {
+                        Text(failure)
+                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                             .foregroundColor(DS.Colors.destructiveText)
-                            .padding(.horizontal, DS.Spacing.space3)
-                            .padding(.vertical, DS.Spacing.space2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .pickyHubSelectableText()
                     }
-                    .buttonStyle(.plain)
-                    .hoverAffordance()
                 }
+            }
+        }
+    }
 
-                if case .signingIn = status {
-                    Button(action: { controller.cancel(provider: provider) }) {
-                        Text("settings.oauth.cancel")
-                            .font(PickyHUDTypography.statusSemibold)
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .padding(.horizontal, DS.Spacing.space3)
-                            .padding(.vertical, DS.Spacing.space2)
-                    }
-                    .buttonStyle(.plain)
-                    .hoverAffordance()
+    @ViewBuilder
+    private func actions(_ status: PickyPiOAuthLoginStatus) -> some View {
+        if case .signingIn = status {
+            PickyHubButton(title: "settings.oauth.cancel", role: .secondary) {
+                controller.cancel(provider: provider)
+            }
+        } else if case .configured = status {
+            PickyHubButton(title: "settings.oauth.reconnect", role: .secondary) {
+                controller.signIn(provider: provider)
+            }
+            PickyHubButton(title: "settings.oauth.disconnect", role: .secondary) {
+                controller.requestSignOut(provider: provider)
+            }
+        } else {
+            if provider.supportedLoginMethods.contains(.deviceCode) {
+                PickyHubButton(title: "settings.oauth.signInWithCode", role: .secondary, isEnabled: !isBusy(status)) {
+                    controller.signIn(provider: provider, method: .deviceCode)
                 }
-
-                Spacer(minLength: 0)
+            }
+            PickyHubButton(title: "settings.oauth.signIn", role: .primary, isEnabled: !isBusy(status)) {
+                controller.signIn(provider: provider)
             }
         }
     }
@@ -121,7 +87,7 @@ struct PickySettingsOAuthProviderRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("settings.oauth.deviceCode.instructions")
                 .font(PickyHUDTypography.supporting)
-                .foregroundColor(supportingTextColor)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(deviceCode.userCode)
@@ -132,7 +98,7 @@ struct PickySettingsOAuthProviderRow: View {
 
             Text(deviceCode.verificationURL.absoluteString)
                 .font(PickyHUDTypography.supporting)
-                .foregroundColor(supportingTextColor)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .pickyHubSelectableText()
@@ -187,22 +153,14 @@ struct PickySettingsOAuthProviderRow: View {
         }
     }
 
-    private func statusPill(_ status: PickyPiOAuthLoginStatus) -> some View {
+    private func statusText(_ status: PickyPiOAuthLoginStatus) -> some View {
         let display = statusDisplay(status)
-        return HStack(spacing: 4) {
-            Image(systemName: display.icon)
-                .font(PickyHUDTypography.minimumSemibold)
-            Text(display.text)
-                .font(PickyHUDTypography.minimumSemibold)
-                .lineLimit(1)
-        }
-        .foregroundColor(display.foreground)
-        .padding(.horizontal, DS.Spacing.space2)
-        .padding(.vertical, DS.Spacing.space1)
-        .background(
-            Capsule(style: .continuous)
-                .fill(display.background.opacity(0.12))
-        )
+        return Text(display.text)
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+            .foregroundColor(display.foreground)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(display.text)
     }
 
     private func statusDisplay(
@@ -228,15 +186,6 @@ struct PickySettingsOAuthProviderRow: View {
             return (L10n.t("settings.oauth.status.signingOut"), "arrow.triangle.2.circlepath", DS.Colors.textSecondary, DS.Colors.textSecondary)
         case .failed:
             return (L10n.t("settings.oauth.status.failed"), "exclamationmark.triangle.fill", DS.Colors.destructiveText, DS.Colors.destructiveText)
-        }
-    }
-
-    private func primaryButtonTitle(for status: PickyPiOAuthLoginStatus) -> LocalizedStringKey {
-        switch status {
-        case .configured:
-            return "settings.oauth.reconnect"
-        default:
-            return "settings.oauth.signIn"
         }
     }
 

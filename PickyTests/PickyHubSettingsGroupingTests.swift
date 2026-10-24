@@ -26,11 +26,14 @@ struct PickyHubSettingsGroupingTests {
         (CompanionPanelSettingsRoute.general, PickyHubSettingsGroup.general),
         (.oauth, .agents),
         (.mainAgent, .agents),
-        (.builtinTools, .agents),
         (.voice, .voice),
         (.shortcuts, .voice),
+        (.dispatch, .voice),
         (.overlayAndNotifications, .overlay),
+        (.screenCapture, .overlay),
         (.pickle, .workspace),
+        (.builtinTools, .advanced),
+        (.piRuntime, .advanced),
     ])
     func mapsLegacySettingsRoutesToTheirHubGroups(
         route: CompanionPanelSettingsRoute,
@@ -56,13 +59,13 @@ struct PickyHubSettingsGroupingTests {
         let toolsLink = try #require(PickyDeepLink(url: toolsURL))
         navigator.apply(deepLink: toolsLink)
         let firstToolsRequest = try #require(navigator.consumePendingSettingsNavigation())
-        #expect(firstToolsRequest.group == .agents)
+        #expect(firstToolsRequest.group == .advanced)
         #expect(firstToolsRequest.leaf == .builtinTools)
         #expect(
             renderedState.apply(firstToolsRequest)
                 == PickyHubSettingsLeaf.builtinTools.scrollTargetID
         )
-        #expect(renderedState.isExpanded(.agentTools))
+        #expect(renderedState.isExpanded(.builtinTools))
 
         navigator.apply(deepLink: toolsLink)
         let repeatedToolsRequest = try #require(navigator.consumePendingSettingsNavigation())
@@ -71,7 +74,7 @@ struct PickyHubSettingsGroupingTests {
             renderedState.apply(repeatedToolsRequest)
                 == PickyHubSettingsLeaf.builtinTools.scrollTargetID
         )
-        #expect(renderedState.isExpanded(.agentTools))
+        #expect(renderedState.isExpanded(.builtinTools))
 
         let notificationURL = try #require(URL(string: "picky://settings/notification"))
         let notificationLink = try #require(PickyDeepLink(url: notificationURL))
@@ -156,17 +159,6 @@ struct PickyHubSettingsGroupingTests {
         #expect(persistedScreenContent)
     }
 
-    @Test func embeddedRoutePresentationKeepsOnlyTheHubOwnedControlsAndSaveStatus() {
-        #expect(!CompanionPanelSettingsPresentation.embedded.showsNavigationChrome)
-        #expect(!CompanionPanelSettingsPresentation.embedded.showsSectionChrome)
-        #expect(!CompanionPanelSettingsPresentation.embedded.includesShellCommandControl)
-        #expect(!CompanionPanelSettingsPresentation.embeddedOverlayControls.includesOverlayNotificationControls)
-        #expect(CompanionPanelSettingsPresentation.navigation.showsNavigationChrome)
-        #expect(CompanionPanelSettingsPresentation.navigation.showsSectionChrome)
-        #expect(CompanionPanelSettingsPresentation.navigation.includesShellCommandControl)
-        #expect(CompanionPanelSettingsPresentation.navigation.includesOverlayNotificationControls)
-    }
-
     @Test func statisticsResetOnlyBecomesSuccessfulAfterALoadedResponse() {
         #expect(PickyHubStatisticsResetState.completed(with: .loaded(.empty)) == .success)
         #expect(PickyHubStatisticsResetState.completed(with: .failed("daemon unavailable")) == .failed("daemon unavailable"))
@@ -216,7 +208,10 @@ struct PickyHubSettingsGroupingTests {
             .voice,
             .shortcuts,
             .overlayAndNotifications,
-            .pickle
+            .pickle,
+            .screenCapture,
+            .dispatch,
+            .piRuntime
         ]
 
         for route in hubRoutes {
@@ -250,11 +245,16 @@ struct PickyHubSettingsGroupingTests {
         #expect(CompanionPanelSettingsOwnership.owns(
             .notifications,
             on: .overlayAndNotifications,
-            presentation: .navigation
+            presentation: .embedded
         ))
         #expect(CompanionPanelSettingsOwnership.draftOwners(for: .voice) == [.voice])
         #expect(CompanionPanelSettingsOwnership.draftOwners(for: .oauth) == [.oauth])
         #expect(CompanionPanelSettingsOwnership.draftOwners(for: .mainAgent) == [.mainAgent])
+        // The Pi paths are mounted apart from the main agent card, so neither
+        // mount may fold the other's stale draft back into settings.
+        #expect(CompanionPanelSettingsOwnership.draftOwners(for: .piRuntime) == [.piRuntime])
+        #expect(CompanionPanelSettingsOwnership.draftOwners(for: .screenCapture).isEmpty)
+        #expect(CompanionPanelSettingsOwnership.draftOwners(for: .dispatch).isEmpty)
         #expect(CompanionPanelSettingsOwnership.draftOwners(for: .pickle) == [.pickle])
     }
 

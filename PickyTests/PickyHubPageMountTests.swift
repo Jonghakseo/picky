@@ -91,7 +91,7 @@ struct PickyHubPageMountTests {
                 && fixture.probe(for: .settings).stateInstances.count == 1
         })
         let request = try #require(fixture.navigator.consumePendingSettingsNavigation())
-        #expect(request.group == .agents)
+        #expect(request.group == .advanced)
         #expect(request.leaf == .builtinTools)
     }
 

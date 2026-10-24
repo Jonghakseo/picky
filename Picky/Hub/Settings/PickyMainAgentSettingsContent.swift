@@ -1,9 +1,20 @@
 import SwiftUI
 
-/// Presentation-only main-agent settings groups. The enclosing settings view
+/// The parts of the former main-agent settings page. Hub mounts each part in
+/// the group it belongs to, so each owns only its own drafts.
+enum PickyMainAgentSettingsPart: Equatable {
+    /// Main agent card (name, folder, AGENTS.md) and the model card.
+    case agent
+    case screenCapture
+    case dispatch
+    /// Pi binary and agent directory rows; Hub wraps them in its own card.
+    case runtime
+}
+
+/// Presentation-only main-agent settings cards. The enclosing settings view
 /// retains draft ownership, persistence, and every side-effecting callback.
 struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
-    let presentation: CompanionPanelSettingsPresentation
+    let part: PickyMainAgentSettingsPart
     /// Owner of the saved main-agent name. The editor keeps its own draft; this
     /// view never writes a name into the shared settings draft.
     let mainAgentIdentity: PickyMainAgentIdentityStore
@@ -15,6 +26,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     let onPiBinaryPathChanged: (String) -> Void
     let onPiCodingAgentDirChanged: (String) -> Void
     let commitMainAgentCwdField: () -> Void
+    let commitRuntimeFields: () -> Void
     let chooseMainAgentDirectory: () -> Void
     let choosePiBinaryFile: () -> Void
     let choosePiCodingAgentDirectory: () -> Void
@@ -37,8 +49,11 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     @Binding var screenshotQuality: PickyScreenshotQuality
     @Binding var armedPickleDispatchMode: PickyArmedPickleDispatchMode
 
+    @Environment(\.pickyHubContentWidth) private var contentWidth
+    @Environment(\.pickyAppFontScale) private var fontScale
+
     init(
-        presentation: CompanionPanelSettingsPresentation,
+        part: PickyMainAgentSettingsPart,
         mainAgentIdentity: PickyMainAgentIdentityStore,
         modelOptions: [PickyMainAgentModelOption],
         isLoadingModelOptions: Bool,
@@ -51,6 +66,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         onPiBinaryPathChanged: @escaping (String) -> Void,
         onPiCodingAgentDirChanged: @escaping (String) -> Void,
         commitMainAgentCwdField: @escaping () -> Void,
+        commitRuntimeFields: @escaping () -> Void,
         chooseMainAgentDirectory: @escaping () -> Void,
         choosePiBinaryFile: @escaping () -> Void,
         choosePiCodingAgentDirectory: @escaping () -> Void,
@@ -59,7 +75,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         directoryField: @escaping (String, Binding<String>, @escaping (String) -> Void, @escaping () -> Void, @escaping () -> Void) -> AnyView,
         @ViewBuilder openAgentsFile: () -> OpenAgentsFile
     ) {
-        self.presentation = presentation
+        self.part = part
         self.mainAgentIdentity = mainAgentIdentity
         self.modelOptions = modelOptions
         self.isLoadingModelOptions = isLoadingModelOptions
@@ -81,6 +97,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         self.onPiBinaryPathChanged = onPiBinaryPathChanged
         self.onPiCodingAgentDirChanged = onPiCodingAgentDirChanged
         self.commitMainAgentCwdField = commitMainAgentCwdField
+        self.commitRuntimeFields = commitRuntimeFields
         self.chooseMainAgentDirectory = chooseMainAgentDirectory
         self.choosePiBinaryFile = choosePiBinaryFile
         self.choosePiCodingAgentDirectory = choosePiCodingAgentDirectory
@@ -91,240 +108,56 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: usesHubCards ? DS.Spacing.space4 : DS.Spacing.space6) {
-            nameGroup
-
-            settingsGroup(
-                "settings.mainAgent.group.workspace",
-                summary: "settings.mainAgent.summary.workspace",
-                details: [
-                    "settings.field.pickyCwd.note",
-                    "settings.field.pickyCwd.workspaceWarning",
-                    "settings.field.agentsFile.note"
-                ]
-            ) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space6) {
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        fieldLabel("settings.field.pickyCwd")
-                        directoryField(
-                            "~/",
-                            $mainAgentCwdDraft,
-                            onMainAgentCwdChanged,
-                            commitMainAgentCwdField,
-                            chooseMainAgentDirectory
-                        )
-                        standaloneNote("settings.field.pickyCwd.note")
-                        if usesHubCards {
-                            warning("settings.mainAgent.warning.workspace")
-                        } else {
-                            warning("settings.field.pickyCwd.workspaceWarning")
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        fieldLabel("settings.field.agentsFile")
-                        summary("settings.mainAgent.summary.instructions")
-                        standaloneNote("settings.field.agentsFile.note")
-                        openAgentsFile
-                    }
-                }
+        switch part {
+        case .agent:
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                agentCard
+                modelCard
             }
+        case .screenCapture:
+            screenCaptureCard
+        case .dispatch:
+            dispatchCard
+        case .runtime:
+            runtimeRows
+        }
+    }
 
-            settingsGroup(
-                "settings.mainAgent.group.model",
-                summary: "settings.mainAgent.summary.model",
-                details: ["settings.modelBundle.note", "settings.field.piModel.helpText"]
+    // MARK: - Main agent
+
+    private var agentCard: some View {
+        PickyHubSettingsCard("settings.mainAgent.card.title") {
+            PickyHubSettingsRow(
+                title: "mainAgent.name.field",
+                detail: "settings.mainAgent.summary.name",
+                controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth + PickyHubTheme.Spacing.field * 3
             ) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space6) {
-                    modelBundlePicker
-
-                    modelPicker
-
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        fieldLabel("settings.field.reasoningLevel")
-                        PickyNativeMenuPicker(
-                            title: L10n.t("settings.field.reasoningLevel"),
-                            selection: $mainAgentThinkingLevel,
-                            options: PickyMainAgentThinkingLevel.allCases.map { .init(value: $0, title: $0.displayName) }
-                        )
-                        .frame(maxWidth: menuMaximumWidth, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onChange(of: mainAgentThinkingLevel) { _, _ in save() }
-                    }
-
-                    fastModeField
-                }
+                PickyMainAgentNameEditor(identity: mainAgentIdentity, style: .settings)
             }
-
-            settingsGroup(
-                "settings.taskModels.title",
-                summary: "settings.taskModels.summary",
-                details: [
-                    "settings.taskModels.details.level",
-                    "settings.taskModels.details.automatic",
-                    "settings.taskModels.details.apply"
-                ]
+            PickyHubSettingsRow(
+                title: "settings.field.pickyCwd",
+                detail: "settings.mainAgent.workspace.detail",
+                controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
             ) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space6) {
-                    ForEach(PickyTaskModelPresetSettings.tiers, id: \.self) { tier in
-                        taskModelRow(tier)
-                    }
-                }
-                .onChange(of: taskModelPresets) { _, _ in save() }
+                directoryField(
+                    "~/",
+                    $mainAgentCwdDraft,
+                    onMainAgentCwdChanged,
+                    commitMainAgentCwdField,
+                    chooseMainAgentDirectory
+                )
             }
-
-            settingsGroup(
-                "settings.mainAgent.group.context",
-                summary: "settings.mainAgent.summary.screenContext",
-                details: [
-                    "settings.field.attachScreenshotsOnlyWhenInked.note",
-                    "settings.field.screenshotQuality.note"
-                ]
+            PickyHubSettingsRow(
+                title: "settings.field.agentsFile",
+                detail: "settings.mainAgent.summary.instructions",
+                showsDivider: false
             ) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space6) {
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        fieldLabel("settings.field.screenContext")
-                        PickyNativeMenuPicker(
-                            title: L10n.t("settings.field.screenContext"),
-                            selection: $screenContextScope,
-                            options: PickyScreenContextScope.allCases.map { .init(value: $0, title: $0.displayName) }
-                        )
-                        .frame(maxWidth: menuMaximumWidth, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onChange(of: screenContextScope) { _, _ in save() }
-                    }
-
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        HStack(spacing: DS.Spacing.space2) {
-                            Text("settings.field.attachScreenshotsOnlyWhenInked")
-                                .font(PickyHUDTypography.labelMedium)
-                                .foregroundColor(DS.Colors.textPrimary)
-                            Spacer(minLength: DS.Spacing.space2)
-                            Toggle(
-                                "settings.field.attachScreenshotsOnlyWhenInked",
-                                isOn: $attachScreenshotsOnlyWhenInked
-                            )
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .tint(DS.Colors.accent)
-                            .controlSize(.small)
-                            .onChange(of: attachScreenshotsOnlyWhenInked) { _, _ in save() }
-                        }
-                        summary("settings.mainAgent.summary.capture")
-                        standaloneNote("settings.field.attachScreenshotsOnlyWhenInked.note")
-                    }
-
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        fieldLabel("settings.field.screenshotQuality")
-                        PickyNativeMenuPicker(
-                            title: L10n.t("settings.field.screenshotQuality"),
-                            selection: $screenshotQuality,
-                            options: PickyScreenshotQuality.allCases.map { .init(value: $0, title: $0.displayName) }
-                        )
-                        .frame(maxWidth: menuMaximumWidth, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onChange(of: screenshotQuality) { _, _ in save() }
-                        summary("settings.mainAgent.summary.quality")
-                        standaloneNote("settings.field.screenshotQuality.note")
-                    }
-                }
-            }
-
-            settingsGroup(
-                "settings.field.armedPickleDispatchMode",
-                summary: "settings.mainAgent.summary.dispatch",
-                details: ["settings.dispatch.idle.note"]
-            ) {
-                PickyDispatchModeChoiceView(selection: $armedPickleDispatchMode)
-                    .onChange(of: armedPickleDispatchMode) { _, _ in save() }
-                standaloneNote("settings.dispatch.idle.note")
-            }
-
-            settingsGroup(
-                "settings.mainAgent.group.runtime",
-                summary: "settings.mainAgent.summary.runtime",
-                details: [
-                    "settings.field.piBinaryPath.note",
-                    "settings.field.piCodingAgentDir.note"
-                ]
-            ) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space6) {
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        fieldLabel("settings.field.piBinaryPath")
-                        directoryField(
-                            L10n.t("settings.field.piBinaryPath.placeholder"),
-                            $piBinaryPathDraft,
-                            onPiBinaryPathChanged,
-                            commitMainAgentCwdField,
-                            choosePiBinaryFile
-                        )
-                        summary("settings.mainAgent.summary.binary")
-                        standaloneNote("settings.field.piBinaryPath.note")
-                    }
-
-                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                        fieldLabel("settings.field.piCodingAgentDir")
-                        directoryField(
-                            L10n.t("settings.field.piCodingAgentDir.placeholder"),
-                            $piCodingAgentDirDraft,
-                            onPiCodingAgentDirChanged,
-                            commitMainAgentCwdField,
-                            choosePiCodingAgentDirectory
-                        )
-                        standaloneNote("settings.field.piCodingAgentDir.note")
-                    }
-                }
+                openAgentsFile
             }
         }
     }
 
-    private var usesHubCards: Bool {
-        presentation == .embedded
-    }
-
-    /// The name the user gives the main agent. Picky stays the product name.
-    /// Same card, heading, and summary as the other main-agent groups.
-    private var nameGroup: some View {
-        settingsGroup(
-            "mainAgent.name.field",
-            summary: "settings.mainAgent.summary.name",
-            details: []
-        ) {
-            PickyMainAgentNameEditor(identity: mainAgentIdentity, style: .settings)
-        }
-    }
-
-    // design-token-exception: 320pt popup measure accommodates model/provider names without spanning a Hub card
-    private var menuMaximumWidth: CGFloat {
-        presentation.showsNavigationChrome ? .infinity : 320
-    }
-
-    private var supportingTextColor: Color {
-        presentation.showsNavigationChrome ? DS.Colors.textTertiary : PickyHubTheme.Colors.textSecondary
-    }
-
-    private var isFastModeUnavailable: Bool {
-        PickyMainAgentFastModeAvailability.isKnownUnsupported(modelPattern: mainAgentModelPattern, options: modelOptions)
-    }
-
-    private var fastModeField: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            HStack(spacing: DS.Spacing.space2) {
-                Text("settings.field.mainAgentFastMode")
-                    .font(PickyHUDTypography.labelMedium)
-                    .foregroundColor(DS.Colors.textPrimary)
-                Spacer(minLength: DS.Spacing.space2)
-                Toggle("settings.field.mainAgentFastMode", isOn: $mainAgentFastMode)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(DS.Colors.accent)
-                    .controlSize(.small)
-                    .disabled(isFastModeUnavailable)
-                    .onChange(of: mainAgentFastMode) { _, _ in save() }
-            }
-            standaloneNote(isFastModeUnavailable ? "settings.field.mainAgentFastMode.unsupported" : "settings.field.mainAgentFastMode.note")
-        }
-    }
+    // MARK: - Models
 
     private var modelChoices: PickyModelChoices {
         PickyModelChoices(
@@ -336,14 +169,90 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         )
     }
 
-    /// Sets the main agent, new Pickles, and every Task level at once. Shows "Custom"
-    /// while the choices match no bundle.
-    private var modelBundlePicker: some View {
+    /// The preset, the main agent, new Pickles, and every Task level in one
+    /// card, because the preset sets all of them at once.
+    private var modelCard: some View {
+        PickyHubSettingsCard("settings.models.card.title", summary: "settings.modelBundle.note") {
+            modelBundleRow
+
+            PickyHubSettingsSubheading("settings.models.section.conversation") { modelColumnLabels }
+            PickyHubSettingsRow(
+                titleText: Text("settings.models.mainAgent"),
+                detailText: Text("settings.models.mainAgent.detail"),
+                controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+            ) {
+                modelPair(
+                    model: modelMenu(
+                        title: L10n.t("settings.models.mainAgent"),
+                        selection: $mainAgentModelPattern,
+                        automaticTitle: L10n.t("settings.field.modelOption.automatic")
+                    ),
+                    reasoning: PickyHubMenuPicker(
+                        title: L10n.t("settings.field.reasoningLevel"),
+                        selection: $mainAgentThinkingLevel,
+                        options: PickyMainAgentThinkingLevel.allCases.map { .init(value: $0, title: $0.displayName) }
+                    ),
+                    showsLoading: true
+                )
+                .onChange(of: mainAgentModelPattern) { _, _ in save() }
+                .onChange(of: mainAgentThinkingLevel) { _, _ in save() }
+                .task { refreshModelOptions() }
+            }
+            PickyHubSettingsRow(
+                title: "settings.field.mainAgentFastMode",
+                detail: LocalizedStringKey(isFastModeUnavailable ? "settings.field.mainAgentFastMode.unsupported" : "settings.field.mainAgentFastMode.note")
+            ) {
+                Toggle("settings.field.mainAgentFastMode", isOn: $mainAgentFastMode)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(PickyHubTheme.Colors.action)
+                    .disabled(isFastModeUnavailable)
+                    .onChange(of: mainAgentFastMode) { _, _ in save() }
+            }
+            PickyHubSettingsRow(
+                title: "settings.models.newPickle",
+                detail: "settings.models.newPickle.detail",
+                controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+            ) {
+                modelPair(
+                    model: modelMenu(
+                        title: L10n.t("settings.models.newPickle"),
+                        selection: $pickleAgentModelPattern,
+                        automaticTitle: L10n.t("settings.field.modelOption.automatic")
+                    ),
+                    reasoning: PickyHubMenuPicker(
+                        title: L10n.t("settings.field.reasoningLevel"),
+                        selection: $pickleAgentThinkingLevel,
+                        options: PickyPickleAgentThinkingLevel.allCases.map { .init(value: $0, title: $0.displayName) }
+                    )
+                )
+                .onChange(of: pickleAgentModelPattern) { _, _ in save() }
+                .onChange(of: pickleAgentThinkingLevel) { _, _ in save() }
+            }
+
+            PickyHubSettingsSubheading("settings.taskModels.title", summary: "settings.taskModels.summary") { modelColumnLabels }
+            Group {
+                ForEach(PickyTaskModelPresetSettings.tiers, id: \.self) { tier in
+                    taskModelRow(tier)
+                }
+            }
+            .onChange(of: taskModelPresets) { _, _ in save() }
+
+            PickyHubSettingsDetails(details: [
+                "settings.taskModels.details.level",
+                "settings.taskModels.details.automatic",
+                "settings.taskModels.details.apply",
+                "settings.field.pickleModel.helpText"
+            ])
+        }
+    }
+
+    /// Shows "Custom" only while the choices match no bundle.
+    private var modelBundleRow: some View {
         let current = modelChoices.bundle
         let bundles = PickyModelBundle.selectable + (current == .custom ? [.custom] : [])
-        return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            fieldLabel("settings.taskModels.bundle")
-            PickyNativeMenuPicker(
+        return PickyHubSettingsRow(titleText: Text("settings.taskModels.bundle"), detailText: Self.bundleDetail(current)) {
+            PickyHubMenuPicker(
                 title: L10n.t("settings.taskModels.bundle"),
                 selection: Binding(
                     get: { modelChoices.bundle },
@@ -351,9 +260,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
                 ),
                 options: bundles.map { .init(value: $0, title: Self.bundleTitle($0)) }
             )
-            .frame(maxWidth: menuMaximumWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            standaloneNote("settings.modelBundle.note")
+            .pickyHubSettingsMenuWidth()
         }
     }
 
@@ -364,7 +271,6 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         pickleAgentModelPattern = choices.pickleModelPattern
         pickleAgentThinkingLevel = choices.pickleThinkingLevel
         taskModelPresets = choices.taskModels
-        // The Pickle values have no change handler on this screen.
         save()
     }
 
@@ -377,44 +283,44 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         }
     }
 
+    private static func bundleDetail(_ bundle: PickyModelBundle) -> Text {
+        switch bundle {
+        case .automatic: Text("settings.modelBundle.detail.automatic")
+        case .claudeSubscription, .openAISubscription:
+            Text(verbatim: L10n.t("settings.modelBundle.detail.subscription", bundleTitle(bundle)))
+        case .custom: Text("settings.modelBundle.detail.custom")
+        }
+    }
+
     /// One Task level: its name and the work it gets, then its model and reasoning level.
     private func taskModelRow(_ tier: PickyMainTaskTier) -> some View {
         let automatic = automaticTaskModels?[tier]
-        let saved = taskModelPresets[tier].modelPattern
-        let showsSavedOption = !saved.isEmpty && !modelOptions.contains { $0.pattern == saved }
         let automaticModelTitle = automatic.map { L10n.t("settings.taskModels.option.automaticValue", $0.pattern) }
             ?? L10n.t("settings.taskModels.option.automatic")
         let automaticThinkingTitle = automatic?.thinkingLevel.map { L10n.t("settings.taskModels.option.automaticValue", $0.displayName) }
             ?? L10n.t("settings.taskModels.option.automatic")
-        return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
-                fieldLabel(LocalizedStringKey(PickyMainTaskPresentation.tierLabelKey(tier) ?? ""))
-                Text(LocalizedStringKey(Self.taskTierNoteKey(tier)))
-                    .font(PickyHUDTypography.supporting)
-                    .foregroundColor(supportingTextColor)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(alignment: .center, spacing: DS.Spacing.space2) {
-                PickyNativeMenuPicker(
+        let label = LocalizedStringKey(PickyMainTaskPresentation.tierLabelKey(tier) ?? "")
+        return PickyHubSettingsRow(
+            titleText: Text(label),
+            detailText: Text(LocalizedStringKey(Self.taskTierNoteKey(tier))),
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth,
+            showsDivider: tier != PickyTaskModelPresetSettings.tiers.last
+        ) {
+            modelPair(
+                model: modelMenu(
                     title: L10n.t("settings.taskModels.model"),
                     selection: $taskModelPresets[tier].modelPattern,
-                    options: [PickyNativeMenuOption(value: "", title: automaticModelTitle)]
-                        + (showsSavedOption ? [.init(value: saved, title: L10n.t("settings.field.modelOption.saved", saved))] : [])
-                        + modelOptions.map { .init(value: $0.pattern, title: $0.displayName) }
-                )
-                .frame(maxWidth: menuMaximumWidth, alignment: .leading)
-                PickyNativeMenuPicker(
+                    automaticTitle: automaticModelTitle
+                ),
+                reasoning: PickyHubMenuPicker(
                     title: L10n.t("settings.field.reasoningLevel"),
                     selection: $taskModelPresets[tier].thinkingLevel,
                     options: [PickyNativeMenuOption<PickyMainAgentThinkingLevel?>(value: nil, title: automaticThinkingTitle)]
                         + PickyMainAgentThinkingLevel.allCases.map { .init(value: $0, title: $0.displayName) }
                 )
-                // design-token-exception: half of the 320pt model menu measure keeps both menus on one line in a Hub card
-                .frame(maxWidth: 180, alignment: .leading)
-                Spacer(minLength: 0)
-            }
+            )
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(LocalizedStringKey(PickyMainTaskPresentation.tierLabelKey(tier) ?? "")))
+            .accessibilityLabel(Text(label))
         }
     }
 
@@ -426,145 +332,140 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         }
     }
 
-    private var modelPicker: some View {
-        let savedValue = mainAgentModelPattern
-        let shouldShowSavedOption = !savedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !modelOptions.contains { $0.pattern == savedValue }
-        return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            HStack(spacing: DS.Spacing.space2) {
-                fieldLabel("settings.field.piModel")
-                if isLoadingModelOptions {
-                    ProgressView()
-                        .controlSize(.small)
-                        .scaleEffect(0.65)
-                }
+    /// A model menu whose options keep a saved pattern the daemon no longer lists.
+    private func modelMenu(title: String, selection: Binding<String>, automaticTitle: String) -> some View {
+        let saved = selection.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let showsSavedOption = !saved.isEmpty && !modelOptions.contains { $0.pattern == selection.wrappedValue }
+        return PickyHubMenuPicker(
+            title: title,
+            selection: selection,
+            options: [PickyNativeMenuOption(value: "", title: automaticTitle)]
+                + (showsSavedOption ? [.init(value: selection.wrappedValue, title: L10n.t("settings.field.modelOption.saved", selection.wrappedValue))] : [])
+                + modelOptions.map { .init(value: $0.pattern, title: $0.displayName) }
+        )
+    }
+
+    /// The model list loads once for the whole card, so only the first model
+    /// row shows that it is still loading.
+    private func modelPair<Model: View, Reasoning: View>(model: Model, reasoning: Reasoning, showsLoading: Bool = false) -> some View {
+        let stacks = PickyHubSettingsLayout.stacksRows(contentWidth: contentWidth, fontScale: fontScale)
+        let loading = showsLoading && isLoadingModelOptions
+        return HStack(spacing: DS.Spacing.space1) {
+            // Beside the menus on the side that has room: the labels' side when
+            // the menus sit on the right, after the menus when they sit below.
+            if loading, !stacks { loadingIndicator }
+            model.pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+            reasoning.pickyHubSettingsMenuWidth(PickyHubSettingsLayout.reasoningMenuWidth)
+            if loading, stacks { loadingIndicator }
+        }
+    }
+
+    private var loadingIndicator: some View {
+        ProgressView()
+            .controlSize(.small)
+            .scaleEffect(0.65)
+            .frame(width: DS.Spacing.space4)
+            .accessibilityLabel(Text("hud.composer.runtime.picker.loading"))
+    }
+
+    /// Column names above the model and reasoning menus. Hidden when rows stack,
+    /// because each menu then sits under its own row title.
+    @ViewBuilder
+    private var modelColumnLabels: some View {
+        if !PickyHubSettingsLayout.stacksRows(contentWidth: contentWidth, fontScale: fontScale) {
+            let inset = PickyHubSettingsLayout.nativeMenuBezelOutset + PickyHubTheme.Control.horizontalInset
+            HStack(spacing: DS.Spacing.space1) {
+                Text("settings.taskModels.model")
+                    .padding(.leading, inset)
+                    .frame(width: PickyHubSettingsLayout.modelMenuWidth, alignment: .leading)
+                Text("settings.field.reasoningLevel")
+                    .padding(.leading, inset)
+                    .frame(width: PickyHubSettingsLayout.reasoningMenuWidth, alignment: .leading)
             }
-            PickyNativeMenuPicker(
-                title: L10n.t("settings.field.piModel"),
-                selection: $mainAgentModelPattern,
-                options: [PickyNativeMenuOption(value: "", title: L10n.t("settings.field.modelOption.automatic"))]
-                    + (shouldShowSavedOption ? [.init(value: savedValue, title: L10n.t("settings.field.modelOption.saved", savedValue))] : [])
-                    + modelOptions.map { .init(value: $0.pattern, title: $0.displayName) }
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var isFastModeUnavailable: Bool {
+        PickyMainAgentFastModeAvailability.isKnownUnsupported(modelPattern: mainAgentModelPattern, options: modelOptions)
+    }
+
+    // MARK: - Screen capture
+
+    private var screenCaptureCard: some View {
+        PickyHubSettingsCard("settings.mainAgent.group.context", summary: "settings.screenCapture.summary") {
+            PickyHubSettingsRow(title: "settings.field.screenContext", detail: "settings.screenCapture.scope.detail") {
+                PickyHubMenuPicker(
+                    title: L10n.t("settings.field.screenContext"),
+                    selection: $screenContextScope,
+                    options: PickyScreenContextScope.allCases.map { .init(value: $0, title: $0.displayName) }
+                )
+                .pickyHubSettingsMenuWidth()
+                .onChange(of: screenContextScope) { _, _ in save() }
+            }
+            PickyHubSettingsRow(title: "settings.screenCapture.inkedOnly", detail: "settings.screenCapture.inkedOnly.detail") {
+                Toggle("settings.screenCapture.inkedOnly", isOn: $attachScreenshotsOnlyWhenInked)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(PickyHubTheme.Colors.action)
+                    .onChange(of: attachScreenshotsOnlyWhenInked) { _, _ in save() }
+            }
+            PickyHubSettingsRow(title: "settings.field.screenshotQuality", detail: "settings.mainAgent.summary.quality") {
+                PickyHubMenuPicker(
+                    title: L10n.t("settings.field.screenshotQuality"),
+                    selection: $screenshotQuality,
+                    options: PickyScreenshotQuality.allCases.map { .init(value: $0, title: $0.displayName) }
+                )
+                .pickyHubSettingsMenuWidth()
+                .onChange(of: screenshotQuality) { _, _ in save() }
+            }
+            PickyHubSettingsDetails(details: [
+                "settings.field.attachScreenshotsOnlyWhenInked.note",
+                "settings.field.screenshotQuality.note"
+            ])
+        }
+    }
+
+    // MARK: - Dispatch
+
+    private var dispatchCard: some View {
+        PickyHubSettingsCard("settings.dispatch.card.title", summary: "settings.mainAgent.summary.dispatch") {
+            PickyDispatchModeChoiceView(selection: $armedPickleDispatchMode)
+                .padding(PickyHubTheme.Spacing.rowHorizontal)
+                .onChange(of: armedPickleDispatchMode) { _, _ in save() }
+        }
+    }
+
+    // MARK: - Pi runtime
+
+    @ViewBuilder
+    private var runtimeRows: some View {
+        PickyHubSettingsRow(
+            title: "settings.field.piBinaryPath",
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+        ) {
+            directoryField(
+                L10n.t("settings.field.piBinaryPath.placeholder"),
+                $piBinaryPathDraft,
+                onPiBinaryPathChanged,
+                commitRuntimeFields,
+                choosePiBinaryFile
             )
-            .frame(maxWidth: menuMaximumWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onChange(of: mainAgentModelPattern) { _, _ in save() }
-            .task { refreshModelOptions() }
-
-            if !usesHubCards {
-                Text(L10n.t("settings.field.piModel.helpText"))
-                    .font(PickyHUDTypography.supporting)
-                    .foregroundColor(supportingTextColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
-            }
         }
-    }
-
-    @ViewBuilder
-    private func settingsGroup<Content: View>(
-        _ title: LocalizedStringKey,
-        summary: LocalizedStringKey,
-        details: [LocalizedStringKey],
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        if usesHubCards {
-            VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    Text(title)
-                        .font(PickyHUDTypography.title)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(summary)
-                        .font(PickyHUDTypography.supporting)
-                        .foregroundColor(supportingTextColor)
-                        .lineSpacing(DS.Spacing.space1)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
-                }
-
-                content()
-                    .lineSpacing(DS.Spacing.space1)
-
-                detailsView(details)
-            }
-            .padding(DS.Spacing.space5)
-            .pickyHubCard(radius: DS.CornerRadius.surface)
-        } else {
-            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                Text(title)
-                    .font(PickyHUDTypography.title)
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                content()
-                    .lineSpacing(DS.Spacing.space1)
-            }
+        PickyHubSettingsRow(
+            titleText: Text(verbatim: "PI_CODING_AGENT_DIR"),
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+        ) {
+            directoryField(
+                L10n.t("settings.field.piCodingAgentDir.placeholder"),
+                $piCodingAgentDirDraft,
+                onPiCodingAgentDirChanged,
+                commitRuntimeFields,
+                choosePiCodingAgentDirectory
+            )
         }
-    }
-
-    @ViewBuilder
-    private func summary(_ key: LocalizedStringKey) -> some View {
-        if usesHubCards {
-            Text(key)
-                .font(PickyHUDTypography.supporting)
-                .foregroundColor(supportingTextColor)
-                .lineSpacing(DS.Spacing.space1)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-        }
-    }
-
-    @ViewBuilder
-    private func standaloneNote(_ key: LocalizedStringKey) -> some View {
-        if !usesHubCards {
-            Text(key)
-                .font(PickyHUDTypography.supporting)
-                .foregroundColor(supportingTextColor)
-                .lineSpacing(DS.Spacing.space1)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-        }
-    }
-
-    private func warning(_ key: LocalizedStringKey) -> some View {
-        Text(key)
-            .font(PickyHUDTypography.supporting)
-            .foregroundColor(DS.Colors.warningText)
-            .lineSpacing(DS.Spacing.space1)
-            .fixedSize(horizontal: false, vertical: true)
-            .pickyHubSelectableText()
-    }
-
-    @ViewBuilder
-    private func detailsView(_ details: [LocalizedStringKey]) -> some View {
-        if !details.isEmpty {
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: DS.Spacing.space3) {
-                    ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
-                        Text(detail)
-                            .font(PickyHUDTypography.supporting)
-                            .foregroundColor(supportingTextColor)
-                            .lineSpacing(DS.Spacing.space1)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .pickyHubSelectableText()
-                    }
-                }
-                .padding(.top, DS.Spacing.space2)
-            } label: {
-                Text("settings.mainAgent.details")
-                    .font(PickyHUDTypography.supportingMedium)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-            }
-            .disclosureGroupStyle(PickySettingsDisclosureStyle())
-            .tint(DS.Colors.accent)
-        }
-    }
-
-    private func fieldLabel(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(presentation.showsNavigationChrome ? PickyHUDTypography.metaSemibold : PickyHUDTypography.labelSemibold)
-            .foregroundColor(presentation.showsNavigationChrome ? DS.Colors.textTertiary : PickyHubTheme.Colors.textPrimary)
     }
 }
 

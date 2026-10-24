@@ -64,6 +64,8 @@ enum PickyCuaDriverError: Error, Equatable, LocalizedError {
     case timedOut(tool: String)
     case malformedReply(String)
     case engineError(String)
+    /// The engine process restarted while a run was active: its sessions, windows, and snapshots are gone.
+    case engineRestarted
 
     var errorDescription: String? {
         switch self {
@@ -73,6 +75,7 @@ enum PickyCuaDriverError: Error, Equatable, LocalizedError {
         case .timedOut(let tool): "The device control engine did not answer \(tool) in time."
         case .malformedReply(let detail): "The device control engine sent an unreadable reply: \(detail)"
         case .engineError(let detail): "The device control engine reported an error: \(detail)"
+        case .engineRestarted: "The device control engine restarted during this run, so Picky stopped it. Part of the run may have happened."
         }
     }
 }
@@ -80,6 +83,12 @@ enum PickyCuaDriverError: Error, Equatable, LocalizedError {
 /// What the executor needs from the engine. Tests use a scripted fake.
 protocol PickyCuaDriverCalling: AnyObject {
     func call(_ tool: String, arguments: [String: JSONValue], timeout: TimeInterval) async throws -> PickyCuaToolResult
+    /// Changes every time the engine process starts anew. A fake that never restarts keeps the default.
+    @MainActor var engineGeneration: Int { get }
+}
+
+extension PickyCuaDriverCalling {
+    @MainActor var engineGeneration: Int { 0 }
 }
 
 struct PickyCuaDriverClient: Sendable {

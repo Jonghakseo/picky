@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import type { WebSocket } from "ws";
 import { describe, expect, it } from "vitest";
 import type { PickyCliCallerContext } from "../../domain/picky-cli-context.js";
@@ -7,7 +8,6 @@ import type { EventPayload } from "../slice-contract.js";
 import { deviceControlCommandHandlers } from "./handlers.js";
 import type { DeviceControlRequest, DeviceControlRunResult } from "./schema.js";
 
-const socket = {} as WebSocket;
 const callerContext: PickyCliCallerContext = { bindingId: "binding-1", sessionId: "pickle-1", piSessionId: "pi-1", generation: 0 };
 const steps = [{ op: "snapshot", app: "com.apple.TextEdit" }];
 const done: DeviceControlRunResult = { status: "completed", steps: [{ index: 0, op: "snapshot", dispatched: false, effect: "observed", retrySafe: true, elapsedMs: 1 }] };
@@ -18,13 +18,14 @@ function parse(command: Record<string, unknown>) {
   return parsed;
 }
 
-function harness(options: { validate?: (context: PickyCliCallerContext) => void; titles?: Record<string, string>; appConnected?: boolean } = {}) {
+function harness(options: { validate?: (context: PickyCliCallerContext) => void; titles?: Record<string, string>; appConnected?: boolean; run?: (request: DeviceControlRequest, signal?: AbortSignal) => Promise<DeviceControlRunResult> } = {}) {
+  const socket = new EventEmitter() as unknown as WebSocket;
   const requests: DeviceControlRequest[] = [];
   const sent: EventPayload[] = [];
   const handlers = deviceControlCommandHandlers({
     socket,
     deviceControl: {
-      request: async (request) => { requests.push(request); return done; },
+      request: async (request, signal) => { requests.push(request); return options.run ? options.run(request, signal) : done; },
       complete: () => undefined,
       appConnected: () => options.appConnected ?? true,
     },
@@ -32,7 +33,7 @@ function harness(options: { validate?: (context: PickyCliCallerContext) => void;
     sessionLabel: (sessionId) => options.titles?.[sessionId],
     send: (_socket, event) => { sent.push(event); },
   });
-  return { handlers, requests, sent };
+  return { handlers, requests, sent, socket };
 }
 
 describe("device control command handlers", () => {
@@ -86,6 +87,23 @@ describe("device control command handlers", () => {
 
     await expect(handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, caller: "mainAgent" }))).rejects.toThrow("main agent");
     expect(requests).toEqual([]);
+  });
+
+  it("aborts the run when the socket that started it closes, and stops listening once the run ends", async () => {
+    let seen: AbortSignal | undefined;
+    let finish: (result: DeviceControlRunResult) => void = () => undefined;
+    const { handlers, socket } = harness({ run: (_request, signal) => { seen = signal; return new Promise((resolve) => { finish = resolve; }); } });
+
+    const running = handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps } }));
+    expect(seen?.aborted).toBe(false);
+    socket.emit("close");
+    expect(seen?.aborted).toBe(true);
+    finish(done);
+    await running;
+
+    const ended = harness();
+    await ended.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps } }));
+    expect((ended.socket as unknown as EventEmitter).listenerCount("close")).toBe(0);
   });
 
   it("reports whether the app is connected", () => {

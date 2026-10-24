@@ -166,6 +166,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
 
     /// Runs a device control request in the app's executor (`Picky/DeviceControl/`). Nil during boot: the request ends as refused.
     var deviceControlHandler: ((PickyDeviceControlRequestedEvent) async -> PickyDeviceControlRunResult)?
+    /// The daemon stopped waiting for this run (`deviceControlCancelled`): the executor ends it.
+    var deviceControlCancelHandler: ((String) -> Void)?
 
     /// `picky-debug` transport. Request completion and trace publication are debug-owned.
     private(set) lazy var debugChannel = PickyDebugRouterChannel.primaryConnection(of: self)
@@ -518,6 +520,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                         continue
                     case .deviceControlRequested(let event):
                         Task { @MainActor [weak self] in await self?.handleDeviceControlRequest(event) }
+                        continue
+                    case .deviceControlCancelled(let requestId):
+                        self.deviceControlCancelHandler?(requestId)
                         continue
                     case .debugAppRequested(let request):
                         Task { @MainActor [weak self] in await self?.debugChannel.handle(request) }

@@ -19,6 +19,7 @@ final class PickyDeviceControlCoordinator {
     init(
         activity: PickyMainAgentActivityStore,
         questionPanel: @escaping () -> PickyMainQuestionPanelManager?,
+        isGuideActive: @escaping () -> Bool = { false },
         process: PickyCuaDriverProcess? = nil
     ) {
         let process = process ?? PickyCuaDriverProcess()
@@ -31,13 +32,42 @@ final class PickyDeviceControlCoordinator {
             presenter: PickyDeviceControlPresenter(activity: activity),
             intervention: PickyDeviceControlInterventionMonitor(),
             isEngineAvailable: { [process] in process.isEngineAvailable },
-            frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+            frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
+            isGuideActive: isGuideActive
         )
     }
 
+    /// The request whose run is active now.
+    private var activeRequestID: String?
+    /// Cancels that arrived before their request began (both events can land in one main-actor turn).
+    private var cancelledBeforeStart: [String] = []
+
     /// One run at a time app-wide in this step; the executor answers a second request with `window_busy`.
     func handle(_ event: PickyDeviceControlRequestedEvent) async -> PickyDeviceControlRunResult {
-        await executor.run(event.request)
+        if let early = cancelledBeforeStart.firstIndex(of: event.requestId) {
+            cancelledBeforeStart.remove(at: early)
+            return .refused(next: .cancelled, detail: "The run was cancelled before it started.")
+        }
+        // A request refused as busy must not take over the active run's identity.
+        let owns = !executor.isBusy
+        if owns { activeRequestID = event.requestId }
+        defer { if owns { activeRequestID = nil } }
+        return await executor.run(event.request)
+    }
+
+    /// The daemon stopped waiting for this run (`deviceControlCancelled`).
+    func cancel(requestID: String) {
+        if requestID == activeRequestID {
+            executor.cancel()
+        } else if activeRequestID == nil {
+            cancelledBeforeStart.append(requestID)
+            if cancelledBeforeStart.count > 8 { cancelledBeforeStart.removeFirst() }
+        }
+    }
+
+    /// The user's own stop (the main cancel pill, esc twice): whatever run is active ends.
+    func cancelActiveRun() {
+        executor.cancel()
     }
 
     func stopForTermination() {

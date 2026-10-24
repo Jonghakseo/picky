@@ -33,6 +33,9 @@ struct PickyDeviceControlReceiptStore {
     }
 
     private var receipts: [Int: [String: [Int: Receipt]]] = [:]
+    /// Snapshot ids of each window in the order they were issued, oldest first. Eviction follows this,
+    /// not the ids' text order, so it keeps working if the engine's counter ever wraps or restarts.
+    private var issueOrder: [Int: [String]] = [:]
     /// Snapshots whose refs an input ended, per window.
     private var endedSnapshots: [Int: Set<String>] = [:]
     private static let snapshotsKeptPerWindow = 6
@@ -56,9 +59,12 @@ struct PickyDeviceControlReceiptStore {
         }
         var window = receipts[windowID] ?? [:]
         window[snapshotID] = rows
-        if window.count > Self.snapshotsKeptPerWindow, let oldest = window.keys.sorted().first, oldest != snapshotID {
-            window[oldest] = nil
+        var order = (issueOrder[windowID] ?? []).filter { $0 != snapshotID }
+        order.append(snapshotID)
+        while order.count > Self.snapshotsKeptPerWindow {
+            window[order.removeFirst()] = nil
         }
+        issueOrder[windowID] = order
         receipts[windowID] = window
     }
 
@@ -67,10 +73,12 @@ struct PickyDeviceControlReceiptStore {
         guard let window = receipts[windowID] else { return }
         endedSnapshots[windowID, default: []].formUnion(window.keys)
         receipts[windowID] = nil
+        issueOrder[windowID] = nil
     }
 
     mutating func forget(windowID: Int) {
         receipts[windowID] = nil
+        issueOrder[windowID] = nil
         endedSnapshots[windowID] = nil
     }
 

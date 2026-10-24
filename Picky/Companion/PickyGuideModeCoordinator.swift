@@ -47,7 +47,18 @@ final class PickyGuideModeCoordinator {
         latestTranscript = context.transcript
     }
 
+    /// Whether a guide session is up (a ring is shown or a step's follow-up is pending).
+    var isActive: Bool { session.machine.isActive }
+
+    /// Whether a device control run is active. Guide mode never starts during one: both would act on the
+    /// user's screen at once. Set by the app's composition root.
+    var isDeviceControlActive: () -> Bool = { false }
+
     func observe(_ annotations: [PickyAgentAnnotation]) {
+        if !session.machine.isActive, isDeviceControlActive(), annotations.contains(where: { $0.shape.isGuide }) {
+            PickyLog.logger(.agentClient).debug("Guide target ignored: a device control run is active")
+            return
+        }
         session.observe(annotations: annotations)
     }
 

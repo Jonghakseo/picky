@@ -16,6 +16,8 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
 
     private let panel: () -> PickyMainQuestionPanelManager?
     private var counter = 0
+    /// The question on screen: its panel id and the way to end it with a no.
+    private var pending: (id: String, finish: (Bool) -> Void)?
 
     init(panel: @escaping () -> PickyMainQuestionPanelManager?) {
         self.panel = panel
@@ -68,11 +70,13 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
         let request = Self.request(for: approval, id: id)
         return await withCheckedContinuation { continuation in
             var finished = false
-            let finish: (Bool) -> Void = { allowed in
+            let finish: (Bool) -> Void = { [weak self] allowed in
                 guard !finished else { return }
                 finished = true
+                if self?.pending?.id == id { self?.pending = nil }
                 continuation.resume(returning: allowed)
             }
+            pending = (id, finish)
             panel.presentLocal(request: request) { answer in finish(Self.isAllow(answer)) }
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(approval.timeout))
@@ -81,5 +85,11 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
                 finish(false)
             }
         }
+    }
+
+    func cancelPending() {
+        guard let pending else { return }
+        panel()?.withdrawLocal(requestID: pending.id)
+        pending.finish(false)
     }
 }

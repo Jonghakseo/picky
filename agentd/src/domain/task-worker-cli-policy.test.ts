@@ -14,7 +14,7 @@ describe("taskWorkerCliRefusal", () => {
     expect(taskWorkerCliRefusal("pickle-create", {})).toBeUndefined();
   });
 
-  it("lets a worker operate apps through `picky device`, since that is its own work and not another agent", () => {
-    expect(taskWorkerCliRefusal("device", { PICKY_TASK_WORKER: "1" })).toBeUndefined();
+  it("refuses `picky device` inside a worker: its environment carries no caller identity, so the app would see an anonymous external caller", () => {
+    expect(taskWorkerCliRefusal("device", { PICKY_TASK_WORKER: "1" })).toMatch(/not available inside a Picky Task/);
   });
 });

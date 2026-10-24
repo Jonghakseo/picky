@@ -150,6 +150,11 @@ export const deviceControlEventSchemas = [
     requestId: z.string().min(1),
     request: DeviceControlRequestSchema,
   }),
+  // The daemon gave up on a run (its own deadline, or the client that started it went away): the app stops it.
+  EventBaseSchema.extend({
+    type: z.literal("deviceControlCancelled"),
+    requestId: z.string().min(1),
+  }),
   EventBaseSchema.extend({
     type: z.literal("deviceControlResult"),
     commandId: z.string().min(1),

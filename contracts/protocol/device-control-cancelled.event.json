@@ -1,0 +1,7 @@
+{
+  "protocolVersion": "2026-08-25",
+  "id": "event-device-control-cancelled",
+  "type": "deviceControlCancelled",
+  "timestamp": "2026-10-25T00:00:00.000Z",
+  "requestId": "device-control-7"
+}

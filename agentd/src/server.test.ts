@@ -2046,6 +2046,25 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  it("tells the app to stop a device control run when the client that started it disconnects", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-device-2", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));
+    await waitForRegisteredCapability("deviceControl");
+    const cli = await connectWithHello();
+
+    cli.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-device-run-gone", type: "runDeviceControl", request: { steps: [{ op: "snapshot", app: "com.apple.TextEdit" }] } }));
+    const request = await waitForEvent(app.ws, "deviceControlRequested");
+    if (request.type !== "deviceControlRequested") throw new Error("expected device control request");
+    cli.ws.close();
+
+    await expect(waitForEvent(app.ws, "deviceControlCancelled")).resolves.toMatchObject({ requestId: request.requestId });
+    // The app's late answer is dropped without an error frame.
+    app.ws.send(JSON.stringify({ id: "cmd-device-late", protocolVersion: PROTOCOL_VERSION, type: "completeDeviceControl", requestId: request.requestId, result: { status: "stopped", steps: [] } }));
+    await sleep(100);
+    expect(eventBuffers.get(app.ws)?.some((event) => event.type === "error")).toBe(false);
+    app.ws.close();
+  });
+
   it("answers a device control run with a refused result when no app is connected", async () => {
     const { ws } = await connectWithHello();
 

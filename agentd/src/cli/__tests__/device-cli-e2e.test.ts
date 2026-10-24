@@ -235,14 +235,19 @@ describe("picky device", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("reports whether the app is connected, and stays available inside a Task worker", async () => {
+  it("reports whether the app is connected, and is refused inside a Task worker", async () => {
     const offline = await runCli(["device", "status", "--json"]);
     expect(offline.code).toBe(2);
     expect(JSON.parse(offline.stdout)).toEqual({ appConnected: false });
 
     await connectApp(() => completed);
-    const online = await runCli(["device", "status"], { PICKY_TASK_WORKER: "1" });
+    const online = await runCli(["device", "status"]);
     expect(online.code, online.stderr).toBe(0);
     expect(online.stdout).toContain("app\tconnected");
+
+    // A Task worker carries no caller identity, so it gets the same refusal as the other control commands.
+    const worker = await runCli(["device", "status"], { PICKY_TASK_WORKER: "1" });
+    expect(worker.code).not.toBe(0);
+    expect(worker.stderr).toContain("not available inside a Picky Task");
   });
 });

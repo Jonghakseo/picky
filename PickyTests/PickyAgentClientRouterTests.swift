@@ -813,6 +813,22 @@ struct PickyAgentClientRouterTests {
         #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("deviceControl") == true)
     }
 
+    @Test func aCancelledDeviceControlRunReachesTheHandlerWithItsRequestId() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+        var cancelled: [String] = []
+        router.deviceControlCancelHandler = { cancelled.append($0) }
+
+        await router.connect()
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "device-control-cancelled.event.json" })
+        primary.emit(.protocolEvent(try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))))
+
+        try await waitUntil { !cancelled.isEmpty }
+        #expect(cancelled == ["device-control-7"])
+        // The cancel is the app's own business: nothing is answered to the daemon for it.
+        #expect(!primary.sentCommands.contains { $0.type == .completeDeviceControl })
+    }
+
     @Test func answersADeviceControlRequestAsRefusedWhileTheAppIsStillStarting() async throws {
         let primary = StubAgentClient(id: "primary")
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())

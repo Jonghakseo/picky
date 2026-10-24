@@ -36,13 +36,15 @@ struct PickyDeviceControlPolicyTests {
         "cmd+l", "ctrl+l", "cmd+1", "cmd+9", "cmd+[", "cmd+]", "cmd+option+left", "cmd+option+right", "ctrl+tab", "command+L",
         // The arrow spellings the dispatcher turns into left and right.
         "cmd+option+arrowleft", "cmd+alt+arrowright", "Command+Option+ArrowLeft",
+        // Ctrl+PageUp/PageDown switch tabs in Chromium; the engine names these keys pageup and pagedown.
+        "ctrl+pageup", "ctrl+pagedown", "control+page_down", "ctrl+shift+pageup",
     ])
     func addressBarAndTabSwitchingCombosAreRefused(combo: String) throws {
         let parsed = try #require(PickyDeviceControlSafetyPolicy.parseCombo(combo))
         #expect(PickyDeviceControlSafetyPolicy.refusalReason(forCombo: parsed) != nil)
     }
 
-    @Test(arguments: ["enter", "cmd+s", "shift+tab", "tab", "cmd+c", "option+left", "option+arrowleft", "cmd+0", "escape"])
+    @Test(arguments: ["enter", "cmd+s", "shift+tab", "tab", "cmd+c", "option+left", "option+arrowleft", "cmd+0", "escape", "pagedown", "cmd+pageup"])
     func ordinaryCombosAreAllowed(combo: String) throws {
         let parsed = try #require(PickyDeviceControlSafetyPolicy.parseCombo(combo))
         #expect(PickyDeviceControlSafetyPolicy.refusalReason(forCombo: parsed) == nil)
@@ -156,6 +158,18 @@ struct PickyDeviceControlPolicyTests {
         guard case .stale = store.resolve("w7:s00000001:3", latest: changed) else {
             Issue.record("A row that now shows another element must be stale")
             return
+        }
+    }
+
+    @Test func theOldestIssuedSnapshotIsDroppedFirstWhateverItsIdSaysAboutOrder() {
+        var store = PickyDeviceControlReceiptStore()
+        let rows = sampleElements
+        // The first one issued has the highest id text; seven snapshots are one more than a window keeps.
+        let ids = ["s00000010", "s00000001", "s00000002", "s00000003", "s00000004", "s00000005", "s00000006"]
+        for id in ids { store.issue(windowID: 7, snapshotID: id, bundleID: "b", elements: rows) }
+        #expect(store.resolve("w7:s00000010:1", latest: rows) == .unknown)
+        for id in ids.dropFirst() {
+            #expect(store.resolve("w7:\(id):1", latest: rows) == .valid(element: rows[1], bundleID: "b"), "\(id)")
         }
     }
 
@@ -320,6 +334,8 @@ struct PickyDeviceControlPolicyTests {
             "serve", "--embedded", "--socket", "/Users/me/Library/Application Support/Picky/cua/cua.sock",
             "--no-overlay", "--no-permissions-gate", "--host-bundle-id", "com.example.picky", "--parent-liveness-stdio",
         ])
+        // The flag alone is undocumented and an engine ignores a flag it does not know; the variable is the documented switch.
+        #expect(plan.environment["CUA_DRIVER_PARENT_LIVENESS_STDIN"] == "1")
         #expect(plan.environment["CUA_DRIVER_EMBEDDED"] == "1")
         #expect(plan.environment["DO_NOT_TRACK"] == "1")
         #expect(plan.environment["CUA_DRIVER_RS_TELEMETRY_ENABLED"] == "false")

@@ -90,7 +90,26 @@ enum PickyAnnotationOverlayResolver {
                 throw PickyAnnotationOverlayResolveError.invalidGeometry(annotationID: annotation.id, field: "replaceText")
             }
         }
+        let step = try guideStep(annotation)
         switch annotation.shape {
+        case .target, .hover:
+            // Same screenshot-pixel box as RECT. The TS schema allows neither spotlight nor
+            // path commands on a guide shape, so this decoder refuses them too.
+            guard annotation.spotlight == nil else {
+                throw PickyAnnotationOverlayResolveError.invalidGeometry(annotationID: annotation.id, field: "spotlight")
+            }
+            guard annotation.commands == nil else {
+                throw PickyAnnotationOverlayResolveError.invalidGeometry(annotationID: annotation.id, field: "commands")
+            }
+            return PickyAgentAnnotation(
+                id: annotation.id,
+                shape: annotation.shape,
+                displayFrame: displayFrame,
+                rect: try rect(annotation, displayFrame: displayFrame, xScale: xScale, yScale: yScale),
+                label: normalizedLabel(annotation.label),
+                step: step,
+                visualStyle: visualStyle
+            )
         case .rect:
             return PickyAgentAnnotation(
                 id: annotation.id,
@@ -127,6 +146,16 @@ enum PickyAnnotationOverlayResolver {
                 visualStyle: visualStyle
             )
         }
+    }
+
+    /// `step` ("2/3") belongs to guide shapes only and must match the TS pattern `^\d{1,2}/\d{1,2}$`.
+    private static func guideStep(_ annotation: PickyAnnotationOverlayAnnotation) throws -> String? {
+        guard let step = annotation.step else { return nil }
+        let isWellFormed = step.range(of: #"^\d{1,2}/\d{1,2}$"#, options: .regularExpression) != nil
+        guard annotation.shape.isGuide, isWellFormed else {
+            throw PickyAnnotationOverlayResolveError.invalidGeometry(annotationID: annotation.id, field: "step")
+        }
+        return step
     }
 
     private static func pathCommands(

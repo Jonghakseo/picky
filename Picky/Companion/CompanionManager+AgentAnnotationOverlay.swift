@@ -205,6 +205,7 @@ extension CompanionManager {
         annotationSceneMonitor?.stop()
         activeAnnotationSceneIdentity = nil
         latestOverlayContextID = context.id
+        guideMode.noteMainContext(context)
         latestOverlayContextGeneration = 0
         latestAnnotationSceneBaseline = PickyAnnotationSceneBaseline.capture(from: context)
         annotationBasePaletteByTurnScreen.removeAll()

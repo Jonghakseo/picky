@@ -457,6 +457,8 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
     var pathCommands: [PickyAgentAnnotationPathCommand]?
     var spotlight: Bool
     let label: String?
+    /// Guide-mode progress such as "2/3" (`.target` and `.hover` only).
+    let step: String?
     /// Optional callout body for `.rect` annotations; `rect` is the source box.
     var text: String?
     /// Optional in-place translation drawn over a `.rect` annotation's area.
@@ -476,6 +478,7 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
         pathCommands: [PickyAgentAnnotationPathCommand]? = nil,
         spotlight: Bool = false,
         label: String?,
+        step: String? = nil,
         text: String? = nil,
         replaceText: String? = nil,
         replaceAppearance: PickyReplaceTextAppearance? = nil,
@@ -490,6 +493,7 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
         self.pathCommands = pathCommands
         self.spotlight = spotlight
         self.label = label
+        self.step = step
         self.text = text
         self.replaceText = replaceText
         self.replaceAppearance = replaceAppearance
@@ -497,7 +501,7 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, shape, displayFrame, point, endPoint, rect, pathCommands, spotlight, label, text, replaceText, replaceAppearance, visualStyle
+        case id, shape, displayFrame, point, endPoint, rect, pathCommands, spotlight, label, step, text, replaceText, replaceAppearance, visualStyle
     }
 
     init(from decoder: Decoder) throws {
@@ -511,6 +515,7 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
         pathCommands = try container.decodeIfPresent([PickyAgentAnnotationPathCommand].self, forKey: .pathCommands)
         spotlight = try container.decodeIfPresent(Bool.self, forKey: .spotlight) ?? false
         label = try container.decodeIfPresent(String.self, forKey: .label)
+        step = try container.decodeIfPresent(String.self, forKey: .step)
         text = try container.decodeIfPresent(String.self, forKey: .text)
         replaceText = try container.decodeIfPresent(String.self, forKey: .replaceText)
         replaceAppearance = try container.decodeIfPresent(PickyReplaceTextAppearance.self, forKey: .replaceAppearance)

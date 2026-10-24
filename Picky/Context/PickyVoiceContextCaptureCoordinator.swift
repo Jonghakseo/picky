@@ -78,18 +78,23 @@ struct PickyVoiceContextCaptureCoordinator {
         )
     }
 
+    /// - Parameter bypassesScreenSendLimit: Skips the "limit automatic screenshot sharing" gate for this
+    ///   capture only. For turns the user started on purpose, such as a guide step; every other caller
+    ///   keeps the default so the setting still holds.
     func captureContext(
         transcript: String,
         source: String,
         inkCapture: PickyInkCapture? = nil,
         displayOverrides: PickyScreenContextDisplayOverrides = [:],
-        displaySelectionSnapshot: PickyScreenContextDisplaySelectionSnapshot? = nil
+        displaySelectionSnapshot: PickyScreenContextDisplaySelectionSnapshot? = nil,
+        bypassesScreenSendLimit: Bool = false
     ) async throws -> PickyVoiceContextCaptureResult? {
         guard let prepared = try await prepareContext(
             source: source,
             inkCapture: inkCapture,
             displayOverrides: displayOverrides,
-            displaySelectionSnapshot: displaySelectionSnapshot
+            displaySelectionSnapshot: displaySelectionSnapshot,
+            bypassesScreenSendLimit: bypassesScreenSendLimit
         ) else { return nil }
         return try await assembleContext(prepared, transcript: transcript)
     }
@@ -101,10 +106,12 @@ struct PickyVoiceContextCaptureCoordinator {
         source: String,
         inkCapture: PickyInkCapture? = nil,
         displayOverrides: PickyScreenContextDisplayOverrides = [:],
-        displaySelectionSnapshot: PickyScreenContextDisplaySelectionSnapshot? = nil
+        displaySelectionSnapshot: PickyScreenContextDisplaySelectionSnapshot? = nil,
+        bypassesScreenSendLimit: Bool = false
     ) async throws -> PickyPreparedVoiceContextCapture? {
         let captureID = UUID()
         let settings = settingsProvider()
+        let onlyWhenInked = settings.attachScreenshotsOnlyWhenInked && !bypassesScreenSendLimit
         let contextPreparationStartedAt = Date()
         let screenCapture = screenCapture
         let contextPreflightPreparation = contextPreflightPreparation
@@ -123,13 +130,13 @@ struct PickyVoiceContextCaptureCoordinator {
             settings.screenContextScope,
             settings.screenshotQuality.maximumDimension,
             inkGlobalPoints,
-            settings.attachScreenshotsOnlyWhenInked,
+            onlyWhenInked,
             displayOverrides,
             displaySelectionSnapshot
         )
         let includedScreenCaptures = Self.filterScreenCapturesForAttachment(
             screenCaptures,
-            onlyWhenInked: settings.attachScreenshotsOnlyWhenInked,
+            onlyWhenInked: onlyWhenInked,
             inkGlobalPoints: inkGlobalPoints,
             displayOverrides: displayOverrides,
             displaySelectionSnapshot: displaySelectionSnapshot

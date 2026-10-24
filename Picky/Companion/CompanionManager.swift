@@ -123,6 +123,7 @@ final class CompanionManager: ObservableObject {
     /// shapes may override it only when local contrast falls below the threshold.
     var annotationBasePaletteByTurnScreen: [String: PickyAnnotationPaletteRole] = [:]
     let replaceTextSamples = PickyReplaceTextSampleStore()
+    let guideMode = PickyGuideModeCoordinator()
     private var projectedAgentAnnotations: [PickyAgentAnnotation] = []
 
     let buddyDictationManager: BuddyDictationManager
@@ -529,6 +530,7 @@ final class CompanionManager: ObservableObject {
         wireQuickInputPanel()
         wireMainQuestionPanel()
         wireMainCancelPill()
+        guideMode.manager = self
         applyShortcutSpecsFromSettings()
         bindShortcutCaptureLifecycle()
         bindPermissionTransitions()
@@ -1436,7 +1438,7 @@ final class CompanionManager: ObservableObject {
     /// Single funnel for main-agent submissions. Recording the overlay context
     /// here keeps every submit call site honest, so the voice, text, and
     /// follow-up paths cannot forget it.
-    private func submitToMainAgent(_ submission: PickyAgentSubmission) async throws -> PickyAgentSubmissionReceipt {
+    func submitToMainAgent(_ submission: PickyAgentSubmission) async throws -> PickyAgentSubmissionReceipt {
         noteMainOverlayContext(submission.context)
         return try await agentClient.submit(submission)
     }
@@ -1660,6 +1662,7 @@ final class CompanionManager: ObservableObject {
         isWaitingForCursorResponse = projection.isWaitingForCursorResponse
         projectedAgentAnnotations = projection.agentAnnotations
         refreshAgentAnnotations()
+        guideMode.observe(projection.agentAnnotations)
         showsAgentAnnotationDismissControl = projection.showsAgentAnnotationDismissControl
         hasActiveVisualNarration = projection.state.activeVisualNarrationIdentity != nil
         hasActivePointVisualNarration = projection.hasActivePointVisualNarration
@@ -2144,6 +2147,7 @@ final class CompanionManager: ObservableObject {
         case .mainTurnSettled(let contextID, let isFinal):
             mainActivity.scheduleClear()
             applyMainTurnSettled(contextID: contextID)
+            guideMode.mainTurnSettled(contextID: contextID)
             onboarding?.mainTurnSettled(contextID: contextID, isFinal: isFinal)
         case .mainNarrationChunk(let chunk):
             applyMainNarrationChunk(chunk)

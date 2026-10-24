@@ -33,6 +33,14 @@ struct PickyAgentAnnotationOverlayView: View {
         }
     }
 
+    /// Guide-mode rings in local coordinates, already grown by the ring margin.
+    private var guideRings: [PickyGuideRingItem] {
+        annotationsForScreen.compactMap { annotation in
+            guard annotation.shape.isGuide, let rect = localRect(annotation.rect) else { return nil }
+            return PickyGuideRingItem(id: annotation.id, rect: PickyGuideTargetGeometry.ringRect(for: rect))
+        }
+    }
+
     /// RECT replaceText translations whose pixels were sampled, drawn over the original.
     private var replaceItems: [PickyReplaceTextItem] {
         annotationsForScreen.compactMap { annotation in
@@ -124,6 +132,11 @@ struct PickyAgentAnnotationOverlayView: View {
             if !textItems.isEmpty {
                 PickyAnnotationTextOverlayView(items: textItems, screenSize: screenFrame.size, obstacles: calloutObstacles)
             }
+            ForEach(guideRings) { ring in
+                PickyGuideTargetRing()
+                    .frame(width: ring.rect.width, height: ring.rect.height)
+                    .offset(x: ring.rect.minX, y: ring.rect.minY)
+            }
         }
         .frame(width: screenFrame.width, height: screenFrame.height)
         .allowsHitTesting(false)
@@ -156,6 +169,9 @@ struct PickyAgentAnnotationOverlayView: View {
                     visualStyle: annotation.visualStyle
                 )
             }
+        case .target, .hover:
+            // Drawn by `guideRings`, above the sketched outlines.
+            EmptyView()
         }
     }
 
@@ -260,6 +276,9 @@ enum PickyAnnotationLabelGeometry {
         let candidates: [CGPoint]
 
         switch annotation.shape {
+        case .target, .hover:
+            // Guide rings carry no label chip; the sentence in the response bubble names them.
+            return nil
         case .rect:
             guard let rect = annotation.rect else { return nil }
             let localRect = localRect(rect, in: screenFrame)
@@ -426,7 +445,7 @@ enum PickyAnnotationSpotlightMaskGeometry {
                     width: abs(localEnd.x - localStart.x) + linePadding * 2,
                     height: abs(localEnd.y - localStart.y) + linePadding * 2
                 ))
-            case .path:
+            case .path, .target, .hover:
                 return nil
             }
         }

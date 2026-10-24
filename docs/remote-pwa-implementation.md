@@ -110,6 +110,8 @@ Text with uploads is built like `PickyConversationComposerView.submissionText`: 
 
 **Room open.** Opening a Pickle's room sends the Host a `warmSession` hint so a sleeping child starts early (`docs/per-pickle-daemon-topology.md`, "Idle children sleep"), at most once per room per 30 s. The gateway sends it only when it knows the Pickle is not archived (`pickleArchivedState` in `rooms.ts` reads the Mac's overlay, then the daemon's `archived`); an archived Pickle or a state not known yet gets no hint, because an archived Pickle's child is never idle-released.
 
+**Archived rooms.** An archived Pickle's room shows a restore bar (the Mac's notice and "Restore" label) instead of the composer until the Pickle is restored, and the gateway refuses `session.send` and `session.schedule` to a Pickle it knows is archived (`rejected`, "Cannot send input to an archived session") without forwarding them, because every forwarded command would start that Pickle's child; an unknown state still forwards.
+
 **Known limits.** The phone has no recovery action for `workingDirectoryMissing`: a message to a Pickle whose working folder was deleted comes back as the refusal text (`Working folder does not exist: <path>`), and the Pickle is recovered from the Mac. Before the child stopped recreating folders (`docs/multi-platform-plan.md` 6.7, "2단계 마무리") the same message went through because the child made the folder silently. Creating, archiving, and restoring from the phone still need the Mac app running (the `hubConnected` gate), because the Host runs only while the app does.
 
 ### 2.8 Push

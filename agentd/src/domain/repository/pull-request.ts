@@ -1,7 +1,7 @@
 // Which pull request the HUD's PR badge shows, from what `gh pr list` printed. Ported rule by rule from
 // Picky/Sessions/PickyGitHubPullRequestStatus.swift (`RepositoryIdentity`, `listArguments`, `parseCandidates`, `selectCandidate`,
-// `mapState`); contracts/repository/pull-requests.json records the Swift answers and both implementations pass it
-// (docs/multi-platform-plan.md section 7, step 3a-6). Pure: it starts no process.
+// `mapState`; that Swift code was deleted in step 3a-3c); contracts/repository/pull-requests.json records the Swift answers
+// and this implementation passes it (docs/multi-platform-plan.md section 7, step 3a-6). Pure: it starts no process.
 
 export type PullRequestState = "draft" | "open" | "merged" | "closed";
 

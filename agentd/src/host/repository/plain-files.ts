@@ -1,7 +1,7 @@
 // The plain-file side of repository queries: untracked files, working-tree reads, and the walk of
 // a folder that is not a repository. Ports Picky/Sessions/PickyGitRepositoryStatus.swift
 // (`untrackedFileContent`, `textFileLineCount`) and Picky/HUD/Review/PickyReviewGitService.swift
-// (`readFile`, `resolvedURL`, `isInside`, `listFolder`).
+// (`readFile`, `resolvedURL`, `isInside`, `listFolder`); that Swift code was deleted in step 3a-3c.
 
 import type { Dirent } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, stat } from "node:fs/promises";

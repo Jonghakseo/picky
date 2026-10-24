@@ -1,6 +1,6 @@
 /**
  * How the Host lists the files of a folder that is not a Git repository (the review window's file
- * browser). Ports `listFolder` in `Picky/HUD/Review/PickyReviewGitService.swift`, which enumerates
+ * browser). Ports `listFolder` in `Picky/HUD/Review/PickyReviewGitService.swift` (deleted in step 3a-3c), which enumerated
  * with `[.skipsHiddenFiles, .skipsPackageDescendants]`:
  *
  * - hidden means a name that starts with a dot OR the macOS hidden flag (`UF_HIDDEN`, which

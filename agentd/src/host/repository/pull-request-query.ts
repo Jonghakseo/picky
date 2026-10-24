@@ -1,5 +1,5 @@
 // The PR badge's question (step 3a-6 of docs/multi-platform-plan.md), ported from `loadSynchronously` in
-// Picky/Sessions/PickyGitHubPullRequestStatus.swift: run `gh pr list` in the session folder and let the policy
+// Picky/Sessions/PickyGitHubPullRequestStatus.swift (that `gh` code was deleted in step 3a-3c): run `gh pr list` in the session folder and let the policy
 // (domain/repository/pull-request.ts) pick the one pull request that belongs to the branch.
 //
 // The badge is a hint, so every way `gh` can fail is "no pull request", as it is on the Mac: not installed, not logged in,

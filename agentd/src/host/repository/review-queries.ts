@@ -1,5 +1,5 @@
 // What the review window reads from a folder, ported from Picky/HUD/Review/PickyReviewGitService.swift
-// (and PickyReviewLoading.swift): the repository probe, diffs by scope, commit and branch lists, the
+// (deleted in step 3a-3c; PickyReviewLoading.swift stays as the app's protocol): the repository probe, diffs by scope, commit and branch lists, the
 // working-tree summary, file listings, and single-file reads. Every function takes the `GitContext`
 // of one query and returns the README's answer document.
 

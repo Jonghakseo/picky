@@ -1,5 +1,5 @@
 // Turns an `origin` remote URL into the web URLs the git chip links to, as the
-// Mac does today (Picky/Sessions/PickyGitRepositoryStatus.swift
+// Mac did until step 3a-3c deleted that code (Picky/Sessions/PickyGitRepositoryStatus.swift
 // `convertRemoteURLToWeb`, `remoteRepositoryName`, `makeBranchWebURL`). URLs are
 // kept as the text the chip shows (`absoluteString`), never normalized.
 

@@ -1,6 +1,6 @@
 // The Host's repository service: answers every query in contracts/repository/README.md and runs
-// push and pull. It replaces the Mac's own git work (Picky/Sessions/PickyGitRepositoryStatus.swift,
-// Picky/HUD/Review/PickyReviewGitService.swift) and gives the answers recorded from it. Nothing
+// push and pull. It replaced the Mac's own git work (the git code of Picky/Sessions/PickyGitRepositoryStatus.swift and
+// Picky/HUD/Review/PickyReviewGitService.swift, deleted in step 3a-3c) and gives the answers recorded from it. Nothing
 // here imports Host routing, relay, or server code: it moves into a worker thread in step 3a-3.
 
 import os from "node:os";

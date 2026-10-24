@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mapPullRequestState, pullRequestListArguments, resolvePullRequest } from "./pull-request.js";
 
-/** The cases recorded from today's Swift policy (`contracts/repository/pull-requests.json`); the Swift half replays the same file. */
+/** The cases recorded from the Swift policy that step 3a-3c deleted (`contracts/repository/pull-requests.json`); this file replays them. */
 interface Recorded {
   arguments: Array<{ name: string; repositoryURL: string; branch: string; expect: string[] | null }>;
   cases: Array<{

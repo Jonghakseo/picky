@@ -1,5 +1,5 @@
-// Parses `git diff` output into per-file hunks, as the Mac review window does
-// today (Picky/HUD/Review/PickyUnifiedDiffParser.swift). Hunk bodies are read by
+// Parses `git diff` output into per-file hunks, as the Mac review window did
+// until step 3a-3c deleted its parser (Picky/HUD/Review/PickyUnifiedDiffParser.swift). Hunk bodies are read by
 // the counts in each `@@` header, so a removed line such as `-- comment`
 // (rendered `--- comment`) is never mistaken for a file header.
 //

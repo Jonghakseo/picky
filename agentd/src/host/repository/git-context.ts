@@ -1,6 +1,6 @@
 // Runs git for one repository query and turns what the process runner reports into the three
-// shapes the Mac's Swift helpers give (Picky/Sessions/PickyGitRepositoryStatus.swift `git()` and
-// Picky/HUD/Review/PickyReviewGitService.swift `output`, `run`, `runData`).
+// shapes the Mac's Swift helpers gave (Picky/Sessions/PickyGitRepositoryStatus.swift `git()` and
+// Picky/HUD/Review/PickyReviewGitService.swift `output`, `run`, `runData`; deleted in step 3a-3c).
 //
 // A nonzero exit is the soft failure Swift handles: `null` from `background` and `output`, a
 // `gitFailed` from `run`. A timeout, a cancellation, a process that cannot start, or output the

@@ -20,8 +20,8 @@ import {
 // A run inside a git hook or a linked worktree must not reach this repository.
 clearGitLocalEnvironment();
 
-// contracts/repository/scenarios/ records what today's Swift code answers for seeded repositories
-// (contracts/repository/README.md). The service must give the same answers.
+// contracts/repository/scenarios/ records what the Swift code answered for seeded repositories, until step 3a-3c deleted that
+// code (contracts/repository/README.md). The recorded answers are the spec now; the service must give the same answers.
 //
 // A scenario builds its repository step by step and asks its questions in between, so one
 // scenario's steps run in order. Scenarios do not depend on each other and run a few at a time
@@ -47,7 +47,7 @@ type Outcome = { actual: unknown } | { failure: unknown };
 
 /**
  * Asks as the Mac's review window does: probe the folder first, then ask with the probe's `root` and what it answered, as the
- * Swift oracle calls its probe and then each method with that repository. A folder the probe finds missing is asked about
+ * deleted Swift oracle did, calling its probe and then each method with that repository. A folder the probe finds missing is asked about
  * as it is, so the service's own check of the folder gives the recorded `folderMissing`.
  */
 async function askLikeTheReviewWindow(deps: RepositoryServiceDeps, cwd: string, question: ScenarioQuestion) {

@@ -3,7 +3,7 @@ import { extraToolDirectories } from "../../platform/tool-path.js";
 
 /**
  * Starts every `git` and `gh` process the Host runs for review, with the guarantees the Mac app's
- * Swift code gives today (`PickyGitRepositoryStatus.runProcessWithTimeoutData` and its queues):
+ * Swift code gave until step 3a-3c deleted it (`PickyGitRepositoryStatus.runProcessWithTimeoutData` and its queues):
  * a wall-clock timeout, SIGTERM then SIGKILL, a drain that cannot hang on a pipe someone else holds,
  * and a fixed number of processes at once per lane.
  *
@@ -21,7 +21,7 @@ export type ProcessLane =
 
 export const LANE_WIDTH: Readonly<Record<ProcessLane, number>> = { summary: 2, review: 2, remote: 2 };
 
-/** Swift's budgets: `subprocessTimeout`, `PickyReviewGitService.commandTimeout`, `userInitiatedSubprocessTimeout` (and, below, the PR badge's own). */
+/** The deleted Swift code's budgets: `subprocessTimeout`, `PickyReviewGitService.commandTimeout`, `userInitiatedSubprocessTimeout` (and, below, the PR badge's own). */
 export const SUMMARY_TIMEOUT_MS = 5_000;
 export const REVIEW_TIMEOUT_MS = 30_000;
 export const REMOTE_TIMEOUT_MS = 300_000;

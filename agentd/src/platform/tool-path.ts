@@ -4,7 +4,7 @@
  *
  * This is the one place agentd decides those directories per operating system
  * (docs/multi-platform-plan.md, section 4.1). The macOS list is what `runGHProcess` in
- * `Picky/Sessions/PickyGitHubPullRequestStatus.swift` appends today.
+ * `Picky/Sessions/PickyGitHubPullRequestStatus.swift` appended until step 3a-3c deleted it.
  */
 export function extraToolDirectories(platform: NodeJS.Platform = process.platform): readonly string[] {
   if (platform === "darwin") return ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];

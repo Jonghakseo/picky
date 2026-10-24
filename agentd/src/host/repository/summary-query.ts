@@ -1,5 +1,5 @@
 // The HUD chip's summary, ported command by command from `loadSynchronously` in
-// Picky/Sessions/PickyGitRepositoryStatus.swift, plus the two helpers the review window shares with
+// Picky/Sessions/PickyGitRepositoryStatus.swift (that git code was deleted in step 3a-3c), plus the two helpers the review window shares with
 // it (`branchBase`, `countUntrackedTextLines`).
 
 import path from "node:path";

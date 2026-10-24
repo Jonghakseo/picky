@@ -1,7 +1,7 @@
 // What the Mac reads from a file's bytes before showing or counting it
 // (Picky/Sessions/PickyGitRepositoryStatus.swift `untrackedFileContent`,
 // `textFileLineCount`; Picky/HUD/Review/PickyReviewGitService.swift
-// `textContent`). I/O stays with the caller; these take bytes.
+// `textContent`; that Swift code was deleted in step 3a-3c). I/O stays with the caller; these take bytes.
 
 /** Git calls a file binary when its first 8,000 bytes hold a NUL. */
 export const BINARY_PROBE_BYTES = 8_000;

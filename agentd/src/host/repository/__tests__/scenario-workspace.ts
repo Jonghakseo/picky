@@ -1,10 +1,10 @@
 // Test support: builds the temporary repositories of contracts/repository/scenarios/ and turns the
 // service's answers into the form the scenario files record.
 //
-// TEMPORARY HALF. The Swift side, PickyTests/PickyRepositoryScenarioOracleTests.swift, builds the
-// same repositories (pinned config, fake clock, placeholders) and replays them against today's
-// Swift code. Keep the two builders equivalent until the Swift file is deleted with the Swift git
-// code in step 3a-3/3a-4. contracts/repository/README.md is the format.
+// The only builder now. The recorded answers were made from the Swift side,
+// PickyTests/PickyRepositoryScenarioOracleTests.swift, which built the same repositories (pinned
+// config, fake clock, placeholders) and replayed them against the Swift git code; both were
+// deleted in step 3a-3c. contracts/repository/README.md is the format.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

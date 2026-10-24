@@ -1,6 +1,6 @@
 // Parsers for the plain-text output of the git commands the Mac's git chip and
-// review window run (Picky/Sessions/PickyGitRepositoryStatus.swift and
-// Picky/HUD/Review/PickyReviewGitService.swift). Dates are Unix seconds.
+// review window ran (Picky/Sessions/PickyGitRepositoryStatus.swift and
+// Picky/HUD/Review/PickyReviewGitService.swift, whose git code step 3a-3c deleted). Dates are Unix seconds.
 
 /** Git's well-known empty tree, the old side before the first commit. */
 export const EMPTY_TREE_HASH = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";

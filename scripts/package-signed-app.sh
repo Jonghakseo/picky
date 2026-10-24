@@ -81,6 +81,10 @@ AGENTD_RUNTIME_DIR="${PICKY_AGENTD_RUNTIME_DIR:-${BUILD_ROOT}/agentd-runtime}"
 # (PICKY_CLEAN=1) does not invalidate the SPM cache. CI restores this path
 # from actions/cache.
 CLONED_SOURCE_PACKAGES_DIR="${PICKY_CLONED_SOURCE_PACKAGES_DIR:-${BUILD_ROOT}/spm-cache}"
+# The full xcodebuild transcript goes to this file; the terminal gets a summary.
+# PICKY_VERBOSE=1 also streams the full transcript.
+XCODEBUILD_LOG="${BUILD_ROOT}/xcodebuild.log"
+VERBOSE="${PICKY_VERBOSE:-0}"
 
 read_project_setting() {
   local key="$1"
@@ -276,24 +280,64 @@ if [[ "${PACKAGE_AGENTD}" == "1" && "${NEEDS_AGENTD_BUILD}" == "1" ]]; then
   AGENTD_PID=$!
 fi
 
-set +e
-xcodebuild \
-  -project "${PROJECT_PATH}" \
-  -scheme "${SCHEME}" \
-  -configuration "${CONFIGURATION}" \
-  -destination "${DESTINATION}" \
-  -derivedDataPath "${DERIVED_DATA_PATH}" \
-  -clonedSourcePackagesDirPath "${CLONED_SOURCE_PACKAGES_DIR}" \
-  build \
-  CODE_SIGNING_ALLOWED=YES \
-  CODE_SIGN_STYLE=Manual \
-  CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY}" \
-  DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM}" \
-  PRODUCT_BUNDLE_IDENTIFIER="${BUILD_BUNDLE_ID}" \
-  MARKETING_VERSION="${MARKETING_VERSION}" \
+XCODEBUILD_ARGS=(
+  -project "${PROJECT_PATH}"
+  -scheme "${SCHEME}"
+  -configuration "${CONFIGURATION}"
+  -destination "${DESTINATION}"
+  -derivedDataPath "${DERIVED_DATA_PATH}"
+  -clonedSourcePackagesDirPath "${CLONED_SOURCE_PACKAGES_DIR}"
+  build
+  CODE_SIGNING_ALLOWED=YES
+  CODE_SIGN_STYLE=Manual
+  CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY}"
+  DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM}"
+  PRODUCT_BUNDLE_IDENTIFIER="${BUILD_BUNDLE_ID}"
+  MARKETING_VERSION="${MARKETING_VERSION}"
   CURRENT_PROJECT_VERSION="${BUILD_NUMBER}"
-XCODEBUILD_STATUS=$?
+)
+
+# Prints each distinct warning once, and on failure the errors (or the log
+# tail when xcodebuild reported none), so problems stay visible without the
+# thousands of compile-command lines.
+summarize_xcodebuild_log() {
+  local status="$1"
+  local warning_count
+  warning_count="$(/usr/bin/awk '/(^|: )warning: / && !seen[$0]++ { n++ } END { print n + 0 }' "${XCODEBUILD_LOG}")"
+  if [[ "${warning_count}" -gt 0 ]]; then
+    echo "⚠️  xcodebuild reported ${warning_count} distinct warning(s):"
+    /usr/bin/awk -v root="${ROOT_DIR}/" '/(^|: )warning: / && !seen[$0]++ {
+      line = $0
+      if (index(line, root) == 1) line = substr(line, length(root) + 1)
+      print "   " line
+    }' "${XCODEBUILD_LOG}"
+  fi
+  if [[ "${status}" -ne 0 ]]; then
+    echo "❌ xcodebuild failed (exit ${status})." >&2
+    if /usr/bin/grep -Eq '(^|: )(fatal )?error: ' "${XCODEBUILD_LOG}"; then
+      /usr/bin/awk '/(^|: )(fatal )?error: / && !seen[$0]++ { print "   " $0 }' "${XCODEBUILD_LOG}" >&2
+      /usr/bin/awk '/^The following build commands failed:/ { show = 1 } show { print } show && /^$/ { exit }' "${XCODEBUILD_LOG}" >&2
+    else
+      echo "   No error lines found; last 80 lines of the log:" >&2
+      /usr/bin/tail -n 80 "${XCODEBUILD_LOG}" >&2 || true
+    fi
+  else
+    echo "✅ xcodebuild succeeded."
+  fi
+  echo "   Full xcodebuild log: ${XCODEBUILD_LOG}"
+}
+
+echo "🔨 Running xcodebuild (${CONFIGURATION})..."
+set +e
+if [[ "${VERBOSE}" == "1" ]]; then
+  xcodebuild "${XCODEBUILD_ARGS[@]}" 2>&1 | /usr/bin/tee "${XCODEBUILD_LOG}"
+  XCODEBUILD_STATUS=${PIPESTATUS[0]}
+else
+  xcodebuild "${XCODEBUILD_ARGS[@]}" >"${XCODEBUILD_LOG}" 2>&1
+  XCODEBUILD_STATUS=$?
+fi
 set -e
+summarize_xcodebuild_log "${XCODEBUILD_STATUS}"
 
 if [[ -n "${AGENTD_PID}" ]]; then
   if ! wait "${AGENTD_PID}"; then
@@ -507,7 +551,7 @@ if [[ -f "${NODE_BIN_PATH}" ]]; then
     NODE_CODESIGN_ARGS+=(--timestamp=none)
   fi
   /usr/bin/codesign "${NODE_CODESIGN_ARGS[@]}" "${NODE_BIN_PATH}"
-  /usr/bin/codesign --verify --strict --verbose=2 "${NODE_BIN_PATH}"
+  /usr/bin/codesign --verify --strict "${NODE_BIN_PATH}"
 else
   echo "⚠️  Node runtime missing at ${NODE_BIN_PATH}; skipping codesign_node_runtime"
 fi
@@ -527,7 +571,7 @@ if [[ "${CODE_SIGN_IDENTITY}" == "-" ]]; then
   APP_SEAL_CODESIGN_ARGS+=(--timestamp=none)
 fi
 /usr/bin/codesign "${APP_SEAL_CODESIGN_ARGS[@]}" "${PACKAGED_APP}"
-/usr/bin/codesign --verify --deep --strict --verbose=2 "${PACKAGED_APP}"
+/usr/bin/codesign --verify --deep --strict "${PACKAGED_APP}"
 step_end
 
 if [[ "${CREATE_ZIP}" == "1" ]]; then

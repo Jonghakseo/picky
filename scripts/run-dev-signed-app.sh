@@ -235,8 +235,9 @@ echo "🚀 Launching ${PACKAGED_APP}"
 sleep 1
 
 if /usr/bin/pgrep -x "${APP_NAME}" >/dev/null 2>&1; then
-  echo "✅ ${APP_NAME} is running."
-  /usr/bin/pgrep -fl "${APP_NAME}" || true
+  # Match the app process by exact name; a full-command match also lists
+  # unrelated tools that run the bundled Node, with their environments.
+  echo "✅ ${APP_NAME} is running (pid: $(/usr/bin/pgrep -x "${APP_NAME}" | /usr/bin/paste -sd ' ' -))."
 else
   echo "⚠️  Launch command returned, but ${APP_NAME} is not running yet. Check Console.app for launch errors." >&2
   exit 1

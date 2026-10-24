@@ -25,10 +25,13 @@ interface Answer {
 const port = parentPort;
 if (!port) throw new Error("repository-worker must run in a worker thread");
 
-const runner = new ProcessRunner();
-const answers = new Map<number, Answer>();
-
 const post = (message: FromWorkerMessage): void => port.postMessage(message);
+
+const runner = new ProcessRunner({
+  onGroupStarted: (pid) => post({ type: "processStarted", pid }),
+  onGroupEnded: (pid) => post({ type: "processEnded", pid }),
+});
+const answers = new Map<number, Answer>();
 
 port.on("message", (message: ToWorkerMessage) => {
   switch (message.type) {

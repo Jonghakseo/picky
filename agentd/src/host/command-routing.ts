@@ -66,8 +66,6 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   autocompleteQuery: owner,
   autocompleteApply: owner,
   listRewindTargets: owner,
-  getSessionDiff: owner,
-  getSessionGitSummary: owner,
   getToolHistoryDetail: owner,
   rewindSession: owner,
   getSessionProjectionSnapshot: owner,

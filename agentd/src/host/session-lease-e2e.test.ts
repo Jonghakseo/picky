@@ -109,7 +109,7 @@ describe("a child session the primary holds the lease of", () => {
     expect(await children(control)).toEqual([]);
   }, 300_000);
 
-  it("answers a read mark, a notification toggle, a rename, and a git summary without starting a child", async () => {
+  it("answers a read mark, a notification toggle, and a rename without starting a child", async () => {
     await seedChildSession(SESSION_ID, { cwd: supportDir });
     const hostPort = await startHost();
     const control = await Peer.open(`ws://127.0.0.1:${hostPort}/host`);
@@ -118,7 +118,6 @@ describe("a child session the primary holds the lease of", () => {
     await client.request({ type: "markSessionRead", sessionId: SESSION_ID });
     await client.request({ type: "setNotifyMainOnCompletion", sessionId: SESSION_ID, enabled: true });
     await client.request({ type: "renameSession", sessionId: SESSION_ID, title: "A name from the primary" });
-    await client.request({ type: "getSessionGitSummary", sessionId: SESSION_ID, requestId: "git-1" });
     // A runtime-assuming request that reaches the primary ends clearly, without a child: an abort with nothing to stop succeeds.
     await client.request({ type: "abort", sessionId: SESSION_ID, scope: "response" });
     await expect(client.request({ type: "answerExtensionUi", sessionId: SESSION_ID, requestId: "q1", value: "yes" })).rejects.toThrow(/expired/);
@@ -164,14 +163,14 @@ describe("a child session the primary holds the lease of", () => {
 
     // The lease went back to the primary, which reloaded the released archive and kept its release evidence.
     expect(hasQuiescentReleasedAsyncOwner(readSession() as unknown as PickyAgentSession)).toBe(true);
-    await client.request({ type: "getSessionGitSummary", sessionId: SESSION_ID, requestId: "git-1" });
+    await client.request({ type: "markSessionRead", sessionId: SESSION_ID });
     expect(await children(control)).toEqual([]);
 
     await client.request({ type: "deleteSession", sessionId: SESSION_ID }, 60_000);
     expect(existsSync(join(supportDir, "sessions", SESSION_ID))).toBe(false);
     expect(await children(control)).toEqual([]);
     // It stays deleted for the primary, so a restart cannot bring it back.
-    await expect(client.request({ type: "getSessionGitSummary", sessionId: SESSION_ID, requestId: "git-2" })).rejects.toThrow(/Unknown session/);
+    await expect(client.request({ type: "markSessionRead", sessionId: SESSION_ID })).rejects.toThrow(/Unknown session/);
   }, 300_000);
 
   it("deletes a Pickle whose child is running: the child is stopped, the primary forgets the session, and the folder is gone", async () => {
@@ -187,7 +186,7 @@ describe("a child session the primary holds the lease of", () => {
     expect(isPidAlive(childPid)).toBe(false);
     // The lease returned to the primary, which found no file and dropped what it remembered.
     await waitUntil(() => !existsSync(join(supportDir, "sessions", SESSION_ID)));
-    await expect(client.request({ type: "getSessionGitSummary", sessionId: SESSION_ID, requestId: "git-1" })).rejects.toThrow(/Unknown session/);
+    await expect(client.request({ type: "markSessionRead", sessionId: SESSION_ID })).rejects.toThrow(/Unknown session/);
     expect(await children(control)).toEqual([]);
   }, 300_000);
 

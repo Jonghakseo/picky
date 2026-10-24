@@ -724,14 +724,6 @@ export class AgentdServer {
         const result = await this.options.supervisor.getToolHistoryDetail(cmd);
         this.send(ws, { type: "toolHistoryDetailResult", sessionId: cmd.sessionId, requestId: cmd.id, toolCallId: cmd.toolCallId, expectedSessionFile: cmd.expectedSessionFile, part: cmd.part, ...result });
       },
-      getSessionDiff: async (cmd) => {
-        const result = await this.options.supervisor.getSessionDiff(cmd.sessionId, cmd.view);
-        this.send(ws, { type: "sessionDiffResult", sessionId: cmd.sessionId, view: cmd.view, requestId: cmd.requestId, ...result });
-      },
-      getSessionGitSummary: async (cmd) => {
-        const result = await this.options.supervisor.getSessionGitSummary(cmd.sessionId);
-        this.send(ws, { type: "sessionGitSummaryResult", sessionId: cmd.sessionId, requestId: cmd.requestId, ...result });
-      },
       rewindSession: async (cmd) => {
         await this.options.supervisor.rewindToEntry(cmd.sessionId, cmd.entryId);
       },

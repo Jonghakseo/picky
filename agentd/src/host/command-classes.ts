@@ -37,13 +37,11 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   markSessionRead: "record",
   setSessionArchived: "record", // `archived: false` is a restore and is `runtime` (see `commandClass`)
   deleteSession: "record",
-  getSessionDiff: "record",
   getPickle: "record", // `picky pickle-show`: the owner describes its Pickle
   setPickleNotifications: "record",
   setPickleArchived: "record", // `archived: false` is a restore and is `runtime` (see `commandClass`)
   deletePickle: "record",
   renamePickle: "record",
-  getSessionGitSummary: "record",
   getSessionProjectionSnapshot: "record",
   awaitPickleSessionTerminal: "record", // the relay re-sends it when the lease moves
   abort: "record", // with no child there is nothing to stop: the primary answers success

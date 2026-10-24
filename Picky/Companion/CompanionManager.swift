@@ -2196,7 +2196,7 @@ final class CompanionManager: ObservableObject {
         case .asyncControlContext, .asyncTaskCommandResult, .hello, .slashCommandsSnapshot,
              .piOAuthStatus, .piOAuthUrlRequested, .piOAuthPromptRequested, .piAuthenticationReloaded,
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
-             .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionDiffResult, .sessionRewound, .ack, .commandFanout, .unknown,
+             .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionRewound, .ack, .commandFanout, .unknown,
              .sessionReplyWritingUpdated, .sessionToolCallPreparingUpdated, .sessionAutoRetryUpdated, .terminalSessionSyncOutcome,
              .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlCancelled, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .repositoryResult, .repositoryRemoteResult:
             break

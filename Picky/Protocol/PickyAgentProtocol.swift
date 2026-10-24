@@ -47,7 +47,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var expectedSessionFile: String?
     var part: PickyToolHistoryDetailPart?
     var cursor: String?
-    var view: PickySessionDiffView?
     var value: JSONValue?
     var providerId: PickyPiOAuthLoginProvider?
     var promptId: String?
@@ -155,7 +154,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
         text: String? = nil,
         source: String? = nil,
         requestId: String? = nil,
-        view: PickySessionDiffView? = nil,
         value: JSONValue? = nil,
         providerId: PickyPiOAuthLoginProvider? = nil,
         promptId: String? = nil,
@@ -237,7 +235,6 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.text = text
         self.source = source
         self.requestId = requestId
-        self.view = view
         self.value = value
         self.providerId = providerId
         self.promptId = promptId
@@ -390,7 +387,6 @@ enum PickyCommandType: String, Codable, Equatable {
     case autocompleteQuery
     case autocompleteApply
     case listRewindTargets
-    case getSessionDiff
     case getToolHistoryDetail
     case rewindSession
     case getSessionProjectionSnapshot
@@ -514,7 +510,6 @@ enum PickyEvent: Equatable {
     case autocompleteCompletionApplied(PickyAutocompleteCompletionApplied)
     case rewindTargetsSnapshot(sessionId: String, requestId: String?, targets: [PickyRewindTarget])
     case toolHistoryDetailResult(PickyToolHistoryDetailResult)
-    case sessionDiffResult(PickySessionDiffResult)
     case sessionRewound(sessionId: String, editorText: String?, removedIds: [String])
     /// Live-only presence signal: the model is streaming its reply text. The
     /// daemon deliberately does not persist this, so it is never hydrated from
@@ -628,8 +623,6 @@ enum PickyEvent: Equatable {
             return .rewindTargetsSnapshot(sessionId: payload.sessionId, requestId: payload.requestId, targets: payload.targets)
         case "toolHistoryDetailResult":
             return .toolHistoryDetailResult(try PickyToolHistoryDetailResult(from: decoder))
-        case "sessionDiffResult":
-            return .sessionDiffResult(try PickySessionDiffResult(from: decoder))
         case "sessionRewound":
             let payload = try PickySessionRewoundPayload(from: decoder)
             return .sessionRewound(sessionId: payload.sessionId, editorText: payload.editorText, removedIds: payload.removedIds)

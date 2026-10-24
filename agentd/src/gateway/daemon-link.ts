@@ -105,8 +105,8 @@ const STREAM_EVENT_TYPES: ReadonlySet<string> = new Set(["repositoryResult", "re
 
 /**
  * Some daemon commands correlate their reply through a `requestId` that must
- * equal the command id (`getSessionProjectionSnapshot`) or is simply a second
- * copy of it (`getSessionDiff`), so a builder gets the generated id.
+ * equal the command id (`getSessionProjectionSnapshot`), so a builder gets the
+ * generated id.
  */
 export type DaemonCommandInput = DaemonCommand | ((commandId: string) => DaemonCommand);
 

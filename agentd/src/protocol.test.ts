@@ -714,41 +714,12 @@ describe("protocol contract fixtures", () => {
     })).toMatchObject({ type: "setSessionThinkingLevel", thinkingLevel: "high" });
 
     expect(CommandEnvelopeSchema.parse({
-      id: "cmd-session-diff",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "getSessionDiff",
-      sessionId: "session-001",
-      view: "unstaged",
-      requestId: "request-session-diff",
-    })).toMatchObject({ type: "getSessionDiff", view: "unstaged", requestId: "request-session-diff" });
-    expect(() => CommandEnvelopeSchema.parse({
-      id: "cmd-session-diff-missing-request",
-      protocolVersion: PROTOCOL_VERSION,
-      type: "getSessionDiff",
-      sessionId: "session-001",
-      view: "unstaged",
-    })).toThrow();
-
-    expect(CommandEnvelopeSchema.parse({
       id: "cmd-rewind",
       protocolVersion: PROTOCOL_VERSION,
       type: "rewindSession",
       sessionId: "session-001",
       entryId: "entry-user-2",
     })).toMatchObject({ type: "rewindSession", entryId: "entry-user-2" });
-
-    expect(EventEnvelopeSchema.parse({
-      id: "event-session-diff",
-      protocolVersion: PROTOCOL_VERSION,
-      timestamp: "2026-07-19T00:00:00.000Z",
-      type: "sessionDiffResult",
-      sessionId: "session-001",
-      view: "unstaged",
-      isGitRepo: true,
-      files: [{ path: "source.ts", status: "modified", additions: 3, deletions: 1, diff: "@@ -1 +1 @@", truncated: false }],
-      filesTruncated: false,
-      requestId: "request-session-diff",
-    })).toMatchObject({ type: "sessionDiffResult", files: [{ path: "source.ts", additions: 3 }], requestId: "request-session-diff" });
 
     expect(EventEnvelopeSchema.parse({
       id: "event-runtime-options",

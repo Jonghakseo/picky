@@ -20,6 +20,11 @@ final class PickyGuideSessionController {
     var goalProvider: () -> String? = { nil }
     var onStepCompleted: (PickyGuideStepCompletion) -> Void = { _ in }
     var onEnded: (PickyGuideEndReason) -> Void = { _ in }
+    /// Called after every input has been applied, and after `reset()`, so the guide pill can follow the phase.
+    var onPhaseChanged: () -> Void = {}
+    /// Whether a left click that landed in `window` belongs to Picky's own guide controls. Such clicks
+    /// are never fed to the machine: pressing Done or Stop must not look like an outside click.
+    var ignoresClickIn: (NSWindow?) -> Bool = { _ in false }
 
     private let now: () -> Date
     private var globalClickMonitor: Any?
@@ -47,15 +52,27 @@ final class PickyGuideSessionController {
         dispatch(.modelAnsweredWithoutTarget)
     }
 
+    /// The user pressed Done on the guide pill.
+    func userConfirmedDone() {
+        dispatch(.userConfirmedDone)
+    }
+
+    /// The user pressed Stop on the guide pill.
+    func userStopped() {
+        dispatch(.userStopped)
+    }
+
     /// Ends the session without reporting, e.g. when the app tears the overlay down.
     func reset() {
         machine = PickyGuideSessionMachine()
         refreshSources()
+        onPhaseChanged()
     }
 
     private func dispatch(_ input: PickyGuideSessionInput) {
         let output = machine.apply(input, now: now())
         refreshSources()
+        onPhaseChanged()
         switch output {
         case .none:
             break
@@ -91,7 +108,11 @@ final class PickyGuideSessionController {
             Task { @MainActor [weak self] in self?.dispatch(.leftMouseDown(NSEvent.mouseLocation)) }
         }
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            Task { @MainActor [weak self] in self?.dispatch(.leftMouseDown(NSEvent.mouseLocation)) }
+            // Local monitors run on the main thread; decide before the click leaves the event.
+            let isOwnControl = MainActor.assumeIsolated { self?.ignoresClickIn(event.window) ?? false }
+            if !isOwnControl {
+                Task { @MainActor [weak self] in self?.dispatch(.leftMouseDown(NSEvent.mouseLocation)) }
+            }
             return event
         }
     }

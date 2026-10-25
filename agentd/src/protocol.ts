@@ -676,7 +676,8 @@ export const PickyPointerOverlayRequestSchema = z.object({
 export type PickyPointerOverlayRequest = z.infer<typeof PickyPointerOverlayRequestSchema>;
 
 // `target` and `hover` are guide-mode rectangles: the app rings the spot and waits for the user to click (`target`) or rest the pointer (`hover`) there.
-const PickyAnnotationShapeSchema = z.enum(["rect", "line", "path", "target", "hover"]);
+// `step` is a guide step with no spot to point at (scroll, type): the app draws no ring and shows only the Done pill.
+const PickyAnnotationShapeSchema = z.enum(["rect", "line", "path", "target", "hover", "step"]);
 const PickyAnnotationPathCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.enum(["move", "line"]), x: z.number().finite(), y: z.number().finite() }),
   z.object({
@@ -686,6 +687,25 @@ const PickyAnnotationPathCommandSchema = z.discriminatedUnion("type", [
     x: z.number().finite(), y: z.number().finite(),
   }),
 ]);
+function refineGuideAnnotation(
+  annotation: { shape: z.infer<typeof PickyAnnotationShapeSchema> } & Partial<Record<"x" | "y" | "w" | "h" | "x1" | "y1" | "x2" | "y2", number>> & { spotlight?: boolean; step?: string },
+  context: z.RefinementCtx,
+): void {
+  const issue = (message: string, key: string): void => context.addIssue({ code: z.ZodIssueCode.custom, message, path: [key] });
+  if (annotation.shape === "step") {
+    for (const key of ["x", "y", "w", "h", "x1", "y1", "x2", "y2", "spotlight"] as const) {
+      if (annotation[key] !== undefined) issue(`step does not support ${key}`, key);
+    }
+  } else if (annotation.shape === "target" || annotation.shape === "hover") {
+    for (const key of ["x", "y", "w", "h"] as const) {
+      if (annotation[key] === undefined) issue(`${annotation.shape} requires ${key}`, key);
+    }
+    if (annotation.spotlight !== undefined) issue(`${annotation.shape} does not support spotlight`, "spotlight");
+  } else if (annotation.step !== undefined) {
+    issue(`${annotation.shape} does not support step`, "step");
+  }
+}
+
 export const PickyAnnotationOverlayAnnotationSchema = z.object({
   id: z.string().min(1),
   shape: PickyAnnotationShapeSchema,
@@ -702,19 +722,11 @@ export const PickyAnnotationOverlayAnnotationSchema = z.object({
   label: z.string().optional(),
   text: z.string().trim().min(1).max(ANNOTATION_TEXT_MAX_LENGTH).optional(),
   replaceText: z.string().trim().min(1).max(ANNOTATION_TEXT_MAX_LENGTH).optional(),
-  // Guide-mode progress such as "2/3"; only `target` and `hover` carry it.
+  // Guide-mode progress such as "2/3"; only `target`, `hover`, and `step` carry it.
   step: z.string().regex(ANNOTATION_STEP_PATTERN).optional(),
   clamped: z.boolean().optional(),
 }).superRefine((annotation, context) => {
-  const guide = annotation.shape === "target" || annotation.shape === "hover";
-  if (guide) {
-    for (const key of ["x", "y", "w", "h"] as const) {
-      if (annotation[key] === undefined) context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} requires ${key}`, path: [key] });
-    }
-    if (annotation.spotlight !== undefined) context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support spotlight`, path: ["spotlight"] });
-  } else if (annotation.step !== undefined) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support step`, path: ["step"] });
-  }
+  refineGuideAnnotation(annotation, context);
   if (annotation.shape !== "rect" && annotation.text !== undefined) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support text`, path: ["text"] });
   }

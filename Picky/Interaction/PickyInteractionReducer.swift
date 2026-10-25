@@ -32,6 +32,9 @@ enum PickyAnnotationPointerTarget {
             guard let commands = annotation.pathCommands,
                   let midpoint = PickyAnnotationPathGeometry.arcLengthMidpoint(for: commands) else { return nil }
             anchor = midpoint
+        case .step:
+            // No spot to point at: the buddy stays where it is and only the pill is shown.
+            return nil
         case .target, .hover:
             // The buddy waits beside the ring, not on the thing the user must click.
             guard let rect = annotation.rect else { return nil }

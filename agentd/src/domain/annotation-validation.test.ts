@@ -59,6 +59,17 @@ describe("annotation validation", () => {
       text: "번역",
     }, screenshotSize)).toThrow("path does not support text");
   });
+  it("passes a guide step through with no geometry and refuses geometry, text, or a malformed step", () => {
+    expect(clampAnnotation({ id: "step", shape: "step", label: " Scroll down ", step: "2/3" }, screenshotSize))
+      .toMatchObject({ shape: "step", label: "Scroll down", step: "2/3" });
+    expect(clampAnnotation({ id: "step", shape: "step" }, screenshotSize)).not.toHaveProperty("clamped");
+    expect(() => clampAnnotation({ id: "step", shape: "step", x: 1 }, screenshotSize)).toThrow("step does not support x");
+    expect(() => clampAnnotation({ id: "step", shape: "step", x1: 1 }, screenshotSize)).toThrow("step does not support x1");
+    expect(() => clampAnnotation({ id: "step", shape: "step", spotlight: true }, screenshotSize)).toThrow("step does not support spotlight");
+    expect(() => clampAnnotation({ id: "step", shape: "step", text: "note" }, screenshotSize)).toThrow("does not support text");
+    expect(() => clampAnnotation({ id: "step", shape: "step", step: "next" }, screenshotSize)).toThrow("step must look like");
+  });
+
   it("clamps guide target and hover like a rect and refuses callout text, spotlight, or a malformed step", () => {
     expect(clampAnnotation({ id: "target", shape: "target", x: 90, y: 70, w: 30, h: 20, label: " Send ", step: "2/3" }, screenshotSize))
       .toMatchObject({ shape: "target", x: 90, y: 70, w: 10, h: 10, label: "Send", step: "2/3", clamped: true });

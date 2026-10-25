@@ -45401,6 +45401,176 @@
         }
       }
     },
+    "guide.pill.step": {
+      "comment": "Guide pill label while a guided step waits. %@ is the progress such as 2/3.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내 %@"
+          }
+        }
+      }
+    },
+    "guide.pill.stepPlain": {
+      "comment": "Guide pill label when the step has no progress such as 2/3.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내"
+          }
+        }
+      }
+    },
+    "guide.pill.done": {
+      "comment": "Guide pill button the user presses after finishing the requested action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다 했어요"
+          }
+        }
+      }
+    },
+    "guide.pill.stop": {
+      "comment": "Guide pill button that ends the guide.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그만두기"
+          }
+        }
+      }
+    },
+    "guide.pill.checking": {
+      "comment": "Guide pill state after the user finished a step, while Picky looks at the screen again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the screen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 확인 중"
+          }
+        }
+      }
+    },
+    "guide.pill.hint": {
+      "comment": "Hint under the guide pill when the step has nothing to click.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Done when you've finished. Picky will look at the screen again and show the next step."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다 하면 눌러 주세요. 화면을 다시 보고 다음 단계를 알려 드려요."
+          }
+        }
+      }
+    },
+    "guide.pill.accessibility.step": {
+      "comment": "VoiceOver label of the guide pill. %1$lld is the current step, %2$lld the total.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide step %1$lld of %2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내 %1$lld/%2$lld단계"
+          }
+        }
+      }
+    },
+    "guide.pill.accessibility.stepPlain": {
+      "comment": "VoiceOver label of the guide pill when the step number is unknown.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide step"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내 단계"
+          }
+        }
+      }
+    },
+    "guide.pill.accessibility.done": {
+      "comment": "VoiceOver label of the guide pill's Done button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done with this step"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 단계를 마쳤어요"
+          }
+        }
+      }
+    },
+    "guide.pill.accessibility.stop": {
+      "comment": "VoiceOver label of the guide pill's Stop guide button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내 그만두기"
+          }
+        }
+      }
+    },
     "deviceControl.approval.title": {
       "comment": "Approval panel title when something asks Picky to operate other apps. %1$@ is who asked (a Pickle name or 'Pi terminal'), %2$@ the apps, comma separated.",
       "localizations": {

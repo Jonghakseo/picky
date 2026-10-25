@@ -1,8 +1,11 @@
 import type { ScreenshotSize } from "./pointer-validation.js";
 
-export const ANNOTATION_SHAPES = ["rect", "line", "path", "target", "hover"] as const;
-/** Guide-mode shapes: a rectangle the user is asked to click (`target`) or point at (`hover`). */
-export const GUIDE_ANNOTATION_SHAPES = ["target", "hover"] as const;
+export const ANNOTATION_SHAPES = ["rect", "line", "path", "target", "hover", "step"] as const;
+/**
+ * Guide-mode shapes: a rectangle the user is asked to click (`target`) or point at (`hover`), or a
+ * step with no spot to point at (`step`, such as scrolling), which carries no geometry.
+ */
+export const GUIDE_ANNOTATION_SHAPES = ["target", "hover", "step"] as const;
 /** `step` reads "2/3": the position of this guide step in the walkthrough. */
 export const ANNOTATION_STEP_PATTERN = /^\d{1,2}\/\d{1,2}$/;
 /** A rect callout carries a translation or short explanation, not a document. */
@@ -32,7 +35,7 @@ export interface AnnotationInput {
   text?: string;
   /** Translation drawn over the `rect` area in place of the original text. */
   replaceText?: string;
-  /** Guide-mode progress such as "2/3"; only `target` and `hover` carry it. */
+  /** Guide-mode progress such as "2/3"; only `target`, `hover`, and `step` carry it. */
   step?: string;
 }
 
@@ -55,6 +58,9 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
     return bounded;
   };
   switch (input.shape) {
+    case "step":
+      // No geometry to bound: the app draws no ring, only the Done pill.
+      return withClamped(input, {}, false);
     case "target":
     case "hover":
       return clampRect(input, screenshotSize, coordinate, clamped);
@@ -81,9 +87,15 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
   }
 }
 
-/** `target` and `hover` take a rectangle and a `step`; every other shape refuses `step`. */
+const STEP_FORBIDDEN_FIELDS = ["x", "y", "w", "h", "x1", "y1", "x2", "y2", "commands", "text", "replaceText", "spotlight"] as const;
+
+/** `target` and `hover` take a rectangle and a `step`; a `step` shape takes neither geometry nor decoration; every other shape refuses `step`. */
 function assertGuideFields(input: AnnotationInput): void {
-  const guide = input.shape === "target" || input.shape === "hover";
+  const guide = input.shape === "target" || input.shape === "hover" || input.shape === "step";
+  if (input.shape === "step") {
+    const forbidden = STEP_FORBIDDEN_FIELDS.find((key) => input[key] !== undefined);
+    if (forbidden) throw new Error(`step does not support ${forbidden}.`);
+  }
   if (guide && (input.spotlight !== undefined || input.commands !== undefined)) {
     throw new Error(`${input.shape} does not support ${input.spotlight !== undefined ? "spotlight" : "commands"}.`);
   }

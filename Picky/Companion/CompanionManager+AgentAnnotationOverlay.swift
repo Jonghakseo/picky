@@ -222,7 +222,7 @@ extension CompanionManager {
         screenshot: PickyScreenshotContext?,
         annotations: [PickyAgentAnnotation]
     ) {
-        guard let monitor = annotationSceneMonitor,
+        guard annotations.contains(where: \.drawsOnScreen), let monitor = annotationSceneMonitor,
               let baseline = latestAnnotationSceneBaseline,
               let contextID = request.contextId,
               let generation = request.contextGeneration,

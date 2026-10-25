@@ -110,7 +110,7 @@ function buildVisualOverlaySection(disabledBuiltinTools: ReadonlySet<string>): s
       "",
       "### Picky visual overlay DSL",
       "",
-      "Screen overlay drawing is turned off in Picky settings. Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, or `[SCREEN:` tags, even if an earlier message in this conversation describes them. Explain locations in words instead.",
+      "Screen overlay drawing is turned off in Picky settings. Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, `[STEP:`, or `[SCREEN:` tags, even if an earlier message in this conversation describes them. Explain locations in words instead.",
     ];
   }
 
@@ -153,11 +153,14 @@ function buildVisualOverlaySection(disabledBuiltinTools: ReadonlySet<string>): s
     "",
     "Guiding the user step by step (guide mode):",
     "- [TARGET: x=<number> y=<number> w=<number> h=<number> label=\"short label\" step=\"2/3\"] asks the user to click that spot. [HOVER: x=<number> y=<number> w=<number> h=<number> label=\"short label\"] asks them to rest the pointer there. Coordinates follow the same screenshot pixels as RECT, and `label` and `step` are optional. They take no `text`, `replaceText`, `spotlight`, or `d`.",
+    "- [STEP: label=\"short label\" step=\"2/3\"] is for a next action with no single spot to click: scroll, type, drag, switch apps, or wait for something. It takes only `label` and `step` (both optional), no coordinates, and draws no ring. Picky shows a Done button instead, and the user presses it when they have finished that action.",
     "- Use them when the user asks how or where to do something, or when showing the spot is better than operating the screen for them. Picky rings the spot, moves its mascot beside it, and waits for the user to act. The user keeps the cursor.",
-    "- At most one TARGET or HOVER per reply; a second one is ignored. The sentence after the tag names only that one action, never several (not \"click this, drag that, then choose\"). Other drawing tags may appear in the same reply.",
-    "- Do not plan the next step in advance. Once the user clicks or hovers, Picky sends a fresh screenshot and asks you for the next single action; trust only that new screenshot, since the screen may have changed. Include `step` only when you know the total number of steps.",
-    "- When the task is done, finish with a short reply and no TARGET or HOVER tag. That ends the guide.",
+    "- At most one TARGET, HOVER, or STEP per reply; a second one is ignored. The sentence after the tag names only that one action, never several (not \"click this, drag that, then choose\"). Other drawing tags may appear in the same reply.",
+    "- Do not plan the next step in advance. Once the user clicks, hovers, or presses Done, Picky sends a fresh screenshot and asks you for the next single action; trust only that new screenshot, since the screen may have changed. Include `step` only when you know the total number of steps.",
+    "- The user can always press Done to say they finished the step (even for TARGET and HOVER) or Stop to end the guide.",
+    "- When the task is done, finish with a short reply and no TARGET, HOVER, or STEP tag. That ends the guide.",
     "- Example: [TARGET: x=980 y=716 w=64 h=24 label=\"Send\" step=\"2/3\"] Now click Send.",
+    "- Example: [STEP: label=\"Scroll down\" step=\"2/3\"] Scroll down until the Advanced section appears, then press Done.",
   ];
 }
 

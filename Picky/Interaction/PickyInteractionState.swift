@@ -461,7 +461,7 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
     var pathCommands: [PickyAgentAnnotationPathCommand]?
     var spotlight: Bool
     let label: String?
-    /// Guide-mode progress such as "2/3" (`.target` and `.hover` only).
+    /// Guide-mode progress such as "2/3" (guide shapes only).
     let step: String?
     /// Optional callout body for `.rect` annotations; `rect` is the source box.
     var text: String?
@@ -471,6 +471,10 @@ struct PickyAgentAnnotation: Equatable, Codable, Identifiable {
     /// falls back to a callout so it never disappears.
     var replaceAppearance: PickyReplaceTextAppearance?
     let visualStyle: PickyAnnotationVisualStyle
+
+    /// False for a guide `.step`: nothing is drawn, so there is no region for the scene monitor to watch
+    /// (scrolling or typing must not clear it) and nothing for the dismiss control to take down.
+    var drawsOnScreen: Bool { shape != .step }
 
     init(
         id: String,

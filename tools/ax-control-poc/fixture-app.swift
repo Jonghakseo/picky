@@ -1,4 +1,6 @@
 // PoC fixture: a regular AppKit app that never activates itself.
+// The one exception is the "Come forward" button, which calls NSApp.activate(ignoringOtherApps: true) when
+// pressed, to stand in for an app that pulls itself to the front after Picky's input (the front-app restore check).
 // Window 1 has native controls, window 2 hosts fixture.html in WKWebView.
 // It prints a state line whenever anything changes so the controller can
 // verify that AX actions really took effect inside a background app.
@@ -29,7 +31,7 @@ final class Fixture: NSObject, NSApplicationDelegate {
         fx.addItem(doIt)
         NSApp.mainMenu = main
 
-        window = NSWindow(contentRect: NSRect(x: 40, y: 80, width: 360, height: 200),
+        window = NSWindow(contentRect: NSRect(x: 40, y: 80, width: 360, height: 240),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "AXPOC Native"
         let button = NSButton(title: "Increment", target: self, action: #selector(bump))
@@ -38,7 +40,8 @@ final class Fixture: NSObject, NSApplicationDelegate {
         nameField.setAccessibilityIdentifier("name")
         plan.addItems(withTitles: ["Free", "Pro"])
         plan.setAccessibilityLabel("Plan")
-        let stack = NSStackView(views: [counterLabel, button, nameField, agree, plan])
+        let forward = NSButton(title: "Come forward", target: self, action: #selector(comeForward))
+        let stack = NSStackView(views: [counterLabel, button, nameField, agree, plan, forward])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
@@ -65,6 +68,7 @@ final class Fixture: NSObject, NSApplicationDelegate {
     }
 
     @objc func bump() { count += 1; counterLabel.stringValue = "count=\(count)" }
+    @objc func comeForward() { NSApp.activate(ignoringOtherApps: true) }
     @objc func menuThing() { menuHits += 1 }
 }
 

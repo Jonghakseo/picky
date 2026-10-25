@@ -20,6 +20,7 @@ final class PickyDeviceControlCoordinator {
 
     init(
         activity: PickyMainAgentActivityStore,
+        mascot: PickyDeviceControlMascotBridge? = nil,
         questionPanel: @escaping () -> PickyMainQuestionPanelManager?,
         isGuideActive: @escaping () -> Bool = { false },
         userSettings: PickyDeviceControlSettingsAccess = .standard,
@@ -34,7 +35,7 @@ final class PickyDeviceControlCoordinator {
         executor = PickyDeviceControlExecutor(
             engine: process,
             approver: approval,
-            presenter: PickyDeviceControlPresenter(activity: activity),
+            presenter: PickyDeviceControlPresenter(activity: activity, mascot: mascot ?? PickyDeviceControlMascotBridge()),
             intervention: PickyDeviceControlInterventionMonitor(),
             isEngineAvailable: { [process] in process.isEngineAvailable },
             frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },

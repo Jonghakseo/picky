@@ -195,7 +195,8 @@ extension PickyInteractionReducing {
                 applyPointerRequested(target: target)
             case .annotations(let annotations):
                 if let pointerID = state.pointer.target?.id,
-                   state.activeAnnotationPointerID == nil {
+                   state.activeAnnotationPointerID == nil,
+                   !state.deviceControlHoldsPointer {
                     effects.append(.cancelPointerAnimation(pointerID: pointerID))
                     state.pointer = .idle
                     state = state.removingOverlayReason(.activePointerAnimation)

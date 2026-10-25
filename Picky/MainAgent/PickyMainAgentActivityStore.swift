@@ -22,6 +22,8 @@ final class PickyMainAgentActivityStore: ObservableObject {
     /// (a Pickle can start one), so it does not clear with a turn. The main cancel pill shows while it
     /// runs (the owner counts it as live presence), and that stop control ends the run.
     @Published private(set) var deviceControl: PickyDeviceControlActivity?
+    /// How a device control run sends the mascot to its targets (wired to the interaction reducer by the app).
+    let deviceControlMascot = PickyDeviceControlMascotBridge()
 
     private var clearTask: Task<Void, Never>?
 

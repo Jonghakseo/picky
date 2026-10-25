@@ -349,6 +349,12 @@ enum PickyPointerPhase: Equatable, Codable {
     }
 }
 
+extension PickyInteractionState {
+    /// True while a device control run owns the mascot. Agent pointing, annotation visits, and
+    /// narration points skip their mascot visit then; their drawings still render.
+    var deviceControlHoldsPointer: Bool { pointer.target?.source == .deviceControl }
+}
+
 enum PickyOverlayPhase: Equatable, Codable {
     case hidden
     case visible(reason: Set<PickyOverlayReason>)
@@ -593,6 +599,9 @@ struct PickyPointerTarget: Equatable, Codable, Identifiable {
 enum PickyPointerSource: String, Equatable, Codable {
     case agent
     case system
+    /// The mascot's visit to the element a device control run is operating. While one holds
+    /// the pointer, no other source may take the mascot (the reducer enforces it).
+    case deviceControl
 }
 
 enum PickyPointerCancelReason: String, Equatable, Codable {

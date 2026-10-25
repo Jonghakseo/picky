@@ -79,12 +79,28 @@ extension PickyDeviceControlApproving {
     func cancelPending() {}
 }
 
+/// Where an input step acts, for the mascot to go to. Every frame is in global display coordinates
+/// (top-left origin of the primary display), the same space as the engine's accessibility frames.
+struct PickyDeviceControlMascotTarget: Equatable, Sendable {
+    /// The element the step acts on; nil for `key` and `menu`, which act on the window.
+    var element: CGRect?
+    var window: CGRect?
+    /// The window's id, to find what covers it.
+    var windowID: Int?
+}
+
 @MainActor
 protocol PickyDeviceControlPresenting: AnyObject {
     func runStarted(appName: String?, totalSteps: Int)
     func stepStarted(number: Int, total: Int, appName: String?)
-    /// Rings an input target. `frame` is in global display coordinates (top-left origin).
-    func highlight(frame: CGRect)
+    /// The mascot goes to the target and presses it; the step's action is dispatched when this returns.
+    /// Returns at once when nothing can be shown (Reduce Motion, a covered or unknown window) and
+    /// never later than two seconds after the call. Returns early when the calling task is cancelled.
+    func approach(_ target: PickyDeviceControlMascotTarget) async
+    /// The step that began with `approach` is done. A success spreads a ripple, a failure shakes the
+    /// mascot's head. Does nothing when that step showed no target.
+    func stepEnded(succeeded: Bool)
+    /// The run is over: the ring goes, the mascot returns to the cursor, and the chip clears.
     func runEnded()
 }
 

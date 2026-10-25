@@ -1736,6 +1736,102 @@ struct PickyInteractionReducerTests {
         )
     }
 
+    // MARK: Device control holds the mascot
+
+    private func deviceControlTarget(id: String = "device-control-1") -> PickyPointerTarget {
+        PickyPointerTarget(
+            id: id,
+            source: .deviceControl,
+            screenLocation: CGPoint(x: 60, y: 30),
+            displayFrame: CGRect(x: 0, y: 0, width: 100, height: 100),
+            bubbleText: "",
+            duration: 0,
+            returnsToCursor: false
+        )
+    }
+
+    private func agentPointer(id: String = "agent-pointer") -> PickyPointerTarget {
+        PickyPointerTarget(
+            id: id,
+            screenLocation: CGPoint(x: 10, y: 10),
+            displayFrame: CGRect(x: 0, y: 0, width: 100, height: 100),
+            bubbleText: "here",
+            duration: 0.5
+        )
+    }
+
+    @Test func anAgentPointerRequestDoesNotTakeTheMascotFromADeviceControlRun() {
+        let held = reduce(PickyInteractionState(), .pointerRequested(deviceControlTarget()), id: timerA)
+        #expect(held.state.deviceControlHoldsPointer)
+
+        let agent = reduce(held.state, .pointerRequested(agentPointer()), id: timerB)
+
+        #expect(agent.state.pointer.target?.id == "device-control-1")
+        #expect(agent.effects.isEmpty)
+    }
+
+    @Test func annotationsStayDrawnWhileDeviceControlHoldsTheMascotButTheMascotDoesNotVisitThem() {
+        let held = reduce(PickyInteractionState(), .pointerRequested(deviceControlTarget()), id: timerA)
+
+        let revealed = revealAnnotation(id: "rect", into: held.state)
+
+        #expect(revealed.state.agentAnnotations.map(\.id) == ["rect"])
+        #expect(revealed.state.pointer.target?.id == "device-control-1")
+        #expect(revealed.state.pendingAnnotationPointerTargets.isEmpty)
+        #expect(revealed.state.activeAnnotationPointerID == nil)
+        #expect(!revealed.effects.contains { if case .startPointerAnimation = $0 { true } else { false } })
+    }
+
+    @Test func aNarratedPointDoesNotTakeTheMascotFromADeviceControlRunEither() {
+        var state = reduce(PickyInteractionState(), .pointerRequested(deviceControlTarget()), id: timerA).state
+        state.contextOwnership["visual-context"] = .quickInputText(inputID: inputA)
+        let identity = visualIdentity(segmentID: "segment-a", ordinal: 0)
+        state = reduce(state, .visualNarrationSegmentPrepared(identity: identity, visual: .point(agentPointer())), id: UUID()).state
+
+        let narrated = reduce(
+            state,
+            .visualNarrationSegmentSentence(identity: identity, index: 0, text: "첫 문장.", originSource: .text, replyKind: .main, sessionID: nil, playbackMode: .finalReply),
+            id: UUID()
+        )
+
+        #expect(narrated.state.pointer.target?.id == "device-control-1")
+        #expect(!narrated.effects.contains { if case .startPointerAnimation = $0 { true } else { false } })
+    }
+
+    @Test func aDeviceControlTargetReplacesWhateverAgentPointerIsShownAndHopsBetweenTargets() {
+        let agent = reduce(PickyInteractionState(), .pointerRequested(agentPointer()), id: timerA)
+
+        let first = reduce(agent.state, .pointerRequested(deviceControlTarget(id: "device-control-1")), id: timerB)
+        #expect(first.state.pointer.target?.id == "device-control-1")
+        #expect(first.effects.contains(.cancelPointerAnimation(pointerID: "agent-pointer")))
+        #expect(first.effects.contains(.startPointerAnimation(target: deviceControlTarget(id: "device-control-1"))))
+
+        let second = reduce(first.state, .pointerRequested(deviceControlTarget(id: "device-control-2")), id: UUID())
+        #expect(second.state.pointer.target?.id == "device-control-2")
+        #expect(second.state.deviceControlHoldsPointer)
+    }
+
+    @Test func releasingTheDeviceControlPointerGivesTheMascotBackToAgentPointing() {
+        let held = reduce(PickyInteractionState(), .pointerRequested(deviceControlTarget()), id: timerA)
+
+        let released = reduce(held.state, .pointerCancelled(pointerID: "device-control-1", reason: .unknown), id: timerB)
+        #expect(released.state.pointer == .idle)
+        #expect(!released.state.deviceControlHoldsPointer)
+        #expect(released.effects.contains(.cancelPointerAnimation(pointerID: "device-control-1")))
+
+        let agent = reduce(released.state, .pointerRequested(agentPointer()), id: UUID())
+        #expect(agent.state.pointer.target?.id == "agent-pointer")
+    }
+
+    @Test func pressingToTalkDuringADeviceControlRunLeavesTheMascotWhereItIs() {
+        let held = reduce(PickyInteractionState(), .pointerRequested(deviceControlTarget()), id: timerA)
+
+        let voice = reduce(held.state, .voicePressed(targetSessionID: nil), id: timerB)
+
+        #expect(voice.state.pointer.target?.id == "device-control-1")
+        #expect(!voice.effects.contains(.cancelPointerAnimation(pointerID: "device-control-1")))
+    }
+
     private func annotation(id: String) -> PickyAgentAnnotation {
         PickyAgentAnnotation(
             id: id,

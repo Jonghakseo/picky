@@ -246,7 +246,7 @@ struct PickyInteractionReducing {
         effects.append(.stopSpeech(reason: .userInterrupted, speechID: preemptedSpeechID))
         // An annotation turn has already been asked to fly back by
         // clearAgentAnnotationsForUserInput(); do not snap it away mid-flight.
-        if state.activeAnnotationPointerID == nil {
+        if state.activeAnnotationPointerID == nil, !state.deviceControlHoldsPointer {
             effects.append(.cancelPointerAnimation(pointerID: state.pointer.target?.id))
         }
         effects.append(.showOverlay(reason: .activeVoiceInput))
@@ -822,6 +822,11 @@ struct PickyInteractionReducing {
     // MARK: - Pointer
 
     mutating func applyPointerRequested(target: PickyPointerTarget) {
+        // A device control target always replaces any other pointer; nothing else replaces its target.
+        if state.deviceControlHoldsPointer, target.source != .deviceControl {
+            record(.staleEvent, "Skipped pointer visit while device control holds the mascot")
+            return
+        }
         state.pendingAnnotationPointerTargets = []
         state.activeAnnotationPointerID = nil
         state.activeAnnotationPointerReturnsToCursor = true

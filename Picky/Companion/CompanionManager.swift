@@ -2144,6 +2144,7 @@ final class CompanionManager: ObservableObject {
                 message: "event=quickReplyReceived contextID=\(reply.contextId) sessionID=\(reply.sessionId ?? "none") chars=\(reply.text.count)"
             )
             applyQuickReplyEvent(reply)
+            guideMode.mainReplyReceived(reply)
         case .mainTurnSettled(let contextID, let isFinal):
             mainActivity.scheduleClear()
             applyMainTurnSettled(contextID: contextID)
@@ -2152,6 +2153,7 @@ final class CompanionManager: ObservableObject {
         case .mainNarrationChunk(let chunk):
             applyMainNarrationChunk(chunk)
         case .mainVisualNarrationSegmentPrepared(let segment):
+            guideMode.noteSegmentPrepared(segment)
             applyVisualNarrationSegmentPrepared(segment)
         case .mainVisualNarrationSegmentSentence(let sentence):
             applyVisualNarrationSegmentSentence(sentence)

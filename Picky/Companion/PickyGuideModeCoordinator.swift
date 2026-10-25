@@ -27,6 +27,8 @@ final class PickyGuideModeCoordinator {
     /// How long after the follow-up turn settles a reply without a ring counts as "done".
     /// The wait lets a ring still held back by narration appear first.
     static let answeredWithoutTargetGrace: TimeInterval = 2
+    /// `answeredWithoutTargetGrace` unless a test shortens it.
+    var answeredWithoutTargetGrace = PickyGuideModeCoordinator.answeredWithoutTargetGrace
 
     let session = PickyGuideSessionController()
     /// The pill with Done and Stop guide, shown while a guide runs. Owned here so CompanionManager only
@@ -38,6 +40,8 @@ final class PickyGuideModeCoordinator {
 
     private var latestTranscript: String?
     private var followUpContextID: String?
+    /// Whether the follow-up's reply carries a guide shape, so its end does not end the guide.
+    private var followUpReplyHasGuideTarget = false
     private var followUpTask: Task<Void, Never>?
     /// Samples the clicked display while it settles. Separate from the annotation scene
     /// monitor's capturer so the two never share cached display state.
@@ -99,12 +103,30 @@ final class PickyGuideModeCoordinator {
         cancelPill.onPresentationChanged = { [weak self] in self?.pill.repositionIfVisible() }
     }
 
+    /// A visual narration segment of a main reply was prepared. A guide shape in our follow-up's
+    /// reply means a ring is on its way, possibly only after earlier sentences are spoken, so that
+    /// reply does not end the guide when it finishes.
+    func noteSegmentPrepared(_ segment: PickyVisualNarrationSegmentPreparedEvent) {
+        guard segment.identity.contextId == followUpContextID,
+              case .annotations(let request) = segment.visual,
+              request.annotations.contains(where: { $0.shape.isGuide }) else { return }
+        followUpReplyHasGuideTarget = true
+    }
+
+    /// A main reply arrived. agentd ends a turn that answered with its final `quickReply` and sends
+    /// `mainTurnSettled` only for turns without text, so a follow-up the model answered in words
+    /// ("you can see it here") ends here.
+    func mainReplyReceived(_ reply: PickyQuickReplyEvent) {
+        guard reply.isFinal != false else { return }
+        mainTurnSettled(contextID: reply.contextId)
+    }
+
     /// The model finished a turn. If it was our follow-up and brought no new ring, the goal is done.
     func mainTurnSettled(contextID: String) {
-        guard contextID == followUpContextID else { return }
+        guard contextID == followUpContextID, !followUpReplyHasGuideTarget else { return }
         followUpTask?.cancel()
         followUpTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(Self.answeredWithoutTargetGrace))
+            try? await Task.sleep(for: .seconds(self?.answeredWithoutTargetGrace ?? Self.answeredWithoutTargetGrace))
             guard !Task.isCancelled else { return }
             self?.session.modelAnsweredWithoutTarget()
         }
@@ -122,10 +144,17 @@ final class PickyGuideModeCoordinator {
         }
     }
 
+    /// The follow-up turn for a finished step is on its way; its reply decides whether the guide goes on.
+    func followUpSent(contextID: String) {
+        followUpContextID = contextID
+        followUpReplyHasGuideTarget = false
+    }
+
     private func ended(_ reason: PickyGuideEndReason) {
         followUpTask?.cancel()
         followUpTask = nil
         followUpContextID = nil
+        followUpReplyHasGuideTarget = false
         if reason.leavesDrawing { clearDrawing() }
     }
 
@@ -158,7 +187,7 @@ final class PickyGuideModeCoordinator {
             let context = capture.contextPacket.withDisplayTranscript(
                 PickyGuideFollowUpComposer.displayText(for: completion)
             )
-            followUpContextID = context.id
+            followUpSent(contextID: context.id)
             Self.registerFollowUp(context, with: manager)
             _ = try await manager.submitToMainAgent(PickyAgentSubmission(
                 transcript: context.transcript ?? "",

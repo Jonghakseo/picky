@@ -12,7 +12,7 @@
     "dev": "tsx src/index.ts",
     "dev:cli": "tsx src/cli.ts",
     "dev:debug": "tsx src/debug-cli.ts",
-    "build": "tsc -p tsconfig.json && node web/build.mjs",
+    "build": "node scripts/build.mjs",
     "build:web": "node web/build.mjs",
     "build:mermaid": "node scripts/build-mermaid-bundle.mjs",
     "dev:web": "node web/build.mjs --watch",

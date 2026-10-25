@@ -45413,7 +45413,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다 했어요"
+            "value": "완료"
           }
         }
       }
@@ -45464,7 +45464,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다 하면 눌러 주세요. 화면을 다시 보고 다음 단계를 알려 드려요."
+            "value": "다 하면 완료를 눌러 주세요. 화면을 다시 보고 다음 단계를 알려 드려요."
           }
         }
       }

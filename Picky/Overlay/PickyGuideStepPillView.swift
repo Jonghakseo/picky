@@ -105,6 +105,8 @@ struct PickyGuideStepPillView: View {
             .font(PickyHUDTypography.statusMedium)
             .monospacedDigit()
             .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.8))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.leading, DS.Spacing.space3)
             .padding(.trailing, DS.Spacing.space2)
             .accessibilityHidden(true)
@@ -114,6 +116,8 @@ struct PickyGuideStepPillView: View {
         HStack(spacing: 6) {
             PickyGuidePillProgressDots(reduceMotion: reduceMotion)
             Text(L10n.t("guide.pill.checking"))
+                .lineLimit(1)
+                .fixedSize()
         }
         .font(PickyHUDTypography.labelMedium)
         .foregroundStyle(.white.opacity(0.85))
@@ -212,6 +216,9 @@ private struct PickyGuidePillButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed
         return configuration.label
             .font(isPrimary ? PickyHUDTypography.labelSemibold : PickyHUDTypography.labelMedium)
+            // A button label never shortens to an ellipsis; the pill grows to fit it.
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(foreground(pressed: pressed))
             .padding(.horizontal, isPrimary ? DS.Spacing.space3 : DS.Spacing.space2)
             .frame(height: 20)

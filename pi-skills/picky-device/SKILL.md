@@ -38,6 +38,10 @@ description: Use when the user asks you to operate, click, or type in a Mac app 
 
 3. Run it with plain `bash`, never `bash_async`, and with no bash timeout under 200 seconds. Picky may ask the user first, and a shorter timeout kills the run while the question is open.
 
+Prefer `--query <text>`: it keeps only the matching rows, so the output is shorter and carries less of the user's screen text. A row with no name of its own (a chat in a list, for example) is named by the text inside it, joined with ` · `, such as `cell "Room · 4 · 4:58 PM"`; target it with `nameContains`. A row that has its own name shows its text as `text="a · b"` after the name.
+
+A run that ends with an input prints the window's new state after the step lines. Read that instead of taking another snapshot to check the result.
+
 Refs come from a snapshot and are single-use after an input in that window: snapshot again before using one after a click, type, or key press. Check the app for a bundle id with `osascript -e 'id of app "TextEdit"'`.
 
 `picky device status` shows whether the Picky app is connected.
@@ -54,10 +58,10 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `read` | `target` |
 | `wait_for` | `target`, `gone?`, `value?`, `timeoutMs?` |
 | `expect` | `target`, `value?`, `checked?` |
-| `click` | `target`, `action?` (press, open, confirm, show_menu), `timeoutMs?`, `optional?` |
+| `click` | `target`, `action?` (press, open, confirm, show_menu; use `open` for a list item that opens on double-click), `timeoutMs?`, `optional?` |
 | `set` | `target`, `value` or `checked`, `timeoutMs?`, `optional?` |
 | `type` | `target`, `text`, `replace?`, `timeoutMs?`, `optional?` |
-| `key` | `app`, `window?`, `combo` (for example `cmd+s`) |
+| `key` | `app`, `window?`, `combo` (for example `enter` or `cmd+s`) |
 | `menu` | `app`, `path` (for example `["File","Export as PDF…"]`) |
 | `open` | exactly one of `url` or `app` |
 | `confirm` | `label` (always asks the user, even when input is always allowed) |

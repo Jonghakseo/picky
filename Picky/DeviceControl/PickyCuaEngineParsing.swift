@@ -95,39 +95,64 @@ enum PickyCuaEngineParsing {
         }
     }
 
-    /// `get_window_state` with `tree_format: "elements"`.
+    /// `get_window_state` with `tree_format: "both"`.
     static func windowState(from result: PickyCuaToolResult) -> PickyCuaWindowState? {
         guard let snapshotID = result.string("snapshot_id") else { return nil }
-        let elements = (result.structured["elements"]?.arrayValue ?? []).compactMap(axElement)
+        var elements = (result.structured["elements"]?.arrayValue ?? []).compactMap(axElement)
+        let markdown = result.string("tree_markdown")
+        let textRows = markdown.map(textRows(fromTreeMarkdown:)) ?? []
+        // Each text goes to the numbered row that holds it, so a row can be named by what it shows.
+        let indexByRow = Dictionary(elements.enumerated().map { ($1.row, $0) }, uniquingKeysWith: { first, _ in first })
+        for text in textRows {
+            guard let owner = text.ownerRow, let index = indexByRow[owner], let shown = text.ownedTextValue else { continue }
+            elements[index].ownedText.append(shown)
+        }
         return PickyCuaWindowState(
             snapshotID: snapshotID,
             elements: elements,
             truncated: result.bool("truncated") ?? false,
             title: result.string("window_title"),
             degradedReason: result.string("degraded_reason"),
-            contentSignature: result.string("tree_markdown").map(contentSignature(fromTreeMarkdown:)),
-            textRows: result.string("tree_markdown").map(textRows(fromTreeMarkdown:)) ?? []
+            contentSignature: markdown.map(contentSignature(fromTreeMarkdown:)),
+            textRows: textRows
         )
     }
 
     /// Unnumbered static text and heading lines of `tree_markdown`, e.g. `- AXStaticText = "count=1"`.
+    /// A text belongs to the nearest numbered line above it with a smaller indentation (`ownerRow`),
+    /// unless that line is the window itself: a window holds everything, so its texts have no owner.
     static func textRows(fromTreeMarkdown markdown: String) -> [PickyDeviceControlElement] {
         let pattern = #"^\s*- (AX[A-Za-z]+)(?: "((?:[^"\\]|\\.)*)")?(?: = "((?:[^"\\]|\\.)*)")?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let numberedPattern = #"^\s*- \[(\d+)\]\s+(\S+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let numberedRegex = try? NSRegularExpression(pattern: numberedPattern) else { return [] }
         var rows: [PickyDeviceControlElement] = []
+        /// Open numbered lines, outermost first. `holdsText` is false for the window.
+        var open: [(indent: Int, row: Int, holdsText: Bool)] = []
         for line in markdown.split(separator: "\n") {
             let text = String(line)
-            guard !text.contains("- ["), let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { continue }
-            func group(_ index: Int) -> String? {
+            let whole = NSRange(text.startIndex..., in: text)
+            let indent = text.prefix(while: { $0 == " " }).count
+            guard text.dropFirst(indent).hasPrefix("- ") else { continue }
+            // Whatever line this is, it closes the numbered lines at its depth or deeper.
+            while let top = open.last, top.indent >= indent { open.removeLast() }
+            func group(_ match: NSTextCheckingResult, _ index: Int) -> String? {
                 guard let range = Range(match.range(at: index), in: text) else { return nil }
                 return nonEmpty(String(text[range]).replacingOccurrences(of: "\\\"", with: "\""))
             }
-            guard let native = group(1) else { continue }
+            if let numbered = numberedRegex.firstMatch(in: text, range: whole) {
+                guard let row = group(numbered, 1).flatMap({ Int($0) }) else { continue }
+                let native = group(numbered, 2) ?? ""
+                open.append((indent, row, PickyDeviceControlRoleMap.role(forNative: native) != .window))
+                continue
+            }
+            guard let match = regex.firstMatch(in: text, range: whole), let native = group(match, 1) else { continue }
             let role = PickyDeviceControlRoleMap.role(forNative: native)
             guard role == .statictext || role == .heading else { continue }
-            let name = group(2), value = group(3)
+            let name = group(match, 2), value = group(match, 3)
             guard name != nil || value != nil else { continue }
-            rows.append(PickyDeviceControlElement(row: -(rows.count + 1), nativeRole: native, role: role, name: name, value: value))
+            let owner = open.last.flatMap { $0.holdsText ? $0.row : nil }
+            rows.append(PickyDeviceControlElement(row: -(rows.count + 1), nativeRole: native, role: role, name: name, value: value, ownerRow: owner))
         }
         return rows
     }

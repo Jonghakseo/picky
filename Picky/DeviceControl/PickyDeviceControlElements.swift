@@ -24,6 +24,12 @@ struct PickyDeviceControlElement: Equatable, Sendable {
     /// Checkbox and radio state; `nil` when the element has none.
     var isChecked: Bool?
     var actions: [String]
+    /// Static texts that sit inside this row in the window's tree (a chat row's room name, count, and
+    /// time). Set only by the accessibility reader; empty for browser rows and rows with no such text.
+    var ownedText: [String]
+    /// For an unnumbered text row: the numbered row that holds it, when one does. The window itself
+    /// never holds text, so a text that sits only inside the window has no owner.
+    var ownerRow: Int?
 
     init(
         row: Int,
@@ -35,7 +41,9 @@ struct PickyDeviceControlElement: Equatable, Sendable {
         frame: CGRect? = nil,
         isEnabled: Bool = true,
         isChecked: Bool? = nil,
-        actions: [String] = []
+        actions: [String] = [],
+        ownedText: [String] = [],
+        ownerRow: Int? = nil
     ) {
         self.row = row
         self.nativeRole = nativeRole
@@ -47,13 +55,30 @@ struct PickyDeviceControlElement: Equatable, Sendable {
         self.isEnabled = isEnabled
         self.isChecked = isChecked
         self.actions = actions
+        self.ownedText = ownedText
+        self.ownerRow = ownerRow
     }
 
-    /// What a selector's `name` is compared with. Static text has its text in the value.
+    static let ownedTextSeparator = " · "
+
+    /// The row's own texts as one string, or nil when it holds none.
+    var ownedTextJoined: String? {
+        ownedText.isEmpty ? nil : ownedText.joined(separator: Self.ownedTextSeparator)
+    }
+
+    /// The text an unnumbered text row shows.
+    var ownedTextValue: String? {
+        if let name, !name.isEmpty { return name }
+        if let value, !value.isEmpty { return value }
+        return nil
+    }
+
+    /// What a selector's `name` is compared with. Static text has its text in the value. A row with no
+    /// name of its own is named by the texts inside it; a real name always wins.
     var matchName: String? {
         if let name, !name.isEmpty { return name }
         if role == .statictext, let value, !value.isEmpty { return value }
-        return nil
+        return ownedTextJoined
     }
 
     /// The one value `read` and `expect` report.
@@ -161,7 +186,7 @@ enum PickyDeviceControlSnapshotRenderer {
         var omitted = 0
         func matchesQuery(_ element: PickyDeviceControlElement) -> Bool {
             guard let needle, !needle.isEmpty else { return true }
-            let haystack = [element.name, element.value, element.role.rawValue].compactMap { $0 }.joined(separator: " ").lowercased()
+            let haystack = [element.name, element.value, element.ownedTextJoined, element.role.rawValue].compactMap { $0 }.joined(separator: " ").lowercased()
             return haystack.contains(needle) || element.role == .window
         }
         for element in elements where isVisibleRow(element) {
@@ -170,7 +195,8 @@ enum PickyDeviceControlSnapshotRenderer {
             lines.append(line(windowID: windowID, snapshotID: snapshotID, element: element))
         }
         // Text the engine does not number: shown for reading, with no ref because nothing can act on it.
-        for element in textRows where matchesQuery(element) {
+        // A text a numbered row holds is shown on that row instead.
+        for element in textRows where element.ownerRow == nil && matchesQuery(element) {
             guard lines.count < limit else { omitted += 1; continue }
             guard let text = element.matchName ?? element.value else { continue }
             lines.append("- \(element.role.rawValue) \"\(clip(text))\"")
@@ -198,6 +224,12 @@ enum PickyDeviceControlSnapshotRenderer {
     private static func line(windowID: Int, snapshotID: String, element: PickyDeviceControlElement) -> String {
         var parts = ["\(ref(windowID: windowID, snapshotID: snapshotID, row: element.row)) \(element.role.rawValue)"]
         if let name = element.matchName { parts.append("\"\(clip(name))\"") }
+        // A row with a name of its own keeps it; the texts inside it follow. An unnamed row shows them as its name.
+        if element.ownedTextJoined != element.matchName {
+            // A text that only repeats the row's name adds nothing.
+            let extra = element.ownedText.filter { $0 != element.matchName }
+            if !extra.isEmpty { parts.append("text=\"\(clip(extra.joined(separator: PickyDeviceControlElement.ownedTextSeparator)))\"") }
+        }
         if let value = element.value, value != element.name, element.role != .statictext {
             parts.append("value=\"\(clip(value))\"")
         }

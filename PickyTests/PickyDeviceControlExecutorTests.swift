@@ -23,6 +23,9 @@ struct PickyDeviceControlExecutorTests {
         /// Whether pressing the button changes anything the window shows.
         var buttonChangesWindow = true
         var duplicateButton = false
+        /// Chat-list rows: unnamed cells whose room name, count, and time are static texts inside them.
+        var chatRows: [[String]] = []
+        private(set) var pressedChatRow: Int?
         var gate: (() async -> Void)?
         var transportFailureOnTool: String?
         /// A second window of the same app, below the first in stacking order.
@@ -142,6 +145,9 @@ struct PickyDeviceControlExecutorTests {
                 if buttonChangesWindow { counter += 1 }
             case 3:
                 agree.toggle()
+            case 10...:
+                pressedChatRow = row
+                counter += 1
             default:
                 return refusal("not_pressable")
             }
@@ -156,6 +162,7 @@ struct PickyDeviceControlExecutorTests {
                 element(3, "AXCheckBox", label: "Agree", value: agree ? "1" : "0", frame: [51, 160, 62, 18]),
             ]
             if duplicateButton { rows.append(element(5, "AXButton", label: "Increment", frame: [200, 100, 83, 22])) }
+            for index in chatRows.indices { rows.append(element(10 + index, "AXCell", frame: [40, 200 + Double(index) * 30, 360, 28])) }
             return rows
         }
 
@@ -169,6 +176,10 @@ struct PickyDeviceControlExecutorTests {
                 "  - AXStaticText = \"count=\(counter)\"",
             ]
             if duplicateButton { lines.append("  - [5] AXButton \"Increment\" [actions=[press]]") }
+            for (index, texts) in chatRows.enumerated() {
+                lines.append("  - [\(10 + index)] AXCell [actions=[press]]")
+                lines.append(contentsOf: texts.map { "    - AXStaticText = \"\($0)\"" })
+            }
             return lines.joined(separator: "\n")
         }
 
@@ -587,6 +598,44 @@ struct PickyDeviceControlExecutorTests {
         ]))
         #expect(result.status == .completed)
         #expect(result.steps.map(\.effect) == [.changed, .observed, .observed])
+    }
+
+    @Test func aRowNamedOnlyByTheTextsInsideItCanBeToldApartAndClicked() async throws {
+        let h = Harness()
+        h.world.chatRows = [["도연누나, 은미누나, 은지누나", "4", "오후 4:58"], ["민수", "오후 3:10"], ["도연누나 방", "어제"]]
+        let cell = { (part: String) in PickyDeviceControlTarget.selector(.init(app: FakeCuaWorld.bundleID, role: .cell, nameContains: part)) }
+
+        let listed = await h.makeExecutor().run(request([snapshotStep]))
+        let text = try #require(listed.steps.first?.snapshot)
+        #expect(text.contains("cell \"민수 · 오후 3:10\""))
+        #expect(text.contains("cell \"도연누나, 은미누나, 은지누나 · 4 · 오후 4:58\""))
+
+        let ambiguous = await h.makeExecutor().run(request([.init(op: .click, target: cell("도연누나"))]))
+        #expect(ambiguous.steps[0].next == .correctRequest)
+        #expect(ambiguous.steps[0].detail?.contains("1. cell \"도연누나, 은미누나, 은지누나 · 4 · 오후 4:58\"") == true)
+        #expect(ambiguous.steps[0].detail?.contains("2. cell \"도연누나 방 · 어제\"") == true)
+        #expect(h.world.count("click") == 0)
+
+        let unique = await h.makeExecutor().run(request([.init(op: .click, target: cell("민수"))]))
+        #expect(unique.status == .completed)
+        #expect(h.world.pressedChatRow == 11)
+    }
+
+    @Test func aRunThatEndsOnAnInputShowsTheWindowItLeftWithoutAnotherRead() async throws {
+        let h = Harness()
+        let result = await h.makeExecutor().run(request([
+            .init(op: .click, target: button()), .init(op: .key, app: FakeCuaWorld.bundleID, combo: "enter"),
+        ]))
+        #expect(result.status == .completed)
+        #expect(result.steps[0].snapshot == nil)
+        let last = try #require(result.steps[1].snapshot)
+        #expect(last.contains("button \"Increment\"") && last.contains("count=2"))
+        // Lookup, the click's re-read, the key's own look, and the key's re-read: nothing extra for the output.
+        #expect(h.world.count("get_window_state") == 4)
+
+        let observed = await Harness().makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
+        #expect(observed.steps[0].snapshot == nil)
+        #expect(observed.steps[1].snapshot?.contains("count=1") == true)
     }
 
     // MARK: Gates

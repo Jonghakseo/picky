@@ -371,30 +371,8 @@ enum PickyInteractionEvent: Equatable, Codable {
                 shouldSpeak: try payload.decodeIfPresent(Bool.self, forKey: .shouldSpeak) ?? true,
                 shouldSpeakFinalReply: try payload.decodeIfPresent(Bool.self, forKey: .shouldSpeakFinalReply) ?? false
             )
-        case .visualNarrationSegmentPrepared:
-            let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
-            self = .visualNarrationSegmentPrepared(
-                identity: try payload.decode(PickyVisualNarrationSegmentIdentity.self, forKey: .identity),
-                visual: try payload.decode(PickyResolvedVisualNarrationVisual.self, forKey: .visual)
-            )
-        case .visualNarrationSegmentSentence:
-            let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
-            self = .visualNarrationSegmentSentence(
-                identity: try payload.decode(PickyVisualNarrationSegmentIdentity.self, forKey: .identity),
-                index: try payload.decode(Int.self, forKey: .index),
-                text: try payload.decode(String.self, forKey: .text),
-                originSource: try payload.decodeIfPresent(PickyQuickReplyOriginSource.self, forKey: .originSource),
-                replyKind: try payload.decodeIfPresent(PickyQuickReplyKind.self, forKey: .replyKind),
-                sessionID: try payload.decodeIfPresent(String.self, forKey: .sessionID),
-                playbackMode: try payload.decode(PickyVisualNarrationPlaybackMode.self, forKey: .playbackMode)
-            )
-        case .visualNarrationSegmentCommitted:
-            let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
-            self = .visualNarrationSegmentCommitted(
-                identity: try payload.decode(PickyVisualNarrationSegmentIdentity.self, forKey: .identity),
-                text: try payload.decodeIfPresent(String.self, forKey: .text),
-                sentenceCount: try payload.decode(Int.self, forKey: .sentenceCount)
-            )
+        case .visualNarrationSegmentPrepared, .visualNarrationSegmentSentence, .visualNarrationSegmentCommitted:
+            self = try Self.decodeVisualNarrationSegment(key, from: container.nestedContainer(keyedBy: FieldKey.self, forKey: key))
         case .streamedQuickReplyFinal:
             let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
             self = .streamedQuickReplyFinal(
@@ -481,6 +459,35 @@ enum PickyInteractionEvent: Equatable, Codable {
         case .transientHideTimerFired:
             let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
             self = .transientHideTimerFired(timerID: try payload.decodeFlexibleUUID(primary: .timerID, fallback: .timerId))
+        }
+    }
+
+    /// The three visual narration segment cases, kept apart so `init(from:)` stays under the body length limit.
+    private static func decodeVisualNarrationSegment(_ key: CaseKey, from payload: KeyedDecodingContainer<FieldKey>) throws -> Self {
+        switch key {
+        case .visualNarrationSegmentPrepared:
+            return .visualNarrationSegmentPrepared(
+                identity: try payload.decode(PickyVisualNarrationSegmentIdentity.self, forKey: .identity),
+                visual: try payload.decode(PickyResolvedVisualNarrationVisual.self, forKey: .visual)
+            )
+        case .visualNarrationSegmentSentence:
+            return .visualNarrationSegmentSentence(
+                identity: try payload.decode(PickyVisualNarrationSegmentIdentity.self, forKey: .identity),
+                index: try payload.decode(Int.self, forKey: .index),
+                text: try payload.decode(String.self, forKey: .text),
+                originSource: try payload.decodeIfPresent(PickyQuickReplyOriginSource.self, forKey: .originSource),
+                replyKind: try payload.decodeIfPresent(PickyQuickReplyKind.self, forKey: .replyKind),
+                sessionID: try payload.decodeIfPresent(String.self, forKey: .sessionID),
+                playbackMode: try payload.decode(PickyVisualNarrationPlaybackMode.self, forKey: .playbackMode)
+            )
+        case .visualNarrationSegmentCommitted:
+            return .visualNarrationSegmentCommitted(
+                identity: try payload.decode(PickyVisualNarrationSegmentIdentity.self, forKey: .identity),
+                text: try payload.decodeIfPresent(String.self, forKey: .text),
+                sentenceCount: try payload.decode(Int.self, forKey: .sentenceCount)
+            )
+        default:
+            throw DecodingError.dataCorrupted(.init(codingPath: payload.codingPath, debugDescription: "Not a visual narration segment case: \(key.stringValue)"))
         }
     }
 

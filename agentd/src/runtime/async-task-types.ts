@@ -11,6 +11,12 @@ export interface RuntimeAsyncTaskOwner {
   read(): RuntimeAsyncTaskState;
   /** Wait for the host event writer and reject an unresolved response-save failure. */
   beforeModelRequest?(): Promise<void>;
+  /**
+   * Resolves once the daemon has decided whether to reopen the admission it closed on restart. A prompt a Pi extension sends
+   * while admission is closed waits for it: sent at once, it would make the runtime busy, which the reopen refuses, and then
+   * meet the closed fence.
+   */
+  admissionDecision?(): Promise<void>;
 }
 export interface RuntimeAsyncTaskCoverage {
   runtimeInstanceId: string;

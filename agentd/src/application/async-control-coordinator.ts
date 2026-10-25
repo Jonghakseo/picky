@@ -86,7 +86,22 @@ export class AsyncControlCoordinator {
   private readonly settling = new Map<string, Set<Promise<unknown>>>();
   /** Sessions whose runtime release was committed in this process: it admits no more work for them and is about to exit. */
   private readonly committedReleases = new Set<string>();
+  /** Startup reopens not decided yet, per session: a prompt a Pi extension sends meanwhile waits for the decision (`admissionDecision`). */
+  private readonly undecidedReopens = new Map<string, Promise<void>>();
   constructor(private readonly deps: Dependencies) {}
+
+  /** Marks the session's admission as undecided until the returned function runs (`SessionSupervisor.load()`: restore, then idle reopen). */
+  holdAdmissionDecision(sessionId: string): () => void {
+    let decide!: () => void;
+    const decision = new Promise<void>((resolve) => { decide = resolve; });
+    this.undecidedReopens.set(sessionId, decision);
+    return () => { if (this.undecidedReopens.get(sessionId) === decision) this.undecidedReopens.delete(sessionId); decide(); };
+  }
+
+  /** Resolves once the session's startup reopen is decided, at once when none is pending. */
+  admissionDecision(sessionId: string): Promise<void> {
+    return this.undecidedReopens.get(sessionId) ?? Promise.resolve();
+  }
 
   context(sessionId: string) {
     const session = this.deps.read(sessionId);

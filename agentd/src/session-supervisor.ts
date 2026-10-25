@@ -332,6 +332,7 @@ export class SessionSupervisor extends EventEmitter {
       logLifecycle: (event, sessionId, handle, fields) => this.followUpLifecycleDiagnostics.logLifecycle(event, sessionId, handle, fields),
     });
   }
+  private asyncRuntimeOptions(id: string): ReturnType<typeof asyncTaskRuntimeOptions> { return asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(id) === true, () => this.mustGet(id), (build) => this.commitSession(id, build), () => this.awaitAsyncResponsePersistence(id), () => this.asyncControls.admissionDecision(id)); }
   private createChildSessionLease(store: SessionStore, options: SessionSupervisorOptions): ChildSessionLease {
     return new ChildSessionLease({
       store, isPrimary: options.childSessionId === undefined, startedByHost: options.liveChildSessionIds !== undefined, childSessionIds: this.childSessionIds, sessions: this.sessions, pickleSessionIds: this.pickleSessionIds, messages: this.messageBuilder,
@@ -351,8 +352,11 @@ export class SessionSupervisor extends EventEmitter {
     const prunedCorruptCopies = await this.store.pruneCorruptCopies().catch(() => []);
     if (prunedCorruptCopies.length > 0) logAgentd("old corrupt session copies removed", { count: prunedCorruptCopies.length });
     logAgentd("sessions loading", { count: persisted.length });
-    // The idle admission reopens in the turn after a resume, as the in-line startup loop did: the order of these async steps is part of what tests pin.
-    for (const persistedSession of persisted) if (await this.lease.restore(persistedSession)) void this.asyncControls.reopenIdleAdmission(persistedSession.id, "restart");
+    // The idle admission reopens in the turn after a resume (tests pin this order); it is undecided from before the restore, whose runtime runs extensions' session_start (a due scheduled prompt goes out there), until the reopen ends.
+    for (const persistedSession of persisted) {
+      const decided = this.asyncControls.holdAdmissionDecision(persistedSession.id); let restored = false;
+      try { restored = await this.lease.restore(persistedSession); } finally { if (restored) void this.asyncControls.reopenIdleAdmission(persistedSession.id, "restart").finally(decided); else decided(); }
+    }
     // Run after Pickle sessions are hydrated so the carried summary can reference them.
     await this.mainAgent.rolloverMainAgentForRestart();
     if (this.options.purgeStaleArchivedSessions !== false) await this.purgeStaleArchivedSessions();
@@ -595,7 +599,7 @@ export class SessionSupervisor extends EventEmitter {
       logAgentd("pickle handoff resume queued", { sessionId: id, sourceSessionFilePath, sessionFilePath: newFilePath, cwd });
       const resume = this.runtime.resume?.bind(this.runtime);
       if (!resume) throw new Error("Runtime cannot resume handoff sessions");
-      const handle = await resume(newFilePath, { cwd, sessionId: id, ...asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(id) === true, () => this.mustGet(id), (build) => this.commitSession(id, build), () => this.awaitAsyncResponsePersistence(id)) });
+      const handle = await resume(newFilePath, { cwd, sessionId: id, ...this.asyncRuntimeOptions(id) });
       if (this.mustGet(id).status === "cancelled") {
         await disposeRuntimeHandle(handle, "cancelled-handoff-resume");
         logAgentd("pickle handoff resume resolved after session was cancelled", { sessionId: id });
@@ -642,7 +646,7 @@ export class SessionSupervisor extends EventEmitter {
     try {
       await this.upsert(session);
       logAgentd("empty pickle session queued", { sessionId: id, cwd: pickleContext.cwd, contextId: context.id });
-      const handle = await this.runtime.prewarm({ cwd: pickleContext.cwd, sessionId: id, ...asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(id) === true, () => this.mustGet(id), (build) => this.commitSession(id, build), () => this.awaitAsyncResponsePersistence(id)) });
+      const handle = await this.runtime.prewarm({ cwd: pickleContext.cwd, sessionId: id, ...this.asyncRuntimeOptions(id) });
       if (this.mustGet(id).status === "cancelled") {
         await disposeRuntimeHandle(handle, "cancelled-empty-pickle-prewarm");
         logAgentd("empty pickle prewarm resolved after session was cancelled", { sessionId: id });
@@ -718,7 +722,7 @@ export class SessionSupervisor extends EventEmitter {
         messages: session.messages?.length ?? 0,
         cwd,
       });
-      const handle = await this.runtime.resume(newFilePath, { cwd, sessionId: id, ...asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(id) === true, () => this.mustGet(id), (build) => this.commitSession(id, build), () => this.awaitAsyncResponsePersistence(id)) });
+      const handle = await this.runtime.resume(newFilePath, { cwd, sessionId: id, ...this.asyncRuntimeOptions(id) });
       await this.attachRuntimeHandle(id, handle);
       pendingHandle.resolve(handle);
       logAgentd("pickle session duplicate ready", { sourceSessionId, newSessionId: id });
@@ -800,7 +804,7 @@ export class SessionSupervisor extends EventEmitter {
       await this.upsert(session);
       logAgentd("session queued", { sessionId: id, titleChars: title.length, cwd: context.cwd });
       this.runtimeEventHandler.resetAssistantDraft(id);
-      const handle = await this.runtime.create(prompt, { ...options.runtimeDefaults, cwd: context.cwd, sessionId: id, ...asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(id) === true, () => this.mustGet(id), (build) => this.commitSession(id, build), () => this.awaitAsyncResponsePersistence(id)) });
+      const handle = await this.runtime.create(prompt, { ...options.runtimeDefaults, cwd: context.cwd, sessionId: id, ...this.asyncRuntimeOptions(id) });
       if (this.mustGet(id).status === "cancelled") {
         await disposeRuntimeHandle(handle, "cancelled-runtime-create");
         logAgentd("runtime create resolved after session was cancelled", { sessionId: id });
@@ -1512,7 +1516,7 @@ export class SessionSupervisor extends EventEmitter {
     try {
       await this.runtimeDisposalGate.wait(session.id);
       logAgentd("runtime resume requested", { sessionId: session.id, sessionFilePath });
-      const handle = await this.runtime.resume(sessionFilePath, { cwd: session.cwd, sessionId: session.id, ...asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(session.id) === true, () => this.mustGet(session.id), (build) => this.commitSession(session.id, build), () => this.awaitAsyncResponsePersistence(session.id)) });
+      const handle = await this.runtime.resume(sessionFilePath, { cwd: session.cwd, sessionId: session.id, ...this.asyncRuntimeOptions(session.id) });
       const currentBeforeAttach = this.mustGet(session.id);
       if (["failed", "cancelled"].includes(currentBeforeAttach.status) && currentBeforeAttach.status !== session.status) {
         await disposeRuntimeHandle(handle, "discarded-terminal-runtime-resume");

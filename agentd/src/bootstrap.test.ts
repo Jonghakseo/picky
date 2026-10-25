@@ -317,7 +317,7 @@ describe("composeAgentdServices", () => {
     expect(disabledPrompt).not.toContain("[RECT: x=<number>");
     expect(disabledPrompt).not.toContain("[LINE: x1=<number>");
     expect(disabledPrompt).not.toContain("[PATH: d=\"M <x> <y>");
-    expect(disabledPrompt).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, or `[SCREEN:` tags");
+    expect(disabledPrompt).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, `[STEP:`, or `[SCREEN:` tags");
     expect(disabledPrompt).not.toContain("[TARGET: x=<number>");
   });
 

@@ -620,7 +620,7 @@ repositoryRemoteResult { requestId, exitCode, output }
 | 3a-1 죽은 변경 탭 지우기 (완료) | `PickySessionChangesView`와 그것만 쓰는 저장소·요청·표시 정책·문구·테스트를 지운다. 폰이 쓰는 `getSessionDiff` 와이어 모델은 남긴다 | 앱 동작이 같고, Mac에서 `getSessionDiff`를 보내는 코드가 없다 |
 | 3a-2 TS 저장소 서비스 (완료) | 세 묶음으로 나눈다. (a) 순수 파서: unified diff를 파일과 hunk로(`PickyUnifiedDiffParser`를 옮김), numstat, status, 커밋 기록, 브랜치, 원격 웹 주소. (b) 프로세스 실행기: 자기 프로세스 그룹, 타임아웃이면 SIGTERM 다음 SIGKILL로 손자 프로세스까지 끝냄, 출력 상한, Swift와 같은 동시 실행 폭(칩 2, 리뷰 2, push·pull 2), 취소. (c) 서비스: 질의 전부와 미추적 파일, 파일 읽기, 저장소가 아닌 폴더 훑기, 결정적인 문서와 지문. 그리고 시드 저장소 시나리오 fixture(`contracts/repository/`, 만드는 순서와 기대 결과)와, 같은 fixture를 지금 Swift 구현으로 돌리는 Swift 테스트. 아직 어디에도 연결하지 않는다 | TS 서비스와 지금 Swift 구현이 같은 시나리오 fixture를 통과한다(CRLF, 끝 줄바꿈 없음, 인용 경로, 이름 바꾸기, 모드만 바뀜, 파일 종류 바뀜, 바이너리, 비 UTF-8, 심볼릭 링크, 빈 저장소, 하위 폴더 cwd). 바뀌지 않은 저장소를 두 번 읽으면 지문이 같다(미추적 파일 수백 개 포함). 실행기 테스트가 손자 프로세스 종료와 동시 실행 폭을 확인한다. 이 Mac의 실제 저장소 비교는 보조 증거로 7.5에 남긴다 |
 | 3a-3 Host와 리뷰 창 (완료) | Host에 작업 스레드를 붙인다(처음 요청 때 띄우고 60초 쉬면 내림, 메모리 상한, 스레드가 죽으면 진행 중 요청만 실패하고 다음 요청에 새로 띄움, Host가 끝날 때 git 프로세스 그룹 정리). 위 명령과 조각 전송, Host 명령 표, 계약 fixture(조각 순서, 취소, 연결 끊김, 같은 requestId)를 만든다. Swift에는 와이어 모델과 요청 중개(종류별 시간 제한, 연결이 끊기면 실패, 수신 루프 밖 디코딩), `PickyReviewLoading`을 구현하는 Host 로더를 만들고 리뷰 창을 바꾼다. 10초 확인은 지문으로 한다. 다음 커밋에서 Swift의 리뷰 git 코드와 diff 파서를 지운다 | 리뷰 창 테스트가 통과하고 실제 저장소에서 창 내용이 전과 같다. 실제 Host와 mock 런타임 스트리밍 세션에서, 5 MB diff를 받는 동안 HUD 이벤트 p99 증가가 6.2 방식으로 5 ms 이하이고 프레임 손실이 없다. 창을 여는 시간을 전후로 재서 기록한다 |
-| 3a-4 칩과 push·pull (완료, push·pull 현장 확인 남음) | 칩 요약을 같은 명령으로 받고 앱 캐시는 남긴다. push와 pull은 `runRepositoryRemote`로 보낸다. 앱의 git 실행 코드는 현장 확인 뒤 한 번에 지우고(리뷰 쪽과 칩·push·pull), `gh` 도우미만 3a-6까지 남긴다 | 칩 값이 시나리오 fixture와 같다. 새로 고침 시간 중간값 증가가 10 ms 이하다. 스트리밍 세션의 칩이 5초마다 새로 고치는 동안 HUD 이벤트 p99 증가가 5 ms 이하다. push·pull 실패 알림이 그대로 뜨고, 앱을 다시 켠 뒤 실제 push와 pull이 된다(SSH 에이전트, credential helper) |
+| 3a-4 칩과 push·pull (완료) | 칩 요약을 같은 명령으로 받고 앱 캐시는 남긴다. push와 pull은 `runRepositoryRemote`로 보낸다. 앱의 git 실행 코드는 현장 확인 뒤 한 번에 지우고(리뷰 쪽과 칩·push·pull), `gh` 도우미만 3a-6까지 남긴다 | 칩 값이 시나리오 fixture와 같다. 새로 고침 시간 중간값 증가가 10 ms 이하다. 스트리밍 세션의 칩이 5초마다 새로 고치는 동안 HUD 이벤트 p99 증가가 5 ms 이하다. push·pull 실패 알림이 그대로 뜨고, 앱을 다시 켠 뒤 실제 push와 pull이 된다(SSH 에이전트, credential helper) |
 | 3a-5 폰도 같은 질의로 (완료: 3a-5a, 3a-5b-1, 3a-5b-2, 3a-5c) | 게이트웨이가 방의 작업 폴더로 Host에 묻고, requestId로 답을 맞추고, 조각을 모으고, 폰 상한(`limits`)을 건다. 데몬 명령 `getSessionDiff`·`getSessionGitSummary`와 결과 이벤트, Swift 와이어 모델, 계약 fixture, 옛 TS git 코드를 지운다 | 게이트웨이 종단 테스트가 통과한다. git을 실행하는 TS 코드가 한 벌이다. 폰에서 값이 바뀌는 곳(7.1의 차이 가운데 TS 쪽)을 기록한다 |
 | 3a-6 PR 배지와 가드 (완료) | gh 실행과 PR 후보 고르기를 Host로 옮긴다. PATH는 앱처럼 보강하고, gh가 없으면 지금처럼 조용히 배지를 감춘다. 후보 고르기에 쓰는 세션 정보는 요청에 싣는다. `Picky/`에서 git·gh 프로세스를 만들지 못하게 가드를 넣는다 | 배지가 전과 같고, 가드가 pre-push에서 돈다 |
 
@@ -766,6 +766,16 @@ repositoryRemoteResult { requestId, exitCode, output }
   - **남긴 것:** 폰의 diff 한도 200 KiB·2 MiB·200개는 폰의 정책이라 `git-diff.ts`에서 게이트웨이(`command-executor.ts`)의 상수로 옮겼다. 값은 그대로다. `PickyReviewPoliciesTests`의 `agentd/src/domain/git-diff.ts`는 트리 테스트 데이터의 경로 문자열일 뿐이라 두었다.
   - **판단:** (1) `session-lease-e2e`와 `child-lifecycle` 테스트가 git 요약을 "자식을 띄우지 않는 record 명령"의 예로 썼다. 이름만 지우지 않고 아직 있는 record 명령 `markSessionRead`로 바꿔 같은 계약(자식 없이 답함, 지운 Pickle은 `Unknown session`)을 지켰다. (2) `command-classes.test.ts`의 owner 명령 개수 단언이 50에서 48로 줄었다(명령 둘이 빠졌다). (3) `server.test.ts`의 "diff 응답은 요청한 클라이언트에게만" 테스트는 지웠다. 같은 단방향 응답 규칙은 런타임 옵션 등 다른 테스트가 지킨다. (4) `git-summary.test.ts`의 옛 데몬 모양 테스트는 이름만 바꿔 "Host 요약이 아닌 문서는 저장소 아님으로 읽고 충돌하지 않는다"를 지켰다.
   - **검증:** 버려도 되는 worktree(`477ac2a01`에 이번 변경을 얹음)에서 `agentd` typecheck, `typecheck:web`, lint, `pnpm run build`, 아키텍처 가드(경고 3개 그대로), `test:ci` 1단계 3,884개 통과·6개 건너뜀, 2단계 490개 통과, Xcode 16.3으로 `PickyTests` 전체(Swift Testing 3,682개, XCTest 70개, `** TEST SUCCEEDED **`). 첫 시도는 테스트가 둘 걸렸다(owner 명령 개수 단언, 로그 요약의 `view` 참조 하나 때문에 Swift 컴파일 실패). 고친 뒤 위 결과가 나왔다. 테스트 환경 격리 가드와 UI 디자인 토큰 가드는 다른 세션의 커밋 때문에 `main`에서 실패하므로 돌리지 않았다. 실행 중인 앱은 재시작하지 않았다. 옛 데몬을 쓰는 이미 실행 중인 앱·게이트웨이는 다음 재시작 때 새 데몬을 받는다.
+
+- **3a 현장 확인 (2026-10-25):** 3a-5c까지 넣은 빌드 2570으로 앱을 다시 켠 뒤(10:33 KST) 확인했다. 이걸로 3a를 닫는다.
+  - 재시작 직후 "진행 불가"는 Pickle 110개 중 0개였고, 재시작 복구 기록도 없었다.
+  - 재시작 뒤 Host 저장소 질의 107건(Mac의 칩 요약 78, PR 배지 22, 폰 7)은 실패나 멈춤이 한 건도 없었다. 리뷰 창은 이 빌드에서 열지 않았다. 3a-5c가 리뷰 창 경로를 바꾸지 않았고, 앞선 재시작(2026-10-24 19:11 KST)에서 사용자가 확인했다.
+  - 폰은 작업 패널의 git 요약과 변경 탭의 두 범위("커밋되지 않음", "브랜치 전체")를 게이트웨이를 거쳐 Host에 물었다(probe와 diff 12~64 ms). 화면은 사용자가 확인했다.
+  - push와 pull은 로컬 bare 원격을 둔 임시 저장소에 Pickle을 만들고 칩 버튼으로 눌러 봤다. 둘 다 종료 코드 0이었고 Host에서 53 ms, 48 ms가 걸렸다. 앱은 결과를 받은 지 몇 ms 안에 칩을 새로 고쳤고, pull은 병합 커밋 없이 빨리 감기였다. Host 환경에는 키가 든 SSH 에이전트와 `gh` 자격 증명 도우미가 잡혀 있었다. 실제 저장소의 `git ls-remote`(읽기만)는 HTTPS와 SSH 모두 됐다.
+  - 이번에 본 후속 후보는 셋이다.
+    - 재시작 직후 몇 초 동안 칩 요약이 2.5~9초 걸린다. 모든 카드의 칩과 PR 조회(`gh`, 건당 2~4초)가 폭 2인 `summary` 줄에 함께 서기 때문이다. 몰림이 끝나면 0.14~0.33초다. Swift도 같은 폭의 큐 하나를 썼으니 회귀는 아니다. PR 조회를 다른 줄로 떼면 칩이 먼저 끝난다.
+    - 빌드가 `agentd/dist`를 비우지 않아, 지운 소스의 옛 컴파일 파일(`application/session-diff.js` 등)이 앱 번들에 남는다. 아무것도 불러오지 않아 동작에는 영향이 없다.
+    - 이 저장소(`~/Documents/picky`)에서 일하는 Pickle의 칩으로 push하면 pre-push 검사가 300초 제한을 넘어 실패한다. pull하면 다른 세션들이 쓰는 공유 `main`에 원격 커밋이 합쳐진다. 둘 다 Swift 때와 같은 동작이다.
 
 ### 7.6 3b 지금 구조 (2026-10-24 조사)
 

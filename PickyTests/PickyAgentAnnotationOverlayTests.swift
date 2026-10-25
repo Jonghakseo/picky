@@ -232,6 +232,8 @@ struct PickyAgentAnnotationOverlayTests {
         #expect(visible.rect == CGRect(x: 200, y: 225, width: 50, height: 50))
         #expect(visible.label == "원문")
         #expect(manager.latestAgentSessionSummary == "번역을 화면에 표시했어요.")
+        // The user can only press the dismiss control once it is shown; the settled turn brings it up.
+        try await waitUntil { manager.showsAgentAnnotationDismissControl }
         manager.dismissAgentAnnotations()
         try await waitUntil { manager.agentAnnotations.isEmpty }
     }

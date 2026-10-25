@@ -460,6 +460,54 @@ struct PickyGuideSessionTests {
         #expect(coordinator.isActive)
     }
 
+    /// A coordinator whose guide finished step 1 and sent the follow-up turn `contextID`.
+    private func coordinatorAwaitingFollowUpReply(contextID: String) -> PickyGuideModeCoordinator {
+        let coordinator = PickyGuideModeCoordinator()
+        coordinator.answeredWithoutTargetGrace = 0.01
+        coordinator.observe([PickyAgentAnnotation(
+            id: "t1", shape: .target, displayFrame: CGRect(x: 0, y: 0, width: 1000, height: 700),
+            rect: CGRect(x: 100, y: 100, width: 40, height: 20), label: "계정 메뉴"
+        )])
+        coordinator.session.userConfirmedDone()
+        coordinator.followUpSent(contextID: contextID)
+        return coordinator
+    }
+
+    /// agentd ends a turn that answered in words with its final `quickReply`, never `mainTurnSettled`.
+    /// A follow-up answered that way ("you can see it here") is the end of the guide, and the pill goes.
+    @Test func aFinalWordedReplyToTheFollowUpEndsTheGuide() async throws {
+        let coordinator = coordinatorAwaitingFollowUpReply(contextID: "follow-up")
+
+        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "follow-up", text: "확인할게요", replyKind: .main, isFinal: false))
+        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "unrelated", text: "다른 답", replyKind: .main, isFinal: true))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(coordinator.isActive)
+
+        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "follow-up", text: "여기서 볼 수 있어요.", replyKind: .main, isFinal: true))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!coordinator.isActive)
+    }
+
+    /// A reply whose ring comes after a spoken sentence ("[RECT] ... [TARGET] ...") finishes before the
+    /// ring shows; the guide keeps waiting for it instead of ending.
+    @Test func aFinalReplyThatCarriesTheNextRingKeepsTheGuide() async throws {
+        let coordinator = coordinatorAwaitingFollowUpReply(contextID: "follow-up")
+        coordinator.noteSegmentPrepared(PickyVisualNarrationSegmentPreparedEvent(
+            identity: PickyVisualNarrationSegmentIdentity(
+                contextId: "follow-up", contextGeneration: 1, turnToken: "turn", segmentId: "s2", ordinal: 2
+            ),
+            visual: .annotations(PickyAnnotationOverlayRequest(
+                id: "r2", mode: .replace,
+                annotations: [PickyAnnotationOverlayAnnotation(id: "a2", shape: .target, x: 10, y: 10, w: 40, h: 20, label: "Summary")],
+                contextId: "follow-up", contextGeneration: 1
+            ))
+        ))
+
+        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "follow-up", text: "Summary를 눌러주세요.", replyKind: .main, isFinal: true))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(coordinator.isActive)
+    }
+
     /// The follow-up turn the app raises after a step carries a `displayTranscript`; it is not the user's goal.
     @Test func aGuideFollowUpTurnDoesNotReplaceTheRememberedGoal() {
         let coordinator = PickyGuideModeCoordinator()

@@ -122,17 +122,22 @@ struct PickyGuideSessionTests {
         #expect(machine.isActive)
     }
 
-    @Test func aClickOnTheRingMarginCountsButFarOutsideEndsTheGuide() {
+    @Test func aClickOnTheRingMarginCountsAndAMissedClickKeepsTheStepWaiting() {
         var onRing = started(clickTarget())
         let ringPoint = CGPoint(x: rect.maxX + 7, y: rect.minY - 7)
         if case .stepCompleted = onRing.apply(.leftMouseDown(ringPoint), now: t0) {} else {
             Issue.record("A click within the ring margin should complete the step")
         }
 
-        var outside = started(clickTarget())
-        let output = outside.apply(.leftMouseDown(CGPoint(x: rect.maxX + 40, y: rect.midY)), now: t0)
-        #expect(output == .ended(.clickedOutside))
-        #expect(!outside.isActive)
+        // A near miss or a click in another window: the guide keeps waiting, and Stop guide is the way out.
+        var missed = started(clickTarget())
+        #expect(missed.apply(.leftMouseDown(CGPoint(x: rect.maxX + 40, y: rect.midY)), now: t0) == .none)
+        #expect(missed.apply(.leftMouseDown(CGPoint(x: 5_000, y: 5_000)), now: t0 + 1) == .none)
+        #expect(missed.isActive)
+        #expect(missed.watchedTarget == clickTarget())
+        if case .stepCompleted = missed.apply(.leftMouseDown(CGPoint(x: rect.midX, y: rect.midY)), now: t0 + 2) {} else {
+            Issue.record("After missed clicks, a click on the ring should still complete the step")
+        }
     }
 
     @Test func nothingHappeningForSixtySecondsEndsTheGuideQuietly() {
@@ -164,7 +169,7 @@ struct PickyGuideSessionTests {
 
         #expect(output == .ended(.sceneCleared))
         #expect(PickyGuideEndReason.sceneCleared.leavesDrawing == false)
-        #expect(PickyGuideEndReason.clickedOutside.leavesDrawing)
+        #expect(PickyGuideEndReason.userStopped.leavesDrawing)
     }
 
     @Test func cancellingTheMainTurnEndsAnActiveGuideOnly() {

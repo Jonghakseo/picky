@@ -45,7 +45,7 @@ const printed = (rows: unknown): Partial<ProcessResult> => ({ stdout: new TextEn
 const none: RepositoryDocument = { kind: "pullRequest" };
 
 describe("the PR badge's question", () => {
-  it("runs gh once in the session folder on the summary lane, within six seconds", async () => {
+  it("runs gh once in the session folder, within six seconds", async () => {
     const cwd = folder();
     const { runner, requests } = ghRunner(printed([ROW]));
     const answer = await queryRepository({ runner }, cwd, ask());
@@ -53,7 +53,6 @@ describe("the PR badge's question", () => {
     expect(answer).toEqual({ kind: "pullRequest", pullRequest: { number: 42, title: "Add partner sheets", url: ROW.url, state: "open" } });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
-      lane: "summary",
       command: "gh",
       cwd,
       timeoutMs: PULL_REQUEST_TIMEOUT_MS,

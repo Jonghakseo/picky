@@ -3,8 +3,10 @@
 //  Picky
 //
 //  The pill that stays up while a guide step waits for the user: "Guide 2/3 | Done | Stop guide".
-//  Same chrome as `PickyMainCancelPillView` (dark base, cursor-blue tint and hairline, 11.5 pt
-//  medium text, 26 pt height).
+//  Same chrome as `PickyMainCancelPillView` (dark base, cursor-blue tint and hairline, label-size
+//  medium text, 26 pt height). Text and spacing come from the design tokens, which match the cancel
+//  pill's raw values at the default text size; unlike that legacy view, this one follows the app's
+//  text size setting.
 //
 
 import Combine
@@ -52,7 +54,7 @@ struct PickyGuideStepPillView: View {
                         reduceMotion: reduceMotion,
                         action: onDone
                     )
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, DS.Spacing.space1)
                     divider
                     PickyGuidePillButton(
                         title: L10n.t("guide.pill.stop"),
@@ -62,8 +64,8 @@ struct PickyGuideStepPillView: View {
                         reduceMotion: reduceMotion,
                         action: onStop
                     )
-                    .padding(.leading, 4)
-                    .padding(.trailing, 7)
+                    .padding(.leading, DS.Spacing.space1)
+                    .padding(.trailing, DS.Spacing.space2)
                 }
             }
             .frame(minHeight: 26)
@@ -100,11 +102,11 @@ struct PickyGuideStepPillView: View {
 
     private var stepLabel: some View {
         Text(stepText)
-            .font(.system(size: 11, weight: .medium))
+            .font(PickyHUDTypography.statusMedium)
             .monospacedDigit()
             .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.8))
-            .padding(.leading, 11)
-            .padding(.trailing, 8)
+            .padding(.leading, DS.Spacing.space3)
+            .padding(.trailing, DS.Spacing.space2)
             .accessibilityHidden(true)
     }
 
@@ -113,25 +115,25 @@ struct PickyGuideStepPillView: View {
             PickyGuidePillProgressDots(reduceMotion: reduceMotion)
             Text(L10n.t("guide.pill.checking"))
         }
-        .font(.system(size: 11.5, weight: .medium))
+        .font(PickyHUDTypography.labelMedium)
         .foregroundStyle(.white.opacity(0.85))
-        .padding(.horizontal, 10)
+        .padding(.horizontal, DS.Spacing.space3)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(L10n.t("guide.pill.checking")))
     }
 
     private var hint: some View {
         Text(L10n.t("guide.pill.hint"))
-            .font(.system(size: 10, weight: .regular))
+            .font(PickyHUDTypography.minimum)
             .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.7))
             .multilineTextAlignment(.center)
             .lineLimit(2)
             .frame(maxWidth: 300)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3)
+            .padding(.horizontal, DS.Spacing.space2)
+            .padding(.vertical, DS.Spacing.space1)
             .background(
                 // Own backdrop: the hint floats over arbitrary desktops.
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous)
                     .fill(Color(hex: "#0A1423").opacity(0.55))
             )
             .accessibilityHidden(true)
@@ -210,9 +212,9 @@ private struct PickyGuidePillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         return configuration.label
-            .font(.system(size: 11.5, weight: isPrimary ? .semibold : .medium))
+            .font(isPrimary ? PickyHUDTypography.labelSemibold : PickyHUDTypography.labelMedium)
             .foregroundStyle(foreground(pressed: pressed))
-            .padding(.horizontal, isPrimary ? 10 : 8)
+            .padding(.horizontal, isPrimary ? DS.Spacing.space3 : DS.Spacing.space2)
             .frame(height: 20)
             .background(Capsule(style: .continuous).fill(fill(pressed: pressed)))
             .contentShape(Capsule(style: .continuous))

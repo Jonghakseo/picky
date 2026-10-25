@@ -3,12 +3,11 @@
 //  Picky
 //
 //  Detects that the user took the target back while a run is active (docs/device-control-plan.md
-//  7, item 9). Sources: the workspace's app activation notification, and global `leftMouseDown`
-//  and `keyDown` monitors. Never `mouseMoved`: a global monitor with that mask breaks hover for
-//  every Picky window while Picky is inactive (AGENTS.md).
-//
-//  Simplified against the plan: an app activation stops the run at once instead of waiting up to
-//  30 seconds for the user to leave again.
+//  7, item 9). Sources: global `leftMouseDown` and `keyDown` monitors, each event classified as
+//  hardware or synthetic from its CGEvent source fields (`PickyDeviceControlInterventionPolicy.Origin`).
+//  An app coming to the front is not a signal: Picky may operate the app in front, and an app can
+//  raise itself. Never `mouseMoved`: a global monitor with that mask breaks hover for every Picky
+//  window while Picky is inactive (AGENTS.md).
 //
 
 import AppKit
@@ -18,48 +17,29 @@ final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening
     private(set) var interruption: PickyDeviceControlInterruption?
 
     private var watch = PickyDeviceControlInterventionPolicy.Watch()
-    private var suppressedUntil: Date = .distantPast
-    private var suppressedPID: Int?
-    private var suppressedBundleID: String?
     private var globalMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
 
     func begin() {
         end()
         interruption = nil
         watch = PickyDeviceControlInterventionPolicy.Watch()
-        suppressedUntil = .distantPast
-        suppressedPID = nil
-        suppressedBundleID = nil
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] notification in
-            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            let pid = app?.processIdentifier
-            let bundleID = app?.bundleIdentifier
-            MainActor.assumeIsolated {
-                guard let pid else { return }
-                self?.handle(.appActivated(pid: Int(pid), bundleID: bundleID))
-            }
-        }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
             let type = event.type
+            let origin = Self.origin(of: event)
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if type == .leftMouseDown {
-                    self.handle(.leftMouseDown(point: Self.globalPoint(fromAppKit: NSEvent.mouseLocation)))
+                    self.handle(.leftMouseDown(point: Self.globalPoint(fromAppKit: NSEvent.mouseLocation), origin: origin))
                 } else {
-                    self.handle(.keyDown(frontmostPID: NSWorkspace.shared.frontmostApplication.map { Int($0.processIdentifier) }))
+                    self.handle(.keyDown(frontmostPID: NSWorkspace.shared.frontmostApplication.map { Int($0.processIdentifier) }, origin: origin))
                 }
             }
         }
     }
 
     func end() {
-        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
-        activationObserver = nil
         globalMonitor = nil
     }
 
@@ -68,22 +48,21 @@ final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening
         watch.frames = frames
     }
 
-    func suppressActivations(for seconds: TimeInterval, pid: Int?, bundleID: String?) {
-        suppressedUntil = Date().addingTimeInterval(seconds)
-        suppressedPID = pid
-        suppressedBundleID = bundleID
-    }
-
     private func handle(_ event: PickyDeviceControlInterventionPolicy.Event) {
         guard interruption == nil else { return }
-        var current = watch
-        if Date() < suppressedUntil {
-            current.suppressedPIDs = suppressedPID.map { [$0] } ?? []
-            current.suppressedBundleIDs = suppressedBundleID.map { [$0] } ?? []
-        }
         // Picky's own windows (the approval panel) are never the target, so clicks there do not count:
         // their frames are not in `watch.frames`.
-        interruption = PickyDeviceControlInterventionPolicy.interruption(for: event, watch: current)
+        interruption = PickyDeviceControlInterventionPolicy.interruption(for: event, watch: watch)
+    }
+
+    /// An event without a CGEvent cannot be told apart from the user's; it counts as the user's, so a
+    /// real click or key is never missed.
+    nonisolated private static func origin(of event: NSEvent) -> PickyDeviceControlInterventionPolicy.Origin {
+        guard let cgEvent = event.cgEvent else { return .hardware }
+        return .classify(
+            sourceStateID: cgEvent.getIntegerValueField(.eventSourceStateID),
+            sourceUnixProcessID: cgEvent.getIntegerValueField(.eventSourceUnixProcessID)
+        )
     }
 
     /// `NSEvent.mouseLocation` has its origin at the bottom-left of the primary display.

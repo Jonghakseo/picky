@@ -115,6 +115,23 @@ enum PickyDeviceControlGrading {
         return truncated ? .unavailable : .unchanged
     }
 
+    /// True when the engine says the element does not support the accessibility action it was asked to
+    /// perform (`kAXErrorActionUnsupported`, -25205; KakaoTalk answers AXOpen that way). Cua reports it
+    /// as free text ("AXOpen returned -25205 ..."), so the code and the message are both searched.
+    static func isUnsupportedAction(code: String?, message: String) -> Bool {
+        let haystack = ((code ?? "") + " " + message).lowercased()
+        return ["-25205", "actionunsupported", "action_unsupported", "action unsupported"].contains(where: haystack.contains)
+    }
+
+    /// What to tell the agent when an element has no such action.
+    static func unsupportedActionDetail(action: PickyDeviceControlClickAction) -> String {
+        let base = "This element has no \(action.rawValue) action."
+        switch action {
+        case .open: return base + " Select it and press enter (key combo \"enter\") instead."
+        default: return base + " Use a plain click, or another way to reach it."
+        }
+    }
+
     /// Maps an engine refusal or error code to the contract's next action.
     static func next(forEngineCode code: String?) -> PickyDeviceControlNext {
         guard let code = code?.lowercased() else { return .observeBeforeRetry }

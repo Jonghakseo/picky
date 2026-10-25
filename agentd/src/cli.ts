@@ -896,7 +896,7 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   confirm   label
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
 { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text
-inside it, so target it with nameContains. A list item that opens on double-click opens with "action": "open".
+inside it, so target it with nameContains. To open a list item, click it and then send key enter; use "action": "open" only if that does not work.
 A run that ends with an input prints the window's new state: do not snapshot again just to check.
 Inside a Picky session (PICKY_CLI_CONTEXT set), the main agent included, the approval names that session; elsewhere every run asks.
 Run it with plain bash (not bash_async) and a bash timeout of at least 200 seconds: the user may be asked first.

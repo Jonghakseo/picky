@@ -12,7 +12,7 @@ description: Use when the user asks you to operate, click, or type in a Mac app 
 - The user says to do something in an app (click, fill in, send, save, open), even if it takes several steps.
 - The user asks how or where to do something: do not operate the app. Explain, or point at the spot if your host can.
 - Prefer files, CLIs, and APIs over operating the screen. Reach for `picky device` when no such path exists.
-- If operating is blocked (`needs_takeover`, a canvas or a game, the user is working in that window), stop and tell the user what you would have done.
+- If operating is blocked (`needs_takeover`, `user_took_over`, a canvas or a game), stop and tell the user what you would have done.
 - Never use it from a Picky Task worker. Do not pass `--from-main`; the session context identifies you.
 
 ## How to run it
@@ -58,7 +58,7 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `read` | `target` |
 | `wait_for` | `target`, `gone?`, `value?`, `timeoutMs?` |
 | `expect` | `target`, `value?`, `checked?` |
-| `click` | `target`, `action?` (press, open, confirm, show_menu; use `open` for a list item that opens on double-click), `timeoutMs?`, `optional?` |
+| `click` | `target`, `action?` (press, open, confirm, show_menu; to open a list item, click it and then send `key` `enter`; use `open` only if that does not work), `timeoutMs?`, `optional?` |
 | `set` | `target`, `value` or `checked`, `timeoutMs?`, `optional?` |
 | `type` | `target`, `text`, `replace?`, `timeoutMs?`, `optional?` |
 | `key` | `app`, `window?`, `combo` (for example `enter` or `cmd+s`) |
@@ -83,7 +83,8 @@ One line per step (index, op, effect, optional `next=...`, detail), then `status
 | `needs_approval` | the user declined: do not retry, tell them |
 | `turned_off` | device control is off in Picky settings: nothing was done, offer to guide instead |
 | `observe_before_retry` | the step may or may not have happened: take a new snapshot before anything else |
-| `needs_takeover`, `window_busy`, `user_took_over` | the user is using that window or took over: stop and tell them |
+| `needs_takeover` | the app cannot be operated in the background for this step: stop and tell the user what you would have done |
+| `window_busy`, `user_took_over` | another run is using that window, or the user clicked or typed in it: stop and tell them |
 | `blocked_target` | the app is never operated: tell the user |
 | `needs_permission`, `app_unavailable`, `engine_unavailable` | Picky cannot reach the app or lacks a permission: tell the user |
 | `correct_request` | the request was wrong: fix it and retry |

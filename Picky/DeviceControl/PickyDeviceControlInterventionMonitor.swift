@@ -5,6 +5,9 @@
 //  Detects that the user took the target back while a run is active (docs/device-control-plan.md
 //  7, item 9). Sources: global `leftMouseDown` and `keyDown` monitors, each event classified as
 //  hardware or synthetic from its CGEvent source fields (`PickyDeviceControlInterventionPolicy.Origin`).
+//  `hardwareInputCount` counts every hardware click, key, modifier press, scroll, and gesture anywhere, for
+//  the front-app restore check: a restore must never undo an app switch the user made, and Cmd-Tab, a
+//  right-click on the Dock, or a Mission Control swipe reach no app as a left click or key down.
 //  An app coming to the front is not a signal: Picky may operate the app in front, and an app can
 //  raise itself. Never `mouseMoved`: a global monitor with that mask breaks hover for every Picky
 //  window while Picky is inactive (AGENTS.md).
@@ -15,6 +18,7 @@ import AppKit
 @MainActor
 final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening {
     private(set) var interruption: PickyDeviceControlInterruption?
+    private(set) var hardwareInputCount = 0
 
     private var watch = PickyDeviceControlInterventionPolicy.Watch()
     private var globalMonitor: Any?
@@ -24,15 +28,23 @@ final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening
         interruption = nil
         watch = PickyDeviceControlInterventionPolicy.Watch()
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+        // Only left clicks and keys can stop a run; every other kind here only counts as the user being active.
+        let mask: NSEvent.EventTypeMask = [
+            .leftMouseDown, .keyDown, .rightMouseDown, .otherMouseDown, .flagsChanged, .scrollWheel, .swipe, .magnify,
+        ]
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             let type = event.type
             let origin = Self.origin(of: event)
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if type == .leftMouseDown {
+                if origin == .hardware { self.hardwareInputCount += 1 }
+                switch type {
+                case .leftMouseDown:
                     self.handle(.leftMouseDown(point: Self.globalPoint(fromAppKit: NSEvent.mouseLocation), origin: origin))
-                } else {
+                case .keyDown:
                     self.handle(.keyDown(frontmostPID: NSWorkspace.shared.frontmostApplication.map { Int($0.processIdentifier) }, origin: origin))
+                default:
+                    break
                 }
             }
         }

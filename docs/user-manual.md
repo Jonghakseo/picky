@@ -1447,6 +1447,7 @@ To find what to press, Picky reads the app's window as text, such as button name
 - **Pickles** and **Pi in your terminal** use the same `picky device` command. They learn how from the **Picky app control skill**; install it from **Hub → Plugins → Skills**.
 - Web pages open in a separate Chrome window that Picky starts with an empty profile, without your Chrome sign-ins, cookies, or extensions; it closes when that operation finishes. Picky does not use your own Chrome, Edge, or Brave windows. Other apps, including browsers such as Safari, are operated in your own windows.
 - Picky can operate the app in front too. Bringing that app forward yourself, or an app coming forward on its own (opening a chat window, for example), does not stop Picky.
+- If one of Picky's clicks or keys brings the app it is operating in front of the app you were using, Picky puts your app back in front, unless you clicked, typed, or switched apps in the meantime. Opening an app or a web page on purpose is left as it is.
 - Picky runs one operation at a time on this Mac. A request that arrives meanwhile is turned away, and the agent can try again later.
 
 ### 16.2 Asking first

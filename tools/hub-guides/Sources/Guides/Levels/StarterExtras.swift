@@ -1,6 +1,6 @@
 // 입문 (starter) guides 4-7: ink marks, screen context, clear/stop, Hub tour.
 // Picky surfaces are production views. The two private ones (the screen-context
-// capsule and the Clear drawing button) are staged copies; see the notes on
+// capsule and the Clear annotations button) are staged copies; see the notes on
 // `StageCaptureContextCapsule` and `StageClearDrawingButton`.
 import AppKit
 import ObjectiveC
@@ -61,7 +61,7 @@ extension StarterGuides {
             PickyAgentAnnotationOverlayView(screenFrame: landing, annotations: [StageLandingPage.annotations()[4]])
         }
 
-        // Screen-context capsule (included / left out) and the Clear drawing button.
+        // Screen-context capsule (included / left out) and the Clear annotations button.
         try StageLayers.render("ctx-capsule-in", pad: 8) { StageCaptureContextCapsule(isIncluded: true) }
         try StageLayers.render("ctx-capsule-out", pad: 8) { StageCaptureContextCapsule(isIncluded: false) }
         try StageLayers.render("clear-btn", pad: 24) { StageClearDrawingButton(isHovered: false) }
@@ -215,7 +215,7 @@ extension StarterGuides {
         return GuideFrame(desktop: s, camera: ctxCamera)
     }
 
-    // MARK: Clear drawing
+    // MARK: Clear annotations
 
     static let clearButtonCenter = CGPoint(x: DesktopState.size.width / 2, y: 769)
 

@@ -207,8 +207,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "If drawings stay on screen after the reply, “Clear drawing” appears at the lower center. Click it to remove them.",
-          "ko" : "답이 끝난 뒤에도 화면에 그림이 남아 있으면 아래쪽 가운데에 ‘낙서 지우기’가 떠요. 누르면 그림이 사라져요."
+          "en" : "If annotations stay on screen after the reply, “Clear annotations” appears at the lower center. Click it to remove them.",
+          "ko" : "답이 끝난 뒤에도 화면에 표시가 남아 있으면 아래쪽 가운데에 ‘화면 표시 지우기’가 떠요. 누르면 표시가 사라져요."
         },
         "media" : {
           "en" : "guide-clear-stop-1-en.gif",
@@ -237,11 +237,11 @@
       }
     ],
     "summary" : {
-      "en" : "Clear drawings left on screen, or stop an answer while it is in progress.",
-      "ko" : "화면에 남은 그림은 지우고, 진행 중인 답변은 중간에 멈춰요."
+      "en" : "Clear annotations left on screen, or stop an answer while it is in progress.",
+      "ko" : "화면에 남은 표시는 지우고, 진행 중인 답변은 중간에 멈춰요."
     },
     "title" : {
-      "en" : "Clear a drawing or stop a reply",
+      "en" : "Clear annotations or stop a reply",
       "ko" : "답 지우고 멈추기"
     }
   },

@@ -498,4 +498,66 @@ struct PickyDeviceControlPolicyTests {
         #expect(PickyDeviceControlGrading.diff(before: [button], after: [button], truncated: false, contentBefore: before, contentAfter: renumbered) == .unchanged)
     }
 
+    /// A chat list like KakaoTalk's: the rows are unnamed cells and the room name, unread count, and time are
+    /// static texts inside each one. A text goes to the numbered row that holds it.
+    @Test func textsInsideAnUnnamedRowNameThatRowAndOrphansStayAtTheEnd() throws {
+        let tree = """
+        - [0] AXWindow "KakaoTalk" [actions=[raise]]
+          - AXStaticText = "3 chats"
+          - [1] AXButton "Pin" [actions=[press]]
+            - AXStaticText = "Pinned chats"
+            - AXStaticText = "Pin"
+          - [2] AXCell [actions=[press]]
+            - AXStaticText = "도연누나, 은미누나, 은지누나"
+            - AXStaticText = "4"
+            - AXStaticText = "오후 4:58"
+          - [3] AXCell [actions=[press]]
+            - AXStaticText = "민수"
+            - [4] AXTextField = "draft" [actions=[confirm]]
+              - AXStaticText = "Message"
+            - AXStaticText = "오후 3:10"
+          - [5] AXCell [actions=[press]]
+            - AXStaticText = "도연누나 방"
+        """
+        func item(_ row: Int, _ role: String, _ label: String?) -> JSONValue {
+            var object: [String: JSONValue] = ["element_index": .number(Double(row)), "role": .string(role), "actions": .array([.string("AXPress")])]
+            if let label { object["label"] = .string(label) }
+            return .object(object)
+        }
+        let result = PickyCuaToolResult(isError: false, text: "", structured: [
+            "snapshot_id": .string("s00000001"), "tree_markdown": .string(tree),
+            "elements": .array([item(0, "AXWindow", "KakaoTalk"), item(1, "AXButton", "Pin"), item(2, "AXCell", nil), item(3, "AXCell", nil), item(4, "AXTextField", nil), item(5, "AXCell", nil)]),
+        ])
+        let state = try #require(PickyCuaEngineParsing.windowState(from: result))
+        let byRow = Dictionary(uniqueKeysWithValues: state.elements.map { ($0.row, $0) })
+        #expect(byRow[2]?.matchName == "도연누나, 은미누나, 은지누나 · 4 · 오후 4:58")
+        #expect(byRow[3]?.matchName == "민수 · 오후 3:10", "the textbox child's text is not the cell's")
+        #expect(byRow[4]?.matchName == "Message")
+        #expect(byRow[1]?.matchName == "Pin", "a real name always wins")
+        #expect(byRow[0]?.ownedText.isEmpty == true, "the window holds nothing")
+        #expect(state.textRows.count == 10, "every text stays readable and waitable")
+
+        let cells = PickyDeviceControlSelector(app: "a", role: .cell, nameContains: "도연누나")
+        guard case .ambiguous(let found) = PickyDeviceControlSelectorResolver.resolve(cells, in: state.elements) else {
+            Issue.record("two chats mention 도연누나"); return
+        }
+        #expect(found.map(\.row) == [2, 5])
+        #expect(PickyDeviceControlSelectorResolver.describeCandidates(found) == "1. cell \"도연누나, 은미누나, 은지누나 · 4 · 오후 4:58\"\n2. cell \"도연누나 방\"")
+        #expect(PickyDeviceControlSelectorResolver.resolve(.init(app: "a", role: .cell, nameContains: "은미"), in: state.elements) == .match(byRow[2]!))
+        #expect(PickyDeviceControlSelectorResolver.resolve(.init(app: "a", name: "민수 · 오후 3:10"), in: state.elements) == .match(byRow[3]!))
+
+        let lines = PickyDeviceControlSnapshotRenderer.render(
+            windowID: 9, snapshotID: "s00000001", title: nil, elements: state.elements, query: nil, max: nil, truncated: false, textRows: state.textRows
+        ).split(separator: "\n").map(String.init)
+        #expect(lines.contains("w9:s00000001:2 cell \"도연누나, 은미누나, 은지누나 · 4 · 오후 4:58\""))
+        #expect(lines.contains("w9:s00000001:1 button \"Pin\" text=\"Pinned chats\""), "named rows keep their name and show the rest")
+        #expect(lines.last == "- statictext \"3 chats\"", "texts no row holds stay at the end")
+        #expect(!lines.contains { $0.hasPrefix("- ") && $0.contains("오후") }, "owned texts are not repeated at the end")
+
+        let filtered = PickyDeviceControlSnapshotRenderer.render(
+            windowID: 9, snapshotID: "s00000001", title: nil, elements: state.elements, query: "오후 4:58", max: nil, truncated: false, textRows: state.textRows
+        )
+        #expect(filtered.contains("도연누나, 은미누나, 은지누나") && !filtered.contains("민수"))
+    }
+
 }

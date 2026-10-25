@@ -11,6 +11,7 @@
 import ApplicationServices
 import CoreGraphics
 import Foundation
+import OSLog
 
 /// A step that ends here, with the contract fields it ends with. Thrown from helpers and caught
 /// by the run loop, which adds timing.
@@ -68,6 +69,13 @@ final class PickyDeviceControlExecutor {
         var browserSnapshotNumber: Int?
     }
 
+    /// The window state an input step's grading re-read ended with, kept so a run that ends on that step can show it.
+    private struct LastInput {
+        var index: Int
+        var located: LocatedWindow
+        var after: TrackedWindow?
+    }
+
     private struct BrowserSession {
         var label: String
         var pid: Int
@@ -89,6 +97,11 @@ final class PickyDeviceControlExecutor {
         var approvalWaitRemaining = PickyDeviceControlApprovalRequest.runWaitBudget
         var usedBrowser = false
         var snapshotRefs: [String] = []
+        /// The latest input step that was sent and re-read (design 4.5: a run ends with the window it acted on).
+        var lastInput: LastInput?
+        /// Time the current step spent waiting for the user's answer and for the mascot to arrive, for the step log.
+        var stepApprovalWait: TimeInterval = 0
+        var stepApproach: TimeInterval = 0
         /// The engine process this run started on. Nil until the run's first call answers.
         var engineGeneration: Int?
         /// The engine restarted under this run: nothing it learned from the old process is valid.
@@ -104,6 +117,7 @@ final class PickyDeviceControlExecutor {
         }
     }
 
+    private let logger = PickyLog.logger(.agentClient)
     private let engine: PickyCuaDriverCalling
     private let approver: PickyDeviceControlApproving
     private let presenter: PickyDeviceControlPresenting
@@ -228,6 +242,8 @@ final class PickyDeviceControlExecutor {
             }
             presenter.stepStarted(number: index + 1, total: request.steps.count, appName: appName(for: step))
             let started = now()
+            run.stepApprovalWait = 0
+            run.stepApproach = 0
             var stepSucceeded = false
             do {
                 var result = try await execute(step, index: index, run: run)
@@ -240,34 +256,61 @@ final class PickyDeviceControlExecutor {
                     status = .stopped
                 }
                 results.append(result)
+                logStep(result, started: started, run: run)
                 if !result.allowsContinuing { status = .stopped }
                 stepSucceeded = result.allowsContinuing && status != .stopped
             } catch let stop as StepStop {
                 if stop.targetMissing, step.optional == true {
                     presenter.stepEnded(succeeded: false)
-                    results.append(PickyDeviceControlStepResult(
+                    let skipped = PickyDeviceControlStepResult(
                         index: index, op: step.op.rawValue, dispatched: false, effect: .unverifiable, evidence: nil,
                         retrySafe: true, next: PickyDeviceControlNext.none, elapsedMs: elapsedMs(since: started),
                         detail: "Skipped: the optional target was not found."
-                    ))
+                    )
+                    results.append(skipped)
+                    logStep(skipped, started: started, run: run)
                     continue
                 }
                 results.append(finish(stop, index: index, step: step, elapsed: elapsedMs(since: started)))
+                logStep(results[results.count - 1], started: started, run: run)
                 status = .stopped
             } catch {
                 let stop = engineFailure(error, step: step)
                 results.append(finish(stop, index: index, step: step, elapsed: elapsedMs(since: started)))
+                logStep(results[results.count - 1], started: started, run: run)
                 status = .stopped
             }
             presenter.stepEnded(succeeded: stepSucceeded)
             if status == .stopped { break }
         }
+        await attachLastInputState(to: &results, run: run)
         await endBrowserSession(run)
         return PickyDeviceControlRunResult(
             status: status,
             steps: results,
             snapshotRefs: run.snapshotRefs.isEmpty ? nil : run.snapshotRefs
         )
+    }
+
+    /// One notice line per step: where the time went. The log is the only place a slow step can be told apart
+    /// from a slow approval or a long mascot flight; it changes nothing the run does.
+    private func logStep(_ result: PickyDeviceControlStepResult, started: TimeInterval, run: Run) {
+        let total = elapsedMs(since: started)
+        let approvalMs = Int(run.stepApprovalWait * 1000)
+        let approachMs = Int(run.stepApproach * 1000)
+        logger.notice("device control step index=\(result.index, privacy: .public) op=\(result.op, privacy: .public) effect=\(result.effect.rawValue, privacy: .public) totalMs=\(total, privacy: .public) approvalWaitMs=\(approvalMs, privacy: .public) approachMs=\(approachMs, privacy: .public)")
+    }
+
+    /// A run that ends on an input step shows the window as that step left it, so the caller does not need a
+    /// snapshot of its own to see the result. The grading re-read is reused; only a step with no re-read reads once.
+    private func attachLastInputState(to results: inout [PickyDeviceControlStepResult], run: Run) async {
+        guard let last = results.indices.last, results[last].snapshot == nil, results[last].dispatched,
+              let input = run.lastInput, input.index == results[last].index, !run.engineRestarted else { return }
+        var state = input.after
+        if state == nil, input.located.route == .accessibility, interruptionStop(run) == nil {
+            state = try? await readWindow(input.located, run: run, settle: false)
+        }
+        if let state { results[last].snapshot = render(state, query: nil, max: nil) }
     }
 
     // MARK: - Preflight and gating
@@ -392,6 +435,7 @@ final class PickyDeviceControlExecutor {
             timeout: run.approvalWaitRemaining
         ))
         let waited = max(0, now() - asked)
+        run.stepApprovalWait += waited
         run.approvalWaitRemaining = max(0, run.approvalWaitRemaining - waited)
         // Waiting for the user is not the run's work budget.
         run.deadline += waited
@@ -846,10 +890,12 @@ final class PickyDeviceControlExecutor {
             window: tracked.elements.first(where: { $0.role == .window })?.frame ?? tracked.located.frame,
             windowID: tracked.located.windowID
         )
+        let flightStarted = now()
         let task = Task { @MainActor [presenter] in await presenter.approach(target) }
         approachTask = task
         await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         approachTask = nil
+        run.stepApproach += max(0, now() - flightStarted)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
     }
 
@@ -1029,6 +1075,8 @@ final class PickyDeviceControlExecutor {
                 diff = compare(again)
             }
         }
+
+        run.lastInput = LastInput(index: index, located: tracked.located, after: after)
 
         var verified = false
         if let after, let counterpart = counterpart(of: element, in: after.elements) {

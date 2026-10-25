@@ -882,8 +882,22 @@ device
 The request body is JSON: { "steps": [ ... ], "limits": { "maxDurationMs": 60000 } } (limits is optional, at most 300000).
   { "steps": [ { "op": "snapshot", "app": "com.apple.TextEdit" },
                { "op": "click", "target": { "app": "com.apple.TextEdit", "role": "button", "name": "Save" } } ] }
-Steps (at most 32): snapshot, read, wait_for, expect, click, set, type, key, menu, open, confirm. A target is a ref copied from a
-snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }.
+Steps (at most 32), with their fields (? is optional; unknown fields are rejected):
+  snapshot  app, window?, query?, max?
+  read      target
+  wait_for  target, gone?, value?, timeoutMs?
+  expect    target, value?, checked?
+  click     target, action? (press | open | confirm | show_menu), timeoutMs?, optional?
+  set       target, value or checked, timeoutMs?, optional?
+  type      target, text, replace?, timeoutMs?, optional?
+  key       app, window?, combo (for example enter, cmd+s)
+  menu      app, path (for example ["File", "Export as PDF\u2026"])
+  open      url or app (exactly one)
+  confirm   label
+A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
+{ "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text
+inside it, so target it with nameContains. A list item that opens on double-click opens with "action": "open".
+A run that ends with an input prints the window's new state: do not snapshot again just to check.
 Inside a Picky session (PICKY_CLI_CONTEXT set), the main agent included, the approval names that session; elsewhere every run asks.
 Run it with plain bash (not bash_async) and a bash timeout of at least 200 seconds: the user may be asked first.
 `)
@@ -896,7 +910,7 @@ device
   .description("Read one window of an app as compact text with refs, without changing anything.")
   .requiredOption("--app <bundle-id>", "Bundle id of the app, for example com.apple.TextEdit")
   .option("--window <title>", "Part of the window title, when the app has more than one window")
-  .option("--query <text>", "Keep the rows that match this text")
+  .option("--query <text>", "Keep only the rows that match this text (prefer it: the output is shorter and carries less of the user's screen text)")
   .option("--json", "Print the run result as JSON instead of one line per step")
   .action((options: { app: string; window?: string; query?: string; json?: boolean }) => runDeviceCommand(async () => {
     await executeDeviceRun(snapshotRunInput(options), options.json);

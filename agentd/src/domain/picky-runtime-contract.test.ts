@@ -123,6 +123,17 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`observe_before_retry`");
   });
 
+  it("lists the step fields, so a key step is written with combo and a double-click item with the open action", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    expect(contract).toContain("`key` app, window?, combo (`enter`, `cmd+s`)");
+    expect(contract).toContain("action? (`press`, `open`, `confirm`, `show_menu`)");
+    expect(contract).toContain("opens with `\"action\":\"open\"`");
+    expect(contract).toContain("Prefer `--query <text>`");
+    expect(contract).toContain("`nameContains`");
+    expect(contract).toContain("Do not take another snapshot just to check the result");
+  });
+
   it("replaces the operating rules with a one-line ban when device control is turned off", () => {
     const contract = buildPickyRuntimeContract(new Set([PICKY_DEVICE_CONTROL_TOOL]));
 

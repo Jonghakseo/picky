@@ -28,7 +28,7 @@ export async function pullRequestQuery(
 
   git.throwIfCancelled();
   const result = await git.deps.runner.run({
-    lane: "summary",
+    lane: "pullRequest",
     command: "gh",
     args,
     cwd: folder,

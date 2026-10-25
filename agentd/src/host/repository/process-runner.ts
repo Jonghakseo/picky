@@ -12,14 +12,19 @@ import { extraToolDirectories } from "../../platform/tool-path.js";
 
 /** Which queue a request waits in. The widths are the Swift queues' (`maxConcurrentOperationCount = 2`). */
 export type ProcessLane =
-  /** HUD chip probes and `gh` (Swift: `subprocessQueue`). */
+  /** HUD chip probes (Swift: `subprocessQueue`). */
   | "summary"
+  /**
+   * The PR badge's `gh pr list`. Swift ran it in `subprocessQueue` with the chip probes; a call that waits seconds on GitHub then held
+   * one of the chips' two places, so after a restart, when every card asks at once, the chips waited for GitHub.
+   */
+  | "pullRequest"
   /** The review window's loads (Swift: `PickyReviewLiveLoader.queue`). */
   | "review"
   /** User-initiated push and pull (Swift: `userInitiatedSubprocessQueue`). */
   | "remote";
 
-export const LANE_WIDTH: Readonly<Record<ProcessLane, number>> = { summary: 2, review: 2, remote: 2 };
+export const LANE_WIDTH: Readonly<Record<ProcessLane, number>> = { summary: 2, pullRequest: 2, review: 2, remote: 2 };
 
 /** The deleted Swift code's budgets: `subprocessTimeout`, `PickyReviewGitService.commandTimeout`, `userInitiatedSubprocessTimeout` (and, below, the PR badge's own). */
 export const SUMMARY_TIMEOUT_MS = 5_000;
@@ -117,6 +122,7 @@ interface Lane {
 export class ProcessRunner {
   private readonly lanes: Record<ProcessLane, Lane> = {
     summary: { width: LANE_WIDTH.summary, running: 0, queue: [] },
+    pullRequest: { width: LANE_WIDTH.pullRequest, running: 0, queue: [] },
     review: { width: LANE_WIDTH.review, running: 0, queue: [] },
     remote: { width: LANE_WIDTH.remote, running: 0, queue: [] },
   };

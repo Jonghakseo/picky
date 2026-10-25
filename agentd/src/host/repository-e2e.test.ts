@@ -26,7 +26,8 @@ const repositories: TestRepository[] = [];
 
 /**
  * A stand-in for the user's `gh`, first on the Host's `PATH`: the PR badge's query never reaches GitHub in a test. It records its
- * folder and arguments, then prints what `mode` holds (`rows` prints the fixture list, `fail` exits 1).
+ * folder and arguments, then prints what `mode` holds (`rows` prints the fixture list, `fail` exits 1). While `mode` is `hold` it
+ * waits, like a `gh` that waits on GitHub.
  */
 const standIn = mkdtempSync(path.join(tmpdir(), "picky-stand-in-gh-"));
 const GH_ROWS = [{ number: 7, title: "Stand-in pull request", url: "https://github.com/acme/product/pull/7", state: "OPEN", isDraft: true, headRefName: "feature/x", headRepositoryOwner: { login: "acme" } }];
@@ -34,7 +35,7 @@ const GH_ROWS = [{ number: 7, title: "Stand-in pull request", url: "https://gith
 function writeStandIn(): void {
   writeFileSync(path.join(standIn, "rows.json"), JSON.stringify(GH_ROWS));
   writeFileSync(path.join(standIn, "mode"), "rows");
-  const script = `#!/bin/sh\npwd >> '${path.join(standIn, "calls")}'\nprintf '%s\\n' "$*" >> '${path.join(standIn, "calls")}'\nif [ "$(cat '${path.join(standIn, "mode")}')" = fail ]; then echo 'not logged in' >&2; exit 1; fi\ncat '${path.join(standIn, "rows.json")}'\n`;
+  const script = `#!/bin/sh\npwd >> '${path.join(standIn, "calls")}'\nprintf '%s\\n' "$*" >> '${path.join(standIn, "calls")}'\nwhile [ "$(cat '${path.join(standIn, "mode")}')" = hold ]; do sleep 0.05; done\nif [ "$(cat '${path.join(standIn, "mode")}')" = fail ]; then echo 'not logged in' >&2; exit 1; fi\ncat '${path.join(standIn, "rows.json")}'\n`;
   writeFileSync(path.join(standIn, "gh"), script, { mode: 0o755 });
 }
 
@@ -374,6 +375,31 @@ describe("repository queries through a real Host", () => {
         writeFileSync(path.join(standIn, "mode"), "rows");
       }
     });
+
+    it("answers a chip's summary while the PR badges' gh is still running, as when every card asks at once after a restart", async () => {
+      const repository = createRepository();
+      repositories.push(repository);
+      repository.write("a.txt", "a\n");
+      repository.commitAll("one");
+      const peer = await client();
+      const before = calls().length;
+      writeFileSync(path.join(standIn, "mode"), "hold");
+      let badgesAnswered = 0;
+      const badges = Array.from({ length: 4 }, async () => {
+        const answer = await ask(peer, repository.root, badge());
+        badgesAnswered += 1;
+        return answer;
+      });
+      try {
+        await eventually(() => calls().length > before, "gh to start");
+        const summary = await ask(peer, repository.root, { kind: "summary" });
+        expect(JSON.parse(summary.text)).toMatchObject({ kind: "summary", branchName: "main" });
+        expect(badgesAnswered).toBe(0);
+      } finally {
+        writeFileSync(path.join(standIn, "mode"), "rows");
+      }
+      for (const answer of await Promise.all(badges)) expect(JSON.parse(answer.text)).toMatchObject({ kind: "pullRequest", pullRequest: { number: 7 } });
+    }, 60_000);
 
     it("refuses a branch that could read as an option before gh starts, and a request that lacks a field", async () => {
       const repository = createRepository();

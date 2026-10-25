@@ -3137,13 +3137,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear drawing"
+            "value": "Clear annotations"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "낙서 지우기"
+            "value": "화면 표시 지우기"
           }
         }
       }
@@ -3154,13 +3154,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear drawing"
+            "value": "Clear annotations"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "낙서 지우기"
+            "value": "화면 표시 지우기"
           }
         }
       }

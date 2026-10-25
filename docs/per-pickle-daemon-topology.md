@@ -225,6 +225,19 @@ Pickle is not archived (the overlay or the daemon's own flag says archived, and 
 No hint path in the app can reach an archived Pickle: the archived list has restore and delete rows and no composer. After a plugin
 reload the app asks for slash commands only for composers that are open, not for every session it ever requested.
 
+**Scheduled messages wake their child** (`agentd/src/host/scheduled-message-wake.ts`). A scheduled message is a timer of the
+delayed-action Pi extension inside the Pickle's child, so it exists only while that child runs. Idle release never stops such a child,
+but an app or Host restart and a crash do. The session file keeps `scheduledMessages` (a daemon's shutdown does not clear it), so the
+Host reads every child home once the primary is ready, and a session's file again after each of its child's exits, and starts the
+child 15 s before the earliest message is due (`ChildLifecycle.wakeForHost`, the same lend and start as `warmSession`). A message
+that fell due while the app was closed goes out right after the child resumes; the extension sends it from `session_start`. Archived
+Pickles are skipped. The Host never sends the message itself.
+
+That startup send arrives before the daemon has reopened the admission its restart recovery closed. The model fence would reject it
+(`Async model admission aborted`), and sending it into the agent loop would make the runtime busy, which the reopen refuses. So
+`AsyncTaskModelFence` holds an extension's `sendUserMessage` while admission is closed until `SessionSupervisor.load()` has decided
+that session's idle reopen (`AsyncControlCoordinator.holdAdmissionDecision`), then lets it through to the fence.
+
 **Why no release evidence.** An archive release leaves evidence so the next start knows the runtime was released on purpose. An idle
 release leaves none. Without it the restart recovery runs on every wake, but it finishes inside `load()` before the child serves, so
 clients never see the `blocked` placeholder it writes (build 2418: the woken sessions read `completed` with admission open). The costs
@@ -241,6 +254,7 @@ that remained were fixed instead: `reconcileAsyncControl` adds one entry to `asy
   missing-folder guidance, as after an app restart.
 - A crash in the middle of an async control operation leaves its `accepted` journal entry, which retention pins for the life of the
   session.
+- Messages scheduled in many Pickles that all fell due while the app was closed start all of those children at once when it opens.
 - A `warmSession` for an archived Pickle starts a child that nothing asks for, and an archived Pickle's child is never idle-released, so
   it stays until the app quits. Neither the app nor the gateway sends those hints. Any other runtime command for an archived Pickle (a
   restore that fails, for example) still starts such a child; this is not fixed.
@@ -303,4 +317,4 @@ The phone creates, archives, and restores Pickles through this endpoint as the C
 | Mode/env validation, single-use session id | `agentd/src/bootstrap.ts` |
 | Projection bootstrap on the daemon | `agentd/src/application/session-projection-v2-broadcaster.ts` |
 | Completion forwarding | `agentd/src/application/pickle-completion-coordinator.ts` |
-| Idle children sleep and wake | `agentd/src/application/child-idle-release.ts`, `child-idle-eligibility.ts`, `agentd/src/host/child-lifecycle.ts` (`decideIdleRelease`), `agentd/src/host/completion-links.ts`, `Picky/Sessions/PickySessionWarmHintController.swift` |
+| Idle children sleep and wake | `agentd/src/application/child-idle-release.ts`, `child-idle-eligibility.ts`, `agentd/src/host/child-lifecycle.ts` (`decideIdleRelease`), `agentd/src/host/scheduled-message-wake.ts`, `agentd/src/host/completion-links.ts`, `Picky/Sessions/PickySessionWarmHintController.swift` |

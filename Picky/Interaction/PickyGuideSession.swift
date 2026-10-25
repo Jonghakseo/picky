@@ -84,8 +84,9 @@ struct PickyGuideStepCompletion: Equatable {
     var source: PickyGuideCompletionSource = .acted
 }
 
+/// A click outside the ring never ends a guide: it may be a near miss or work in another window,
+/// and the guide pill's Stop guide is the way to leave.
 enum PickyGuideEndReason: Equatable {
-    case clickedOutside
     case timedOut
     case stepLimit
     case cancelled
@@ -170,7 +171,7 @@ struct PickyGuideSessionMachine: Equatable {
             guard case .awaitingUser(let target) = phase, target.kind == .click else { return .none }
             guard let rect = target.rect else { return .none }
             let hitArea = rect.insetBy(dx: -PickyGuideSessionPolicy.clickSlop, dy: -PickyGuideSessionPolicy.clickSlop)
-            return hitArea.contains(point) ? complete(target, now: now) : end(.clickedOutside)
+            return hitArea.contains(point) ? complete(target, now: now) : .none
         case .pointerMoved(let point):
             guard case .awaitingUser(let target) = phase, target.kind == .hover, let rect = target.rect else { return .none }
             if rect.contains(point) {

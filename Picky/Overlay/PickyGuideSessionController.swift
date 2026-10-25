@@ -23,7 +23,7 @@ final class PickyGuideSessionController {
     /// Called after every input has been applied, and after `reset()`, so the guide pill can follow the phase.
     var onPhaseChanged: () -> Void = {}
     /// Whether a left click that landed in `window` belongs to Picky's own guide controls. Such clicks
-    /// are never fed to the machine: pressing Done or Stop must not look like an outside click.
+    /// are never fed to the machine: pressing Done or Stop must not count as a click on a ring the pill overlaps.
     var ignoresClickIn: (NSWindow?) -> Bool = { _ in false }
 
     private let now: () -> Date

@@ -315,11 +315,11 @@ When you ask how or where to do something on your screen, for example "where do 
 
 Each step shows one action:
 
-- **Click**: a blue ring appears around the spot, Picky's cursor moves beside it, and the reply bubble names that one action (read aloud when spoken replies are on). Click inside the ring.
+- **Click**: a blue ring appears around the spot, Picky's cursor moves beside it, and the reply bubble names that one action (read aloud when spoken replies are on). Click inside the ring. A click anywhere else, in this app or another, leaves the step waiting.
 - **Point**: the same ring, for a menu or tooltip that opens when you rest the pointer on it. Keep the pointer inside the ring for a moment.
 - **Do it yourself**: for steps with no single spot to click, such as scrolling, typing, dragging, or switching apps, there is no ring. Do what the bubble says, then press **Done**.
 
-While a guide runs, a pill at the top center of the screen shows **Guide 2/3** (just **Guide** when Picky doesn't know the total), **Done**, and **Stop guide**. If the main agent's **Stop** pill is showing, the guide pill sits right below it. **Done** works on every step, so you can move on after doing a step with the keyboard. On a step with no ring, **Done** is highlighted and a hint below the pill says what happens next.
+While a guide runs, a pill at the top center of the screen shows **Guide 2/3** (just **Guide** when Picky doesn't know the total), **Done**, and **Stop guide**. If the main agent's **Stop** pill is showing, the guide pill sits right below it. **Done** works on every step, so you can move on after doing a step with the keyboard or after a click that missed the ring. On a step with no ring, **Done** is highlighted and a hint below the pill says what happens next.
 
 After you finish a step, its ring, bubble, and speech go away at once and the pill reads **Checking the screen**. Picky waits for the screen to settle (one to four seconds), captures it again following your **Screen context** choice, and asks for the next step. Each step's screenshot is sent even when **Send only marked screens automatically** is on, because the guide can't continue without it. The conversation shows a short line such as **Guide step 2 done** instead of the request Picky sent.
 
@@ -327,7 +327,6 @@ A guide ends quietly when:
 
 - Picky answers without another step, because the task is done.
 - You press **Stop guide**. While the pill reads **Checking the screen** it has no buttons, but the main agent's **Stop** pill, which appears once Picky starts on the next step, ends the guide too.
-- You click outside the ring on a click step. Clicking elsewhere during a point step or a step with no ring does not end the guide, since you may be scrolling or working.
 - A click or point step isn't done within 60 seconds of appearing, a step with no ring within 3 minutes, or Picky's next step doesn't arrive within 60 seconds.
 - You finish the 12th step.
 - You stop the main agent with the **Stop** pill or by pressing Escape twice.

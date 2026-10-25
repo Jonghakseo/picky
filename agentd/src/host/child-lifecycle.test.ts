@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, FakeNetwork, FakeSupervisor, registrationCommand, snapshotFrame, completionFrame, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { SESSION_NOT_FOUND_MESSAGE, ChildLifecycle, type ChildLifecycleOptions } from "./child-lifecycle.js";
+import { ScheduledMessageWake } from "./scheduled-message-wake.js";
 import { DEFAULT_LEND_TIMEOUT_MS, type LeaseClient } from "./lease-client.js";
 import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -249,6 +250,28 @@ describe("a runtime command for a child session whose child is not running", () 
     expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/moved", resume: true }]);
     expect(world.latest().arrivals).toEqual(["warm"]);
     expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("starts the child of a Pickle whose scheduled message fell due while it was stopped, and no second one while it runs", async () => {
+    const world = new World();
+    world.connect();
+    await world.quiesce();
+    world.seed("c1", "/work/moved");
+    const due = new Map([["c1", [Date.now() - 60_000]]]);
+    const wake = new ScheduledMessageWake({
+      listChildSessions: async () => [...world.homes],
+      readDueTimes: async (sessionId) => due.get(sessionId) ?? [],
+      wake: (sessionId) => world.lifecycle.wakeForHost(sessionId),
+    });
+    await wake.start();
+    await world.quiesce();
+    expect(world.events).toEqual(["lend:c1", "lent:c1", "spawn:c1"]);
+    expect(world.supervisor.spawnRequests).toEqual([{ sessionId: "c1", cwd: "/work/moved", resume: true }]);
+
+    await wake.note("c1");
+    await world.quiesce();
+    expect(world.supervisor.spawnRequests).toHaveLength(1);
+    wake.stop();
   });
 
   it("starts nothing until the primary has answered the lend", async () => {

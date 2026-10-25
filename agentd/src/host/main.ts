@@ -19,6 +19,7 @@ import { PickleCreator } from "./pickle-creator.js";
 import { PrimaryClientLink } from "./primary-client-link.js";
 import { hasChildHome, hasFlatSessionFile, isExistingFolder, readAnyStoredSessionFile, readStoredSessionFile } from "./session-cwd.js";
 import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
+import { listChildSessionHomes, readScheduledDueTimes, ScheduledMessageWake } from "./scheduled-message-wake.js";
 import { HostServer } from "./server.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
@@ -98,9 +99,13 @@ const supervisor: HostSupervisor = new HostSupervisor({
     lifecycle?.noteChildExited(event);
     server?.broadcastChildExit(event);
     topologyChanged();
+    // A child that crashed or was stopped with a message still scheduled is started again before that message is due.
+    void scheduledMessageWake.note(event.sessionId);
   },
   onPrimaryReady: () => {
     pickleAgentSettings.start();
+    // Waking a child lends its lease from the primary, so the scan waits for it. The Host exits with its primary, so this runs once.
+    void scheduledMessageWake.start();
     // The primary's HTTP base (Edge Read Aloud) is known now, and may be another primary than before when the Host adopted one.
     void connectionFile?.publish();
     topologyChanged();
@@ -135,6 +140,13 @@ const childLifecycle = new ChildLifecycle(supervisor, {
   fanoutInFlight: () => sessions?.fanoutInFlight() ?? false,
 });
 lifecycle = childLifecycle;
+// Scheduled messages fire inside their Pickle's child, which an app restart or a crash leaves stopped (scheduled-message-wake.ts).
+const scheduledMessageWake = new ScheduledMessageWake({
+  listChildSessions: () => listChildSessionHomes(appSupportDir),
+  readDueTimes: (sessionId) => readScheduledDueTimes(appSupportDir, sessionId),
+  wake: (sessionId) => childLifecycle.wakeForHost(sessionId),
+  log: logHost,
+});
 childLifecycle.onChange(() => topologyChanged());
 // A finished Pickle's completion goes to the Host, which decides where it goes (docs/multi-platform-plan.md 6.7, step 2g): the Host holds
 // `pickleCompletion` on its own connection to every daemon, delivers to the main agent over its connection to the primary, and sends the
@@ -265,6 +277,7 @@ async function shutdown(): Promise<void> {
   const forceExit = setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS);
   forceExit.unref();
   logHost("shutting down");
+  scheduledMessageWake.stop();
   sessions?.refuseConnections();
   lifecycle?.beginShutdown();
   pickleAgentSettings.stop();

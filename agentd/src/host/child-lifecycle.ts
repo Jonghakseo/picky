@@ -4,6 +4,7 @@ import { commandClass, type CommandClass } from "./command-classes.js";
 import type { LeaseClient } from "./lease-client.js";
 import { childDaemonId, PRIMARY_DAEMON, type CommandPlacement, type DaemonId, type SessionTopology } from "./session-directory.js";
 import type { IdleReleaseHost } from "./completion-links.js";
+import type { WakeOutcome } from "./scheduled-message-wake.js";
 import { DEFAULT_CHILD_KILL_GRACE_MS, type ChildExitEvent, type ChildState, type SpawnPickleDaemonRequest } from "./supervisor.js";
 
 /** Creation commands name a session the child makes itself, so they go to a ready child before it has reported anything. */
@@ -325,6 +326,20 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     this.deleted.delete(sessionId);
     this.creations.set(sessionId, { spawning: true });
     return this.startCreationChild(sessionId, () => cwd ?? this.defaultFolder());
+  }
+
+  /**
+   * The Host wakes a child session on its own behalf (a scheduled message falls due, `ScheduledMessageWake`): it starts the child
+   * the way a client's `warmSession` hint does, with no command to deliver. A failure an earlier start left is tried again.
+   */
+  wakeForHost(sessionId: string): WakeOutcome {
+    if (this.stopping) return "unavailable";
+    if (this.supervisor.childState(sessionId)) return "awake";
+    if (this.creations.has(sessionId) || this.handovers.has(sessionId)) return "retry";
+    if (!this.canHandOver(sessionId)) return "unavailable";
+    this.failures.delete(sessionId);
+    this.startHandover(sessionId);
+    return "starting";
   }
 
   /** The child answered the creation command the Host sent: it has the session, so commands for it need not wait for a report. */

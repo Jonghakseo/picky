@@ -473,4 +473,29 @@ struct PickyDeviceControlPolicyTests {
         let rect = PickyDeviceControlPresenter.appKitRect(forGlobalFrame: CGRect(x: 40, y: 100, width: 80, height: 20), primaryScreenHeight: 900)
         #expect(rect == CGRect(x: 40, y: 780, width: 80, height: 20))
     }
+
+    /// Real `tree_markdown` of the PoC fixture's native window (cua-driver 0.38.0, plan 2.6): the counter
+    /// is static text without a row number, so only the tree text shows that a click changed it.
+    @Test func unnumberedStaticTextIsReadableAndCountsAsAChange() {
+        func tree(_ count: Int) -> String {
+            """
+            - [0] AXWindow "AXPOC Native" [actions=[raise]]
+              - AXStaticText = "count=\(count)"
+              - [1] AXButton "Increment" [id=inc actions=[press]]
+              - [2] AXTextField = "Name" [id=name actions=[confirm]]
+            """
+        }
+        let rows = PickyCuaEngineParsing.textRows(fromTreeMarkdown: tree(1))
+        #expect(rows.count == 1)
+        #expect(rows.first?.role == .statictext && rows.first?.matchName == "count=1" && (rows.first?.row ?? 0) < 0)
+
+        let before = PickyCuaEngineParsing.contentSignature(fromTreeMarkdown: tree(0))
+        let after = PickyCuaEngineParsing.contentSignature(fromTreeMarkdown: tree(1))
+        let renumbered = PickyCuaEngineParsing.contentSignature(fromTreeMarkdown: tree(0).replacingOccurrences(of: "[1]", with: "[7]"))
+        #expect(before == renumbered, "row numbers alone are not a change")
+        let button = PickyDeviceControlElement(row: 1, role: .button, name: "Increment", actions: ["AXPress"])
+        #expect(PickyDeviceControlGrading.diff(before: [button], after: [button], truncated: false, contentBefore: before, contentAfter: after) == .changed)
+        #expect(PickyDeviceControlGrading.diff(before: [button], after: [button], truncated: false, contentBefore: before, contentAfter: renumbered) == .unchanged)
+    }
+
 }

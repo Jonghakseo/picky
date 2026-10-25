@@ -60,6 +60,10 @@ final class PickyDeviceControlExecutor {
         var snapshotID: String
         var elements: [PickyDeviceControlElement]
         var truncated: Bool
+        /// Whole-tree text for change detection (accessibility route only).
+        var contentSignature: String? = nil
+        /// Unnumbered text rows; readable and waitable, never a target for input.
+        var textRows: [PickyDeviceControlElement] = []
         /// `p<n>` for a browser read; the ref the engine wants is `p<n>:<row>`.
         var browserSnapshotNumber: Int?
     }
@@ -499,7 +503,7 @@ final class PickyDeviceControlExecutor {
 
     private func executeRead(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
         guard let target = step.target else { throw StepStop.refused(.correctRequest, "read needs a target.") }
-        let (_, element) = try await resolve(target, timeoutMs: nil, run: run)
+        let (_, element) = try await resolve(target, timeoutMs: nil, run: run, includesText: true)
         var result = base(step, index)
         result.evidence = .verifiedChange
         result.value = element.readableValue ?? ""
@@ -508,7 +512,7 @@ final class PickyDeviceControlExecutor {
 
     private func executeExpect(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
         guard let target = step.target else { throw StepStop.refused(.correctRequest, "expect needs a target.") }
-        let (tracked, element) = try await resolve(target, timeoutMs: 1500, run: run)
+        let (tracked, element) = try await resolve(target, timeoutMs: 1500, run: run, includesText: true)
         if let value = step.value, element.readableValue != value {
             throw StepStop.refused(.observeBeforeRetry, "Expected value \"\(value)\" but found \"\(element.readableValue ?? "")\".", snapshot: render(tracked, query: nil, max: nil))
         }
@@ -529,7 +533,7 @@ final class PickyDeviceControlExecutor {
             if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
             let outcome: Lookup
             do {
-                outcome = try await lookup(target, run: run)
+                outcome = try await lookup(target, run: run, includesText: true)
             } catch let stop as StepStop where step.gone == true && (stop.next == .observeBeforeRetry || stop.next == .appUnavailable) {
                 // The window or app went away: that is what "gone" waits for.
                 var result = base(step, index)
@@ -573,7 +577,8 @@ final class PickyDeviceControlExecutor {
         case indexOutOfRange(TrackedWindow, matches: Int)
     }
 
-    private func lookup(_ target: PickyDeviceControlTarget, run: Run) async throws -> Lookup {
+    /// `includesText` lets observation steps match unnumbered text rows; input steps never do.
+    private func lookup(_ target: PickyDeviceControlTarget, run: Run, includesText: Bool = false) async throws -> Lookup {
         switch target {
         case .ref(let ref):
             guard let parsed = PickyDeviceControlReceiptStore.parse(ref), let known = windows[parsed.windowID] else {
@@ -595,7 +600,14 @@ final class PickyDeviceControlExecutor {
             let tracked = try await readWindow(located, run: run, settle: false)
             switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.elements) {
             case .match(let element): return .found(tracked, element)
-            case .none: return .missing(tracked)
+            case .none:
+                guard includesText, !tracked.textRows.isEmpty else { return .missing(tracked) }
+                switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.textRows) {
+                case .match(let element): return .found(tracked, element)
+                case .none: return .missing(tracked)
+                case .ambiguous(let candidates): return .ambiguous(tracked, candidates)
+                case .indexOutOfRange(let matches): return .indexOutOfRange(tracked, matches: matches)
+                }
             case .ambiguous(let candidates): return .ambiguous(tracked, candidates)
             case .indexOutOfRange(let matches): return .indexOutOfRange(tracked, matches: matches)
             }
@@ -603,11 +615,13 @@ final class PickyDeviceControlExecutor {
     }
 
     /// Finds exactly one element, waiting for it to appear until the timeout.
-    private func resolve(_ target: PickyDeviceControlTarget, timeoutMs: Int?, run: Run) async throws -> (TrackedWindow, PickyDeviceControlElement) {
+    private func resolve(
+        _ target: PickyDeviceControlTarget, timeoutMs: Int?, run: Run, includesText: Bool = false
+    ) async throws -> (TrackedWindow, PickyDeviceControlElement) {
         let timeout = TimeInterval(timeoutMs ?? configuration.defaultTargetTimeoutMs) / 1000
         let limit = min(now() + timeout, run.deadline)
         while true {
-            switch try await lookup(target, run: run) {
+            switch try await lookup(target, run: run, includesText: includesText) {
             case .found(let tracked, let element):
                 return (tracked, element)
             case .ambiguous(let tracked, let candidates):
@@ -645,7 +659,7 @@ final class PickyDeviceControlExecutor {
     private func render(_ tracked: TrackedWindow, query: String?, max: Int?) -> String {
         PickyDeviceControlSnapshotRenderer.render(
             windowID: tracked.located.windowID, snapshotID: tracked.snapshotID, title: tracked.located.title,
-            elements: tracked.elements, query: query, max: max, truncated: tracked.truncated
+            elements: tracked.elements, query: query, max: max, truncated: tracked.truncated, textRows: tracked.textRows
         )
     }
 
@@ -710,7 +724,7 @@ final class PickyDeviceControlExecutor {
         case .accessibility:
             let result = try await call("get_window_state", [
                 "pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID)),
-                "include_screenshot": .bool(false), "tree_format": .string("elements"), "max_elements": .number(500),
+                "include_screenshot": .bool(false), "tree_format": .string("both"), "max_elements": .number(500),
             ], run: run)
             if result.isError {
                 let code = result.code ?? ""
@@ -728,12 +742,15 @@ final class PickyDeviceControlExecutor {
                 try? await sleep(.milliseconds(400))
                 if let retry = try? await call("get_window_state", [
                     "pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID)),
-                    "include_screenshot": .bool(false), "tree_format": .string("elements"), "max_elements": .number(500),
+                    "include_screenshot": .bool(false), "tree_format": .string("both"), "max_elements": .number(500),
                 ], run: run), let again = PickyCuaEngineParsing.windowState(from: retry) { state = again }
             }
             var located = located
             if let title = state.title { located.title = title }
-            return TrackedWindow(located: located, snapshotID: state.snapshotID, elements: state.elements, truncated: state.truncated, browserSnapshotNumber: nil)
+            return TrackedWindow(
+                located: located, snapshotID: state.snapshotID, elements: state.elements, truncated: state.truncated,
+                contentSignature: state.contentSignature, textRows: state.textRows, browserSnapshotNumber: nil
+            )
         case .browser:
             guard let browser else { throw StepStop.refused(.observeBeforeRetry, "The Picky browser window is gone.") }
             let result = try await call("get_browser_state", [
@@ -921,10 +938,22 @@ final class PickyDeviceControlExecutor {
         result.dispatched = true
 
         receipts.invalidate(windowID: tracked.located.windowID)
-        let after = try? await readWindow(tracked.located, run: run, settle: false)
-        let diff: PickyDeviceControlGrading.Diff = after.map {
-            PickyDeviceControlGrading.diff(before: tracked.elements, after: $0.elements, truncated: tracked.truncated || $0.truncated)
-        } ?? .unavailable
+        func compare(_ after: TrackedWindow) -> PickyDeviceControlGrading.Diff {
+            PickyDeviceControlGrading.diff(
+                before: tracked.elements, after: after.elements, truncated: tracked.truncated || after.truncated,
+                contentBefore: tracked.contentSignature, contentAfter: after.contentSignature
+            )
+        }
+        var after = try? await readWindow(tracked.located, run: run, settle: false)
+        var diff: PickyDeviceControlGrading.Diff = after.map(compare) ?? .unavailable
+        if diff == .unchanged {
+            // Apps can apply an action a moment after it is delivered; read once more before calling it a no-op.
+            try? await sleep(.milliseconds(350))
+            if let again = try? await readWindow(tracked.located, run: run, settle: false) {
+                after = again
+                diff = compare(again)
+            }
+        }
 
         var verified = false
         if let after, let counterpart = counterpart(of: element, in: after.elements) {

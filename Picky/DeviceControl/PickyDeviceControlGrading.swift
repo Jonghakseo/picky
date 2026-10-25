@@ -93,7 +93,15 @@ enum PickyDeviceControlGrading {
 
     /// Compares two reads of one window. Value, name, enabled state, checked state, and the set of
     /// rows count; frames and ordering do not, because an unrelated animation moves them.
-    static func diff(before: [PickyDeviceControlElement], after: [PickyDeviceControlElement], truncated: Bool) -> Diff {
+    /// `contentBefore`/`contentAfter` are the whole-tree texts (`PickyCuaWindowState.contentSignature`),
+    /// which also cover static text the element list leaves out.
+    static func diff(
+        before: [PickyDeviceControlElement],
+        after: [PickyDeviceControlElement],
+        truncated: Bool,
+        contentBefore: String? = nil,
+        contentAfter: String? = nil
+    ) -> Diff {
         func signature(_ element: PickyDeviceControlElement) -> String {
             [
                 element.role.rawValue, element.matchName ?? "", element.value ?? "",
@@ -103,6 +111,7 @@ enum PickyDeviceControlGrading {
         let beforeSignatures = before.map(signature).sorted()
         let afterSignatures = after.map(signature).sorted()
         if beforeSignatures != afterSignatures { return .changed }
+        if let contentBefore, let contentAfter, contentBefore != contentAfter { return .changed }
         return truncated ? .unavailable : .unchanged
     }
 

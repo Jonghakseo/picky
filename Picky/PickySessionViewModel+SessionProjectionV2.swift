@@ -100,11 +100,7 @@ extension PickySessionListViewModel {
         }
         // Match v1 bootstrap/upsert behavior: start git metadata work before
         // the card first renders, and seed notifications for cold snapshots.
-        PickyGitRepositoryStatus.prefetchIfNeeded(cwd: card.cwd)
-        PickyGitHubPullRequestStatus.prefetchIfNeeded(
-            cwd: card.cwd,
-            artifactURLs: card.artifacts.compactMap(\.url)
-        )
+        prefetchContextLineMetadata(for: card, archived: shouldArchive)
         if previous == nil {
             // Cold snapshots seed terminal dedupe even when the card is archived.
             markNotificationDeliveredIfNeeded(for: card)
@@ -123,6 +119,20 @@ extension PickySessionListViewModel {
         // name a session that has not arrived yet.
         syncScreenContextTargetAfterSessionListChange()
         sessionProjectionTransitions.publish(snapshot: snapshot, applied: card)
+    }
+
+    /// Starts the context line's git and PR loads before an active card first
+    /// renders, so switching to it paints them at once. An archived card shows
+    /// no context line (opening one restores it first, and the line loads its
+    /// own), so its folder is not asked about: at a restart those folders were
+    /// a third of the git work (docs/multi-platform-plan.md 7.5).
+    private func prefetchContextLineMetadata(for card: SessionCard, archived: Bool) {
+        guard !archived else { return }
+        PickyGitRepositoryStatus.prefetchIfNeeded(cwd: card.cwd)
+        PickyGitHubPullRequestStatus.prefetchIfNeeded(
+            cwd: card.cwd,
+            artifactURLs: card.artifacts.compactMap(\.url)
+        )
     }
 
     /// Invoked from the router's snapshot callback rather than from
@@ -158,11 +168,7 @@ extension PickySessionListViewModel {
         }
         // V2 no longer routes through `upsert`, so retain its cache warming
         // side effect without making card materialization globally observable.
-        PickyGitRepositoryStatus.prefetchIfNeeded(cwd: card.cwd)
-        PickyGitHubPullRequestStatus.prefetchIfNeeded(
-            cwd: card.cwd,
-            artifactURLs: card.artifacts.compactMap(\.url)
-        )
+        prefetchContextLineMetadata(for: card, archived: shouldArchive)
         if shouldInvalidateSlashCommandCache(previous: previous, incoming: card)
             || invalidatesSlashCommandCache
             || transactionContainsPiSessionPathLog(transaction) {

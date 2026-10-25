@@ -38,7 +38,6 @@ final class PickyDeviceControlCoordinator {
             presenter: PickyDeviceControlPresenter(activity: activity, mascot: mascot ?? PickyDeviceControlMascotBridge()),
             intervention: PickyDeviceControlInterventionMonitor(),
             isEngineAvailable: { [process] in process.isEngineAvailable },
-            frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
             isGuideActive: isGuideActive,
             userSettings: userSettings,
             grants: grants,

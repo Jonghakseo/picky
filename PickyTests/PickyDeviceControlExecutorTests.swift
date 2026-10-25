@@ -23,6 +23,8 @@ struct PickyDeviceControlExecutorTests {
         /// Whether pressing the button changes anything the window shows.
         var buttonChangesWindow = true
         var duplicateButton = false
+        /// An app that answers the open action the way KakaoTalk does: AXError -25205, free text, no code.
+        var openActionUnsupported = false
         /// Chat-list rows: unnamed cells whose room name, count, and time are static texts inside them.
         var chatRows: [[String]] = []
         private(set) var pressedChatRow: Int?
@@ -140,6 +142,9 @@ struct PickyDeviceControlExecutorTests {
 
         private func press(_ arguments: [String: JSONValue]) -> PickyCuaToolResult {
             guard let row = tokenRow(arguments) else { return refusal("stale_element_token") }
+            if openActionUnsupported, arguments["action"] == .string("open") {
+                return PickyCuaToolResult(isError: true, text: "AXOpen returned -25205 for element [\(row)]; background delivery will not improvise a pointer fallback", structured: [:])
+            }
             switch row {
             case 1, 5:
                 if buttonChangesWindow { counter += 1 }
@@ -260,8 +265,6 @@ struct PickyDeviceControlExecutorTests {
         func begin() { begins += 1; interruption = nil }
         func end() { ends += 1 }
         func watch(pids: Set<Int>, frames: [CGRect]) { watchedPIDs = pids }
-        private(set) var suppressions: [(pid: Int?, bundleID: String?)] = []
-        func suppressActivations(for seconds: TimeInterval, pid: Int?, bundleID: String?) { suppressions.append((pid, bundleID)) }
     }
 
     final class SettingsBox {
@@ -284,7 +287,6 @@ struct PickyDeviceControlExecutorTests {
         let clock = FakeClock()
         var trusted = true
         var engineAvailable = true
-        var frontmost: String?
         var guideActive = false
         let settingsBox = SettingsBox()
         /// Changing it mid-test reaches an executor already made, like the user editing Settings between runs.
@@ -303,7 +305,6 @@ struct PickyDeviceControlExecutorTests {
                 configuration: .init(pickyBundleID: "com.example.picky"),
                 isAccessibilityTrusted: { [trusted] in trusted },
                 isEngineAvailable: { [engineAvailable] in engineAvailable },
-                frontmostBundleID: { [frontmost] in frontmost },
                 isGuideActive: { [guideActive] in guideActive },
                 userSettings: PickyDeviceControlSettingsAccess(
                     read: { [settingsBox] in settingsBox.value },
@@ -877,9 +878,9 @@ struct PickyDeviceControlExecutorTests {
 
     // MARK: User intervention and limits
 
-    @Test func ifTheUserTakesTheAppDuringApprovalNothingIsSent() async throws {
+    @Test func ifTheUserClicksTheTargetDuringApprovalNothingIsSent() async throws {
         let h = Harness()
-        h.approver.onAsk = { [intervention = h.intervention] in intervention.interruption = .userActivatedTarget }
+        h.approver.onAsk = { [intervention = h.intervention] in intervention.interruption = .userInteractedWithTarget }
         let result = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
         #expect(result.status == .stopped)
         #expect(result.steps[0].effect == .partial && result.steps[0].next == .userTookOver)
@@ -1015,15 +1016,6 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.approver.requests.last?.timeout == 110)
     }
 
-    @Test func openingAnAppIgnoresOnlyThatAppsActivation() async throws {
-        let h = Harness()
-        let result = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID)]))
-        #expect(result.steps[0].dispatched)
-        #expect(h.intervention.suppressions.count == 1)
-        #expect(h.intervention.suppressions.first?.pid == h.world.pid)
-        #expect(h.intervention.suppressions.first?.bundleID == FakeCuaWorld.bundleID)
-    }
-
     @Test func anExternalCallerIsNamedByTheAppAndItsLabelIsIgnored() async throws {
         let h = Harness()
         let forged = PickyDeviceControlRequest(
@@ -1122,27 +1114,27 @@ struct PickyDeviceControlExecutorTests {
         #expect(end.seconds <= 4)
     }
 
-    @Test func inputIntoTheAppInFrontIsRefusedBeforeAnythingIsAskedOrSent() async throws {
-        var h = Harness()
-        h.frontmost = FakeCuaWorld.bundleID
-        let executor = h.makeExecutor()
-        let result = await executor.run(request([snapshotStep, .init(op: .click, target: button()), snapshotStep]))
-        #expect(result.status == .stopped && result.steps.count == 2)
-        #expect(result.steps[0].effect == .observed)
-        #expect(result.steps[1].effect == .refused && result.steps[1].next == .needsTakeover && result.steps[1].dispatched == false)
-        #expect(result.steps[1].detail?.contains("in front") == true)
-        #expect(h.approver.requests.isEmpty && h.world.count("click") == 0)
+    @Test func inputIsSentWhateverAppIsInFrontAndAnAppComingForwardDoesNotStopTheRun() async throws {
+        // Picky no longer asks where the user is looking: a click, a key, and a menu all go to the target,
+        // and nothing but the user's own clicks and keys (the intervention) can stop the run.
+        let h = Harness()
+        let result = await h.makeExecutor().run(request([
+            snapshotStep, .init(op: .click, target: button()),
+            .init(op: .key, app: FakeCuaWorld.bundleID, combo: "cmd+s"), menuStep(),
+        ]))
+        #expect(result.status == .completed)
+        #expect(result.steps.allSatisfy { $0.next != .needsTakeover && $0.next != .userTookOver })
+        #expect(h.world.count("click") == 1 && h.world.count("hotkey") == 1 && h.world.count("invoke_menu") == 1)
+    }
 
-        let key = await h.makeExecutor().run(request([.init(op: .key, app: FakeCuaWorld.bundleID, combo: "cmd+s")]))
-        #expect(key.steps[0].next == .needsTakeover)
-        let menu = await h.makeExecutor().run(request([menuStep()]))
-        #expect(menu.steps[0].next == .needsTakeover)
-        #expect(h.world.count("hotkey") == 0 && h.world.count("invoke_menu") == 0)
-
-        // Another app in front: input goes through as usual.
-        h.frontmost = "com.example.other"
-        let fine = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
-        #expect(fine.status == .completed)
+    @Test func anElementWithoutTheOpenActionIsRefusedAsACorrectableRequestThatNamesTheKeyInstead() async throws {
+        let h = Harness()
+        h.world.chatRows = [["Chat room", "3"]]
+        h.world.openActionUnsupported = true
+        let result = await h.makeExecutor().run(request([snapshotStep, .init(op: .click, target: .selector(.init(app: FakeCuaWorld.bundleID, role: .cell, nameContains: "Chat room")), action: .open)]))
+        let step = try #require(result.steps.last)
+        #expect(step.effect == .refused && step.next == .correctRequest && step.dispatched == false)
+        #expect(step.detail == "This element has no open action. Select it and press enter (key combo \"enter\") instead.")
     }
 
     @Test func anEngineThatRestartsMidRunEndsTheRunAtThatStepAndForgetsEveryRef() async throws {

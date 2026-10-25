@@ -1446,7 +1446,7 @@ To find what to press, Picky reads the app's window as text, such as button name
 - **Picky** (the main agent) operates apps itself when you ask it to do something in one, even when that takes several steps. It doesn't hand this to a Task, and Tasks can't operate apps. When you ask how or where to do something instead, Picky guides you through it ([6.2](#62-step-by-step-guides)). When a file, a command-line tool, or a web API can do the job, Picky uses that first.
 - **Pickles** and **Pi in your terminal** use the same `picky device` command. They learn how from the **Picky app control skill**; install it from **Hub → Plugins → Skills**.
 - Web pages open in a separate Chrome window that Picky starts with an empty profile, without your Chrome sign-ins, cookies, or extensions; it closes when that operation finishes. Picky does not use your own Chrome, Edge, or Brave windows. Other apps, including browsers such as Safari, are operated in your own windows.
-- Picky does not click or type in the app you're using right now, the one in front. It tells the agent, which can show you the spot instead.
+- Picky can operate the app in front too. Bringing that app forward yourself, or an app coming forward on its own (opening a chat window, for example), does not stop Picky.
 - Picky runs one operation at a time on this Mac. A request that arrives meanwhile is turned away, and the agent can try again later.
 
 ### 16.2 Asking first
@@ -1475,5 +1475,5 @@ Terminals, password managers, System Settings, Keychain Access, and Picky itself
 - Before each click, typing, or menu choice, a blue ring marks the element and Picky's cursor flies beside it and presses it; then the action happens. A small ripple spreads from the element when the step worked, and the cursor shakes its head when it didn't. Over several steps the cursor moves from one target to the next, then returns beside your pointer when Picky is done. It appears even when **Show Picky Cursor** is off.
 - Picky never brings a covered window forward. When something else covers the element, the cursor waits at a visible part of that window without a ring; when the window can't be seen at all (minimized, on another Space), nothing moves on screen. Steps in Picky's Chrome window are not shown this way.
 - With Reduce Motion on, only the ring appears.
-- If you switch to the app Picky is operating, or click or type in its window, Picky stops before its next step and tells the agent you took over. Clicking and typing in other apps does not stop it.
+- If you click in the window Picky is operating, or type while that app is in front, Picky stops before its next step and tells the agent you took over. Picky tells your own clicks and keys apart from the input it sends. Clicking and typing in other apps does not stop it.
 - To stop Picky's own work, use the main agent's **Stop** pill or press Escape twice ([5.1](#51-main-agent-activity-questions-and-cancellation)). To stop a Pickle's work, stop that Pickle.

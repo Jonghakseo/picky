@@ -125,7 +125,6 @@ final class PickyDeviceControlExecutor {
     private let configuration: Configuration
     private let isAccessibilityTrusted: () -> Bool
     private let isEngineAvailable: () -> Bool
-    private let frontmostBundleID: () -> String?
     private let isGuideActive: () -> Bool
     private let userSettings: PickyDeviceControlSettingsAccess
     private let grants: PickyDeviceControlTaskGrants
@@ -157,7 +156,6 @@ final class PickyDeviceControlExecutor {
         configuration: Configuration = Configuration(),
         isAccessibilityTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
         isEngineAvailable: @escaping () -> Bool = { PickyCuaDriverLocator.locate() != nil },
-        frontmostBundleID: @escaping () -> String? = { nil },
         isGuideActive: @escaping () -> Bool = { false },
         userSettings: PickyDeviceControlSettingsAccess = .standard,
         grants: PickyDeviceControlTaskGrants? = nil,
@@ -172,7 +170,6 @@ final class PickyDeviceControlExecutor {
         self.configuration = configuration
         self.isAccessibilityTrusted = isAccessibilityTrusted
         self.isEngineAvailable = isEngineAvailable
-        self.frontmostBundleID = frontmostBundleID
         self.isGuideActive = isGuideActive
         self.userSettings = userSettings
         self.grants = grants ?? PickyDeviceControlTaskGrants()
@@ -747,16 +744,6 @@ final class PickyDeviceControlExecutor {
         "You blocked \(bundleID) in Picky settings, so Picky does not operate it."
     }
 
-    /// Background input into the window the user is looking at would type over them. The step is refused
-    /// instead; looking at the window stays allowed. The Picky browser is Picky's own window, not the user's.
-    private func refuseIfFrontmost(_ located: LocatedWindow) throws {
-        guard located.route == .accessibility, frontmostBundleID() == located.bundleID else { return }
-        throw StepStop.refused(
-            .needsTakeover,
-            "\(displayName(forBundleID: located.bundleID)) is the app in front right now, so Picky did not send input into the window you are looking at. Switch to another app and try again."
-        )
-    }
-
     private func render(_ tracked: TrackedWindow, query: String?, max: Int?) -> String {
         PickyDeviceControlSnapshotRenderer.render(
             windowID: tracked.located.windowID, snapshotID: tracked.snapshotID, title: tracked.located.title,
@@ -920,7 +907,6 @@ final class PickyDeviceControlExecutor {
             }
         }
 
-        try refuseIfFrontmost(tracked.located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: element.frame, window: tracked, run: run)
@@ -1053,6 +1039,10 @@ final class PickyDeviceControlExecutor {
             result.retrySafe = true
             result.next = stale ? .observeBeforeRetry : next
             result.detail = engineResult.message
+            if step.op == .click, PickyDeviceControlGrading.isUnsupportedAction(code: engineResult.code, message: engineResult.message) {
+                result.next = .correctRequest
+                result.detail = PickyDeviceControlGrading.unsupportedActionDetail(action: step.action ?? .press)
+            }
             result.snapshot = render(tracked, query: nil, max: nil)
             return result
         }
@@ -1119,7 +1109,6 @@ final class PickyDeviceControlExecutor {
         }
         let located = try await locate(app: app, window: step.window, run: run)
         let tracked = try await readWindow(located, run: run, settle: false)
-        try refuseIfFrontmost(located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: nil, window: tracked, run: run)
@@ -1141,7 +1130,6 @@ final class PickyDeviceControlExecutor {
         guard let app = step.app, let path = step.path, !path.isEmpty else { throw StepStop.refused(.correctRequest, "menu needs an app and a path.") }
         var located = try await locate(app: app, window: nil, run: run)
         var tracked = try await readWindow(located, run: run, settle: false)
-        try refuseIfFrontmost(located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: nil, window: tracked, run: run)
@@ -1195,10 +1183,6 @@ final class PickyDeviceControlExecutor {
         guard let bundleID = step.app else { throw StepStop.refused(.correctRequest, "open needs a url or an app.") }
         try checkNotBlocked(bundleID, run: run)
         try await requireApproval(run)
-        let before = frontmostBundleID()
-        // Launching brings the app forward by itself; that one app's activation is not the user's.
-        let runningPID = knownApps.first(where: { $0.bundleID == bundleID && $0.isRunning })?.pid
-        intervention.suppressActivations(for: 4, pid: runningPID, bundleID: bundleID)
         let result = try await call("launch_app", ["bundle_id": .string(bundleID)], run: run)
         var out = base(step, index)
         if result.isError {
@@ -1209,14 +1193,6 @@ final class PickyDeviceControlExecutor {
             return out
         }
         out.dispatched = true
-        if frontmostBundleID() == bundleID, before != bundleID {
-            out.effect = .partial
-            out.evidence = .deliveryAccepted
-            out.retrySafe = false
-            out.next = .needsTakeover
-            out.detail = "The app came to the front while launching."
-            return out
-        }
         knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps
         if knownApps.contains(where: { $0.bundleID == bundleID && $0.isRunning }) {
             out.effect = .confirmed
@@ -1293,9 +1269,6 @@ final class PickyDeviceControlExecutor {
         }
         let session = BrowserSession(label: label, pid: pid, windowID: windowID, targetID: target, tabID: tab)
         browser = session
-        if prepared.structured["side_effects"]?["foregrounded_window"]?.boolValue == true {
-            intervention.suppressActivations(for: 2, pid: pid, bundleID: nil)
-        }
         return session
     }
 

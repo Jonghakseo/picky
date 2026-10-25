@@ -152,7 +152,7 @@ flowchart TB
 | `TYPE` | 대상, `text`, `replace` | 글자를 넣는다. 키를 누르지 않는다 | 네이티브 AX 삽입, Chromium `browser_type`, WKWebView 합성 키(포커스 확인) | 포커스가 다른 창이면 `needs_takeover` |
 | `KEY` | `combo`(`enter`, `cmd+s`), 대상 창 | 키 하나·조합 | AX 가능한 것 먼저, 아니면 대상 프로세스로 합성 키 | 포커스 확인. 주소창·탭 전환 조합은 거부 |
 | `MENU` | `path="파일 > 내보내기…"`, `app` | 메뉴 막대 명령 | `invoke_menu` | 없음 |
-| `OPEN` | `url` 또는 `app` | URL은 Picky 브라우저 창(격리 프로필)에서 연다. 앱은 백그라운드로 실행 | `browser_prepare`+`browser_navigate` / `launch_app` | 실행 중 포커스를 가져가면 `needs_takeover` |
+| `OPEN` | `url` 또는 `app` | URL은 Picky 브라우저 창(격리 프로필)에서 연다. 앱은 백그라운드로 실행 | `browser_prepare`+`browser_navigate` / `launch_app` | 없음. 실행된 앱이 앞으로 와도 멈추지 않는다(2026-10-25, 8.5절 사용자 개입) |
 | `CONFIRM` | `label` | 여기서 멈추고 HUD에 승인 카드를 띄운다 | 실행기 | 없음 |
 
 모든 동작 문장은 `timeout`(기본 5초)과 `optional=true`(없으면 건너뛰고 계속)를 받는다.
@@ -322,7 +322,6 @@ authority: background
 | 포커스·백그라운드 불가 | `refused` | `needs_takeover`(4절 흐름) |
 | 빼앗은 동안 사용자 입력 | `partial` | `user_took_over` |
 | 백그라운드 조작 중 사용자가 대상 창을 클릭·입력 | `partial` | `user_took_over` |
-| 백그라운드 조작 중 사용자가 대상 앱을 앞으로 가져와 30초 안에 떠나지 않음 | `partial` | `user_took_over` |
 | 사용자가 취소(pill, esc 두 번) | `partial` | `cancelled` |
 | 엔진이 도중에 죽음 | `partial`, `retry_safe: false` | `observe_before_retry` |
 
@@ -430,7 +429,7 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 - **차단.** 터미널(`com.apple.Terminal`, `com.googlecode.iterm2`, `com.mitchellh.ghostty`, `dev.warp.Warp-Stable`, `net.kovidgoyal.kitty`, `io.alacritty`), Picky 자신, 비밀번호 관리자(`com.1password.1password`, `com.agilebits.onepassword7`, `com.bitwarden.desktop`), `com.apple.systempreferences`, `com.apple.keychainaccess`, `com.apple.SecurityAgent`, `com.apple.loginwindow`는 `refused`, `next: "blocked_target"`다. `key`의 주소창(cmd/ctrl+L)·탭 전환(cmd+1~9, cmd+[ ], cmd+option+←→, ctrl+tab) 조합도 거부한다.
 - **승인.** 2단계는 입력 동작이 있는 실행마다 한 번 묻는다(관찰만 있으면 묻지 않는다). 기존 메인 질문 패널을 앱 안에서 띄우고, 제목은 호출자와 대상 앱(예: "Pi 터미널에서 Chrome 조작을 요청했어요"), 선택지는 `이번만 허용`, `거절`이다. 거절·닫기·시간 초과는 `refused`, `next: "needs_approval"`. `confirm` 단계도 같은 패널로 묻는다. 문구는 `picky-ux-writing` 기준으로 `Localizable.xcstrings`에 넣는다.
 - **표시.** 실행 중에는 기존 커서 활동 칩에 `<앱> 조작 중`과 `n/m`을 띄우고, 입력 동작 대상에 8.1의 링을 보여 준다. 마스코트 비행은 8.9절이다.
-- **사용자 개입.** 계획 7절 9번 표대로 다룬다. 감지는 `NSWorkspace.didActivateApplicationNotification`과 대상 창 안의 `leftMouseDown`/`keyDown` 전역 모니터다. 실행기가 일으킨 앱 활성화는 무시한다.
+- **사용자 개입 (2026-10-25 수정).** 사용자가 대상 창 안을 클릭하거나, 대상 앱이 맨 앞일 때 키를 누르면 다음 단계 전에 멈춘다(`user_took_over`). 감지는 `leftMouseDown`/`keyDown` 전역 모니터이고, 하드웨어에서 온 이벤트만 센다(엔진이 보낸 합성 입력은 제외). 앱 활성화는 더 이상 개입으로 보지 않고, 대상 앱이 맨 앞이어도 조작한다. 실측(카카오톡)에서 Picky의 Return 입력으로 대화창이 열리며 앱이 앞으로 왔는데 이를 사용자 전환으로 보고 멈췄고, 다음 요청은 맨 앞이라 거절됐다. 실행기 활성화를 몇 초 동안 무시하던 방식과 "N초 입력 없음" 같은 시간 기준은 쓰지 않는다. 시간 기준은 원인을 구분하지 못하고 쉽게 어긋나기 때문이다.
 - **권한.** 손쉬운 사용이 없으면 `refused`, `next: "needs_permission"`.
 
 ### 8.5.1 확정한 제품 결정 (2026-10-25)

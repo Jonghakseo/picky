@@ -123,12 +123,13 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`observe_before_retry`");
   });
 
-  it("lists the step fields, so a key step is written with combo and a double-click item with the open action", () => {
+  it("lists the step fields, so a key step is written with combo and a list item is opened with click then enter", () => {
     const contract = buildPickyRuntimeContract(new Set());
 
     expect(contract).toContain("`key` app, window?, combo (`enter`, `cmd+s`)");
     expect(contract).toContain("action? (`press`, `open`, `confirm`, `show_menu`)");
-    expect(contract).toContain("opens with `\"action\":\"open\"`");
+    expect(contract).toContain("click it and then send key `enter`; use `\"action\":\"open\"` only if that does not work");
+    expect(contract).not.toContain("opens on double-click");
     expect(contract).toContain("Prefer `--query <text>`");
     expect(contract).toContain("`nameContains`");
     expect(contract).toContain("Do not take another snapshot just to check the result");

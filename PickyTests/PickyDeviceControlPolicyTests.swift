@@ -447,26 +447,40 @@ struct PickyDeviceControlPolicyTests {
 
     // MARK: Intervention
 
-    @Test func interventionIgnoresOtherAppsAndOwnActivationsAndStopsOnTargetActivityOrClicks() {
+    @Test func interventionStopsOnlyOnHardwareClicksInTheTargetWindowAndKeysInTheTargetApp() {
         typealias P = PickyDeviceControlInterventionPolicy
         let watch = P.Watch(pids: [100, 200], frames: [CGRect(x: 0, y: 0, width: 200, height: 100)])
-        #expect(P.interruption(for: .appActivated(pid: 100), watch: watch) == .userActivatedTarget)
-        #expect(P.interruption(for: .appActivated(pid: 999), watch: watch) == nil)
-        // Launching app 100 brings it forward by itself; that is not the user, but app 200 coming forward is.
-        var suppressed = watch
-        suppressed.suppressedPIDs = [100]
-        #expect(P.interruption(for: .appActivated(pid: 100), watch: suppressed) == nil)
-        #expect(P.interruption(for: .appActivated(pid: 200), watch: suppressed) == .userActivatedTarget)
-        // An app still starting is known by bundle id only.
-        var starting = watch
-        starting.suppressedBundleIDs = ["com.example.new"]
-        #expect(P.interruption(for: .appActivated(pid: 100, bundleID: "com.example.new"), watch: starting) == nil)
-        #expect(P.interruption(for: .appActivated(pid: 200, bundleID: "com.example.other"), watch: starting) == .userActivatedTarget)
-        #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 10, y: 10)), watch: watch) == .userInteractedWithTarget)
-        #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 500, y: 500)), watch: watch) == nil)
-        #expect(P.interruption(for: .keyDown(frontmostPID: 100), watch: watch) == .userInteractedWithTarget)
-        #expect(P.interruption(for: .keyDown(frontmostPID: 7), watch: watch) == nil)
-        #expect(P.interruption(for: .keyDown(frontmostPID: nil), watch: watch) == nil)
+        #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 10, y: 10), origin: .hardware), watch: watch) == .userInteractedWithTarget)
+        #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 500, y: 500), origin: .hardware), watch: watch) == nil)
+        #expect(P.interruption(for: .keyDown(frontmostPID: 100, origin: .hardware), watch: watch) == .userInteractedWithTarget)
+        #expect(P.interruption(for: .keyDown(frontmostPID: 7, origin: .hardware), watch: watch) == nil)
+        #expect(P.interruption(for: .keyDown(frontmostPID: nil, origin: .hardware), watch: watch) == nil)
+    }
+
+    @Test func clicksAndKeysTheEnginePostsDoNotStopTheRun() {
+        typealias P = PickyDeviceControlInterventionPolicy
+        let watch = P.Watch(pids: [100], frames: [CGRect(x: 0, y: 0, width: 200, height: 100)])
+        #expect(P.interruption(for: .leftMouseDown(point: CGPoint(x: 10, y: 10), origin: .synthetic), watch: watch) == nil)
+        #expect(P.interruption(for: .keyDown(frontmostPID: 100, origin: .synthetic), watch: watch) == nil)
+    }
+
+    @Test func anEventIsHardwareOnlyWhenItComesFromTheHIDSystemWithNoPostingProcess() {
+        typealias Origin = PickyDeviceControlInterventionPolicy.Origin
+        let hid = Int64(CGEventSourceStateID.hidSystemState.rawValue)
+        #expect(Origin.classify(sourceStateID: hid, sourceUnixProcessID: 0) == .hardware)
+        // Posted by a process with a HID-system source (the poster's pid stays on the event).
+        #expect(Origin.classify(sourceStateID: hid, sourceUnixProcessID: 4242) == .synthetic)
+        // Posted from a combined-session or private source.
+        #expect(Origin.classify(sourceStateID: Int64(CGEventSourceStateID.combinedSessionState.rawValue), sourceUnixProcessID: 4242) == .synthetic)
+        #expect(Origin.classify(sourceStateID: Int64(CGEventSourceStateID.privateState.rawValue), sourceUnixProcessID: 0) == .synthetic)
+    }
+
+    @Test func anElementThatHasNoActionIsToldApartFromOtherEngineFailures() {
+        typealias G = PickyDeviceControlGrading
+        #expect(G.isUnsupportedAction(code: nil, message: "AXOpen returned -25205 for element [12]"))
+        #expect(G.isUnsupportedAction(code: "ax_action_unsupported", message: "x"))
+        #expect(!G.isUnsupportedAction(code: "not_pressable", message: "AXPress returned -25204"))
+        #expect(G.unsupportedActionDetail(action: .showMenu) == "This element has no show_menu action. Use a plain click, or another way to reach it.")
     }
 
     @Test func globalFramesMapToAppKitWindowCoordinates() {

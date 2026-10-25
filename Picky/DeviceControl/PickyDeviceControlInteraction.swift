@@ -105,14 +105,11 @@ protocol PickyDeviceControlPresenting: AnyObject {
 }
 
 enum PickyDeviceControlInterruption: Equatable, Sendable {
-    /// The user brought the target app to the front.
-    case userActivatedTarget
     /// The user clicked or typed in the target window.
     case userInteractedWithTarget
 
     var detail: String {
         switch self {
-        case .userActivatedTarget: "The user switched to the app being operated."
         case .userInteractedWithTarget: "The user clicked or typed in the window being operated."
         }
     }
@@ -125,42 +122,48 @@ protocol PickyDeviceControlIntervening: AnyObject {
     func end()
     /// The apps and windows to protect. Called again whenever the run reads a window.
     func watch(pids: Set<Int>, frames: [CGRect])
-    /// Activations the executor causes itself (launching an app) are ignored for this long, and
-    /// only for that app: by process when it is known, by bundle identifier when it is still starting.
-    /// Any other app coming to the front still counts.
-    func suppressActivations(for seconds: TimeInterval, pid: Int?, bundleID: String?)
     /// Set once the user takes over; stays set until `begin`.
     var interruption: PickyDeviceControlInterruption? { get }
 }
 
 /// What the watcher decides from one event. Pure, so the rules are testable without a window server.
+///
+/// Only input from the user's own hardware counts. The engine posts clicks and keys to the target
+/// process, and an app coming to the front says nothing about who is using it, so neither stops a run.
 enum PickyDeviceControlInterventionPolicy {
+    /// Where an input event came from, read from the event's CGEvent source fields.
+    enum Origin: Equatable, Sendable {
+        case hardware
+        case synthetic
+
+        /// Hardware events carry the HID system state as their source and no posting process (pid 0).
+        /// Checked on macOS: an event built from a `.hidSystemState` source and posted by a process keeps
+        /// `eventSourceStateID == 1` but carries the poster's pid, while `.combinedSessionState` and
+        /// `.privateState` sources carry another state ID. Real mouse movement read 1 and 0.
+        static func classify(sourceStateID: Int64, sourceUnixProcessID: Int64) -> Origin {
+            sourceStateID == Int64(CGEventSourceStateID.hidSystemState.rawValue) && sourceUnixProcessID == 0 ? .hardware : .synthetic
+        }
+    }
+
     enum Event: Equatable, Sendable {
-        case appActivated(pid: Int, bundleID: String? = nil)
         /// Global display coordinates, top-left origin.
-        case leftMouseDown(point: CGPoint)
+        case leftMouseDown(point: CGPoint, origin: Origin)
         /// A key went down while `frontmostPID` was the front app.
-        case keyDown(frontmostPID: Int?)
+        case keyDown(frontmostPID: Int?, origin: Origin)
     }
 
     struct Watch: Equatable, Sendable {
         var pids: Set<Int> = []
         var frames: [CGRect] = []
-        /// Apps whose activation the executor itself causes right now.
-        var suppressedPIDs: Set<Int> = []
-        var suppressedBundleIDs: Set<String> = []
     }
 
     static func interruption(for event: Event, watch: Watch) -> PickyDeviceControlInterruption? {
         switch event {
-        case .appActivated(let pid, let bundleID):
-            guard watch.pids.contains(pid), !watch.suppressedPIDs.contains(pid) else { return nil }
-            if let bundleID, watch.suppressedBundleIDs.contains(bundleID) { return nil }
-            return .userActivatedTarget
-        case .leftMouseDown(let point):
+        case .leftMouseDown(let point, let origin):
+            guard origin == .hardware else { return nil }
             return watch.frames.contains(where: { $0.contains(point) }) ? .userInteractedWithTarget : nil
-        case .keyDown(let frontmostPID):
-            guard let frontmostPID, watch.pids.contains(frontmostPID) else { return nil }
+        case .keyDown(let frontmostPID, let origin):
+            guard origin == .hardware, let frontmostPID, watch.pids.contains(frontmostPID) else { return nil }
             return .userInteractedWithTarget
         }
     }

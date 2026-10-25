@@ -49,8 +49,10 @@ final class PickyHubStatisticsStore: ObservableObject {
     @Published private(set) var classificationUpdateError: String?
     @Published private(set) var classificationEnabled = false
     @Published private(set) var lastRefreshedAt: Date?
-    /// Badges already earned, kept so a badge never disappears once shown.
-    @Published private(set) var earnedBadges: [PickyHubBadgeKind: Date] = [:]
+    /// Medals already earned, kept so a medal never disappears once shown.
+    @Published private(set) var earnedMedals: [PickyHubBadgeMedal: Date] = [:]
+    /// Local Picky activity behind the Picky badges.
+    @Published private(set) var activity: PickyHubActivitySnapshot = .empty
 
     private let client: any PickyAgentClient
     private var refreshTask: Task<Void, Never>?
@@ -59,13 +61,15 @@ final class PickyHubStatisticsStore: ObservableObject {
     private let now: () -> Date
     private let freshnessInterval: TimeInterval
     private let defaults: UserDefaults
-    static let earnedBadgesKey = "PickyHubEarnedBadges"
+    private var activityObservation: AnyCancellable?
+    static let earnedMedalsKey = "PickyHubEarnedBadgeMedals"
 
     init(
         client: any PickyAgentClient,
         timeoutNanoseconds: UInt64 = 30_000_000_000,
         freshnessInterval: TimeInterval = 30,
         defaults: UserDefaults = PickyRuntimeEnvironment.userDefaults,
+        activityLedger: PickyHubActivityLedger = .shared,
         now: @escaping () -> Date = Date.init
     ) {
         self.client = client
@@ -73,7 +77,14 @@ final class PickyHubStatisticsStore: ObservableObject {
         self.freshnessInterval = freshnessInterval
         self.defaults = defaults
         self.now = now
-        earnedBadges = Self.loadEarnedBadges(from: defaults)
+        earnedMedals = Self.loadEarnedMedals(from: defaults)
+        // Carried-over medals are written once under the new key.
+        if !earnedMedals.isEmpty, defaults.dictionary(forKey: Self.earnedMedalsKey)?.count != earnedMedals.count { saveEarnedMedals() }
+        activity = activityLedger.snapshot
+        activityObservation = activityLedger.$snapshot.dropFirst().sink { [weak self] snapshot in
+            self?.activity = snapshot
+            self?.recordEarnedMedals()
+        }
     }
 
     var snapshot: PickyHubStatisticsSnapshot { state.snapshot ?? .empty }
@@ -149,7 +160,7 @@ final class PickyHubStatisticsStore: ObservableObject {
             state = .loaded(snapshot)
             classificationEnabled = snapshot.classificationEnabled
             lastRefreshedAt = now()
-            recordEarnedBadges(from: snapshot)
+            recordEarnedMedals()
         case .failure(let error):
             state = .failed(error.localizedDescription)
         }
@@ -203,27 +214,41 @@ final class PickyHubStatisticsStore: ObservableObject {
 }
 
 extension PickyHubStatisticsStore {
-    /// Adds newly earned badges and keeps every earlier date. Writes only on change.
-    private func recordEarnedBadges(from snapshot: PickyHubStatisticsSnapshot) {
-        let board = PickyHubBadgePolicy.board(snapshot: snapshot, earned: earnedBadges, now: now())
-        var next = earnedBadges
-        for badge in board.badges {
-            guard let earnedAt = badge.earnedAt else { continue }
-            next[badge.kind] = min(next[badge.kind] ?? earnedAt, earnedAt)
+    var badgeBoard: PickyHubBadgeBoard {
+        PickyHubBadgePolicy.board(snapshot: snapshot, activity: activity, earned: earnedMedals, now: now())
+    }
+
+    /// Adds newly earned medals and keeps every earlier date. Writes only on change.
+    private func recordEarnedMedals() {
+        var next = earnedMedals
+        for badge in badgeBoard.badges {
+            for (tier, earnedAt) in badge.earned {
+                let medal = PickyHubBadgeMedal(badge.track, tier)
+                next[medal] = min(next[medal] ?? earnedAt, earnedAt)
+            }
         }
-        guard next != earnedBadges else { return }
-        earnedBadges = next
+        guard next != earnedMedals else { return }
+        earnedMedals = next
+        saveEarnedMedals()
+    }
+
+    private func saveEarnedMedals() {
         defaults.set(
-            Dictionary(uniqueKeysWithValues: next.map { ($0.key.rawValue, $0.value.timeIntervalSince1970) }),
-            forKey: Self.earnedBadgesKey
+            Dictionary(uniqueKeysWithValues: earnedMedals.map { ($0.key.storageKey, $0.value.timeIntervalSince1970) }),
+            forKey: Self.earnedMedalsKey
         )
     }
 
-    private static func loadEarnedBadges(from defaults: UserDefaults) -> [PickyHubBadgeKind: Date] {
-        let stored = defaults.dictionary(forKey: earnedBadgesKey) as? [String: Double] ?? [:]
-        return Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
-            PickyHubBadgeKind(rawValue: key).map { ($0, Date(timeIntervalSince1970: value)) }
-        })
+    /// Medals stored by this version, merged with badges earned before badges
+    /// had tiers. The earlier key is only read, so the merge is repeatable.
+    private static func loadEarnedMedals(from defaults: UserDefaults) -> [PickyHubBadgeMedal: Date] {
+        let stored = defaults.dictionary(forKey: earnedMedalsKey) as? [String: Double] ?? [:]
+        var medals = Dictionary(stored.compactMap { key, value in
+            PickyHubBadgeMedal(storageKey: key).map { ($0, Date(timeIntervalSince1970: value)) }
+        }, uniquingKeysWith: min)
+        let legacy = defaults.dictionary(forKey: PickyHubBadgeMigration.legacyDefaultsKey) as? [String: Double] ?? [:]
+        medals.merge(PickyHubBadgeMigration.medals(fromLegacy: legacy), uniquingKeysWith: min)
+        return medals
     }
 }
 

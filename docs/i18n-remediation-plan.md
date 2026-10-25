@@ -30,7 +30,7 @@ smoke pass has been recorded yet.
 | Main-agent question form, activity chip, shell command menu, app menu, feedback view, shortcut recorder, dock group creator, question bubble | Use `L10n.t` or catalog keys now. |
 | TTS link/path substitution | Follows the reply language (`PickySpeechTextSanitizer`), not the UI language. |
 | agentd semantic presentation | `presentation` exists on the message protocol with the English text as fallback. Coverage of every journal/summary/default-title string was not re-audited. |
-| Catalog hygiene | Non-`en`/`ko` leftovers removed. Korean uses "Pickle" (not "피클") except the intentional badge names `hub.stats.badge.{pickleMaster,lunchBreak,weekend,hundredPickles}.name`. About 113 keys have no literal reference in the source; they stay until dynamic key construction is ruled out. |
+| Catalog hygiene | Non-`en`/`ko` leftovers removed. Korean uses "Pickle" (not "피클") except the intentional badge names `hub.stats.badge.{pickleJar,lunchBreak,weekend}.name`. About 113 keys have no literal reference in the source; they stay until dynamic key construction is ruled out. |
 | Not re-verified | The P0 `LocaleManager` System-language regression test, `PickyTerminalOverlay` and `PickyToolActivityRow` literals, plural/list formatting, locale-aware formatters, and the static literal checker in the guardrails below. Re-check these before treating the plan as closed. |
 
 This plan does not translate user/agent-authored content, paths, model names,

@@ -197,7 +197,7 @@ struct PickyHubStatisticsStoreTests {
         #expect(!navigator.shouldRefreshStatistics)
     }
 
-    @Test func earnedBadgesSurviveASnapshotThatNoLongerProvesThem() async throws {
+    @Test func earnedMedalsSurviveASnapshotThatNoLongerProvesThem() async throws {
         let suite = "PickyHubStatisticsStoreTests.badges.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -214,31 +214,76 @@ struct PickyHubStatisticsStoreTests {
             pendingClassificationCount: 0
         )
 
-        func load(_ snapshot: PickyHubStatisticsSnapshot) async throws -> PickyHubStatisticsStore {
-            let client = FakePickyAgentClient()
-            client.beforeSend = { command in client.emit(Self.reply(commandID: command.id, snapshot: snapshot)) }
-            let store = PickyHubStatisticsStore(client: client, defaults: defaults)
-            store.refresh()
-            try await waitUntil(timeoutMs: 2_000) { store.state.snapshot != nil }
-            return store
-        }
-
-        let first = try await load(withPickle)
-        #expect(first.earnedBadges[.firstPickle] == started)
-        #expect(first.earnedBadges[.team] == started)
-        #expect(first.earnedBadges[.majorRenovation] == started)
+        let first = try await load(withPickle, defaults: defaults)
+        #expect(first.earnedMedals[PickyHubBadgeMedal(.pickleJar, .bronze)] == started)
+        #expect(first.earnedMedals[PickyHubBadgeMedal(.team, .silver)] == started)
+        #expect(first.earnedMedals[PickyHubBadgeMedal(.renovator, .silver)] == started)
 
         // A later snapshot without the record, as after a wiped Statistics folder.
-        let relaunched = try await load(.empty)
-        #expect(relaunched.earnedBadges[.firstPickle] == started)
-        #expect(relaunched.earnedBadges[.team] == started)
-        #expect(relaunched.earnedBadges[.majorRenovation] == started)
-        let board = PickyHubBadgePolicy.board(snapshot: .empty, earned: relaunched.earnedBadges)
-        #expect(board.badges.first { $0.kind == .firstPickle }?.earnedAt == started)
-        #expect(board.badges.first { $0.kind == .team }?.earnedAt == started)
-        #expect(board.badges.first { $0.kind == .team }?.progress == 5)
-        #expect(board.badges.first { $0.kind == .majorRenovation }?.earnedAt == started)
-        #expect(board.badges.first { $0.kind == .majorRenovation }?.progress == 100)
+        let relaunched = try await load(.empty, defaults: defaults)
+        let board = relaunched.badgeBoard
+        let team = try #require(board.badges.first { $0.track == .team })
+        #expect(team.tier == .silver)
+        #expect(team.earned[.bronze] == started)
+        #expect(team.progress == 5)
+        let renovator = try #require(board.badges.first { $0.track == .renovator })
+        #expect(renovator.earned[.silver] == started)
+        #expect(renovator.progress == 100)
+    }
+
+    @Test func badgesEarnedBeforeTiersBecomeTheirMedalsOnTheNextLaunch() async throws {
+        let suite = "PickyHubStatisticsStoreTests.legacy.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let earned = Date(timeIntervalSince1970: 1_780_000_000)
+        defaults.set(["monthStreak": earned.timeIntervalSince1970, "weekdayCollector": earned.timeIntervalSince1970],
+                     forKey: PickyHubBadgeMigration.legacyDefaultsKey)
+
+        let store = try await load(.empty, defaults: defaults)
+
+        let streak = try #require(store.badgeBoard.badges.first { $0.track == .streak })
+        #expect(streak.tier == .silver)
+        #expect(streak.earned[.bronze] == earned)
+        #expect(store.badgeBoard.badges.first { $0.track == .weekdayCollector }?.tier == .gold)
+        // The carried-over medals are stored under the new key too.
+        let stored = defaults.dictionary(forKey: PickyHubStatisticsStore.earnedMedalsKey) as? [String: Double] ?? [:]
+        #expect(stored["streak.2"] == earned.timeIntervalSince1970)
+    }
+
+    @Test func activityLedgerCountsEachReplyOnceAndKeepsCountsAcrossLaunches() async throws {
+        let suite = "PickyHubStatisticsStoreTests.activity.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var clock = Date(timeIntervalSince1970: 1_784_000_000)
+        let ledger = PickyHubActivityLedger(defaults: defaults, now: { clock })
+        let store = PickyHubStatisticsStore(client: FakePickyAgentClient(), defaults: defaults, activityLedger: ledger)
+
+        for _ in 0..<9 { ledger.record(.mainMessage) }
+        ledger.record(.spokenReply, id: "reply-1")
+        ledger.record(.spokenReply, id: "reply-1")
+        ledger.record(.reviewComment, count: 3)
+        #expect(store.badgeBoard.badges.first { $0.track == .hello }?.tier == nil)
+        clock = clock.addingTimeInterval(24 * 60 * 60)
+        ledger.record(.mainMessage)
+
+        // The tenth message earns bronze, and the store remembers the medal.
+        #expect(store.earnedMedals[PickyHubBadgeMedal(.hello, .bronze)] != nil)
+        let relaunched = PickyHubActivityLedger(defaults: defaults, now: { clock })
+        #expect(relaunched.snapshot.total(.mainMessage) == 10)
+        #expect(relaunched.snapshot.total(.spokenReply) == 1)
+        #expect(relaunched.snapshot.total(.reviewComment) == 3)
+        relaunched.record(.spokenReply, id: "reply-1")
+        #expect(relaunched.snapshot.total(.spokenReply) == 1)
+    }
+
+    private func load(_ snapshot: PickyHubStatisticsSnapshot, defaults: UserDefaults) async throws -> PickyHubStatisticsStore {
+        let client = FakePickyAgentClient()
+        client.beforeSend = { command in client.emit(Self.reply(commandID: command.id, snapshot: snapshot)) }
+        let ledger = PickyHubActivityLedger(defaults: defaults)
+        let store = PickyHubStatisticsStore(client: client, defaults: defaults, activityLedger: ledger)
+        store.refresh()
+        try await waitUntil(timeoutMs: 2_000) { store.state.snapshot != nil }
+        return store
     }
 
     private func waitUntil(timeoutMs: Int, _ condition: @escaping @MainActor () -> Bool) async throws {

@@ -31,9 +31,14 @@ final class PickyMainTaskStore: ObservableObject {
 
     /// Set by CompanionManager; nil in previews and unit tests that only check state.
     var send: CommandSender?
+    /// Counts finished Tasks for the Picky badges, once per Task.
+    var activityLedger: PickyHubActivityLedger = .shared
 
     func apply(_ snapshot: PickyMainTasksSnapshot) {
         self.snapshot = snapshot
+        for task in snapshot.tasks where task.status == .completed {
+            activityLedger.record(.taskCompleted, id: task.id, at: task.updatedAt)
+        }
     }
 
     func isPending(_ id: String) -> Bool {

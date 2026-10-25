@@ -33,134 +33,6 @@
         }
       }
     },
-    "hub.stats.badge.pickleMaster.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle Master"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 장인"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.pickleMaster.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Complete 500 Pickles"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle 500개 완료"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.hundredDays.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Hundred Days"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "백일의 약속"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.hundredDays.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start Pickles on 100 distinct days"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "서로 다른 100일에 Pickle 시작"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.worldExplorer.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Age of Exploration"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대항해 시대"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.worldExplorer.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Work across 20 projects"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "프로젝트 20곳에서 작업"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.majorRenovation.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Major Renovation"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대공사"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.majorRenovation.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Complete a Pickle with 100 changed files"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일 100개를 바꾼 Pickle 완료"
-          }
-        }
-      }
-    },
     "hub.stats.badge.earlyBird.name": {
       "localizations": {
         "en": {
@@ -182,13 +54,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start 10 Pickles from 5 to before 9 AM"
+            "value": "%lld Pickles from 5 to 9 AM"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오전 5:00–8:59 Pickle 10개"
+            "value": "오전 5–9시 Pickle %lld개"
           }
         }
       }
@@ -214,13 +86,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start 10 Pickles from noon to before 2 PM"
+            "value": "%lld Pickles from noon to 2 PM"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "12:00–13:59 Pickle 10개"
+            "value": "12–14시 Pickle %lld개"
           }
         }
       }
@@ -246,45 +118,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start 10 Pickles on weekends"
+            "value": "%lld Pickles on weekends"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "주말에 Pickle 10개"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.hundredPickles.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Jar of Pickles"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 한 병"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.hundredPickles.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start 100 Pickles in total"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "누적 Pickle 100개"
+            "value": "주말에 Pickle %lld개"
           }
         }
       }
@@ -310,13 +150,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start 50 Pickles in one project"
+            "value": "Start %lld Pickles in one project"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 프로젝트에서 Pickle 50개"
+            "value": "한 프로젝트에서 Pickle %lld개"
           }
         }
       }
@@ -342,13 +182,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start a Pickle in each hour of the day"
+            "value": "Start Pickles in %lld different hours"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "24개 시간대마다 Pickle 시작"
+            "value": "서로 다른 %lld개 시간대에 맡기기"
           }
         }
       }
@@ -374,13 +214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start a Pickle on every day of the week"
+            "value": "Start Pickles on %lld different weekdays"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "월–일 모든 요일에 Pickle 시작"
+            "value": "서로 다른 %lld개 요일에 맡기기"
           }
         }
       }
@@ -406,13 +246,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send 10 follow-ups to one Pickle"
+            "value": "Send %lld follow-ups to one Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 Pickle에 후속 요청 10번"
+            "value": "한 Pickle에 후속 요청 %lld번"
           }
         }
       }
@@ -438,13 +278,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use 5 subagents in one Pickle"
+            "value": "Use %lld subagents in one Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 Pickle에서 하위 에이전트 5개"
+            "value": "한 Pickle에서 하위 에이전트 %lld개"
           }
         }
       }
@@ -470,13 +310,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Complete 10 Pickles with artifacts"
+            "value": "Complete %lld Pickles with results"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "결과물이 있는 Pickle 10개 완료"
+            "value": "결과물이 있는 Pickle %lld개 완료"
           }
         }
       }
@@ -502,13 +342,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make 100 tool calls in one Pickle"
+            "value": "Make %lld tool calls in one Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 Pickle에서 도구 호출 100번"
+            "value": "한 Pickle에서 도구 호출 %lld번"
           }
         }
       }
@@ -534,13 +374,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Complete a Pickle with 20 changed files"
+            "value": "Complete a Pickle that changed %lld files"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일 20개를 바꾼 Pickle 완료"
+            "value": "파일 %lld개를 바꾼 Pickle 완료"
           }
         }
       }
@@ -32549,38 +32389,6 @@
         }
       }
     },
-    "hub.stats.badges.count": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%2$lld of %1$lld earned"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld개 중 %2$lld개 획득"
-          }
-        }
-      }
-    },
-    "hub.stats.badges.recent": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New badge: %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 배지를 받았어요 · %@"
-          }
-        }
-      }
-    },
     "hub.stats.badges.next.title": {
       "localizations": {
         "en": {
@@ -32618,13 +32426,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You've earned every badge."
+            "value": "Every badge is gold."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 배지를 받았어요."
+            "value": "모든 배지가 금 메달이에요."
           }
         }
       }
@@ -32661,70 +32469,6 @@
         }
       }
     },
-    "hub.stats.badge.firstPickle.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "First Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "첫 Pickle"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.firstPickle.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start your first Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "첫 작업 맡기기"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.weekStreak.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "7-Day Streak"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "7일 연속"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.weekStreak.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Pickle every day for 7 days"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "7일 동안 매일 맡기기"
-          }
-        }
-      }
-    },
     "hub.stats.badge.nightOwl.name": {
       "localizations": {
         "en": {
@@ -32746,45 +32490,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 Pickles after midnight"
+            "value": "%lld Pickles after midnight"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자정 이후 Pickle 10개"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.millionTokens.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Million Token Club"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "백만 토큰 클럽"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.millionTokens.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1M tokens in total"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "누적 100만 토큰"
+            "value": "자정 이후 Pickle %lld개"
           }
         }
       }
@@ -32810,13 +32522,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 Pickles in one day"
+            "value": "%lld Pickles in one day"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "하루에 Pickle 10개"
+            "value": "하루에 Pickle %lld개"
           }
         }
       }
@@ -32842,13 +32554,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "25 Pickles with no follow-ups"
+            "value": "%lld Pickles finished without a follow-up"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "후속 지시 없는 Pickle 25개"
+            "value": "후속 지시 없이 끝난 Pickle %lld개"
           }
         }
       }
@@ -32874,45 +32586,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Work in 5 projects"
+            "value": "Work in %lld projects"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트 5곳에서 작업"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.monthStreak.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30-Day Streak"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30일 연속"
-          }
-        }
-      }
-    },
-    "hub.stats.badge.monthStreak.rule": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Pickle every day for 30 days"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30일 동안 매일 맡기기"
+            "value": "프로젝트 %lld곳에서 작업"
           }
         }
       }
@@ -45938,6 +45618,774 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pickle"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.hello.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi, Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안녕, Picky"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.hello.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk to Picky %lld times"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky에게 말 걸기 %lld번"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.voice.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say It"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "말로 해요"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.voice.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make %lld voice requests"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성으로 요청 %lld번"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.quickInput.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Hands"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠른 손"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.quickInput.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send %lld messages from Quick Input"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠른 입력으로 요청 %lld번"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.dailyPicky.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky Every Day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky와 매일"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.dailyPicky.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk to Picky %lld days in a row"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld일 연속 Picky와 대화"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.screenGuide.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look Here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기 보세요"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.screenGuide.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get %lld on-screen guides"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면에서 가리켜 준 안내 %lld번"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.listen.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read It to Me"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "들려줘"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.listen.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hear %lld replies aloud"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변을 소리로 듣기 %lld번"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.tasks.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave It to Me"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡겨 둘게"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.tasks.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Tasks finished by Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 끝낸 작업 %lld개"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.manager.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Great Manager"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일 잘하는 매니저"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.manager.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Pickles Picky sent work to"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 일을 맡긴 Pickle %lld개"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.alarms.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ding Dong"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "딩동"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.alarms.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld alarms rung"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "울린 알람 %lld개"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.reviewer.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Careful Reviewer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꼼꼼한 리뷰어"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.reviewer.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send %lld comments from the review window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 창에서 보낸 코멘트 %lld개"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.remote.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anywhere"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어디서든"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.remote.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send %lld requests from your phone"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰에서 보낸 요청 %lld번"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.showScreen.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a Look"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이것 좀 봐 줘"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.showScreen.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send %lld requests with screen context"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면과 함께 보낸 요청 %lld번"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.pickleJar.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Jar of Pickles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 한 병"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.pickleJar.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total Pickles: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "누적 Pickle %lld개"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.streak.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streak"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연속 출석"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.streak.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Pickles %lld days in a row"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld일 연속 맡기기"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.activeDays.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Hundred Days"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백일의 약속"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.activeDays.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Pickles on %lld different days"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서로 다른 %lld일에 맡기기"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.tokens.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token Club"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "토큰 클럽"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.tokens.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tokens in total"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "누적 %@ 토큰"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.tier.bronze": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bronze"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.tier.silver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silver"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "은"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.tier.gold": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gold"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "금"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.nameWithTier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.toNext": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To %1$@: %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@까지 %2$@"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.topTier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.today": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오늘"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 메달"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 %@"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.noMedal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No medal yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 메달 없음"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.a11y.medal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ medal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 메달"
+          }
+        }
+      }
+    },
+    "hub.stats.badge.showTiers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show medal requirements"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단계별 조건 보기"
+          }
+        }
+      }
+    },
+    "hub.stats.badges.medalCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld of %1$lld medals"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메달 %1$lld개 중 %2$lld개"
+          }
+        }
+      }
+    },
+    "hub.stats.badges.tierCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$lld"
+          }
+        }
+      }
+    },
+    "hub.stats.badges.recentMedal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New medal: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 메달을 받았어요 · %@"
+          }
+        }
+      }
+    },
+    "hub.stats.badges.pickyNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most Picky badges count activity from this update on."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 배지는 대부분 이번 업데이트 이후 활동부터 세요."
           }
         }
       }

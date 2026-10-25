@@ -26,9 +26,11 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
     }
 
     private let host: () -> Host?
+    private let activityLedger: PickyHubActivityLedger
 
-    init(host: @escaping () -> Host?) {
+    init(host: @escaping () -> Host?, activityLedger: PickyHubActivityLedger = .shared) {
         self.host = host
+        self.activityLedger = activityLedger
     }
 
     /// Binds to the live companion. Two deliberate choices here:
@@ -71,6 +73,8 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
         let context = Self.remoteContext(transcript: transcript)
         host.noteSubmission(context)
         try await host.submit(PickyAgentSubmission(transcript: transcript, context: context))
+        // The main-agent message itself is counted where every submission passes, in the client router.
+        activityLedger.record(.remoteRequest)
     }
 
     func abortMainFromRemote() async throws {

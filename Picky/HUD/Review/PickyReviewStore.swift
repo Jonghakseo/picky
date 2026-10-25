@@ -195,6 +195,8 @@ final class PickyReviewStore: ObservableObject {
     let syntax = PickyReviewSyntaxService()
     /// ⌘F. Its own object so typing a query redraws only the find bar and the lines.
     let find = PickyReviewFindModel()
+    /// Counts delivered comments for the Picky badges.
+    var activityLedger: PickyHubActivityLedger = .shared
     @Published private(set) var title: String
     // What Find searches follows the viewer, the layout, and the loaded content.
     @Published private(set) var mode: PickyReviewMode = .changes { didSet { if mode != oldValue { find.sourceChanged() } } }
@@ -1361,6 +1363,7 @@ final class PickyReviewStore: ObservableObject {
         sendState = .sending
         do {
             try await context.send(message)
+            activityLedger.record(.reviewComment, count: outgoing.count)
             let delivered = Dictionary(outgoing.map { ($0.id, $0.text) }, uniquingKeysWith: { first, _ in first })
             for index in comments.indices where delivered[comments[index].id] == comments[index].text {
                 comments[index].isSent = true

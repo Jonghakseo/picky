@@ -64,6 +64,7 @@ final class PickyAlarmStore: ObservableObject {
         }
         for alarm in ringing where !announcedIDs.contains(alarm.id) {
             announcedIDs.insert(alarm.id)
+            PickyHubActivityLedger.shared.record(.alarmRang, id: alarm.id)
             onRing?(alarm, false)
             startReminders(for: alarm.id)
         }

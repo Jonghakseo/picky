@@ -133,6 +133,8 @@ struct PickyInteractionReducing {
             applyTextSubmissionFailed(message: message, inputID: inputID)
         case .pickleInputSubmitted:
             applyPickleInputSubmitted()
+        case .guideStepCompleted:
+            withdrawReplyForNewInput(reason: "Guide step completed")
         case .voiceContextCaptured(let inputID, let transcript, let context, let targetSessionID):
             applyVoiceContextCaptured(inputID: inputID, transcript: transcript, context: context, targetSessionID: targetSessionID)
         case .externalContextCaptured(let inputID, let text, let context):
@@ -353,17 +355,23 @@ struct PickyInteractionReducing {
     /// What must end is the reply still being read aloud: without this its
     /// queued sentences keep playing one by one over the new instruction.
     private mutating func applyPickleInputSubmitted() {
+        withdrawReplyForNewInput(reason: "Pickle input submitted")
+    }
+
+    /// Ends the reply on screen because the user has moved on: drawings, progressive bubble
+    /// text, queued sentences, and any speech still playing.
+    private mutating func withdrawReplyForNewInput(reason: String) {
         clearAgentAnnotationsForUserInput()
         state.queuedSpeechReplies.removeAll()
         state.streamedNarrationContextIDs.removeAll()
         guard case .speaking(_, let speechID, _, _, _, _) = state.output else {
-            record(.accepted, "Pickle input submitted; no spoken reply to interrupt")
+            record(.accepted, "\(reason); no spoken reply to interrupt")
             return
         }
         state.output = .idle
         state = state.removingOverlayReason(.speakingResponse)
         effects.append(.stopSpeech(reason: .userInterrupted, speechID: speechID))
-        record(.stateChanged, "Pickle input interrupted spoken reply")
+        record(.stateChanged, "\(reason); interrupted spoken reply")
     }
 
     private mutating func applyTextContextCaptured(inputID: UUID, context: PickyContextPacket) {

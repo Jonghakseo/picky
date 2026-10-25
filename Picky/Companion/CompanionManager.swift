@@ -945,7 +945,7 @@ final class CompanionManager: ObservableObject {
             isFinalizingTranscript: isFinalizing,
             hasPendingAgentResponse: pendingAgentResponseStartedAt != nil,
             isCoordinatorSpeaking: interactionCoordinator.projection.isSpeaking,
-            isWaitingForCursorResponse: isWaitingForCursorResponse
+            isWaitingForCursorResponse: isWaitingForCursorResponse, isShowingProgressiveResponse: isProgressiveResponseVisible
         ))
         voicePromptBubbleState = machineProjection.promptBubbleState
     }

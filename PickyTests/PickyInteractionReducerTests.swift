@@ -1013,9 +1013,13 @@ struct PickyInteractionReducerTests {
 
         let withdrawn = reduce(state, .guideStepCompleted, id: UUID())
 
+        // The cursor bubble shows while the reply speaks or while progressive text (visual narration,
+        // streaming) is live. `latestDisplayText` itself keeps the last answer for the conversation.
         #expect(withdrawn.state.output == .idle)
         #expect(withdrawn.effects.contains(.stopSpeech(reason: .userInterrupted, speechID: speechID)))
-        #expect(PickyInteractionProjection(state: withdrawn.state).latestDisplayText == nil)
+        #expect(withdrawn.state.activeVisualNarrationIdentity == nil)
+        #expect(withdrawn.state.streamedResponseText == nil)
+        #expect(PickyInteractionProjection(state: withdrawn.state).isSpeaking == false)
     }
 
     // MARK: - PTT/voice + CLI race scenarios (Q1: voice priority)

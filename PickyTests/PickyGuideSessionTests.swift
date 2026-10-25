@@ -98,7 +98,7 @@ struct PickyGuideSessionTests {
     // MARK: Click targets
 
     private func clickTarget(label: String? = "보내기", rect: CGRect? = nil) -> PickyGuideTarget {
-        PickyGuideTarget(annotationID: "a1", kind: .click, rect: rect ?? self.rect, label: label, step: "1/3")
+        PickyGuideTarget(annotationID: "a1", kind: .click, rect: rect ?? self.rect, label: label)
     }
 
     private func hoverTarget() -> PickyGuideTarget {
@@ -191,7 +191,7 @@ struct PickyGuideSessionTests {
         #expect(machine.watchedTarget == nil)
 
         // The model's next ring replaces it.
-        let next = PickyGuideTarget(annotationID: "a2", kind: .click, rect: rect.offsetBy(dx: 0, dy: -50), label: "확인", step: "2/3")
+        let next = PickyGuideTarget(annotationID: "a2", kind: .click, rect: rect.offsetBy(dx: 0, dy: -50), label: "확인")
         #expect(machine.apply(.visibleTargetsChanged([next], goal: nil), now: t0 + 5) == .none)
         #expect(machine.watchedTarget == next)
         #expect(machine.nextWakeup == t0 + 65)
@@ -263,7 +263,7 @@ struct PickyGuideSessionTests {
     // MARK: Steps with nothing to click, and the pill's Done and Stop
 
     private func scrollStep(id: String = "s1") -> PickyGuideTarget {
-        PickyGuideTarget(annotationID: id, kind: .step, label: "아래로 스크롤", step: "2/3")
+        PickyGuideTarget(annotationID: id, kind: .step, label: "아래로 스크롤")
     }
 
     @Test func aStepAnnotationHasNoRingButStillStartsAGuide() throws {

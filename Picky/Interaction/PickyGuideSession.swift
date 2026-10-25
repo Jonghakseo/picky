@@ -36,14 +36,12 @@ struct PickyGuideTarget: Equatable {
     let kind: PickyGuideTargetKind
     let rect: CGRect?
     let label: String?
-    let step: String?
 
-    init(annotationID: String, kind: PickyGuideTargetKind, rect: CGRect? = nil, label: String? = nil, step: String? = nil) {
+    init(annotationID: String, kind: PickyGuideTargetKind, rect: CGRect? = nil, label: String? = nil) {
         self.annotationID = annotationID
         self.kind = kind
         self.rect = rect
         self.label = label
-        self.step = step
     }
 
     init?(annotation: PickyAgentAnnotation) {
@@ -60,8 +58,7 @@ struct PickyGuideTarget: Equatable {
             annotationID: annotation.id,
             kind: kind,
             rect: kind == .step ? nil : annotation.rect,
-            label: annotation.label,
-            step: annotation.step
+            label: annotation.label
         )
     }
 

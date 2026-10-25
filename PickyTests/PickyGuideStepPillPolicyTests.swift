@@ -21,40 +21,43 @@ struct PickyGuideStepPillPolicyTests {
     }
 
     @Test func everyStepThatWaitsForTheUserShowsThePill() {
-        let click = machine(waitingOn: PickyGuideTarget(annotationID: "a", kind: .click, rect: rect, step: "2/3"))
+        let click = machine(waitingOn: PickyGuideTarget(annotationID: "a", kind: .click, rect: rect))
         let hover = machine(waitingOn: PickyGuideTarget(annotationID: "h", kind: .hover, rect: rect))
-        let step = machine(waitingOn: PickyGuideTarget(annotationID: "s", kind: .step, step: "2/3"))
+        let step = machine(waitingOn: PickyGuideTarget(annotationID: "s", kind: .step))
 
-        #expect(PickyGuidePillPresentation(machine: click) == PickyGuidePillPresentation(phase: .waiting, step: "2/3"))
-        #expect(PickyGuidePillPresentation(machine: hover) == PickyGuidePillPresentation(phase: .waiting))
+        #expect(PickyGuidePillPresentation(machine: click) == PickyGuidePillPresentation(phase: .waiting, stepNumber: 1))
+        #expect(PickyGuidePillPresentation(machine: hover) == PickyGuidePillPresentation(phase: .waiting, stepNumber: 1))
         // Only a step with nothing to click stresses Done and explains it.
         let stepPill = PickyGuidePillPresentation(machine: step)
-        #expect(stepPill == PickyGuidePillPresentation(phase: .emphasized, step: "2/3"))
+        #expect(stepPill == PickyGuidePillPresentation(phase: .emphasized, stepNumber: 1))
         #expect(stepPill?.showsHint == true)
         #expect(PickyGuidePillPresentation(machine: click)?.showsHint == false)
     }
 
     @Test func afterDoneThePillChecksTheScreenUntilTheNextStepArrives() {
-        var guide = machine(waitingOn: PickyGuideTarget(annotationID: "s", kind: .step, step: "2/3"))
+        var guide = machine(waitingOn: PickyGuideTarget(annotationID: "s", kind: .step))
         _ = guide.apply(.userConfirmedDone, now: t0 + 1)
 
+        // Still the step just finished while Picky looks at the screen.
         let checking = PickyGuidePillPresentation(machine: guide)
-        #expect(checking == PickyGuidePillPresentation(phase: .checking, step: "2/3"))
+        #expect(checking == PickyGuidePillPresentation(phase: .checking, stepNumber: 1))
         #expect(checking?.showsButtons == false)
 
         _ = guide.apply(.visibleTargetsChanged([], goal: nil), now: t0 + 2)
-        _ = guide.apply(.visibleTargetsChanged([PickyGuideTarget(annotationID: "n", kind: .click, rect: rect, step: "3/3")], goal: nil), now: t0 + 3)
-        #expect(PickyGuidePillPresentation(machine: guide) == PickyGuidePillPresentation(phase: .waiting, step: "3/3"))
+        _ = guide.apply(.visibleTargetsChanged([PickyGuideTarget(annotationID: "n", kind: .click, rect: rect)], goal: nil), now: t0 + 3)
+        #expect(PickyGuidePillPresentation(machine: guide) == PickyGuidePillPresentation(phase: .waiting, stepNumber: 2))
 
         _ = guide.apply(.userStopped, now: t0 + 4)
         #expect(PickyGuidePillPresentation(machine: guide) == nil)
     }
 
-    @Test func progressFeedsTheVoiceOverLabelOnlyWhenWellFormed() {
-        #expect(PickyGuidePillPresentation(phase: .waiting, step: "2/3").stepNumbers?.current == 2)
-        #expect(PickyGuidePillPresentation(phase: .waiting, step: "2/3").stepNumbers?.total == 3)
-        #expect(PickyGuidePillPresentation(phase: .waiting, step: nil).stepNumbers == nil)
-        #expect(PickyGuidePillPresentation(phase: .waiting, step: "soon").stepNumbers == nil)
+    @Test func theStepNumberIsPickysCountNotTheNumberAModelWrote() throws {
+        // An older conversation may still have the model write step="5/9"; the tag keeps working, the number is ignored.
+        let display = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        let tagged = PickyAgentAnnotation(id: "t", shape: .target, displayFrame: display, rect: rect, label: "Send", step: "5/9")
+        let target = try #require(PickyGuideTarget(annotation: tagged))
+        let guide = machine(waitingOn: target)
+        #expect(PickyGuidePillPresentation(machine: guide)?.stepNumber == 1)
     }
 
     // MARK: Placement

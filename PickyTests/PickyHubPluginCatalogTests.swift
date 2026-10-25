@@ -355,6 +355,22 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.filtered.count == 3)
     }
 
+    @Test func eachBundledSkillKeepsItsOwnTitleCommandAndSearch() throws {
+        let fixture = try BundledCatalogFixture(plugins: [], bundledSkills: ["picky-cli", "picky-device"])
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let cli = try #require(catalog.item(id: "picky-cli"))
+        let device = try #require(catalog.item(id: "picky-device"))
+        #expect(cli.title == L10n.t("status.extensions.pickyCLI.title"))
+        #expect(device.title == L10n.t("status.extensions.pickyDevice.title"))
+        #expect(device.title != cli.title, "Two bundled skills must not both read as the Picky CLI skill")
+        #expect(device.metadata.provider == "Picky")
+        catalog.query = "/skill:picky-device"
+        #expect(catalog.filtered.map(\.id) == ["picky-device"])
+        catalog.query = "/skill:picky-cli"
+        #expect(catalog.filtered.map(\.id) == ["picky-cli"])
+    }
+
     @Test func tabsSplitExtensionsAndSkillsIncludingBundledEntries() throws {
         let fixture = try BundledCatalogFixture(plugins: [.diffReview, .webAccess, .excalidraw])
         defer { fixture.cleanUp() }
@@ -822,10 +838,10 @@ private struct BundledCatalogFixture {
     let bundled: PickyExtensionsSectionViewModel
     let catalog: PickyHubPluginCatalogViewModel
 
-    init(plugins: [PickyCuratedPlugin] = [.diffReview]) throws {
+    init(plugins: [PickyCuratedPlugin] = [.diffReview], bundledSkills: [String] = ["picky-cli"]) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-catalog-\(UUID().uuidString)")
         let resources = root.appendingPathComponent("Resources")
-        for path in ["pi-extensions/picky-handoff/index.ts", "pi-skills/picky-cli/SKILL.md"] {
+        for path in ["pi-extensions/picky-handoff/index.ts"] + bundledSkills.map({ "pi-skills/\($0)/SKILL.md" }) {
             let file = resources.appendingPathComponent(path)
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true

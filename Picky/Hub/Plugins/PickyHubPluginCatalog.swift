@@ -50,6 +50,7 @@ struct PickyHubPluginMetadata: Equatable {
             category: .taskManagement, provider: "Picky", systemImage: "arrow.up.forward.app", useCaseKeys: []
         ),
         "picky-cli": .init(category: .taskManagement, provider: "Picky", systemImage: "terminal", useCaseKeys: []),
+        "picky-device": .init(category: .taskManagement, provider: "Picky", systemImage: "cursorarrow.click", useCaseKeys: []),
         "diff-review": .init(category: .development, provider: "@ryan_nookpi", systemImage: "arrow.left.arrow.right.square", useCaseKeys: ["hub.plugins.useCase.diffReview.1", "hub.plugins.useCase.diffReview.2"]),
         "ask-user-question": .init(category: .taskManagement, provider: "@ryan_nookpi", systemImage: "questionmark.bubble", useCaseKeys: ["hub.plugins.useCase.askUserQuestion.1", "hub.plugins.useCase.askUserQuestion.2"]),
         "generative-ui": .init(category: .content, provider: "@ryan_nookpi", systemImage: "rectangle.3.group", useCaseKeys: ["hub.plugins.useCase.generativeUI.1", "hub.plugins.useCase.generativeUI.2"]),
@@ -360,11 +361,11 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     private var bundledItems: [PickyHubPluginItem] {
         (bundled?.rows ?? []).filter { $0.status != .bundleMissing }.map { row in
-            let key = row.kind == .extension ? "pickyHandoff" : "pickyCLI"
+            let copy = Self.bundledCopy(kind: row.kind, name: row.name)
             let plugin = PickyCuratedPlugin(
-                id: row.name, titleKey: "status.extensions.\(key).title",
-                descriptionKey: "status.extensions.\(key).description",
-                commandName: row.kind == .extension ? "/handoff-to-picky" : "/skill:picky-cli",
+                id: row.name, titleKey: "status.extensions.\(copy.key).title",
+                descriptionKey: "status.extensions.\(copy.key).description",
+                commandName: copy.command,
                 source: "bundled:\(row.id)",
                 resourceKind: row.kind == .extension ? .extension : .skill
             )
@@ -376,6 +377,15 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 successMessage: successesByPluginID[row.name], progressMessage: nil,
                 hasUpdate: row.status == .outdated, isBusy: row.isBusy, bundledStatus: row.status
             )
+        }
+    }
+
+    /// The wording key and command of each plugin Picky bundles, by folder name, so two bundled skills never share a title.
+    private static func bundledCopy(kind: PickyBundledPluginKind, name: String) -> (key: String, command: String) {
+        switch (kind, name) {
+        case (.extension, _): ("pickyHandoff", "/handoff-to-picky")
+        case (.skill, "picky-device"): ("pickyDevice", "/skill:picky-device")
+        default: ("pickyCLI", "/skill:\(name)")
         }
     }
 

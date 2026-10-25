@@ -657,6 +657,9 @@ final class PickyAnnotationSceneMonitor {
                 }
             case .path:
                 geometry = annotation.pathCommands.flatMap(PickyAnnotationPathGeometry.bounds)
+            case .step:
+                // No region to watch: scrolling or typing changes the screen on purpose.
+                geometry = nil
             }
             guard var geometry else { return }
             geometry = geometry.insetBy(dx: -16, dy: -16)

@@ -363,6 +363,55 @@ describe("AnnotationDslParser", () => {
     expect(parser.feed("[TARGET: x=5 y=6 w=7 h=8]").completedTags).toHaveLength(1);
   });
 
+  it("parses STEP with only a label and step, no ring geometry", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed('[STEP: label="Scroll down" step="2/3"] 아래로 스크롤해 주세요.');
+
+    expect(result.droppedTags).toEqual([]);
+    expect(result.completedTags).toEqual([
+      { kind: "annotation", annotation: { id: "dsl-1", shape: "step", label: "Scroll down", step: "2/3" } },
+    ]);
+    expect(result.streamItems[0]).toEqual({ kind: "visualBoundary", verb: "STEP" });
+    expect(parser.feed("[step:]").completedTags).toEqual([]);
+    const bare = new AnnotationDslParser().feed("[STEP:] 기다려 주세요.");
+    expect(bare.completedTags).toEqual([{ kind: "annotation", annotation: { id: "dsl-1", shape: "step" } }]);
+  });
+
+  it("ignores a malformed STEP step string but still shows the step", () => {
+    const result = new AnnotationDslParser().feed('[STEP: label="Type it" step="next"]');
+
+    expect(result.completedTags).toEqual([{ kind: "annotation", annotation: { id: "dsl-1", shape: "step", label: "Type it" } }]);
+    expect(result.healedTags).toEqual(["STEP: invalid step ignored"]);
+  });
+
+  it("rejects STEP tags that carry coordinates, text, or spotlight", () => {
+    for (const args of ["x=1 y=2 w=3 h=4", "x1=1", 'text="note"', 'replaceText="note"', "spotlight=true", 'd="M 1 1 L 2 2"']) {
+      const result = new AnnotationDslParser().feed(`[STEP: label="Scroll" ${args}]`);
+      expect(result.completedTags).toEqual([]);
+      expect(result.droppedTags).toHaveLength(1);
+      expect(result.droppedTags[0]).toContain("STEP does not support");
+    }
+  });
+
+  it("allows one guide tag per reply across TARGET, HOVER, and STEP, first one wins", () => {
+    const parser = new AnnotationDslParser();
+    const result = parser.feed('[STEP: label="Scroll"] 먼저. [TARGET: x=5 y=6 w=7 h=8] [HOVER: x=1 y=2 w=3 h=4]');
+    expect(result.completedTags).toHaveLength(1);
+    expect(result.completedTags[0]).toMatchObject({ annotation: { shape: "step" } });
+    expect(result.droppedTags).toHaveLength(2);
+
+    const second = new AnnotationDslParser().feed('[TARGET: x=5 y=6 w=7 h=8] [STEP: label="Scroll"]');
+    expect(second.completedTags).toHaveLength(1);
+    expect(second.droppedTags).toEqual(["extra STEP tag: only one TARGET, HOVER, or STEP per reply"]);
+  });
+
+  it("holds a partial STEP opener until the tag completes", () => {
+    const parser = new AnnotationDslParser();
+    expect(parser.feed("먼저 [ST").cleanText).toBe("먼저 ");
+    const result = parser.feed('EP: label="Scroll"] 스크롤해요.');
+    expect(result.completedTags).toHaveLength(1);
+  });
+
   it("does not let a malformed TARGET use up the reply's single guide slot", () => {
     const parser = new AnnotationDslParser();
     const result = parser.feed("[TARGET: x=1 y=2] [TARGET: x=5 y=6 w=7 h=8]");

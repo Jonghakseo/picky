@@ -27,8 +27,9 @@ struct PickyInteractionProjection: Equatable {
         self.agentAnnotations = state.annotationScenePhase.presentsAnnotations
             ? state.agentAnnotations
             : []
+        // A guide step with nothing to point at draws nothing to dismiss; the guide pill has its own Stop.
         self.showsAgentAnnotationDismissControl = state.agentAnnotationsDismissible
-            && !self.agentAnnotations.isEmpty
+            && self.agentAnnotations.contains(where: \.drawsOnScreen)
         if state.activeVisualNarrationSentenceCount > 0,
            let identity = state.activeVisualNarrationIdentity,
            let visual = state.visualNarrationSegments[identity.segmentId]?.visual,

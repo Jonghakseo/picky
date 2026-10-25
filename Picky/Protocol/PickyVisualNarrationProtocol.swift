@@ -15,10 +15,12 @@ enum PickyAnnotationOverlayShape: String, Codable, Equatable {
     case rect, line, path
     /// Guide-mode shapes (docs/device-control-design.md 4.9): a ring around the one thing the
     /// user should click (`target`) or hover (`hover`). They share RECT's x/y/w/h pixels.
-    case target, hover
+    /// `step` is a guide step with no spot to point at (scroll, type, switch apps): it carries no
+    /// geometry, draws no ring, and only the Done pill completes it.
+    case target, hover, step
 
-    /// True for the two guide-mode shapes.
-    var isGuide: Bool { self == .target || self == .hover }
+    /// True for the guide-mode shapes.
+    var isGuide: Bool { self == .target || self == .hover || self == .step }
 }
 
 enum PickyAnnotationPathCommandType: String, Codable, Equatable {
@@ -70,7 +72,7 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
     let commands: [PickyAnnotationPathCommand]?
     let spotlight: Bool?
     let label: String?
-    /// Guide-mode progress such as "2/3". Only `.target` and `.hover` carry it.
+    /// Guide-mode progress such as "2/3". Only the guide shapes carry it.
     let step: String?
     /// Optional callout body for `.rect` annotations.
     let text: String?

@@ -29,7 +29,12 @@ final class PickyGuideModeCoordinator {
     static let answeredWithoutTargetGrace: TimeInterval = 2
 
     let session = PickyGuideSessionController()
-    weak var manager: CompanionManager?
+    /// The pill with Done and Stop guide, shown while a guide runs. Owned here so CompanionManager only
+    /// forwards signals.
+    private let pill = PickyGuideStepPillPanelManager()
+    weak var manager: CompanionManager? {
+        didSet { wireCancelPillPlacement() }
+    }
 
     private var latestTranscript: String?
     private var followUpContextID: String?
@@ -42,6 +47,10 @@ final class PickyGuideModeCoordinator {
         session.goalProvider = { [weak self] in self?.latestTranscript }
         session.onStepCompleted = { [weak self] completion in self?.stepCompleted(completion) }
         session.onEnded = { [weak self] reason in self?.ended(reason) }
+        session.onPhaseChanged = { [weak self] in self?.refreshPill() }
+        session.ignoresClickIn = { [weak self] window in self?.pill.owns(window) ?? false }
+        pill.onDone = { [weak self] in self?.session.userConfirmedDone() }
+        pill.onStop = { [weak self] in self?.userStopped() }
     }
 
     /// The user request behind the newest main turn; a guide that starts now serves it. A turn the app
@@ -68,6 +77,26 @@ final class PickyGuideModeCoordinator {
 
     func mainTurnCancelled() {
         session.mainTurnCancelled()
+    }
+
+    /// Stop guide. While the model is still choosing the next step its turn is stopped too, so a late
+    /// reply cannot start a new guide the user just ended.
+    private func userStopped() {
+        let isWaitingForModel = session.machine.watchedTarget == nil && session.machine.isActive
+        session.userStopped()
+        guard isWaitingForModel, let manager else { return }
+        Task { @MainActor in _ = await manager.cancelMainTurn(source: .stopButton) }
+    }
+
+    private func refreshPill() {
+        pill.update(PickyGuidePillPresentation(machine: session.machine))
+    }
+
+    /// The pill takes the cancel pill's spot, so it steps below it while that pill is shown.
+    private func wireCancelPillPlacement() {
+        guard let cancelPill = manager?.mainCancelPillPanelManager else { return }
+        pill.cancelPillContentFrame = { [weak cancelPill] in cancelPill?.visibleContentScreenFrame }
+        cancelPill.onPresentationChanged = { [weak self] in self?.pill.repositionIfVisible() }
     }
 
     /// The model finished a turn. If it was our follow-up and brought no new ring, the goal is done.

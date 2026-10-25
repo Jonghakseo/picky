@@ -92,6 +92,25 @@ enum PickyAnnotationOverlayResolver {
         }
         let step = try guideStep(annotation)
         switch annotation.shape {
+        case .step:
+            // A step has no spot to point at. Like the TS schema, refuse any geometry or decoration.
+            let fields: [(String, Bool)] = [
+                ("x", annotation.x != nil), ("y", annotation.y != nil), ("w", annotation.w != nil), ("h", annotation.h != nil),
+                ("x1", annotation.x1 != nil), ("y1", annotation.y1 != nil), ("x2", annotation.x2 != nil), ("y2", annotation.y2 != nil),
+                ("commands", annotation.commands != nil), ("spotlight", annotation.spotlight != nil),
+                ("text", annotation.text != nil), ("replaceText", annotation.replaceText != nil),
+            ]
+            if let present = fields.first(where: { $0.1 }) {
+                throw PickyAnnotationOverlayResolveError.invalidGeometry(annotationID: annotation.id, field: present.0)
+            }
+            return PickyAgentAnnotation(
+                id: annotation.id,
+                shape: annotation.shape,
+                displayFrame: displayFrame,
+                label: normalizedLabel(annotation.label),
+                step: step,
+                visualStyle: visualStyle
+            )
         case .target, .hover:
             // Same screenshot-pixel box as RECT. The TS schema allows neither spotlight nor
             // path commands on a guide shape, so this decoder refuses them too.

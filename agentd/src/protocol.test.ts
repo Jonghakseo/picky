@@ -389,6 +389,27 @@ describe("protocol contract fixtures", () => {
     }
   });
 
+  it("accepts a guide step without geometry and refuses geometry or decoration on it", () => {
+    const step = { id: "guide-step-1", shape: "step", label: "Scroll down", step: "2/3" };
+    const parsed = EventEnvelopeSchema.parse(annotationOverlayEvent(step));
+    if (parsed.type !== "annotationOverlayRequested") throw new Error("Expected annotation overlay request");
+    expect(parsed.request.annotations[0]).toMatchObject({ shape: "step", step: "2/3", label: "Scroll down" });
+    expect(() => EventEnvelopeSchema.parse(annotationOverlayEvent({ id: "bare-step", shape: "step" }))).not.toThrow();
+
+    for (const invalid of [
+      { ...step, x: 1 },
+      { ...step, x: 1, y: 2, w: 3, h: 4 },
+      { ...step, x1: 1 },
+      { ...step, spotlight: true },
+      { ...step, text: "note" },
+      { ...step, replaceText: "note" },
+      { ...step, commands: [{ type: "move", x: 1, y: 1 }, { type: "line", x: 2, y: 2 }] },
+      { ...step, step: "second" },
+    ]) {
+      expect(() => EventEnvelopeSchema.parse(annotationOverlayEvent(invalid))).toThrow();
+    }
+  });
+
   it("requires exactly one prepared visual variant", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "main-visual-narration-segment-prepared.event.json"), "utf8"));
 

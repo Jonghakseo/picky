@@ -3,7 +3,8 @@
 //  Picky
 //
 //  Guide mode (docs/device-control-design.md 4.9 and 8.1): Picky rings one spot and
-//  the user clicks or hovers it themselves. This file holds the pure decision logic
+//  the user clicks or hovers it themselves, or, for a step with nothing to click, presses
+//  Done on the guide pill. This file holds the pure decision logic
 //  (`PickyGuideSessionMachine`) and the follow-up text; `PickyGuideSessionController`
 //  adds the AppKit event sources. Nothing here operates the user's Mac.
 //
@@ -16,17 +17,28 @@ enum PickyGuideTargetKind: Equatable {
     case click
     /// Resting the pointer inside the rectangle completes the step.
     case hover
+    /// No spot to point at (scroll, type, switch apps): only the pill's Done completes the step.
+    case step
+}
+
+/// How a step was completed.
+enum PickyGuideCompletionSource: Equatable {
+    /// The user clicked or rested the pointer where the ring asked.
+    case acted
+    /// The user pressed Done on the guide pill.
+    case confirmed
 }
 
 /// The one spot a reply asks the user to act on, in global AppKit screen points.
+/// A `.step` target has no spot, so `rect` is nil.
 struct PickyGuideTarget: Equatable {
     let annotationID: String
     let kind: PickyGuideTargetKind
-    let rect: CGRect
+    let rect: CGRect?
     let label: String?
     let step: String?
 
-    init(annotationID: String, kind: PickyGuideTargetKind, rect: CGRect, label: String? = nil, step: String? = nil) {
+    init(annotationID: String, kind: PickyGuideTargetKind, rect: CGRect? = nil, label: String? = nil, step: String? = nil) {
         self.annotationID = annotationID
         self.kind = kind
         self.rect = rect
@@ -35,11 +47,19 @@ struct PickyGuideTarget: Equatable {
     }
 
     init?(annotation: PickyAgentAnnotation) {
-        guard annotation.shape.isGuide, let rect = annotation.rect else { return nil }
+        guard annotation.shape.isGuide else { return nil }
+        let kind: PickyGuideTargetKind
+        switch annotation.shape {
+        case .hover: kind = .hover
+        case .step: kind = .step
+        default: kind = .click
+        }
+        // Ring shapes need their rectangle; a step has none.
+        if kind != .step, annotation.rect == nil { return nil }
         self.init(
             annotationID: annotation.id,
-            kind: annotation.shape == .hover ? .hover : .click,
-            rect: rect,
+            kind: kind,
+            rect: kind == .step ? nil : annotation.rect,
             label: annotation.label,
             step: annotation.step
         )
@@ -61,6 +81,7 @@ struct PickyGuideStepCompletion: Equatable {
     let goal: String?
     /// Labels of every finished step, in order, including this one.
     let completedLabels: [String]
+    var source: PickyGuideCompletionSource = .acted
 }
 
 enum PickyGuideEndReason: Equatable {
@@ -68,6 +89,8 @@ enum PickyGuideEndReason: Equatable {
     case timedOut
     case stepLimit
     case cancelled
+    /// The user pressed Stop on the guide pill.
+    case userStopped
     /// The drawing was dismissed, replaced, or lost its scene while the user had a step to do.
     case sceneCleared
     /// The model answered the follow-up without a new tag, so the goal is done.
@@ -82,6 +105,8 @@ enum PickyGuideSessionPolicy {
     static let clickSlop = PickyGuideTargetGeometry.ringMargin
     static let hoverDwell: TimeInterval = 0.6
     static let inactivityTimeout: TimeInterval = 60
+    /// A step with nothing to click (scrolling, typing, waiting for something) can take a while.
+    static let stepInactivityTimeout: TimeInterval = 180
     static let maximumSteps = 12
 }
 
@@ -92,6 +117,10 @@ enum PickyGuideSessionInput {
     case tick
     case mainCancelled
     case modelAnsweredWithoutTarget
+    /// The user pressed Done on the guide pill: the awaiting step, of any kind, is finished.
+    case userConfirmedDone
+    /// The user pressed Stop on the guide pill.
+    case userStopped
 }
 
 enum PickyGuideSessionOutput: Equatable {
@@ -139,11 +168,12 @@ struct PickyGuideSessionMachine: Equatable {
             return applyVisibleTargets(targets, goal: goal, now: now)
         case .leftMouseDown(let point):
             guard case .awaitingUser(let target) = phase, target.kind == .click else { return .none }
-            let hitArea = target.rect.insetBy(dx: -PickyGuideSessionPolicy.clickSlop, dy: -PickyGuideSessionPolicy.clickSlop)
+            guard let rect = target.rect else { return .none }
+            let hitArea = rect.insetBy(dx: -PickyGuideSessionPolicy.clickSlop, dy: -PickyGuideSessionPolicy.clickSlop)
             return hitArea.contains(point) ? complete(target, now: now) : end(.clickedOutside)
         case .pointerMoved(let point):
-            guard case .awaitingUser(let target) = phase, target.kind == .hover else { return .none }
-            if target.rect.contains(point) {
+            guard case .awaitingUser(let target) = phase, target.kind == .hover, let rect = target.rect else { return .none }
+            if rect.contains(point) {
                 if hoverEnteredAt == nil { hoverEnteredAt = now }
             } else {
                 hoverEnteredAt = nil
@@ -162,6 +192,11 @@ struct PickyGuideSessionMachine: Equatable {
         case .modelAnsweredWithoutTarget:
             guard case .awaitingModel = phase else { return .none }
             return end(.answeredWithoutTarget)
+        case .userConfirmedDone:
+            guard case .awaitingUser(let target) = phase else { return .none }
+            return complete(target, now: now, source: .confirmed)
+        case .userStopped:
+            return isActive ? end(.userStopped) : .none
         }
     }
 
@@ -197,11 +232,18 @@ struct PickyGuideSessionMachine: Equatable {
 
     private mutating func show(_ target: PickyGuideTarget, now: Date) {
         phase = .awaitingUser(target)
-        inactivityDeadline = now.addingTimeInterval(PickyGuideSessionPolicy.inactivityTimeout)
+        let timeout = target.kind == .step
+            ? PickyGuideSessionPolicy.stepInactivityTimeout
+            : PickyGuideSessionPolicy.inactivityTimeout
+        inactivityDeadline = now.addingTimeInterval(timeout)
         hoverEnteredAt = nil
     }
 
-    private mutating func complete(_ target: PickyGuideTarget, now: Date) -> PickyGuideSessionOutput {
+    private mutating func complete(
+        _ target: PickyGuideTarget,
+        now: Date,
+        source: PickyGuideCompletionSource = .acted
+    ) -> PickyGuideSessionOutput {
         completedStepCount += 1
         if let label = target.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
             completedLabels.append(label)
@@ -215,7 +257,8 @@ struct PickyGuideSessionMachine: Equatable {
             kind: target.kind,
             completedLabel: target.label,
             goal: goal,
-            completedLabels: completedLabels
+            completedLabels: completedLabels,
+            source: source
         ))
     }
 
@@ -234,8 +277,14 @@ enum PickyGuideFollowUpComposer {
     }
 
     static func instruction(for completion: PickyGuideStepCompletion) -> String {
-        let verb = completion.kind == .hover ? "pointed at" : "clicked"
-        let done = completion.completedLabel.map { "the user \(verb) \"\($0)\"" } ?? "the user finished the highlighted action"
+        let done: String
+        if completion.source == .confirmed {
+            // Done is the user's word that they did the step; the screenshot below is the proof.
+            done = completion.completedLabel.map { "the user pressed Done for \"\($0)\"" } ?? "the user pressed Done for the step"
+        } else {
+            let verb = completion.kind == .hover ? "pointed at" : "clicked"
+            done = completion.completedLabel.map { "the user \(verb) \"\($0)\"" } ?? "the user finished the highlighted action"
+        }
         let goal = completion.goal.flatMap { $0.isEmpty ? nil : $0 } ?? "(unknown)"
         let steps = completion.completedLabels.isEmpty
             ? "(none labeled)"
@@ -243,7 +292,7 @@ enum PickyGuideFollowUpComposer {
         return "Guided step \(completion.stepNumber) done: \(done). Original goal: \(goal). "
             + "Completed steps: \(steps). "
             + "Treat the attached new screenshot as the only truth. "
-            + "If more is needed, show exactly one next action with one TARGET or HOVER tag; "
+            + "If more is needed, show exactly one next action with one TARGET, HOVER, or STEP tag; "
             + "if the goal is done, reply briefly without a tag."
     }
 }

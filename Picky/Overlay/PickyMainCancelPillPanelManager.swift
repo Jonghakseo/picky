@@ -60,7 +60,8 @@ final class PickyMainCancelPillViewModel: ObservableObject {
 @MainActor
 final class PickyMainCancelPillPanelManager {
     private static let panelSize = CGSize(width: 260, height: 82)
-    private static let topInset: CGFloat = 64
+    /// Distance from the top of the cursor screen to the pill; the guide pill uses the same inset.
+    static let topInset: CGFloat = 64
 
     private let viewModel = PickyMainCancelPillViewModel()
     private var panel: PickyMainCancelPillPanel?
@@ -80,6 +81,22 @@ final class PickyMainCancelPillPanelManager {
     /// restored its visual state, so the panel converges against current
     /// in-flight and key-window state rather than a stale pre-attempt snapshot.
     var onCancellationAttemptResolved: () -> Void = {}
+    /// Called when the pill appears, disappears, or its visible content changes size, so a control that
+    /// shares its spot (the guide pill) can move out of the way.
+    var onPresentationChanged: () -> Void = {}
+    private var visibleContentObservation: AnyCancellable?
+
+    /// The pill's rendered pill and caption in global screen points, or nil while the panel is not shown.
+    var visibleContentScreenFrame: CGRect? {
+        guard let panel, panel.isVisible, !viewModel.visibleContentFrame.isNull else { return nil }
+        let frame = viewModel.visibleContentFrame
+        return CGRect(
+            x: panel.frame.minX + frame.minX,
+            y: panel.frame.maxY - frame.maxY,
+            width: frame.width,
+            height: frame.height
+        )
+    }
 
     deinit {
         escapeResetTask?.cancel()
@@ -126,7 +143,9 @@ final class PickyMainCancelPillPanelManager {
         let generation = dismissGeneration
         guard let panel, panel.isVisible else {
             viewModel.state = .rest
+            let wasShown = panel?.isVisible == true
             panel?.orderOut(nil)
+            if wasShown { onPresentationChanged() }
             return
         }
         // Fade out (keeps the current label — e.g. “Stopped” — visible during
@@ -138,6 +157,7 @@ final class PickyMainCancelPillPanelManager {
                 panel?.orderOut(nil)
                 panel?.alphaValue = 1
                 self.viewModel.state = .rest
+                self.onPresentationChanged()
             }
         }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -165,6 +185,7 @@ final class PickyMainCancelPillPanelManager {
         positionPanelOnCursorScreen()
         panel?.alphaValue = 1
         panel?.orderFrontRegardless()
+        onPresentationChanged()
     }
 
     private func createPanel() {
@@ -206,6 +227,11 @@ final class PickyMainCancelPillPanelManager {
         panel.sharingType = .none
         panel.contentView = host
         self.panel = panel
+        visibleContentObservation = viewModel.$visibleContentFrame
+            .dropFirst()
+            .removeDuplicates()
+            // `@Published` fires before the value lands; read it on the next turn of the main actor.
+            .sink { [weak self] _ in Task { @MainActor [weak self] in self?.onPresentationChanged() } }
     }
 
     private func positionPanelOnCursorScreen() {

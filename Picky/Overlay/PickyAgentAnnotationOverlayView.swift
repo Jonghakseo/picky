@@ -172,8 +172,8 @@ struct PickyAgentAnnotationOverlayView: View {
                     visualStyle: annotation.visualStyle
                 )
             }
-        case .target, .hover:
-            // Drawn by `guideRings`, above the sketched outlines.
+        case .target, .hover, .step:
+            // Drawn by `guideRings`, above the sketched outlines; a `.step` has no ring.
             EmptyView()
         }
     }
@@ -279,7 +279,7 @@ enum PickyAnnotationLabelGeometry {
         let candidates: [CGPoint]
 
         switch annotation.shape {
-        case .target, .hover:
+        case .target, .hover, .step:
             // Guide rings carry no label chip; the sentence in the response bubble names them.
             return nil
         case .rect:
@@ -448,7 +448,7 @@ enum PickyAnnotationSpotlightMaskGeometry {
                     width: abs(localEnd.x - localStart.x) + linePadding * 2,
                     height: abs(localEnd.y - localStart.y) + linePadding * 2
                 ))
-            case .path, .target, .hover:
+            case .path, .target, .hover, .step:
                 return nil
             }
         }

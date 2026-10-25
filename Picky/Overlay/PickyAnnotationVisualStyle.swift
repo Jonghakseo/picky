@@ -251,6 +251,8 @@ enum PickyAnnotationPaletteResolver {
             }
         case .path:
             return pathSamplePoints(annotation.commands ?? [])
+        case .step:
+            return []
         }
     }
 

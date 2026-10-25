@@ -15,15 +15,19 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("PATH does not support `spotlight`");
   });
 
-  it("teaches guide mode: one TARGET or HOVER per reply, one action per sentence, the next step after a fresh screenshot", () => {
+  it("teaches guide mode: one TARGET, HOVER, or STEP per reply, one action per sentence, the next step after a fresh screenshot", () => {
     const contract = buildPickyRuntimeContract(new Set());
 
     expect(contract).toContain("[TARGET: x=<number> y=<number> w=<number> h=<number>");
     expect(contract).toContain("[HOVER: x=<number> y=<number> w=<number> h=<number>");
-    expect(contract).toContain("At most one TARGET or HOVER per reply");
+    expect(contract).toContain("[STEP: label=");
+    expect(contract).toContain("no single spot to click: scroll, type, drag, switch apps, or wait for something");
+    expect(contract).toContain("At most one TARGET, HOVER, or STEP per reply");
+    expect(contract).toContain("press Done");
+    expect(contract).toContain("or Stop to end the guide");
     expect(contract).toContain("names only that one action");
     expect(contract).toContain("fresh screenshot");
-    expect(contract).toContain("no TARGET or HOVER tag");
+    expect(contract).toContain("no TARGET, HOVER, or STEP tag");
   });
 
   it("keeps the CLI and reply-style rules that used to share the bootstrap message", () => {
@@ -92,8 +96,9 @@ describe("buildPickyRuntimeContract", () => {
 
     // A negative rule, not just an omission: an older bootstrap message may still be telling
     // the agent to draw, and only an explicit prohibition can outrank it.
-    expect(contract).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, or `[SCREEN:` tags");
+    expect(contract).toContain("Never emit `[RECT:`, `[LINE:`, `[PATH:`, `[TARGET:`, `[HOVER:`, `[STEP:`, or `[SCREEN:` tags");
     expect(contract).not.toContain("[TARGET: x=<number>");
+    expect(contract).not.toContain("[STEP: label=");
     expect(contract).not.toContain("guide mode");
     expect(contract).not.toContain("[RECT: x=<number>");
     expect(contract).not.toContain("`replaceText` translates in place");

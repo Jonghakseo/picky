@@ -1,7 +1,7 @@
 import { ANNOTATION_STEP_PATTERN, ANNOTATION_TEXT_MAX_LENGTH, type AnnotationInput } from "./annotation-validation.js";
 import { parseAnnotationSvgPath } from "./annotation-svg-path.js";
 
-const KNOWN_VERBS = ["RECT", "LINE", "PATH", "TARGET", "HOVER", "SCREEN"] as const;
+const KNOWN_VERBS = ["RECT", "LINE", "PATH", "TARGET", "HOVER", "STEP", "SCREEN"] as const;
 /**
  * Verbs Picky no longer renders. They stay recognizable so a stale tag from an older
  * transcript is dropped instead of leaking raw DSL into the spoken reply.
@@ -12,6 +12,8 @@ export type AnnotationDslVisualVerb = Exclude<KnownVerb, "SCREEN">;
 
 /** Matches a complete DSL opener; partial openers are handled incrementally below. */
 export const ANNOTATION_DSL_TAG_OPEN_PATTERN = /^\[\s*([A-Za-z]+)\s*:/;
+/** A `STEP` has no spot to point at, so any geometry or decoration means the model meant another verb. */
+const STEP_FORBIDDEN_KEYS = ["x", "y", "w", "h", "x1", "y1", "x2", "y2", "d", "text", "replaceText", "spotlight"] as const;
 const knownVerbSet = new Set<string>(KNOWN_VERBS);
 const retiredVerbSet = new Set<string>(RETIRED_VERBS);
 const HEAL_ORDER = [
@@ -76,7 +78,7 @@ export class AnnotationDslParser {
   private pendingVisualBoundaryVerb?: AnnotationDslVisualVerb;
   private screenId?: string;
   private tagSequence = 0;
-  /** A guide reply carries one `TARGET` or `HOVER`; later ones in the same reply are dropped. */
+  /** A guide reply carries one `TARGET`, `HOVER`, or `STEP`; later ones in the same reply are dropped. */
   private guideTagAccepted = false;
 
   // eslint-disable-next-line complexity -- Incremental opener ownership and tag healing must share one ordered parser loop.
@@ -146,7 +148,7 @@ export class AnnotationDslParser {
         if (opener[0] !== `[${verb}:` || /\s$/.test(body)) heals.add("verb case/whitespace");
         const parsed = this.parseTag(knownVerb, body, heals);
         if (parsed.tag && isGuideVerb(knownVerb) && this.guideTagAccepted) {
-          droppedTags.push(`extra ${verb} tag: only one TARGET or HOVER per reply`);
+          droppedTags.push(`extra ${verb} tag: only one TARGET, HOVER, or STEP per reply`);
         } else if (parsed.tag) {
           if (isGuideVerb(knownVerb)) this.guideTagAccepted = true;
           completedTags.push(parsed.tag);
@@ -263,6 +265,14 @@ export class AnnotationDslParser {
         };
         break;
       }
+      case "STEP": {
+        // A step with no spot to click (scroll, type, switch apps): only the pill is shown.
+        const forbidden = STEP_FORBIDDEN_KEYS.find((key) => key in args);
+        if (forbidden) return { error: `STEP does not support ${forbidden}` };
+        const step = optionalStep(args, heals);
+        annotation = { ...this.annotationBase("step", label), ...(step === undefined ? {} : { step }) };
+        break;
+      }
       case "LINE": {
         const fields = required("x1", "y1", "x2", "y2");
         if (!fields) return { error: "LINE requires x1, y1, x2, and y2" };
@@ -309,6 +319,7 @@ function allowedKeysFor(verb: KnownVerb): ReadonlySet<string> {
     case "PATH": return new Set(["d", "label"]);
     case "TARGET":
     case "HOVER": return new Set(["x", "y", "w", "h", "label", "step"]);
+    case "STEP": return new Set(["label", "step"]);
     case "SCREEN": return new Set(["id"]);
   }
 }
@@ -317,8 +328,8 @@ function isVisualVerb(value: string): value is AnnotationDslVisualVerb {
   return value === "RECT" || value === "LINE" || value === "PATH" || isGuideVerb(value);
 }
 
-function isGuideVerb(value: string): value is "TARGET" | "HOVER" {
-  return value === "TARGET" || value === "HOVER";
+function isGuideVerb(value: string): value is "TARGET" | "HOVER" | "STEP" {
+  return value === "TARGET" || value === "HOVER" || value === "STEP";
 }
 
 function isPartialKnownOpener(value: string): boolean {

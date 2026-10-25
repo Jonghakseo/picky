@@ -8,6 +8,7 @@
 //  engine is reached only through `PickyCuaDriverCalling`.
 //
 
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -84,6 +85,15 @@ final class PickyDeviceControlExecutor {
         var tabID: String
     }
 
+    /// The front app recorded just before an input step was dispatched, when that step's target was not in front.
+    private struct PendingFront {
+        var app: PickyDeviceControlFrontRestorePolicy.App
+        var targetPIDs: Set<Int>
+        var op: PickyDeviceControlOp
+        /// `intervention.hardwareInputCount` at the dispatch.
+        var inputCount: Int
+    }
+
     /// State of one run.
     private final class Run {
         let request: PickyDeviceControlRequest
@@ -106,6 +116,8 @@ final class PickyDeviceControlExecutor {
         var engineGeneration: Int?
         /// The engine restarted under this run: nothing it learned from the old process is valid.
         var engineRestarted = false
+        /// The user's front app that the latest input step may have pulled the target away from.
+        var pendingFront: PendingFront?
 
         init(request: PickyDeviceControlRequest, started: TimeInterval, settings: PickyDeviceControlUserSettings) {
             self.request = request
@@ -130,6 +142,8 @@ final class PickyDeviceControlExecutor {
     private let grants: PickyDeviceControlTaskGrants
     private let mainAgentName: () -> String
     private let now: () -> TimeInterval
+    private let frontApplication: () -> PickyDeviceControlFrontRestorePolicy.App?
+    private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
     private let sleep: (Duration) async throws -> Void
 
     private var receipts = PickyDeviceControlReceiptStore()
@@ -161,6 +175,8 @@ final class PickyDeviceControlExecutor {
         grants: PickyDeviceControlTaskGrants? = nil,
         mainAgentName: @escaping () -> String = { PickyMainAgentNamePolicy.defaultName },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        frontApplication: @escaping () -> PickyDeviceControlFrontRestorePolicy.App? = PickyDeviceControlExecutor.currentFrontApplication,
+        activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlExecutor.activate,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.engine = engine
@@ -175,7 +191,22 @@ final class PickyDeviceControlExecutor {
         self.grants = grants ?? PickyDeviceControlTaskGrants()
         self.mainAgentName = mainAgentName
         self.now = now
+        self.frontApplication = frontApplication
+        self.activateApplication = activateApplication
         self.sleep = sleep
+    }
+
+    nonisolated static func currentFrontApplication() -> PickyDeviceControlFrontRestorePolicy.App? {
+        NSWorkspace.shared.frontmostApplication.map {
+            PickyDeviceControlFrontRestorePolicy.App(pid: Int($0.processIdentifier), bundleID: $0.bundleIdentifier)
+        }
+    }
+
+    /// Brings one app forward without its other windows. Posts no keyboard or mouse event, so the intervention
+    /// watcher cannot take it for the user.
+    nonisolated static func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        _ = NSRunningApplication(processIdentifier: pid_t(app.pid))?.activate(options: [])
     }
 
     /// Stops the active run: the engine call in flight is abandoned (an input already sent may still land,
@@ -232,6 +263,7 @@ final class PickyDeviceControlExecutor {
         var results: [PickyDeviceControlStepResult] = []
         var status = PickyDeviceControlRunResult.Status.completed
         for (index, step) in request.steps.enumerated() {
+            restoreFrontIfNeeded(run)
             if let stop = interruptionStop(run) {
                 results.append(finish(stop, index: index, step: step, elapsed: 0))
                 status = .stopped
@@ -277,9 +309,11 @@ final class PickyDeviceControlExecutor {
                 logStep(results[results.count - 1], started: started, run: run)
                 status = .stopped
             }
+            restoreFrontIfNeeded(run)
             presenter.stepEnded(succeeded: stepSucceeded)
             if status == .stopped { break }
         }
+        restoreFrontIfNeeded(run)
         await attachLastInputState(to: &results, run: run)
         await endBrowserSession(run)
         return PickyDeviceControlRunResult(
@@ -864,6 +898,34 @@ final class PickyDeviceControlExecutor {
         )
     }
 
+    // MARK: - Front app
+
+    /// Remembers the user's front app right before an accessibility input is sent, so Picky's own step does not
+    /// leave the target in front for good. Overwrites any earlier record: nothing pending carries over a step.
+    private func recordFront(_ run: Run, op: PickyDeviceControlOp, located: LocatedWindow) {
+        run.pendingFront = nil
+        guard located.route == .accessibility else { return }
+        let targetPIDs: Set<Int> = [located.pid]
+        guard let app = PickyDeviceControlFrontRestorePolicy.appToRecord(front: frontApplication(), targetPIDs: targetPIDs, op: op) else { return }
+        run.pendingFront = PendingFront(app: app, targetPIDs: targetPIDs, op: op, inputCount: intervention.hardwareInputCount)
+    }
+
+    /// Puts the recorded app back when the target came forward since the dispatch and the user made no hardware
+    /// input meanwhile. Checked after each step, before the next one, and at run end, so a late activation is caught.
+    /// A restore is not a user action and stops nothing.
+    private func restoreFrontIfNeeded(_ run: Run) {
+        guard let pending = run.pendingFront else { return }
+        let userInputSeen = intervention.hardwareInputCount != pending.inputCount
+        if let app = PickyDeviceControlFrontRestorePolicy.appToRestore(
+            recorded: pending.app, current: frontApplication(), targetPIDs: pending.targetPIDs, userInputSeen: userInputSeen, op: pending.op
+        ) {
+            run.pendingFront = nil
+            activateApplication(app)
+        } else if userInputSeen {
+            run.pendingFront = nil
+        }
+    }
+
     // MARK: - Input
 
     /// The mascot goes to the element (or, for `key` and `menu`, to the window) and presses it; the caller
@@ -911,6 +973,7 @@ final class PickyDeviceControlExecutor {
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: element.frame, window: tracked, run: run)
 
+        recordFront(run, op: step.op, located: tracked.located)
         let outcome = try await dispatching(step, windowID: tracked.located.windowID) { try await perform(step, tracked: tracked, element: element, run: run) }
         return try await finishInput(step, index: index, tracked: tracked, element: element, outcome: outcome, run: run)
     }
@@ -1122,6 +1185,7 @@ final class PickyDeviceControlExecutor {
             tool = "hotkey"
             args["keys"] = .array((combo.modifiers + [key]).map(JSONValue.string))
         }
+        recordFront(run, op: step.op, located: located)
         let result = try await dispatching(step, windowID: located.windowID) { try await call(tool, args, run: run, session: located.route == .browser ? browser?.label : nil) }
         return try await finishInput(step, index: index, tracked: tracked, element: PickyDeviceControlElement(row: -1, role: .window), outcome: ActionOutcome(result: result), run: run)
     }
@@ -1133,6 +1197,7 @@ final class PickyDeviceControlExecutor {
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: nil, window: tracked, run: run)
+        recordFront(run, op: step.op, located: located)
         var result = try await invokeMenu(step, path: path, located: located, run: run)
         // An app's menu belongs to its key window. The engine names that window when it refuses ours;
         // nothing was sent, so asking again with the window it names is safe. Once only.

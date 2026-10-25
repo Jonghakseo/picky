@@ -247,24 +247,34 @@ struct PickyDeviceControlExecutorTests {
         /// The approach never lands until its task is cancelled.
         var holdsApproach = false
         func runStarted(appName: String?, totalSteps: Int) { started.append((appName, totalSteps)) }
-        func stepStarted(number: Int, total: Int, appName: String?) { progress.append((number, total, appName)) }
+        var onStepStarted: (() -> Void)?
+        var onStepEnded: (() -> Void)?
+        func stepStarted(number: Int, total: Int, appName: String?) { progress.append((number, total, appName)); onStepStarted?() }
         func approach(_ target: PickyDeviceControlMascotTarget) async {
             approaches.append(target)
             onApproach?(target)
             while holdsApproach, !Task.isCancelled { await Task.yield() }
         }
-        func stepEnded(succeeded: Bool) { stepResults.append(succeeded) }
+        func stepEnded(succeeded: Bool) { stepResults.append(succeeded); onStepEnded?() }
         func runEnded() { endCount += 1 }
     }
 
     final class FakeIntervention: PickyDeviceControlIntervening {
         var interruption: PickyDeviceControlInterruption?
+        var hardwareInputCount = 0
         private(set) var begins = 0
         private(set) var ends = 0
         private(set) var watchedPIDs: Set<Int> = []
         func begin() { begins += 1; interruption = nil }
         func end() { ends += 1 }
         func watch(pids: Set<Int>, frames: [CGRect]) { watchedPIDs = pids }
+    }
+
+    /// Who is in front, and every app Picky brought back.
+    final class FakeFront {
+        var app: PickyDeviceControlFrontRestorePolicy.App?
+        private(set) var activations: [PickyDeviceControlFrontRestorePolicy.App] = []
+        func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) { activations.append(app); self.app = app }
     }
 
     final class SettingsBox {
@@ -284,6 +294,7 @@ struct PickyDeviceControlExecutorTests {
         let approver = FakeApprover()
         let presenter = FakePresenter()
         let intervention = FakeIntervention()
+        let front = FakeFront()
         let clock = FakeClock()
         var trusted = true
         var engineAvailable = true
@@ -300,6 +311,7 @@ struct PickyDeviceControlExecutorTests {
 
         func makeExecutor(mainAgentName: @escaping () -> String = { "Picky" }) -> PickyDeviceControlExecutor {
             let clock = self.clock
+            let front = self.front
             return PickyDeviceControlExecutor(
                 engine: world, approver: approver, presenter: presenter, intervention: intervention,
                 configuration: .init(pickyBundleID: "com.example.picky"),
@@ -313,6 +325,8 @@ struct PickyDeviceControlExecutorTests {
                 grants: grants,
                 mainAgentName: mainAgentName,
                 now: { clock.seconds },
+                frontApplication: { front.app },
+                activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )
         }
@@ -900,6 +914,75 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.steps.count == 2)
         #expect(result.steps[0].dispatched)
         #expect(result.steps[1].effect == .partial && result.steps[1].next == .userTookOver && result.steps[1].dispatched == false)
+    }
+
+    // MARK: Front app restore
+
+    private let userApp = PickyDeviceControlFrontRestorePolicy.App(pid: 9001, bundleID: "com.example.editor")
+    private func targetApp(_ h: Harness) -> PickyDeviceControlFrontRestorePolicy.App {
+        .init(pid: h.world.pid, bundleID: FakeCuaWorld.bundleID)
+    }
+
+    @Test func aTargetPulledForwardByAStepGivesTheFrontBackToTheUsersApp() async throws {
+        let h = Harness()
+        h.front.app = userApp
+        let (world, front, target) = (h.world, h.front, targetApp(h))
+        world.afterCall = { tool in if tool == "click" { front.app = target } }
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
+        // The restore is not a takeover: the run ran to its end.
+        #expect(result.status == .completed && result.steps.count == 2)
+        #expect(front.activations == [userApp])
+    }
+
+    @Test func aTargetTheUserAlreadyHadInFrontIsNeverRestored() async throws {
+        let h = Harness()
+        h.front.app = targetApp(h)
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), .init(op: .click, target: button())]))
+        #expect(result.status == .completed)
+        #expect(h.front.activations.isEmpty)
+    }
+
+    @Test func hardwareInputBetweenTheDispatchAndTheCheckKeepsTheFrontAsItIs() async throws {
+        let h = Harness()
+        h.front.app = userApp
+        let (world, front, target, intervention) = (h.world, h.front, targetApp(h), h.intervention)
+        world.afterCall = { tool in
+            if tool == "click" { front.app = target; intervention.hardwareInputCount += 1 }
+        }
+        _ = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
+        #expect(front.activations.isEmpty)
+    }
+
+    @Test func aLateActivationIsCaughtBeforeTheNextStepStarts() async throws {
+        let h = Harness()
+        h.front.app = userApp
+        let (front, target, presenter) = (h.front, targetApp(h), h.presenter)
+        // The target comes forward after the click was graded; the next step has not started yet.
+        presenter.onStepEnded = { if presenter.stepResults.count == 1 { front.app = target } }
+        var restoredWhenStepTwoStarted: [Int] = []
+        presenter.onStepStarted = { restoredWhenStepTwoStarted.append(front.activations.count) }
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
+        #expect(result.status == .completed)
+        #expect(restoredWhenStepTwoStarted == [0, 1])
+        #expect(front.activations == [userApp])
+    }
+
+    @Test func aLateActivationAfterTheLastStepIsCaughtAtRunEnd() async throws {
+        let h = Harness()
+        h.front.app = userApp
+        let (front, target, presenter) = (h.front, targetApp(h), h.presenter)
+        presenter.onStepEnded = { front.app = target }
+        _ = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
+        #expect(front.activations == [userApp])
+    }
+
+    @Test func aKeyStepThatPullsTheTargetForwardIsRestoredToo() async throws {
+        let h = Harness()
+        h.front.app = userApp
+        let (world, front, target) = (h.world, h.front, targetApp(h))
+        world.afterCall = { tool in if tool == "press_key" { front.app = target } }
+        _ = await h.makeExecutor().run(request([.init(op: .key, app: FakeCuaWorld.bundleID, combo: "enter")]))
+        #expect(front.activations == [userApp])
     }
 
     @Test func theRunStopsWhenItsTimeBudgetIsSpent() async throws {

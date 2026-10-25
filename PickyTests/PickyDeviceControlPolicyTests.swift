@@ -464,6 +464,39 @@ struct PickyDeviceControlPolicyTests {
         #expect(P.interruption(for: .keyDown(frontmostPID: 100, origin: .synthetic), watch: watch) == nil)
     }
 
+    // MARK: Front app restore
+
+    @Test func onlyTheAppAStepPulledForwardIsGivenBackAndOnlyWhenTheUserDidNothing() {
+        typealias P = PickyDeviceControlFrontRestorePolicy
+        let user = P.App(pid: 7, bundleID: "com.example.editor")
+        let target = P.App(pid: 100, bundleID: "com.example.target")
+
+        // Recorded only when something other than the target was in front.
+        #expect(P.appToRecord(front: user, targetPIDs: [100], op: .click) == user)
+        #expect(P.appToRecord(front: target, targetPIDs: [100], op: .click) == nil)
+        #expect(P.appToRecord(front: nil, targetPIDs: [100], op: .click) == nil)
+
+        // The target came forward and the user's hardware stayed quiet: restore.
+        #expect(P.appToRestore(recorded: user, current: target, targetPIDs: [100], userInputSeen: false, op: .click) == user)
+        // The target is not in front (yet): nothing to restore.
+        #expect(P.appToRestore(recorded: user, current: user, targetPIDs: [100], userInputSeen: false, op: .click) == nil)
+        // The user typed or clicked in between: they may have switched on purpose.
+        #expect(P.appToRestore(recorded: user, current: target, targetPIDs: [100], userInputSeen: true, op: .click) == nil)
+        // Nothing was recorded, because the target was in front to begin with.
+        #expect(P.appToRestore(recorded: nil, current: target, targetPIDs: [100], userInputSeen: false, op: .click) == nil)
+    }
+
+    @Test func openNeverRestoresBecauseItsPurposeIsToBringSomethingUp() {
+        typealias P = PickyDeviceControlFrontRestorePolicy
+        let user = P.App(pid: 7, bundleID: nil)
+        let target = P.App(pid: 100, bundleID: nil)
+        #expect(P.appToRecord(front: user, targetPIDs: [100], op: .open) == nil)
+        #expect(P.appToRestore(recorded: user, current: target, targetPIDs: [100], userInputSeen: false, op: .open) == nil)
+        for op in [PickyDeviceControlOp.click, .set, .type, .key, .menu] {
+            #expect(P.appToRestore(recorded: user, current: target, targetPIDs: [100], userInputSeen: false, op: op) == user)
+        }
+    }
+
     @Test func anEventIsHardwareOnlyWhenItComesFromTheHIDSystemWithNoPostingProcess() {
         typealias Origin = PickyDeviceControlInterventionPolicy.Origin
         let hid = Int64(CGEventSourceStateID.hidSystemState.rawValue)

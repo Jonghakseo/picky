@@ -124,6 +124,9 @@ protocol PickyDeviceControlIntervening: AnyObject {
     func watch(pids: Set<Int>, frames: [CGRect])
     /// Set once the user takes over; stays set until `begin`.
     var interruption: PickyDeviceControlInterruption? { get }
+    /// How many hardware clicks and key presses the user has made anywhere since the watch began, whether
+    /// or not they touched the target. Two reads that differ mean the user did something in between.
+    var hardwareInputCount: Int { get }
 }
 
 /// What the watcher decides from one event. Pure, so the rules are testable without a window server.
@@ -166,5 +169,40 @@ enum PickyDeviceControlInterventionPolicy {
             guard origin == .hardware, let frontmostPID, watch.pids.contains(frontmostPID) else { return nil }
             return .userInteractedWithTarget
         }
+    }
+}
+
+/// Whether Picky puts the user's front app back after its own input pulled the target forward.
+/// Putting an app in front and asking Picky to act on it is natural, so an app that was already in front is
+/// never touched. Only the app Picky's own step brought forward is sent back, and only when the user made no
+/// hardware input since the step was dispatched (they may have switched on purpose). No timers: the decision
+/// rests on who was in front and whether the user's hardware spoke. Pure, so it is testable without AppKit.
+enum PickyDeviceControlFrontRestorePolicy {
+    struct App: Equatable, Sendable {
+        var pid: Int
+        var bundleID: String?
+    }
+
+    /// `open` is excluded on purpose: its purpose is to bring something up.
+    static func restores(op: PickyDeviceControlOp) -> Bool {
+        switch op {
+        case .click, .set, .type, .key, .menu: true
+        case .open, .snapshot, .read, .waitFor, .expect, .confirm: false
+        }
+    }
+
+    /// The front app to remember just before a step is dispatched: the one in front when it is not the target.
+    static func appToRecord(front: App?, targetPIDs: Set<Int>, op: PickyDeviceControlOp) -> App? {
+        guard restores(op: op), let front, !targetPIDs.contains(front.pid) else { return nil }
+        return front
+    }
+
+    /// The app to bring back now, or nil when nothing should be restored.
+    static func appToRestore(
+        recorded: App?, current: App?, targetPIDs: Set<Int>, userInputSeen: Bool, op: PickyDeviceControlOp
+    ) -> App? {
+        guard restores(op: op), let recorded, let current, !userInputSeen else { return nil }
+        guard targetPIDs.contains(current.pid), !targetPIDs.contains(recorded.pid) else { return nil }
+        return recorded
     }
 }

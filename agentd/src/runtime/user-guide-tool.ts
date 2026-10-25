@@ -27,6 +27,7 @@ export const PICKY_USER_GUIDE_SECTIONS = [
   "13. Settings reference",
   "14. Common workflows",
   "15. Web access: this Mac's browser and your phone",
+  "16. Operating Mac apps",
 ] as const;
 
 const USER_GUIDE_SECTIONS_DESCRIPTION = `Available sections: ${PICKY_USER_GUIDE_SECTIONS.join("; ")}.`;

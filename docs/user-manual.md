@@ -4,7 +4,7 @@
 
 Picky is a Mac app for asking about what is on your screen. When you're stuck on a busy screen, mark what you mean and ask by voice or text, then read the answer next to the spot you need. Hand off longer work, such as comparing documents, and keep working while it runs. Follow progress, check results, give further instructions, or stop a task when you need to.
 
-Work runs on your Mac, and conversations are saved there. Your chosen AI and voice services and tools may still send data over the network and require sign-in or payment. When you make a request, Picky can include screen context according to your permissions and settings. While showing screen annotations, it may capture again to check whether the screen has changed.
+Work runs on your Mac, and conversations are saved there. Your chosen AI and voice services and tools may still send data over the network and require sign-in or payment. When you make a request, Picky can include screen context according to your permissions and settings. While showing screen annotations, it may capture again to check whether the screen has changed. During a step-by-step guide, Picky captures the screen again after each step and sends it with the next request. When Picky operates an app for you, it reads that app's window as text and sends it to your AI service.
 
 This document describes the current user-facing behavior: menu bar usage, shortcuts, HUD interactions, Pickle controls, and settings.
 
@@ -55,7 +55,7 @@ Hub behavior:
 The sidebar contains these nine destinations:
 
 - **Dashboard**: an update card when a new Picky version is ready, setup and shell-command status, **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link), guide previews, Quick Start shortcuts, up to four recommended plugins (plugins you have not installed yet come first), and feedback entry points.
-- **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 24 badges earned from your whole history, with progress toward challenge milestones. Earned badges stay unlocked even if older history is no longer available. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and the last 30 days of token usage. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
+- **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 31 badges in two sections. **Picky** badges (12) count talking to Picky, days in a row you talk to it, voice and Quick Input requests, on-screen guides, spoken replies, finished Tasks, Pickles Picky handed work to, alarms, review comments, requests from your phone, and requests with screen context; most of them count only activity on this Mac since the update that added them. **Pickle** badges (19) come from your whole Pickle history. Each badge has bronze, silver, and gold medals with rising targets, and the tab shows your next goal. Click a badge to see what each medal takes and when you earned it. Medals you earned stay even if older history is no longer available, and badges earned before medals existed carry over as the medal whose target they met. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and the last 30 days of token usage. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
 
 Long work-history and model-usage tables scroll within their own area. Scroll inside a table to reach later rows; wide tables also scroll horizontally. Filtering, row order, and text selection are unchanged.
 
@@ -147,9 +147,9 @@ Adding, removing, enabling, or changing a server's scope applies to live session
 
 ### 2.5 Settings
 
-Settings keeps its category jump links visible while you scroll through seven groups: **General**, **Accounts and agents**, **Voice and input**, **Screen and overlays**, **Pickles and workspace**, **Notifications, permissions, and privacy**, and **Advanced and diagnostics**. Group headings include a short summary; the Main Agent area further separates workspace and instructions, model and reasoning, screen capture, delivery to the input-target Pickle, and runtime paths into focused cards. Most toggles and menus save immediately. Directory and provider text fields retain their own drafts and show **Save changes** / **Saved** status.
+Settings keeps its category jump links visible while you scroll through seven groups: **General**, **Accounts and agents**, **Voice and input**, **Screen and overlays**, **Pickles and workspace**, **Notifications, permissions, and privacy**, and **Advanced and diagnostics**. Each group is a set of cards with the label on the left and the control on the right; [13](#13-settings-reference) lists every card. Most toggles and menus save immediately. Directory and provider text fields retain their own drafts and show **Save changes** / **Saved** status.
 
-The **Accounts and agents** group includes Pi OAuth connections for OpenAI Codex and Anthropic. Use **Refresh** to query the current status, **Sign in** or **Reconnect** to authenticate in your browser, and **Disconnect** to remove a provider after confirmation. ChatGPT also offers **Sign in with code**: copy the displayed code, open the sign-in page, and enter it there. Picky waits for approval and connects the account automatically; **Cancel** stops the attempt and clears the code. Claude uses browser sign-in only. Completing either sign-in or disconnect refreshes authentication for the current Picky/Pickle daemon sessions.
+The **Accounts and agents** group starts with **Connected accounts**, the Pi OAuth connections for OpenAI Codex and Anthropic. Use **Refresh status** to query the current status, **Sign in** or **Reconnect** to authenticate in your browser, and **Disconnect** to remove a provider after confirmation. ChatGPT also offers **Sign in with code**: copy the displayed code, open the sign-in page, and enter it there. Picky waits for approval and connects the account automatically; **Cancel** stops the attempt and clears the code. Claude uses browser sign-in only. Completing either sign-in or disconnect refreshes authentication for the current Picky/Pickle daemon sessions.
 
 ### 2.6 Sidebar controls
 
@@ -227,7 +227,7 @@ You can explicitly arm a Pickle as the target for the next Picky screen-context 
 4. To keep targeting the Pickle until you clear it, press and hold that badge for about one second, or right-click / Control-click its Dock icon and choose **Pin Input to This Pickle**.
 5. Use Push-to-Talk or Quick Input.
 6. The next screen-context input is sent directly to that Pickle.
-7. By default, the input is delivered **After current response**, so it waits for the Pickle's current turn to finish. Change **Hub → Settings → Accounts and agents → Main Agent → Delivery to the input-target Pickle** to **During current work** if you want Push-to-Talk and Quick Input to interrupt the current turn instead.
+7. By default, the input is delivered **After current response**, so it waits for the Pickle's current turn to finish. Change **Hub → Settings → Voice and input → Sending to a working Pickle** to **During current work** if you want Push-to-Talk and Quick Input to interrupt the current turn instead.
 8. A one-shot target clears after delivery. A pinned target stays armed until you click the badge again, choose **Unpin Input** from its Dock context menu, or pin another Pickle.
 9. If the request includes a screenshot, the Pickle can point at or draw on that screen to explain its answer. A text-only request does not enable screen drawings.
 10. Drawings appear alongside the sentence they explain. With spoken replies on, they appear as the sentence starts playing; some voice services play the full reply at once. With spoken replies off, the text and drawings still appear progressively.
@@ -267,10 +267,11 @@ Picky decides how to handle each request you send it:
 - Multi-step work, such as finding and editing files, researching several sources, or running a one-off script, runs as a **Task** in the background. Picky says it started and keeps talking with you meanwhile.
 - Production code work (a product bug fix, a feature, a refactor, or building a product project) starts with a question: **Hand to Pickle** or **Don't hand off**. If you don't hand it off, Picky does it here as a Task. Nothing starts until you answer. If you close the question, it stays pending until you answer it in **Conversation** or cancel it.
 - When you ask for a Pickle directly, such as "hand this to a Pickle", Picky creates one without asking.
+- When you ask Picky to do something in another Mac app, it operates the app itself, even when that takes several steps, instead of starting a Task ([16](#16-operating-mac-apps)). When you ask how or where to do something, it guides you step by step ([6.2](#62-step-by-step-guides)).
 
 A Task belongs to the main conversation. Its result arrives once Picky is not busy with your current request or a question; if you asked by voice, the short summary is spoken. Interrupting Picky's reply with Push-to-Talk or **Stop** does not stop Tasks. Stop a Task from its block or ask Picky to stop it; stopping does not undo files the Task already changed.
 
-In **Conversation**, each Task is a block that keeps its place while its state changes; while it runs, it shows the elapsed time. Next to its title, the block shows the level Picky picked for it (**Fast**, **Balanced**, or **Powerful**), which decides its model; set the model for each level in **Task models** (see [13.3](#133-main-agent-accounts-and-agents)). **Details** shows the instructions, the result summary, files, the checks that actually ran (**No verification run** when none did), what is blocking it, the model and reasoning level it ran on, and the working folder. **Stop** ends a running Task and its background jobs; **Continue** resumes a stopped, failed, blocked, or interrupted Task in the same worker session. A waiting question offers **Cancel request**, **Don't hand off** (Picky does the work here), and **Hand to Pickle**; if creating the Pickle fails, **Retry** appears with the error. Once answered, the question stays as one line saying what you chose, with **Open Pickle** when it created one. Finished Tasks and answered questions leave the conversation with the messages around them; work still running and questions still waiting stay. A new session starts without earlier results.
+In **Conversation**, each Task is a block that keeps its place while its state changes; while it runs, it shows the elapsed time. Next to its title, the block shows the level Picky picked for it (**Fast**, **Balanced**, or **Powerful**), which decides its model; set the model for each level in **Task models** (see [13.3](#133-main-agent-and-models-accounts-and-agents)). **Details** shows the instructions, the result summary, files, the checks that actually ran (**No verification run** when none did), what is blocking it, the model and reasoning level it ran on, and the working folder. **Stop** ends a running Task and its background jobs; **Continue** resumes a stopped, failed, blocked, or interrupted Task in the same worker session. A waiting question offers **Cancel request**, **Don't hand off** (Picky does the work here), and **Hand to Pickle**; if creating the Pickle fails, **Retry** appears with the error. Once answered, the question stays as one line saying what you chose, with **Open Pickle** when it created one. Finished Tasks and answered questions leave the conversation with the messages around them; work still running and questions still waiting stay. A new session starts without earlier results.
 
 If a Task finds that the work needs production code changes, it pauses and Picky asks the same question. **Hand to Pickle** passes the Task's findings and changed files to a new Pickle; **Don't hand off** lets the same Task continue. When Picky quits, running Tasks are marked interrupted. The next time Picky starts, it tells you once which work stopped and offers to continue it. Resume them from their row or ask Picky; they never restart on their own.
 
@@ -296,7 +297,7 @@ Details:
 - Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you always know which screens are captured. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath.
 - The included display set is frozen when you release Push-to-Talk or submit Quick Input. Moving the pointer or changing display topology afterward cannot silently add another screen to that submission.
 - With **Focused screen only** scope, drawing on a second monitor also pulls that monitor into the context for this turn (its edge glow appears as soon as your mark lands on it), so a highlight on a non-focused display is never lost.
-- If **Limit automatic screenshot sharing** (**Hub → Settings → Accounts and agents → Main Agent**) is enabled, a display's screenshot is sent automatically only after you actually draw on that display, and the edge glow appears only once you start drawing. Displays you did not draw on send only the transcript and non-visual context fields. Picky still captures the screen locally so you can draw on it.
+- If **Send only marked screens automatically** (**Hub → Settings → Screen and overlays → Screen capture**) is on, a display's screenshot is sent automatically only after you actually draw on that display, and the edge glow appears only once you start drawing. Displays you did not draw on send only the transcript and non-visual context fields. Picky still captures the screen locally so you can draw on it. Step-by-step guides ([6.2](#62-step-by-step-guides)) are the exception: each step's new screenshot is sent even when this setting is on.
 
 ### 6.1 Picky screen guidance
 
@@ -306,7 +307,33 @@ To translate on-screen text, Picky draws the translation over the original in th
 
 These overlays are grounded in the screenshot captured for the current turn. Picky validates the current screen pixels before revealing them, hides drawings when the referenced area changes substantially, and can restore them if the original scene returns during narration or within the roughly 30-second recovery window afterward. Drawings that remain after narration show a lower-center **Clear drawing** control. Agent-authored overlays are visual-only and are not added to the conversation transcript.
 
-Turn **Screen pointing & drawing** off under **Hub → Settings → Accounts and agents → Advanced tools** to disable all agent-authored screen overlays. This does not disable the marks you draw yourself during Push-to-Talk or Quick Input.
+Turn **Screen pointing & drawing** off under **Hub → Settings → Advanced and diagnostics → Pi runtime → Built-in tools** to disable all agent-authored screen overlays, including step-by-step guides. This does not disable the marks you draw yourself during Push-to-Talk or Quick Input.
+
+### 6.2 Step-by-step guides
+
+When you ask how or where to do something on your screen, for example "where do I turn on two-factor sign-in here?", Picky can walk you through it one step at a time instead of describing every step at once. Guides work with requests that include this Mac's screen. You do each step yourself; Picky never moves your pointer.
+
+Each step shows one action:
+
+- **Click**: a blue ring appears around the spot, Picky's cursor moves beside it, and the reply bubble names that one action (read aloud when spoken replies are on). Click inside the ring.
+- **Point**: the same ring, for a menu or tooltip that opens when you rest the pointer on it. Keep the pointer inside the ring for a moment.
+- **Do it yourself**: for steps with no single spot to click, such as scrolling, typing, dragging, or switching apps, there is no ring. Do what the bubble says, then press **Done**.
+
+While a guide runs, a pill at the top center of the screen shows **Guide 2/3** (just **Guide** when Picky doesn't know the total), **Done**, and **Stop guide**. If the main agent's **Stop** pill is showing, the guide pill sits right below it. **Done** works on every step, so you can move on after doing a step with the keyboard. On a step with no ring, **Done** is highlighted and a hint below the pill says what happens next.
+
+After you finish a step, its ring, bubble, and speech go away at once and the pill reads **Checking the screen**. Picky waits for the screen to settle (one to four seconds), captures it again following your **Screen context** choice, and asks for the next step. Each step's screenshot is sent even when **Send only marked screens automatically** is on, because the guide can't continue without it. The conversation shows a short line such as **Guide step 2 done** instead of the request Picky sent.
+
+A guide ends quietly when:
+
+- Picky answers without another step, because the task is done.
+- You press **Stop guide**. While the pill reads **Checking the screen** it has no buttons, but the main agent's **Stop** pill, which appears once Picky starts on the next step, ends the guide too.
+- You click outside the ring on a click step. Clicking elsewhere during a point step or a step with no ring does not end the guide, since you may be scrolling or working.
+- A click or point step isn't done within 60 seconds of appearing, a step with no ring within 3 minutes, or Picky's next step doesn't arrive within 60 seconds.
+- You finish the 12th step.
+- You stop the main agent with the **Stop** pill or by pressing Escape twice.
+- The drawing is cleared or replaced, or the screen under the ring changes, for example when you scroll the spot away.
+
+A guide does not start while Picky is operating an app for you ([16](#16-operating-mac-apps)), and while a guide is on screen Picky only reads other apps; it does not click or type in them.
 
 ## 7. Pickle HUD and dock
 
@@ -896,17 +923,17 @@ Only **screenshots** are written outside this tree, to the per-user temporary di
 
 ---
 
-Hub Settings is one scrollable page with jump links for seven groups. The category links stay pinned at the top as you scroll, so you can switch groups without returning to the page title. The group headings explain their scope; Main Agent uses focused cards that pair a live summary with supporting details, so workspace/runtime paths do not compete with model, screen-capture, or delivery decisions.
+Hub Settings is one scrollable page with jump links for seven groups. The links stay pinned at the top as you scroll, so you can switch groups without returning to the page title. Each group is a set of cards; a card's summary says what its choices affect.
 
-| Group | Contents |
+| Group | Cards |
 | --- | --- |
-| General | App language, appearance, Hub/report/terminal font scales, and update controls. |
-| Accounts and agents | Pi OAuth accounts, Main Agent settings, and the expandable built-in-tools list. |
-| Voice and input | Speech-to-text, text-to-speech, and global shortcuts. |
-| Screen and overlays | Cursor and speech-bubble controls. |
-| Pickles and workspace | New-Pickle defaults, folder history, and archived Pickles. |
-| Notifications, permissions, and privacy | Optional work classification, new-Pickle notification defaults, macOS permissions, and local-data notice. |
-| Advanced and diagnostics | Main-thread watchdog, `picky` shell command, and statistics-classification reset. |
+| General | App language, **Open Picky at login**, appearance, text sizes, and **Updates**. |
+| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, and Task models). |
+| Voice and input | **Speech recognition**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
+| Screen and overlays | **Screen capture**, **Cursor**, and **Bubbles**. |
+| Pickles and workspace | **Work folders** and **Archive**. |
+| Notifications, permissions, and privacy | **Alerts**, **Permissions**, and **Data** (optional AI work classification and the local-data notice). |
+| Advanced and diagnostics | **Pi runtime** (Pi paths and built-in tools), **Operate apps** (shown while that tool is on), and **Diagnostics**. |
 
 ### 13.1 General
 
@@ -915,17 +942,17 @@ Hub Settings is one scrollable page with jump links for seven groups. The catego
 | App language | System default, English, 한국어 | Most UI retranslates immediately. Some macOS-owned surfaces require relaunch. |
 | Open Picky at login | Toggle | On by default for a new install, and also shown in the first-run checklist. Shows the state in System Settings > General > Login Items; Picky never turns it back on after you switch it off there or here. |
 | Appearance | Light or Dark | Also available from the sidebar footer. |
-| Hub font scale | 90%–130% | Changes Hub controls and text. Report and terminal font scales are separate. |
-| Update channel preference | Stable or Beta | Kept for settings-file compatibility. The installed app bundle determines which updates are eligible, so this setting does not move an installed app between release channels. |
-| Check automatically / Check now | Toggle / button | Checks every 4 hours for a newer version. Checking only reads the version list; nothing is downloaded until you choose **Update**. |
+| App text size | 90%–130% | Changes Hub controls and text. **Report text size** and **Terminal text size** are separate. |
+| Update channel | Stable or Beta | Kept for settings-file compatibility. The installed app bundle determines which updates are eligible, so this setting does not move an installed app between release channels. |
+| Check for updates automatically / Check now | Toggle / button | Checks every 4 hours for a newer version. Checking only reads the version list; nothing is downloaded until you choose **Update**. |
 
-#### Pi accounts (Accounts and agents)
+#### Connected accounts (Accounts and agents)
 
-The **Pi accounts** card lists OpenAI Codex and Anthropic independently. It shows each current authentication state. Use **Refresh** to query both providers, **Sign in** or **Reconnect** to authenticate in a browser, and **Disconnect** to remove a configured provider after confirmation. A successful sign-in or disconnect reloads authentication for the current Picky/Pickle daemon sessions.
+The **Connected accounts** card lists OpenAI Codex and Anthropic independently. It shows each current authentication state. Use **Refresh status** to query both providers, **Sign in** or **Reconnect** to authenticate in a browser, and **Disconnect** to remove a configured provider after confirmation. A successful sign-in or disconnect reloads authentication for the current Picky/Pickle daemon sessions.
 
 #### Picky shell command (Advanced and diagnostics)
 
-**Install `picky` shell command** installs or uninstalls the `picky` launcher at `/usr/local/bin/picky`; macOS asks for an administrator password when that folder is not writable. At launch, Picky also installs it quietly when the folder is writable, nothing is there yet, and you have not uninstalled it before. After installing the shell command, use it to drive Picky from a terminal or hardware automation. The Picky main agent does not depend on this optional installation: primary agentd gives its existing bash tool an internal `picky` command automatically.
+**Manage picky command** → **Install shell command** (**Advanced and diagnostics → Diagnostics**) installs, reinstalls, or uninstalls the `picky` launcher at `/usr/local/bin/picky`; macOS asks for an administrator password when that folder is not writable. At launch, Picky also installs it quietly when the folder is writable, nothing is there yet, and you have not uninstalled it before. After installing the shell command, use it to drive Picky from a terminal or hardware automation. The Picky main agent does not depend on this optional installation: primary agentd gives its existing bash tool an internal `picky` command automatically.
 
 Ordinary terminals, resumed Pi sessions, Pickles, and subagents must omit `--from-main`; it is reserved for the live Picky main agent's inspect and manage commands. The main agent creates its own Pickles with its `pickle_delegation` tool, which keeps the Pickle's card in the main conversation, so `picky pickle-create --from-main` is rejected. For self-contained coding or research from a terminal, use `picky pickle-create <title> --instructions <brief> --cwd <workspace> --no-context`. Creation uses the external route and the configured new-Pickle completion-notification defaults.
 
@@ -1020,29 +1047,26 @@ The Picky main agent can also run these commands itself: asking Picky to "hide t
 | Quick Input | Double-tap Control | Opens quick text composer near cursor. |
 | Focus Pickle | Left Command + Right Command | Opens the unread-first Pickle on the cursor's display and gives its HUD keyboard focus. |
 
-Use **Change**, then **Save** or **Cancel**. Conflicts are rejected. **Reset to defaults** restores all three defaults.
+Use **Change**, then **Save** or **Cancel**. Conflicts are rejected. **Restore all defaults** → **Restore** puts all three back.
 
-### 13.3 Main Agent (Accounts and agents)
+### 13.3 Main agent and models (Accounts and agents)
 
-**Main agent** starts with the agent-name editor, followed by cards for **workspace and instructions**, **model and reasoning**, **Task models**, **screen capture**, **delivery to the input-target Pickle**, and **runtime paths**. The cards keep the controls visible while their summaries and details explain what each choice affects.
+The **Main agent** card holds the agent's name, its working folder, and its instructions. The **Models** card holds the preset and every model it sets: the main agent, new Pickles, and the three Task levels.
 
 | Setting | Values / behavior |
 | --- | --- |
+| Agent name | See **Agent name** below. |
 | Main agent working folder | Applies to captured Picky context and the next Picky session. Defaults to the seeded Picky workspace at `~/Library/Application Support/Picky/Workspace`. Must be an existing directory. See **Customizing the Picky workspace** below. |
-| Pi binary | Optional path to the `pi` executable. Leave empty to auto-discover via `PI_CODING_AGENT_DIR/bin/pi`, then `PATH` (`which pi`), then `~/.pi/agent/bin/pi`. Used when Picky runs `pi install/remove`; install/remove actions pick it up immediately. |
-| PI_CODING_AGENT_DIR | Optional Pi coding-agent directory for Pi sessions and extension/skill installs. Leave empty to use the launch environment's `PI_CODING_AGENT_DIR`, then fallback to `~/.pi/agent`. Must be an existing directory when set. Extension/skill installs pick it up immediately; running Picky/Pi sessions apply it after restarting Picky. |
+| AGENTS.md | **Open AGENTS.md** opens the main agent's instructions in its working folder. Edits apply after you reset the conversation or restart Picky. See **Customizing the Picky workspace** below. |
 | Preset | Sets the main agent's model and reasoning, the model and reasoning for new Pickles, and every Task level at once. **Claude subscription** uses Claude Opus for the main agent (lowest reasoning) and new Pickles (Medium), and Claude Haiku (High), Opus (Medium), and Opus (High) for Tasks. **OpenAI subscription** uses gpt-6.1-sol for the main agent (lowest reasoning) and new Pickles (Medium), and gpt-6-luna (High), gpt-6-sol (Medium), and gpt-6-sol (High) for Tasks. **Automatic** returns all of them to automatic. Changing any of them afterward shows the preset as **Custom**. Running Pickles and Tasks keep their models. When you connect your first account before using Picky, and every model is still automatic, Picky applies that account's preset for you. If a model was already usable, you had chosen one, or you already have conversations or Pickles, nothing changes. |
-| Pi model | Automatic or a pinned model pattern. |
-| Reasoning level | Off, Minimal, Low, Medium, High, Extra High, Maximum. Maximum appears only for Pi models that support it. |
+| Main agent model | **Automatic (Pi default)** or a pinned model pattern. |
+| Main agent reasoning level | Off, Minimal, Low, Medium, High, Extra High, Maximum. Maximum appears only for Pi models that support it. |
 | Fast mode | Off (default) or On. Asks the provider for faster replies at a higher price, and applies only while the main model supports fast mode (the same models as the Pickle lightning button). Disabled when the selected model is known not to support it. |
+| New Pickles model | **Automatic (Pi default)** or a pinned initial model for newly created Pickles, including ones created through the CLI. Resumed Pickles keep the settings saved in their transcript, and a running Pickle can still change its own model. |
+| New Pickles reasoning level | Automatic, Off, Minimal, Low, Medium, High, Extra High, Maximum. Applies as the initial setting for new Pickles; Maximum requires a Pi model that supports it. |
 | Task models | One model and reasoning level for each Task level: **Fast** (simple, well-defined work), **Balanced** (most work), and **Powerful** (hard or broad work). When a Task starts, a lightweight model reads its instructions and picks the level; that model can't be changed. **Automatic** follows the account of Picky's own model, and the menu shows what it runs now. Fast, Balanced, and Powerful use Low, Medium, and High reasoning on gpt-6-luna, gpt-6-sol, and gpt-6-astra for ChatGPT and OpenAI accounts, or on Claude Haiku, Sonnet, and Opus for Anthropic; other accounts use Picky's own model and change only the reasoning level. Choosing only a model keeps the level's automatic reasoning. **Preset** above sets these levels together with the main agent and Pickle models. Changes apply to Tasks that start next. If you're signed out of a chosen model, Tasks at that level don't start and Picky says why. |
-| Screen context | All screens or Focused screen only. Default is **Focused screen only** so Picky captures only the display the cursor is on — plus any display you draw on during that turn. |
-| Delivery to the input-target Pickle | **After current response** (default) or **During current work**. Controls how Push-to-Talk and Quick Input reach a Pickle you chose as the input target. **After current response** waits for its current turn to finish; **During current work** sends the request while it works, to adjust its direction. An idle Pickle starts immediately with either option. |
-| Limit automatic screenshot sharing | Off (default) or On. When **On**, Picky automatically sends only the screens you marked with click and drag during Push-to-Talk or Quick Input. Screens you explicitly include are sent even without marks. Picky still captures the screen locally so you can draw on it. |
-| Screenshot quality | 1× 1280 px, 1.5× 1920 px, 2× 2560 px longest edge. Captured screenshots are written to the per-user temporary directory (`FileManager.default.temporaryDirectory/Picky/Screenshots`), not the durable Application Support tree. |
-| Additional instructions | Extra standing instructions baked into the Picky bootstrap; apply on next Picky session/relaunch. |
 
-When saved changes require a fresh process (currently the effective `PI_CODING_AGENT_DIR` for running Picky/Pi sessions), the footer action changes from **Quit** to **Restart** so you can apply them without manually reopening Picky.
+Screen capture settings are in **Screen and overlays** ([13.7](#137-screen-overlays-notifications-and-privacy)), the input-target delivery choice is in **Voice and input** ([13.6](#136-voice-stt--tts-voice-and-input)), and the Pi paths are in **Advanced and diagnostics** ([13.9](#139-advanced-and-diagnostics)).
 
 #### Agent name
 
@@ -1085,16 +1109,22 @@ To run Picky with a completely different persona or workflow set, change **Hub �
 
 | Setting | Values / behavior |
 | --- | --- |
-| Default cwd | Default working directory for new Pickles. Must be an existing directory. |
-| Pickle model | Automatic or pinned initial model for newly-created Pickles. |
-| Reasoning level | Automatic, Off, Minimal, Low, Medium, High, Extra High, Maximum. Applies as the initial setting for new Pickles; Maximum requires a Pi model that supports it. |
-| Archived Pickles | Footer disclosure (hidden when empty). Expands to the same restore/delete list available from the HUD, so you can manage archives without leaving Settings. |
+| Default working folder | Working folder for new Pickles (**Work folders** card). Must be an existing directory. |
+| Pinned work folders / Recent work folders | The folders the new-Pickle folder picker offers. Unpin a pinned folder or remove a recent one here. |
+| Delete archived Pickles after 30 days | On by default (**Archive** card). See [7.5](#75-archiving-and-undo). |
+| Archived Pickles (N) | Shown only when something is archived, and collapsed each time you open Settings. Expands to the same restore/delete list available from the HUD, so you can manage archives without leaving Settings. |
 
-New Pickles created through the CLI also use the current Pickle model and reasoning defaults. Resumed Pickles keep the settings saved in their transcript. Running Pickles can still cycle model/thinking independently from these defaults.
+The model and reasoning level for new Pickles are in **Models** ([13.3](#133-main-agent-and-models-accounts-and-agents)).
 
-### 13.5 Built-in tools (Accounts and agents)
+### 13.5 Built-in tools (Advanced and diagnostics)
 
-Built-in capabilities that add dedicated agent context can be disabled here. Pickle creation, listing, steering, abort, archive, and dock-group management use the local `picky` CLI and are always available, so they do not appear as toggles. **Screen pointing & drawing** controls all agent-authored pointer and shape overlays as one capability.
+**Advanced and diagnostics → Pi runtime → Built-in tools** expands into a switch for each built-in capability that adds dedicated agent context. Pickle creation, listing, steering, abort, archive, and dock-group management use the local `picky` CLI and are always available, so they do not appear as switches.
+
+| Tool | Default | What turning it off does |
+| --- | --- | --- |
+| Screen pointing & drawing | On | Removes every agent-authored pointer and shape overlay, including step-by-step guides ([6.2](#62-step-by-step-guides)). Marks you draw yourself still work. |
+| Read user guide | On | The agent stops consulting this manual for questions about using Picky. |
+| Operate apps | On | Refuses every request to operate other apps, from the main agent, Pickles, and Pi terminals ([16](#16-operating-mac-apps)). |
 
 Tool changes apply to the main agent immediately and interrupt any in-progress turn. Pickles that started before the change keep their existing tool list until the next turn.
 
@@ -1109,12 +1139,12 @@ Each provider's relevant settings appear only when that provider is selected.
 
 | Setting | Values / behavior |
 | --- | --- |
-| STT provider | Apple Speech (default), Groq (free), OpenAI, Azure OpenAI, ElevenLabs. Each provider shows a one-line note on cost and where speech is sent. Apple Speech uses the on-device `SFSpeechRecognizer` (offline) and offers a **Switch to Groq** shortcut. Groq uses Whisper through `api.groq.com/openai`. OpenAI uses `gpt-4o-transcribe` against `api.openai.com`. Azure OpenAI uses your deployment URL. ElevenLabs uses `scribe_v2` against `api.elevenlabs.io` (the legacy `scribe_v1` is deprecated as of 2026). |
-| Enable spoken replies (TTS) | On/off. When off, text replies still appear but audio playback is skipped. Long narrated replies can begin playing sentence by sentence while the remaining response is still streaming. TTS reads rendered Markdown text rather than syntax markers (`**`, headings, list prefixes, or link destinations); inline code text is read, while fenced code blocks are skipped. |
-| TTS provider | macOS Speech (default), OpenAI, Azure OpenAI, ElevenLabs, Edge TTS (Online, explicit opt-in; playback only). macOS Speech uses the system `NSSpeechSynthesizer` voice. OpenAI uses `gpt-4o-mini-tts` against `api.openai.com`. ElevenLabs uses `eleven_v4` with the female voice Talia against `api.elevenlabs.io` by default. Edge TTS sends spoken response text to Microsoft Edge Read Aloud through local `picky-agentd`. |
-| Open macOS Speech Settings | Opens the system Spoken Content settings for local TTS voice selection. |
+| Speech recognition service | Apple Speech (default), Groq (free), OpenAI, Azure OpenAI, ElevenLabs. Each provider shows a one-line note on cost and where speech is sent. Apple Speech uses the on-device `SFSpeechRecognizer` (offline) and offers a **Switch to Groq** shortcut. Groq uses Whisper through `api.groq.com/openai`. OpenAI uses `gpt-4o-transcribe` against `api.openai.com`. Azure OpenAI uses your deployment URL. ElevenLabs uses `scribe_v2` against `api.elevenlabs.io` (the legacy `scribe_v1` is deprecated as of 2026). |
+| Read replies aloud | On/off (**Spoken replies** card). When off, text replies still appear but audio playback is skipped. Long narrated replies can begin playing sentence by sentence while the remaining response is still streaming. TTS reads rendered Markdown text rather than syntax markers (`**`, headings, list prefixes, or link destinations); inline code text is read, while fenced code blocks are skipped. |
+| Speech playback service | macOS Speech (default), OpenAI, Azure OpenAI, ElevenLabs, Edge TTS (Online, explicit opt-in; playback only). macOS Speech uses the system `NSSpeechSynthesizer` voice. OpenAI uses `gpt-4o-mini-tts` against `api.openai.com`. ElevenLabs uses `eleven_v4` with the female voice Talia against `api.elevenlabs.io` by default. Edge TTS sends spoken response text to Microsoft Edge Read Aloud through local `picky-agentd`. |
+| Choose voice | Opens the system Spoken Content settings to pick the macOS Speech voice. |
 
-Groq STT fields (when STT provider = Groq):
+Groq STT fields (when Speech recognition service = Groq):
 
 - API key (`gsk_…`), saved in the macOS Keychain rather than `settings.json`. A new key applies to the next dictation. Leave empty to fall back to `GROQ_API_KEY` from the environment. When no key is entered, Settings shows a three-step guide and an **Open Groq console** button (`console.groq.com/keys`).
 - **Check connection** sends one second of silence to Groq and reports success with the response time, a rejected key (401/403), a usage limit (429), or a network/HTTP failure. Picky does not switch to Apple Speech automatically when the limit is reached.
@@ -1127,39 +1157,39 @@ Frequent words (Groq, OpenAI, and Azure STT):
 - **Frequent words** — comma- or newline-separated spellings sent as transcription hints, default `Picky, Pickle`. They are placed before automatic hints so they are never dropped.
 - **Also send the current app and window names** — on by default. When off, only the frequent words are sent as hints.
 
-OpenAI STT fields (when STT provider = OpenAI):
+OpenAI STT fields (when Speech recognition service = OpenAI):
 
 - OpenAI STT API key (`sk-…`). Like Groq, Settings shows a key guide, an **Open OpenAI console** button, and **Check connection**.
 - OpenAI STT model — leave blank for the recommended `gpt-4o-transcribe` default
 - OpenAI STT preferred language — ISO-639-1 code or empty for auto detect
 - OpenAI STT base URL — empty uses `https://api.openai.com`. Set this to point Picky at any OpenAI-compatible HTTP server (LocalAI, openai-edge-tts, Together, Groq, self-hosted inference, etc.). A trailing `/v1` is stripped automatically. Picky speaks the standard `/v1/audio/transcriptions` protocol — proxy stability is your responsibility.
 
-OpenAI TTS fields (when TTS provider = OpenAI):
+OpenAI TTS fields (when Speech playback service = OpenAI):
 
 - OpenAI TTS API key (`sk-…`; leave empty to reuse the STT key, then the `OPENAI_API_KEY` env)
 - OpenAI TTS voice — `alloy` (default), `ash`, `ballad`, `coral`, `echo`, `fable`, `onyx`, `nova`, `sage`, `shimmer`, `verse`, `marin`, `cedar`
 - OpenAI TTS model — leave blank for `gpt-4o-mini-tts`
 - OpenAI TTS base URL — same semantics as STT base URL above
 
-Azure STT fields (when STT provider = Azure OpenAI):
+Azure STT fields (when Speech recognition service = Azure OpenAI):
 
 - Azure STT transcription URL — full deployment URL from the Azure portal
 - Azure STT API key
 - Azure STT preferred language
 
-Azure TTS fields (when TTS provider = Azure OpenAI):
+Azure TTS fields (when Speech playback service = Azure OpenAI):
 
 - Azure TTS speech URL
 - Azure TTS API key — leave empty to reuse the STT key
 - Azure TTS voice
 
-ElevenLabs STT fields (when STT provider = ElevenLabs):
+ElevenLabs STT fields (when Speech recognition service = ElevenLabs):
 
 - ElevenLabs STT API key
 - ElevenLabs STT model — `scribe_v2` (default); `scribe_v1` is deprecated
 - ElevenLabs STT language — ISO-639-1 or 639-3 code, or empty for auto detect
 
-ElevenLabs TTS fields (when TTS provider = ElevenLabs):
+ElevenLabs TTS fields (when Speech playback service = ElevenLabs):
 
 - ElevenLabs TTS API key — leave empty to reuse the STT key, then `ELEVENLABS_API_KEY` from the environment
 - ElevenLabs TTS voice ID — leave blank for `ELEVENLABS_VOICE_ID` from the environment, then `OZ0L6eISlOejga3XjDFt` (Talia - Warm Soft Guide, a female voice ElevenLabs suggests as the replacement for its retiring Sarah default voice)
@@ -1168,7 +1198,7 @@ ElevenLabs TTS fields (when TTS provider = ElevenLabs):
 - ElevenLabs TTS base URL — leave blank for `https://api.elevenlabs.io`
 
 > **Edge TTS (Online, explicit opt-in; playback only).** Choose **Edge TTS
-> (Online)** in the TTS provider picker, then select a language and voice. Picky
+> (Online)** in the Speech playback service menu, then select a language and voice. Picky
 > sends spoken response text through its local `picky-agentd` adapter to Microsoft
 > Edge Read Aloud. If the synthesis endpoint returns HTTP 403, Picky retries once
 > on the alternate Microsoft endpoint. This works in both directions, and a
@@ -1177,9 +1207,23 @@ ElevenLabs TTS fields (when TTS provider = ElevenLabs):
 > to macOS Speech if synthesis fails. macOS Speech remains the default. Picky
 > uses the MIT-licensed `msedge-tts` package for this adapter.
 
+**Sending to a working Pickle**
+
+| Setting | Values / behavior |
+| --- | --- |
+| Sending to a working Pickle | **After current response** (default) or **During current work**. Controls how Push-to-Talk and Quick Input reach a Pickle you chose as the input target. **After current response** waits for its current turn to finish; **During current work** sends the request while it works, to adjust its direction. An idle Pickle starts immediately with either option. |
+
 ### 13.7 Screen, overlays, notifications, and privacy
 
-**Hub → Settings → Screen and overlays** contains the cursor and speech-bubble controls. **Hub → Settings → Notifications, permissions, and privacy** contains new-Pickle notification defaults, optional statistics classification, macOS permissions, and the local-data notice.
+**Hub → Settings → Screen and overlays** holds the **Screen capture**, **Cursor**, and **Bubbles** cards. **Hub → Settings → Notifications, permissions, and privacy** holds **Alerts**, **Permissions**, and **Data**.
+
+**Screen capture**
+
+| Setting | Values / behavior |
+| --- | --- |
+| Screen context | **All screens** or **Focused screen only** (default). With **Focused screen only**, Picky captures the display the cursor is on, plus any display you draw on during that turn. |
+| Send only marked screens automatically | Off (default) or On. When on, Picky automatically sends only the screens you marked with click and drag during Push-to-Talk or Quick Input. Screens you explicitly include are sent even without marks, and each step of a step-by-step guide sends its screenshot ([6.2](#62-step-by-step-guides)). Picky still captures the screen locally so you can draw on it. |
+| Screenshot quality | 1× 1280 px, 1.5× 1920 px, 2× 2560 px longest edge. Higher quality reads small text better but uses more image tokens. Captured screenshots are written to the per-user temporary directory (`FileManager.default.temporaryDirectory/Picky/Screenshots`), not the durable Application Support tree. |
 
 **Cursor**
 
@@ -1189,7 +1233,7 @@ ElevenLabs TTS fields (when TTS provider = ElevenLabs):
 | Smooth cursor follow | On | Enables springy cursor-follow animation. |
 | Idle animations | On | Enables idle cursor animations. |
 
-If **Show Picky Cursor** is off, smooth follow and idle animations are disabled. Picky still shows a minimal waiting indicator near the system cursor while a cursor-side request is in flight, then hides it again when the response arrives or the request ends.
+If **Show Picky Cursor** is off, smooth follow and idle animations are disabled. Picky still shows a minimal waiting indicator near the system cursor while a cursor-side request is in flight, then hides it again when the response arrives or the request ends. While Picky operates an app for you, its cursor appears at each element it acts on regardless of this setting ([16.4](#164-while-picky-works-and-stopping-it)).
 
 While the Mac App Store is the frontmost app, Picky temporarily hides the cursor overlay and brings it back when you switch away. macOS suppresses secure purchase confirmations whenever another app's window overlaps them, so this keeps App Store purchase sheets working while Picky runs.
 
@@ -1197,27 +1241,40 @@ While the Mac App Store is the frontmost app, Picky temporarily hides the cursor
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| User STT recognition | On | Shows recognized speech bubble. |
-| Picky reply text | On | Shows Picky reply bubble. |
+| Recognized speech text | On | Shows the bubble with the speech Picky recognized. |
+| Main agent reply text | On | Shows the main agent's reply bubble. |
 
 **Alerts**
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Report new Pickles to main agent when complete | Off | Default main-agent completion reporting for newly created Pickles. |
-| Notify in macOS when new Pickles complete | Off | Default macOS completion notification for newly created Pickles. |
-| On failure | On | Show banner when a session fails. |
-| On input request | On | Show banner when a session waits for user input. |
+| Completion reports to the main agent | Off | Default main-agent completion reporting for newly created Pickles. |
+| macOS completion notification | Off | Default macOS completion notification for newly created Pickles. |
+| Failure notification | On | Show a banner when a Pickle fails. |
+| Input needed notification | On | Show a banner when a Pickle waits for your input. |
 
 The two completion defaults are independent and do not modify existing Pickles. Change an existing Pickle's controls in its composer or conversation menu. Upgrading preserves the former **On success** setting as the macOS default for future Pickles.
+
+**Permissions**
+
+Each row says what the permission is for and shows **Allowed** or **Not allowed**. A row that is not allowed adds **Open System Settings**, which opens the matching pane; **Browser capture** adds **Request access** instead, which asks from within Picky.
+
+| Permission | Used for |
+| --- | --- |
+| Screen recording | Including what you're looking at in a request. |
+| Microphone | Hearing your voice when you speak a request. |
+| Accessibility | Calling Picky with a shortcut from other apps, and operating an app when you ask Picky to ([16](#16-operating-mac-apps)). |
+| Browser capture | Checking, after Screen Recording is allowed, that Picky can capture the screen. |
+
+**Data** holds the optional AI work classification and a notice: conversations, Pickle history, and settings stay on this Mac by default, and when you use an AI or voice provider, the selected request text, audio, or screen context may be sent to that provider.
 
 ### 13.8 Updates (General)
 
 | Control | Values / behavior |
 | --- | --- |
-| Update channel preference | Stable or Beta. This legacy saved preference does not change the installed build's release channel or update eligibility. Install the matching release artifact to move between Stable, Beta, or Alpha. |
-| Check automatically every 4 hours | Toggle that enables the periodic check. The check only reads the available version; it never downloads. |
-| Check Now | Manual update check when available. |
+| Update channel | Stable or Beta. This legacy saved preference does not change the installed build's release channel or update eligibility. Install the matching release artifact to move between Stable, Beta, or Alpha. |
+| Check for updates automatically | Checks every 4 hours. The check only reads the available version; it never downloads. |
+| Check now | **Check for updates** runs a manual check. |
 
 When a newer version exists, the Dashboard shows it under the greeting. **Update** checks again and downloads the newest version available at that moment, so a release published after the notice appeared is the one you get. The download is reported on the card; when it finishes, Picky asks before restarting if any Pickle is still responding or has a question waiting for your answer. Restarting stops those responses and cancels those questions, and conversations are kept. If you choose **Later**, the card stays hidden for that version.
 
@@ -1227,7 +1284,19 @@ Alpha builds do not expose Sparkle updates; install the next trusted alpha packa
 
 ### 13.9 Advanced and diagnostics
 
-This group includes the main-thread watchdog, **Install `picky` shell command**, and **Reset statistics classification**. Resetting classifications asks for confirmation and affects only the locally stored work-classification data; it does not delete Pickles or their conversation history.
+**Pi runtime**
+
+| Setting | Values / behavior |
+| --- | --- |
+| Pi binary | Optional path to the `pi` executable. Leave empty to auto-discover via `PI_CODING_AGENT_DIR/bin/pi`, then `PATH` (`which pi`), then `~/.pi/agent/bin/pi`. Used when Picky runs `pi install/remove`; install/remove actions pick it up immediately. |
+| PI_CODING_AGENT_DIR | Optional Pi coding-agent directory for Pi sessions and extension/skill installs. Leave empty to use the launch environment's `PI_CODING_AGENT_DIR`, then fallback to `~/.pi/agent`. Must be an existing directory when set. Extension/skill installs pick it up immediately; running Picky/Pi sessions apply it after restarting Picky. |
+| Built-in tools | See [13.5](#135-built-in-tools-advanced-and-diagnostics). |
+
+When a saved change needs a fresh process (currently the effective `PI_CODING_AGENT_DIR` for running Picky/Pi sessions), Settings shows **Restart Picky to apply these changes.** with **Restart**, so you don't have to reopen Picky yourself.
+
+**Operate apps** appears while the **Operate apps** built-in tool is on. It holds **Operate without asking** and **Apps Picky won't operate** ([16.3](#163-settings)).
+
+**Diagnostics** holds **Main-thread watchdog** (records a diagnostic signal when the app becomes unresponsive), **Manage picky command** (see [Picky shell command](#picky-shell-command-advanced-and-diagnostics)), and **Reset work classifications**. Resetting classifications asks for confirmation and affects only the locally stored work-classification data; it does not delete Pickles or their conversation history.
 
 ## 14. Common workflows
 
@@ -1353,7 +1422,7 @@ Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's 
 - **Photos**: attach up to 10 images (20 MB each). They are saved on the Mac and sent as file paths, like files dropped on the HUD composer.
 - **Dictation**: the mic records on the phone; the Mac transcribes it with the speech recognition service and language set in Picky, adds the text to the composer, and does not send it. Recordings stop after 5 minutes and are deleted after transcription. If the Mac's speech recognition is not allowed, use **Dictation permission** → **Ask for permission** on the Mac first; a phone request never opens a permission prompt on the Mac.
 - **Files**: links to files in a conversation, tool images, and artifacts open a read-only preview (text up to its first 1 MB, Markdown, images, PDF; HTML and SVG open with scripts disabled). Only files the conversation refers to can be opened. Picky's main room also shows images read by the main agent; these image rows last until the remote gateway restarts.
-- **Work panel**: the header opens Artifacts and Changes. The terminal stays on the Mac.
+- **Work panel**: the header opens Artifacts and Changes. Changes has the two views of the Mac review window, each with its line counts: **Uncommitted** (the working tree against the last commit, new files included) and **Branch total** (everything since the branch left the default branch). The terminal stays on the Mac.
 - Messages you send to Picky from the phone do not show a cursor bubble or speak on the Mac.
 - Mac-only features: Push-to-Talk, screen context, the embedded terminal, Pi terminal sync, and dock drag.
 
@@ -1366,3 +1435,46 @@ In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 
 The Mac lists paired phones under **Paired devices** with their last connection and notification state. **Revoke** disconnects that phone at once; it needs a new pairing code to come back. On the phone, Settings → **Disconnect this device** does the same from the other side.
 
 Picky keeps remote access data in `~/Library/Application Support/Picky/Remote/`: paired devices (only token hashes), notification keys, an audit log of pairing, commands, and file access (it records the full command line of `!` shell commands, but not message text or recordings), and uploaded photos (deleted after 7 days).
+
+## 16. Operating Mac apps
+
+Ask Picky to do something in another app, such as "add these three items to my Reminders list" or "fill in this sign-up form", and it can click, type, and choose menu items in that app for you. Picky works in the background: it doesn't bring the app to the front or move your pointer, so you can keep using other apps meanwhile. Picky needs **Accessibility** access for this ([13.7](#137-screen-overlays-notifications-and-privacy)).
+
+To find what to press, Picky reads the app's window as text, such as button names and the contents of fields, and sends that text to your AI service, the same way it sends screen context.
+
+### 16.1 Who operates apps
+
+- **Picky** (the main agent) operates apps itself when you ask it to do something in one, even when that takes several steps. It doesn't hand this to a Task, and Tasks can't operate apps. When you ask how or where to do something instead, Picky guides you through it ([6.2](#62-step-by-step-guides)). When a file, a command-line tool, or a web API can do the job, Picky uses that first.
+- **Pickles** and **Pi in your terminal** use the same `picky device` command. They learn how from the **Picky app control skill**; install it from **Hub → Plugins → Skills**.
+- Web pages open in a separate Chrome window that Picky starts with an empty profile, without your Chrome sign-ins, cookies, or extensions; it closes when that operation finishes. Picky does not use your own Chrome, Edge, or Brave windows. Other apps, including browsers such as Safari, are operated in your own windows.
+- Picky does not click or type in the app you're using right now, the one in front. It tells the agent, which can show you the spot instead.
+- Picky runs one operation at a time on this Mac. A request that arrives meanwhile is turned away, and the agent can try again later.
+
+### 16.2 Asking first
+
+Reading an app never asks. The first click, typing, or menu choice in a request asks first, in the question panel on the Mac, with a title such as **Picky asked to operate TextEdit**:
+
+- For Picky and Pickles, the choices are **Allow for this task**, **Always allow**, and **Deny**. **Allow for this task** lasts until the current request finishes, and the next request asks again. **Always allow** turns on **Operate without asking** ([16.3](#163-settings)).
+- For Pi in a terminal, the choices are **Allow once** and **Deny**, every time. **Always allow** does not apply to it.
+- For a request you sent from your phone, Picky asks in the Picky room on the phone, the same way it asks its other questions, and the Mac shows the same question; answer on either. If another question from Picky is already waiting, the request is treated as declined.
+- Picky waits up to about two minutes for an answer. No answer, closing the question, or **Deny** all mean no, and the agent is told not to try again.
+- A step the agent marks for confirmation, such as the final **Submit**, asks **Continue with this step?** with **Continue** and **Cancel**, even when **Operate without asking** is on.
+
+### 16.3 Settings
+
+| Setting | Where | Default | Behavior |
+| --- | --- | --- | --- |
+| Operate apps | **Advanced and diagnostics → Pi runtime → Built-in tools** | On | When off, every request to operate an app is refused and the agents are told so. |
+| Operate without asking | **Advanced and diagnostics → Operate apps** | Off | When on, Picky and Pickles operate apps without asking. Steps marked for confirmation and requests from a Pi terminal still ask. |
+| Apps Picky won't operate | **Advanced and diagnostics → Operate apps** | Empty | **Add app…** picks an app from Applications. Picky refuses every request that touches a listed app, even one that only reads it. Listing Google Chrome, Microsoft Edge, or Brave also stops Picky from opening web pages. |
+
+Terminals, password managers, System Settings, Keychain Access, and Picky itself are always off limits, whatever this list says. Picky also refuses keyboard shortcuts that would change the address bar or switch tabs.
+
+### 16.4 While Picky works, and stopping it
+
+- The activity chip near the cursor shows **Operating** with the app's name and the step, such as **Operating TextEdit 4/7**.
+- Before each click, typing, or menu choice, a blue ring marks the element and Picky's cursor flies beside it and presses it; then the action happens. A small ripple spreads from the element when the step worked, and the cursor shakes its head when it didn't. Over several steps the cursor moves from one target to the next, then returns beside your pointer when Picky is done. It appears even when **Show Picky Cursor** is off.
+- Picky never brings a covered window forward. When something else covers the element, the cursor waits at a visible part of that window without a ring; when the window can't be seen at all (minimized, on another Space), nothing moves on screen. Steps in Picky's Chrome window are not shown this way.
+- With Reduce Motion on, only the ring appears.
+- If you switch to the app Picky is operating, or click or type in its window, Picky stops before its next step and tells the agent you took over. Clicking and typing in other apps does not stop it.
+- To stop Picky's own work, use the main agent's **Stop** pill or press Escape twice ([5.1](#51-main-agent-activity-questions-and-cancellation)). To stop a Pickle's work, stop that Pickle.

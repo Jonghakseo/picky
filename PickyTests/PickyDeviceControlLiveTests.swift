@@ -16,11 +16,40 @@ private final class ExternalDaemonEngine: PickyCuaDriverCalling {
     }
 }
 
+/// Records who is in front each time the executor looks, and every restore it asks for. With `restores` the
+/// activation is real (what production does outside tests), so the test can read the front app afterwards.
+@MainActor
+private final class LiveFrontRecorder {
+    var reads: [String] = []
+    var restoreRequests: [String] = []
+    /// The front app at the moment the executor asked for a restore, i.e. right after the click's own effect.
+    var frontAtRestore: [String] = []
+    private let restores: Bool
+    init(restores: Bool) { self.restores = restores }
+
+    func frontApplication() -> PickyDeviceControlFrontRestorePolicy.App? {
+        let app = PickyDeviceControlExecutor.currentFrontApplication()
+        reads.append(app?.bundleID ?? "?")
+        return app
+    }
+
+    func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) {
+        restoreRequests.append(app.bundleID ?? "?")
+        frontAtRestore.append(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")
+        if restores { _ = NSRunningApplication(processIdentifier: pid_t(app.pid))?.activate(options: []) }
+    }
+}
+
+@Suite(.serialized)
 @MainActor
 struct PickyDeviceControlLiveTests {
     private static let environment = ProcessInfo.processInfo.environment
     private static let driverPath = environment["PICKY_LIVE_CUA_DRIVER"]
     private static let socketPath = environment["PICKY_LIVE_CUA_SOCKET"]
+    /// Set to 1 after the shell has put the fixture in front (the test must not do it for the A1 check).
+    private static let fixtureInFront = environment["PICKY_LIVE_FIXTURE_IN_FRONT"] == "1"
+    /// Bundle id of the holder app (tools/ax-control-poc/holder-app.swift) for the front-app restore check.
+    private static let holderBundleID = environment["PICKY_LIVE_HOLDER"]
 
     private func request(_ steps: [PickyDeviceControlStep]) -> PickyDeviceControlRequest {
         PickyDeviceControlRequest(
@@ -173,6 +202,112 @@ struct PickyDeviceControlLiveTests {
         #expect(result.status == .completed)
         #expect(result.steps.suffix(3).map(\.value) == ["true", "Pro", "me@picky.day"])
         #expect(approver.requests.count == 1)
+    }
+
+    private func frontBundleID() -> String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?" }
+
+    /// Brings a running app forward and waits until it is. Only the live fixture and holder are ever passed.
+    private func bringForward(_ bundleID: String) async throws {
+        let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first)
+        _ = app.activate(options: [])
+        for _ in 0..<40 where frontBundleID() != bundleID { try await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    /// Operating the app the user already has in front (A1): the run is not refused or stopped for it, and
+    /// nothing is "restored" because the target was already in front. The shell brings the fixture forward.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.fixtureInFront))
+    func operatesTheFixtureWhileItIsTheFrontApp() async throws {
+        let fixture = "day.picky.devctl.fixture"
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let approver = PickyDeviceControlExecutorTests.FakeApprover()
+        let front = LiveFrontRecorder(restores: true)
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: approver, presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(),
+            isAccessibilityTrusted: { true }, isEngineAvailable: { true },
+            frontApplication: front.frontApplication, activateApplication: front.activate
+        )
+        let frontBefore = frontBundleID()
+        #expect(frontBefore == fixture)
+        let native = { (role: PickyDeviceControlRole, name: String) in
+            PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: role, name: name))
+        }
+        let result = await executor.run(request([
+            .init(op: .set, target: native(.checkbox, "Agree"), checked: true),
+            .init(op: .set, target: native(.textbox, "Name"), value: "앞 앱"),
+            .init(op: .key, app: fixture, window: "AXPOC Native", combo: "tab"),
+            .init(op: .click, target: native(.button, "Increment")),
+        ]))
+        var report: [String: Any] = ["run": try result.jsonValue().foundationObject]
+        report["frontBefore"] = frontBefore
+        report["frontAfter"] = frontBundleID()
+        report["frontReads"] = front.reads
+        report["restoreRequests"] = front.restoreRequests
+        report["approvalRequests"] = approver.requests.count
+        if let logPath = Self.environment["PICKY_LIVE_FIXTURE_LOG"], let log = try? String(contentsOfFile: logPath, encoding: .utf8) {
+            report["fixtureFinalState"] = log.split(separator: "\n").last { $0.hasPrefix("native ") }.map(String.init) ?? ""
+        }
+        try writeReport(report, suffix: "-front-operate")
+        #expect(result.steps.allSatisfy { $0.next != .needsTakeover })
+        #expect(result.steps.count == 4 && result.steps.prefix(2).allSatisfy { $0.effect == .confirmed })
+        if let state = report["fixtureFinalState"] as? String {
+            #expect(state.contains("agree=true") && state.contains("name=앞 앱") && state.contains("count=1"))
+        }
+        #expect(front.restoreRequests.isEmpty)
+        #expect(frontBundleID() == fixture)
+    }
+
+    /// The front-app restore against real apps (A2). The holder is in front; pressing the fixture's
+    /// "Come forward" makes the fixture activate itself; the executor must put the holder back. Then the same
+    /// press with the fixture already in front restores nothing. Activation is real here (production gates it off in tests).
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.holderBundleID != nil))
+    func putsTheHolderBackAfterTheFixtureComesForward() async throws {
+        let fixture = "day.picky.devctl.fixture"
+        let holder = try #require(Self.holderBundleID)
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let comeForward = PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: .button, name: "Come forward"))
+        var report: [String: Any] = [:]
+
+        func run(_ recorder: LiveFrontRecorder) async -> PickyDeviceControlRunResult {
+            let executor = PickyDeviceControlExecutor(
+                engine: engine, approver: PickyDeviceControlExecutorTests.FakeApprover(), presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+                intervention: PickyDeviceControlExecutorTests.FakeIntervention(),
+                isAccessibilityTrusted: { true }, isEngineAvailable: { true },
+                frontApplication: recorder.frontApplication, activateApplication: recorder.activate
+            )
+            return await executor.run(request([.init(op: .click, target: comeForward)]))
+        }
+
+        // Holder in front, fixture behind: the press pulls the fixture forward and Picky sends the holder back.
+        try await bringForward(holder)
+        let holderFrontBefore = frontBundleID()
+        let pulled = LiveFrontRecorder(restores: true)
+        let first = await run(pulled)
+        try await Task.sleep(for: .milliseconds(800))
+        report["pulled"] = [
+            "frontBefore": holderFrontBefore, "frontAtRestore": pulled.frontAtRestore, "restoreRequests": pulled.restoreRequests,
+            "frontReads": pulled.reads, "frontAfter": frontBundleID(), "run": try first.jsonValue().foundationObject,
+        ] as [String: Any]
+
+        // Fixture already in front: nothing to restore.
+        try await bringForward(fixture)
+        let alreadyFront = LiveFrontRecorder(restores: true)
+        let second = await run(alreadyFront)
+        try await Task.sleep(for: .milliseconds(800))
+        report["alreadyFront"] = [
+            "frontBefore": fixture, "restoreRequests": alreadyFront.restoreRequests, "frontReads": alreadyFront.reads,
+            "frontAfter": frontBundleID(), "run": try second.jsonValue().foundationObject,
+        ] as [String: Any]
+        try writeReport(report, suffix: "-front-restore")
+
+        #expect(holderFrontBefore == holder)
+        #expect(first.steps.count == 1 && first.steps[0].next != .needsTakeover)
+        #expect(pulled.frontAtRestore == [fixture])
+        #expect(pulled.restoreRequests == [holder])
+        #expect((report["pulled"] as? [String: Any])?["frontAfter"] as? String == holder)
+        #expect(second.steps.count == 1 && second.steps[0].next != .needsTakeover)
+        #expect(alreadyFront.restoreRequests.isEmpty)
+        #expect((report["alreadyFront"] as? [String: Any])?["frontAfter"] as? String == fixture)
     }
 
     private func writeReport(_ report: [String: Any], suffix: String) throws {

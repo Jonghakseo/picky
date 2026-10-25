@@ -16,6 +16,10 @@ swiftc -O tools/ax-control-poc/fixture-app.swift -o /tmp/axpoc/fixture
 
 `build-fixture-app.sh [출력 폴더]`는 같은 픽스처를 번들 ID `day.picky.devctl.fixture`인 `Fixture.app`으로 빌드한다(기본 `/tmp/axpoc`, 실행은 하지 않는다). `PickyDeviceControlLiveTests`가 이 번들 ID를 조작한다. LaunchServices로 열면 인자를 못 받으니 `Fixture.app/Contents/MacOS/fixture Fixture.app/Contents/Resources/fixture.html`로 직접 실행하고, 끝나면 종료한다. 창이 둘(네이티브, WKWebView)이라 창이 여러 개인 앱의 메뉴 호출 확인에도 쓴다.
 
+`build-fixture-app.sh`는 `Holder.app`(번들 ID `day.picky.devctl.holder`, `holder-app.swift`)도 같이 만든다. 창 하나뿐인 앱으로, 앞 앱 복원 확인에서 "사용자가 쓰던 앞 앱" 역할을 한다. 픽스처의 "Come forward" 버튼은 `NSApp.activate(ignoringOtherApps: true)`를 불러 스스로 앞으로 나오는 앱을 흉내 낸다. 라이브 테스트의 앞 앱 확인은 `TEST_RUNNER_PICKY_LIVE_FIXTURE_IN_FRONT=1`(셸이 픽스처를 먼저 앞으로 올린 뒤)과 `TEST_RUNNER_PICKY_LIVE_HOLDER=day.picky.devctl.holder`로 켠다. 테스트마다 새 픽스처를 띄운다(이름 칸에 값이 남아 있으면 `Name`으로 못 찾는다).
+
+`event-probe [초]`(`event-probe.swift`)는 `keyDown`·`leftMouseDown` 전역 모니터를 달고 이벤트마다 `eventSourceStateID`, `eventSourceUnixProcessID`, `PickyDeviceControlInterventionPolicy.Origin.classify`의 답을 JSON 한 줄로 낸다. 전역 모니터는 다른 앱이 받는 이벤트만 보므로 픽스처를 앞에 두고 쓴다.
+
 사용자 앱에는 `ax-snapshot`만 쓰고, `ax-act`는 픽스처나 임시 프로필 브라우저에만 쓴다.
 
 ## Cua Driver 비교 (`docs/device-control-plan.md` 2.6절)

@@ -13,7 +13,8 @@ struct PickyCursorVoiceStatePolicyTests {
         isFinalizingTranscript: Bool = false,
         hasPendingAgentResponse: Bool = false,
         isCoordinatorSpeaking: Bool = false,
-        isWaitingForCursorResponse: Bool = false
+        isWaitingForCursorResponse: Bool = false,
+        isShowingProgressiveResponse: Bool = false
     ) -> PickyCursorVoiceStatePolicy.Inputs {
         PickyCursorVoiceStatePolicy.Inputs(
             machineState: machineState,
@@ -21,8 +22,18 @@ struct PickyCursorVoiceStatePolicyTests {
             isFinalizingTranscript: isFinalizingTranscript,
             hasPendingAgentResponse: hasPendingAgentResponse,
             isCoordinatorSpeaking: isCoordinatorSpeaking,
-            isWaitingForCursorResponse: isWaitingForCursorResponse
+            isWaitingForCursorResponse: isWaitingForCursorResponse,
+            isShowingProgressiveResponse: isShowingProgressiveResponse
         )
+    }
+
+    /// A guide or Quick Input reply can reach the cursor bubble through visual narration before its
+    /// speech starts, while the turn still counts as waiting. The cursor showed the waiting state and
+    /// the answer at the same time.
+    @Test func replyTextInTheBubbleIsNotAlsoShownAsWaiting() {
+        #expect(PickyCursorVoiceStatePolicy.resolve(inputs(isWaitingForCursorResponse: true, isShowingProgressiveResponse: true)) == .responding)
+        #expect(PickyCursorVoiceStatePolicy.resolve(inputs(isWaitingForCursorResponse: true)) == .processing)
+        #expect(PickyCursorVoiceStatePolicy.resolve(inputs(isCapturingVoiceInput: true, isShowingProgressiveResponse: true)) == .listening)
     }
 
     @Test func allAxesClearResolvesIdle() {

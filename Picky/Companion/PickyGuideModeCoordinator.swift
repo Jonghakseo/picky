@@ -82,8 +82,11 @@ final class PickyGuideModeCoordinator {
     }
 
     private func stepCompleted(_ completion: PickyGuideStepCompletion) {
-        // The user did what the ring asked; take it down. The next ring, if any, is a new reply.
+        // The user did what the ring asked; take it down, and the step's bubble and speech with it,
+        // so nothing from the finished step lingers while the screen settles. The next ring, if any,
+        // is a new reply.
         clearDrawing()
+        manager?.interactionCoordinator.accept(.guideStepCompleted, correlation: PickyInteractionCorrelation(source: .system))
         followUpTask?.cancel()
         followUpTask = Task { @MainActor [weak self] in
             await self?.submitFollowUp(completion)

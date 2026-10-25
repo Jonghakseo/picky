@@ -71,13 +71,16 @@ enum PickyCursorVoiceStatePolicy {
         var isCoordinatorSpeaking: Bool
         /// Canonical Quick Input / CLI turn is waiting with cursor presentation.
         var isWaitingForCursorResponse: Bool
+        /// Reply text is already in the cursor bubble (visual narration or streaming), possibly before
+        /// its speech starts. The answer is on screen, so the cursor must not also show it is waiting.
+        var isShowingProgressiveResponse = false
     }
 
     static func resolve(_ inputs: Inputs) -> CompanionVoiceState {
         if inputs.isCapturingVoiceInput || inputs.machineState == .listening {
             return .listening
         }
-        if inputs.machineState == .responding || inputs.isCoordinatorSpeaking {
+        if inputs.machineState == .responding || inputs.isCoordinatorSpeaking || inputs.isShowingProgressiveResponse {
             return .responding
         }
         if inputs.machineState == .processing

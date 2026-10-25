@@ -995,6 +995,29 @@ struct PickyInteractionReducerTests {
         #expect(unownedSpeech.isEmpty)
     }
 
+    @Test func completingAGuideStepWithdrawsTheStepsReplyAtOnce() {
+        // The user clicked the ring while its sentence was still on screen and being read. The old
+        // bubble stayed until the next turn was registered, after the screen had settled.
+        let inputID = UUID()
+        let packet = context(id: "context-guide-step", source: "text", transcript: "Guided step 1 done")
+        var state = reduce(
+            PickyInteractionState(),
+            .guideContextCaptured(inputID: inputID, text: "Guided step 1 done", context: packet),
+            id: timerA
+        ).state
+        state = reduce(state, .quickReply(contextID: "context-guide-step", text: "Now click Send.", originSource: .text, replyKind: .main, sessionID: nil, inputID: nil), id: timerB).state
+        guard case .speaking(_, let speechID, _, _, _, _) = state.output else {
+            Issue.record("expected the guide reply to be speaking, got \(state.output)")
+            return
+        }
+
+        let withdrawn = reduce(state, .guideStepCompleted, id: UUID())
+
+        #expect(withdrawn.state.output == .idle)
+        #expect(withdrawn.effects.contains(.stopSpeech(reason: .userInterrupted, speechID: speechID)))
+        #expect(PickyInteractionProjection(state: withdrawn.state).latestDisplayText == nil)
+    }
+
     // MARK: - PTT/voice + CLI race scenarios (Q1: voice priority)
 
     @Test func externalContextCapturedWhileVoiceListeningPreservesVoicePhase() {

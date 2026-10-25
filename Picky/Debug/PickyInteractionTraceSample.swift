@@ -102,7 +102,7 @@ enum PickyInteractionTraceMapper {
             return lifecycleFacts(event)
         case .voicePressed, .voiceStartFailed, .voiceReleased, .transcriptFinal, .transcriptFailed,
              .textSubmitted, .textContextCaptured, .textSubmissionAccepted, .textSubmissionFailed,
-             .pickleInputSubmitted, .voiceContextCaptured, .externalContextCaptured, .guideContextCaptured, .remoteContextCaptured,
+             .pickleInputSubmitted, .guideStepCompleted, .voiceContextCaptured, .externalContextCaptured, .guideContextCaptured, .remoteContextCaptured,
              .agentSubmissionAccepted:
             return inputFacts(event)
         case .quickReply, .narrationChunk, .streamedQuickReplyFinal, .passiveAgentSummary,
@@ -160,6 +160,8 @@ enum PickyInteractionTraceMapper {
             return .init(name: "textSubmissionFailed", inputID: inputID, modality: .text, outcome: "failed")
         case .pickleInputSubmitted(let sessionID):
             return .init(name: "pickleInputSubmitted", sessionID: sessionID, modality: .text)
+        case .guideStepCompleted:
+            return .init(name: "guideStepCompleted", modality: .text)
         case .voiceContextCaptured(let inputID, let transcript, let context, let targetSessionID):
             return .init(
                 name: "voiceContextCaptured",

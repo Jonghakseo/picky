@@ -291,6 +291,14 @@ const USER_DEFAULTS_FILE_BASELINE = new Set([
 // or panel state; stays in Swift) or "core-pending" (product state that moves
 // to agentd; name the stage). Keys: "settings:<key>" or "userDefaults:<path>".
 const SWIFT_STATE_EXCEPTIONS = new Map([
+  ["settings:deviceControlAlwaysAllow", {
+    owner: "mac-app",
+    reason: "Whether this Mac's main agent and Pickles may operate its apps without asking; device control runs only in the Mac app's executor (docs/device-control-design.md 8.8).",
+  }],
+  ["settings:deviceControlBlockedBundleIDs", {
+    owner: "mac-app",
+    reason: "Apps this Mac's user never wants operated; bundle identifiers that only the Mac app's device control executor reads.",
+  }],
   ["settings:reviewTimelineHeight", {
     owner: "mac-app",
     reason: "Height of the review window's commit area on this Mac, like reviewSidebarWidth.",

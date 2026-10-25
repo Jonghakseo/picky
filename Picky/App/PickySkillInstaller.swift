@@ -14,7 +14,7 @@ import Foundation
 
 enum PickySkillInstaller {
     /// The bundled skills Picky can install into the user's Pi skill catalog.
-    static let bundledSkills: [String] = ["picky-cli"]
+    static let bundledSkills: [String] = ["picky-cli", "picky-device"]
 
     /// Filename written inside an installed skill directory to mark it as a
     /// Picky-managed copy and record which bundle version produced it.

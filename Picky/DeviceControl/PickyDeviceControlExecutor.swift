@@ -83,6 +83,8 @@ final class PickyDeviceControlExecutor {
         let browserSessionLabel: String
         var deadline: TimeInterval
         var approved = false
+        /// The user's settings as they were when the run began.
+        let settings: PickyDeviceControlUserSettings
         /// What is left of the whole run's allowance for waiting on the user's answers.
         var approvalWaitRemaining = PickyDeviceControlApprovalRequest.runWaitBudget
         var usedBrowser = false
@@ -92,8 +94,9 @@ final class PickyDeviceControlExecutor {
         /// The engine restarted under this run: nothing it learned from the old process is valid.
         var engineRestarted = false
 
-        init(request: PickyDeviceControlRequest, started: TimeInterval) {
+        init(request: PickyDeviceControlRequest, started: TimeInterval, settings: PickyDeviceControlUserSettings) {
             self.request = request
+            self.settings = settings
             let id = request.caller.sessionId ?? "external"
             nativeSession = "picky-\(id)"
             browserSessionLabel = "picky-\(id)-browser"
@@ -110,6 +113,9 @@ final class PickyDeviceControlExecutor {
     private let isEngineAvailable: () -> Bool
     private let frontmostBundleID: () -> String?
     private let isGuideActive: () -> Bool
+    private let userSettings: PickyDeviceControlSettingsAccess
+    private let grants: PickyDeviceControlTaskGrants
+    private let mainAgentName: () -> String
     private let now: () -> TimeInterval
     private let sleep: (Duration) async throws -> Void
 
@@ -137,6 +143,9 @@ final class PickyDeviceControlExecutor {
         isEngineAvailable: @escaping () -> Bool = { PickyCuaDriverLocator.locate() != nil },
         frontmostBundleID: @escaping () -> String? = { nil },
         isGuideActive: @escaping () -> Bool = { false },
+        userSettings: PickyDeviceControlSettingsAccess = .standard,
+        grants: PickyDeviceControlTaskGrants? = nil,
+        mainAgentName: @escaping () -> String = { PickyMainAgentNamePolicy.defaultName },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -149,6 +158,9 @@ final class PickyDeviceControlExecutor {
         self.isEngineAvailable = isEngineAvailable
         self.frontmostBundleID = frontmostBundleID
         self.isGuideActive = isGuideActive
+        self.userSettings = userSettings
+        self.grants = grants ?? PickyDeviceControlTaskGrants()
+        self.mainAgentName = mainAgentName
         self.now = now
         self.sleep = sleep
     }
@@ -166,6 +178,10 @@ final class PickyDeviceControlExecutor {
     // MARK: - Run
 
     func run(_ request: PickyDeviceControlRequest) async -> PickyDeviceControlRunResult {
+        let settings = userSettings.read()
+        guard settings.isEnabled else {
+            return .refused(next: .turnedOff, detail: "Device control is turned off in Picky settings.")
+        }
         guard activeRun == nil else {
             return .refused(next: .windowBusy, detail: "Another device control run is active. Try again when it ends.")
         }
@@ -178,9 +194,9 @@ final class PickyDeviceControlExecutor {
         if isGuideActive(), request.steps.contains(where: { $0.op.isInput }) {
             return .refused(next: .windowBusy, detail: "Picky is guiding you on screen right now.")
         }
-        if let refusal = preflightRefusal(request) { return refusal }
+        if let refusal = preflightRefusal(request, settings: settings) { return refusal }
 
-        let run = Run(request: request, started: now())
+        let run = Run(request: request, started: now(), settings: settings)
         activeRun = run
         cancelRequested = false
         intervention.begin()
@@ -249,10 +265,20 @@ final class PickyDeviceControlExecutor {
 
     // MARK: - Preflight and gating
 
-    private func preflightRefusal(_ request: PickyDeviceControlRequest) -> PickyDeviceControlRunResult? {
+    private func preflightRefusal(_ request: PickyDeviceControlRequest, settings: PickyDeviceControlUserSettings) -> PickyDeviceControlRunResult? {
         for (index, step) in request.steps.enumerated() {
-            for bundleID in declaredBundleIDs(step) where PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: configuration.pickyBundleID) {
-                return refusedAt(index, step, .blockedTarget, "Picky does not operate \(bundleID): terminals, password managers, system settings, and Picky itself are off limits.")
+            for bundleID in declaredBundleIDs(step) {
+                if PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: configuration.pickyBundleID) {
+                    return refusedAt(index, step, .blockedTarget, "Picky does not operate \(bundleID): terminals, password managers, system settings, and Picky itself are off limits.")
+                }
+                if settings.blockedBundleIDs.contains(bundleID) {
+                    return refusedAt(index, step, .blockedTarget, Self.userBlockedDetail(bundleID))
+                }
+            }
+            // An address opens in the Picky browser, which is a Chromium browser the user may have blocked.
+            if step.op == .open, step.url != nil,
+               let blocked = PickyDeviceControlSafetyPolicy.browserBundleIDs.sorted().first(where: settings.blockedBundleIDs.contains) {
+                return refusedAt(index, step, .blockedTarget, "You blocked \(blocked) in Picky settings, and Picky opens addresses in a Chromium browser, so it does not open this address.")
             }
             if step.op == .key {
                 guard let combo = step.combo.flatMap(PickyDeviceControlSafetyPolicy.parseCombo) else {
@@ -306,6 +332,15 @@ final class PickyDeviceControlExecutor {
     /// The first input step asks once for the whole run. Looking never asks.
     private func requireApproval(_ run: Run, extraBundleID: String? = nil) async throws {
         guard !run.approved else { return }
+        // A session caller (the main agent or a Pickle) can be covered by a standing or per-task answer.
+        // A caller outside Picky is asked every time.
+        let caller = run.request.caller
+        if let sessionID = caller.sessionId {
+            if run.settings.alwaysAllow || grants.isGranted(sessionID: sessionID, turn: caller.turn) {
+                run.approved = true
+                return
+            }
+        }
         var bundleIDs: [String] = []
         for step in run.request.steps where step.op.isInput {
             bundleIDs.append(contentsOf: declaredBundleIDs(step))
@@ -315,7 +350,11 @@ final class PickyDeviceControlExecutor {
         var seen = Set<String>()
         let names = bundleIDs.filter { seen.insert($0).inserted }.map(displayName(forBundleID:))
         switch await askUser(run, kind: .operate, appNames: names) {
-        case .allowed: run.approved = true
+        case .allowed(let decision):
+            run.approved = true
+            guard let sessionID = caller.sessionId else { break }
+            if decision == .allowTask, let turn = caller.turn { grants.grant(sessionID: sessionID, turn: turn) }
+            if decision == .allowAlways { userSettings.setAlwaysAllow(true) }
         case .declined: throw approvalStop(run, "The user did not allow this run.")
         case .outOfTime: throw approvalStop(run, Self.approvalOutOfTimeDetail)
         }
@@ -329,7 +368,7 @@ final class PickyDeviceControlExecutor {
         return StepStop.refused(.needsApproval, detail)
     }
 
-    private enum AskOutcome { case allowed, declined, outOfTime }
+    private enum AskOutcome { case allowed(PickyDeviceControlApprovalDecision), declined, outOfTime }
 
     /// One question to the user. All asks of a run share one waiting allowance, so a run cannot keep
     /// the daemon's approval wait open by asking again and again; once it is spent the answer is no,
@@ -337,15 +376,19 @@ final class PickyDeviceControlExecutor {
     private func askUser(_ run: Run, kind: PickyDeviceControlApprovalRequest.Kind, appNames: [String]) async -> AskOutcome {
         guard run.approvalWaitRemaining > 0 else { return .outOfTime }
         let asked = now()
-        let allowed = await approver.requestApproval(PickyDeviceControlApprovalRequest(
-            kind: kind, callerLabel: PickyDeviceControlCallerName.display(for: run.request.caller), appNames: appNames,
+        let decision = await approver.requestApproval(PickyDeviceControlApprovalRequest(
+            kind: kind,
+            callerLabel: PickyDeviceControlCallerName.display(for: run.request.caller, mainAgentName: mainAgentName()),
+            appNames: appNames,
+            isSessionCaller: run.request.caller.sessionId != nil,
+            isRemote: run.request.caller.origin == .remote,
             timeout: run.approvalWaitRemaining
         ))
         let waited = max(0, now() - asked)
         run.approvalWaitRemaining = max(0, run.approvalWaitRemaining - waited)
         // Waiting for the user is not the run's work budget.
         run.deadline += waited
-        if allowed { return .allowed }
+        if decision.isAllow { return .allowed(decision) }
         return run.approvalWaitRemaining <= 0 ? .outOfTime : .declined
     }
 
@@ -587,7 +630,7 @@ final class PickyDeviceControlExecutor {
             let fresh = try await readWindow(known.located, run: run, settle: false)
             switch receipts.resolve(ref, latest: fresh.elements) {
             case .valid(let element, let bundleID):
-                try checkNotBlocked(bundleID)
+                try checkNotBlocked(bundleID, run: run)
                 return .found(fresh, element)
             case .stale(let reason):
                 throw StepStop.refused(.observeBeforeRetry, reason, snapshot: render(fresh, query: nil, max: nil))
@@ -595,7 +638,7 @@ final class PickyDeviceControlExecutor {
                 throw StepStop.refused(.correctRequest, "This ref is not one a snapshot printed. Take a snapshot and use the refs it shows.")
             }
         case .selector(let selector):
-            try checkNotBlocked(selector.app)
+            try checkNotBlocked(selector.app, run: run)
             let located = try await locate(app: selector.app, window: selector.window, run: run)
             let tracked = try await readWindow(located, run: run, settle: false)
             switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.elements) {
@@ -640,10 +683,17 @@ final class PickyDeviceControlExecutor {
         }
     }
 
-    private func checkNotBlocked(_ bundleID: String) throws {
+    private func checkNotBlocked(_ bundleID: String, run: Run) throws {
         if PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: configuration.pickyBundleID) {
             throw StepStop.refused(.blockedTarget, "Picky does not operate \(bundleID).")
         }
+        if run.settings.blockedBundleIDs.contains(bundleID) {
+            throw StepStop.refused(.blockedTarget, Self.userBlockedDetail(bundleID))
+        }
+    }
+
+    private static func userBlockedDetail(_ bundleID: String) -> String {
+        "You blocked \(bundleID) in Picky settings, so Picky does not operate it."
     }
 
     /// Background input into the window the user is looking at would type over them. The step is refused
@@ -667,7 +717,7 @@ final class PickyDeviceControlExecutor {
 
     /// `windowID` names one exact window of the app (the engine's own answer), skipping the title filter.
     private func locate(app bundleID: String, window filter: String?, run: Run, windowID exactID: Int? = nil) async throws -> LocatedWindow {
-        try checkNotBlocked(bundleID)
+        try checkNotBlocked(bundleID, run: run)
         if PickyDeviceControlSafetyPolicy.route(forBundleID: bundleID) == .browser {
             guard let browser, browser.label == run.browserSessionLabel else {
                 throw StepStop.refused(.correctRequest, "No Picky browser window is open. Use open with a url first; Picky does not operate your own browser windows.")
@@ -1068,7 +1118,7 @@ final class PickyDeviceControlExecutor {
             return out
         }
         guard let bundleID = step.app else { throw StepStop.refused(.correctRequest, "open needs a url or an app.") }
-        try checkNotBlocked(bundleID)
+        try checkNotBlocked(bundleID, run: run)
         try await requireApproval(run)
         let before = frontmostBundleID()
         // Launching brings the app forward by itself; that one app's activation is not the user's.

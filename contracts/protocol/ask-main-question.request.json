@@ -1,0 +1,26 @@
+{
+  "id": "cmd-ask-main-question-001",
+  "protocolVersion": "2026-08-25",
+  "type": "askMainQuestion",
+  "request": {
+    "id": "device-approval-001",
+    "sessionId": "picky",
+    "method": "askUserQuestion",
+    "title": "Allow Picky to operate Notes?",
+    "questions": [
+      {
+        "id": "decision",
+        "type": "radio",
+        "prompt": "Picky wants to type into Notes.",
+        "options": [
+          { "value": "allowOnce", "label": "Allow once" },
+          { "value": "allowTask", "label": "Allow for this task" },
+          { "value": "allowAlways", "label": "Always allow" },
+          { "value": "deny", "label": "Don't allow" }
+        ],
+        "required": true
+      }
+    ],
+    "createdAt": "2026-05-01T00:00:00.000Z"
+  }
+}

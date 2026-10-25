@@ -5,7 +5,7 @@ import type { SessionSupervisorOptions } from "./session-supervisor-options.js";
 import type { MainTurnOverlayContext } from "./overlay-context-resolver.js";
 import { MainVisualNarrationCoordinator } from "./main-visual-narration-coordinator.js";
 import { MainTaskCompletionDelivery } from "./main-task-completion-delivery.js";
-import type { MainTaskCompletion, MainTurnOrigin } from "./main-task-service.js";
+import { REMOTE_CONTEXT_WARNING, type MainTaskCompletion, type MainTurnOrigin } from "./main-task-service.js";
 import { mapExtensionUiRequest } from "./extension-ui-request-mapper.js";
 import { buildMainAgentBootstrapPair, buildMainAgentPrompt, type BuiltPrompt } from "../prompt-builder.js";
 import type { PickyAgentSession, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyMainAgentState } from "../protocol.js";
@@ -93,6 +93,9 @@ export class MainAgentCoordinator {
   private mainReplyContextId = "main";
   private mainIsProcessing = false;
   private mainPendingExtensionUiRequest?: PickyExtensionUiRequest;
+  // The app's own question (`askMainQuestion`) while it is the pending one: Pi does not know it, so answers and cancels
+  // settle it here instead of going to the runtime handle.
+  private mainAsk?: { requestId: string; resolve: (value: unknown) => void };
   private mainThinkingBuffer = "";
   private mainActivityVisible = false;
   // Retained while visible so newly connected app sockets can restore the live main-agent strip.
@@ -144,6 +147,9 @@ export class MainAgentCoordinator {
   // "internal" while a Task or Pickle result drives the turn: only a user-started turn may answer a
   // Pickle delegation decision on the user's behalf.
   private mainTurnOrigin: MainTurnOrigin = "user";
+  // True while the turn in flight was started by a paired phone (its context carries the remote marker, or it
+  // delivers a Task result for such a request). Device control reads it to answer without the Mac.
+  private mainTurnRemote = false;
   private readonly taskCompletions?: MainTaskCompletionDelivery;
   // The original request's source for a Task result reply, so a voice request is answered aloud.
   // `announce` marks a result the Mac presents at the cursor whatever surface the request came from.
@@ -186,7 +192,11 @@ export class MainAgentCoordinator {
     return delivery;
   }
 
+  /** Whether the main turn in flight came from the phone. False between turns. */
+  isMainTurnRemote(): boolean { return this.mainTurnRemote; }
+
   private beginTaskCompletionTurn(completion: MainTaskCompletion): void {
+    this.mainTurnRemote = completion.origin?.remote === true;
     const contextId = completion.origin?.contextId ?? completion.taskId;
     this.mainReplyContextId = contextId;
     // A result is news the user waited for, so the Mac speaks it even when the request was typed in
@@ -321,7 +331,32 @@ export class MainAgentCoordinator {
     return projectMainAgentSessionInfo(this.mainState);
   }
 
+  /**
+   * Posts the app's question as the main agent's pending question, so the Mac panel and the phone both show it and either may answer.
+   * Resolves with the answer exactly as a client sent it to `answerMainExtensionUi`, or `{ cancelled: true }` when another question is
+   * already pending, the question is withdrawn, or the turn ends first.
+   */
+  askMainQuestion(request: PickyExtensionUiRequest): Promise<unknown> {
+    if (this.mainPendingExtensionUiRequest !== undefined) return Promise.resolve({ cancelled: true });
+    return new Promise<unknown>((resolve) => {
+      this.mainAsk = { requestId: request.id, resolve };
+      this.mainPendingExtensionUiRequest = request;
+      this.deps.emit("mainExtensionUiRequest", request);
+    });
+  }
+
+  /** Cancels the app's pending question when it is `requestId`. */
+  withdrawMainQuestion(requestId: string): void {
+    if (this.mainAsk?.requestId !== requestId) return;
+    this.settleMainPendingExtensionUi(requestId);
+  }
+
   async answerMainExtensionUi(requestId: string, value: unknown): Promise<void> {
+    if (this.mainAsk?.requestId === requestId && this.mainPendingExtensionUiRequest?.id === requestId) {
+      this.resolveMainAsk(requestId, value);
+      this.settleMainPendingExtensionUi(requestId);
+      return;
+    }
     const handle = this.mainHandle;
     if (!handle?.answerExtensionUi) throw new Error("Main runtime cannot answer extension UI requests");
     await handle.answerExtensionUi(requestId, value);
@@ -548,6 +583,7 @@ export class MainAgentCoordinator {
     this.mainHandleAwaitingPostAbortInput = false;
     this.mainExternalDeliveryPaused = false;
     this.resetMainInteractionState();
+    this.endMainTurnEarly();
   }
 
   private setMainExternalDeliveryPaused(paused: boolean, handle = this.mainHandle): void {
@@ -567,6 +603,7 @@ export class MainAgentCoordinator {
     this.mainInteractionGeneration += 1;
     this.resetMainInteractionState();
     this.mainHandleAwaitingPostAbortInput = awaitingReplacementInput;
+    this.endMainTurnEarly();
   }
 
   private resetMainInteractionState(): void {
@@ -579,6 +616,7 @@ export class MainAgentCoordinator {
     this.mainTurnOverlayContext = undefined;
     this.mainReplyContextId = "main";
     this.mainIsProcessing = false;
+    this.mainTurnRemote = false;
     this.mainTerminalProcessed = false;
     this.mainTurnId += 1;
     this.mainVisualNarrationTurnToken = `main-turn-${this.mainTurnId}`;
@@ -635,7 +673,7 @@ export class MainAgentCoordinator {
     const pending = this.mainPendingExtensionUiRequest;
     if (!pending) return;
     const handle = this.mainHandle;
-    if (handle?.answerExtensionUi) {
+    if (handle?.answerExtensionUi && this.mainAsk?.requestId !== pending.id) {
       await handle.answerExtensionUi(pending.id, { cancelled: true }, { ignoreUnknown: true });
     }
     this.settleMainPendingExtensionUi(pending.id);
@@ -649,7 +687,21 @@ export class MainAgentCoordinator {
   private settleMainPendingExtensionUi(requestId: string): void {
     if (this.mainPendingExtensionUiRequest?.id !== requestId) return;
     this.mainPendingExtensionUiRequest = undefined;
+    this.resolveMainAsk(requestId, { cancelled: true });
     this.deps.emit("mainExtensionUiCancelled", requestId);
+  }
+
+  private resolveMainAsk(requestId: string, value: unknown): void {
+    const ask = this.mainAsk;
+    if (ask?.requestId !== requestId) return;
+    this.mainAsk = undefined;
+    ask.resolve(value);
+  }
+
+  /** The main turn ended before it finished (cancel, interrupt, reset): the app's question for it is moot, and so is any device run it started. */
+  private endMainTurnEarly(): void {
+    if (this.mainAsk) this.settleMainPendingExtensionUi(this.mainAsk.requestId);
+    this.deps.emit("mainTurnInterrupted");
   }
 
   private async abortMainHandle(handle: RuntimeSessionHandle, label: string): Promise<void> {
@@ -693,6 +745,7 @@ export class MainAgentCoordinator {
     this.mainTurnOrigin = "user";
     this.taskReplyOrigin = undefined;
     this.mainContext = context;
+    this.mainTurnRemote = context.warnings?.includes(REMOTE_CONTEXT_WARNING) === true;
     this.mainContextGeneration += 1;
     this.beginMainTurn(context.id, { context, generation: this.mainContextGeneration });
     const prompt = buildMainAgentPrompt(context);
@@ -840,6 +893,7 @@ export class MainAgentCoordinator {
         outcome: "interruptRequested",
       });
       if (this.activeMainRuntimeInputId) this.interruptedMainInputIds.add(this.activeMainRuntimeInputId);
+      this.endMainTurnEarly();
       this.mainTerminalProcessed = false;
       this.mainDraft = "";
       await handle.interrupt(prompt);
@@ -1074,6 +1128,8 @@ export class MainAgentCoordinator {
         ? event.request.sessionId
         : "picky-main";
       const request = mapExtensionUiRequest({ ...event.request, sessionId });
+      // Pi's own question replaces the app's: the app's has no one left to wait for it.
+      if (this.mainAsk && this.mainAsk.requestId !== request.id) this.resolveMainAsk(this.mainAsk.requestId, { cancelled: true });
       this.mainPendingExtensionUiRequest = request;
       this.deps.emit("mainExtensionUiRequest", request);
       return;
@@ -1167,6 +1223,7 @@ export class MainAgentCoordinator {
           return;
         }
         this.mainIsProcessing = false;
+        this.mainTurnRemote = false;
         // Guard A: drop any subsequent terminal events for the same turn (e.g. the
         // `agent_end` that follows `turn_end`). The first one wins.
         if (this.mainTerminalProcessed) return;

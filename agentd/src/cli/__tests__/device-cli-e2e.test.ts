@@ -199,14 +199,22 @@ describe("picky device", () => {
     expect(requests).toEqual([]);
   });
 
-  it("refuses --from-main", async () => {
+  it("lets the main agent run it, with or without --from-main, and stamps its task number", async () => {
+    const binding = createPickyCliCallerBinding("picky");
+    bindings.push(binding);
+    binding.bindPiSession("pi-main");
+    binding.beginTurn();
+    binding.beginTurn();
+    const env = { PICKY_CLI_CONTEXT: JSON.stringify(binding.current()), PI_SESSION_ID: "pi-main" };
     const requests = await connectApp(() => completed);
 
-    const result = await runCli(["device", "snapshot", "--app", "com.apple.TextEdit", "--from-main"]);
+    const plain = await runCli(["device", "snapshot", "--app", "com.apple.TextEdit"], env);
+    const flagged = await runCli(["device", "snapshot", "--app", "com.apple.TextEdit", "--from-main"], env);
 
-    expect(result.code).toBe(64);
-    expect(result.stderr).toContain("not available to the main agent");
-    expect(requests).toEqual([]);
+    expect(plain.code, plain.stderr).toBe(0);
+    expect(flagged.code, flagged.stderr).toBe(0);
+    expect(requests).toHaveLength(2);
+    for (const request of requests) expect(request.caller).toMatchObject({ surface: "cli", origin: "desktop", sessionId: "picky", turn: 2 });
   });
 
   it("answers refused with app_unavailable and exits 2 when the Picky app is not connected", async () => {

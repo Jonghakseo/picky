@@ -1,0 +1,140 @@
+//
+//  PickyHubDeviceControlSettingsCard.swift
+//  Picky
+//
+//  The two device control choices that belong to the user (docs/device-control-design.md 8.8):
+//  whether the main agent and Pickles may operate apps without asking, and which apps Picky
+//  never operates. The card is hidden while the built-in tool is off, because nothing here
+//  would apply.
+//
+
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// How a blocked bundle identifier is shown. Falls back to the identifier itself when the app is not installed.
+struct PickyBlockedAppDescriptor: Equatable {
+    let bundleID: String
+    let name: String
+    let icon: NSImage?
+
+    static func resolve(bundleID: String, workspace: NSWorkspace = .shared) -> PickyBlockedAppDescriptor {
+        guard let url = workspace.urlForApplication(withBundleIdentifier: bundleID) else {
+            return PickyBlockedAppDescriptor(bundleID: bundleID, name: bundleID, icon: nil)
+        }
+        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        return PickyBlockedAppDescriptor(bundleID: bundleID, name: name, icon: workspace.icon(forFile: url.path))
+    }
+
+    static func == (lhs: PickyBlockedAppDescriptor, rhs: PickyBlockedAppDescriptor) -> Bool {
+        lhs.bundleID == rhs.bundleID && lhs.name == rhs.name
+    }
+}
+
+struct PickyHubDeviceControlSettingsCard: View {
+    @ObservedObject var settingsViewModel: PickySettingsViewModel
+
+    var body: some View {
+        if !settingsViewModel.settings.disabledBuiltinTools.contains(.deviceControl) {
+            PickyHubSettingsCard("settings.deviceControl.title") {
+                PickyHubSettingsRow(
+                    title: "settings.deviceControl.alwaysAllow.title",
+                    detail: "settings.deviceControl.alwaysAllow.detail"
+                ) {
+                    Toggle(L10n.t("settings.deviceControl.alwaysAllow.title"), isOn: Binding(
+                        get: { settingsViewModel.settings.deviceControlAlwaysAllow },
+                        set: { allowed in
+                            settingsViewModel.settings.deviceControlAlwaysAllow = allowed
+                            settingsViewModel.save()
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(PickyHubTheme.Colors.action)
+                }
+                PickyHubSettingsRowContent(showsDivider: false) {
+                    blockedApps
+                }
+            }
+        }
+    }
+
+    private var blockedIDs: [String] { settingsViewModel.settings.deviceControlBlockedBundleIDs }
+
+    private var blockedApps: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
+                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                    Text("settings.deviceControl.blocked.title")
+                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    Text("settings.deviceControl.blocked.detail")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                PickyHubButton(title: "settings.deviceControl.blocked.add", role: .secondary, systemImage: "plus", action: addApp)
+            }
+            if blockedIDs.isEmpty {
+                Text("settings.deviceControl.blocked.empty")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(blockedIDs, id: \.self) { bundleID in
+                    blockedRow(PickyBlockedAppDescriptor.resolve(bundleID: bundleID))
+                }
+            }
+        }
+    }
+
+    private func blockedRow(_ app: PickyBlockedAppDescriptor) -> some View {
+        HStack(spacing: PickyHubTheme.Spacing.related) {
+            if let icon = app.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: PickyHubTheme.Control.minimumHeight * 0.75, height: PickyHubTheme.Control.minimumHeight * 0.75)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: app.name)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: PickyHubTheme.Spacing.related)
+            let removeLabel = Text(L10n.t("settings.deviceControl.blocked.remove", app.name))
+            Button(action: { remove(app.bundleID) }) {
+                Image(systemName: "xmark")
+                    .pickyFont(size: 10, weight: .semibold)
+                    .frame(width: PickyHubTheme.Control.minimumHeight, height: PickyHubTheme.Control.minimumHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .help(removeLabel)
+            .accessibilityLabel(removeLabel)
+        }
+    }
+
+    private func remove(_ bundleID: String) {
+        settingsViewModel.settings.deviceControlBlockedBundleIDs.removeAll { $0 == bundleID }
+        settingsViewModel.save()
+    }
+
+    private func addApp() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = L10n.t("settings.deviceControl.blocked.panel.title")
+        panel.message = L10n.t("settings.deviceControl.blocked.panel.message")
+        panel.prompt = L10n.t("settings.deviceControl.blocked.panel.prompt")
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier else { return }
+        guard !blockedIDs.contains(bundleID) else { return }
+        settingsViewModel.settings.deviceControlBlockedBundleIDs.append(bundleID)
+        settingsViewModel.save()
+    }
+}

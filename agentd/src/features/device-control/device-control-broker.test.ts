@@ -163,4 +163,40 @@ describe("DeviceControlBroker", () => {
     const { broker } = harness();
     expect(() => broker.complete(app, { requestId: "device-control-unknown", result: completed })).not.toThrow();
   });
+
+  describe("cancelSession", () => {
+    const sessionRequest = (sessionId: string): DeviceControlRequest => ({ ...request, caller: { surface: "cli", origin: "desktop", sessionId, turn: 1 } });
+
+    it("stops only that session's runs, tells the app, and leaves other sessions and external callers running", async () => {
+      const { broker, sent, cancelled } = harness();
+      const first = broker.request(sessionRequest("pickle-1"));
+      const second = broker.request(sessionRequest("pickle-1"));
+      const other = broker.request(sessionRequest("pickle-2"));
+      const external = broker.request(request);
+
+      broker.cancelSession("pickle-1");
+
+      expect(cancelled.map((entry) => entry.requestId).sort()).toEqual([sent[0]!.requestId, sent[1]!.requestId].sort());
+      for (const result of await Promise.all([first, second])) {
+        expect(result.status).toBe("stopped");
+        expect(result.steps[0]).toMatchObject({ effect: "partial", next: "cancelled", retrySafe: false });
+      }
+      broker.complete(app, { requestId: sent[2]!.requestId, result: completed });
+      broker.complete(app, { requestId: sent[3]!.requestId, result: completed });
+      await expect(other).resolves.toEqual(completed);
+      await expect(external).resolves.toEqual(completed);
+    });
+
+    it("does nothing for a session with no run in flight, including one that already finished", async () => {
+      const { broker, sent, cancelled } = harness();
+      const run = broker.request(sessionRequest("picky"));
+      broker.complete(app, { requestId: sent[0]!.requestId, result: completed });
+      await run;
+
+      broker.cancelSession("picky");
+      broker.cancelSession("never-seen");
+
+      expect(cancelled).toEqual([]);
+    });
+  });
 });

@@ -978,6 +978,10 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("getSessionProjectionSnapshot"), requestId: z.string().min(1), sessionId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("answerExtensionUi"), sessionId: z.string(), requestId: z.string(), value: z.unknown().optional() }),
   CommandBaseSchema.extend({ type: z.literal("answerMainExtensionUi"), requestId: z.string().min(1), value: z.unknown().optional() }),
+  // The app asks the user something through the main agent's question (device control approval for a phone-started turn).
+  // The primary posts it as the main pending question and answers this command's `commandId` with `mainQuestionAnswered`.
+  CommandBaseSchema.extend({ type: z.literal("askMainQuestion"), request: PickyExtensionUiRequestSchema.refine((request) => request.method === "askUserQuestion", "askMainQuestion needs an askUserQuestion request") }),
+  CommandBaseSchema.extend({ type: z.literal("withdrawMainQuestion"), requestId: z.string().min(1) }),
   ...packageCommandSchemas,
   CommandBaseSchema.extend({ type: z.literal("reloadPlugins") }),
   ...hubCommandSchemas,
@@ -1137,6 +1141,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({ type: z.literal("mainExtensionUiRequested"), request: PickyExtensionUiRequestSchema }),
   // The main agent's pending question is no longer pending: answered or cancelled. The name predates answers settling it too.
   EventBaseSchema.extend({ type: z.literal("mainExtensionUiCancelled"), requestId: z.string() }),
+  // The answer to an `askMainQuestion`: `value` is the answer JSON exactly as a client sends it to `answerMainExtensionUi`, or `{ "cancelled": true }`.
+  EventBaseSchema.extend({ type: z.literal("mainQuestionAnswered"), commandId: z.string().min(1), requestId: z.string().min(1), value: z.unknown().optional() }),
   ...piOAuthEventSchemas,
   PickySessionProjectionTransactionEventSchema,
   PickySessionProjectionSnapshotEventSchema,

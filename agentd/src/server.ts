@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type Server as HttpServer, type Ser
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { isAuthorized } from "./auth.js";
-import { validatePickyCliContext } from "./runtime/picky-cli-context.js";
+import { pickyCliCallerTurn, validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 import { archivePickleForCli } from "./application/cli-pickle-archive.js";
 import { compareByRecentActivity, pickleListSummary } from "./domain/pickle-list-summary.js";
@@ -41,6 +41,7 @@ import { SettingsControlBroker, SettingsControlError } from "./features/settings
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { DeviceControlBroker } from "./features/device-control/device-control-broker.js";
 import { deviceControlCommandHandlers } from "./features/device-control/handlers.js";
+import { mainQuestionCommandHandlers } from "./features/device-control/main-question-handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
@@ -281,6 +282,10 @@ export class AgentdServer {
     this.options.supervisor.on("mainActivity", (activity) => this.broadcast({ type: "mainActivityUpdated", ...(activity ? { activity } : {}) }));
     this.options.supervisor.on("mainExtensionUiRequest", (request) => this.broadcast({ type: "mainExtensionUiRequested", request }));
     this.options.supervisor.on("mainExtensionUiCancelled", (requestId) => this.broadcast({ type: "mainExtensionUiCancelled", requestId }));
+    // A device run belongs to the turn that started it: when that turn ends early (cancel, interrupt, reset, rewind) the run stops too,
+    // including one a killed shell cannot cancel because `bash_async` started it.
+    this.options.supervisor.on("mainTurnInterrupted", () => this.deviceControl.cancelSession("picky"));
+    this.options.supervisor.on("sessionTurnInterrupted", (sessionId: string) => this.deviceControl.cancelSession(sessionId));
     this.options.mainTasks?.onChange((snapshot) => this.broadcast({ type: "mainTasksUpdated", ...snapshot }));
     this.options.alarms?.onChange((alarms) => this.broadcast({ type: "alarmsUpdated", alarms }));
     this.options.supervisor.on("mainAgentSessionInfo", (info: { sessionFilePath?: string; cwd?: string }) => this.broadcast({
@@ -776,6 +781,15 @@ export class AgentdServer {
         deviceControl: this.deviceControl,
         validateCallerContext: validatePickyCliContext,
         sessionLabel: (sessionId) => this.deviceControlSessionLabel(sessionId),
+        callerTurn: pickyCliCallerTurn,
+        // Only the main agent's turns can be told apart as the phone's; a Pickle follow-up from the phone looks like the Mac's.
+        isRemoteTurn: (sessionId) => sessionId === "picky" && this.options.supervisor.isMainTurnRemote(),
+        send: (socket, event) => { this.send(socket, event); },
+      }),
+      ...mainQuestionCommandHandlers({
+        socket: ws,
+        askMainQuestion: (request) => this.options.supervisor.askMainQuestion(request),
+        withdrawMainQuestion: (requestId) => this.options.supervisor.withdrawMainQuestion(requestId),
         send: (socket, event) => { this.send(socket, event); },
       }),
       ...debugCommandHandlers({
@@ -924,6 +938,8 @@ export class AgentdServer {
           if (cmd.scope !== "response" && this.options.supervisor.get(cmd.sessionId)?.asyncControl) throw new NothingToStopError(cmd.sessionId);
           return;
         }
+        // A device run the Pickle started stops with its turn, including one a killed shell cannot cancel.
+        this.deviceControl.cancelSession(cmd.sessionId);
         if (cmd.scope === "response") await this.options.supervisor.abortResponse(cmd.sessionId);
         else if (this.options.supervisor.get(cmd.sessionId)?.asyncControl) {
           this.send(ws, { type: "asyncTaskCommandResult", result: await this.options.supervisor.asyncControls.stop(cmd.sessionId, cmd.id) });
@@ -1004,6 +1020,7 @@ export class AgentdServer {
       await supervisor.asyncControls.attachDetachedOwner(sessionId);
       if (!supervisor.asyncControls.context(sessionId).runtimeInstanceId) return supervisor.get(sessionId) ?? session;
     }
+    this.deviceControl.cancelSession(sessionId);
     return supervisor.abort(sessionId);
   }
 

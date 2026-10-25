@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPickyRuntimeContract, PICKY_RUNTIME_CONTRACT_HEADING, PICKY_SCREEN_OVERLAY_TOOL } from "./picky-runtime-contract.js";
+import { buildPickyRuntimeContract, PICKY_DEVICE_CONTROL_TOOL, PICKY_RUNTIME_CONTRACT_HEADING, PICKY_SCREEN_OVERLAY_TOOL } from "./picky-runtime-contract.js";
 
 describe("buildPickyRuntimeContract", () => {
   it("carries the literal overlay DSL tags the annotation parser accepts", () => {
@@ -106,11 +106,46 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("### Direct reply style for Picky TTS");
   });
 
+  it("tells the main agent how to operate Mac apps through picky device, and keeps Tasks out of it", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    expect(contract).toContain("`picky device snapshot --app <bundle-id>");
+    expect(contract).toContain("picky device run --stdin <<'EOF'");
+    expect(contract).toContain("Do not hand it to a Task");
+    expect(contract).toContain("never `bash_async`");
+    expect(contract).toContain("no bash timeout under 200 seconds");
+    expect(contract).toContain("On `needs_approval` the user said no: do not retry");
+    expect(contract).toContain("On `turned_off`, explain that nothing was done.");
+    expect(contract).not.toContain("needs_desktop");
+    expect(contract).toContain("`observe_before_retry`");
+  });
+
+  it("replaces the operating rules with a one-line ban when device control is turned off", () => {
+    const contract = buildPickyRuntimeContract(new Set([PICKY_DEVICE_CONTROL_TOOL]));
+
+    expect(contract).toContain("Device control is turned off in Picky settings. Do not run `picky device`");
+    expect(contract).toContain("offer guide mode instead");
+    expect(contract).not.toContain("picky device snapshot");
+    expect(contract).not.toContain("picky device run --stdin");
+    // Guide mode and the overlay section are independent toggles.
+    expect(contract).toContain("[TARGET: x=<number>");
+  });
+
+  it("never points at guide mode while screen overlay is off, with device control on or off", () => {
+    for (const disabled of [[PICKY_SCREEN_OVERLAY_TOOL], [PICKY_SCREEN_OVERLAY_TOOL, PICKY_DEVICE_CONTROL_TOOL]]) {
+      const contract = buildPickyRuntimeContract(new Set(disabled));
+      expect(contract).not.toContain("guide mode");
+    }
+  });
+
   it("is byte-identical for the same toggle set so the system-prompt cache prefix survives", () => {
     expect(buildPickyRuntimeContract(new Set())).toBe(buildPickyRuntimeContract(new Set()));
     expect(buildPickyRuntimeContract(new Set([PICKY_SCREEN_OVERLAY_TOOL])))
       .toBe(buildPickyRuntimeContract(new Set([PICKY_SCREEN_OVERLAY_TOOL])));
     expect(buildPickyRuntimeContract(new Set())).not.toBe(buildPickyRuntimeContract(new Set([PICKY_SCREEN_OVERLAY_TOOL])));
+    expect(buildPickyRuntimeContract(new Set([PICKY_DEVICE_CONTROL_TOOL])))
+      .toBe(buildPickyRuntimeContract(new Set([PICKY_DEVICE_CONTROL_TOOL])));
+    expect(buildPickyRuntimeContract(new Set())).not.toBe(buildPickyRuntimeContract(new Set([PICKY_DEVICE_CONTROL_TOOL])));
   });
 
   it("names the main agent as data, defaulting to Picky", () => {

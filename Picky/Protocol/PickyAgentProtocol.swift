@@ -15,12 +15,14 @@ let pickyAgentProtocolVersion = "2026-08-25"
 enum PickyBuiltinTool: String, Codable, CaseIterable, Hashable, Sendable {
     case screenOverlay = "picky_screen_overlay"
     case readUserGuide = "read_picky_user_guide"
+    case deviceControl = "picky_device_control"
 
     /// L10n key for the user-facing display name shown in the settings UI.
     var displayNameKey: String {
         switch self {
         case .screenOverlay: "settings.builtinTools.tool.screenOverlay.name"
         case .readUserGuide: "settings.builtinTools.tool.readUserGuide.name"
+        case .deviceControl: "settings.builtinTools.tool.deviceControl.name"
         }
     }
 
@@ -29,6 +31,7 @@ enum PickyBuiltinTool: String, Codable, CaseIterable, Hashable, Sendable {
         switch self {
         case .screenOverlay: "settings.builtinTools.tool.screenOverlay.description"
         case .readUserGuide: "settings.builtinTools.tool.readUserGuide.description"
+        case .deviceControl: "settings.builtinTools.tool.deviceControl.description"
         }
     }
 }
@@ -58,6 +61,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var errorMessage: String?
     var errorCode: String?
     var result: JSONValue?
+    var request: PickyExtensionUiRequest? // `askMainQuestion`: an ordinary main extension UI request
     var capabilities: [String]?
     var profile: PickyClientProfile?
     var sessions: [PickyAgentSession]?
@@ -328,7 +332,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case deletePickle
     case controlPushToTalkFromExternal
     case completePushToTalkControlRequest
-    case completePickySettingsRequest, completeDeviceControl // `completeDeviceControl`: the app's answer to `deviceControlRequested`
+    case completePickySettingsRequest, completeDeviceControl, askMainQuestion, withdrawMainQuestion // `completeDeviceControl`: the app's answer to `deviceControlRequested`; the other two pose and take back a main question (answered by `mainQuestionAnswered`)
     case duplicatePickleSession
     /// Continues a Pickle whose working folder is gone: without `cwd` the folder is recreated empty,
     /// with `cwd` the Pickle moves to that existing folder.
@@ -467,6 +471,7 @@ enum PickyEvent: Equatable {
     case mainActivityUpdated(PickyMainActivity?)
     case mainExtensionUiRequested(PickyExtensionUiRequest)
     case mainExtensionUiCancelled(requestId: String)
+    case mainQuestionAnswered(PickyMainQuestionAnsweredEvent) // The answer to `askMainQuestion` (see the event's own doc)
     case mainAgentSessionInfoUpdated(sessionFilePath: String?, cwd: String?)
     case mainAgentModelsSnapshot([PickyMainAgentModelOption])
     case mainTasksUpdated(PickyMainTasksSnapshot)
@@ -574,6 +579,7 @@ enum PickyEvent: Equatable {
             return .mainActivityUpdated(try PickyMainActivityUpdatedPayload(from: decoder).activity)
         case "mainExtensionUiRequested":
             return .mainExtensionUiRequested(try PickyMainExtensionUiRequestedPayload(from: decoder).request)
+        case "mainQuestionAnswered": return .mainQuestionAnswered(try PickyMainQuestionAnsweredEvent(from: decoder))
         case "mainExtensionUiCancelled":
             return .mainExtensionUiCancelled(requestId: try PickyMainExtensionUiCancelledPayload(from: decoder).requestId)
         case "mainAgentSessionInfoUpdated":

@@ -250,7 +250,18 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private lazy var deviceControlCoordinator = PickyDeviceControlCoordinator(
         activity: companionManager.mainActivity,
         questionPanel: { [weak self] in self?.companionManager.mainQuestionPanelManager },
-        isGuideActive: { [weak self] in self?.companionManager.guideMode.isActive ?? false }
+        isGuideActive: { [weak self] in self?.companionManager.guideMode.isActive ?? false },
+        userSettings: PickyDeviceControlSettingsAccess(
+            read: { [settingsStore] in PickyDeviceControlUserSettings(settingsStore.load()) },
+            // Through the Hub's view model, so an open Settings page shows the switch the user just chose.
+            setAlwaysAllow: { [weak self] allow in
+                guard let model = self?.hubSettingsViewModel else { return }
+                model.settings.deviceControlAlwaysAllow = allow
+                model.save()
+            }
+        ),
+        mainAgentName: { [weak self] in self?.mainAgentIdentity.displayName ?? PickyMainAgentNamePolicy.defaultName },
+        mainQuestions: hudAgentClientRouter.mainQuestions
     )
     /// Bounded, redacted `picky-debug` trace buffer. Always on: it records
     /// metadata about ordinary keyboard/voice input too, not just injected

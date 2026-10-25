@@ -65,6 +65,17 @@ export class DeviceControlBroker {
     });
   }
 
+  /**
+   * The caller session's turn was cancelled (the main agent's cancel, a Pickle's abort): stop every run that session
+   * still has in flight and tell the app. This reaches runs a killed shell can no longer cancel, such as one started
+   * by `bash_async`. Other sessions' runs and external callers' runs are untouched.
+   */
+  cancelSession(sessionId: string): void {
+    for (const [requestId, pending] of [...this.pendingRequests]) {
+      if (pending.request.caller.sessionId === sessionId) this.cancel(requestId, cancelled(pending.request));
+    }
+  }
+
   /** Ends a run the daemon no longer waits for, and tells the app to stop it. A no-op once it has ended. */
   private cancel(requestId: string, result: DeviceControlRunResult): void {
     const pending = this.pendingRequests.get(requestId);
@@ -117,7 +128,8 @@ export class DeviceControlBroker {
   }
 }
 
-function appUnavailable(request: DeviceControlRequest, detail: string): DeviceControlRunResult {
+/** A run the daemon answers itself, before anything reaches the app. `next` says why, so the caller can tell the user. */
+export function refusedDeviceRun(request: DeviceControlRequest, next: DeviceControlStepResult["next"], detail: string): DeviceControlRunResult {
   const step: DeviceControlStepResult = {
     index: 0,
     op: request.steps[0]?.op ?? "run",
@@ -125,11 +137,30 @@ function appUnavailable(request: DeviceControlRequest, detail: string): DeviceCo
     effect: "refused",
     evidence: "request_refused",
     retrySafe: true,
-    next: "app_unavailable",
+    next,
     elapsedMs: 0,
     detail,
   };
   return { status: "refused", steps: [step] };
+}
+
+function appUnavailable(request: DeviceControlRequest, detail: string): DeviceControlRunResult {
+  return refusedDeviceRun(request, "app_unavailable", detail);
+}
+
+/** The caller's turn was cancelled, so the app was told to stop. How far it got is unknown, and nobody is waiting for the answer. */
+function cancelled(request: DeviceControlRequest): DeviceControlRunResult {
+  const step: DeviceControlStepResult = {
+    index: 0,
+    op: request.steps[0]?.op ?? "run",
+    dispatched: false,
+    effect: "partial",
+    retrySafe: false,
+    next: "cancelled",
+    elapsedMs: 0,
+    detail: "The turn that started this run was cancelled. Part of the run may have happened.",
+  };
+  return { status: "stopped", steps: [step] };
 }
 
 /** The run was handed to the app and nothing came back. Whether it started is unknown, so a retry is not safe. */

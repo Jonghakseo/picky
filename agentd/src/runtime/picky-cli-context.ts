@@ -26,6 +26,8 @@ export interface PickyCliCallerBinding {
   bindPiSession(piSessionId: string): void;
   /** Drop the current identity (session replacement) while keeping the binding registered. */
   invalidate(): void;
+  /** Counts one agent run (Pi `agent_start`). Device control stamps the count as the caller's task number. */
+  beginTurn(): void;
   /** Unregister permanently. Contexts issued by this binding can never validate again. */
   dispose(): void;
 }
@@ -38,6 +40,8 @@ interface BindingState {
   piSessionId?: string;
   generation: number;
   disposed: boolean;
+  /** Agent runs started on this binding. 0 means none yet; it never resets, even across a session replacement. */
+  turn: number;
 }
 
 /**
@@ -48,7 +52,7 @@ interface BindingState {
 const liveBindings = new Map<string, BindingState>();
 
 export function createPickyCliCallerBinding(sessionId: string): PickyCliCallerBinding {
-  const state: BindingState = { bindingId: randomUUID(), sessionId, generation: 0, disposed: false };
+  const state: BindingState = { bindingId: randomUUID(), sessionId, generation: 0, disposed: false, turn: 0 };
   liveBindings.set(state.bindingId, state);
   return {
     bindingId: state.bindingId,
@@ -56,6 +60,7 @@ export function createPickyCliCallerBinding(sessionId: string): PickyCliCallerBi
     current: () => currentContext(state),
     bindPiSession: (piSessionId: string) => bindPiSession(state, piSessionId),
     invalidate: () => invalidate(state),
+    beginTurn: () => { if (!state.disposed) state.turn += 1; },
     dispose: () => {
       state.disposed = true;
       state.piSessionId = undefined;
@@ -81,6 +86,18 @@ export function validatePickyCliContext(context: PickyCliCallerContext): void {
 }
 
 /**
+ * The task (agent run) number the context's session is on, or `undefined` when the binding is unknown or the
+ * context is stale. Synchronous like `validatePickyCliContext`; only positive numbers are returned, so a binding
+ * that has not run yet stamps nothing.
+ */
+export function pickyCliCallerTurn(context: PickyCliCallerContext): number | undefined {
+  const state = liveBindings.get(context.bindingId);
+  if (!state || state.disposed || state.sessionId !== context.sessionId) return undefined;
+  if (state.piSessionId === undefined || state.piSessionId !== context.piSessionId || state.generation !== context.generation) return undefined;
+  return state.turn > 0 ? state.turn : undefined;
+}
+
+/**
  * Injects the caller context into shell commands the session runs.
  *
  * `tool_call` is the only seam that reaches both Pi's built-in `bash` and the `bash_async`
@@ -96,6 +113,9 @@ export function createPickyCliContextExtension(binding: PickyCliCallerBinding): 
     factory: (pi) => {
       pi.on("tool_call", (event, ctx) => {
         injectPickyCliCallerContext(event, binding, livePiSessionId(ctx));
+      });
+      pi.on("agent_start", () => {
+        binding.beginTurn();
       });
       pi.on("session_shutdown", (event) => {
         applyPickyCliSessionShutdown(binding, event.reason);

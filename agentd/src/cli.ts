@@ -884,7 +884,8 @@ The request body is JSON: { "steps": [ ... ], "limits": { "maxDurationMs": 60000
                { "op": "click", "target": { "app": "com.apple.TextEdit", "role": "button", "name": "Save" } } ] }
 Steps (at most 32): snapshot, read, wait_for, expect, click, set, type, key, menu, open, confirm. A target is a ref copied from a
 snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }.
-Inside a Picky session (PICKY_CLI_CONTEXT set) the approval names that session; elsewhere every run asks.
+Inside a Picky session (PICKY_CLI_CONTEXT set), the main agent included, the approval names that session; elsewhere every run asks.
+Run it with plain bash (not bash_async) and a bash timeout of at least 200 seconds: the user may be asked first.
 `)
   .action((options: { file?: string; stdin?: boolean; json?: boolean }) => runDeviceCommand(async () => {
     await executeDeviceRun(await loadDeviceRunInput(options), options.json);
@@ -1306,10 +1307,12 @@ function formatMcpServerList(event: McpServerListEvent): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** Device control is the main agent's own tool in a later stage; the CLI is for Pickles, Task workers, and shells. An invalid request exits 64. */
+/**
+ * Runs a `picky device` command. The main agent, Pickles, and shells all use it; who is calling comes from the injected
+ * session context (the daemon confirms it), so `--from-main` is accepted and changes nothing. An invalid request exits 64.
+ */
 async function runDeviceCommand(action: () => Promise<void>): Promise<void> {
   await runWithErrorHandling(async () => {
-    if (isMainAgentCaller) fail("`picky device` is not available to the main agent.", DEVICE_EXIT.inputError);
     try {
       await action();
     } catch (error) {

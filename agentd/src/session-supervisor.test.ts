@@ -355,6 +355,20 @@ describe("SessionSupervisor", () => {
     expect(supervisor.get(session.id)?.messages?.some((message) => message.kind === "system" && message.text?.includes("### 🖥️ pwd") && message.text.includes("✅ Completed · exit 0 · added to Pi context"))).toBe(true);
   });
 
+  it("tells the server a Pickle's turn ended early when it is aborted, so a device run it started stops", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-pickle-interrupted-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("initial"));
+    const interrupted: string[] = [];
+    supervisor.on("sessionTurnInterrupted", (sessionId) => interrupted.push(sessionId));
+
+    await supervisor.abort(session.id);
+
+    expect(interrupted).toEqual([session.id]);
+  });
+
   it("keeps a session cancelled when in-flight direct bash finishes after abort", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-user-bash-abort-race-"));
@@ -5196,6 +5210,101 @@ describe("SessionSupervisor", () => {
     ]);
     // An answered question is settled for clients too, or the phone keeps showing it as pending.
     expect(cancelled).toEqual(["main-ui-answer", "main-ui-next", "main-ui-abort"]);
+  });
+
+  describe("the app's own main question (askMainQuestion)", () => {
+    const appQuestion = (id: string) => ({ id, sessionId: "picky", method: "askUserQuestion" as const, title: "Allow Picky to operate Notes?", questions: [], createdAt: "2026-05-01T00:00:00.000Z" });
+
+    async function mainHarness() {
+      const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-app-question-"));
+      const mainRuntime = new ManualRuntime();
+      const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+      const requested: string[] = [];
+      const settled: string[] = [];
+      const interrupted: number[] = [];
+      supervisor.on("mainExtensionUiRequest", (request) => requested.push(request.id));
+      supervisor.on("mainExtensionUiCancelled", (requestId) => settled.push(requestId));
+      supervisor.on("mainTurnInterrupted", () => interrupted.push(1));
+      await supervisor.route(context("operate Notes"));
+      return { supervisor, mainRuntime, requested, settled, interrupted };
+    }
+
+    it("posts the question as the main pending question and resolves it with the answer a client sends, without asking Pi", async () => {
+      const { supervisor, mainRuntime, requested, settled } = await mainHarness();
+
+      const answer = supervisor.askMainQuestion(appQuestion("app-q-1"));
+      expect(requested).toEqual(["app-q-1"]);
+      expect(supervisor.mainPendingExtensionUi()).toMatchObject({ id: "app-q-1" });
+
+      await supervisor.answerMainExtensionUi("app-q-1", { answers: [{ choice: "allowTask" }] });
+
+      await expect(answer).resolves.toEqual({ answers: [{ choice: "allowTask" }] });
+      expect(settled).toEqual(["app-q-1"]);
+      expect(supervisor.mainPendingExtensionUi()).toBeUndefined();
+      expect(mainRuntime.handle?.extensionUiAnswers).toEqual([]);
+    });
+
+    it("answers a second question with cancelled at once while one is pending, and leaves the first alone", async () => {
+      const { supervisor, requested, settled } = await mainHarness();
+      const first = supervisor.askMainQuestion(appQuestion("app-q-first"));
+
+      await expect(supervisor.askMainQuestion(appQuestion("app-q-second"))).resolves.toEqual({ cancelled: true });
+
+      expect(requested).toEqual(["app-q-first"]);
+      expect(supervisor.mainPendingExtensionUi()).toMatchObject({ id: "app-q-first" });
+      await supervisor.answerMainExtensionUi("app-q-first", "ok");
+      await expect(first).resolves.toBe("ok");
+      expect(settled).toEqual(["app-q-first"]);
+    });
+
+    it("answers cancelled and settles for clients when the app withdraws it, and ignores a withdraw for another id", async () => {
+      const { supervisor, settled } = await mainHarness();
+      const answer = supervisor.askMainQuestion(appQuestion("app-q-withdraw"));
+
+      supervisor.withdrawMainQuestion("someone-else");
+      expect(supervisor.mainPendingExtensionUi()).toMatchObject({ id: "app-q-withdraw" });
+      supervisor.withdrawMainQuestion("app-q-withdraw");
+
+      await expect(answer).resolves.toEqual({ cancelled: true });
+      expect(settled).toEqual(["app-q-withdraw"]);
+      expect(supervisor.mainPendingExtensionUi()).toBeUndefined();
+    });
+
+    it("settles when the main turn is cancelled, and tells the server the turn ended early", async () => {
+      const { supervisor, settled, interrupted } = await mainHarness();
+      const answer = supervisor.askMainQuestion(appQuestion("app-q-abort"));
+
+      await supervisor.abortMainAgent();
+
+      await expect(answer).resolves.toEqual({ cancelled: true });
+      expect(settled).toEqual(["app-q-abort"]);
+      expect(interrupted.length).toBeGreaterThan(0);
+    });
+
+    it("settles when newer input interrupts the running turn, and tells the server the turn ended early", async () => {
+      const { supervisor, mainRuntime, settled, interrupted } = await mainHarness();
+      mainRuntime.handle?.emit({ type: "status", status: "running", summary: "Started" });
+      const answer = supervisor.askMainQuestion(appQuestion("app-q-interrupt"));
+      const before = interrupted.length;
+
+      await supervisor.route(context("never mind, something else"));
+
+      expect(mainRuntime.handle?.interrupts).toHaveLength(1);
+      await expect(answer).resolves.toEqual({ cancelled: true });
+      expect(settled).toEqual(["app-q-interrupt"]);
+      expect(interrupted.length).toBe(before + 1);
+    });
+
+    it("tells the server the turn ended early on a reset", async () => {
+      const { supervisor, settled, interrupted } = await mainHarness();
+      const answer = supervisor.askMainQuestion(appQuestion("app-q-reset"));
+
+      await supervisor.resetMainAgent();
+
+      await expect(answer).resolves.toEqual({ cancelled: true });
+      expect(settled).toEqual(["app-q-reset"]);
+      expect(interrupted.length).toBeGreaterThan(0);
+    });
   });
 
   it("serializes concurrent first main-agent routes through one initial runtime", async () => {    const mainRuntime = new DeferredCreateRuntime();

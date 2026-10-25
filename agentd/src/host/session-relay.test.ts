@@ -557,6 +557,19 @@ describe("session endpoint command routing", () => {
     expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["r2", "r3"]);
   });
 
+  it("sends the app's main question commands to the primary, the daemon that owns the main agent, and starts no child for them", async () => {
+    const h = new Harness();
+    const child = h.readyChild("c1");
+    const { send } = h.connect();
+    await h.quiesce();
+    const request = { id: "app-q-1", sessionId: "picky", method: "askUserQuestion", questions: [], createdAt: "2026-05-01T00:00:00.000Z" };
+    send({ id: "q1", protocolVersion: "x", type: "askMainQuestion", request });
+    send({ id: "q2", protocolVersion: "x", type: "withdrawMainQuestion", requestId: "app-q-1" });
+    await h.quiesce();
+    expect(h.primary.current.frames.map((frame) => frame.id)).toEqual(["q1", "q2"]);
+    expect(child.current.received).toEqual([]);
+  });
+
   it("routes by sessionId to the owner and everything else to the primary", async () => {
     const h = new Harness();
     const child = h.readyChild("c1");

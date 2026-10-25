@@ -15,16 +15,21 @@ final class PickyDeviceControlCoordinator {
     let process: PickyCuaDriverProcess
     let executor: PickyDeviceControlExecutor
     private let approvalPresenter: PickyDeviceControlApprovalPresenter
+    /// "Allow for this task" answers live here, so they outlast one executor run and vanish with the app.
+    private let grants = PickyDeviceControlTaskGrants()
 
     init(
         activity: PickyMainAgentActivityStore,
         questionPanel: @escaping () -> PickyMainQuestionPanelManager?,
         isGuideActive: @escaping () -> Bool = { false },
+        userSettings: PickyDeviceControlSettingsAccess = .standard,
+        mainAgentName: @escaping () -> String = { PickyMainAgentNamePolicy.defaultName },
+        mainQuestions: PickyDeviceControlMainQuestionAsking? = nil,
         process: PickyCuaDriverProcess? = nil
     ) {
         let process = process ?? PickyCuaDriverProcess()
         self.process = process
-        let approval = PickyDeviceControlApprovalPresenter(panel: questionPanel)
+        let approval = PickyDeviceControlApprovalPresenter(panel: questionPanel, mainQuestions: mainQuestions)
         approvalPresenter = approval
         executor = PickyDeviceControlExecutor(
             engine: process,
@@ -33,7 +38,10 @@ final class PickyDeviceControlCoordinator {
             intervention: PickyDeviceControlInterventionMonitor(),
             isEngineAvailable: { [process] in process.isEngineAvailable },
             frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
-            isGuideActive: isGuideActive
+            isGuideActive: isGuideActive,
+            userSettings: userSettings,
+            grants: grants,
+            mainAgentName: mainAgentName
         )
     }
 

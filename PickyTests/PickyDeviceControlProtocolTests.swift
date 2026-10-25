@@ -16,7 +16,7 @@ struct PickyDeviceControlProtocolTests {
         }
         #expect(event.requestId == "device-control-7")
         #expect(event.request.version == 1)
-        #expect(event.request.caller == .init(surface: .cli, origin: .desktop, sessionId: "pickle-1", label: "Release notes"))
+        #expect(event.request.caller == .init(surface: .cli, origin: .desktop, sessionId: "pickle-1", label: "Release notes", turn: 3))
         #expect(event.request.limits.maxDurationMs == 60_000)
         #expect(event.request.steps.map(\.op) == [
             .snapshot, .click, .set, .set, .type, .waitFor, .expect, .read, .key, .menu, .open, .open, .confirm,
@@ -68,10 +68,34 @@ struct PickyDeviceControlProtocolTests {
 
     @Test func everyNextValueTheDaemonAcceptsIsKnownHere() throws {
         let known = Set(["none", "observe_before_retry", "correct_request", "needs_takeover", "needs_approval", "needs_permission",
-                         "app_unavailable", "engine_unavailable", "window_busy", "user_took_over", "cancelled", "blocked_target"])
+                         "app_unavailable", "engine_unavailable", "window_busy", "user_took_over", "cancelled", "blocked_target",
+                         "turned_off"])
         #expect(Set([
             PickyDeviceControlNext.none, .observeBeforeRetry, .correctRequest, .needsTakeover, .needsApproval, .needsPermission,
             .appUnavailable, .engineUnavailable, .windowBusy, .userTookOver, .cancelled, .blockedTarget,
+            .turnedOff,
         ].map(\.rawValue)) == known)
+    }
+
+    @Test func theMainQuestionCommandsAndTheirAnswerMatchTheFixtures() throws {
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let ask = try decoder.decode(PickyCommandEnvelope.self, from: fixture("ask-main-question.request.json"))
+        #expect(ask.type == .askMainQuestion)
+        let question = try #require(ask.request)
+        #expect(question.sessionId == "picky" && question.method == "askUserQuestion")
+        // What the app sends is what the fixture holds.
+        let sent = try JSONEncoder.pickyAgentProtocolEncoder().encode(ask)
+        #expect(try decoder.decode(PickyCommandEnvelope.self, from: sent) == ask)
+
+        let withdraw = try decoder.decode(PickyCommandEnvelope.self, from: fixture("withdraw-main-question.request.json"))
+        #expect(withdraw.type == .withdrawMainQuestion && withdraw.requestId == question.id)
+
+        let envelope = try decoder.decode(PickyEventEnvelope.self, from: fixture("main-question-answered.event.json"))
+        guard case .mainQuestionAnswered(let answered) = envelope.event else {
+            Issue.record("Expected mainQuestionAnswered")
+            return
+        }
+        #expect(answered.commandId == ask.id && answered.requestId == question.id)
+        #expect(answered.value.objectValue != nil)
     }
 }

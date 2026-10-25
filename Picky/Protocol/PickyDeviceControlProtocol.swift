@@ -158,6 +158,8 @@ struct PickyDeviceControlCaller: Codable, Equatable, Sendable {
     var sessionId: String?
     /// A Pickle's title when the daemon knows it. External callers send none; the app words them itself.
     var label: String?
+    /// The caller session's task (agent run) number. The daemon stamps it; external callers have none.
+    var turn: Int?
 }
 
 struct PickyDeviceControlLimits: Codable, Equatable, Sendable {
@@ -204,6 +206,8 @@ enum PickyDeviceControlNext: String, Codable, Equatable, Sendable {
     case userTookOver = "user_took_over"
     case cancelled
     case blockedTarget = "blocked_target"
+    /// Device control is switched off in Picky settings.
+    case turnedOff = "turned_off"
 }
 
 struct PickyDeviceControlStepResult: Codable, Equatable, Sendable {
@@ -293,4 +297,12 @@ enum PickyDeviceControlEventDecoding {
         if type == "deviceControlCancelled" { return .deviceControlCancelled(requestId: try Cancelled(from: decoder).requestId) }
         return .deviceControlRequested(try PickyDeviceControlRequestedEvent(from: decoder))
     }
+}
+
+/// `mainQuestionAnswered { commandId, requestId, value }`: the daemon's answer to `askMainQuestion`.
+/// `value` is the answer JSON exactly as clients send it to `answerMainExtensionUi`, or `{ "cancelled": true }`.
+struct PickyMainQuestionAnsweredEvent: Decodable, Equatable, Sendable {
+    let commandId: String
+    let requestId: String
+    let value: JSONValue
 }

@@ -183,23 +183,27 @@ struct PickyDeviceControlExecutorTests {
     }
 
     final class FakeApprover: PickyDeviceControlApproving {
-        var allow = true
+        var decision: PickyDeviceControlApprovalDecision = .allowOnce
+        var allow: Bool {
+            get { decision.isAllow }
+            set { decision = newValue ? .allowOnce : .deny }
+        }
         var onAsk: (() -> Void)?
         /// The question stays open until `cancelPending()`, like a panel the user has not answered.
         var holdsUntilCancelled = false
-        private var open: CheckedContinuation<Bool, Never>?
+        private var open: CheckedContinuation<PickyDeviceControlApprovalDecision, Never>?
         private(set) var requests: [PickyDeviceControlApprovalRequest] = []
         private(set) var cancelCount = 0
         var isAsking: Bool { open != nil }
-        func requestApproval(_ request: PickyDeviceControlApprovalRequest) async -> Bool {
+        func requestApproval(_ request: PickyDeviceControlApprovalRequest) async -> PickyDeviceControlApprovalDecision {
             requests.append(request)
             onAsk?()
             if holdsUntilCancelled { return await withCheckedContinuation { open = $0 } }
-            return allow
+            return decision
         }
         func cancelPending() {
             cancelCount += 1
-            open?.resume(returning: false)
+            open?.resume(returning: .deny)
             open = nil
         }
     }
@@ -227,6 +231,14 @@ struct PickyDeviceControlExecutorTests {
         func suppressActivations(for seconds: TimeInterval, pid: Int?, bundleID: String?) { suppressions.append((pid, bundleID)) }
     }
 
+    final class SettingsBox {
+        var value = PickyDeviceControlUserSettings()
+    }
+
+    final class SavedFlag {
+        var value: Bool?
+    }
+
     final class FakeClock {
         var seconds: TimeInterval = 1000
     }
@@ -241,8 +253,17 @@ struct PickyDeviceControlExecutorTests {
         var engineAvailable = true
         var frontmost: String?
         var guideActive = false
+        let settingsBox = SettingsBox()
+        /// Changing it mid-test reaches an executor already made, like the user editing Settings between runs.
+        var userSettings: PickyDeviceControlUserSettings {
+            get { settingsBox.value }
+            nonmutating set { settingsBox.value = newValue }
+        }
+        /// What `setAlwaysAllow` was last called with (nil: never called).
+        let savedAlwaysAllow = SavedFlag()
+        let grants = PickyDeviceControlTaskGrants()
 
-        func makeExecutor() -> PickyDeviceControlExecutor {
+        func makeExecutor(mainAgentName: @escaping () -> String = { "Picky" }) -> PickyDeviceControlExecutor {
             let clock = self.clock
             return PickyDeviceControlExecutor(
                 engine: world, approver: approver, presenter: presenter, intervention: intervention,
@@ -251,16 +272,28 @@ struct PickyDeviceControlExecutorTests {
                 isEngineAvailable: { [engineAvailable] in engineAvailable },
                 frontmostBundleID: { [frontmost] in frontmost },
                 isGuideActive: { [guideActive] in guideActive },
+                userSettings: PickyDeviceControlSettingsAccess(
+                    read: { [settingsBox] in settingsBox.value },
+                    setAlwaysAllow: { [savedAlwaysAllow] in savedAlwaysAllow.value = $0 }
+                ),
+                grants: grants,
+                mainAgentName: mainAgentName,
                 now: { clock.seconds },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )
         }
     }
 
-    private func request(_ steps: [PickyDeviceControlStep], maxDurationMs: Int = 60_000) -> PickyDeviceControlRequest {
+    private func request(
+        _ steps: [PickyDeviceControlStep], maxDurationMs: Int = 60_000, sessionId: String? = "pickle-1", turn: Int? = nil,
+        origin: PickyDeviceControlCaller.Origin? = nil
+    ) -> PickyDeviceControlRequest {
         PickyDeviceControlRequest(
             version: 1,
-            caller: .init(surface: .cli, origin: .desktop, sessionId: "pickle-1", label: "Release notes"),
+            caller: .init(
+                surface: .cli, origin: origin ?? (sessionId == nil ? .external : .desktop), sessionId: sessionId,
+                label: "Release notes", turn: turn
+            ),
             steps: steps,
             limits: .init(maxDurationMs: maxDurationMs)
         )
@@ -493,6 +526,167 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.world.calls.isEmpty)
         let viaSelector = await h.makeExecutor().run(request([.init(op: .click, target: .selector(.init(app: "com.apple.Terminal", name: "x")))]))
         #expect(viaSelector.status == .refused && viaSelector.steps[0].next == .blockedTarget)
+    }
+
+    // MARK: Settings and per-task approval
+
+    private var click: PickyDeviceControlStep { .init(op: .click, target: button()) }
+
+    @Test func whenDeviceControlIsTurnedOffEveryRunIsRefusedWithoutAsking() async throws {
+        let h = Harness()
+        h.userSettings = .init(isEnabled: false)
+        let result = await h.makeExecutor().run(request([snapshotStep, click]))
+        #expect(result.status == .refused && result.steps.count == 1)
+        #expect(result.steps[0].effect == .refused && result.steps[0].next == .turnedOff)
+        #expect(result.steps[0].detail == "Device control is turned off in Picky settings.")
+        #expect(h.approver.requests.isEmpty && h.world.calls.isEmpty)
+    }
+
+    @Test func anAppTheUserBlockedIsRefusedEvenForLookingAndTheFixedListStillApplies() async throws {
+        let h = Harness()
+        h.userSettings = .init(blockedBundleIDs: [FakeCuaWorld.bundleID])
+        let looking = await h.makeExecutor().run(request([snapshotStep]))
+        #expect(looking.status == .refused && looking.steps[0].next == .blockedTarget)
+        #expect(looking.steps[0].detail?.contains("You blocked \(FakeCuaWorld.bundleID) in Picky settings") == true)
+        let opening = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID)]))
+        #expect(opening.steps[0].next == .blockedTarget)
+        #expect(h.world.calls.isEmpty && h.approver.requests.isEmpty)
+    }
+
+    @Test func aRefIntoAnAppTheUserBlockedAfterTheSnapshotIsRefusedBeforeAnyInput() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        let snapshot = await executor.run(request([snapshotStep]))
+        let line = try #require(snapshot.steps.first?.snapshot?.split(separator: "\n").first { $0.contains("button \"Increment\"") })
+        let ref = String(line.split(separator: " ")[0])
+
+        h.userSettings = .init(blockedBundleIDs: [FakeCuaWorld.bundleID])
+        let result = await executor.run(request([.init(op: .click, target: .ref(ref))]))
+        #expect(result.status == .stopped && result.steps[0].next == .blockedTarget)
+        #expect(h.world.count("click") == 0 && h.approver.requests.isEmpty)
+    }
+
+    @Test func aSessionCallerIsOfferedTheWiderAnswersAndAnExternalCallerIsNot() async throws {
+        let h = Harness()
+        _ = await h.makeExecutor().run(request([click], turn: 1))
+        #expect(h.approver.requests.first?.isSessionCaller == true)
+        let external = Harness()
+        _ = await external.makeExecutor().run(request([click], sessionId: nil))
+        #expect(external.approver.requests.first?.isSessionCaller == false)
+    }
+
+    @Test func allowForThisTaskCoversTheRestOfThatTurnAndAsksAgainOnTheNextOne() async throws {
+        let h = Harness()
+        h.approver.decision = .allowTask
+        let executor = h.makeExecutor()
+        let first = await executor.run(request([click], turn: 4))
+        #expect(first.status == .completed && h.approver.requests.count == 1)
+        // Same session and turn: a second run (the same task) is not asked.
+        let second = await executor.run(request([click], turn: 4))
+        #expect(second.status == .completed && h.approver.requests.count == 1)
+        // A new task of the same session asks again.
+        _ = await executor.run(request([click], turn: 5))
+        #expect(h.approver.requests.count == 2)
+        // Another session in the same turn number is its own task.
+        _ = await executor.run(request([click], sessionId: "pickle-2", turn: 5))
+        #expect(h.approver.requests.count == 3)
+    }
+
+    @Test func aCallerWithoutATurnGetsNoGrantToReuse() async throws {
+        let h = Harness()
+        h.approver.decision = .allowTask
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([click], turn: nil))
+        _ = await executor.run(request([click], turn: nil))
+        #expect(h.approver.requests.count == 2)
+    }
+
+    @Test func aDeniedTaskIsAskedAgainOnTheNextRun() async throws {
+        let h = Harness()
+        h.approver.decision = .deny
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([click], turn: 2))
+        _ = await executor.run(request([click], turn: 2))
+        #expect(h.approver.requests.count == 2)
+    }
+
+    @Test func alwaysAllowSkipsTheQuestionForSessionsButNotForExternalCallers() async throws {
+        let h = Harness()
+        h.userSettings = .init(alwaysAllow: true)
+        let session = await h.makeExecutor().run(request([click], turn: 1))
+        #expect(session.status == .completed && h.approver.requests.isEmpty)
+        let external = await h.makeExecutor().run(request([click], sessionId: nil))
+        #expect(external.status == .completed)
+        #expect(h.approver.requests.count == 1)
+        // A confirm step still asks a session caller.
+        _ = await h.makeExecutor().run(request([.init(op: .confirm, label: "Go")], turn: 1))
+        #expect(h.approver.requests.count == 2)
+        #expect(h.approver.requests.last?.kind == .confirm(label: "Go"))
+    }
+
+    @Test func choosingAlwaysAllowSavesItAndLetsTheRunGoOn() async throws {
+        let h = Harness()
+        h.approver.decision = .allowAlways
+        let result = await h.makeExecutor().run(request([click], turn: 1))
+        #expect(result.status == .completed && h.world.counter == 1)
+        #expect(h.savedAlwaysAllow.value == true)
+    }
+
+    @Test func alwaysAllowFromAnExternalCallerIsNotSaved() async throws {
+        let h = Harness()
+        h.approver.decision = .allowAlways
+        let result = await h.makeExecutor().run(request([click], sessionId: nil))
+        #expect(result.status == .completed)
+        #expect(h.savedAlwaysAllow.value == nil)
+    }
+
+    @Test func aPhoneRunIsAskedAsRemoteAndOtherwiseGetsTheSameGrantsAsADesktopRun() async throws {
+        let h = Harness()
+        h.approver.decision = .allowTask
+        let executor = h.makeExecutor()
+        let first = await executor.run(request([click], sessionId: "picky", turn: 7, origin: .remote))
+        #expect(first.status == .completed)
+        #expect(h.approver.requests.first?.isRemote == true && h.approver.requests.first?.isSessionCaller == true)
+        // The same task is not asked again, and the next one asks again, remote or not.
+        _ = await executor.run(request([click], sessionId: "picky", turn: 7, origin: .remote))
+        #expect(h.approver.requests.count == 1)
+        _ = await executor.run(request([click], sessionId: "picky", turn: 8, origin: .remote))
+        #expect(h.approver.requests.count == 2)
+        // A confirm step of a phone run is asked the same way.
+        _ = await executor.run(request([.init(op: .confirm, label: "Go")], sessionId: "picky", turn: 8, origin: .remote))
+        #expect(h.approver.requests.last?.kind == .confirm(label: "Go") && h.approver.requests.last?.isRemote == true)
+        // A desktop run is never asked remotely.
+        _ = await executor.run(request([click], sessionId: "pickle-1", turn: 1, origin: .desktop))
+        #expect(h.approver.requests.last?.isRemote == false)
+    }
+
+    @Test func alwaysAllowAlsoCoversAPhoneRun() async throws {
+        let h = Harness()
+        h.userSettings = .init(alwaysAllow: true)
+        let result = await h.makeExecutor().run(request([click], sessionId: "picky", turn: 1, origin: .remote))
+        #expect(result.status == .completed && h.approver.requests.isEmpty)
+    }
+
+    @Test func openingAnAddressIsRefusedWhenTheUserBlockedAChromiumBrowser() async throws {
+        let h = Harness()
+        h.userSettings = .init(blockedBundleIDs: ["com.google.Chrome"])
+        let url = await h.makeExecutor().run(request([snapshotStep, .init(op: .open, url: "https://example.com")]))
+        #expect(url.status == .refused && url.steps[0].next == .blockedTarget && url.steps[0].index == 1)
+        #expect(url.steps[0].detail?.contains("com.google.Chrome") == true)
+        #expect(h.world.calls.isEmpty && h.approver.requests.isEmpty)
+        // Opening an app that is not blocked still works.
+        let app = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID)]))
+        #expect(app.steps[0].dispatched)
+    }
+
+    @Test func theMainAgentIsNamedByItsDisplayNameAndAPickleKeepsItsMarker() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor(mainAgentName: { "Juno" })
+        _ = await executor.run(request([click], sessionId: "picky", turn: 1))
+        #expect(h.approver.requests.first?.callerLabel == "Juno")
+        _ = await executor.run(request([click], sessionId: "pickle-1", turn: 1))
+        let pickle = try #require(h.approver.requests.last?.callerLabel)
+        #expect(pickle.contains("Release notes") && pickle != "Juno")
     }
 
     @Test func addressBarKeysAndNonWebUrlsAreRefusedUpFront() async throws {

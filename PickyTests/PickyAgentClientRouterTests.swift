@@ -843,6 +843,34 @@ struct PickyAgentClientRouterTests {
         #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("deviceControl") == true)
     }
 
+    /// The router consumes the daemon's answer to the app's own question: it ends the wait and never reaches the subscribers.
+    @Test func theAnswerToAMainQuestionTheAppAskedEndsItsWaitAndIsNotBroadcast() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+        await router.connect()
+        var broadcast: [PickyEvent] = []
+        let listener = Task { for await event in router.events { if case .protocolEvent(let envelope) = event { broadcast.append(envelope.event) } } }
+        defer { listener.cancel() }
+
+        let question = PickyDeviceControlApprovalPresenter.request(
+            for: PickyDeviceControlApprovalRequest(kind: .operate, callerLabel: "Picky", appNames: [], isSessionCaller: true, isRemote: true),
+            id: "q-9", sessionId: "picky"
+        )
+        let waiting = Task { await router.mainQuestions.ask(question) }
+        try await waitUntil { primary.sentCommands.contains { $0.type == .askMainQuestion } }
+        let command = try #require(primary.sentCommands.first { $0.type == .askMainQuestion })
+
+        let payload: [String: Any] = [
+            "protocolVersion": pickyAgentProtocolVersion, "id": "event-1", "type": "mainQuestionAnswered",
+            "timestamp": "2026-10-25T00:00:00.000Z", "commandId": command.id, "requestId": "q-9",
+            "value": ["value": ["decision": "allowTask"]],
+        ]
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: JSONSerialization.data(withJSONObject: payload))
+        primary.emit(.protocolEvent(envelope))
+        #expect(await waiting.value == .object(["value": .object(["decision": .string("allowTask")])]))
+        #expect(!broadcast.contains { if case .mainQuestionAnswered = $0 { true } else { false } })
+    }
+
     @Test func aCancelledDeviceControlRunReachesTheHandlerWithItsRequestId() async throws {
         let primary = StubAgentClient(id: "primary")
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())

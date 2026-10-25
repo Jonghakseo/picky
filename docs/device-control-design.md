@@ -1,6 +1,6 @@
 # Picky 기기 제어 설계: 레이어와 DSL
 
-_상태: 설계, 구현 전 · 작성일: 2026-10-24 · 갱신: 2026-10-25_
+_상태: 0~2단계 구현, 3단계 구현 중 · 작성일: 2026-10-24 · 갱신: 2026-10-25_
 
 [기기 제어 계획](./device-control-plan.md)의 결정과 실측(2.2, 2.6절, 3.4절)을 바탕으로 한 구현 설계다.
 계획 문서는 "왜, 무엇을"을, 이 문서는 "어떤 층으로 나누고 어떤 문법을 쓰는가"를 다룬다. 계획 문서 6절의
@@ -65,6 +65,11 @@ flowchart TB
 | `picky device …` CLI | Picky 안의 bash(Pickle), 사용자 셸. Task 워커는 쓸 수 없다(아래) | 하위 명령 또는 `run --script`/`--json` | 사람이 읽는 텍스트, `--json`이면 IR 결과 그대로 | `PICKY_CLI_CONTEXT`가 있으면 그 세션의 턴, 없으면 매번 승인 |
 | `picky-device` 스킬 | Picky 밖의 Pi, Pickle | 스킬 문서가 CLI 사용법과 DSL을 안내 | CLI와 같음 | CLI와 같음 |
 | 저장된 자동화 | 사용자(알람·일정·버튼으로 실행) | `.picky-device` 파일 + 매개변수 | 실행 기록, 실패 시 Pickle로 넘김 | 파일 단위 사전 승인(5.2절) |
+
+> **2026-10-25 결정: CLI 하나로 통일한다.** 아래 표의 `device_control` 도구 줄은 만들지 않는다. 메인 에이전트와
+> Pickle도 `bash`로 `picky device`를 부른다. 경로가 하나라 메인, Pickle, 외부 Pi, 스크립트가 같은 동작을 보장받는다.
+> 도구가 주던 장점(턴 취소, 턴 단위 승인)은 8.8절의 계약으로 CLI에 옮긴다. 모델도 DSL 대신 8.3절의 JSON IR을
+> `--stdin`으로 넘긴다. DSL(4.2~4.4절)은 모델이 JSON을 쓰기 어려워한다는 근거가 생길 때 다시 다룬다.
 
 도구와 CLI는 둘 다 둔다. 도구는 인자 형식이 고정돼 모델이 실수하기 어렵고 결과가 바로 대화에 붙는다. CLI는 셸만
 있는 실행자(외부 Pi, 스크립트)가 쓸 수 있다. Task 워커는 0~2단계에서 `picky device`를 쓸 수 없다. 워커는 `PICKY_*`
@@ -172,9 +177,13 @@ v1에서 빼는 것은 포인터를 올려 두는 동작, `DRAG`, `SCROLL`, 좌�
 
 ### 4.6 동의 단위
 
+> **2026-10-25 결정으로 바뀐 것(8.8절이 우선한다).** 승인은 앱이 아니라 작업(그 세션의 턴) 단위로 묻는다. 카드는
+> `이번 작업 허용`, `항상 허용`, `거절`이다. 앱별 허용은 두지 않고, 설정에서 **차단 앱 목록**을 관리한다(기본은 비어 있음).
+> `항상 허용`은 기본 꺼짐이라 처음에는 묻는다. 외부 Pi(`PICKY_CLI_CONTEXT` 없음)는 그대로 실행마다 묻는다.
+
 - **턴 승인.** 입력 동작이 처음 나오면 실행기가 멈추고 HUD에 "피키가 TextEdit을 조작하려고 해요" 카드를 띄운다. 승인 범위는 그 세션의 그 턴, 그리고 카드에 나온 앱이다. 다른 앱이 나오면 다시 묻는다. "항상 허용"은 설정에서 앱별로 켠다.
 - **Pickle.** 오래 도는 Pickle은 카드가 그 Pickle 카드에 붙는다(지금의 `ask_user_question` 표시와 같은 자리). 사용자가 답할 때까지 그 Pickle의 기기 제어만 멈추고 다른 일은 계속한다.
-- **원격.** `origin: remote` 턴의 입력 동작은 `refused`(`next: needs_desktop`)다. 승인 카드는 Mac HUD에서만 받는다.
+- **원격.** 폰에서 시킨 메인 턴(`origin: remote`)도 조작한다. 승인은 메인 에이전트의 질문으로 올려 폰과 Mac 어느 쪽에서든 받는다(8.8절).
 - **외부 Pi.** `PICKY_CLI_CONTEXT`가 없는 CLI 호출은 실행마다 승인을 받는다. 항상 허용을 적용하지 않는다.
 
 ### 4.7 동시 실행
@@ -323,7 +332,7 @@ authority: background
 0. **안내 모드(4.9절).** 기기 제어 엔진 없이 화면 그리기 DSL과 마스코트만으로 만들 수 있어 따로 먼저 출시할 수 있다.
 1. **L0·L1 뼈대.** Cua 데몬 수명(앱 시작 때가 아니라 첫 요청 때 띄우고, 유휴 시 종료), 텔레메트리 차단 설정(계획 7절 8번), IR 실행과 결과 봉투, 경로 선택. `tools/ax-control-poc/cua-compare.py` 시나리오를 IR로 옮겨 계약 테스트로 쓴다.
 2. **L2·CLI.** `deviceControl` capability, `DeviceControlBroker`, `deviceControlRequested`/`completeDeviceControl` 프로토콜(Swift·TS 호환 검사 포함), `picky device run --json`. 이 단계에서는 동의를 "매번 승인"으로만 둔다.
-3. **L3 DSL과 메인 도구.** 공용 어휘 분석기 추출, DSL 파서, `device_control` 도구, 턴 승인 카드, 마스코트 비행·누르기.
+3. **메인·Pickle 부착.** 2026-10-25에 CLI 통일로 바뀌었다(8.8절). 메인에 `picky device` 허용, 작업 단위 승인, 설정(켜기·항상 허용·차단 앱), 턴 취소 연결, `picky-device` 스킬. DSL 파서와 마스코트 연출은 뒤로 미룬다.
 4. **Pickle과 스킬.** Pickle 런타임 도구, Pickle 카드 승인, 창 잠금, `picky-device` 스킬, 턴 출처(`origin`) 필드.
 5. **자동화.** 파일 형식, 해시 승인, 매개변수, 알람 연결, 실패 시 Pickle 생성, 성공 실행 저장.
 
@@ -448,3 +457,21 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 - `scripts/package-signed-app.sh`: 이 바이너리를 `Contents/Helpers/cua-driver`로 복사하고 앱 봉인 전에 Picky 서명 ID와 hardened runtime으로 따로 서명한다. 받지 못하면 경고하고 넘어간다(기기 제어만 비활성).
 - `THIRD_PARTY_NOTICES.md`와 `licenses/cua-driver-LICENSE.txt`에 MIT 고지를 더한다.
 - 개발 빌드는 `PICKY_CUA_DRIVER_PATH`로 지정한다. Xcode 프로젝트 설정과 기본 서명 설정은 바꾸지 않는다.
+
+### 8.8 메인·Pickle 부착 (3단계, 2026-10-25 결정)
+
+**결정.** 조작은 메인 에이전트가 직접 하고(절차 수와 상관없이, 라우팅 규칙의 Task로 넘기지 않음), 긴 조작은 Pickle에 맡긴다. Task 워커는 여전히 쓸 수 없다. 모든 에이전트가 `picky device` CLI 하나를 쓴다. 기능은 기본 켜짐이고, 마스코트 연출은 기능이 마무리된 뒤에 한다. 모델 기준: "어떻게 해?", "어디야?"는 안내 모드, "해 줘"는 조작, 조작이 막히면(커서를 가져가야 하는데 사용자가 쓰는 중, 캔버스처럼 조작할 수 없는 화면) 안내 모드로 위치를 보여 준다. 파일·CLI·API로 되는 일은 화면 조작보다 먼저 쓴다.
+
+**CLI 통일이 성립하는 근거(2026-10-25 코드 확인).**
+- 메인 에이전트도 `bash`가 있고, 런타임이 세션마다 `PICKY_CLI_CONTEXT`(메인은 `sessionId: "picky"`)를 `bash`·`bash_async start` 명령에 넣는다(`runtime/picky-cli-context.ts`). Host는 `runDeviceControl`을 그 세션을 가진 데몬으로 보낸다(`host/command-routing.ts`).
+- 턴을 취소하면 Pi `bash`는 프로세스 그룹에 SIGKILL을 보낸다. CLI 프로세스가 죽으면 Host 릴레이가 그 클라이언트의 업스트림 연결을 닫고(`SessionRelay.stop`), 데몬 핸들러는 연결 종료를 보고 실행을 취소한다. `bash_async`로 띄운 실행과 짧은 `bash` 제한 시간은 이 사슬을 벗어나므로 아래 계약으로 막는다.
+
+**계약.**
+- **호출자.** `picky device`는 `--from-main` 없이 메인에서도 쓴다. 데몬은 호출자 컨텍스트로 세션을 확인하고, 그 세션의 **현재 작업 번호**(`turn`)를 붙인다. 작업 번호는 런타임 바인딩이 Pi `agent_start`마다 하나씩 올리는 수이고 클라이언트가 보낸 값은 쓰지 않는다. `DeviceControlCaller`에 `turn`(양의 정수, 선택)을 더한다.
+- **원격(2026-10-25 수정).** 폰에서 시킨 메인 턴도 조작할 수 있다. 데몬은 메인의 현재 턴이 원격(맥락 경고 `remote=true`)이면 호출자에 `origin: "remote"`를 붙인다. 앱 실행기는 이런 실행의 승인(과 `CONFIRM`)을 앱 안 패널 대신 메인 에이전트의 질문으로 띄운다: 앱이 `askMainQuestion`으로 질문을 보내면 데몬이 그것을 메인의 대기 질문으로 올리고, 폰은 `ask_user_question`과 같은 질문 화면으로 그린다(질문이 생기면 푸시 알림도 같은 규칙으로 간다). 폰이나 Mac 어느 쪽 답이든 받는다. 이미 다른 메인 질문이 열려 있으면 묻지 않고 거절로 본다. 폰에서 Pickle에 보낸 후속 입력은 지금 프로토콜로 구별할 수 없어 데스크톱 호출로 다룬다.
+- **취소.** 데몬은 세션별로 진행 중인 실행을 기억하고, 그 세션의 턴이 취소되면(메인 취소, Pickle 중단) 실행을 취소한다. `bash_async`로 띄운 실행도 이것으로 멈춘다.
+- **켜기.** 내장 도구 목록에 `picky_device_control`을 더한다(Hub 고급 도구, 기본 켜짐). 꺼지면 앱 실행기가 모든 실행을 `refused`, `next: "turned_off"`로 거부하고, 메인 상시 규칙은 `picky device`를 쓰지 말라는 한 줄로 바뀐다.
+- **승인.** 입력 동작이 처음 나올 때 묻는다. 호출자 세션이 있으면 카드는 `이번 작업 허용` / `항상 허용` / `거절`이고, `이번 작업 허용`은 같은 세션의 같은 `turn` 동안 다시 묻지 않는다(앱 메모리, 재시작하면 사라짐). `항상 허용`은 설정에 저장되고 그 뒤로는 세션 호출자에게 묻지 않는다. 외부 호출자는 지금처럼 `이번만 허용` / `거절`이고 `항상 허용`을 적용하지 않는다. `CONFIRM` 단계는 언제나 묻는다.
+- **차단 앱.** 설정의 사용자 차단 목록(번들 ID, 기본 비어 있음)에 있는 앱은 관찰을 포함해 `refused`, `next: "blocked_target"`이다. 고정 차단 목록(터미널, 비밀번호 관리자, 시스템 설정, Picky)은 사용자가 풀 수 없다.
+- **모델 규칙.** 메인 상시 규칙(`picky-runtime-contract.ts`)에 언제 조작하는지, 순서(`picky device snapshot` 뒤 `picky device run --stdin`에 따옴표 heredoc으로 JSON), 일반 `bash`로 부르고 `bash_async`나 200초 미만 제한 시간을 쓰지 않을 것, `needs_approval`이면 다시 시도하지 않을 것을 둔다. Pickle과 외부 Pi는 번들 스킬 `pi-skills/picky-device`로 같은 내용을 받는다.
+

@@ -85,8 +85,8 @@ final class PickyGuideSessionController {
     }
 
     private func installClickMonitors() {
-        guard globalClickMonitor == nil, localClickMonitor == nil,
-              PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        guard globalClickMonitor == nil, localClickMonitor == nil else { return }
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
             Task { @MainActor [weak self] in self?.dispatch(.leftMouseDown(NSEvent.mouseLocation)) }
         }

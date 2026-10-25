@@ -87,6 +87,18 @@ struct PickyDeviceControlExecutorTests {
                 return ok(["effect": .string("unverifiable")])
             case "launch_app":
                 return ok(["pid": .number(Double(pid))])
+            case "browser_prepare":
+                return ok(["prepared_pid": .number(Double(pid))])
+            case "get_browser_state":
+                return ok([
+                    "target_id": .string("target-1"),
+                    "tabs": .array([.object(["tab_id": .string("tab-1"), "active": .bool(true)])]),
+                    "snapshot": .object(["id": .string("p1"), "complete": .bool(true)]),
+                    "page": .object(["title": .string("Page"), "url": .string("https://example.com/")]),
+                    "refs": .array([.object(["ref": .string("p1:1"), "role": .string("button"), "name": .string("Go")])]),
+                ])
+            case "browser_navigate", "browser_click":
+                return ok(["effect": .string("unverifiable")])
             case "press_key", "hotkey":
                 counter += 1
                 return ok(["effect": .string("unverifiable")])
@@ -211,11 +223,21 @@ struct PickyDeviceControlExecutorTests {
     final class FakePresenter: PickyDeviceControlPresenting {
         private(set) var started: [(appName: String?, total: Int)] = []
         private(set) var progress: [(number: Int, total: Int, appName: String?)] = []
-        private(set) var highlights: [CGRect] = []
+        private(set) var approaches: [PickyDeviceControlMascotTarget] = []
+        private(set) var stepResults: [Bool] = []
         private(set) var endCount = 0
+        /// Runs when the mascot is sent, before the step's action; lets a test see what the engine had received by then.
+        var onApproach: ((PickyDeviceControlMascotTarget) -> Void)?
+        /// The approach never lands until its task is cancelled.
+        var holdsApproach = false
         func runStarted(appName: String?, totalSteps: Int) { started.append((appName, totalSteps)) }
         func stepStarted(number: Int, total: Int, appName: String?) { progress.append((number, total, appName)) }
-        func highlight(frame: CGRect) { highlights.append(frame) }
+        func approach(_ target: PickyDeviceControlMascotTarget) async {
+            approaches.append(target)
+            onApproach?(target)
+            while holdsApproach, !Task.isCancelled { await Task.yield() }
+        }
+        func stepEnded(succeeded: Bool) { stepResults.append(succeeded) }
         func runEnded() { endCount += 1 }
     }
 
@@ -339,7 +361,7 @@ struct PickyDeviceControlExecutorTests {
 
     // MARK: Input
 
-    @Test func aClickAsksOnceThenReportsTheChangeItCausedAndRingsTheTarget() async throws {
+    @Test func aClickAsksOnceThenReportsTheChangeItCausedAndSendsTheMascotToTheTarget() async throws {
         let h = Harness()
         let result = await h.makeExecutor().run(request([
             snapshotStep, .init(op: .click, target: button()), .init(op: .click, target: button()),
@@ -354,12 +376,79 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.world.counter == 2)
         let click = result.steps[1]
         #expect(click.dispatched && click.effect == .changed && click.evidence == .diffChange && click.retrySafe == false)
-        #expect(h.presenter.highlights.count == 2)
-        #expect(h.presenter.highlights.first == CGRect(x: 51, y: 100, width: 83, height: 22))
+        #expect(h.presenter.approaches.count == 2)
+        #expect(h.presenter.approaches.first == PickyDeviceControlMascotTarget(
+            element: CGRect(x: 51, y: 100, width: 83, height: 22),
+            window: CGRect(x: 40, y: 80, width: 360, height: 200),
+            windowID: h.world.windowID
+        ))
         #expect(h.presenter.progress.map(\.number) == [1, 2, 3])
         #expect(h.presenter.progress.last?.appName == "Fixture")
         // Every click used the token of the newest read, never a stale one.
         #expect(h.world.calls.filter { $0.tool == "click" }.count == 2)
+    }
+
+    // MARK: Mascot
+
+    @Test func theMascotArrivesBeforeTheActionIsSentAndEachStepReportsHowItWent() async throws {
+        let h = Harness()
+        var clicksWhenTheMascotWasSent: [Int] = []
+        let world = h.world
+        h.presenter.onApproach = { _ in clicksWhenTheMascotWasSent.append(world.count("click")) }
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), .init(op: .click, target: button())]))
+        #expect(result.status == .completed)
+        #expect(clicksWhenTheMascotWasSent == [0, 1])
+        #expect(h.presenter.stepResults == [true, true])
+    }
+
+    @Test func aStepThatChangedNothingOrWasRefusedEndsAsAFailure() async throws {
+        let noop = Harness()
+        noop.world.buttonChangesWindow = false
+        _ = await noop.makeExecutor().run(request([.init(op: .click, target: button())]))
+        #expect(noop.presenter.stepResults == [false])
+
+        // Pressing a text field is something the engine refuses.
+        let refused = Harness()
+        let field = PickyDeviceControlTarget.selector(.init(app: FakeCuaWorld.bundleID, role: .textbox, name: "Name"))
+        let result = await refused.makeExecutor().run(request([.init(op: .click, target: field)]))
+        #expect(result.steps[0].effect == .refused)
+        #expect(refused.presenter.stepResults == [false])
+        #expect(refused.presenter.approaches.count == 1)
+    }
+
+    @Test func keyAndMenuStepsSendTheMascotToTheWindowNotToAnElement() async throws {
+        let h = Harness()
+        let result = await h.makeExecutor().run(request([
+            .init(op: .key, app: FakeCuaWorld.bundleID, combo: "cmd+s"), menuStep(),
+        ]))
+        #expect(result.status == .completed)
+        let window = CGRect(x: 40, y: 80, width: 360, height: 200)
+        let expected = PickyDeviceControlMascotTarget(element: nil, window: window, windowID: h.world.windowID)
+        #expect(h.presenter.approaches == [expected, expected])
+    }
+
+    @Test func aPickyBrowserPageGetsNoMascotFlightBecauseItsFramesArePageCoordinates() async throws {
+        let h = Harness()
+        let go = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Go"))
+        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/"), .init(op: .click, target: go)]))
+        #expect(h.world.count("browser_click") == 1, "the click must have been sent: \(result.steps)")
+        #expect(h.presenter.approaches.isEmpty)
+    }
+
+    @Test func cancellingWhileTheMascotIsOnItsWayStopsTheStepBeforeAnythingIsSent() async throws {
+        let h = Harness()
+        h.presenter.holdsApproach = true
+        let executor = h.makeExecutor()
+        let run = Task { await executor.run(request([.init(op: .click, target: button())])) }
+        while h.presenter.approaches.isEmpty { await Task.yield() }
+
+        executor.cancel()
+        let result = await run.value
+
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].next == .cancelled && result.steps[0].dispatched == false)
+        #expect(h.world.count("click") == 0)
+        #expect(h.presenter.stepResults == [false])
     }
 
     @Test func aClickThatChangesNothingStopsTheRunAsSuspectedNoop() async throws {

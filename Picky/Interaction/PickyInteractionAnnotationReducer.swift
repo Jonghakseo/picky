@@ -310,6 +310,8 @@ extension PickyInteractionReducing {
     }
 
     mutating func enqueueAnnotationPointerTargets(_ annotations: [PickyAgentAnnotation]) {
+        // The shapes are drawn either way; only the mascot's visit is skipped while device control holds it.
+        guard !state.deviceControlHoldsPointer else { return }
         let targets = annotations.compactMap(PickyAnnotationPointerTarget.make)
         guard !targets.isEmpty else { return }
         state.annotationPointerTurnActive = true

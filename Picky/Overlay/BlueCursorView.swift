@@ -833,6 +833,7 @@ struct BlueCursorView: View {
             // timer controls position directly at 60fps for a smooth arc flight.
             if buddyIsVisibleOnThisScreen {
                 cursorMascot
+                    .pickyDeviceControlMascotEffects(mainActivity.deviceControlMascot)
                     .shadow(
                         color: moodColor.opacity(screenContextTarget.targetSessionID == nil ? cursorStyleStore.style.outerShadowOpacity : 0),
                         radius: screenContextTarget.targetSessionID == nil ? CGFloat(cursorStyleStore.style.outerShadowRadius) + (buddyFlightScale - 1.0) * CGFloat(cursorStyleStore.style.outerShadowFlightMultiplier) : 0
@@ -994,7 +995,9 @@ struct BlueCursorView: View {
     /// navigating (detectedElementScreenLocation is set but this screen isn't
     /// the one animating), hide the cursor so only one buddy is ever visible.
     private var buddyIsVisibleOnThisScreen: Bool {
-        guard cursorPreferencesStore.preferences.showPiCursor || inkOverlayStore.state.isActive || screenContextTarget.targetSessionID != nil else { return false }
+        // A device control run shows the mascot on the element even when the idle cursor buddy is turned off.
+        guard cursorPreferencesStore.preferences.showPiCursor || inkOverlayStore.state.isActive || screenContextTarget.targetSessionID != nil
+            || activePointerID.map(mainActivity.deviceControlMascot.isHolding) == true else { return false }
         if companionManager.isQuickInputPanelVisible { return false }
         switch buddyNavigationMode {
         case .followingCursor:
@@ -1353,6 +1356,11 @@ struct BlueCursorView: View {
     private func startPointingAtElement(pointerID: String) {
         guard pointerIsStillActive(pointerID) else { return }
         buddyNavigationMode = .pointingAtTarget
+        // A device control visit has no bubble and no hold: the mascot stays until the next target or the run ends.
+        if mainActivity.deviceControlMascot.isHolding(pointerID: pointerID) {
+            mainActivity.deviceControlMascot.arrived(pointerID: pointerID)
+            return
+        }
 
         // Reset navigation bubble state — start small for the scale-bounce entrance
         navigationBubbleText = ""
@@ -1683,17 +1691,5 @@ private struct VoicePromptCursorBubbleView: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(Color.black.opacity(0.22), lineWidth: 0.8)
             )
-    }
-}
-
-enum PickyPointerMotionPolicy {
-    static func shouldAnimateTravel(reduceMotion: Bool) -> Bool { !reduceMotion }
-
-    static func shouldAnimateMascot(reduceMotion: Bool, requested: Bool) -> Bool {
-        requested && !reduceMotion
-    }
-
-    static func bubbleDismissalDelay(reduceMotion: Bool) -> TimeInterval {
-        reduceMotion ? 0 : DS.Animation.fast
     }
 }

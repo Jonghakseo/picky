@@ -120,7 +120,7 @@ struct PickyDeviceControlLiveTests {
         ]))
         report["input"] = try acting.jsonValue().foundationObject
         report["approvalRequests"] = approver.requests.count
-        report["highlights"] = presenter.highlights.count
+        report["mascotApproaches"] = presenter.approaches.count
         report["frontBefore"] = frontBefore ?? ""
         report["frontAfter"] = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         try writeReport(report, suffix: "-executor")

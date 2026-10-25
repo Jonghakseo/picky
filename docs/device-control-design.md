@@ -332,7 +332,7 @@ authority: background
 0. **안내 모드(4.9절).** 기기 제어 엔진 없이 화면 그리기 DSL과 마스코트만으로 만들 수 있어 따로 먼저 출시할 수 있다.
 1. **L0·L1 뼈대.** Cua 데몬 수명(앱 시작 때가 아니라 첫 요청 때 띄우고, 유휴 시 종료), 텔레메트리 차단 설정(계획 7절 8번), IR 실행과 결과 봉투, 경로 선택. `tools/ax-control-poc/cua-compare.py` 시나리오를 IR로 옮겨 계약 테스트로 쓴다.
 2. **L2·CLI.** `deviceControl` capability, `DeviceControlBroker`, `deviceControlRequested`/`completeDeviceControl` 프로토콜(Swift·TS 호환 검사 포함), `picky device run --json`. 이 단계에서는 동의를 "매번 승인"으로만 둔다.
-3. **메인·Pickle 부착.** 2026-10-25에 CLI 통일로 바뀌었다(8.8절). 메인에 `picky device` 허용, 작업 단위 승인, 설정(켜기·항상 허용·차단 앱), 턴 취소 연결, `picky-device` 스킬. DSL 파서와 마스코트 연출은 뒤로 미룬다.
+3. **메인·Pickle 부착.** 2026-10-25에 CLI 통일로 바뀌었다(8.8절). 메인에 `picky device` 허용, 작업 단위 승인, 설정(켜기·항상 허용·차단 앱), 턴 취소 연결, `picky-device` 스킬. DSL 파서는 뒤로 미룬다. 마스코트 연출은 8.9절로 구현했다.
 4. **Pickle과 스킬.** Pickle 런타임 도구, Pickle 카드 승인, 창 잠금, `picky-device` 스킬, 턴 출처(`origin`) 필드.
 5. **자동화.** 파일 형식, 해시 승인, 매개변수, 알람 연결, 실패 시 Pickle 생성, 성공 실행 저장.
 
@@ -429,7 +429,7 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 - **판정.** 엔진이 `confirmed`면 그대로 둔다. 아니면 동작 뒤 `since: "latest"` 다시 읽기로 대상 창에 변화가 있으면 `changed`, 없으면 `suspected_noop`다. `set checked=`는 현재 값과 같으면 보내지 않고 `confirmed`다.
 - **차단.** 터미널(`com.apple.Terminal`, `com.googlecode.iterm2`, `com.mitchellh.ghostty`, `dev.warp.Warp-Stable`, `net.kovidgoyal.kitty`, `io.alacritty`), Picky 자신, 비밀번호 관리자(`com.1password.1password`, `com.agilebits.onepassword7`, `com.bitwarden.desktop`), `com.apple.systempreferences`, `com.apple.keychainaccess`, `com.apple.SecurityAgent`, `com.apple.loginwindow`는 `refused`, `next: "blocked_target"`다. `key`의 주소창(cmd/ctrl+L)·탭 전환(cmd+1~9, cmd+[ ], cmd+option+←→, ctrl+tab) 조합도 거부한다.
 - **승인.** 2단계는 입력 동작이 있는 실행마다 한 번 묻는다(관찰만 있으면 묻지 않는다). 기존 메인 질문 패널을 앱 안에서 띄우고, 제목은 호출자와 대상 앱(예: "Pi 터미널에서 Chrome 조작을 요청했어요"), 선택지는 `이번만 허용`, `거절`이다. 거절·닫기·시간 초과는 `refused`, `next: "needs_approval"`. `confirm` 단계도 같은 패널로 묻는다. 문구는 `picky-ux-writing` 기준으로 `Localizable.xcstrings`에 넣는다.
-- **표시.** 실행 중에는 기존 커서 활동 칩에 `<앱> 조작 중`과 `n/m`을 띄우고, 입력 동작 대상에 8.1의 링을 잠깐 보여 준다. 마스코트 비행은 3단계다.
+- **표시.** 실행 중에는 기존 커서 활동 칩에 `<앱> 조작 중`과 `n/m`을 띄우고, 입력 동작 대상에 8.1의 링을 보여 준다. 마스코트 비행은 8.9절이다.
 - **사용자 개입.** 계획 7절 9번 표대로 다룬다. 감지는 `NSWorkspace.didActivateApplicationNotification`과 대상 창 안의 `leftMouseDown`/`keyDown` 전역 모니터다. 실행기가 일으킨 앱 활성화는 무시한다.
 - **권한.** 손쉬운 사용이 없으면 `refused`, `next: "needs_permission"`.
 
@@ -474,4 +474,14 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 - **승인.** 입력 동작이 처음 나올 때 묻는다. 호출자 세션이 있으면 카드는 `이번 작업 허용` / `항상 허용` / `거절`이고, `이번 작업 허용`은 같은 세션의 같은 `turn` 동안 다시 묻지 않는다(앱 메모리, 재시작하면 사라짐). `항상 허용`은 설정에 저장되고 그 뒤로는 세션 호출자에게 묻지 않는다. 외부 호출자는 지금처럼 `이번만 허용` / `거절`이고 `항상 허용`을 적용하지 않는다. `CONFIRM` 단계는 언제나 묻는다.
 - **차단 앱.** 설정의 사용자 차단 목록(번들 ID, 기본 비어 있음)에 있는 앱은 관찰을 포함해 `refused`, `next: "blocked_target"`이다. 고정 차단 목록(터미널, 비밀번호 관리자, 시스템 설정, Picky)은 사용자가 풀 수 없다.
 - **모델 규칙.** 메인 상시 규칙(`picky-runtime-contract.ts`)에 언제 조작하는지, 순서(`picky device snapshot` 뒤 `picky device run --stdin`에 따옴표 heredoc으로 JSON), 일반 `bash`로 부르고 `bash_async`나 200초 미만 제한 시간을 쓰지 않을 것, `needs_approval`이면 다시 시도하지 않을 것을 둔다. Pickle과 외부 Pi는 번들 스킬 `pi-skills/picky-device`로 같은 내용을 받는다.
+
+### 8.9 마스코트 연출 (3단계, 2026-10-25)
+
+계획 5절을 구현한 계약이다. 코드는 `Picky/DeviceControl/PickyDeviceControlPresenter.swift`(순서), `PickyDeviceControlMascotPlacement.swift`(위치, 순수 함수), `PickyDeviceControlMascotBridge.swift`(리듀서·뷰 연결), `PickyDeviceControlMascotEffects.swift`(누르기·고개 젓기)다.
+
+- **순서.** AX 경로의 입력 단계(`click`, `set`, `type`, `key`, `menu`)는 승인과 개입 검사 뒤에 `approach`를 기다린다. 링을 띄우고, 마스코트가 링 오른쪽 아래(안내 모드와 같은 `buddyAnchor`)로 날아가 0.15초 누른 뒤 실행기가 동작을 보낸다. `approach`는 호출부터 2초를 넘기지 않고, 취소되면 바로 끝나며, 끝난 뒤 실행기가 취소·개입을 다시 확인한다. 단계가 끝나면 이어갈 수 있는 결과(`confirmed`, `changed`, `unverifiable`)는 링에서 리플이 번지고, 멈춘 결과는 마스코트가 고개를 젓는다. 링은 0.45초에 걸쳐 사라진다. 여러 단계는 커서로 돌아오지 않고 다음 대상으로 바로 간다. 실행이 끝나면 마지막 효과가 끝난 뒤 마스코트를 놓아 커서를 따라가게 한다.
+- **대상.** `key`와 `menu`는 요소가 없으므로 창의 보이는 윗변 가운데로 간다. 브라우저 경로와 `open`은 좌표가 페이지 좌표라 날지 않는다. 연출 시간은 실행의 시간 예산에 포함된다.
+- **가림.** 창을 올리지 않는다. `CGWindowListCopyWindowInfo`로 대상 창 위의 일반 창(레이어 0, 투명하지 않음, Picky 창 제외)을 읽고, 요소 가운데가 보이면 요소에, 가려졌으면 창 안에서 보이는 가장 가까운 점에 링 없이 간다. 창이 화면에 없으면(최소화, 다른 Space) 아무것도 띄우지 않는다. 엔진의 `window_id`는 `CGWindowID`다(엔진 도구 설명).
+- **마스코트 소유.** 리듀서가 정한다. 포인터 출처에 `deviceControl`을 더했고, 기기 제어 포인터가 잡고 있는 동안에는 에이전트 가리키기, 주석 방문, 내레이션 지점, 눌러서 말하기의 포인터 취소가 마스코트를 가져가지 못한다(도형은 그대로 그린다). 기기 제어 포인터는 다른 포인터를 언제나 대신한다.
+- **표시 조건.** 커서 표시 설정이 꺼져 있어도 실행 중에는 마스코트를 띄운다(계획 결정 6). 폰에서 시작한 실행도 같다. Reduce Motion에서는 비행·누르기·리플·고개 젓기 없이 링만 보여 준다.
 

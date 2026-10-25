@@ -249,6 +249,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// Device control (docs/device-control-design.md 8.5): the embedded Cua engine starts on the first request.
     private lazy var deviceControlCoordinator = PickyDeviceControlCoordinator(
         activity: companionManager.mainActivity,
+        mascot: companionManager.mainActivity.deviceControlMascot,
         questionPanel: { [weak self] in self?.companionManager.mainQuestionPanelManager },
         isGuideActive: { [weak self] in self?.companionManager.guideMode.isActive ?? false },
         userSettings: PickyDeviceControlSettingsAccess(
@@ -436,6 +437,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // Guide mode and device control never run together: the guide stays out while a run is active,
         // and a run with input is refused while a guide is up.
         companionManager.guideMode.isDeviceControlActive = { [weak self] in self?.deviceControlCoordinator.executor.isBusy ?? false }
+        // The mascot's device control visits are pointer requests like any other, so they go through the reducer.
+        companionManager.mainActivity.deviceControlMascot.sink = { [weak self] event, correlation in
+            self?.companionManager.interactionCoordinator.accept(event, correlation: correlation)
+        }
         // The main stop control (the cancel pill, esc twice) also ends a device control run, which belongs to no main turn.
         companionManager.mainCancelPillPanelManager.onCancelRequested = { [weak self] _ in self?.deviceControlCoordinator.cancelActiveRun() }
         wireCoreSettingsMirror(on: hudAgentClientRouter)

@@ -128,6 +128,8 @@ final class PickyDeviceControlExecutor {
     private var cancelRequested = false
     /// Ends the engine call in flight, if any, so a cancel does not wait for it.
     private var abortInFlightCall: (() -> Void)?
+    /// The mascot's approach in flight, if any; a cancel ends it at once instead of waiting out the flight.
+    private var approachTask: Task<Void, Never>?
     /// The engine process the receipts, windows, and browser session above belong to.
     private var knownEngineGeneration: Int?
 
@@ -173,6 +175,7 @@ final class PickyDeviceControlExecutor {
         cancelRequested = true
         approver.cancelPending()
         abortInFlightCall?()
+        approachTask?.cancel()
     }
 
     // MARK: - Run
@@ -225,6 +228,7 @@ final class PickyDeviceControlExecutor {
             }
             presenter.stepStarted(number: index + 1, total: request.steps.count, appName: appName(for: step))
             let started = now()
+            var stepSucceeded = false
             do {
                 var result = try await execute(step, index: index, run: run)
                 result.elapsedMs = elapsedMs(since: started)
@@ -237,8 +241,10 @@ final class PickyDeviceControlExecutor {
                 }
                 results.append(result)
                 if !result.allowsContinuing { status = .stopped }
+                stepSucceeded = result.allowsContinuing && status != .stopped
             } catch let stop as StepStop {
                 if stop.targetMissing, step.optional == true {
+                    presenter.stepEnded(succeeded: false)
                     results.append(PickyDeviceControlStepResult(
                         index: index, op: step.op.rawValue, dispatched: false, effect: .unverifiable, evidence: nil,
                         retrySafe: true, next: PickyDeviceControlNext.none, elapsedMs: elapsedMs(since: started),
@@ -253,6 +259,7 @@ final class PickyDeviceControlExecutor {
                 results.append(finish(stop, index: index, step: step, elapsed: elapsedMs(since: started)))
                 status = .stopped
             }
+            presenter.stepEnded(succeeded: stepSucceeded)
             if status == .stopped { break }
         }
         await endBrowserSession(run)
@@ -828,6 +835,24 @@ final class PickyDeviceControlExecutor {
 
     // MARK: - Input
 
+    /// The mascot goes to the element (or, for `key` and `menu`, to the window) and presses it; the caller
+    /// dispatches right after. Only windows reached through accessibility: a browser page's frames are page
+    /// coordinates, so the mascot stays where it is. A cancel or the user taking over during the flight ends
+    /// the step before anything is sent.
+    private func approachMascot(element: CGRect?, window tracked: TrackedWindow, run: Run) async throws {
+        guard tracked.located.route == .accessibility else { return }
+        let target = PickyDeviceControlMascotTarget(
+            element: element,
+            window: tracked.elements.first(where: { $0.role == .window })?.frame ?? tracked.located.frame,
+            windowID: tracked.located.windowID
+        )
+        let task = Task { @MainActor [presenter] in await presenter.approach(target) }
+        approachTask = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        approachTask = nil
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+    }
+
     private func executeElementInput(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
         guard let target = step.target else { throw StepStop.refused(.correctRequest, "\(step.op.rawValue) needs a target.") }
         let (tracked, element) = try await resolve(target, timeoutMs: step.timeoutMs, run: run)
@@ -852,7 +877,7 @@ final class PickyDeviceControlExecutor {
         try refuseIfFrontmost(tracked.located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
-        if let frame = element.frame, tracked.located.route == .accessibility { presenter.highlight(frame: frame) }
+        try await approachMascot(element: element.frame, window: tracked, run: run)
 
         let outcome = try await dispatching(step, windowID: tracked.located.windowID) { try await perform(step, tracked: tracked, element: element, run: run) }
         return try await finishInput(step, index: index, tracked: tracked, element: element, outcome: outcome, run: run)
@@ -1049,6 +1074,7 @@ final class PickyDeviceControlExecutor {
         try refuseIfFrontmost(located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        try await approachMascot(element: nil, window: tracked, run: run)
         var args: [String: JSONValue] = ["pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID))]
         let key = PickyDeviceControlSafetyPolicy.engineKeyName(combo.key)
         let tool: String
@@ -1070,6 +1096,7 @@ final class PickyDeviceControlExecutor {
         try refuseIfFrontmost(located)
         try await requireApproval(run)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        try await approachMascot(element: nil, window: tracked, run: run)
         var result = try await invokeMenu(step, path: path, located: located, run: run)
         // An app's menu belongs to its key window. The engine names that window when it refuses ours;
         // nothing was sent, so asking again with the window it names is safe. Once only.

@@ -152,19 +152,28 @@ enum PickyDeviceControlSnapshotRenderer {
         elements: [PickyDeviceControlElement],
         query: String?,
         max: Int?,
-        truncated: Bool
+        truncated: Bool,
+        textRows: [PickyDeviceControlElement] = []
     ) -> String {
         let limit = Swift.max(1, max ?? defaultMax)
         var lines: [String] = []
         let needle = query?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var omitted = 0
+        func matchesQuery(_ element: PickyDeviceControlElement) -> Bool {
+            guard let needle, !needle.isEmpty else { return true }
+            let haystack = [element.name, element.value, element.role.rawValue].compactMap { $0 }.joined(separator: " ").lowercased()
+            return haystack.contains(needle) || element.role == .window
+        }
         for element in elements where isVisibleRow(element) {
-            if let needle, !needle.isEmpty {
-                let haystack = [element.name, element.value, element.role.rawValue].compactMap { $0 }.joined(separator: " ").lowercased()
-                guard haystack.contains(needle) || element.role == .window else { continue }
-            }
+            guard matchesQuery(element) else { continue }
             guard lines.count < limit else { omitted += 1; continue }
             lines.append(line(windowID: windowID, snapshotID: snapshotID, element: element))
+        }
+        // Text the engine does not number: shown for reading, with no ref because nothing can act on it.
+        for element in textRows where matchesQuery(element) {
+            guard lines.count < limit else { omitted += 1; continue }
+            guard let text = element.matchName ?? element.value else { continue }
+            lines.append("- \(element.role.rawValue) \"\(clip(text))\"")
         }
         if omitted > 0 { lines.append("… \(omitted) more rows (narrow with query or raise max)") }
         if truncated { lines.append("… the window has more elements than were read") }

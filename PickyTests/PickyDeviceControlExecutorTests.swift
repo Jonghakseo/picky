@@ -65,7 +65,7 @@ struct PickyDeviceControlExecutorTests {
                 snapshotCounter += 1
                 return ok([
                     "snapshot_id": .string(snapshotID), "window_title": .string("Fixture window"), "truncated": .bool(false),
-                    "elements": .array(elements),
+                    "elements": .array(elements), "tree_markdown": .string(treeMarkdown),
                 ])
             case "click":
                 return press(arguments)
@@ -142,10 +142,22 @@ struct PickyDeviceControlExecutorTests {
                 element(1, "AXButton", label: "Increment", frame: [51, 100, 83, 22]),
                 element(2, "AXTextField", label: "Name", value: name, frame: [51, 130, 300, 23]),
                 element(3, "AXCheckBox", label: "Agree", value: agree ? "1" : "0", frame: [51, 160, 62, 18]),
-                element(4, "AXStaticText", value: "count=\(counter)", frame: [51, 190, 100, 16]),
             ]
             if duplicateButton { rows.append(element(5, "AXButton", label: "Increment", frame: [200, 100, 83, 22])) }
             return rows
+        }
+
+        /// Like the real engine, static text gets no row number: the counter is only in the tree text.
+        private var treeMarkdown: String {
+            var lines = [
+                "- [0] AXWindow \"Fixture window\" [actions=[raise]]",
+                "  - [1] AXButton \"Increment\" [actions=[press]]",
+                "  - [2] AXTextField \"Name\" = \"\(name)\"",
+                "  - [3] AXCheckBox \"Agree\" = \"\(agree ? "1" : "0")\" [actions=[press]]",
+                "  - AXStaticText = \"count=\(counter)\"",
+            ]
+            if duplicateButton { lines.append("  - [5] AXButton \"Increment\" [actions=[press]]") }
+            return lines.joined(separator: "\n")
         }
 
         private func element(_ row: Int, _ role: String, label: String? = nil, value: String? = nil, frame: [Double]) -> JSONValue {

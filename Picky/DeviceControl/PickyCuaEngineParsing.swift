@@ -44,6 +44,13 @@ struct PickyCuaWindowState: Equatable, Sendable {
     var title: String?
     /// Cua reports why a tree is empty (`ax_app_launching`, `screen_locked`, ...).
     var degradedReason: String?
+    /// The window's whole tree as text without row numbers. `elements` lists only rows the
+    /// engine numbers (controls); static text such as a counter or a status line appears only
+    /// here, so a change to it is visible only through this.
+    var contentSignature: String? = nil
+    /// Text rows the engine leaves unnumbered (static text, headings). They can be read and waited
+    /// for, but never acted on: they have no element token. Rows are negative so no ref can name them.
+    var textRows: [PickyDeviceControlElement] = []
 }
 
 struct PickyCuaBrowserState: Equatable, Sendable {
@@ -97,8 +104,42 @@ enum PickyCuaEngineParsing {
             elements: elements,
             truncated: result.bool("truncated") ?? false,
             title: result.string("window_title"),
-            degradedReason: result.string("degraded_reason")
+            degradedReason: result.string("degraded_reason"),
+            contentSignature: result.string("tree_markdown").map(contentSignature(fromTreeMarkdown:)),
+            textRows: result.string("tree_markdown").map(textRows(fromTreeMarkdown:)) ?? []
         )
+    }
+
+    /// Unnumbered static text and heading lines of `tree_markdown`, e.g. `- AXStaticText = "count=1"`.
+    static func textRows(fromTreeMarkdown markdown: String) -> [PickyDeviceControlElement] {
+        let pattern = #"^\s*- (AX[A-Za-z]+)(?: "((?:[^"\\]|\\.)*)")?(?: = "((?:[^"\\]|\\.)*)")?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var rows: [PickyDeviceControlElement] = []
+        for line in markdown.split(separator: "\n") {
+            let text = String(line)
+            guard !text.contains("- ["), let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { continue }
+            func group(_ index: Int) -> String? {
+                guard let range = Range(match.range(at: index), in: text) else { return nil }
+                return nonEmpty(String(text[range]).replacingOccurrences(of: "\\\"", with: "\""))
+            }
+            guard let native = group(1) else { continue }
+            let role = PickyDeviceControlRoleMap.role(forNative: native)
+            guard role == .statictext || role == .heading else { continue }
+            let name = group(2), value = group(3)
+            guard name != nil || value != nil else { continue }
+            rows.append(PickyDeviceControlElement(row: -(rows.count + 1), nativeRole: native, role: role, name: name, value: value))
+        }
+        return rows
+    }
+
+    /// `tree_markdown` without the per-read row numbers (`[12] `) and without the line that
+    /// names the snapshot, so two reads of an unchanged window give the same text.
+    static func contentSignature(fromTreeMarkdown markdown: String) -> String {
+        markdown
+            .replacingOccurrences(of: #"\[\d+\] "#, with: "", options: .regularExpression)
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .filter { !$0.contains("snapshot_id") }
+            .joined(separator: "\n")
     }
 
     private static func axElement(_ item: JSONValue) -> PickyDeviceControlElement? {

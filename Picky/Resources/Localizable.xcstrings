@@ -45401,40 +45401,6 @@
         }
       }
     },
-    "guide.pill.step": {
-      "comment": "Guide pill label while a guided step waits. %@ is the progress such as 2/3.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guide %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "안내 %@"
-          }
-        }
-      }
-    },
-    "guide.pill.stepPlain": {
-      "comment": "Guide pill label when the step has no progress such as 2/3.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guide"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "안내"
-          }
-        }
-      }
-    },
     "guide.pill.done": {
       "comment": "Guide pill button the user presses after finishing the requested action.",
       "localizations": {
@@ -45499,40 +45465,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "다 하면 눌러 주세요. 화면을 다시 보고 다음 단계를 알려 드려요."
-          }
-        }
-      }
-    },
-    "guide.pill.accessibility.step": {
-      "comment": "VoiceOver label of the guide pill. %1$lld is the current step, %2$lld the total.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guide step %1$lld of %2$lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "안내 %1$lld/%2$lld단계"
-          }
-        }
-      }
-    },
-    "guide.pill.accessibility.stepPlain": {
-      "comment": "VoiceOver label of the guide pill when the step number is unknown.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guide step"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "안내 단계"
           }
         }
       }
@@ -46864,6 +46796,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Picky 앱 조작 스킬"
+          }
+        }
+      }
+    },
+    "guide.pill.stepNumber" : {
+      "comment" : "Guide pill label and its VoiceOver label while a guide runs. %lld is the step number Picky counts, starting at 1; there is no total because each next step is chosen after the screen changes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guide step %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안내 %lld단계"
           }
         }
       }

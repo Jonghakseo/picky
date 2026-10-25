@@ -28,6 +28,9 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("names only that one action");
     expect(contract).toContain("fresh screenshot");
     expect(contract).toContain("no TARGET, HOVER, or STEP tag");
+    // Picky counts the steps; a model guess at the total only showed numbers that later changed.
+    expect(contract).toContain("Picky numbers the steps itself");
+    expect(contract).not.toMatch(/step=\\?"/);
   });
 
   it("keeps the CLI and reply-style rules that used to share the bootstrap message", () => {

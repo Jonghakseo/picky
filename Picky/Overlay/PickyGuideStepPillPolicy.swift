@@ -21,36 +21,29 @@ struct PickyGuidePillPresentation: Equatable {
     }
 
     let phase: Phase
-    /// Guide progress such as "2/3", when the model supplied one.
-    let step: String?
+    /// Which step this is, counted by Picky from 1. The model does not number steps: it plans one at a
+    /// time, so any total it gave was a guess that changed as the screen did.
+    let stepNumber: Int
 
-    init(phase: Phase, step: String? = nil) {
+    init(phase: Phase, stepNumber: Int) {
         self.phase = phase
-        self.step = step
+        self.stepNumber = stepNumber
     }
 
-    /// Nil while no guide runs. While the model chooses the next step, the pill keeps the finished step's progress.
+    /// Nil while no guide runs. While the model chooses the next step, the pill keeps the finished step's number.
     init?(machine: PickyGuideSessionMachine) {
         switch machine.phase {
         case .inactive:
             return nil
         case .awaitingUser(let target):
-            self.init(phase: target.kind == .step ? .emphasized : .waiting, step: target.step)
-        case .awaitingModel(let completed, _):
-            self.init(phase: .checking, step: completed.step)
+            self.init(phase: target.kind == .step ? .emphasized : .waiting, stepNumber: machine.completedStepCount + 1)
+        case .awaitingModel:
+            self.init(phase: .checking, stepNumber: max(1, machine.completedStepCount))
         }
     }
 
     var showsHint: Bool { phase == .emphasized }
     var showsButtons: Bool { phase != .checking }
-
-    /// The current and total step numbers behind `step`, for the VoiceOver label.
-    var stepNumbers: (current: Int, total: Int)? {
-        guard let step else { return nil }
-        let parts = step.split(separator: "/")
-        guard parts.count == 2, let current = Int(parts[0]), let total = Int(parts[1]) else { return nil }
-        return (current, total)
-    }
 }
 
 enum PickyGuideStepPillPolicy {

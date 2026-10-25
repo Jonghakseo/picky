@@ -22,7 +22,7 @@ private struct PickyGuidePillVisibleContentFramePreferenceKey: PreferenceKey {
 
 @MainActor
 final class PickyGuideStepPillViewModel: ObservableObject {
-    @Published var presentation = PickyGuidePillPresentation(phase: .waiting)
+    @Published var presentation = PickyGuidePillPresentation(phase: .waiting, stepNumber: 1)
     /// SwiftUI reports the rendered pill and hint in the hosting view's coordinate space so the
     /// transparent panel margins stay click-through.
     @Published var visibleContentFrame = CGRect.null
@@ -147,12 +147,11 @@ struct PickyGuideStepPillView: View {
     }
 
     private var stepText: String {
-        presentation.step.map { L10n.t("guide.pill.step", $0) } ?? L10n.t("guide.pill.stepPlain")
+        L10n.t("guide.pill.stepNumber", presentation.stepNumber)
     }
 
     private var accessibilityLabel: String {
-        guard let numbers = presentation.stepNumbers else { return L10n.t("guide.pill.accessibility.stepPlain") }
-        return L10n.t("guide.pill.accessibility.step", numbers.current, numbers.total)
+        L10n.t("guide.pill.stepNumber", presentation.stepNumber)
     }
 
     private var visibleContentFrameReporter: some View {

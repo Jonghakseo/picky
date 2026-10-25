@@ -66,6 +66,7 @@ final class CompanionInteractionEffectRunner: PickyInteractionEffectRunning {
             case .scheduleMinimumDisplay(let timerID, let speechID, let inputID, let delay):
                 scheduleMinimumDisplay(timerID, speechID, inputID, delay)
             case .speak(let speechID, let text, let contextID):
+                PickyHubActivityLedger.shared.record(.spokenReply, id: contextID ?? speechID.uuidString)
                 speak(speechID, text, contextID)
             case .prefetchSpeech(let text):
                 prefetchSpeech(text)

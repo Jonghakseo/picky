@@ -79,7 +79,7 @@ struct PickyHubStatisticsHighlightsTests {
 
     // MARK: Badges
 
-    @Test func badgesRecordTheMomentEachThresholdWasFirstCrossed() throws {
+    @Test func medalsRecordTheMomentEachTargetWasFirstReached() throws {
         let now = date("2026-07-20T12:00:00Z")
         let streakDays = (1...8).map { record(id: "day-\($0)", created: date(String(format: "2026-07-%02dT10:00:00Z", $0))) }
         let nightOwls = (0..<10).map { record(id: "night-\($0)", created: date("2026-06-10T02:\(String(format: "%02d", $0)):00Z"), followUps: 1) }
@@ -95,40 +95,70 @@ struct PickyHubStatisticsHighlightsTests {
         )
 
         let board = PickyHubBadgePolicy.board(snapshot: snapshot, now: now, calendar: calendar)
-        let badge = { (kind: PickyHubBadgeKind) in board.badges.first { $0.kind == kind }! }
 
-        #expect(badge(.firstPickle).earnedAt == date("2026-06-10T02:00:00Z"))
-        #expect(badge(.nightOwl).earnedAt == date("2026-06-10T02:09:00Z"))
-        #expect(badge(.weekStreak).earnedAt == date("2026-07-07T00:00:00Z"))
-        #expect(badge(.millionTokens).earnedAt == date("2026-07-03T00:00:00Z"))
-        // Progress is capped at the target once earned.
-        #expect(badge(.millionTokens).progress == 1_000_000)
-        // The streak ended on the 8th, so the 30-day badge shows no live progress.
-        #expect(badge(.monthStreak).earnedAt == nil)
-        #expect(badge(.monthStreak).progress == 0)
+        #expect(medal(board, .pickleJar, .bronze) == date("2026-06-10T02:00:00Z"))
+        #expect(medal(board, .nightOwl, .bronze) == date("2026-06-10T02:09:00Z"))
+        #expect(medal(board, .streak, .bronze) == date("2026-07-07T00:00:00Z"))
+        #expect(medal(board, .tokens, .bronze) == date("2026-07-03T00:00:00Z"))
+        #expect(badge(board, .tokens).progress == 2_000_000)
+        // The streak ended on the 8th: no silver, and no live streak to show.
+        #expect(medal(board, .streak, .silver) == nil)
+        #expect(badge(board, .streak).progress == 0)
         // Ten night Pickles had follow-ups; the eight daily ones did not.
-        #expect(badge(.noFollowUp).progress == 8)
-        // The ten night Pickles all started on one day.
-        #expect(badge(.busyDay).earnedAt == date("2026-06-10T02:09:00Z"))
-        #expect(board.earnedCount == 6)
-        #expect(badge(.weekdayCollector).earnedAt == date("2026-07-07T10:00:00Z"))
+        #expect(badge(board, .noFollowUp).progress == 8)
+        // The ten night Pickles all started on one day: silver at the tenth.
+        #expect(medal(board, .busyDay, .bronze) == date("2026-06-10T02:04:00Z"))
+        #expect(medal(board, .busyDay, .silver) == date("2026-06-10T02:09:00Z"))
+        #expect(badge(board, .busyDay).tier == .silver)
+        #expect(badge(board, .weekdayCollector).tier == .gold)
+        #expect(medal(board, .weekdayCollector, .gold) == date("2026-07-07T10:00:00Z"))
+        #expect(board.badges.filter { $0.tier != nil }.count == 6)
+        #expect(board.medalCount == 9)
+        #expect(board.possibleMedalCount == 93)
     }
 
-    @Test func announcesOnlyARecentBadgeAndPointsToTheClosestUnearnedGoal() {
+    @Test func oneBadgeClimbsFromBronzeToGoldAndCountsEveryStart() {
+        let start = date("2026-07-01T10:00:00Z")
+        let now = date("2026-07-20T12:00:00Z")
+        var records = (0..<500).map { record(id: "jar-\($0)", created: start.addingTimeInterval(Double($0) * 60), project: $0.isMultiple(of: 2) ? "a" : "b") }
+        records[3].status = "failed"
+        let future = record(id: "future", created: now.addingTimeInterval(60))
+
+        let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(records.prefix(99)) + [future], now: now), now: now, calendar: calendar)
+        #expect(badge(before, .pickleJar).tier == .bronze)
+        #expect(badge(before, .pickleJar).nextTier == .silver)
+        #expect(badge(before, .pickleJar).progress == 99)
+        #expect(badge(before, .homeGround).progress == 50)
+        #expect(badge(before, .homeGround).tier == .silver)
+
+        let after = PickyHubBadgePolicy.board(snapshot: snapshot(records.reversed(), now: now), now: now, calendar: calendar)
+        let jar = badge(after, .pickleJar)
+        #expect(jar.earned[.bronze] == records[0].createdAt)
+        #expect(jar.earned[.silver] == records[99].createdAt)
+        // A failed Pickle still counts as a start.
+        #expect(jar.earned[.gold] == records[499].createdAt)
+        #expect(jar.nextTier == nil)
+        #expect(jar.fraction == 1)
+        #expect(medal(after, .homeGround, .gold) == records[398].createdAt)
+    }
+
+    @Test func announcesOnlyARecentMedalAndPointsToTheClosestNextMedal() {
         let records = (0..<4).map { record(id: "p\($0)", created: date("2026-07-1\($0)T10:00:00Z"), project: "project-\($0)") }
         let snapshot = PickyHubStatisticsSnapshot(generatedAt: .distantPast, records: records, usageSamples: [], pendingClassificationCount: 0)
 
         let fresh = PickyHubBadgePolicy.board(snapshot: snapshot, now: date("2026-07-14T12:00:00Z"), calendar: calendar)
-        // The first Pickle on 07-10 is within the seven-day announcement window.
-        #expect(fresh.recentlyEarned?.kind == .firstPickle)
-        // Four of five projects is the furthest along.
-        #expect(fresh.nextGoal?.kind == .explorer)
+        // The third weekday on 07-12 is the latest medal within seven days.
+        #expect(fresh.recentlyEarned?.track == .weekdayCollector)
+        #expect(fresh.recentlyEarned?.tier == .bronze)
+        // Four of five projects ties four of five weekdays; the earlier badge wins.
+        #expect(fresh.nextGoal?.track == .explorer)
+        #expect(fresh.nextGoal?.nextTier == .bronze)
 
         let stale = PickyHubBadgePolicy.board(snapshot: snapshot, now: date("2026-08-30T12:00:00Z"), calendar: calendar)
         #expect(stale.recentlyEarned == nil)
     }
 
-    @Test func recordedBadgesStayEarnedAndUnfinishedPicklesDoNotCountAsOneAndDone() {
+    @Test func recordedMedalsStayEarnedAndFillTheMedalsBelowThem() {
         let now = date("2026-07-20T12:00:00Z")
         var running = record(id: "running", created: date("2026-07-19T10:00:00Z"))
         running.status = "running"
@@ -139,13 +169,69 @@ struct PickyHubStatisticsHighlightsTests {
         let snapshot = PickyHubStatisticsSnapshot(generatedAt: now, records: [running, failed, done], usageSamples: [], pendingClassificationCount: 0)
         let recorded = date("2026-05-01T09:00:00Z")
 
-        let board = PickyHubBadgePolicy.board(snapshot: snapshot, earned: [.explorer: recorded], now: now, calendar: calendar)
-        let badge = { (kind: PickyHubBadgeKind) in board.badges.first { $0.kind == kind }! }
+        let board = PickyHubBadgePolicy.board(
+            snapshot: snapshot,
+            earned: [PickyHubBadgeMedal(.explorer, .silver): recorded],
+            now: now,
+            calendar: calendar
+        )
 
-        #expect(badge(.noFollowUp).progress == 1)
-        // One project today, but explorer was earned before and stays earned at its first date.
-        #expect(badge(.explorer).earnedAt == recorded)
-        #expect(badge(.explorer).progress == PickyHubBadgeKind.explorer.target)
+        #expect(badge(board, .noFollowUp).progress == 1)
+        // One project today, but silver was earned before: bronze comes with it, at the same date.
+        #expect(badge(board, .explorer).tier == .silver)
+        #expect(medal(board, .explorer, .bronze) == recorded)
+        #expect(medal(board, .explorer, .silver) == recorded)
+        #expect(badge(board, .explorer).progress == 20)
+        #expect(badge(board, .explorer).nextTier == .gold)
+    }
+
+    @Test func earlierOneStepBadgesCarryOverAsTheMedalTheyProved() {
+        let first = date("2026-03-01T09:00:00Z")
+        let later = date("2026-04-01T09:00:00Z")
+        let medals = PickyHubBadgeMigration.medals(fromLegacy: [
+            "firstPickle": later.timeIntervalSince1970,
+            "hundredPickles": first.timeIntervalSince1970,
+            "monthStreak": later.timeIntervalSince1970,
+            "aroundTheClock": later.timeIntervalSince1970,
+            "unknownBadge": first.timeIntervalSince1970
+        ])
+
+        // hundredPickles proves silver and bronze at its date, earlier than firstPickle's.
+        #expect(medals[PickyHubBadgeMedal(.pickleJar, .bronze)] == first)
+        #expect(medals[PickyHubBadgeMedal(.pickleJar, .silver)] == first)
+        #expect(medals[PickyHubBadgeMedal(.pickleJar, .gold)] == nil)
+        #expect(medals[PickyHubBadgeMedal(.streak, .silver)] == later)
+        #expect(medals[PickyHubBadgeMedal(.aroundTheClock, .gold)] == later)
+        #expect(medals.count == 7)
+        // Every earlier badge maps to a medal whose target it met.
+        for (name, medal) in PickyHubBadgeMigration.legacyMedals {
+            #expect(PickyHubBadgeTrack.allCases.contains(medal.track), "\(name)")
+        }
+    }
+
+    @Test func pickyBadgesReadTheActivityLedgerAndTheMainAgentsPickles() {
+        let now = date("2026-07-20T12:00:00Z")
+        var activity = PickyHubActivitySnapshot()
+        activity.days[.mainMessage] = ["2026-07-17": 4, "2026-07-18": 5, "2026-07-19": 1, "2026-07-20": 2]
+        activity.days[.remoteRequest] = ["2026-07-15": 5]
+        var delegated = (0..<5).map { record(id: "delegated-\($0)", created: date("2026-07-0\($0 + 1)T10:00:00Z")) }
+        for index in delegated.indices { delegated[index] = withDelegation(delegated[index]) }
+        let own = record(id: "own", created: date("2026-07-10T10:00:00Z"))
+
+        let board = PickyHubBadgePolicy.board(snapshot: snapshot(delegated + [own], now: now), activity: activity, now: now, calendar: calendar)
+
+        #expect(badge(board, .hello).progress == 12)
+        // The tenth message was sent on the 19th.
+        #expect(medal(board, .hello, .bronze) == date("2026-07-19T00:00:00Z"))
+        #expect(badge(board, .remote).tier == .bronze)
+        // Four days in a row through today.
+        #expect(badge(board, .dailyPicky).progress == 4)
+        #expect(medal(board, .dailyPicky, .bronze) == date("2026-07-19T00:00:00Z"))
+        #expect(medal(board, .manager, .bronze) == delegated[4].createdAt)
+        #expect(badge(board, .manager).progress == 5)
+        #expect(badge(board, .voice).tier == nil)
+        #expect(board.badges(in: .picky).count == 12)
+        #expect(board.badges(in: .pickle).count == 19)
     }
 
     @Test func timeBadgesUseLocalHoursAndExcludeFutureStarts() {
@@ -163,37 +249,23 @@ struct PickyHubStatisticsHighlightsTests {
                       "2026-07-19T03:00:00Z"] // Tomorrow, ignored even though it is a weekend.
         let records = starts.enumerated().map { record(id: "time-\($0.offset)", created: date($0.element)) }
         let board = PickyHubBadgePolicy.board(snapshot: snapshot(records, now: now), now: now, calendar: local)
-        #expect(board.badges.first { $0.kind == .earlyBird }?.progress == 2)
-        #expect(board.badges.first { $0.kind == .lunchBreak }?.progress == 2)
-        #expect(board.badges.first { $0.kind == .weekend }?.progress == 8)
-        #expect(board.badges.first { $0.kind == .earlyBird }?.isEarned == false)
+        #expect(badge(board, .earlyBird).progress == 2)
+        #expect(badge(board, .lunchBreak).progress == 2)
+        #expect(badge(board, .weekend).progress == 8)
+        #expect(badge(board, .earlyBird).tier == nil)
     }
 
-    @Test func timeBadgesEarnOnTheTenthMatchingStart() {
+    @Test func timeBadgesEarnBronzeOnTheTenthMatchingStart() {
         let now = date("2026-07-20T12:00:00Z")
         let mornings = (0..<10).map { record(id: "morning-\($0)", created: date("2026-07-18T05:\(String(format: "%02d", $0)):00Z")) }
         let lunches = (0..<10).map { record(id: "lunch-\($0)", created: date("2026-07-18T12:\(String(format: "%02d", $0)):00Z")) }
         let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(mornings.prefix(9)), now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .earlyBird }?.progress == 9)
-        #expect(before.badges.first { $0.kind == .weekend }?.isEarned == false)
+        #expect(badge(before, .earlyBird).progress == 9)
+        #expect(badge(before, .weekend).tier == nil)
         let after = PickyHubBadgePolicy.board(snapshot: snapshot((mornings + lunches).reversed(), now: now), now: now, calendar: calendar)
-        #expect(after.badges.first { $0.kind == .earlyBird }?.earnedAt == mornings.last?.createdAt)
-        #expect(after.badges.first { $0.kind == .lunchBreak }?.earnedAt == lunches.last?.createdAt)
-        #expect(after.badges.first { $0.kind == .weekend }?.earnedAt == mornings.last?.createdAt)
-    }
-
-    @Test func pickleJarCountsAllStartsButRegularSpotCountsOneProject() {
-        let start = date("2026-07-01T10:00:00Z")
-        let now = date("2026-07-20T12:00:00Z")
-        let records = (0..<100).map { record(id: "jar-\($0)", created: start.addingTimeInterval(Double($0) * 60), project: $0.isMultiple(of: 2) ? "a" : "b") }
-        let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(records.prefix(98)), now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .hundredPickles }?.progress == 98)
-        #expect(before.badges.first { $0.kind == .hundredPickles }?.isEarned == false)
-        #expect(before.badges.first { $0.kind == .homeGround }?.progress == 49)
-        #expect(before.badges.first { $0.kind == .homeGround }?.isEarned == false)
-        let after = PickyHubBadgePolicy.board(snapshot: snapshot(records.reversed(), now: now), now: now, calendar: calendar)
-        #expect(after.badges.first { $0.kind == .hundredPickles }?.earnedAt == records[99].createdAt)
-        #expect(after.badges.first { $0.kind == .homeGround }?.earnedAt == records[98].createdAt)
+        #expect(medal(after, .earlyBird, .bronze) == mornings.last?.createdAt)
+        #expect(medal(after, .lunchBreak, .bronze) == lunches.last?.createdAt)
+        #expect(medal(after, .weekend, .bronze) == mornings.last?.createdAt)
     }
 
     @Test func collectorsCountDistinctHoursAndWeekdaysNotRepeatedPickles() {
@@ -201,13 +273,13 @@ struct PickyHubStatisticsHighlightsTests {
         let hours = (0..<24).map { record(id: "hour-\($0)", created: date("2026-07-13T\(String(format: "%02d", $0)):00:00Z")) }
         let repeated = (0..<30).map { record(id: "repeat-\($0)", created: date("2026-07-13T10:30:00Z")) }
         let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(hours.prefix(23)) + repeated, now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .aroundTheClock }?.progress == 23)
-        #expect(before.badges.first { $0.kind == .aroundTheClock }?.isEarned == false)
-        #expect(before.badges.first { $0.kind == .weekdayCollector }?.progress == 1)
+        #expect(badge(before, .aroundTheClock).progress == 23)
+        #expect(badge(before, .aroundTheClock).tier == .silver)
+        #expect(badge(before, .weekdayCollector).progress == 1)
         let days = (14...19).map { record(id: "weekday-\($0)", created: date("2026-07-\($0)T10:00:00Z")) }
         let after = PickyHubBadgePolicy.board(snapshot: snapshot((hours + repeated + days).reversed(), now: now), now: now, calendar: calendar)
-        #expect(after.badges.first { $0.kind == .aroundTheClock }?.earnedAt == hours.last?.createdAt)
-        #expect(after.badges.first { $0.kind == .weekdayCollector }?.earnedAt == days.last?.createdAt)
+        #expect(medal(after, .aroundTheClock, .gold) == hours.last?.createdAt)
+        #expect(medal(after, .weekdayCollector, .gold) == days.last?.createdAt)
     }
 
     @Test func singlePickleBadgesDoNotSumAcrossPicklesOrBackdateResults() {
@@ -225,19 +297,20 @@ struct PickyHubStatisticsHighlightsTests {
             record.changedFileCount = files
             return record
         }
+        // Each one-Pickle badge: its medal, and one less than its target in two Pickles.
+        let cases: [(PickyHubBadgeTrack, PickyHubBadgeTier)] = [(.conversation, .silver), (.team, .silver), (.toolMaster, .silver), (.renovator, .bronze)]
         let partials = (0..<2).map { result("partial-\($0)", followUps: 9, subagents: 4, tools: 99, files: 19, at: start) }
-        let future = result("future", followUps: 99, subagents: 99, tools: 999, files: 99, at: now.addingTimeInterval(60))
-        let kinds: [PickyHubBadgeKind] = [.conversation, .team, .toolMaster, .renovator]
+        let future = result("future", followUps: 99, subagents: 99, tools: 999, files: 999, at: now.addingTimeInterval(60))
         let before = PickyHubBadgePolicy.board(snapshot: snapshot(partials + [future], now: now), now: now, calendar: calendar)
-        for (kind, progress) in zip(kinds, [9, 4, 99, 19]) {
-            #expect(before.badges.first { $0.kind == kind }?.progress == progress)
-            #expect(before.badges.first { $0.kind == kind }?.isEarned == false)
+        for ((track, tier), progress) in zip(cases, [9, 4, 99, 19]) {
+            #expect(badge(before, track).progress == progress)
+            #expect(medal(before, track, tier) == nil)
         }
         let winner = result("winner", followUps: 10, subagents: 5, tools: 100, files: 20, at: finished)
         let after = PickyHubBadgePolicy.board(snapshot: snapshot([future, winner] + partials, now: now), now: now, calendar: calendar)
-        for kind in kinds {
-            #expect(after.badges.first { $0.kind == kind }?.earnedAt == finished)
-            #expect(after.badges.first { $0.kind == kind }?.progress == kind.target)
+        for (track, tier) in cases {
+            #expect(medal(after, track, tier) == finished)
+            #expect(badge(after, track).progress == track.target(tier))
         }
     }
 
@@ -256,77 +329,44 @@ struct PickyHubStatisticsHighlightsTests {
         var failed = running
         failed.status = "failed"
         let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(records.prefix(9)) + [running, failed], now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .treasureHunter }?.progress == 9)
-        #expect(before.badges.first { $0.kind == .treasureHunter }?.isEarned == false)
-        #expect(before.badges.first { $0.kind == .renovator }?.progress == 0)
+        #expect(badge(before, .treasureHunter).progress == 9)
+        #expect(badge(before, .treasureHunter).tier == nil)
+        #expect(badge(before, .renovator).progress == 0)
         let after = PickyHubBadgePolicy.board(snapshot: snapshot(records, now: now), now: now, calendar: calendar)
-        #expect(after.badges.first { $0.kind == .treasureHunter }?.earnedAt == records.last?.lastActivityAt)
-        #expect(after.badges.first { $0.kind == .treasureHunter }?.progress == 10)
+        #expect(medal(after, .treasureHunter, .bronze) == records.last?.lastActivityAt)
+        #expect(badge(after, .treasureHunter).progress == 10)
     }
 
-    @Test func pickleMasterCountsOnlyFinishedPicklesAndEarnsOnTheFiveHundredthCompletion() {
-        let start = date("2026-07-01T10:00:00Z")
-        let now = date("2026-07-20T12:00:00Z")
-        let completed = (0..<501).map { index -> PickyHubPickleRecord in
-            var record = PickyHubPickleRecord(
-                id: "master-\(index)", title: "Done", project: "picky", cwd: nil,
-                createdAt: start, lastActivityAt: start.addingTimeInterval(Double(index + 1) * 60),
-                followUpCount: 0, delegationCount: 0, reviewCount: 0, category: .fix
-            )
-            record.status = "completed"
-            return record
-        }
-        let excluded = ["running", "failed", "aborted", "completed"].enumerated().map { index, status -> PickyHubPickleRecord in
-            var record = record(id: "excluded-\(index)", created: start)
-            record.status = status
-            if status == "completed" {
-                record = PickyHubPickleRecord(
-                    id: record.id, title: record.title, project: record.project, cwd: nil,
-                    createdAt: start, lastActivityAt: now.addingTimeInterval(60),
-                    followUpCount: 0, delegationCount: 0, reviewCount: 0, category: .fix, status: status
-                )
-            }
-            return record
-        }
-        let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(completed.prefix(499)) + excluded, now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .pickleMaster }?.progress == 499)
-        #expect(before.badges.first { $0.kind == .pickleMaster }?.isEarned == false)
-        let after = PickyHubBadgePolicy.board(snapshot: snapshot(completed.reversed(), now: now), now: now, calendar: calendar)
-        #expect(after.badges.first { $0.kind == .pickleMaster }?.earnedAt == completed[499].lastActivityAt)
-        #expect(after.badges.first { $0.kind == .pickleMaster }?.progress == 500)
-    }
-
-    @Test func hundredDaysCountsDistinctDaysWithoutRequiringAStreak() {
+    @Test func activeDaysCountsDistinctDaysWithoutRequiringAStreak() {
         let start = date("2026-01-01T10:00:00Z")
         let now = date("2026-07-20T12:00:00Z")
         let days = (0..<100).map { record(id: "hundred-day-\($0)", created: calendar.date(byAdding: .day, value: $0 * 2, to: start)!) }
         let sameDay = (0..<100).map { record(id: "same-day-\($0)", created: start.addingTimeInterval(Double($0))) }
         let future = record(id: "future-day", created: date("2026-07-21T10:00:00Z"))
         let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(days.prefix(99)) + sameDay + [future], now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .hundredDays }?.progress == 99)
-        #expect(before.badges.first { $0.kind == .hundredDays }?.isEarned == false)
+        #expect(badge(before, .activeDays).progress == 99)
+        #expect(badge(before, .activeDays).tier == .bronze)
         let after = PickyHubBadgePolicy.board(snapshot: snapshot((days + sameDay).reversed(), now: now), now: now, calendar: calendar)
-        #expect(after.badges.first { $0.kind == .hundredDays }?.earnedAt == calendar.startOfDay(for: days[99].createdAt))
-        #expect(after.badges.first { $0.kind == .hundredDays }?.progress == 100)
-        #expect(after.badges.first { $0.kind == .monthStreak }?.isEarned == false)
+        #expect(medal(after, .activeDays, .silver) == calendar.startOfDay(for: days[99].createdAt))
+        #expect(badge(after, .activeDays).progress == 100)
+        #expect(badge(after, .streak).tier == nil)
     }
 
-    @Test func worldExplorerNeedsTwentyDistinctProjectsAndTheBoardContainsTwentyFourBadges() {
+    @Test func explorerNeedsDistinctProjects() {
         let start = date("2026-07-01T10:00:00Z")
         let now = date("2026-07-20T12:00:00Z")
         let projects = (0..<20).map { record(id: "explore-\($0)", created: start.addingTimeInterval(Double($0) * 60), project: "project-\($0)") }
         let repeats = (0..<30).map { record(id: "repeat-project-\($0)", created: start, project: "project-0") }
         let future = record(id: "future-project", created: now.addingTimeInterval(60), project: "future")
         let before = PickyHubBadgePolicy.board(snapshot: snapshot(Array(projects.prefix(19)) + repeats + [future], now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .worldExplorer }?.progress == 19)
-        #expect(before.badges.first { $0.kind == .worldExplorer }?.isEarned == false)
+        #expect(badge(before, .explorer).progress == 19)
+        #expect(badge(before, .explorer).tier == .bronze)
         let after = PickyHubBadgePolicy.board(snapshot: snapshot((projects + repeats).reversed(), now: now), now: now, calendar: calendar)
-        #expect(after.badges.count == 24)
-        #expect(after.badges.first { $0.kind == .worldExplorer }?.earnedAt == projects[19].createdAt)
-        #expect(after.badges.first { $0.kind == .worldExplorer }?.progress == 20)
+        #expect(medal(after, .explorer, .silver) == projects[19].createdAt)
+        #expect(badge(after, .explorer).progress == 20)
     }
 
-    @Test func majorRenovationRequiresOneCompletedPickleWithOneHundredChangedFiles() {
+    @Test func renovatorRequiresOneCompletedPickleWithEnoughChangedFiles() {
         let start = date("2026-07-01T10:00:00Z")
         let finished = date("2026-07-02T11:00:00Z")
         let now = date("2026-07-20T12:00:00Z")
@@ -343,12 +383,26 @@ struct PickyHubStatisticsHighlightsTests {
                         result("failed", files: 1000, status: "failed", at: start),
                         result("future", files: 1000, status: "completed", at: now.addingTimeInterval(60))]
         let before = PickyHubBadgePolicy.board(snapshot: snapshot(partials + excluded, now: now), now: now, calendar: calendar)
-        #expect(before.badges.first { $0.kind == .majorRenovation }?.progress == 99)
-        #expect(before.badges.first { $0.kind == .majorRenovation }?.isEarned == false)
+        #expect(badge(before, .renovator).progress == 99)
+        #expect(medal(before, .renovator, .silver) == nil)
         let winner = result("winner", files: 100, status: "completed", at: finished)
         let after = PickyHubBadgePolicy.board(snapshot: snapshot([winner] + partials + excluded, now: now), now: now, calendar: calendar)
-        #expect(after.badges.first { $0.kind == .majorRenovation }?.earnedAt == finished)
-        #expect(after.badges.first { $0.kind == .majorRenovation }?.progress == 100)
+        #expect(medal(after, .renovator, .silver) == finished)
+        #expect(badge(after, .renovator).progress == 100)
+    }
+
+    @MainActor @Test func everyBadgeHasANameAndARuleForEachMedal() throws {
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for track in PickyHubBadgeTrack.allCases {
+                #expect(!PickyHubBadgePresentation.name(track).hasPrefix("hub.stats."), "\(track)")
+                for tier in PickyHubBadgeTier.allCases {
+                    let rule = PickyHubBadgePresentation.rule(track, tier: tier)
+                    #expect(!rule.hasPrefix("hub.stats."), "\(track)")
+                    #expect(!rule.contains("%"), "\(track)")
+                }
+            }
+        }
+        #expect(PickyHubBadgeTrack.allCases.allSatisfy { $0.targets.count == 3 && $0.targets == $0.targets.sorted() && Set($0.targets).count == 3 })
     }
 
     @Test func hourPatternPeriodMatchesStartTimeNotLastActivity() {
@@ -414,6 +468,22 @@ struct PickyHubStatisticsHighlightsTests {
             id: id, title: id, project: project, cwd: nil,
             createdAt: created, lastActivityAt: created,
             followUpCount: followUps, delegationCount: 0, reviewCount: 0, category: .fix
+        )
+    }
+
+    private func badge(_ board: PickyHubBadgeBoard, _ track: PickyHubBadgeTrack) -> PickyHubBadge {
+        board.badges.first { $0.track == track }!
+    }
+
+    private func medal(_ board: PickyHubBadgeBoard, _ track: PickyHubBadgeTrack, _ tier: PickyHubBadgeTier) -> Date? {
+        badge(board, track).earned[tier]
+    }
+
+    private func withDelegation(_ record: PickyHubPickleRecord) -> PickyHubPickleRecord {
+        PickyHubPickleRecord(
+            id: record.id, title: record.title, project: record.project, cwd: nil,
+            createdAt: record.createdAt, lastActivityAt: record.lastActivityAt,
+            followUpCount: 0, delegationCount: 1, reviewCount: 0, category: .fix
         )
     }
 

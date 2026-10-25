@@ -56,6 +56,8 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// The loop that forwards the client's events. A new loop gets a new generation, so a superseded
     /// loop (`AsyncStream` ignores cancellation until its next event) can tell it is stale.
     private var eventTask: Task<Void, Never>?
+    /// Counts the user's requests and Picky's on-screen guides for the Picky badges.
+    var activityLedger: PickyHubActivityLedger = .shared
     private var eventLoopGeneration = 0
     private var primaryConnectStarted = false
     /// Bootstrap correlation for the one connection. Pure; this router feeds it
@@ -214,7 +216,9 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     }
 
     func submit(_ submission: PickyAgentSubmission) async throws -> PickyAgentSubmissionReceipt {
-        try await primaryClient.submit(submission)
+        let receipt = try await primaryClient.submit(submission)
+        activityLedger.recordMainSubmission(submission.context)
+        return receipt
     }
 
     func sendAfterCapabilityRegistration(
@@ -258,6 +262,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
             return
         }
         try await sendAfterCapabilityRegistration(command, on: primaryClient)
+        activityLedger.recordPickleInput(command)
     }
 
     /// Sends a sessionless command once and lets the Host deliver it to every live daemon. Returns
@@ -457,6 +462,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                     break
                 }
                 if case .protocolEvent(let envelope) = event {
+                    self.activityLedger.recordAgentEvent(envelope.event)
                     switch envelope.event {
                     case .repositoryResult(let part):
                         self.repositoryQueries.receive(part)

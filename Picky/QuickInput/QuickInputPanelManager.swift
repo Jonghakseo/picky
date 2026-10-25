@@ -187,6 +187,7 @@ final class QuickInputPanelManager {
         let recipient = viewModel.recipient
         viewModel.isSending = false
         if success {
+            PickyHubActivityLedger.shared.record(.quickInput)
             dismiss()
         } else {
             presentPanel(near: NSEvent.mouseLocation, recipient: recipient)

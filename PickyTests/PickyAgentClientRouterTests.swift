@@ -322,6 +322,36 @@ struct PickyAgentClientRouterTests {
         #expect((router.client(for: "unknown-session") as? StubAgentClient)?.id == "host")
     }
 
+    /// Every request reaches the daemon through the router, so it is where the
+    /// Picky badges count them. A guide's automatic next-step request is not a
+    /// message the user wrote.
+    @Test func countsTheUsersRequestsForThePickyBadgesOnlyAfterTheyAreSent() async throws {
+        let suite = "PickyAgentClientRouterTests.activity.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let primary = StubAgentClient(id: "host")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+        let ledger = PickyHubActivityLedger(defaults: defaults)
+        router.activityLedger = ledger
+        func context(_ source: String, display: String? = nil) -> PickyContextPacket {
+            PickyContextPacket(
+                id: UUID().uuidString, source: source, capturedAt: Date(), transcript: "hi", selectedText: nil, cwd: nil,
+                activeApp: nil, activeWindow: nil, browser: nil, screenshots: [], warnings: [], displayTranscript: display
+            )
+        }
+
+        _ = try await router.submit(PickyAgentSubmission(transcript: "hi", context: context("voice")))
+        _ = try await router.submit(PickyAgentSubmission(transcript: "hi", context: context("text")))
+        _ = try await router.submit(PickyAgentSubmission(transcript: "next", context: context("text", display: "Done")))
+        try await router.send(PickyCommandEnvelope(type: .followUp, context: context("voice-follow-up"), sessionId: "pickle-1", text: "and this"))
+        try await router.send(PickyCommandEnvelope(type: .followUp, context: context("text-follow-up"), sessionId: "pickle-1", text: "typed"))
+        primary.sendShouldThrow = URLError(.notConnectedToInternet)
+        _ = try? await router.send(PickyCommandEnvelope(type: .followUp, context: context("voice-follow-up"), sessionId: "pickle-1", text: "lost"))
+
+        #expect(ledger.snapshot.total(.mainMessage) == 2)
+        #expect(ledger.snapshot.total(.voiceRequest) == 2)
+    }
+
     @Test func connectIsIdempotentForSharedHUDAndCompanionOwners() async throws {
         let primary = StubAgentClient(id: "primary")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)

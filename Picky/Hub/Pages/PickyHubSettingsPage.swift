@@ -236,6 +236,7 @@ struct PickyHubSettingsPage: View {
                     "settings.field.piCodingAgentDir.note"
                 ])
             }
+            PickyHubDeviceControlSettingsCard(settingsViewModel: settingsViewModel)
             PickyHubAdvancedControls(
                 settingsViewModel: settingsViewModel,
                 focusedControl: $focusedSettingsControl,

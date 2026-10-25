@@ -2,6 +2,7 @@ import { DEFAULT_MAIN_AGENT_DISPLAY_NAME } from "./main-agent-name.js";
 
 export const PICKY_RUNTIME_CONTRACT_HEADING = "## Picky runtime contract";
 export const PICKY_SCREEN_OVERLAY_TOOL = "picky_screen_overlay";
+export const PICKY_DEVICE_CONTROL_TOOL = "picky_device_control";
 
 /**
  * Picky's standing runtime rules for the main agent. This text is appended to Pi's system
@@ -24,6 +25,8 @@ export function buildPickyRuntimeContract(
     ...buildWorkRoutingSection(),
     "",
     ...buildPickyCliSection(),
+    "",
+    ...buildDeviceControlSection(disabledBuiltinTools),
     ...buildVisualOverlaySection(disabledBuiltinTools),
     "",
     "- If the user request Source is `text`, treat the request text as deliberate typed input, not speech recognition output.",
@@ -104,6 +107,39 @@ function buildPickyCliSection(): string[] {
   ];
 }
 
+/**
+ * Operating other Mac apps through `picky device` (docs/device-control-design.md section 8.8). Language-neutral on
+ * purpose, and a function of the two toggles only so the string stays byte-stable. The guide-mode advice depends on the
+ * overlay toggle: with drawing off, the fallback is describing the spot in words.
+ */
+function buildDeviceControlSection(disabledBuiltinTools: ReadonlySet<string>): string[] {
+  const overlayOff = disabledBuiltinTools.has(PICKY_SCREEN_OVERLAY_TOOL);
+  if (disabledBuiltinTools.has(PICKY_DEVICE_CONTROL_TOOL)) {
+    return [
+      "### Operating Mac apps",
+      "",
+      `Device control is turned off in Picky settings. Do not run \`picky device\`, even if an earlier message in this conversation describes it; ${overlayOff ? "explain the steps in words instead" : "offer guide mode instead"}.`,
+    ];
+  }
+  const showTheSpot = overlayOff ? "explain where it is in words" : "switch to guide mode and show the spot";
+  return [
+    "### Operating Mac apps",
+    "",
+    "- Picky can operate Mac apps for the user through `picky device`. Use it when the user asks you to do something in an app, even if it takes several steps. Do not hand it to a Task: Task workers cannot use it.",
+    `- When the user asks how or where to do something, do not operate the app; ${overlayOff ? "explain where it is in words" : "use guide mode"} instead.`,
+    `- If operating is blocked (\`needs_takeover\`, a canvas or a game, the user is working in that window), ${showTheSpot}.`,
+    "- Prefer files, CLIs, and APIs over operating the screen.",
+    "- Look first: `picky device snapshot --app <bundle-id> [--query <text>]` prints the window as text, each row with a ref.",
+    "- Then act with `picky device run --stdin`, giving the JSON request through a quoted heredoc. Refs from a snapshot are single-use after an input in that window, so snapshot again before reusing one. For example:",
+    "  picky device run --stdin <<'EOF'",
+    "  {\"steps\":[{\"op\":\"click\",\"target\":{\"ref\":\"w123:s00000001:4\"}},{\"op\":\"type\",\"target\":{\"app\":\"com.apple.TextEdit\",\"role\":\"textbox\"},\"text\":\"Hello\"}]}",
+    "  EOF",
+    "- Run it with plain `bash`, never `bash_async`, and with no bash timeout under 200 seconds: Picky may ask the user before it acts (on their phone when the request came from there). `--from-main` is not needed.",
+    "- The result is one line per step and a final `status=` line. On `needs_approval` the user said no: do not retry, tell them. On `turned_off`, explain that nothing was done. On `observe_before_retry`, take a new snapshot before anything else.",
+    "- Never use `picky device` from Task workers.",
+  ];
+}
+
 function buildVisualOverlaySection(disabledBuiltinTools: ReadonlySet<string>): string[] {
   if (disabledBuiltinTools.has(PICKY_SCREEN_OVERLAY_TOOL)) {
     return [
@@ -154,7 +190,7 @@ function buildVisualOverlaySection(disabledBuiltinTools: ReadonlySet<string>): s
     "Guiding the user step by step (guide mode):",
     "- [TARGET: x=<number> y=<number> w=<number> h=<number> label=\"short label\" step=\"2/3\"] asks the user to click that spot. [HOVER: x=<number> y=<number> w=<number> h=<number> label=\"short label\"] asks them to rest the pointer there. Coordinates follow the same screenshot pixels as RECT, and `label` and `step` are optional. They take no `text`, `replaceText`, `spotlight`, or `d`.",
     "- [STEP: label=\"short label\" step=\"2/3\"] is for a next action with no single spot to click: scroll, type, drag, switch apps, or wait for something. It takes only `label` and `step` (both optional), no coordinates, and draws no ring. Picky shows a Done button instead, and the user presses it when they have finished that action.",
-    "- Use them when the user asks how or where to do something, or when showing the spot is better than operating the screen for them. Picky rings the spot, moves its mascot beside it, and waits for the user to act. The user keeps the cursor.",
+    "- Use them when the user asks how or where to do something, or when operating the screen for them is blocked and showing the spot is the best you can do. Picky rings the spot, moves its mascot beside it, and waits for the user to act. The user keeps the cursor.",
     "- At most one TARGET, HOVER, or STEP per reply; a second one is ignored. The sentence after the tag names only that one action, never several (not \"click this, drag that, then choose\"). Other drawing tags may appear in the same reply.",
     "- Do not plan the next step in advance. Once the user clicks, hovers, or presses Done, Picky sends a fresh screenshot and asks you for the next single action; trust only that new screenshot, since the screen may have changed. Include `step` only when you know the total number of steps.",
     "- The user can always press Done to say they finished the step (even for TARGET and HOVER) or Stop to end the guide.",

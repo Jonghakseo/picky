@@ -18,7 +18,7 @@ function parse(command: Record<string, unknown>) {
   return parsed;
 }
 
-function harness(options: { validate?: (context: PickyCliCallerContext) => void; titles?: Record<string, string>; appConnected?: boolean; run?: (request: DeviceControlRequest, signal?: AbortSignal) => Promise<DeviceControlRunResult> } = {}) {
+function harness(options: { turns?: Record<string, number>; remoteSessions?: string[]; validate?: (context: PickyCliCallerContext) => void; titles?: Record<string, string>; appConnected?: boolean; run?: (request: DeviceControlRequest, signal?: AbortSignal) => Promise<DeviceControlRunResult> } = {}) {
   const socket = new EventEmitter() as unknown as WebSocket;
   const requests: DeviceControlRequest[] = [];
   const sent: EventPayload[] = [];
@@ -31,6 +31,8 @@ function harness(options: { validate?: (context: PickyCliCallerContext) => void;
     },
     validateCallerContext: options.validate ?? (() => undefined),
     sessionLabel: (sessionId) => options.titles?.[sessionId],
+    callerTurn: (context) => options.turns?.[context.sessionId],
+    isRemoteTurn: (sessionId) => options.remoteSessions?.includes(sessionId) ?? false,
     send: (_socket, event) => { sent.push(event); },
   });
   return { handlers, requests, sent, socket };
@@ -82,11 +84,44 @@ describe("device control command handlers", () => {
     expect(sent).toEqual([]);
   });
 
-  it("refuses a run that claims to come from the main agent's CLI", async () => {
-    const { handlers, requests } = harness();
+  it("accepts the main agent as a desktop caller named after its display name, with its task number", async () => {
+    const mainContext: PickyCliCallerContext = { ...callerContext, sessionId: "picky" };
+    const { handlers, requests, sent } = harness({ titles: { picky: "Pickle Boss" }, turns: { picky: 4 } });
 
-    await expect(handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, caller: "mainAgent" }))).rejects.toThrow("main agent");
-    expect(requests).toEqual([]);
+    await handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext: mainContext, caller: "mainAgent" }));
+
+    expect(requests[0]?.caller).toEqual({ surface: "cli", origin: "desktop", sessionId: "picky", label: "Pickle Boss", turn: 4 });
+    expect(sent).toEqual([{ type: "deviceControlResult", commandId: "cmd-1", result: done }]);
+  });
+
+  it("stamps no task number for an external caller, a client's own claim, or a session that has not run yet", async () => {
+    const external = harness({ turns: { "pickle-1": 2 } });
+    await external.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps, caller: { surface: "cli", origin: "desktop", turn: 9 } } }));
+    expect(external.requests[0]?.caller).toEqual({ surface: "cli", origin: "external" });
+
+    const fresh = harness();
+    await fresh.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext }));
+    expect(fresh.requests[0]?.caller).not.toHaveProperty("turn");
+  });
+
+  it("stamps a main turn that came from the phone as a remote caller and still sends it to the app", async () => {
+    const mainContext: PickyCliCallerContext = { ...callerContext, sessionId: "picky" };
+    const { handlers, requests, sent } = harness({ remoteSessions: ["picky"], titles: { picky: "Pickle Boss" }, turns: { picky: 2 } });
+
+    await handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext: mainContext }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.caller).toEqual({ surface: "cli", origin: "remote", sessionId: "picky", label: "Pickle Boss", turn: 2 });
+    expect(sent).toEqual([{ type: "deviceControlResult", commandId: "cmd-1", result: done }]);
+  });
+
+  it("keeps a Pickle's run desktop while the main agent's turn is remote", async () => {
+    const { handlers, requests } = harness({ remoteSessions: ["picky"] });
+
+    await handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.caller.origin).toBe("desktop");
   });
 
   it("aborts the run when the socket that started it closes, and stops listening once the run ends", async () => {

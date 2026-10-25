@@ -571,6 +571,11 @@ struct PickySettings: Codable, Equatable {
     /// operations are always available and are not represented here. Retired
     /// or unknown raw values from older settings files are discarded on load.
     var disabledBuiltinTools: Set<PickyBuiltinTool>
+    /// When true, the main agent and Pickles operate other apps without the per-task question.
+    /// Callers outside Picky (a terminal's Pi) are still asked every time.
+    var deviceControlAlwaysAllow: Bool
+    /// Bundle identifiers the user never wants operated, on top of the fixed list that cannot be lifted.
+    var deviceControlBlockedBundleIDs: [String]
     // Voice provider API keys live in `PickySecretStore` (Keychain), not here.
     /// Full Azure OpenAI audio/transcriptions URL copied from the Azure portal.
     /// Picky parses the base endpoint, deployment name, and api-version from it.
@@ -788,6 +793,8 @@ struct PickySettings: Codable, Equatable {
         ttsEnabled: Bool = true,
         edgeTTSVoice: String = "ko-KR-SunHiNeural",
         disabledBuiltinTools: Set<PickyBuiltinTool> = [],
+        deviceControlAlwaysAllow: Bool = false,
+        deviceControlBlockedBundleIDs: [String] = [],
         azureOpenAIEndpoint: String = "",
         azureOpenAITTSEndpoint: String = "",
         azureOpenAITTSVoice: String = "",
@@ -871,6 +878,8 @@ struct PickySettings: Codable, Equatable {
         self.ttsEnabled = ttsEnabled
         self.edgeTTSVoice = edgeTTSVoice
         self.disabledBuiltinTools = disabledBuiltinTools
+        self.deviceControlAlwaysAllow = deviceControlAlwaysAllow
+        self.deviceControlBlockedBundleIDs = deviceControlBlockedBundleIDs
         self.azureOpenAIEndpoint = azureOpenAIEndpoint
         self.azureOpenAITTSEndpoint = azureOpenAITTSEndpoint
         self.azureOpenAITTSVoice = azureOpenAITTSVoice
@@ -1113,6 +1122,8 @@ struct PickySettings: Codable, Equatable {
         case ttsEnabled
         case edgeTTSVoice
         case disabledBuiltinTools
+        case deviceControlAlwaysAllow
+        case deviceControlBlockedBundleIDs
         case azureOpenAIEndpoint
         case azureOpenAITTSEndpoint
         case azureOpenAITTSVoice
@@ -1202,6 +1213,8 @@ struct PickySettings: Codable, Equatable {
         edgeTTSVoice = try container.decodeIfPresent(String.self, forKey: .edgeTTSVoice) ?? defaults.edgeTTSVoice
         let rawDisabled = try container.decodeIfPresent([String].self, forKey: .disabledBuiltinTools) ?? []
         disabledBuiltinTools = Set(rawDisabled.compactMap(PickyBuiltinTool.init(rawValue:)))
+        deviceControlAlwaysAllow = try container.decodeIfPresent(Bool.self, forKey: .deviceControlAlwaysAllow) ?? false
+        deviceControlBlockedBundleIDs = try container.decodeIfPresent([String].self, forKey: .deviceControlBlockedBundleIDs) ?? []
         azureOpenAIEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAIEndpoint) ?? defaults.azureOpenAIEndpoint
         azureOpenAITTSEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSEndpoint) ?? defaults.azureOpenAITTSEndpoint
         azureOpenAITTSVoice = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSVoice) ?? defaults.azureOpenAITTSVoice

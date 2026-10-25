@@ -587,6 +587,8 @@ private extension PickyEventEnvelope {
             return "type=mainActivityUpdated id=\(id) kind=\(activity?.kind.rawValue ?? "cleared")"
         case .mainExtensionUiRequested(let request):
             return "type=mainExtensionUiRequested id=\(id) request=\(request.id) method=\(request.method)"
+        case .mainQuestionAnswered(let answered):
+            return "type=mainQuestionAnswered id=\(id) command=\(answered.commandId) request=\(answered.requestId)"
         case .mainExtensionUiCancelled(let requestId):
             return "type=mainExtensionUiCancelled id=\(id) request=\(requestId)"
         case .mainAgentModelsSnapshot(let models):

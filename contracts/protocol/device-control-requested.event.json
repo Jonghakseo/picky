@@ -6,7 +6,7 @@
   "requestId": "device-control-7",
   "request": {
     "version": 1,
-    "caller": { "surface": "cli", "origin": "desktop", "sessionId": "pickle-1", "label": "Release notes" },
+    "caller": { "surface": "cli", "origin": "desktop", "sessionId": "pickle-1", "label": "Release notes", "turn": 3 },
     "steps": [
       { "op": "snapshot", "app": "com.apple.TextEdit", "query": "Save", "max": 40 },
       { "op": "click", "target": { "ref": "w123:s00000001:4" }, "action": "press", "timeoutMs": 5000 },

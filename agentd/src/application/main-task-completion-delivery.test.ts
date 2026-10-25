@@ -212,6 +212,31 @@ describe("main Task result delivery", () => {
     expect(replies.find((reply) => reply.text === "You have five unread threads.")).toMatchObject({ contextId: "context-phone", replyKind: "main" });
   });
 
+  it("knows a main turn came from the phone until it ends, including the turn that reports a phone Task's result", async () => {
+    const { service, supervisor, mainRuntime, workers } = setup();
+    expect(supervisor.isMainTurnRemote()).toBe(false);
+
+    await supervisor.route({ ...context("context-phone", "Summarize my unread mail", "text"), warnings: ["remote=true"] });
+    const handle = mainRuntime.handle!;
+    handle.emit({ type: "status", status: "running", summary: "Running" });
+    expect(supervisor.isMainTurnRemote()).toBe(true);
+    service.createTask({ title: "Inbox", instruction: "Summarize unread mail" });
+    await vi.waitFor(() => expect(workers).toHaveLength(1));
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+    expect(supervisor.isMainTurnRemote()).toBe(false);
+
+    workers[0].report("Five unread threads");
+    await vi.waitFor(() => expect(resultFollowUps(handle)).toHaveLength(1));
+    expect(supervisor.isMainTurnRemote()).toBe(true);
+    handle.emit({ type: "status", status: "running", summary: "Running" });
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+    expect(supervisor.isMainTurnRemote()).toBe(false);
+
+    await supervisor.route(context("context-desk", "Open my notes", "text"));
+    handle.emit({ type: "status", status: "running", summary: "Running" });
+    expect(supervisor.isMainTurnRemote()).toBe(false);
+  });
+
   it("holds the result while the main agent waits for an answer to its question", async () => {
     const { service, supervisor, mainRuntime, workers } = setup();
     await supervisor.route(context("context-1", "Organize my Downloads"));

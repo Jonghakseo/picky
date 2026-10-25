@@ -1,0 +1,9 @@
+{
+  "id": "event-main-question-answered-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:03.000Z",
+  "type": "mainQuestionAnswered",
+  "commandId": "cmd-ask-main-question-001",
+  "requestId": "device-approval-001",
+  "value": { "value": { "decision": "allowTask" } }
+}

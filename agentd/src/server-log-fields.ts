@@ -46,6 +46,10 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type };
     case "completeDeviceControl":
       return { commandId: command.id, type: command.type, requestId: command.requestId };
+    case "askMainQuestion":
+      return { commandId: command.id, type: command.type, requestId: command.request.id, questions: command.request.questions?.length };
+    case "withdrawMainQuestion":
+      return { commandId: command.id, type: command.type, requestId: command.requestId };
     case "readDebugTrace":
       return { commandId: command.id, type: command.type, afterSequence: command.afterSequence, limit: command.limit };
     case "whoami": case "validateCliCaller":
@@ -249,6 +253,8 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "sessionRuntimeOptionsSnapshot": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, models: event.models.length, thinkingLevels: event.thinkingLevels.length };
     case "mainActivityUpdated":
       return { eventId: event.id, type: event.type, kind: event.activity?.kind, tool: event.activity?.toolName, status: event.activity?.status };
+    case "mainQuestionAnswered":
+      return { eventId: event.id, type: event.type, commandId: event.commandId, requestId: event.requestId };
     case "mainExtensionUiCancelled": case "deviceControlCancelled":
       return { eventId: event.id, type: event.type, requestId: event.requestId };
     case "piOAuthStatus":

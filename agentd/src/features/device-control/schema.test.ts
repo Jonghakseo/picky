@@ -56,8 +56,10 @@ describe("device control IR", () => {
   });
 
   it("describes a full request with its caller and a mandatory budget", () => {
-    const request = { version: 1, caller: { surface: "cli", origin: "desktop", sessionId: "pickle-1", label: "Notes" }, steps: [click], limits: { maxDurationMs: 60_000 } };
+    const request = { version: 1, caller: { surface: "cli", origin: "desktop", sessionId: "pickle-1", label: "Notes", turn: 3 }, steps: [click], limits: { maxDurationMs: 60_000 } };
     expect(DeviceControlRequestSchema.safeParse(request).success).toBe(true);
+    for (const turn of [0, -1, 1.5]) expect(DeviceControlRequestSchema.safeParse({ ...request, caller: { ...request.caller, turn } }).success, String(turn)).toBe(false);
+    expect(DeviceControlRequestSchema.safeParse({ ...request, caller: { surface: "cli", origin: "external" } }).success).toBe(true);
     expect(DeviceControlRequestSchema.safeParse({ ...request, version: 2 }).success).toBe(false);
     expect(DeviceControlRequestSchema.safeParse({ ...request, caller: { ...request.caller, origin: "automation" } }).success).toBe(false);
     expect(DeviceControlRequestSchema.safeParse({ ...request, limits: undefined }).success).toBe(false);
@@ -75,6 +77,12 @@ describe("device control result", () => {
       snapshotRefs: ["w1:s00000001:1"],
     };
     expect(DeviceControlRunResultSchema.parse(result)).toEqual(result);
+  });
+
+  it("reads the settings refusal and no longer knows a phone refusal", () => {
+    const step = { index: 0, op: "click", dispatched: false, effect: "refused", retrySafe: true, elapsedMs: 0 };
+    expect(DeviceControlRunResultSchema.safeParse({ status: "refused", steps: [{ ...step, next: "turned_off" }] }).success).toBe(true);
+    expect(DeviceControlRunResultSchema.safeParse({ status: "refused", steps: [{ ...step, next: "needs_desktop" }] }).success).toBe(false);
   });
 
   it("refuses an effect or next action outside the contract", () => {

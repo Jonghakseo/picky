@@ -200,6 +200,8 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
             return L10n.t("status.extensions.pickyHandoff.description")
         case (.skill, "picky-cli"):
             return L10n.t("status.extensions.pickyCLI.description")
+        case (.skill, "picky-device"):
+            return L10n.t("status.extensions.pickyDevice.description")
         default:
             return name
         }
@@ -420,6 +422,8 @@ struct CompanionPanelExtensionsSection: View {
             return L10n.t("status.extensions.pickyHandoff.title")
         case (.skill, "picky-cli"):
             return L10n.t("status.extensions.pickyCLI.title")
+        case (.skill, "picky-device"):
+            return L10n.t("status.extensions.pickyDevice.title")
         default:
             return row.name
         }

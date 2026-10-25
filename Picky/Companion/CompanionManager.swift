@@ -2193,7 +2193,7 @@ final class CompanionManager: ObservableObject {
             }
             finishAwaitingAgentResponse(visibleText: error.message, spokenText: nil)
             clearInteractionStateForConnectionLoss()
-        case .asyncControlContext, .asyncTaskCommandResult, .hello, .slashCommandsSnapshot,
+        case .asyncControlContext, .asyncTaskCommandResult, .hello, .slashCommandsSnapshot, .mainQuestionAnswered,
              .piOAuthStatus, .piOAuthUrlRequested, .piOAuthPromptRequested, .piAuthenticationReloaded,
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
              .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionRewound, .ack, .commandFanout, .unknown,

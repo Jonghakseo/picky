@@ -46559,6 +46559,314 @@
           }
         }
       }
+    },
+    "deviceControl.approval.allowAlways" : {
+      "comment" : "Approval panel option for the main agent or a Pickle: allow operating apps from now on without asking. Saved in settings.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always allow"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항상 허용"
+          }
+        }
+      }
+    },
+    "deviceControl.approval.allowTask" : {
+      "comment" : "Approval panel option for the main agent or a Pickle: allow operating apps until the caller's current task ends.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow for this task"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이번 작업 허용"
+          }
+        }
+      }
+    },
+    "deviceControl.approval.descriptionSession" : {
+      "comment" : "Approval panel description when the main agent or a Pickle asks: how the operation runs, how long 'Allow for this task' lasts, and where Always allow is turned off.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky operates the app in the background and does not bring it to the front. Allow for this task lasts until this request finishes. You can turn off Always allow in Settings."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky는 앱을 앞으로 가져오지 않고 백그라운드에서 조작해요. 이번 작업 허용은 이 요청이 끝날 때까지 유지돼요. 항상 허용은 설정에서 끌 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.builtinTools.tool.deviceControl.description" : {
+      "comment" : "Built-in tool description in Settings.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let the main agent and Pickles click and type in other apps in the background. Turning this off refuses every request to operate apps."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메인 에이전트와 Pickle이 다른 앱을 백그라운드에서 클릭하고 입력할 수 있게 해요. 끄면 앱 조작 요청을 모두 거절해요."
+          }
+        }
+      }
+    },
+    "settings.builtinTools.tool.deviceControl.name" : {
+      "comment" : "Built-in tool name in Settings: lets the main agent and Pickles operate other apps.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Operate apps"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 조작"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.alwaysAllow.detail" : {
+      "comment" : "Explains what the toggle skips and what still asks.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow the main agent and Pickles to operate apps without asking. Steps that need your confirmation and requests from a Pi terminal still ask."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메인 에이전트와 Pickle의 앱 조작을 묻지 않고 허용해요. 확인이 필요한 단계와 Pi 터미널의 요청은 계속 물어봐요."
+          }
+        }
+      }
+    },
+    "settings.deviceControl.alwaysAllow.title" : {
+      "comment" : "Settings toggle: skip the approval question when the main agent or a Pickle operates apps.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Operate without asking"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "묻지 않고 조작하기"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.add" : {
+      "comment" : "Button that opens a file chooser to add an app to the blocked list.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add app…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 추가…"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.detail" : {
+      "comment" : "Explains the blocked apps list and the fixed list that cannot be lifted.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests that touch these apps are refused, even ones that only look. Terminals, password managers, and similar apps are always excluded."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기 추가한 앱은 보기만 하는 요청도 거절해요. 터미널과 비밀번호 관리자 같은 앱은 항상 제외돼요."
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.empty" : {
+      "comment" : "Empty state of the blocked apps list.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps added yet. Apps you add are never operated by Picky."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가한 앱이 없어요. 앱을 추가하면 Picky가 그 앱을 조작하지 않아요."
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.panel.message" : {
+      "comment" : "Message of the file chooser for adding a blocked app.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an app Picky should not operate."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "조작하지 않을 앱을 선택하세요."
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.panel.prompt" : {
+      "comment" : "Confirm button of the file chooser for adding a blocked app.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.panel.title" : {
+      "comment" : "Title of the file chooser for adding a blocked app.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an app"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 선택"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.remove" : {
+      "comment" : "Accessibility label and tooltip of the remove button on a blocked app row. %@ is the app name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from the list"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 목록에서 빼기"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.blocked.title" : {
+      "comment" : "Settings list heading: apps the user blocked from device control.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps Picky won't operate"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "조작하지 않을 앱"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.title" : {
+      "comment" : "Settings card title for the device control choices. Shown only while the Operate apps tool is on.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Operate apps"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 조작"
+          }
+        }
+      }
+    },
+    "status.extensions.pickyDevice.description" : {
+      "comment" : "Hub plugin row description for the bundled picky-device skill.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds guidance for operating Mac apps through Picky from Pickles and Pi terminals. Picky still asks before it acts."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Mac 앱을 조작하는 방법을 Pi에 추가해요. 조작하기 전에는 Picky가 물어봐요."
+          }
+        }
+      }
+    },
+    "status.extensions.pickyDevice.title" : {
+      "comment" : "Hub plugin row title for the bundled picky-device skill, which teaches Pickles and Pi terminals to operate Mac apps through `picky device`.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky app control skill"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky 앱 조작 스킬"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

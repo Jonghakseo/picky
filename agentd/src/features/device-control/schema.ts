@@ -76,7 +76,11 @@ export type DeviceControlRunInput = z.infer<typeof DeviceControlRunInputSchema>;
 
 export const DeviceControlCallerSchema = z.object({
   surface: z.enum(["cli", "tool"]),
-  /** `remote` is reserved: 0 to 2 cannot tell a remote turn apart yet. */
+  /**
+   * `remote`: the main agent's current turn came from the phone. Only the main agent can tell today (a phone follow-up
+   * to a Pickle looks like a desktop one). The app treats it like `desktop` for grants and asks approval through the
+   * main agent's pending question, which the phone renders.
+   */
   origin: z.enum(["desktop", "remote", "external"]),
   sessionId: nonEmpty.optional(),
   /**
@@ -84,6 +88,11 @@ export const DeviceControlCallerSchema = z.object({
    * carry none, and the app words them (and marks a title as a Pickle's) in its approval panel.
    */
   label: nonEmpty.optional(),
+  /**
+   * The caller session's current task (agent run) number, stamped by the daemon from its runtime binding.
+   * Never taken from a client; external callers carry none. The app keys "allow for this task" on it.
+   */
+  turn: z.number().int().positive().optional(),
 });
 export type DeviceControlCaller = z.infer<typeof DeviceControlCallerSchema>;
 
@@ -100,6 +109,8 @@ export const DEVICE_CONTROL_EFFECTS = ["confirmed", "changed", "unverifiable", "
 export const DEVICE_CONTROL_NEXT = [
   "none", "observe_before_retry", "correct_request", "needs_takeover", "needs_approval", "needs_permission",
   "app_unavailable", "engine_unavailable", "window_busy", "user_took_over", "cancelled", "blocked_target",
+  // Device control is switched off in settings (the app answers).
+  "turned_off",
 ] as const;
 
 export const DeviceControlStepResultSchema = z.object({

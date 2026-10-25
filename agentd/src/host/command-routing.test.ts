@@ -56,6 +56,7 @@ const NESTED_SESSION_IDS_NOT_ROUTING: Array<{ type: string; prefix: string; why:
   { type: "renamePickle", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "renameSession", prefix: "callerContext.", why: "the CLI caller's identity, checked against the top-level sessionId" },
   { type: "completePickleCreation", prefix: "session.", why: "the session the Host's client link reports for a Pickle it created: reply payload to a primary request, sent on that link's own connection and never relayed" },
+  { type: "askMainQuestion", prefix: "request.sessionId", why: "the label the question carries for the main conversation; the main agent lives in the primary, which a command with no top-level sessionId always reaches" },
   { type: "publishDebugTrace", prefix: "records[].", why: "trace records the app publishes into the primary's ring; they are data, not a target" },
 ];
 

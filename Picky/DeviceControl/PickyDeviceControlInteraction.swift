@@ -28,6 +28,12 @@ struct PickyDeviceControlApprovalRequest: Equatable, Sendable {
     var callerLabel: String
     /// Display names of the apps the run operates.
     var appNames: [String]
+    /// True when the caller is a session (the main agent or a Pickle): the question then offers the
+    /// task-wide and standing answers. Callers outside Picky only get allow once and deny.
+    var isSessionCaller = false
+    /// True when the caller's task came from the phone: the question is then posed as the main agent's
+    /// own question, which the phone draws, instead of in the Mac's local panel.
+    var isRemote = false
     /// How long this ask may wait before it counts as a no.
     var timeout: TimeInterval = PickyDeviceControlApprovalRequest.runWaitBudget
 }
@@ -38,8 +44,12 @@ struct PickyDeviceControlApprovalRequest: Equatable, Sendable {
 enum PickyDeviceControlCallerName {
     static let maxTitleCharacters = 40
 
-    static func display(for caller: PickyDeviceControlCaller) -> String {
+    /// The session id the daemon gives the main agent's own calls.
+    static let mainAgentSessionID = "picky"
+
+    static func display(for caller: PickyDeviceControlCaller, mainAgentName: String = PickyMainAgentNamePolicy.defaultName) -> String {
         guard caller.origin != .external else { return L10n.t("deviceControl.caller.external") }
+        if caller.sessionId == mainAgentSessionID { return sanitizedTitle(mainAgentName) ?? PickyMainAgentNamePolicy.defaultName }
         guard let title = sanitizedTitle(caller.label) else { return L10n.t("deviceControl.caller.pickleUntitled") }
         return L10n.t("deviceControl.caller.pickle", title)
     }
@@ -59,9 +69,9 @@ enum PickyDeviceControlCallerName {
 
 @MainActor
 protocol PickyDeviceControlApproving: AnyObject {
-    /// Returns true only for an explicit allow. Closing, timing out, and denying all return false.
-    func requestApproval(_ request: PickyDeviceControlApprovalRequest) async -> Bool
-    /// Withdraws the question on screen, if any; its `requestApproval` then returns false.
+    /// Allows only on an explicit answer. Closing, timing out, and denying all return `.deny`.
+    func requestApproval(_ request: PickyDeviceControlApprovalRequest) async -> PickyDeviceControlApprovalDecision
+    /// Withdraws the question on screen, if any; its `requestApproval` then returns `.deny`.
     func cancelPending()
 }
 

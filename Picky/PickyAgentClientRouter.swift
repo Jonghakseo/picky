@@ -82,6 +82,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         send: { [unowned self] in try await self.send($0) },
         log: { pickyAgentRouterLog($0) }
     )
+    lazy var mainQuestions = PickyDeviceControlMainQuestionBroker(send: { [unowned self] in try await self.send($0) }, log: { pickyAgentRouterLog($0) })
     private var pendingErrorHandlers: [String: (PickyErrorEvent?) -> Void] = [:]
     /// Active `events` subscribers, keyed by a per-call UUID. The HUD view
     /// model and `CompanionManager` both subscribe to the same router so
@@ -456,6 +457,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                     await self.registerAppCapabilities(on: client)
                 case .disconnected:
                     self.repositoryQueries.connectionLost()
+                    self.mainQuestions.connectionLost()
                     self.projectionBootstrap.invalidateBootstrap()
                     self.capabilityRegistration.connectionDidDisconnect(ownerKey: Self.connectionKey)
                 case .protocolEvent, .sessionProjectionBootstrapCompletion, .recoverableError:
@@ -463,6 +465,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                 }
                 if case .protocolEvent(let envelope) = event {
                     self.activityLedger.recordAgentEvent(envelope.event)
+                    if self.mainQuestions.consume(envelope.event) { continue }
                     switch envelope.event {
                     case .repositoryResult(let part):
                         self.repositoryQueries.receive(part)

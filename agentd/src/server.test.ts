@@ -15,6 +15,7 @@ import { commandLogFields } from "./server-log-fields.js";
 import { sanitizeForJson } from "./domain/sanitize-for-json.js";
 import { EdgeTTSService, type EdgeTTSClient } from "./edge-tts-service.js";
 import { SessionStore } from "./session-store.js";
+import { createPickyCliCallerBinding } from "./runtime/picky-cli-context.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 import type { PiOAuthHandling } from "./runtime/pi-oauth-service.js";
 import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
@@ -2013,6 +2014,117 @@ describe("AgentdServer", () => {
     await expect(waitForEvent(cli.ws, "deviceControlResult")).resolves.toMatchObject({ commandId: "cmd-device-run", result });
     app.ws.close();
     cli.ws.close();
+  });
+
+  it("lets a main agent run that came from the phone reach the app, stamped as a remote caller", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-device-remote", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));
+    await waitForRegisteredCapability("deviceControl");
+    // The coordinator's own tracking of a phone turn is covered with the real supervisor in main-task-completion-delivery.test.ts.
+    vi.spyOn(supervisor, "isMainTurnRemote").mockReturnValue(true);
+    const main = createPickyCliCallerBinding("picky");
+    main.bindPiSession("pi-main-remote");
+    const cli = await connectWithHello();
+
+    try {
+      cli.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-run-remote", type: "runDeviceControl", request: { steps: [{ op: "snapshot", app: "com.apple.TextEdit" }] }, callerContext: main.current() }));
+      const request = await waitForEvent(app.ws, "deviceControlRequested");
+      if (request.type !== "deviceControlRequested") throw new Error("expected device control request");
+      expect(request.request.caller).toMatchObject({ surface: "cli", origin: "remote", sessionId: "picky" });
+
+      const result = { status: "completed", steps: [{ index: 0, op: "snapshot", dispatched: false, effect: "observed", retrySafe: true, elapsedMs: 3 }] };
+      app.ws.send(JSON.stringify({ id: "cmd-remote-complete", protocolVersion: PROTOCOL_VERSION, type: "completeDeviceControl", requestId: request.requestId, result }));
+      await expect(waitForEvent(cli.ws, "deviceControlResult")).resolves.toMatchObject({ commandId: "cmd-run-remote", result });
+    } finally {
+      main.dispose();
+      app.ws.close();
+      cli.ws.close();
+    }
+  });
+
+  it("posts the app's main question to every client, answers the asking command with the answer from another client, and settles it", async () => {
+    const app = await connectWithHello();
+    const phone = await connectWithHello();
+    const request = { id: "app-q-1", sessionId: "picky", method: "askUserQuestion", title: "Allow Picky to operate Notes?", questions: [], createdAt: "2026-05-01T00:00:00.000Z" };
+
+    app.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-ask-main", type: "askMainQuestion", request }));
+    await expect(waitForEvent(phone.ws, "mainExtensionUiRequested")).resolves.toMatchObject({ request: { id: "app-q-1", method: "askUserQuestion" } });
+
+    const answer = { answers: [{ choice: "allowTask" }] };
+    phone.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-phone-answer", type: "answerMainExtensionUi", requestId: "app-q-1", value: answer }));
+
+    await expect(waitForEvent(app.ws, "mainQuestionAnswered")).resolves.toMatchObject({ commandId: "cmd-ask-main", requestId: "app-q-1", value: answer });
+    await expect(waitForEvent(phone.ws, "mainExtensionUiCancelled")).resolves.toMatchObject({ requestId: "app-q-1" });
+    expect(supervisor.mainPendingExtensionUi()).toBeUndefined();
+    app.ws.close();
+    phone.ws.close();
+  });
+
+  it("answers a second main question with cancelled at once, and withdraws the first when its socket closes", async () => {
+    const first = await connectWithHello();
+    const second = await connectWithHello();
+    const ask = (id: string) => ({ id, sessionId: "picky", method: "askUserQuestion", questions: [], createdAt: "2026-05-01T00:00:00.000Z" });
+
+    first.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-ask-first", type: "askMainQuestion", request: ask("app-q-first") }));
+    await waitForEvent(second.ws, "mainExtensionUiRequested");
+    second.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-ask-second", type: "askMainQuestion", request: ask("app-q-second") }));
+    await expect(waitForEvent(second.ws, "mainQuestionAnswered")).resolves.toMatchObject({ commandId: "cmd-ask-second", value: { cancelled: true } });
+    expect(supervisor.mainPendingExtensionUi()).toMatchObject({ id: "app-q-first" });
+
+    first.ws.close();
+    await expect(waitForEvent(second.ws, "mainExtensionUiCancelled")).resolves.toMatchObject({ requestId: "app-q-first" });
+    expect(supervisor.mainPendingExtensionUi()).toBeUndefined();
+    second.ws.close();
+  });
+
+  it("withdraws a main question on request and tells the asking command it was cancelled", async () => {
+    const { ws } = await connectWithHello();
+    const request = { id: "app-q-w", sessionId: "picky", method: "askUserQuestion", questions: [], createdAt: "2026-05-01T00:00:00.000Z" };
+
+    ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-ask-w", type: "askMainQuestion", request }));
+    await waitForEvent(ws, "mainExtensionUiRequested");
+    ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-withdraw-w", type: "withdrawMainQuestion", requestId: "app-q-w" }));
+
+    await expect(waitForEvent(ws, "mainQuestionAnswered")).resolves.toMatchObject({ commandId: "cmd-ask-w", requestId: "app-q-w", value: { cancelled: true } });
+    expect(supervisor.mainPendingExtensionUi()).toBeUndefined();
+    ws.close();
+  });
+
+  it("stops a device run the main agent started when its turn ends early, and leaves another session's run alone", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-device-main", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));
+    await waitForRegisteredCapability("deviceControl");
+    const main = createPickyCliCallerBinding("picky");
+    const pickle = createPickyCliCallerBinding("pickle-keep");
+    main.bindPiSession("pi-main");
+    pickle.bindPiSession("pi-pickle");
+    const cli = await connectWithHello();
+    const run = (id: string, callerContext: unknown) => cli.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id, type: "runDeviceControl", request: { steps: [{ op: "snapshot", app: "com.apple.TextEdit" }] }, callerContext }));
+
+    try {
+      run("cmd-run-main", main.current());
+      run("cmd-run-pickle", pickle.current());
+      const requested = [await waitForEvent(app.ws, "deviceControlRequested"), await waitForEvent(app.ws, "deviceControlRequested")];
+      expect(requested).toHaveLength(2);
+
+      // Not a cancel command: a turn that newer input interrupts, or a reset, ends the same way.
+      supervisor.emit("mainTurnInterrupted");
+
+      const mainRequest = requested.find((event) => event.type === "deviceControlRequested" && event.request.caller.sessionId === "picky");
+      await expect(waitForEvent(cli.ws, "deviceControlResult")).resolves.toMatchObject({ commandId: "cmd-run-main", result: { status: "stopped", steps: [{ next: "cancelled" }] } });
+      await expect(waitForEvent(app.ws, "deviceControlCancelled")).resolves.toMatchObject({ requestId: mainRequest?.type === "deviceControlRequested" ? mainRequest.requestId : "" });
+      // The Pickle's run is still waiting for the app until its own turn ends.
+      await sleep(100);
+      expect(eventBuffers.get(cli.ws)?.some((event) => event.type === "deviceControlResult")).toBe(false);
+
+      supervisor.emit("sessionTurnInterrupted", "pickle-keep");
+      await expect(waitForEvent(cli.ws, "deviceControlResult")).resolves.toMatchObject({ commandId: "cmd-run-pickle", result: { status: "stopped", steps: [{ next: "cancelled" }] } });
+    } finally {
+      main.dispose();
+      pickle.dispose();
+      app.ws.close();
+      cli.ws.close();
+    }
   });
 
   it("tells the app to stop a device control run when the client that started it disconnects", async () => {

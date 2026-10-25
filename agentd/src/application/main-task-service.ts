@@ -592,7 +592,7 @@ function requireWorkingFolder(cwd: string): string {
 }
 
 /** The marker the Mac app puts on a context a paired phone submitted (`PickyRemoteMainAgentAdapter`). */
-const REMOTE_CONTEXT_WARNING = "remote=true";
+export const REMOTE_CONTEXT_WARNING = "remote=true";
 
 function originFromContext(context: PickyContextPacket | undefined): TaskOrigin | undefined {
   if (!context) return undefined;

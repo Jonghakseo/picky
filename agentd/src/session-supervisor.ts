@@ -396,6 +396,9 @@ export class SessionSupervisor extends EventEmitter {
   setMainAgentFastMode(enabled: boolean): void { this.mainAgent.setMainAgentFastMode(enabled); }
   setMainAgentDisplayName(name: string): void { this.mainAgent.setMainAgentDisplayName(name); }
   mainAgentDisplayName(): string { return this.mainAgent.mainAgentDisplayName(); }
+  isMainTurnRemote(): boolean { return this.mainAgent.isMainTurnRemote(); }
+  askMainQuestion(request: PickyExtensionUiRequest): Promise<unknown> { return this.mainAgent.askMainQuestion(request); }
+  withdrawMainQuestion(requestId: string): void { this.mainAgent.withdrawMainQuestion(requestId); }
   async listMainAgentModels(): Promise<PickyMainAgentModelOption[]> { return this.mainAgent.listMainAgentModels(); }
   async setMainAgentModel(pattern: string): Promise<void> { await this.mainAgent.setMainAgentModel(pattern); }
   async setDisabledBuiltinTools(names: readonly string[], options?: { restore?: boolean }): Promise<void> { await this.mainAgent.setDisabledBuiltinTools(names, options); }
@@ -923,6 +926,7 @@ export class SessionSupervisor extends EventEmitter {
   async rewindToEntry(sessionId: string, entryId: string): Promise<PickyAgentSession> {
     this.refuseChildRuntime(sessionId, "rewind");
     await this.asyncControls.prepareReplacement(sessionId);
+    this.emit("sessionTurnInterrupted", sessionId);
     return runRewindToEntry(this.rewindDeps(), sessionId, entryId);
   }
 
@@ -1664,6 +1668,7 @@ export class SessionSupervisor extends EventEmitter {
   private async performAbort(sessionId: string): Promise<PickyAgentSession> {
     const beforeAbort = this.mustGet(sessionId);
     if (beforeAbort.archived === true) throw new Error("Cannot abort an archived session");
+    this.emit("sessionTurnInterrupted", sessionId);
     if (this.terminalManualCompactionCoordinator.hasPending(sessionId)) this.runtimeEventHandler.suppressManualTerminalCompaction(sessionId);
     else this.runtimeEventHandler.clearManualTerminalCompaction(sessionId);
     const handle = this.runtimeHandles.get(sessionId);

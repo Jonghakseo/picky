@@ -16,6 +16,7 @@ import {
   createPickyCliCallerBinding,
   createPickyCliContextExtension,
   PICKY_CLI_CONTEXT_EXTENSION_NAME,
+  pickyCliCallerTurn,
   type PickyCliCallerBinding,
   validatePickyCliContext,
 } from "./picky-cli-context.js";
@@ -35,6 +36,7 @@ type ToolCallHandler = (event: { toolName: string; toolCallId: string; parentToo
 type ShutdownHandler = (event: { type: "session_shutdown"; reason: "quit" | "reload" | "new" | "resume" | "fork" }, ctx: unknown) => void;
 
 interface BoundExtension {
+  agentStart: () => void;
   toolCall: ToolCallHandler;
   shutdown: ShutdownHandler;
 }
@@ -49,7 +51,9 @@ function bindExtension(binding: PickyCliCallerBinding): BoundExtension {
   const toolCall = handlers.get("tool_call") as ToolCallHandler | undefined;
   const shutdown = handlers.get("session_shutdown") as ShutdownHandler | undefined;
   if (!toolCall || !shutdown) throw new Error("extension did not register its handlers");
-  return { toolCall, shutdown };
+  const agentStart = handlers.get("agent_start") as (() => void) | undefined;
+  if (!agentStart) throw new Error("extension did not register agent_start");
+  return { agentStart, toolCall, shutdown };
 }
 
 function sessionContext(piSessionId: string): unknown {
@@ -321,5 +325,60 @@ describe("caller context injection into tool calls", () => {
     expect(event.input.command).toBe(afterFirst);
 
     binding.dispose();
+  });
+
+  describe("task number", () => {
+    it("counts agent runs and stamps nothing before the first one", () => {
+      const binding = createPickyCliCallerBinding("pickle-1");
+      const { agentStart } = bindExtension(binding);
+      binding.bindPiSession("pi-1");
+      const context = binding.current()!;
+
+      expect(pickyCliCallerTurn(context)).toBeUndefined();
+      agentStart();
+      expect(pickyCliCallerTurn(context)).toBe(1);
+      agentStart();
+      agentStart();
+      expect(pickyCliCallerTurn(context)).toBe(3);
+
+      binding.dispose();
+    });
+
+    it("reports nothing for a stale, replaced, disposed, or unknown context", () => {
+      const binding = createPickyCliCallerBinding("pickle-1");
+      const { agentStart } = bindExtension(binding);
+      binding.bindPiSession("pi-1");
+      agentStart();
+      const context = binding.current()!;
+
+      expect(pickyCliCallerTurn({ ...context, bindingId: "unknown" })).toBeUndefined();
+      expect(pickyCliCallerTurn({ ...context, sessionId: "pickle-2" })).toBeUndefined();
+      binding.invalidate();
+      expect(pickyCliCallerTurn(context)).toBeUndefined();
+      binding.bindPiSession("pi-2");
+      agentStart();
+      expect(pickyCliCallerTurn(context)).toBeUndefined();
+      expect(pickyCliCallerTurn(binding.current()!)).toBe(2);
+
+      binding.dispose();
+      expect(pickyCliCallerTurn(context)).toBeUndefined();
+    });
+
+    it("keeps one count per binding", () => {
+      const main = createPickyCliCallerBinding("picky");
+      const pickle = createPickyCliCallerBinding("pickle-1");
+      const mainExtension = bindExtension(main);
+      bindExtension(pickle);
+      main.bindPiSession("pi-main");
+      pickle.bindPiSession("pi-pickle");
+
+      mainExtension.agentStart();
+
+      expect(pickyCliCallerTurn(main.current()!)).toBe(1);
+      expect(pickyCliCallerTurn(pickle.current()!)).toBeUndefined();
+
+      main.dispose();
+      pickle.dispose();
+    });
   });
 });

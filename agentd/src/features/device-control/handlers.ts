@@ -9,7 +9,8 @@ export type DeviceControlCommandType = "runDeviceControl" | "getDeviceControlSta
 /**
  * What the device-control slice needs from the server: the requesting socket, the
  * broker that round-trips to the Picky app, a way to confirm a CLI caller context
- * with the daemon that owns the session, and a way to name that session.
+ * with the daemon that owns the session, a way to name that session and number its current task,
+ * and whether the session's current turn came from the phone.
  */
 export interface DeviceControlFeatureContext {
   socket: WebSocket;
@@ -18,14 +19,19 @@ export interface DeviceControlFeatureContext {
   validateCallerContext: (context: PickyCliCallerContext) => void;
   /** The session's title, when this daemon knows it. The app words and shortens it for the approval panel. */
   sessionLabel: (sessionId: string) => string | undefined;
+  /** The caller session's current task number (`pickyCliCallerTurn`); `undefined` before its first run. */
+  callerTurn: (context: PickyCliCallerContext) => number | undefined;
+  /**
+   * True while the session's current turn was started from the phone. Only the main agent can tell today
+   * (a phone follow-up to a Pickle looks like a desktop one); Pickles answer false.
+   */
+  isRemoteTurn: (sessionId: string) => boolean;
   send: (socket: WebSocket, event: EventPayload) => void;
 }
 
 export function deviceControlCommandHandlers(ctx: DeviceControlFeatureContext): CommandHandlersFor<DeviceControlCommandType> {
   return {
     runDeviceControl: async (command) => {
-      // The main agent reaches device control through its own tool in a later stage; a CLI run that claims to be it is refused.
-      if (command.caller === "mainAgent") throw new Error("Device control is not available through the main agent's CLI.");
       const request: DeviceControlRequest = {
         version: 1,
         caller: resolveCaller(ctx, command.callerContext),
@@ -53,12 +59,16 @@ export function deviceControlCommandHandlers(ctx: DeviceControlFeatureContext): 
 
 /**
  * The caller is decided here, never by the client. A CLI run that carries a context this daemon
- * confirms is a desktop caller named after its session; anything else is external and carries no
- * label, so the app words it in the user's language.
+ * confirms is a desktop caller named after its session, or a remote one while that session's current turn came
+ * from the phone (the app then asks its approval through the main agent's question instead of its own panel);
+ * anything else is external and carries no label or turn, so the app words it in the user's language. The turn is the session's own count of agent
+ * runs, never a client's claim.
  */
 function resolveCaller(ctx: DeviceControlFeatureContext, callerContext: PickyCliCallerContext | undefined): DeviceControlCaller {
   if (!callerContext) return { surface: "cli", origin: "external" };
   ctx.validateCallerContext(callerContext);
   const label = ctx.sessionLabel(callerContext.sessionId);
-  return { surface: "cli", origin: "desktop", sessionId: callerContext.sessionId, ...(label ? { label } : {}) };
+  const turn = ctx.callerTurn(callerContext);
+  const origin = ctx.isRemoteTurn(callerContext.sessionId) ? "remote" : "desktop";
+  return { surface: "cli", origin, sessionId: callerContext.sessionId, ...(label ? { label } : {}), ...(turn ? { turn } : {}) };
 }

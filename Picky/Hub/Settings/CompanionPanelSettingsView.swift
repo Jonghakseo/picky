@@ -12,6 +12,7 @@ import SwiftUI
 
 struct CompanionPanelSettingsView: View {
     @ObservedObject var viewModel: PickySettingsViewModel
+    @Environment(\.pickyAppFontScale) private var fontScale
     let companionManager: CompanionManager
     @ObservedObject var mainConversation: PickyMainAgentConversationStore
     /// Hub owns page and group headings, so embedded routes keep only their
@@ -405,7 +406,7 @@ struct CompanionPanelSettingsView: View {
         )
         let title = Text(L10n.t(tool.displayNameKey))
             + Text(verbatim: "  \(tool.rawValue)")
-                .font(.system(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced))
+                .font(.system(size: PickyHubTheme.Typography.caption * fontScale, weight: .regular, design: .monospaced)) // design-token-exception: Text concatenation needs Text.font; scale applied by hand.
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
         return PickyHubSettingsRow(
             titleText: title,

@@ -40109,13 +40109,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lets you call Picky with a shortcut from other apps."
+            "value": "Lets you call Picky with a shortcut from other apps, and lets Picky operate an app when you ask it to."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 앱에서 단축키로 Picky를 불러와요."
+            "value": "다른 앱에서 단축키로 Picky를 불러오고, 요청하면 Picky가 앱을 조작해요."
           }
         }
       }

@@ -16,6 +16,7 @@ export class AsyncTaskModelFence {
   private session?: AgentSession;
   private originalStream?: AgentSession["agent"]["streamFunction"];
   private wrappedStream?: AgentSession["agent"]["streamFunction"];
+  private wrappedSendUserMessage?: AgentSession["sendUserMessage"];
   private cycle?: AgentCycle;
   private settlingCycleId?: string;
   /** Messages of an `agent_end` that Pi will auto-retry; the cycle settles on the final one. */
@@ -75,7 +76,17 @@ export class AsyncTaskModelFence {
   bind(session: AgentSession): void {
     if (this.session === session && session.agent.streamFunction === this.wrappedStream) return;
     if (this.session && this.originalStream && this.session.agent.streamFunction === this.wrappedStream) this.session.agent.streamFunction = this.originalStream;
+    if (this.session && this.session.sendUserMessage === this.wrappedSendUserMessage) delete (this.session as { sendUserMessage?: unknown }).sendUserMessage;
     this.session = session;
+    // Pi routes an extension's `pi.sendUserMessage` through this method (Picky's own input calls `prompt`). Before the daemon
+    // has decided its startup reopen, hold the prompt outside the agent loop: there it keeps the runtime idle, so the reopen
+    // can pass its quiescence check, and it reaches the fence only once admission is open or is known to stay closed.
+    const sendUserMessage = session.sendUserMessage;
+    this.wrappedSendUserMessage = async (content, options) => {
+      if (!this.bridge.admissionOpen) await this.bridge.owner.admissionDecision?.();
+      return sendUserMessage.call(session, content, options);
+    };
+    session.sendUserMessage = this.wrappedSendUserMessage;
     const original = session.agent.streamFunction;
     this.originalStream = original;
     session.agent.streamFunction = async (model, context, options) => {

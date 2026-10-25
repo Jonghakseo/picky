@@ -18,7 +18,7 @@ import type { RuntimeEvent, RuntimeSessionHandle } from "./types.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.unstubAllEnvs(); });
-async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number } = {}) {
+async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; onSessionStart?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number } = {}) {
   const rateLimitedRequests = options.rateLimitedRequests ?? 0;
   const root = await mkdtemp(join(tmpdir(), "picky-w3-sdk-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -58,6 +58,7 @@ async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: 
       });
       pi.on("session_start", (event, context) => {
         if (event.reason === "reload") options.onReloadStart?.(pi);
+        options.onSessionStart?.(pi);
         pi.events.emit(ASYNC_TASK_CONTRACT, { contract: ASYNC_TASK_CONTRACT, type: "host-query", requestId: "discover", sessionId: null, runtimeInstanceId: null, piSessionId: context.sessionManager.getSessionId(), providerId: "bash-async", providerInstanceId: "fixture-instance", providerRevision: 0, controlGeneration: 0 });
       });
       pi.registerProvider("w3-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "w3-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context) {
@@ -432,6 +433,28 @@ it.each(["waiting_for_input", "completed"] as const)("reopens admission for an i
   await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Scheduled delivery after restart"));
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
   expect((await f.store.loadReadOnly("session-sdk"))?.asyncControl?.admissionState).toBe("open");
+}, 20_000);
+
+it("holds a prompt an extension sends while the restarted runtime resumes until the idle reopen admits it", async () => {
+  // The delayed-action extension rehydrates its schedule in session_start and sends a message that fell due while the app
+  // was closed, before the daemon has reopened the admission its restart recovery closed.
+  let sendOnStart = false;
+  const f = await fixture({ readyOnDiscovery: true, onSessionStart: (pi) => { if (sendOnStart) { sendOnStart = false; pi.sendUserMessage("Scheduled delivery due at resume"); } } });
+  // A finished turn records the offline model in the Pi session file, which the resumed runtime answers with.
+  await f.supervisor.followUp("session-sdk", "Earlier work");
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+  await f.drainEvents();
+  await f.handle.dispose?.();
+  const requestsBefore = f.requests.length;
+  sendOnStart = true;
+  const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
+  await restarted.load();
+  expect(sendOnStart).toBe(false);
+  await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Scheduled delivery due at resume"), { timeout: 10_000 });
+  expect(f.requests).toHaveLength(requestsBefore + 1);
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"), { timeout: 5_000 });
+  const messages = (await f.store.loadReadOnly("session-sdk"))?.messages ?? [];
+  expect(messages.some((message) => message.kind === "agent_error")).toBe(false);
 }, 20_000);
 
 it("delivers a follow-up that arrives while the restarted daemon is still reopening an idle Pickle's admission", async () => {

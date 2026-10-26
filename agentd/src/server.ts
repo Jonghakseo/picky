@@ -66,6 +66,7 @@ import type { PickleClassifier } from "./application/pickle-classifier.js";
 import { PiModelScopeConflictError } from "./runtime/model-scope-errors.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { firstAccountModelBundle, MODEL_BUNDLES, modelBundleForProvider, modelBundlePatterns } from "./domain/model-bundles.js";
+import type { CronSessionDelegateInfo } from "./domain/cron-session-delegate.js";
 export { APP_SETTINGS_CONTROL_UNAVAILABLE } from "./features/settings/settings-control-broker.js";
 export interface AgentdServerOptions {
   port: number;
@@ -369,7 +370,7 @@ export class AgentdServer {
    * A child asks the Host whether it may release itself. Resolves with the Host's decision; rejects when the Host's link is not
    * connected or does not answer within `timeoutMs`. Never sent again: the idle clock asks afresh after its next quiet period.
    */
-  async requestPickleIdleRelease(request: { sessionId: string; quietMs: number; viewedOnly: boolean }, timeoutMs = PICKLE_IDLE_RELEASE_TIMEOUT_MS): Promise<boolean> {
+  async requestPickleIdleRelease(request: { sessionId: string; quietMs: number; viewedOnly: boolean; cronSessionDelegate?: CronSessionDelegateInfo }, timeoutMs = PICKLE_IDLE_RELEASE_TIMEOUT_MS): Promise<boolean> {
     return this.pickleIdleReleases.request(Date.now() + timeoutMs, (holder, requestId) => {
       this.send(holder, { type: "pickleIdleReleaseRequested", requestId, ...request });
     });

@@ -40,6 +40,7 @@ import { createPickyCliCallerBinding, createPickyCliContextExtension } from "./p
 import { pickyMcpExtensions, type PickyMcpRuntimeTarget } from "./picky-mcp.js";
 import { PickyFastModeSwitch } from "./picky-fast-mode-extension.js";
 import { createPickySystemPromptExtension } from "./picky-system-prompt-extension.js";
+import { queryCronSessionDelegate } from "../domain/cron-session-delegate.js";
 
 // Re-exported so existing importers keep working.
 export { branchTranscriptFromEntries, writeFilePathFromRawArgs };
@@ -300,7 +301,7 @@ export class PiSdkRuntime implements AgentRuntime {
       throw error;
     });
 
-    const handle = new PiSdkRuntimeSession(
+    const handle = Object.assign(new PiSdkRuntimeSession(
       sessionId,
       runtime,
       options.sessionFilePath === undefined ? thinkingLevel : undefined,
@@ -313,7 +314,7 @@ export class PiSdkRuntime implements AgentRuntime {
       asyncTasks,
       asyncFence,
       fastMode, () => this.configuredModelPattern(options),
-    );
+    ), { cronSessionDelegate: () => queryCronSessionDelegate(externalDeliveryEventBus) }); // the Host holds a sleeping child's cron lease with it
     sessionHandle = handle;
     await handle.bindCurrentSession().catch(async (error) => { await handle.dispose(); throw error; });
     return handle;

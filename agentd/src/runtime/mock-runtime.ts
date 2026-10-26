@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { BuiltPrompt } from "../prompt-builder.js";
+import type { CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import { STEER_PREFIX } from "../domain/log-prefixes.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import type { ModelCycleDirection, PickyQueueMode } from "../protocol.js";
@@ -27,6 +28,11 @@ export interface MockRuntimeOptions {
    * starts again for a saved session still answers input with `runtimeUnavailable` unless a test turns this on.
    */
   resumeSessions?: boolean;
+  /**
+   * Stands in for the cron extension in a Pickle's runtime (`PICKY_AGENTD_MOCK_CRON_DELEGATE_MODULE`): each runtime with a Pi session
+   * file reports this module as its session's cron delegate, under `cronAgentDir`, so a process test can follow the Host's lease.
+   */
+  cronSessionDelegate?: { modulePath: string; agentDir: string };
 }
 
 export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
@@ -45,6 +51,7 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
     if (!statSync(sessionFilePath, { throwIfNoEntry: false })?.isFile()) throw new Error(`Pi session file not found: ${sessionFilePath}`);
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
     queueMicrotask(() => handle.emit({ type: "log", line: "mock runtime resumed" }));
+    this.reportCronSessionDelegate(handle, options, sessionFilePath);
     return this.withAsyncTracking(handle, options);
   }
 
@@ -64,6 +71,14 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
     const path = join(dir, `${options.sessionId}.jsonl`);
     writeFileSync(path, "", { flag: "a" });
     handle.reportOnFirstSubscription({ type: "log", line: `pi session: ${path}` });
+    this.reportCronSessionDelegate(handle, options, path);
+  }
+
+  private reportCronSessionDelegate(handle: MockRuntimeSession, options: RuntimeCreateOptions | undefined, piSessionFile: string): void {
+    const delegate = this.options.cronSessionDelegate;
+    if (!delegate || !options?.sessionId) return;
+    const info = { ...delegate, piSessionId: options.sessionId, piSessionFile };
+    handle.cronSessionDelegate = () => info;
   }
 
   async complete(input: { system: string; prompt: string; maxTokens?: number }): Promise<string> {
@@ -119,6 +134,7 @@ interface MockTreeEntry {
 }
 
 export class MockRuntimeSession implements RuntimeSessionHandle {
+  cronSessionDelegate?: () => CronSessionDelegateInfo | undefined;
   private listeners = new Set<(event: RuntimeEvent) => void>();
   private treeEntries: MockTreeEntry[] = [];
   private leafId?: string;

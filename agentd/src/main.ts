@@ -6,6 +6,7 @@ import { PROTOCOL_VERSION } from "./protocol.js";
 import { logAgentd } from "./local-log.js";
 import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
+import { CRON_SESSION_RESERVATION_ENV } from "./domain/cron-session-delegate.js";
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
@@ -61,7 +62,14 @@ services.onRuntimeReleaseReplied((committed) => {
   void shutdown(committed ? 0 : 1, { forceExitAfterMs: PARENT_EXIT_FORCE_SHUTDOWN_MS });
 });
 
+// A child the Host started for a sleeping Pickle may carry the session's cron lease (host/cron-session-delegates.ts). The cron extension
+// adopts it while `load()` resumes the session's runtime and removes it; whatever is left must not reach a process this child starts.
+const cronReservationHandedOver = process.env[CRON_SESSION_RESERVATION_ENV] !== undefined;
 await services.supervisor.load();
+if (cronReservationHandedOver) {
+  logAgentd("cron session reservation handed over", { adopted: process.env[CRON_SESSION_RESERVATION_ENV] === undefined ? 1 : 0 });
+  delete process.env[CRON_SESSION_RESERVATION_ENV];
+}
 await applyStoredCoreSettings(services.coreSettings, services.coreSettingsTargets);
 primeSessionIdFactoryForResume(services);
 const boundPort = await services.server.start();

@@ -9,6 +9,7 @@ import { hasQuiescentReleasedAsyncOwner } from "../domain/session-supervisor-pro
 import { retainAsyncControlRecords, retainedAsyncControlJournalLength } from "../domain/async-control-retention.js";
 import { logAgentd } from "../local-log.js";
 import { SessionInputUnavailableError } from "../domain/session-input-errors.js";
+import type { CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import { workingDirectoryMissingError, type RestoreRecreation } from "./working-directory-recovery.js";
 
 type StopCommand = Omit<Extract<AsyncTaskCommand, { type: "prepareSessionArchive" }>, "type" | "archiveIntentId" | "requireQuiescence"> & { type: "stopAsyncTasks" };
@@ -187,6 +188,11 @@ export class AsyncControlCoordinator {
    * any more (`assertReleaseNotCommitted`) and the caller tears the runtime down, then exits. Unlike `beginReleaseCommit` it needs
    * no archive and no stored approval: the Pickle stays visible and idle, and the next start recovers it like any restart.
    */
+  /** Sent with the idle release request, read while the runtime still runs: the Host holds the session's cron lease with it (host/cron-session-delegates.ts). */
+  idleReleaseCronDelegate(sessionId: string): CronSessionDelegateInfo | undefined {
+    return this.deps.handle(sessionId)?.cronSessionDelegate?.();
+  }
+
   beginIdleRelease(sessionId: string): RuntimeSessionHandle | undefined {
     const blocker = this.idleReleaseBlocker(sessionId);
     if (blocker !== undefined) throw new ControlFailure("rejected", `Idle release refused: ${blocker}`);

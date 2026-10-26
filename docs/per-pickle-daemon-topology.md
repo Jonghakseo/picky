@@ -238,6 +238,34 @@ That startup send arrives before the daemon has reopened the admission its resta
 `AsyncTaskModelFence` holds an extension's `sendUserMessage` while admission is closed until `SessionSupervisor.load()` has decided
 that session's idle reopen (`AsyncControlCoordinator.holdAdmissionDecision`), then lets it through to the fence.
 
+**Cron deliveries wake their child** (`agentd/src/host/cron-session-delegates.ts`). The cron extension
+(`@ryan_nookpi/pi-extension-cron`) delivers a `--scope session` job to the Pi process that owns the session's lease, through a local
+socket (`queued`). A sleeping child owns nothing, so before this the cron daemon resumed the session with its own `pi --mode rpc`
+process (`settled`): the turn ran outside Picky, landed only in the Pi session file, and never showed in the conversation or notified
+anyone. Now the Host holds the lease while the child sleeps, with the extension's own delegate module, so the session's turns still
+run in its child:
+
+1. Right before a child asks to release itself, it asks the extension on its runtime's event bus where that module is
+   (`cron.session-delegate.query`, answered only while the extension's bridge owns the session) and sends the answer with
+   `pickleIdleReleaseRequested` (`cronSessionDelegate`). The Host keeps it, also in `cron-session-delegates.json`.
+2. After any exit of the session's child (not during the Host's shutdown, and not for an archived or deleted Pickle), the Host loads
+   the module and claims the lease. The claim replaces only a provably dead owner, so it never takes a lease from a running Pi.
+3. A delivery to the Host is answered `deferred` by the module: nothing was accepted, and the daemon tries again on its next tick
+   (30 s). The Host wakes the child as `warmSession` does.
+4. Right before any child of the session is spawned (`HostSupervisor.spawnPickleDaemon`, resume only), the Host turns the lease into
+   a reservation and puts it in the child's `PI_CRON_SESSION_RESERVATION`. The daemon defers on a reservation, so no RPC process
+   opens the session file the child is about to open. The extension in the child adopts the reservation while `load()` resumes the
+   runtime, exactly as a cron RPC process adopts one, and the daemon's retry reaches the child's own bridge. The turn then runs as a
+   delivery to an awake Pickle does: an extension follow-up, recorded and notified like any other turn.
+5. A reservation the child did not adopt (it runs without the extension, or its runtime failed to start) is removed when the child
+   exits, or 60 s after it was handed over, and the Host claims again while the Pickle sleeps. The child deletes whatever is left of
+   the variable after `load()`, so no process it starts inherits it.
+6. The Host quitting stops every lease it holds. A Host that dies leaves leases of a dead process, which the daemon removes.
+   Either way the daemon falls back to its RPC resume, as before.
+
+A cron delivery to a sleeping Pickle therefore arrives up to one daemon tick later than one to an awake Pickle. Without the extension,
+or with an extension older than the delegate, the child sends nothing, and nothing changes.
+
 **Why no release evidence.** An archive release leaves evidence so the next start knows the runtime was released on purpose. An idle
 release leaves none. Without it the restart recovery runs on every wake, but it finishes inside `load()` before the child serves, so
 clients never see the `blocked` placeholder it writes (build 2418: the woken sessions read `completed` with admission open). The costs
@@ -258,6 +286,13 @@ that remained were fixed instead: `reconcileAsyncControl` adds one entry to `asy
 - A `warmSession` for an archived Pickle starts a child that nothing asks for, and an archived Pickle's child is never idle-released, so
   it stays until the app quits. Neither the app nor the gateway sends those hints. Any other runtime command for an archived Pickle (a
   restore that fails, for example) still starts such a child; this is not fixed.
+- Between a child's exit and the Host's claim (the time to load the delegate module) a cron tick finds no owner and resumes the
+  session over RPC, as before. A claim that finds such a run waits for it and tries again every 30 s, 20 times.
+- The Host learns where a session's delegate is only from its child's idle release request. A Pickle that has not slept since the cron
+  package gained the delegate is resumed over RPC until its child first sleeps.
+- A Pickle whose last turn failed does not keep the runtime its woken child resumes, so the extension in that child drains its lease
+  at once. The delivery waits until that child sleeps again (the view threshold, 3 minutes); its idle request then carries no
+  delegate, the Host stops holding the lease, and the daemon resumes the session over RPC, as before.
 
 ## 3. Session projection ownership
 
@@ -317,4 +352,4 @@ The phone creates, archives, and restores Pickles through this endpoint as the C
 | Mode/env validation, single-use session id | `agentd/src/bootstrap.ts` |
 | Projection bootstrap on the daemon | `agentd/src/application/session-projection-v2-broadcaster.ts` |
 | Completion forwarding | `agentd/src/application/pickle-completion-coordinator.ts` |
-| Idle children sleep and wake | `agentd/src/application/child-idle-release.ts`, `child-idle-eligibility.ts`, `agentd/src/host/child-lifecycle.ts` (`decideIdleRelease`), `agentd/src/host/scheduled-message-wake.ts`, `agentd/src/host/completion-links.ts`, `Picky/Sessions/PickySessionWarmHintController.swift` |
+| Idle children sleep and wake | `agentd/src/application/child-idle-release.ts`, `child-idle-eligibility.ts`, `agentd/src/host/child-lifecycle.ts` (`decideIdleRelease`), `agentd/src/host/scheduled-message-wake.ts`, `agentd/src/host/cron-session-delegates.ts`, `agentd/src/host/completion-links.ts`, `Picky/Sessions/PickySessionWarmHintController.swift` |

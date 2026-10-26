@@ -75,6 +75,8 @@ export interface AgentdConfig {
   mockPiSessionFiles?: boolean;
   /** Mock runtime only (`PICKY_AGENTD_MOCK_RESUME=1`): a Pickle's runtime can resume a saved session, refusing a missing folder the way Pi does. */
   mockResume?: boolean;
+  /** Mock runtime only (`PICKY_AGENTD_MOCK_CRON_DELEGATE_MODULE`): the module every Pickle's runtime reports as its cron session delegate. */
+  mockCronDelegateModule?: string;
   asyncTaskRollout?: "on" | "drain";
   /** Auto-delete archived Pickles past the retention window on load. Off only when the app sends "0". */
   purgeStaleArchivedSessions?: boolean;
@@ -164,6 +166,7 @@ export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
     mockCompleteTurns: env.PICKY_AGENTD_MOCK_COMPLETE_TURNS === "1",
     mockPiSessionFiles: env.PICKY_AGENTD_MOCK_PI_SESSION_FILES === "1",
     mockResume: env.PICKY_AGENTD_MOCK_RESUME === "1",
+    ...mockCronDelegateModule(env),
     asyncTaskRollout: parseAsyncTaskRollout(env.PICKY_ASYNC_TASK_ROLLOUT),
     purgeStaleArchivedSessions: env.PICKY_ARCHIVED_PICKLE_AUTO_DELETE !== "0",
     sessionId,
@@ -454,6 +457,11 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
  * Child only: the idle clock of the one Pickle this process owns. The server is read lazily, it is built after the supervisor. The clock
  * itself is only created here; `main.ts` starts it once the daemon serves, so no test that composes a daemon runs a timer.
  */
+function mockCronDelegateModule(env: NodeJS.ProcessEnv): { mockCronDelegateModule?: string } {
+  const modulePath = env.PICKY_AGENTD_MOCK_CRON_DELEGATE_MODULE?.trim();
+  return modulePath ? { mockCronDelegateModule: modulePath } : {};
+}
+
 function createChildIdleRelease(config: AgentdConfig, supervisor: SessionSupervisor, server: () => AgentdServer): ChildIdleRelease | undefined {
   const sessionId = config.mode === "child" ? config.sessionId : undefined;
   if (!sessionId) return undefined;
@@ -470,7 +478,11 @@ function createChildIdleRelease(config: AgentdConfig, supervisor: SessionSupervi
       reloadInFlight: () => server().reloadInFlight(),
       piSessionFileExists: () => piSessionFileExists(supervisor.get(sessionId)),
     }),
-    requestRelease: (request) => server().requestPickleIdleRelease(request),
+    // Read while the runtime still runs: the Host holds the session's cron lease with it once this child is gone.
+    requestRelease: (request) => {
+      const cronSessionDelegate = supervisor.asyncControls.idleReleaseCronDelegate(sessionId);
+      return server().requestPickleIdleRelease({ ...request, ...(cronSessionDelegate ? { cronSessionDelegate } : {}) });
+    },
     commitRelease: () => supervisor.commitIdleRuntimeRelease(sessionId),
   });
   return idle;
@@ -587,7 +599,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides):
   if (config.useMockRuntime) {
     const tracked = config.mockAsyncTracking === true;
     return {
-      runtime: new MockRuntime({ trackAsyncWork: tracked, completeTurns: config.mockCompleteTurns === true, resumeSessions: config.mockResume === true, ...(config.mockPiSessionFiles ? { piSessionFileDir: join(config.appSupportDir, "mock-pi-sessions") } : {}) }),
+      runtime: new MockRuntime({ trackAsyncWork: tracked, completeTurns: config.mockCompleteTurns === true, resumeSessions: config.mockResume === true, ...(config.mockPiSessionFiles ? { piSessionFileDir: join(config.appSupportDir, "mock-pi-sessions") } : {}), ...(config.mockCronDelegateModule ? { cronSessionDelegate: { modulePath: config.mockCronDelegateModule, agentDir: join(config.appSupportDir, "mock-cron-agent") } } : {}) }),
       hostedAsync: tracked,
     };
   }

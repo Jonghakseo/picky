@@ -47,6 +47,8 @@ export function isExistingFolder(cwd: string): boolean {
 export interface StoredSessionFile {
   /** The working folder the file names, if it names one. */
   cwd?: string;
+  /** Present and true when the session is archived. */
+  archived?: true;
 }
 
 /**
@@ -60,7 +62,8 @@ export async function readStoredSessionFile(appSupportDir: string, sessionId: st
     const parsed: unknown = JSON.parse(await readFile(path.join(appSupportDir, "sessions", sessionId, `${sessionId}.json`), "utf8"));
     if (typeof parsed !== "object" || parsed === null || (parsed as { id?: unknown }).id !== sessionId) return undefined;
     const cwd = (parsed as { cwd?: unknown }).cwd;
-    return typeof cwd === "string" && cwd.trim() !== "" ? { cwd } : {};
+    const archived = (parsed as { archived?: unknown }).archived === true ? { archived: true as const } : {};
+    return typeof cwd === "string" && cwd.trim() !== "" ? { cwd, ...archived } : archived;
   } catch {
     return undefined;
   }

@@ -227,7 +227,7 @@ function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickle
     case "pickleCompletionRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, completionId: event.completionId, promptChars: event.prompt.length, cwd: event.cwd };
     case "pickleIdleReleaseRequested":
-      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, quietMs: event.quietMs, viewedOnly: event.viewedOnly ? 1 : 0 };
+      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, quietMs: event.quietMs, viewedOnly: event.viewedOnly ? 1 : 0, cronDelegate: event.cronSessionDelegate ? 1 : 0 };
   }
 }
 

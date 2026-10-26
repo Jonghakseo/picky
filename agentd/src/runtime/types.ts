@@ -1,4 +1,5 @@
 import type { AsyncCompletionDelivery } from "../domain/async-task-contract.js";
+import type { CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import type { RuntimeAsyncTaskControl, RuntimeAsyncTaskEvent, RuntimeAsyncTaskOwner } from "./async-task-types.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { PickyAutocompleteItem } from "../protocol.js";
@@ -281,6 +282,11 @@ export interface RuntimeSessionHandle {
    * their own external delivery until the host releases this barrier.
    */
   setExternalDeliveryPaused?(paused: boolean): void;
+  /**
+   * Where the cron extension's session delegate lives, while that extension owns this session's cron bridge. A sleeping Pickle's
+   * Host holds the session with it (domain/cron-session-delegate.ts). Undefined without the extension, or after dispose.
+   */
+  cronSessionDelegate?(): CronSessionDelegateInfo | undefined;
   /** Reload credentials changed by another local Pi/Picky process without replacing the session. */
   reloadAuthentication?(): Promise<void>;
   /** Mirrors Pi TUI `/compact`: aborts an active turn first, then compacts the session. */

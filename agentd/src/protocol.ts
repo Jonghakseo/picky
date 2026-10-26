@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AgentCycleSchema, AsyncWorkSummarySchema, AsyncTaskSchema, CompletionTicketSchema, AsyncTaskDetailSchema, AsyncControlStateSchema, AsyncTaskCommandSchema, AsyncTaskCommandResultSchema, ReleaseApprovalSchema } from "./domain/async-task-contract.js";
 import { ANNOTATION_STEP_PATTERN, ANNOTATION_TEXT_MAX_LENGTH } from "./domain/annotation-validation.js";
 import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
+import { CronSessionDelegateInfoSchema } from "./domain/cron-session-delegate.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
@@ -1204,6 +1205,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     sessionId: z.string().min(1),
     quietMs: z.number().int().nonnegative(),
     viewedOnly: z.boolean(),
+    // The cron extension's delegate for this Pickle's Pi session (domain/cron-session-delegate.ts); absent without that extension.
+    cronSessionDelegate: CronSessionDelegateInfoSchema.optional(),
   }),
   // From the Host to each desktop client: show the macOS banner for a completion whose macOS channel is on. Only the app knows whether
   // the Pickle's card is open (then no banner), so the Host sends the notice and the app decides.

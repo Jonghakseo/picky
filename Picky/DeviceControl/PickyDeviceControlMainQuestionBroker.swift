@@ -22,10 +22,8 @@ protocol PickyDeviceControlMainQuestionAsking: AnyObject {
 
 @MainActor
 final class PickyDeviceControlMainQuestionBroker: PickyDeviceControlMainQuestionAsking {
-#if compiler(>=6.2)
     /// See `PickyCoreSettingsMirror.deinit`.
     nonisolated deinit {}
-#endif
 
     /// Starts the id of every command the broker sends. The router keeps the `error` events of such commands to itself:
     /// left to travel on, a refused question would reach `CompanionManager`, which reads it as a failed main turn.

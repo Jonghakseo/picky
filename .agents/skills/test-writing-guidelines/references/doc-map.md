@@ -75,7 +75,7 @@ xcodebuild -project Picky.xcodeproj -scheme Picky \
   -parallel-testing-enabled NO test
 ```
 
-전체 suite를 병렬 실행하면 shared Speech/Audio/launcher framework 초기화가 충돌할 수 있으므로 serial 지침을 유지한다. Xcode는 16.3(`/Applications/Xcode.app`)을 쓰고, 같은 DerivedData를 쓰는 다른 `xcodebuild`가 있으면 기다린다. 자세한 규칙은 `AGENTS.md`의 Build, test, package 절이 정본이다.
+전체 suite를 병렬 실행하면 shared Speech/Audio/launcher framework 초기화가 충돌할 수 있으므로 serial 지침을 유지한다. Xcode는 27.1(`/Applications/Xcode.app`)을 쓰고, 같은 DerivedData를 쓰는 다른 `xcodebuild`가 있으면 기다린다. 자세한 규칙은 `AGENTS.md`의 Build, test, package 절이 정본이다.
 
 ### agentd 단일 파일
 

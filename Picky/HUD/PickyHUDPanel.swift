@@ -46,7 +46,7 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
     private var hasMinimizedPointerCapture = false
     private var hasExpandedPointerCapture = false
 
-    deinit {
+    isolated deinit {
         if let dockPointerLocalMonitor { NSEvent.removeMonitor(dockPointerLocalMonitor) }
     }
 

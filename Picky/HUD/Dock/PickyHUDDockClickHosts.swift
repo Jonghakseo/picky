@@ -551,7 +551,7 @@ final class PickyHUDCardResizeHandleNSView: PickyCursorOwningView {
 
     override var isFlipped: Bool { false }
 
-    deinit {
+    isolated deinit {
         cancelInteraction(notifyingCallbacks: false)
     }
 
@@ -669,7 +669,7 @@ final class PickyHUDDockAnchorHandleNSView: PickyCursorOwningView {
         fatalError("init(coder:) is not supported")
     }
 
-    deinit {
+    isolated deinit {
         cancelInteraction(notifyingCallbacks: false)
     }
 

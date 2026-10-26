@@ -25,7 +25,7 @@ class DesktopTestRunnerTests(unittest.TestCase):
         toolchain = self.directory / "Xcode/Contents/Developer"
         swift = toolchain / "Toolchains/XcodeDefault.xctoolchain/usr/bin/swift"
         swift.parent.mkdir(parents=True)
-        swift.write_text("#!/bin/sh\necho 'Apple Swift version 6.1'\n")
+        swift.write_text("#!/bin/sh\necho 'Apple Swift version 6.4'\n")
         swift.chmod(0o755)
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
                         PICKY_DEVELOPER_DIR=str(toolchain),

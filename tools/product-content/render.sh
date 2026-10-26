@@ -20,7 +20,7 @@ PRODUCTS="$DD/Build/Products/Debug"
 APP="$PRODUCTS/Picky.app"
 BINARY="$APP/Contents/MacOS/Picky.debug.dylib"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-[[ "$(xcodebuild -version)" == Xcode\ 16.3$'\n'* ]] || { echo "Xcode 16.3 required" >&2; exit 1; }
+[[ "$(xcodebuild -version)" == Xcode\ 27.1$'\n'* ]] || { echo "Xcode 27.1 required" >&2; exit 1; }
 
 # Fixed inputs that earlier steps produce. Fail before any rendering if one is missing.
 for lang in ko en; do

@@ -151,7 +151,7 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 ## 빠른 명령
 
 ```bash
-# Swift 단일 suite (Xcode 16.3, 공유 AgentDD)
+# Swift 단일 suite (Xcode 27.1, 공유 AgentDD)
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 xcodebuild -project Picky.xcodeproj -scheme Picky \
   -destination "platform=macOS,arch=$(uname -m)" \
@@ -178,7 +178,7 @@ pnpm --dir agentd run test:ci
 pnpm --dir agentd run test:serial
 ```
 
-Swift 명령은 `AGENTS.md`의 Xcode 16.3·공유 DerivedData 규칙을 따른다. 같은 경로를 쓰는 다른 `xcodebuild`가 돌고 있으면 기다리고, 종료 상태 보존 패턴도 `AGENTS.md`를 따른다. 명령은 대상 파일과 현재 package scripts를 확인한 뒤 사용한다. 문서보다 실제 scripts가 달라졌다면 `rule gap`으로 보고한다.
+Swift 명령은 `AGENTS.md`의 Xcode 27.1·공유 DerivedData 규칙을 따른다. 같은 경로를 쓰는 다른 `xcodebuild`가 돌고 있으면 기다리고, 종료 상태 보존 패턴도 `AGENTS.md`를 따른다. 명령은 대상 파일과 현재 package scripts를 확인한 뒤 사용한다. 문서보다 실제 scripts가 달라졌다면 `rule gap`으로 보고한다.
 
 ## 완료 보고
 

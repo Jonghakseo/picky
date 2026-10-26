@@ -1,14 +1,14 @@
-# Open issue: Xcode 26.3 miscompiles implicit isolated deinit
+# Xcode 26.3 miscompiled implicit isolated deinit (resolved by moving to Xcode 27.1)
 
-Status: open. The build toolchain stays on **Xcode 16.3 (16E140)**. Xcode 26.3
-(17C529, swiftlang-6.2.4.1.4) cannot build or run Picky reliably. Two distinct
-failures were traced to the same language change; one is fixed in source, the
-other is unresolved and blocks the upgrade.
+Status: resolved on 2026-10-26. The build toolchain is **Xcode 27.1 (27A9275,
+Swift 6.4)**. Releases, the pre-push hook, and the GitHub UI gate pin it through
+`scripts/lib/pinned-toolchain.sh`. Xcode 26.x (Swift 6.2 and 6.3) is still
+refused: the two failures below were traced to Swift 6.2's implicit isolated
+deinit and were never fixed on that line. Xcode 16.x is refused too, because the
+sources now use explicit `isolated deinit` and unguarded `nonisolated deinit`.
 
-Do not switch `xcode-select` to 26.3 until the remaining item is closed. The
-only remaining GitHub Actions job (`isolated-ui-tests.yml`, `macos-15`) pins
-Xcode 16.3 (16E140), and local builds and the pre-push hook pin 16.x through
-`scripts/lib/pinned-toolchain.sh`, which is why this never turned a gate red.
+The rest of this file is the 26.3 investigation, kept so the same hypotheses are
+not retried. See "Resolution on Xcode 27.1" at the end for what changed.
 
 ## Why this happens
 
@@ -76,22 +76,13 @@ release inline removed these aborts. Applied to
 `PickySessionDockLayoutController`, `PickySessionSlashCommandController`, and
 `PickySessionComposerDraftController`.
 
-### Why the fix is version-guarded
+### The guards are gone
 
-`nonisolated deinit` is Swift 6.2 syntax. On Xcode 16.3 it fails with
-`'isolated' deinit requires frontend flag -enable-experimental-feature
-IsolatedDeinit`. Every occurrence is therefore wrapped:
+`nonisolated deinit` is Swift 6.2 syntax, so while Xcode 16.3 was the toolchain
+every occurrence sat inside `#if compiler(>=6.2)`. The move to 27.1 removed the
+guards and kept the annotations: the opt-out still avoids the back-deployed hop.
 
-```swift
-#if compiler(>=6.2)
-    nonisolated deinit {}
-#endif
-```
-
-Unguarded, these annotations break the current build toolchain and CI. Remove
-the guards and the annotations together once 26.3 (or later) is adopted.
-
-## Remaining blocker — `PickyGitRepositoryStatus` refresh path
+## Former blocker: `PickyGitRepositoryStatus` refresh path
 
 `PickyGitRepositoryStatusTests.refreshCacheReusesFreshValueUntilTTLExpires()`
 kills the XCTest host on 26.3 and passes on 16.3. It is flaky: a full run needed
@@ -136,74 +127,41 @@ Recording these so they are not retried:
 `-Xllvm -sil-inline-caller-benefit-reduction-factor=0` does avoid Failure 1, but
 it retunes the inliner globally and was rejected.
 
-### Suggested next step
+## Resolution on Xcode 27.1
 
-Treat it as a redesign rather than another workaround. The suspect construct is
-`PickyGitRepositoryStatusRefreshCache` storing `CheckedContinuation`s in a
-dictionary and resuming them from a detached `Task`. Replacing that with an
-`actor` or an `AsyncStream`-based coalescer would remove the pattern entirely.
-Characterization tests for the current stale-while-revalidate and
-generation-invalidation semantics must come first — see
-`docs/refactoring-principles.md`.
+Measured on 2026-10-26 with Xcode 27.1 (27A9275), macOS 27, deployment target 14.2:
 
-## How to verify a fix
+- `PickyGitRepositoryStatusTests` and `PickyGitRepositoryStatusHostTests` (17
+  tests) ran 300 times in a row (`-test-iterations 300`) without a single
+  `Restarting after unexpected exit`. On 26.3 a full suite needed 10 to 12 host
+  restarts. The refresh cache was not redesigned: the crash came from the 6.2
+  compiler, and 6.4 runs the same code cleanly.
+- The full `PickyTests` suite passes on 27.1 (3,786 Swift Testing tests in 345
+  suites plus the XCTest suites) with no host restart and no Main Thread Checker
+  report, and a Release build compiles without the `EarlyPerfInliner` crash.
 
-```bash
-# Must stay green on the current toolchain (shared agent DerivedData, see AGENTS.md)
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project Picky.xcodeproj -scheme Picky \
-  -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
-  -parallel-testing-enabled NO test
+Swift 6.4 needed source changes of its own:
 
-# Must stop restarting the host on 26.3 (throwaway DerivedData, never the shared one)
-DD263="$(mktemp -d /private/tmp/Picky263DD.XXXXXX)"
-DEVELOPER_DIR=/Applications/Xcode-26.3.0.app/Contents/Developer \
-  xcodebuild -project Picky.xcodeproj -scheme Picky \
-  -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath "$DD263" -parallel-testing-enabled NO \
-  test -only-testing:PickyTests/PickyGitRepositoryStatusTests
-```
+- AppKit now declares `NSView`/`NSWindow` deinit main-actor isolated, so the
+  three subclasses with a custom deinit (`PickyHUDPanel` and two click hosts in
+  `PickyHUDDockClickHosts.swift`) mark it `isolated deinit`. Without it the
+  build fails with "nonisolated deinitializer has different actor isolation".
+- `await iterator.next()` on a main-actor stored iterator is an error
+  (`#ActorIsolatedMutatingAsync`). The fake websockets in the tests read their
+  frames through `FakeWebSocketInbox`, which keeps the iterator off the actor.
+- `withPickyTestTimeout` lost the caller's isolation: a body written on the main
+  actor ran on a cooperative thread, and AppKit layout in
+  `PickyHUDDockInputSynchronizationTests` hung the whole suite. The helper now
+  takes `isolation: isolated (any Actor)? = #isolation` and runs the body on it.
+- SwiftUI on the macOS 27 SDK no longer backs `.textSelection(.enabled)` with an
+  `NSTextField`, and it keeps the views of rows a filter removed (hidden). The Hub
+  tests read selectable text through `pickySelectableTexts(in:)`, which copies it
+  the way the user would (select all, then the Services pasteboard protocol, on
+  a private pasteboard) and skips hidden views.
+- Xcode 27 installs without the Metal toolchain. Run
+  `xcodebuild -downloadComponent MetalToolchain` once per machine; the UI gate
+  does it on its fresh VM.
 
-Record the 26.3 command's exit status before cleanup. Unregister the throwaway
-directory before deleting it (see `AGENTS.md`, "Build, test, package"):
-
-```bash
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
-  -u -R "$DD263"
-```
-
-Never remove the persistent shared agent cache as part of throwaway cleanup.
-
-Grep the log for `Restarting after unexpected exit`; `xcodebuild` reports
-`** TEST FAILED **` without a per-test failure when the host dies.
-
-Always build into a toolchain-specific `-derivedDataPath`. Reusing one across
-Xcode versions fails at link time with missing `___swift_coroFrameAllocStub`.
-
-`scripts/pre-push-checks.sh` builds into `PICKY_DERIVED_DATA_PATH` or, by
-default, the shared agent cache `~/Library/Caches/Picky/AgentDD`. If anything
-ever built this project with 26.3 into that path, the first pinned run hits
-that link error. A plain `xcodebuild ... clean` without `-derivedDataPath` only
-cleans Xcode's default DerivedData and leaves that cache untouched. Pass the
-same path after confirming no `xcodebuild` is using it:
-
-```bash
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project Picky.xcodeproj -scheme Picky -configuration Debug \
-  -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath "${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}" clean
-```
-
-If module-cache errors persist, use the manual cache-recovery rules in
-`AGENTS.md` (verify no owner, unregister before removal, then rebuild fresh).
-Do not copy an old DerivedData tree into the path; module caches hold absolute paths.
-
-## Toolchain pin
-
-`scripts/pre-push-checks.sh` exports `DEVELOPER_DIR` itself rather than
-inheriting `xcode-select`, prints the resolved Swift version as its first line,
-and refuses to run on Swift 6.2 or newer. Override the path with
-`PICKY_DEVELOPER_DIR` when Xcode lives somewhere else. The version check exists
-because `/Applications/Xcode.app` can be upgraded in place, which would silently
-reintroduce every failure above.
+After switching toolchains, clean the shared `~/Library/Caches/Picky/AgentDD`
+with the new Xcode before building into it. Products from another Xcode fail
+to link.

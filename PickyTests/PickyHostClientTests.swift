@@ -13,18 +13,10 @@ import Testing
 
 private final class FakeHostSocket: PickyWebSocketTask, @unchecked Sendable {
     private let lock = NSLock()
-    private let incoming: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>
-    private let continuation: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Continuation
-    private var iterator: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Iterator
+    private let inbox = FakeWebSocketInbox()
+    private var continuation: AsyncStream<FakeWebSocketInbox.Frame>.Continuation { inbox.continuation }
     private var _sent: [String] = []
     private var _cancelled = false
-
-    init() {
-        var continuation: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Continuation!
-        incoming = AsyncStream { continuation = $0 }
-        self.continuation = continuation
-        iterator = incoming.makeAsyncIterator()
-    }
 
     var sent: [String] { lock.withLock { _sent } }
     var cancelled: Bool { lock.withLock { _cancelled } }
@@ -42,8 +34,7 @@ private final class FakeHostSocket: PickyWebSocketTask, @unchecked Sendable {
         if case .string(let text) = message { lock.withLock { _sent.append(text) } }
     }
     func receive() async throws -> URLSessionWebSocketTask.Message {
-        guard let result = await iterator.next() else { throw CancellationError() }
-        return try result.get()
+        try await inbox.receive()
     }
     func cancel(with closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
         lock.withLock { _cancelled = true }

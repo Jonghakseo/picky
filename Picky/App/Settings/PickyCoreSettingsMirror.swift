@@ -115,12 +115,10 @@ enum PickyCoreSettingsMapping {
 
 @MainActor
 final class PickyCoreSettingsMirror {
-#if compiler(>=6.2)
     /// See `PickySessionDockLayoutController.deinit` for why every `@MainActor`
     /// class an XCTest suite releases inline opts out of the synthesized
     /// isolated deinit (swiftlang/swift#87316, #88036).
     nonisolated deinit {}
-#endif
 
     /// Sends an edit and waits for the daemon: nil once it acknowledged the
     /// command, or its rejection. Throws when the command was not delivered.

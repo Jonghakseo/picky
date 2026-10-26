@@ -115,9 +115,9 @@ set +a
 : "${PICKY_RELEASE_SLACK_CHANNEL_ID:=}"
 
 export DEVELOPER_DIR="${XCODE_DEVELOPER_DIR}"
-xcode_version="$(xcodebuild -version)"
-[[ "${xcode_version}" == $'Xcode 16.3\nBuild version 16E140' ]] \
-  || die "expected Xcode 16.3 (16E140) at ${DEVELOPER_DIR}, got: ${xcode_version}"
+# shellcheck source=scripts/lib/pinned-toolchain.sh
+. "${POLICY_ROOT}/scripts/lib/pinned-toolchain.sh"
+picky_require_exact_pinned_xcode "release-local" || die "install Xcode ${PICKY_PINNED_XCODE_VERSION} or set PICKY_RELEASE_DEVELOPER_DIR"
 security find-identity -v -p codesigning | grep -qF "${PICKY_CODE_SIGN_IDENTITY}" \
   || die "signing identity not in keychain: ${PICKY_CODE_SIGN_IDENTITY}"
 

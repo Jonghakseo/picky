@@ -17,8 +17,8 @@ if [ "$TARGET" = "async-tasks" ]; then
     exit 75
   fi
   export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-  if [[ "$(xcodebuild -version | head -n 1)" != "Xcode 16.3" ]]; then
-    echo "The async-task gallery requires Xcode 16.3." >&2
+  if [[ "$(xcodebuild -version | head -n 1)" != "Xcode 27.1" ]]; then
+    echo "The async-task gallery requires Xcode 27.1." >&2
     exit 1
   fi
   OUTPUT="$ROOT/build/render-gallery/async-tasks"
@@ -469,8 +469,8 @@ if pgrep -x xcodebuild >/dev/null; then
   exit 75
 fi
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-if [[ "$(xcodebuild -version | head -n 1)" != "Xcode 16.3" ]]; then
-  echo "The dock gallery requires Xcode 16.3." >&2
+if [[ "$(xcodebuild -version | head -n 1)" != "Xcode 27.1" ]]; then
+  echo "The dock gallery requires Xcode 27.1." >&2
   exit 1
 fi
 echo "Rendering the production list dock offscreen to $CHROME_OUTPUT"

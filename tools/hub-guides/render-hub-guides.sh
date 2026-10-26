@@ -12,7 +12,7 @@
 #   GUIDE_ONLY=voice,pickle tools/hub-guides/render-hub-guides.sh
 #   tools/hub-guides/render-hub-guides.sh --validate-catalog   # compile and check only
 #
-# Needs Xcode 16.3, ffmpeg, and a current Debug build in ~/Library/Caches/Picky/AgentDD
+# Needs Xcode 27.1, ffmpeg, and a current Debug build in ~/Library/Caches/Picky/AgentDD
 # (or PICKY_DERIVED_DATA_PATH). See tools/hub-guides/README.md.
 set -euo pipefail
 TOOL="$(cd "$(dirname "$0")" && pwd)"
@@ -27,7 +27,7 @@ APP="$PRODUCTS/Picky.app"
 BINARY="$APP/Contents/MacOS/Picky.debug.dylib"
 WORK="$ROOT/build/hub-guides"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-[[ "$(xcodebuild -version)" == Xcode\ 16.3$'\n'* ]] || { echo "Xcode 16.3 required" >&2; exit 1; }
+[[ "$(xcodebuild -version)" == Xcode\ 27.1$'\n'* ]] || { echo "Xcode 27.1 required" >&2; exit 1; }
 # The shared DerivedData may be rewritten by a running build. A private copy
 # (PICKY_DERIVED_DATA_PATH) is safe to read while other builds run.
 if [ -z "${PICKY_DERIVED_DATA_PATH:-}" ] && pgrep -x xcodebuild >/dev/null; then

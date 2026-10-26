@@ -147,20 +147,13 @@ private final class FakeQuickTunnel: PickyQuickTunnelControlling {
 /// have sent enqueued by the test.
 private final class FakeHubSocket: PickyWebSocketTask, @unchecked Sendable {
     private let lock = NSLock()
-    private let continuation: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Continuation
-    private var iterator: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Iterator
+    private let inbox = FakeWebSocketInbox()
+    private var continuation: AsyncStream<FakeWebSocketInbox.Frame>.Continuation { inbox.continuation }
     private var _sent: [String] = []
     private var _didCancel = false
 
     var sentTexts: [String] { lock.withLock { _sent } }
     var didCancel: Bool { lock.withLock { _didCancel } }
-
-    init() {
-        var continuation: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Continuation!
-        let stream = AsyncStream<Result<URLSessionWebSocketTask.Message, Error>> { continuation = $0 }
-        self.continuation = continuation
-        self.iterator = stream.makeAsyncIterator()
-    }
 
     struct Dropped: Error {}
 
@@ -180,8 +173,7 @@ private final class FakeHubSocket: PickyWebSocketTask, @unchecked Sendable {
     }
 
     func receive() async throws -> URLSessionWebSocketTask.Message {
-        guard let result = await iterator.next() else { throw CancellationError() }
-        return try result.get()
+        try await inbox.receive()
     }
 
     func cancel(with closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {

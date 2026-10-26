@@ -9,13 +9,13 @@ Picky의 대부분의 Swift 테스트는 오프스크린 렌더 또는 임시 �
 | 일반 테스트와 오프스크린 계약 | 로컬 또는 일반 CI | 저장, 라우팅, 렌더 출력, 접근성 값 |
 | WindowServer UI-effect 게이트 | GitHub-hosted `macos-15` VM | 실제 활성화, key-window 순서, Finder에서 Hub로의 포커스 지연 |
 
-`.github/workflows/isolated-ui-tests.yml`만 UI-effect 모드를 호출한다. 이 워크플로는 고정된 GitHub-hosted `macos-15`와 `/Applications/Xcode_16.3.app/Contents/Developer`를 사용한다. self-hosted runner나 저장소 변수를 대체 경로로 쓰지 않는다. GitHub-hosted runner는 각 job에 새 VM을 제공하며, 해당 이미지의 Xcode 목록에 Xcode 16.3 경로가 명시되어 있다.
+`.github/workflows/isolated-ui-tests.yml`만 UI-effect 모드를 호출한다. 이 워크플로는 고정된 GitHub-hosted `xcode-27` 이미지와 `/Applications/Xcode_27.1.app/Contents/Developer`를 사용한다. self-hosted runner나 저장소 변수를 대체 경로로 쓰지 않는다. GitHub-hosted runner는 각 job에 새 VM을 제공하며, 해당 이미지의 Xcode 목록에 Xcode 27.1 경로가 명시되어 있다. 이 이미지에는 Metal 도구체인이 없어서 워크플로가 먼저 내려받는다.
 
 - [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 - [macOS 15 runner image, Xcode inventory](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md#xcode)
 - [Apple `NSApplication.ActivationPolicy.prohibited`](https://developer.apple.com/documentation/appkit/nsapplication/activationpolicy-swift.enum/prohibited)
 
-GitHub의 이미지 구성은 변할 수 있다. 따라서 `PICKY_DEVELOPER_DIR`의 Xcode 16.3이 사라지거나 Finder/WindowServer를 사용할 수 없으면, 스크립트가 실행 불가 또는 측정 불가로 실패해야 한다. 없는 데스크톱을 가짜 fixture나 재시도로 통과 처리하지 않는다.
+GitHub의 이미지 구성은 변할 수 있다. 따라서 `PICKY_DEVELOPER_DIR`의 Xcode 27.1이 사라지거나 Finder/WindowServer를 사용할 수 없으면, 스크립트가 실행 불가 또는 측정 불가로 실패해야 한다. 없는 데스크톱을 가짜 fixture나 재시도로 통과 처리하지 않는다.
 
 ## 소스와 정책의 분리
 
@@ -37,7 +37,7 @@ beta·alpha 태그는 이 게이트 없이 배포한다. 레포가 private가 �
 
 UI-effect 모드는 `build-for-testing`으로 한 번만 컴파일하고, 각 UI 계약을 `test-without-building`으로 따로 실행한다. 호출마다 새 테스트 호스트가 뜨므로 "계약마다 새 호스트에서 한 번" 규칙은 그대로다.
 
-격리 VM은 키보드 탐색 계약에 필요한 `AppleKeyboardUIMode=3`을 설정하고 정확한 Xcode 16.3 빌드 번호를 확인한다. 각 UI 계약은 새 호스트에서 한 번만 실행하며, 해당 테스트·suite·1건 실행의 실제 통과 로그를 모두 요구한다. skipped 또는 0건 실행은 실패다. 성능 검사는 7회 전환, 300ms 대조군, 새 JSON·PNG 증거를 유지한다. 렌더 준비 p95는 로컬 기준 100ms와 GitHub-hosted CI 기준 250ms로 분리하고, 포커스 획득 예산은 동일하게 유지한다. 조정 근거와 원시 샘플은 [성능 예산 기록](hub-focus-perf.md)에 남긴다.
+격리 VM은 키보드 탐색 계약에 필요한 `AppleKeyboardUIMode=3`을 설정하고 정확한 Xcode 27.1 빌드 번호(`scripts/lib/pinned-toolchain.sh`)를 확인한다. 각 UI 계약은 새 호스트에서 한 번만 실행하며, 해당 테스트·suite·1건 실행의 실제 통과 로그를 모두 요구한다. skipped 또는 0건 실행은 실패다. 성능 검사는 7회 전환, 300ms 대조군, 새 JSON·PNG 증거를 유지한다. 렌더 준비 p95는 로컬 기준 100ms와 GitHub-hosted CI 기준 250ms로 분리하고, 포커스 획득 예산은 동일하게 유지한다. 조정 근거와 원시 샘플은 [성능 예산 기록](hub-focus-perf.md)에 남긴다.
 
 push와 PR에서는 이 게이트가 자동으로 돌지 않는다(GitHub Actions 사용량을 줄이려고 2026-10에 수동 실행 전용으로 바꿨다). 그래서 WindowServer 회귀는 릴리즈 때 처음 드러날 수 있다. UI 포커스·활성화를 바꾼 변경은 merge 전에 `gh workflow run isolated-ui-tests.yml --ref <branch>`로 직접 돌린다. 릴리즈 배포는 스크립트가 게이트 성공을 확인한 뒤에만 진행한다.
 

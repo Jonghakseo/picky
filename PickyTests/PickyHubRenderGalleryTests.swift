@@ -369,20 +369,15 @@ struct PickyHubRenderGalleryTests {
         host.frame = NSRect(x: 0, y: 0, width: 520, height: 220)
         host.layoutSubtreeIfNeeded()
 
-        func textFields(in view: NSView) -> [NSTextField] {
-            ((view as? NSTextField).map { [$0] } ?? [])
-                + view.subviews.flatMap { textFields(in: $0) }
-        }
-
-        let selectedFields = textFields(in: host).filter(\.isSelectable)
-        let selectedBody = try #require(selectedFields.first { $0.stringValue == "Selectable Hub body" })
+        let selectedTexts = pickySelectableTexts(in: host)
+        let selectedBody = try #require(selectedTexts.first { $0.string == "Selectable Hub body" })
         #expect(!selectedBody.isEditable)
-        #expect(selectedFields.allSatisfy { $0.stringValue != "Nonselectable Hub title" })
-        #expect(selectedFields.allSatisfy { $0.stringValue != "Nonselectable Hub action" })
+        #expect(selectedTexts.allSatisfy { $0.string != "Nonselectable Hub title" })
+        #expect(selectedTexts.allSatisfy { $0.string != "Nonselectable Hub action" })
 
         host.rootView = content.environment(\.pickyHubTextSelectionEnabled, false)
         host.layoutSubtreeIfNeeded()
-        #expect(textFields(in: host).allSatisfy { !$0.isSelectable })
+        #expect(pickySelectableTexts(in: host).isEmpty)
 
         let fixture = try PickyHubRenderGalleryFixture()
         defer { fixture.removeTemporaryState() }
@@ -393,10 +388,10 @@ struct PickyHubRenderGalleryTests {
         )
         conversationHost.frame = NSRect(x: 0, y: 0, width: 1020, height: 720)
         conversationHost.layoutSubtreeIfNeeded()
-        let conversationFields = textFields(in: conversationHost).filter(\.isSelectable)
+        let conversationTexts = pickySelectableTexts(in: conversationHost)
         let subtitle = L10n.t("hub.page.conversation.subtitle", PickyMainAgentNamePolicy.defaultName)
-        #expect(conversationFields.contains { $0.stringValue == subtitle })
-        #expect(conversationFields.allSatisfy { $0.stringValue != "Recent Conversation" })
+        #expect(conversationTexts.contains { $0.string == subtitle })
+        #expect(conversationTexts.allSatisfy { $0.string != "Recent Conversation" })
     }
 
     @Test func statisticsNativeSelectorsUpdateTheActiveFilter() async throws {

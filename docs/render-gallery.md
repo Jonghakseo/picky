@@ -27,7 +27,7 @@ The command writes 102 production dock images to `build/render-gallery/dock-chro
 
 To compare before and after a change, copy `build/render-gallery/dock-chrome/` aside before regenerating; the command overwrites the same files. If coverage is missing, add a `FixtureState` case in `PickyTests/PickyHUDDockChromeTests.swift`, add it to the expected matrix in `scripts/render-ui-gallery.sh`, and update the count here.
 
-The same command runs the geometry contract tests: the rendered rail must match `PickyHUDDockRailLayoutPolicy` (the length and thickness panel placement uses before SwiftUI measures anything), plus the minimization, drop-candidate, resize-snap, and core policy suites. It uses Xcode 16.3 and the shared `~/Library/Caches/Picky/AgentDD`. Offscreen renders can drop bare SF Symbols and asset-catalog status glyphs (the `+` utility, waiting/failed Pickle glyphs); check those in the running app. Static rendering does not prove real panel anchoring, desktop pass-through, drag gestures, or keyboard focus.
+The same command runs the geometry contract tests: the rendered rail must match `PickyHUDDockRailLayoutPolicy` (the length and thickness panel placement uses before SwiftUI measures anything), plus the minimization, drop-candidate, resize-snap, and core policy suites. It uses Xcode 27.1 and the shared `~/Library/Caches/Picky/AgentDD`. Offscreen renders can drop bare SF Symbols and asset-catalog status glyphs (the `+` utility, waiting/failed Pickle glyphs); check those in the running app. Static rendering does not prove real panel anchoring, desktop pass-through, drag gestures, or keyboard focus.
 
 ## Conversation context gallery
 
@@ -193,7 +193,7 @@ the shared agent DerivedData path; do not run it alongside another Xcode job.
 ./scripts/render-ui-gallery.sh async-tasks
 ```
 
-This target uses Xcode 16.3 and shared `~/Library/Caches/Picky/AgentDD`, refuses a
+This target uses Xcode 27.1 and shared `~/Library/Caches/Picky/AgentDD`, refuses a
 competing Xcode job, and runs `PickyAsyncTaskShelfTests`,
 `PickyRunningTaskFooterTests` and `PickyAsyncTaskShelfRenderGalleryTests` in the
 ordinary desktop-isolated host.

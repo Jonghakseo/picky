@@ -17,23 +17,13 @@ private final class PickyTestTimeoutRace<Value>: @unchecked Sendable {
     private var bodyTask: Task<Void, Never>?
     private var timeoutTask: Task<Void, Never>?
 
-    func start(
-        continuation: CheckedContinuation<Value, Error>,
-        operation: String,
-        timeout: Duration,
-        body: @escaping () async throws -> Value
-    ) {
+    /// Hands the caller's continuation to the race; a body or timer that already finished resumes it at once.
+    func start(continuation: CheckedContinuation<Value, Error>) {
         install(continuation)
+    }
 
-        let bodyTask = Task {
-            do {
-                resolve(.success(try await body()))
-            } catch {
-                resolve(.failure(error))
-            }
-        }
-        installBodyTask(bodyTask)
-
+    func run(body: Task<Void, Never>, operation: String, timeout: Duration) {
+        installBodyTask(body)
         let timeoutTask = Task {
             do {
                 try await Task.sleep(for: timeout)
@@ -78,7 +68,7 @@ private final class PickyTestTimeoutRace<Value>: @unchecked Sendable {
         if shouldCancel { task.cancel() }
     }
 
-    private func resolve(_ result: Result<Value, Error>) {
+    func resolve(_ result: Result<Value, Error>) {
         let pending = lock.withLock { () -> (
             CheckedContinuation<Value, Error>?,
             Task<Void, Never>?,
@@ -102,17 +92,24 @@ private final class PickyTestTimeoutRace<Value>: @unchecked Sendable {
 func withPickyTestTimeout<Value>(
     _ operation: String,
     timeout: Duration = .seconds(2),
+    isolation: isolated (any Actor)? = #isolation,
     _ body: @escaping () async throws -> Value
 ) async throws -> Value {
     let race = PickyTestTimeoutRace<Value>()
+    // The body runs on the caller's actor: a test on the main actor drives AppKit from its body. The task captures
+    // `isolation` to inherit it; without that, Swift 6.4 ran the body on a cooperative thread, where AppKit layout hung.
+    let bodyTask = Task {
+        _ = isolation
+        do {
+            race.resolve(.success(try await body()))
+        } catch {
+            race.resolve(.failure(error))
+        }
+    }
+    race.run(body: bodyTask, operation: operation, timeout: timeout)
     return try await withTaskCancellationHandler(operation: {
         try await withCheckedThrowingContinuation { continuation in
-            race.start(
-                continuation: continuation,
-                operation: operation,
-                timeout: timeout,
-                body: body
-            )
+            race.start(continuation: continuation)
         }
     }, onCancel: {
         race.cancel()

@@ -220,6 +220,20 @@ export class AsyncControlCoordinator {
   }
 
   /**
+   * `attachDetachedOwner`, then waits until the owner can answer an archive decision. A child the Host starts for that
+   * request reports ready while its providers are still announcing themselves and its startup reopen still runs; a
+   * context read then reports unfinished work that does not exist, and the app asks whether to stop it. Input does not
+   * use this: it waits for the reopen through `settling`, and a prompt sent during the restore must not wait on it.
+   * The startup reopen already waits (bounded) for coverage, so a provider that never announces itself on a long-lived
+   * owner costs no wait here.
+   */
+  async attachSettledOwner(sessionId: string): Promise<void> {
+    await this.attachDetachedOwner(sessionId);
+    await this.admissionDecision(sessionId);
+    for (let runs = this.settling.get(sessionId); runs; runs = this.settling.get(sessionId)) await Promise.allSettled([...runs]);
+  }
+
+  /**
    * Startup resume and plugin reloads close admission without a matching reopen. Input
    * that does not pass through `input()` (for example a Pi extension injecting a user
    * message) would otherwise be rejected by the model fence until the next Picky input.
@@ -393,7 +407,7 @@ export class AsyncControlCoordinator {
       this.deps.archived(sessionId, archived); return this.deps.read(sessionId);
     }
     if (!archived) return this.unarchive(sessionId, requestId);
-    await this.attachDetachedOwner(sessionId);
+    await this.attachSettledOwner(sessionId);
     if (await this.hasNoRuntimeOwner(sessionId)) return this.archiveWithoutOwner(sessionId);
     if (await this.replayArchiveExecution(sessionId, requestId)) return this.deps.read(sessionId);
     if (!mode && this.requiresArchiveChoice(sessionId)) throw new ControlFailure("rejected", "Archive choice required: set archiveMode to continue or stopThenArchive");

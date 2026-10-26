@@ -16,7 +16,7 @@ function owner(options: { session?: PickyAgentSession; context?: Context; setSes
   return {
     get: () => options.session,
     runsInChild: () => false,
-    asyncControls: { attachDetachedOwner: async () => undefined, context: () => context },
+    asyncControls: { attachSettledOwner: async () => undefined, context: () => context },
     setSessionArchived: archive as unknown as CliArchiveOwner["setSessionArchived"],
     archive,
   };

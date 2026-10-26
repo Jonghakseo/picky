@@ -15,7 +15,7 @@ export interface CliArchiveOwner {
   get(sessionId: string): PickyAgentSession | undefined;
   /** A child session held by the primary: no runtime of it exists here. */
   runsInChild(sessionId: string): boolean;
-  asyncControls: Pick<AsyncControlCoordinator, "attachDetachedOwner" | "context">;
+  asyncControls: Pick<AsyncControlCoordinator, "attachSettledOwner" | "context">;
   setSessionArchived(sessionId: string, archived: boolean, archiveMode: ArchiveMode | undefined, requestId: string): Promise<PickyAgentSession>;
 }
 
@@ -44,7 +44,7 @@ export async function archivePickleForCli(owner: CliArchiveOwner, sessionId: str
 
 /** A Pickle with a runtime owner needs the choice made, and its owner must cover all its async work before stopping can be confirmed. */
 async function requireChoiceAndCoverage(owner: CliArchiveOwner, sessionId: string, mode: ArchiveMode | undefined): Promise<void> {
-  if (!owner.runsInChild(sessionId)) await owner.asyncControls.attachDetachedOwner(sessionId);
+  if (!owner.runsInChild(sessionId)) await owner.asyncControls.attachSettledOwner(sessionId);
   const context = owner.asyncControls.context(sessionId);
   if (context.noRuntimeOwner) return;
   const covered = context.tracking === "ready" && context.expectedProviders.every((provider) => context.readyProviders.includes(provider));

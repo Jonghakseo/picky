@@ -18,7 +18,7 @@ import type { RuntimeEvent, RuntimeSessionHandle } from "./types.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.unstubAllEnvs(); });
-async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; onSessionStart?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number } = {}) {
+async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; onSessionStart?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number; readyDelayMs?: number } = {}) {
   const rateLimitedRequests = options.rateLimitedRequests ?? 0;
   const root = await mkdtemp(join(tmpdir(), "picky-w3-sdk-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -45,7 +45,9 @@ async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: 
         const envelope = { contract: frame.contract, sessionId: frame.sessionId, piSessionId: frame.piSessionId, runtimeInstanceId: frame.runtimeInstanceId, providerId: frame.providerId, providerInstanceId: frame.providerInstanceId, requestId: frame.requestId, providerRevision: frame.providerRevision, controlGeneration: frame.controlGeneration };
         if (frame.type === "host-state") {
           host = frame;
-          if (options.readyOnDiscovery && frame.supported) pi.events.emit(ASYNC_TASK_CONTRACT, { ...envelope, type: "provider-ready", providerVersion: "fixture", contractVersion: 1, snapshotReady: true, capabilities: { registration: true, snapshot: true, cancel: true, detail: true, closeAdmission: true, suppressDelivery: true } });
+          const announce = () => pi.events.emit(ASYNC_TASK_CONTRACT, { ...envelope, type: "provider-ready", providerVersion: "fixture", contractVersion: 1, snapshotReady: true, capabilities: { registration: true, snapshot: true, cancel: true, detail: true, closeAdmission: true, suppressDelivery: true } });
+          // A real provider answers discovery on its own schedule, after the runtime has resumed.
+          if (options.readyOnDiscovery && frame.supported) { if (options.readyDelayMs) { const timer = setTimeout(announce, options.readyDelayMs); cleanups.push(async () => clearTimeout(timer)); } else announce(); }
         }
         if (options.readyOnDiscovery && frame.type === "snapshot-request") pi.events.emit(ASYNC_TASK_CONTRACT, { ...envelope, type: "snapshot", watermark: frame.providerRevision, detail: { tasks: [], tickets: [] } });
         if (options.readyOnDiscovery && frame.type === "control-request" && frame.action === "cancel" && options.acceptCancel) {
@@ -416,6 +418,33 @@ it.each([{ unread: undefined }, { unread: true }] as const)("keeps a settled Pic
   expect(restarted.get("session-sdk")?.status).toBe("completed");
   expect(restarted.get("session-sdk")?.unread).toBe(unread);
   expect((await f.store.loadReadOnly("session-sdk"))?.unread).toBe(unread);
+}, 20_000);
+
+it("answers a settled Pickle's archive context without a choice right after its runtime restarts", async () => {
+  // A sleeping Pickle's child starts for the archive's context request and reports ready while its
+  // provider coverage and startup reopen are still settling. Answering then asked to stop work that
+  // did not exist.
+  const options: Parameters<typeof fixture>[0] = { readyOnDiscovery: true };
+  const f = await fixture(options);
+  await f.drainEvents();
+  await f.handle.dispose?.();
+  options.readyDelayMs = 300;
+  const original = (await f.store.loadReadOnly("session-sdk"))!;
+  await f.store.save({ ...original, status: "completed", lastSummary: "Earlier answer", finalAnswer: "Earlier answer",
+    agentCycle: { cycleId: "cycle-answered", runtimeInstanceId: "runtime-before-restart", phase: "settled", outcome: "completed", controlGeneration: original.asyncControl!.controlGeneration },
+    asyncWorkSummary: { ...original.asyncWorkSummary!, episode: { id: "cycle-answered", settled: true, finalizedCycleId: "cycle-answered", outcome: "completed" } } });
+  const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
+  await restarted.load();
+  const server = new AgentdServer({ port: 0, token: "restart-archive", supervisor: restarted });
+  const port = await server.start();
+  const ws = new WebSocket(`ws://127.0.0.1:${port}?token=restart-archive`);
+  const wire: EventEnvelope[] = [];
+  ws.on("message", (data) => wire.push(JSON.parse(String(data)) as EventEnvelope));
+  cleanups.push(async () => { ws.close(); await server.stop(); });
+  await once(ws, "open");
+  ws.send(JSON.stringify({ type: "getAsyncControlContext", id: "archive-context", protocolVersion: PROTOCOL_VERSION, sessionId: "session-sdk" }));
+  await vi.waitFor(() => expect(wire.some((event) => event.type === "asyncControlContext")).toBe(true), { timeout: 8_000 });
+  expect(wire.find((event) => event.type === "asyncControlContext")).toMatchObject({ requiresArchiveChoice: false, tracking: "ready" });
 }, 20_000);
 
 it.each(["waiting_for_input", "completed"] as const)("reopens admission for an idle %s Pickle after restart so an extension-injected prompt reaches the model", async persistedStatus => {

@@ -619,7 +619,7 @@ export class AgentdServer {
   private async dispatchCommand(ws: WebSocket, command: ParsedCommand): Promise<void> {
     const handlers: CommandHandlerMap = {
       getAsyncControlContext: async (cmd) => {
-        await this.options.supervisor.asyncControls.attachDetachedOwner(cmd.sessionId);
+        await this.options.supervisor.asyncControls.attachSettledOwner(cmd.sessionId);
         this.send(ws, { type: "asyncControlContext", requestId: cmd.id, releasesRuntime: this.options.supervisor.releasesRuntime(cmd.sessionId), ...this.options.supervisor.asyncControls.context(cmd.sessionId) });
       },
       // Host-only: the Host moves a child session's write lease. Anything but the Host's own connection is rejected by its session endpoint.

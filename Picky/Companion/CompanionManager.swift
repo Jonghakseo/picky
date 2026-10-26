@@ -2116,6 +2116,7 @@ final class CompanionManager: ObservableObject {
 
     func applyAgentEvent(_ event: PickyEvent) {
         mainConversation.apply(event)
+        guideMode.apply(event)
         switch event {
         case .sessionProjectionSnapshot, .sessionProjectionTransaction, .sessionProjectionBootstrapComplete, .pickleSessionUpdated:
             // Projection frames are folded into session state by the session view
@@ -2144,16 +2145,13 @@ final class CompanionManager: ObservableObject {
                 message: "event=quickReplyReceived contextID=\(reply.contextId) sessionID=\(reply.sessionId ?? "none") chars=\(reply.text.count)"
             )
             applyQuickReplyEvent(reply)
-            guideMode.mainReplyReceived(reply)
         case .mainTurnSettled(let contextID, let isFinal):
             mainActivity.scheduleClear()
             applyMainTurnSettled(contextID: contextID)
-            guideMode.mainTurnSettled(contextID: contextID)
             onboarding?.mainTurnSettled(contextID: contextID, isFinal: isFinal)
         case .mainNarrationChunk(let chunk):
             applyMainNarrationChunk(chunk)
         case .mainVisualNarrationSegmentPrepared(let segment):
-            guideMode.noteSegmentPrepared(segment)
             applyVisualNarrationSegmentPrepared(segment)
         case .mainVisualNarrationSegmentSentence(let sentence):
             applyVisualNarrationSegmentSentence(sentence)

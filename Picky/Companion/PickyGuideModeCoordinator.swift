@@ -103,10 +103,20 @@ final class PickyGuideModeCoordinator {
         cancelPill.onPresentationChanged = { [weak self] in self?.pill.repositionIfVisible() }
     }
 
+    /// The agent events a guide follows: the follow-up turn's reply, its narration, and its end.
+    func apply(_ event: PickyEvent) {
+        switch event {
+        case .quickReply(let reply): mainReplyReceived(reply)
+        case .mainTurnSettled(let contextID, _): mainTurnSettled(contextID: contextID)
+        case .mainVisualNarrationSegmentPrepared(let segment): noteSegmentPrepared(segment)
+        default: break
+        }
+    }
+
     /// A visual narration segment of a main reply was prepared. A guide shape in our follow-up's
     /// reply means a ring is on its way, possibly only after earlier sentences are spoken, so that
     /// reply does not end the guide when it finishes.
-    func noteSegmentPrepared(_ segment: PickyVisualNarrationSegmentPreparedEvent) {
+    private func noteSegmentPrepared(_ segment: PickyVisualNarrationSegmentPreparedEvent) {
         guard segment.identity.contextId == followUpContextID,
               case .annotations(let request) = segment.visual,
               request.annotations.contains(where: { $0.shape.isGuide }) else { return }
@@ -116,13 +126,13 @@ final class PickyGuideModeCoordinator {
     /// A main reply arrived. agentd ends a turn that answered with its final `quickReply` and sends
     /// `mainTurnSettled` only for turns without text, so a follow-up the model answered in words
     /// ("you can see it here") ends here.
-    func mainReplyReceived(_ reply: PickyQuickReplyEvent) {
+    private func mainReplyReceived(_ reply: PickyQuickReplyEvent) {
         guard reply.isFinal != false else { return }
         mainTurnSettled(contextID: reply.contextId)
     }
 
     /// The model finished a turn. If it was our follow-up and brought no new ring, the goal is done.
-    func mainTurnSettled(contextID: String) {
+    private func mainTurnSettled(contextID: String) {
         guard contextID == followUpContextID, !followUpReplyHasGuideTarget else { return }
         followUpTask?.cancel()
         followUpTask = Task { @MainActor [weak self] in

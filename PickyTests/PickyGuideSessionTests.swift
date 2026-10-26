@@ -478,12 +478,12 @@ struct PickyGuideSessionTests {
     @Test func aFinalWordedReplyToTheFollowUpEndsTheGuide() async throws {
         let coordinator = coordinatorAwaitingFollowUpReply(contextID: "follow-up")
 
-        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "follow-up", text: "확인할게요", replyKind: .main, isFinal: false))
-        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "unrelated", text: "다른 답", replyKind: .main, isFinal: true))
+        coordinator.apply(.quickReply(PickyQuickReplyEvent(contextId: "follow-up", text: "확인할게요", replyKind: .main, isFinal: false)))
+        coordinator.apply(.quickReply(PickyQuickReplyEvent(contextId: "unrelated", text: "다른 답", replyKind: .main, isFinal: true)))
         try await Task.sleep(for: .milliseconds(100))
         #expect(coordinator.isActive)
 
-        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "follow-up", text: "여기서 볼 수 있어요.", replyKind: .main, isFinal: true))
+        coordinator.apply(.quickReply(PickyQuickReplyEvent(contextId: "follow-up", text: "여기서 볼 수 있어요.", replyKind: .main, isFinal: true)))
         try await Task.sleep(for: .milliseconds(100))
         #expect(!coordinator.isActive)
     }
@@ -492,7 +492,7 @@ struct PickyGuideSessionTests {
     /// ring shows; the guide keeps waiting for it instead of ending.
     @Test func aFinalReplyThatCarriesTheNextRingKeepsTheGuide() async throws {
         let coordinator = coordinatorAwaitingFollowUpReply(contextID: "follow-up")
-        coordinator.noteSegmentPrepared(PickyVisualNarrationSegmentPreparedEvent(
+        coordinator.apply(.mainVisualNarrationSegmentPrepared(PickyVisualNarrationSegmentPreparedEvent(
             identity: PickyVisualNarrationSegmentIdentity(
                 contextId: "follow-up", contextGeneration: 1, turnToken: "turn", segmentId: "s2", ordinal: 2
             ),
@@ -501,9 +501,9 @@ struct PickyGuideSessionTests {
                 annotations: [PickyAnnotationOverlayAnnotation(id: "a2", shape: .target, x: 10, y: 10, w: 40, h: 20, label: "Summary")],
                 contextId: "follow-up", contextGeneration: 1
             ))
-        ))
+        )))
 
-        coordinator.mainReplyReceived(PickyQuickReplyEvent(contextId: "follow-up", text: "Summary를 눌러주세요.", replyKind: .main, isFinal: true))
+        coordinator.apply(.quickReply(PickyQuickReplyEvent(contextId: "follow-up", text: "Summary를 눌러주세요.", replyKind: .main, isFinal: true)))
         try await Task.sleep(for: .milliseconds(100))
         #expect(coordinator.isActive)
     }

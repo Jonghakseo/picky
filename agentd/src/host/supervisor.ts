@@ -104,6 +104,11 @@ export interface HostSupervisorOptions {
   childKillGraceMs?: number;
   primaryKillGraceMs?: number;
   shutdownKillGraceMs?: number;
+  /**
+   * Extra environment for a child that resumes an existing session, read right before it is spawned: the cron session lease the Host
+   * held while the Pickle slept (`cron-session-delegates.ts`). Never fails; nothing to add resolves to `{}`.
+   */
+  childStartEnvironment?: ((sessionId: string) => Promise<Record<string, string>>) | undefined;
   onChildExited: (event: ChildExitEvent) => void;
   /** The primary reported ready, or was adopted. Session connections open their upstream to it. */
   onPrimaryReady?: (port: number) => void;
@@ -287,8 +292,11 @@ export class HostSupervisor {
     // A new Pickle starts with the settings as they are now: a change made just before is in the primary, and the
     // broadcast that carries it to the Host may still be on its way (and right after launch the Host has not asked yet).
     const source = request.resume === true ? undefined : this.options.pickleAgentSettings;
-    const start = (): Promise<{ generation: number; port: number }> =>
-      source ? source.refresh().then(() => this.startChild(request, deadline)) : this.startChild(request, deadline);
+    const start = async (): Promise<{ generation: number; port: number }> => {
+      if (source) await source.refresh();
+      const extra = request.resume === true && !this.shuttingDown ? await this.options.childStartEnvironment?.(request.sessionId) : undefined;
+      return this.startChild(request, deadline, extra);
+    };
     if (!this.shuttingDown && primary && !primary.ready) return this.holdForPrimaryLoad(primary, deadline).then(start);
     return start();
   }
@@ -305,14 +313,14 @@ export class HostSupervisor {
     if (!primary.ready && !this.shuttingDown) throw new HostError("pickleDaemonSpawnFailed", "The primary daemon exited before it was ready, so no child daemon was started.");
   }
 
-  private startChild(request: SpawnPickleDaemonRequest, deadline: number): Promise<{ generation: number; port: number }> {
+  private startChild(request: SpawnPickleDaemonRequest, deadline: number, extraEnvironment: Record<string, string> = {}): Promise<{ generation: number; port: number }> {
     if (this.shuttingDown) return Promise.reject(new HostError("hostShuttingDown", "The Host is shutting down."));
     if (this.children.has(request.sessionId)) {
       return Promise.reject(new HostError("pickleDaemonAlreadyRunning", `Child daemon for ${request.sessionId} is already running.`));
     }
     const generation = (this.generations[request.sessionId] ?? 0) + 1;
     this.generations[request.sessionId] = generation;
-    const env = this.daemonEnvironment(buildChildEnvironment(this.options.baseEnvironment, { sessionId: request.sessionId, cwd: request.cwd, resume: request.resume === true, launch: this.launchValues(request.resume === true) }));
+    const env = this.daemonEnvironment({ ...buildChildEnvironment(this.options.baseEnvironment, { sessionId: request.sessionId, cwd: request.cwd, resume: request.resume === true, launch: this.launchValues(request.resume === true) }), ...extraEnvironment });
     const record = this.makeChild(request.sessionId, request.cwd, generation, this.options.launcher.spawn({ env }));
     this.persist();
     this.options.log?.("child spawned", { sessionId: request.sessionId, generation, pid: record.process.pid });

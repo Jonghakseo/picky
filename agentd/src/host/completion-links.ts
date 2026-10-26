@@ -1,3 +1,4 @@
+import { CronSessionDelegateInfoSchema, type CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import type { PickleCompletion } from "./completion-router.js";
@@ -48,6 +49,8 @@ export interface CompletionLinksOptions {
   mainDeliveryTimeoutMs?: number;
   /** Decides the idle releases the children ask for. Without it every request is denied. */
   idleRelease?: IdleReleaseHost;
+  /** An approved release: where the cron extension's delegate for the child's Pi session is, or nothing without one (`cron-session-delegates.ts`). */
+  onIdleReleaseApproved?: (sessionId: string, cronSessionDelegate: CronSessionDelegateInfo | undefined) => void;
   idleReleaseReplyTimeoutMs?: number;
   backoff?: BackoffOptions;
   log?: (event: string, fields?: Record<string, LogField>) => void;
@@ -255,6 +258,7 @@ export class CompletionLinks {
       return;
     }
     this.options.log?.("idle release approved", { sessionId: child.sessionId, generation: child.generation, quietMs: quietMs as number });
+    this.noteIdleReleaseApproved(child.sessionId, frame);
     const host = this.options.idleRelease!;
     void this.sendCommand(entry, { type: "completePickleIdleRelease", requestId, approved: true }, this.options.idleReleaseReplyTimeoutMs ?? IDLE_RELEASE_REPLY_TIMEOUT_MS).then(
       () => host.idleReleaseAcked(child.sessionId, child.generation),
@@ -273,6 +277,10 @@ export class CompletionLinks {
         else host.idleReleaseUnconfirmed(child.sessionId, child.generation);
       },
     );
+  }
+
+  private noteIdleReleaseApproved(sessionId: string, frame: Record<string, unknown>): void {
+    this.options.onIdleReleaseApproved?.(sessionId, cronSessionDelegateFrom(frame));
   }
 
   private readRequest(entry: LinkEntry, text: string): void {
@@ -294,6 +302,11 @@ export class CompletionLinks {
       (error: unknown) => { this.write(entry, { type: "completePickleCompletion", requestId, errorMessage: error instanceof Error && error.message ? error.message : "The completion could not be delivered." }); },
     );
   }
+}
+
+function cronSessionDelegateFrom(frame: Record<string, unknown>): CronSessionDelegateInfo | undefined {
+  const parsed = CronSessionDelegateInfoSchema.safeParse(frame.cronSessionDelegate);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function completionFrom(frame: Record<string, unknown>): PickleCompletion | undefined {

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { CRON_SESSION_RESERVATION_ENV } from "../domain/cron-session-delegate.js";
 
 /**
  * What the Host decides for a child it starts (`HostSupervisor.launchValues`): the Pi folder and binary from its own
@@ -57,7 +58,7 @@ export const NEW_PICKLE_NOTIFY_MAIN_ENV = "PICKY_NEW_PICKLE_NOTIFY_MAIN_ON_COMPL
 export const NEW_PICKLE_NOTIFY_MACOS_ENV = "PICKY_NEW_PICKLE_NOTIFY_MACOS_ON_COMPLETION";
 
 /** Child-only identity. A Host launched from a Pickle's shell inherits that child's values. */
-const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", CHILD_RESUME_ENV, "PICKY_AGENTD_PRIMARY_URL", HOST_URL_ENV] as const;
+const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_CWD", CHILD_RESUME_ENV, "PICKY_AGENTD_PRIMARY_URL", HOST_URL_ENV, CRON_SESSION_RESERVATION_ENV] as const;
 
 /**
  * The environment of the primary daemon. The Host sets the primary's role itself instead of trusting the
@@ -73,6 +74,8 @@ export function buildPrimaryEnvironment(base: NodeJS.ProcessEnv, liveChildSessio
 }
 
 const CHILD_REMOVED_KEYS = [
+  // A cron lease is single-use and names one session; only the Host's own reservation for this child may reach it (`supervisor.ts`).
+  CRON_SESSION_RESERVATION_ENV,
   "PICKY_AGENTD_PRIMARY_URL",
   HOST_URL_ENV,
   // Children always bind an OS-assigned port and never run main-agent code.

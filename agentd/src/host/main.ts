@@ -13,6 +13,7 @@ import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
 import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
 import { CompletionRouter } from "./completion-router.js";
+import { CronSessionDelegates, cronSessionDelegatesPath } from "./cron-session-delegates.js";
 import { HostConnectionFile } from "./connection-file.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
 import { PickleCreator } from "./pickle-creator.js";
@@ -80,6 +81,14 @@ const topologyChanged = (): void => {
   completionLinks?.sync();
 };
 let completionLinks: CompletionLinks | undefined;
+// A sleeping Pickle's cron session lease (cron-session-delegates.ts): held after its child exits, handed to the next child it starts.
+const cronSessionDelegates = new CronSessionDelegates({
+  file: cronSessionDelegatesPath(appSupportDir),
+  hasChild: (sessionId) => supervisor.childState(sessionId) !== undefined,
+  readSession: (sessionId) => readStoredSessionFile(appSupportDir, sessionId),
+  wake: (sessionId) => lifecycle?.wakeForHost(sessionId) ?? "unavailable",
+  log: logHost,
+});
 const supervisor: HostSupervisor = new HostSupervisor({
   launcher: new NodeDaemonLauncher(daemonEntry),
   baseEnvironment: env,
@@ -94,9 +103,11 @@ const supervisor: HostSupervisor = new HostSupervisor({
   // The sessions a child was spawned for are valid for the app run they were recorded in.
   initialChildSessions: recordedForThisApp.childSessions,
   pickleAgentSettings,
+  childStartEnvironment: (sessionId) => cronSessionDelegates.environmentForChild(sessionId),
   onChildExited: (event) => {
     // First: a command held for this session must see the lease moving back, not find no child and go to the primary.
     lifecycle?.noteChildExited(event);
+    void cronSessionDelegates.childExited(event.sessionId);
     server?.broadcastChildExit(event);
     topologyChanged();
     // A child that crashed or was stopped with a message still scheduled is started again before that message is due.
@@ -106,6 +117,7 @@ const supervisor: HostSupervisor = new HostSupervisor({
     pickleAgentSettings.start();
     // Waking a child lends its lease from the primary, so the scan waits for it. The Host exits with its primary, so this runs once.
     void scheduledMessageWake.start();
+    void cronSessionDelegates.start();
     // The primary's HTTP base (Edge Read Aloud) is known now, and may be another primary than before when the Host adopted one.
     void connectionFile?.publish();
     topologyChanged();
@@ -117,7 +129,7 @@ const supervisor: HostSupervisor = new HostSupervisor({
     const exitCode = exit.code ?? 1;
     logHost("primary exited, host exiting", { exitCode });
     // The repository worker's git processes would outlive the Host, so they end first (bounded).
-    void (connectionFile?.remove() ?? Promise.resolve()).then(() => server?.stop()).then(() => repositoryWorker.shutdown()).finally(() => process.exit(exitCode));
+    void (connectionFile?.remove() ?? Promise.resolve()).then(() => cronSessionDelegates.stop()).then(() => server?.stop()).then(() => repositoryWorker.shutdown()).finally(() => process.exit(exitCode));
   },
 });
 // Commands wait for this: until recorded daemons are adopted (or terminated), the Host does not know
@@ -156,7 +168,14 @@ const completionRouter = new CompletionRouter({
   notifyDesktops: (notice) => sessions?.notifyDesktopClients(notice) ?? 0,
   log: logHost,
 });
-completionLinks = new CompletionLinks({ connector, topology: childLifecycle, route: (completion) => completionRouter.route(completion), idleRelease: childLifecycle, log: logHost });
+completionLinks = new CompletionLinks({
+  connector,
+  topology: childLifecycle,
+  route: (completion) => completionRouter.route(completion),
+  idleRelease: childLifecycle,
+  onIdleReleaseApproved: (sessionId, cronSessionDelegate) => cronSessionDelegates.noteIdleRelease(sessionId, cronSessionDelegate),
+  log: logHost,
+});
 // The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.
 const pickleCreator = new PickleCreator({
   lifecycle: childLifecycle,
@@ -278,6 +297,8 @@ async function shutdown(): Promise<void> {
   forceExit.unref();
   logHost("shutting down");
   scheduledMessageWake.stop();
+  // Before the children stop: their exits must not take leases again. Without the Host's leases the cron daemon resumes those Pickles itself.
+  const cronLeasesReleased = cronSessionDelegates.stop();
   sessions?.refuseConnections();
   lifecycle?.beginShutdown();
   pickleAgentSettings.stop();
@@ -288,6 +309,7 @@ async function shutdown(): Promise<void> {
   await connectionFile?.remove();
   await supervisor.shutdown();
   await repositoryStopped;
+  await cronLeasesReleased;
   await server?.stop();
   process.exit(0);
 }

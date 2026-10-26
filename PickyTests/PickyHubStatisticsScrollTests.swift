@@ -75,8 +75,8 @@ struct PickyHubStatisticsScrollTests {
             window.close()
         }
 
-        try #require(try await waitFor(host) { self.tableFields(in: host).contains { $0.stringValue == firstTitle } })
-        let verticalScroll = try #require(scrollViews(in: host).last { !self.tableFields(in: $0).isEmpty })
+        try #require(try await waitFor(host) { self.tableTexts(in: host).contains { $0.string == firstTitle } })
+        let verticalScroll = try #require(scrollViews(in: host).last { !self.tableTexts(in: $0).isEmpty })
         if count == 3 {
             try #require(try await waitFor(host) {
                 abs((verticalScroll.documentView?.bounds.height ?? 0) - verticalScroll.contentView.bounds.height) <= 1
@@ -86,18 +86,19 @@ struct PickyHubStatisticsScrollTests {
         // Reveal the table through the page's real enclosing scroll view.
         verticalScroll.scrollToVisible(verticalScroll.bounds)
         try #require(try await waitFor(host) {
-            self.tableFields(in: host).contains { $0.stringValue == firstTitle && self.isVisible($0, in: host) }
+            self.tableTexts(in: host).contains { $0.string == firstTitle && self.isVisible($0.view, in: host) }
         })
-        let initiallyMounted = tableFields(in: host)
+        let initiallyMounted = tableTexts(in: host)
         #expect(host.bounds.size == CGSize(width: width, height: height))
         print("Hub \(tab.rawValue) viewport width=\(width) mounted=\(initiallyMounted.count) total=\(count)")
         #expect(initiallyMounted.count < 100, "A bounded viewport must not create all 300 selectable rows")
         let headingKey = tab == .rhythm ? "hub.stats.work.records.task" : "hub.stats.usage.models.model"
         let headingTitle = L10n.t(headingKey)
-        #expect(initiallyMounted.allSatisfy { $0.isSelectable && !$0.isEditable })
-        let first = try #require(initiallyMounted.first { $0.stringValue == firstTitle })
-        let font = try #require(first.font)
-        #expect(first.frame.height > font.pointSize * 2, "Long titles must wrap, not truncate")
+        #expect(initiallyMounted.allSatisfy { !$0.isEditable })
+        let first = try #require(initiallyMounted.first { $0.string == firstTitle })
+        // Every other title fits on one line, so a wrapped title is clearly taller than they are.
+        let oneLine = try #require(initiallyMounted.first { $0.string == prefix + "1" })
+        #expect(first.view.frame.height > oneLine.view.frame.height * 1.8, "Long titles must wrap, not truncate")
         try saveViewportIfRequested(host, name: "\(tab.rawValue)-\(Int(width))-\(count)-first.png")
 
         // Lazy content refines its estimated document height as the end mounts.
@@ -106,20 +107,20 @@ struct PickyHubStatisticsScrollTests {
             let maximumY = max(0, (verticalScroll.documentView?.bounds.height ?? 0) - verticalScroll.contentView.bounds.height)
             verticalScroll.contentView.scroll(to: CGPoint(x: 0, y: maximumY))
             verticalScroll.reflectScrolledClipView(verticalScroll.contentView)
-            return self.tableFields(in: host).contains { $0.stringValue == lastTitle && self.isVisible($0, in: host) }
+            return self.tableTexts(in: host).contains { $0.string == lastTitle && self.isVisible($0.view, in: host) }
         })
-        let last = try #require(tableFields(in: host).first { $0.stringValue == lastTitle })
-        #expect(last.isSelectable && !last.isEditable)
-        #expect(textFields(in: verticalScroll).contains { $0.stringValue == headingTitle && isVisible($0, in: host) },
+        let last = try #require(tableTexts(in: host).first { $0.string == lastTitle })
+        #expect(!last.isEditable)
+        #expect(pickySelectableTexts(in: verticalScroll).contains { $0.string == headingTitle && isVisible($0.view, in: host) },
                 "Column headings must remain visible at the last row")
-        #expect(tableFields(in: host).count < 100)
+        #expect(tableTexts(in: host).count < 100)
         #expect(host.bounds.size == CGSize(width: width, height: height))
         try saveViewportIfRequested(host, name: "\(tab.rawValue)-\(Int(width))-\(count)-last.png")
 
         if narrow {
             let horizontalScroll = try #require(scrollViews(in: host).last {
                 ($0.documentView?.bounds.width ?? 0) > $0.contentView.bounds.width + 1
-                    && !self.tableFields(in: $0).isEmpty
+                    && !self.tableTexts(in: $0).isEmpty
             })
             horizontalScroll.contentView.scroll(to: CGPoint(x: 150, y: horizontalScroll.contentView.bounds.origin.y))
             horizontalScroll.reflectScrolledClipView(horizontalScroll.contentView)
@@ -131,9 +132,9 @@ struct PickyHubStatisticsScrollTests {
         if tab == .rhythm {
             fixture.statisticsStore.filter.project = "last-project"
             try #require(try await waitFor(host) {
-                let fields = self.tableFields(in: host)
-                return fields.count == 1 && fields.first?.stringValue == lastTitle
-                    && fields.allSatisfy { self.isVisible($0, in: host) }
+                let texts = self.tableTexts(in: host)
+                return texts.count == 1 && texts.first?.string == lastTitle
+                    && texts.allSatisfy { self.isVisible($0.view, in: host) }
             })
         }
     }
@@ -149,12 +150,9 @@ struct PickyHubStatisticsScrollTests {
         return condition()
     }
 
-    private func tableFields(in view: NSView) -> [NSTextField] {
-        textFields(in: view).filter { $0.stringValue.hasPrefix("Scroll ") }
-    }
-
-    private func textFields(in view: NSView) -> [NSTextField] {
-        ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(textFields)
+    /// Table titles a user can select and copy (every table title starts with "Scroll ").
+    private func tableTexts(in view: NSView) -> [PickySelectableText] {
+        pickySelectableTexts(in: view).filter { $0.string.hasPrefix("Scroll ") }
     }
 
     private func scrollViews(in view: NSView) -> [NSScrollView] {

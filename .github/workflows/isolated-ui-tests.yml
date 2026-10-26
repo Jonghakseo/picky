@@ -32,10 +32,10 @@ jobs:
     name: WindowServer UI effects
     # This literal GitHub-hosted image supplies the pinned Xcode path below.
     # Do not replace it with a repository variable or a self-hosted runner.
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 30
     env:
-      PICKY_DEVELOPER_DIR: /Applications/Xcode_16.3.app/Contents/Developer
+      PICKY_DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
     steps:
       - name: Check out source under test
@@ -56,12 +56,17 @@ jobs:
           fetch-depth: 1
 
       - name: Prepare disposable desktop
+        env:
+          POLICY_ROOT: ${{ inputs.ref != '' && format('{0}/.ui-policy', github.workspace) || github.workspace }}
         run: |
           set -euo pipefail
           # Use the runner-provided identity; never manufacture an isolation claim.
           [[ "${GITHUB_ACTIONS}" == true && "${RUNNER_ENVIRONMENT}" == github-hosted ]]
-          actual_version="$("${PICKY_DEVELOPER_DIR}/usr/bin/xcodebuild" -version)"
-          [[ "${actual_version}" == $'Xcode 16.3\nBuild version 16E140' ]]
+          # The pinned version lives in the policy checkout, like the rest of the test policy.
+          . "${POLICY_ROOT}/scripts/lib/pinned-toolchain.sh"
+          DEVELOPER_DIR="${PICKY_DEVELOPER_DIR}" picky_require_exact_pinned_xcode "isolated-ui-tests"
+          # Xcode 27 images ship without the Metal toolchain the app's shaders compile with.
+          DEVELOPER_DIR="${PICKY_DEVELOPER_DIR}" xcodebuild -downloadComponent MetalToolchain
           # Required by the native Tab/Space focus contract. Only this disposable
           # VM changes its preference; the developer's keyboard settings stay intact.
           defaults write -g AppleKeyboardUIMode -int 3

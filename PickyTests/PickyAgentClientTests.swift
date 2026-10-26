@@ -9,8 +9,8 @@ import Testing
 
 private final class FakeWebSocketTask: PickyWebSocketTask, @unchecked Sendable {
     private let lock = NSLock()
-    private let incomingContinuation: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Continuation
-    private var incomingIterator: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Iterator
+    private let inbox = FakeWebSocketInbox()
+    private var incomingContinuation: AsyncStream<FakeWebSocketInbox.Frame>.Continuation { inbox.continuation }
     private var _sentMessages: [URLSessionWebSocketTask.Message] = []
     private var _didResume = false
     private var _didCancel = false
@@ -18,13 +18,6 @@ private final class FakeWebSocketTask: PickyWebSocketTask, @unchecked Sendable {
     var sentMessages: [URLSessionWebSocketTask.Message] { lock.withLock { _sentMessages } }
     var didResume: Bool { lock.withLock { _didResume } }
     var didCancel: Bool { lock.withLock { _didCancel } }
-
-    init() {
-        var continuation: AsyncStream<Result<URLSessionWebSocketTask.Message, Error>>.Continuation!
-        let incoming = AsyncStream<Result<URLSessionWebSocketTask.Message, Error>> { continuation = $0 }
-        incomingContinuation = continuation
-        incomingIterator = incoming.makeAsyncIterator()
-    }
 
     func enqueue(_ result: Result<URLSessionWebSocketTask.Message, Error>) {
         incomingContinuation.yield(result)
@@ -41,8 +34,7 @@ private final class FakeWebSocketTask: PickyWebSocketTask, @unchecked Sendable {
     }
 
     func receive() async throws -> URLSessionWebSocketTask.Message {
-        guard let result = await incomingIterator.next() else { throw CancellationError() }
-        return try result.get()
+        try await inbox.receive()
     }
 
     func cancel(with closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {

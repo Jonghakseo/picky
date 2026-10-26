@@ -69,12 +69,10 @@ struct PickySessionUnreadMarks: Equatable {
 /// `publish` runs only when the visible set actually changes.
 @MainActor
 final class PickySessionUnreadController {
-#if compiler(>=6.2)
     /// See `PickySessionDockLayoutController.deinit` for why every `@MainActor`
     /// class an XCTest suite releases inline opts out of the synthesized
     /// isolated deinit (swiftlang/swift#87316, #88036).
     nonisolated deinit {}
-#endif
 
     /// The daemon's current mark for a session, read again after a failed read.
     typealias CurrentMark = (_ sessionID: String) -> (unread: Bool, archived: Bool)

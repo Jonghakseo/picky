@@ -71,7 +71,7 @@ Keep metadata identical across languages. `order` is a unique positive reading-o
 
 ## Re-render
 
-Needs Xcode 16.3, `ffmpeg`, and a Debug build in `~/Library/Caches/Picky/AgentDD` that is newer than every `Picky/**/*.swift` file (the script checks this). Build first if needed:
+Needs Xcode 27.1, `ffmpeg`, and a Debug build in `~/Library/Caches/Picky/AgentDD` that is newer than every `Picky/**/*.swift` file (the script checks this). Build first if needed:
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \

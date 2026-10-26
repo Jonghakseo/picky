@@ -134,7 +134,7 @@ SPARKLE_BIN="$HOME/Library/Caches/Picky/AgentDD/SourcePackages/artifacts/sparkle
 test -x "${SPARKLE_BIN}/sign_update"
 ```
 
-If it is missing, resolve the pinned SwiftPM packages with Xcode 16.3 and the
+If it is missing, resolve the pinned SwiftPM packages with Xcode 27.1 and the
 same DerivedData path, following the build-ownership rules in `AGENTS.md`.
 `SPARKLE_BIN` is reused below. `generate_keys -p` only prints the public half of
 an existing key; it does not generate or export private key material. The

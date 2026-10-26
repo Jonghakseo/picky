@@ -21,7 +21,7 @@ Everything generated stays under `build/product-content/` (git-ignored, or `$PIC
 
 ## Prerequisites
 
-Xcode 16.3, a Debug build in the shared DerivedData (`~/Library/Caches/Picky/AgentDD`, or `PICKY_DERIVED_DATA_PATH`) newer than every `Picky/**/*.swift`, installed Google Chrome (`PICKY_CHROME_PATH` to override), Node with `agentd` dependencies (`pnpm --dir agentd install`), and `sips` (macOS). `render.sh` never creates DerivedData and stops if an `xcodebuild` is using it. Its temporary app bundle is unregistered with `lsregister -u -R` and deleted on exit. Build first only if needed:
+Xcode 27.1, a Debug build in the shared DerivedData (`~/Library/Caches/Picky/AgentDD`, or `PICKY_DERIVED_DATA_PATH`) newer than every `Picky/**/*.swift`, installed Google Chrome (`PICKY_CHROME_PATH` to override), Node with `agentd` dependencies (`pnpm --dir agentd install`), and `sips` (macOS). `render.sh` never creates DerivedData and stops if an `xcodebuild` is using it. Its temporary app bundle is unregistered with `lsregister -u -R` and deleted on exit. Build first only if needed:
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \

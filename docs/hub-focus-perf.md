@@ -12,7 +12,7 @@
 - 자체 창 두 개를 만든다. 보조 창은 워밍업과 지연 감지 확인에만 사용한다.
 - 종료 시 자체 창과 임시 상태를 정리하고, 가능하면 시작 전의 전면 앱을 복원한다. 실행 중인 사용자 Picky는 그대로 둔다.
 
-GitHub-hosted `macos-15` VM의 WindowServer와 Finder가 필요하다. 워크플로는 고정된 `/Applications/Xcode_16.3.app/Contents/Developer` 도구체인에서 실행한다. Finder가 없거나 앱 활성화가 실패하면 측정 불가로 실패한다. fixture나 오프스크린 렌더로 대체해 통과 처리하지 않는다.
+GitHub-hosted `xcode-27` VM의 WindowServer와 Finder가 필요하다. 워크플로는 고정된 `/Applications/Xcode_27.1.app/Contents/Developer` 도구체인에서 실행한다. Finder가 없거나 앱 활성화가 실패하면 측정 불가로 실패한다. fixture나 오프스크린 렌더로 대체해 통과 처리하지 않는다.
 
 ## 2. CI에서 실행할 명령
 

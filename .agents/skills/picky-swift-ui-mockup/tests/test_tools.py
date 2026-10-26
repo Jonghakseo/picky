@@ -100,7 +100,7 @@ class MockupToolContracts(unittest.TestCase):
         tools = {
             "pgrep": "echo 123",
             "ps": f"echo 'xcodebuild -derivedDataPath {active} build'",
-            "xcodebuild": "printf 'Xcode 16.3\\nBuild version 16E140\\n'",
+            "xcodebuild": "printf 'Xcode 27.1\\nBuild version 27A9275\\n'",
         }
         for name, body in tools.items():
             path = commands / name

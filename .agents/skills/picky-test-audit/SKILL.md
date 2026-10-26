@@ -89,7 +89,7 @@ git diff -U0 -- PickyTests agentd scripts | grep -cE '^-\s*(it|test)\(|^-\s*@Tes
 ```
 
 - 집계는 verdict 승인 수와 맞아야 한다. suite를 통째로 지웠거나 이름만 바꾼 항목이 있으면 그만큼 차이가 난다.
-- 마지막 Swift 편집이 worker의 빌드보다 늦게 끝났을 수 있다. 그럴 때는 [worker-task.md](references/worker-task.md)의 `build-for-testing` 명령(Xcode 16.3, 공유 `AgentDD`)을 한 번 더 돌린다. 증분 빌드라서 빠르다.
+- 마지막 Swift 편집이 worker의 빌드보다 늦게 끝났을 수 있다. 그럴 때는 [worker-task.md](references/worker-task.md)의 `build-for-testing` 명령(Xcode 27.1, 공유 `AgentDD`)을 한 번 더 돌린다. 증분 빌드라서 빠르다.
 - `xcodebuild test`는 돌리지 않는다. 테스트를 지우면 커버리지가 줄어들 뿐이어서, 남은 테스트가 통과해도 삭제가 정당하다는 증거가 되지 않는다. 정당성의 근거는 verdict 문장이다.
 - 검수 도중 다른 커밋으로 새로 들어온 테스트 파일이 있으면 보고서에 "미검수"로 남긴다.
 

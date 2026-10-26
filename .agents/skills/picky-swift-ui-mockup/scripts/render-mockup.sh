@@ -37,7 +37,7 @@ for pid in pids.stdout.split():
         raise SystemExit('An xcodebuild may be writing the selected Debug products. Wait for it to finish.')
 PY_BUILD_GUARD
 XCODE_VERSION="$(xcodebuild -version)"
-[[ "$XCODE_VERSION" == Xcode\ 16.3$'\n'* ]] || fail "Xcode 16.3 is required; do not change signing or the global toolchain."
+[[ "$XCODE_VERSION" == Xcode\ 27.1$'\n'* ]] || fail "Xcode 27.1 is required; do not change signing or the global toolchain."
 for required in "$BINARY" "$MODULE" "$APP/Contents/Resources/ko.lproj/Localizable.strings" "$APP/Contents/Resources/en.lproj/Localizable.strings"; do
   [ -f "$required" ] || fail "Missing Debug product: $required. Build with the runbook's incremental command first."
 done
@@ -51,7 +51,7 @@ candidates=[p for p in (root/'Picky').rglob('*') if p.is_file()]
 candidates += [root/'Picky.xcodeproj/project.pbxproj']
 stale=[str(p.relative_to(root)) for p in candidates if p.stat().st_mtime>built]
 if stale:
-    raise SystemExit('Debug build may be stale; rebuild with Xcode 16.3 before rendering:\n'+'\n'.join(stale[:12]))
+    raise SystemExit('Debug build may be stale; rebuild with Xcode 27.1 before rendering:\n'+'\n'.join(stale[:12]))
 PY_CHECK
 
 HARNESS_ROOT="$(mktemp -d /private/tmp/PickyMockupHarness.XXXXXX)"

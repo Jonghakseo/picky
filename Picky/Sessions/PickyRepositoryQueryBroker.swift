@@ -65,11 +65,9 @@ nonisolated protocol PickyRepositoryRemoteRunning: Sendable {
 
 @MainActor
 final class PickyRepositoryQueryBroker: PickyRepositoryQuerying, PickyRepositoryRemoteRunning {
-#if compiler(>=6.2)
     /// See `PickyCoreSettingsMirror.deinit`: every `@MainActor` class an XCTest suite releases inline opts out of the
     /// synthesized isolated deinit (swiftlang/swift#87316, #88036).
     nonisolated deinit {}
-#endif
 
     private struct Pending {
         let continuation: CheckedContinuation<PickyRepositoryRawAnswer, Error>

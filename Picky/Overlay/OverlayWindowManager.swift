@@ -24,6 +24,7 @@ class OverlayWindowManager {
     private var annotationDismissObservation: AnyCancellable?
     private let annotationDismissPanelController = PickyAnnotationDismissPanelController()
     private let captureContextControlPanelController = PickyCaptureContextPanelController()
+    private let agentAnnotationPanelController = PickyAgentAnnotationPanelController()
 
     func showOverlay(onScreens screens: [NSScreen], companionManager: CompanionManager) {
         // Rebinding can happen after display reconstruction; discard any panel whose
@@ -54,6 +55,7 @@ class OverlayWindowManager {
         stopAnnotationDismissObservation()
         annotationDismissPanelController.dismiss()
         captureContextControlPanelController.unbind()
+        agentAnnotationPanelController.fadeOutAndHide(duration: duration)
         currentCompanionManager = nil
 
         let windowsToFade = overlayWindows
@@ -97,9 +99,11 @@ class OverlayWindowManager {
             overlayWindows.append(window)
             window.orderFrontRegardless()
         }
+        agentAnnotationPanelController.show(onScreens: screens, companionManager: companionManager)
     }
 
     private func removeOverlayWindows() {
+        agentAnnotationPanelController.hide()
         for window in overlayWindows {
             window.orderOut(nil)
             window.contentView = nil

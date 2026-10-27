@@ -97,6 +97,53 @@ struct PickyAgentAnnotationOverlayView: View {
         }
     }
 
+    /// Room around the drawn shapes for rough-stroke jitter, callout shadows, and label chips.
+    static let drawnBoundsPadding: CGFloat = 32
+
+    /// Screen-local (SwiftUI, top-left origin) rectangle holding every pixel this view draws, or
+    /// nil when nothing on this display is drawn. `PickyAgentAnnotationPanelController` sizes its
+    /// capturable panel to it, so the transparent rest of the display never becomes a window that
+    /// Screenshot's window mode can pick. A spotlight dims the whole display, so it takes the screen.
+    var drawnBounds: CGRect? {
+        let screenBounds = CGRect(origin: .zero, size: screenFrame.size)
+        if !spotlightedAnnotations.isEmpty { return screenBounds }
+
+        var rects: [CGRect] = []
+        for annotation in outlineShapes {
+            switch annotation.shape {
+            case .rect:
+                if let rect = localRect(annotation.rect) { rects.append(rect) }
+            case .line:
+                if let start = localPoint(annotation.point), let end = localPoint(annotation.endPoint) {
+                    rects.append(CGRect(origin: start, size: .zero).union(CGRect(origin: end, size: .zero)))
+                }
+            case .path:
+                if let commands = annotation.pathCommands,
+                   let rect = localRect(PickyAnnotationPathGeometry.bounds(for: commands)) {
+                    rects.append(rect)
+                }
+            case .target, .hover, .step:
+                break
+            }
+        }
+        let obstacles = calloutObstacles
+        let items = textItems
+        rects += obstacles
+        rects += replaceItems.map { $0.layout.frame }
+        rects += items.map(\.rect)
+        rects += PickyAnnotationTextLayoutPolicy.layout(items, screenSize: screenFrame.size, avoiding: obstacles)
+            .values.map(\.frame)
+        rects += guideRings.map(\.rect)
+
+        guard let first = rects.first else { return nil }
+        let padding = Self.drawnBoundsPadding
+        let bounds = rects.dropFirst().reduce(first) { $0.union($1) }
+            .insetBy(dx: -padding, dy: -padding)
+            .intersection(screenBounds)
+        guard !bounds.isNull, !bounds.isEmpty else { return nil }
+        return bounds.integral
+    }
+
     private var accessibilitySummary: String {
         let labelTexts = annotationsForScreen.compactMap(\.label)
         let replacedTexts = annotationsForScreen.compactMap(\.replaceText)

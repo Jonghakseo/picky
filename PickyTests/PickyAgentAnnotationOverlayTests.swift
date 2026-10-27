@@ -608,6 +608,83 @@ struct PickyAgentAnnotationOverlayTests {
         #expect(alpha(195, 212) < 0.05, "nothing should be drawn at the centered-and-offset position")
     }
 
+    /// Annotations live in a capturable panel sized to `drawnBounds`, so anything drawn outside
+    /// those bounds would be clipped off the screen. Render the display-sized view and check
+    /// that every visible pixel lies inside them, on a display with a non-zero origin.
+    @Test func drawnBoundsHoldEveryPixelTheAnnotationLayerDraws() throws {
+        let screen = CGRect(x: 1440, y: -100, width: 520, height: 380)
+        let annotations = [
+            PickyAgentAnnotation(
+                id: "note", shape: .rect, displayFrame: screen,
+                rect: CGRect(x: 1700, y: 60, width: 80, height: 40),
+                label: nil, text: "Callouts sit outside their source box"
+            ),
+            PickyAgentAnnotation(
+                id: "flow", shape: .line, displayFrame: screen,
+                point: CGPoint(x: 1500, y: 150), endPoint: CGPoint(x: 1580, y: 200),
+                label: "Flow"
+            ),
+            PickyAgentAnnotation(
+                id: "button", shape: .target, displayFrame: screen,
+                rect: CGRect(x: 1860, y: -60, width: 50, height: 24),
+                label: nil
+            ),
+        ]
+        let view = PickyAgentAnnotationOverlayView(screenFrame: screen, annotations: annotations)
+        let bounds = try #require(view.drawnBounds)
+        #expect(bounds.width < screen.width || bounds.height < screen.height,
+                "a few small shapes should not need the whole display")
+
+        let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+            view, logicalSize: screen.size, scale: 1, appearance: .darkAqua
+        ))
+        var drawnPixels = 0
+        var pixelsOutside: [CGPoint] = []
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.02 {
+                drawnPixels += 1
+                if !bounds.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)) {
+                    pixelsOutside.append(CGPoint(x: x, y: y))
+                }
+            }
+        }
+        #expect(drawnPixels > 0)
+        #expect(pixelsOutside.isEmpty, "drawn outside \(bounds): \(pixelsOutside.prefix(5))")
+    }
+
+    @Test func drawnBoundsCoverTheDisplayForASpotlightAndAreNilForAnotherDisplay() {
+        let screen = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let spotlight = PickyAgentAnnotation(
+            id: "dim", shape: .rect, displayFrame: screen,
+            rect: CGRect(x: 40, y: 40, width: 30, height: 30), spotlight: true, label: nil
+        )
+        #expect(PickyAgentAnnotationOverlayView(screenFrame: screen, annotations: [spotlight]).drawnBounds
+                == CGRect(origin: .zero, size: screen.size))
+
+        let otherScreen = CGRect(x: 400, y: 0, width: 400, height: 300)
+        #expect(PickyAgentAnnotationOverlayView(screenFrame: otherScreen, annotations: [spotlight]).drawnBounds == nil)
+    }
+
+    /// The panel and its display-sized hosting view must put each annotation on the same
+    /// global point the full-screen overlay used.
+    @Test func annotationPanelKeepsEachScreenPointWhereTheFullScreenOverlayDrewIt() {
+        let screen = CGRect(x: -1280, y: 200, width: 1280, height: 800)
+        let localBounds = CGRect(x: 300, y: 120, width: 200, height: 90)
+        let panel = PickyAgentAnnotationPanelGeometry.panelFrame(localBounds: localBounds, screenFrame: screen)
+        let hosting = PickyAgentAnnotationPanelGeometry.hostingFrame(localBounds: localBounds, screenFrame: screen)
+
+        let globalPoint = CGPoint(x: -900, y: 850)
+        let local = PickyOverlayGeometry.swiftUICoordinates(for: globalPoint, in: screen)
+        #expect(localBounds.contains(local))
+        #expect(panel.contains(globalPoint))
+        // The hosting view is non-flipped AppKit space inside the panel; its bottom-left is the
+        // display's bottom-left, so a global point maps to (global - screen origin) inside it.
+        let inPanel = CGPoint(x: globalPoint.x - panel.minX, y: globalPoint.y - panel.minY)
+        let inHosting = CGPoint(x: inPanel.x - hosting.minX, y: inPanel.y - hosting.minY)
+        #expect(inHosting == CGPoint(x: globalPoint.x - screen.minX, y: globalPoint.y - screen.minY))
+        #expect(hosting.size == screen.size)
+    }
+
     @Test func rectLabelsAnchorAboveTheOutlineWithoutLeavingTheScreen() {
         let annotation = PickyAgentAnnotation(
             id: "save-area",

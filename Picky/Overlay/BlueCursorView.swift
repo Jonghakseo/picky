@@ -659,10 +659,8 @@ struct BlueCursorView: View {
                     .allowsHitTesting(false)
             }
 
-            if !companionManager.agentAnnotations.isEmpty {
-                PickyAgentAnnotationOverlayView(screenFrame: screenFrame, annotations: companionManager.agentAnnotations)
-                    .allowsHitTesting(false)
-            }
+            // Agent annotations live in `PickyAgentAnnotationPanelController`'s own panels, not
+            // here: this window is hidden from every screen capture, and annotations should not be.
 
             // Voice prompt bubble — once the push-to-talk button is released,
             // keep the recognized user prompt visible while Picky is preparing

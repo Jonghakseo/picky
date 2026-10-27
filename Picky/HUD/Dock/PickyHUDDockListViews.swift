@@ -135,6 +135,8 @@ struct PickyHUDDockRowGlyph: View {
     let todoState: PickyTodoState?
     let isScreenContextTarget: Bool
     let side: CGFloat
+    /// Corner for the scheduled-run clock; `nil` when nothing is scheduled.
+    var scheduleBadgeAlignment: Alignment? = nil
 
     var body: some View {
         let color = PickyDockPickleStatusVisual.color(status)
@@ -162,6 +164,7 @@ struct PickyHUDDockRowGlyph: View {
             }
         }
         .frame(width: side * 1.25, height: side * 1.25)
+        .pickyDockScheduleBadge(scheduleBadgeAlignment)
         .accessibilityHidden(true)
     }
 
@@ -227,9 +230,29 @@ struct PickyHUDDockSessionRow: View {
     @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.pickyDockCompactLayout) private var environmentCompactLayout
     @Environment(\.pickyDockHorizontalLayout) private var environmentHorizontalLayout
+    @Environment(\.pickyCronScheduleStore) private var cronScheduleStore
 
     private var isScreenContextTarget: Bool { isScreenContextArmed || isScreenContextSticky }
     private var isSelected: Bool { isOpened || isActive }
+
+    /// Next Cron run or timed message for this Pickle. Evaluated at render;
+    /// the detail line refreshes its own wording on a timer.
+    private func nextSchedule(now: Date = Date()) -> PickySessionNextSchedule? {
+        PickySessionNextSchedule.resolve(
+            nextMessageAt: session.nextScheduledMessageAt,
+            cron: cronScheduleStore?.schedules(piSessionFilePath: session.piSessionFilePath, now: now) ?? [],
+            now: now
+        )
+    }
+
+    /// The clock sits on the bottom corner on the same side as the unread and
+    /// attention marks, so it faces the labels and never meets them.
+    private var scheduleBadgeAlignment: Alignment? {
+        guard nextSchedule() != nil else { return nil }
+        if isHorizontalCompact { return .bottomLeading }
+        if let compactLayout { return compactLayout.iconOnLeadingEdge ? .bottomTrailing : .bottomLeading }
+        return .bottomTrailing
+    }
     private var showsDetailLine: Bool { metrics.showsRowDetailLine }
     private var showsShortcut: Bool { isCommandShortcutHintVisible && shortcutNumber != nil }
 
@@ -474,7 +497,8 @@ struct PickyHUDDockSessionRow: View {
             status: session.status,
             todoState: session.todoState,
             isScreenContextTarget: isScreenContextTarget,
-            side: metrics.rowGlyphSide
+            side: metrics.rowGlyphSide,
+            scheduleBadgeAlignment: scheduleBadgeAlignment
         )
     }
 
@@ -501,8 +525,25 @@ struct PickyHUDDockSessionRow: View {
                     .foregroundStyle(PickyDockPickleStatusVisual.color(session.status))
                 Text(" · ").foregroundStyle(DS.Colors.textTertiary)
             }
-            Text(PickyHUDDockRelativeTimePresentation.text(for: session.previewUpdatedAt))
-                .foregroundStyle(DS.Colors.textTertiary)
+            if nextSchedule() != nil {
+                // The next schedule replaces the relative time; its wording
+                // ("30분 후") goes stale, so only this part ticks.
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    if let schedule = nextSchedule(now: context.date) {
+                        HStack(spacing: 3) {
+                            PickyDockScheduleClockMark(side: 8.5)
+                            Text(schedule.text(now: context.date))
+                        }
+                        .foregroundStyle(DS.Colors.textSecondary)
+                    } else {
+                        Text(PickyHUDDockRelativeTimePresentation.text(for: session.previewUpdatedAt))
+                            .foregroundStyle(DS.Colors.textTertiary)
+                    }
+                }
+            } else {
+                Text(PickyHUDDockRelativeTimePresentation.text(for: session.previewUpdatedAt))
+                    .foregroundStyle(DS.Colors.textTertiary)
+            }
         }
         .font(PickyHUDTypography.meta)
         .lineLimit(1)
@@ -597,6 +638,7 @@ struct PickyHUDDockSessionRow: View {
     private var accessibilityValue: String {
         var parts = [PickyHUDDockRowStatusPresentation.label(session.status)]
         if isUnread { parts.append(L10n.t("dock.unread")) }
+        if let schedule = nextSchedule() { parts.append(schedule.text(now: Date())) }
         return parts.joined(separator: ", ")
     }
 

@@ -19,6 +19,7 @@ final class PickyHUDOverlayManager {
     let fontScaleStore: PickyAppFontScaleStore
     let visibilityStore: PickyHUDVisibilityStore
     var usageLimitsStore: PickyUsageLimitsStore? // Plan limits for the context popover; set before start(), nil in tests.
+    var cronScheduleStore: PickyCronSessionScheduleStore? // Session Cron runs for the dock and composer; set before start(), nil in tests.
     let actualPanelVisibilityStore: PickyHUDActualPanelVisibilityStore
     private let screenReconfigurationEffectExecutor = PickyHUDScreenReconfigExecutor()
     private let settingsStore: PickySettingsStore
@@ -626,6 +627,7 @@ final class PickyHUDOverlayManager {
             }
         )
             .environmentObject(appearanceStore).environment(\.pickyUsageLimitsStore, usageLimitsStore)
+            .environment(\.pickyCronScheduleStore, cronScheduleStore)
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
         let dockAlarmState = noticePanels.dockAlarmState
         let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) { PickyHUDDockAlarmEnvironment(state: dockAlarmState) { hudRoot } }

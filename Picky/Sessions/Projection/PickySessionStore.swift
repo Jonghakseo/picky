@@ -89,7 +89,12 @@ final class PickySessionStore {
             guard case .loaded(let value) = todoStore.todoState else { return nil }
             return value
         }()
-        dockStore.replace(metadata: metadata, todoState: todoState)
+        dockStore.replace(
+            metadata: metadata,
+            todoState: todoState,
+            piSessionFilePath: presentation.piSessionFilePath,
+            scheduledMessages: queueStore.queueState.loadedValue?.scheduled ?? []
+        )
     }
 
     /// Rebuilds the legacy card input from independently owned child snapshots.

@@ -39,11 +39,20 @@ struct PickyCronJobPresentation: Equatable, Identifiable {
     var historyTruncated = false
     var lastRunLog: String? = nil
     var lastRunPromptFile: String? = nil
+    /// Session-scoped jobs deliver into one Pi session. `nil` for user and
+    /// project jobs, which run in their own process.
+    var sessionTarget: PickyCronSessionTarget? = nil
 
     var scheduleText: String? {
         if let schedule, !schedule.isEmpty { return schedule }
         return runAtText
     }
+}
+
+/// The Pi session a `scope: "session"` job delivers into.
+struct PickyCronSessionTarget: Equatable {
+    let sessionId: String?
+    let sessionFile: String?
 }
 
 enum PickyCronJobReadResult: Equatable {
@@ -79,6 +88,9 @@ struct PickyCronJobReader {
         let promptFile: String?
         let lastRunLog: String?
         let lastRunPromptFile: String?
+        let scope: String?
+        let sessionId: String?
+        let sessionFile: String?
     }
 
     private let preferences: PickyPiInstallationPreferences?
@@ -260,7 +272,10 @@ struct PickyCronJobReader {
             once: job.once,
             promptFile: job.promptFile,
             lastRunLog: job.lastRunLog,
-            lastRunPromptFile: job.lastRunPromptFile
+            lastRunPromptFile: job.lastRunPromptFile,
+            sessionTarget: job.scope == "session" && (job.sessionId != nil || job.sessionFile != nil)
+                ? PickyCronSessionTarget(sessionId: job.sessionId, sessionFile: job.sessionFile)
+                : nil
         )
     }
 

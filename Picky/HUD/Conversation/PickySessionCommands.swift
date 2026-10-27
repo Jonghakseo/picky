@@ -273,6 +273,8 @@ struct PickyConversationComposerProjection {
     let scheduledMessages: [PickyScheduledMessage]
     let steeringMode: PickyQueueMode
     let followUpMode: PickyQueueMode
+    /// Matches session-scoped Cron runs to this Pickle.
+    let piSessionFilePath: String?
 
     init(
         metaStore: PickySessionMetaStore,
@@ -291,6 +293,7 @@ struct PickyConversationComposerProjection {
         currentAssistantRun = metadata.currentAssistantRun
         fastMode = metadata.fastMode == true
         fastModeSupported = metadata.fastModeSupported == true
+        piSessionFilePath = metadata.piSessionFilePath
         messageContext = conversationStore.composerMessageContext
         let queue = queueStore.queueState.loadedValue
         queuedSteers = queue?.steers ?? []
@@ -317,6 +320,7 @@ struct PickyConversationComposerProjection {
         scheduledMessages = card.scheduledMessages
         steeringMode = card.steeringMode
         followUpMode = card.followUpMode
+        piSessionFilePath = card.piSessionFilePath
     }
 
     var visibleQueue: PickyVisibleQueue {

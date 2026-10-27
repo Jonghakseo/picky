@@ -76,6 +76,7 @@ struct PickyConversationComposerView: View {
     @StateObject private var runtimeControls = PickyComposerRuntimeControlsModel()
     /// Nil outside the live HUD; the mic button and voice status are hidden then.
     @Environment(\.pickyComposerDictation) private var composerDictation
+    @Environment(\.pickyCronScheduleStore) private var cronScheduleStore
     /// Last dictation result appended, so a re-delivered event is ignored.
     @State private var appliedDictationTranscriptID: UUID?
     @State private var isAttachmentPickerPresented = false
@@ -349,7 +350,11 @@ struct PickyConversationComposerView: View {
     /// timed messages. The expanded list floats so the transcript keeps its
     /// height and scroll position.
     var scheduledPresentation: PickyScheduledMessagesPresentation {
-        .composer(session, optimisticFollowUps: optimisticFollowUps)
+        .composer(
+            session,
+            optimisticFollowUps: optimisticFollowUps,
+            cronSchedules: cronScheduleStore?.schedules(piSessionFilePath: session.piSessionFilePath) ?? []
+        )
     }
 
     private func scheduledSection(_ presentation: PickyScheduledMessagesPresentation) -> some View {
@@ -360,7 +365,8 @@ struct PickyConversationComposerView: View {
             sessionID: session.id,
             maxHeight: resolvedScheduledPanelMaxHeight,
             currentDraft: draft,
-            applyDraft: applyEditedDraft
+            applyDraft: applyEditedDraft,
+            onOpenCalendar: cronScheduleStore?.openCalendarInHub
         )
     }
 

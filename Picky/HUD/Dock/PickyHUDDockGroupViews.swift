@@ -330,7 +330,7 @@ enum PickyHUDDockGroupDeletePrompt {
         alert.addButton(withTitle: L10n.t("group.delete.confirm.archive"))
         alert.addButton(withTitle: L10n.t("common.cancel"))
         alert.alertStyle = .warning
-        if alert.runModal() == .alertFirstButtonReturn {
+        if PickyHUDModalAlert.run(alert) == .alertFirstButtonReturn {
             onConfirm()
         }
     }

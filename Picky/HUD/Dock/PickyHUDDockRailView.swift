@@ -688,7 +688,7 @@ struct PickyHUDDockRailView: View {
         alert.addButton(withTitle: L10n.t("group.rename.dialog.confirm"))
         alert.addButton(withTitle: L10n.t("common.cancel"))
         alert.window.initialFirstResponder = field
-        if alert.runModal() == .alertFirstButtonReturn {
+        if PickyHUDModalAlert.run(alert) == .alertFirstButtonReturn {
             onRenameDockGroup(group.id, field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }
